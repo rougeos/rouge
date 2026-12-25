@@ -1,11 +1,11 @@
 ---
 id: T1360
 title: Desktop: locked is a state of the compositor, with a cover of its own (step 1b)
-status: in-progress
+status: done
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:41Z
+updated: 2026-12-24T22:10Z
 parent: T1276
 ---
 
@@ -28,7 +28,7 @@ None of the five questions that wait for the owner can change it. When the scree
 - [x] Every start is locked but one: a start with the permission opens once, the permission is read and closed before any program is started, and it is refused when its time has passed
 - [x] Killed while open or while locked, it comes back locked
 - [x] A token from before the lock is refused, also after it
-- [ ] Until the unit gives a permission, a session of the test image starts open by an option, and nothing else about today's session changes
+- [x] Until the unit gives a permission, a session of the test image starts open by an option, and nothing else about today's session changes
 
 ## Log
 
@@ -96,3 +96,22 @@ None of the five questions that wait for the owner can change it. When the scree
   - The branch merges into main at 0886e2d15 without a conflict. It is ready for the coordinator.
 - 2026-12-24T18:41Z On main in fa0dc02e5; kit run 51640389189 on arm64 and macOS, desktop run 51640394019 on both processor types, and desktop run 51643588724 on the tree that landed, read job by job (the kit run's x86_64 jobs were still running then).
   - Open: item 8, the test image's line that starts its session open, which comes with the OS side's pin of this build.
+- 2026-12-24T20:21Z blocked: the last item waits for a test image with the desktop's twelfth build or later, which starts the session with the new option; the OS side makes it (T1335)
+- 2026-12-24T20:21Z Checked what landed: the compositor in fa0dc02e5 is d82ad346f and a few lines of T426, nothing else.
+  - For item 8, base/desktop-pin12 (T1483) has both in one commit, b55d5b170: the pin that takes this code, and --start open in the test session's start line. On main neither is there yet, so the image is as before.
+- 2026-12-24T20:21Z blocked: Item 8 waits for T1483, the image's pin of the twelfth build, to be on main with its run green.
+- 2026-12-24T22:10Z checked: Until the unit gives a permission, a session of the test image starts open by an option, and nothing else about today's session changes
+- 2026-12-24T22:10Z Item 8 is true: a5749c683 is on main (T1483). It pins the compositor at 443b9a1d7, which has the lock, and gives --start open in the test session's start line.
+  - The image's own test G3 reads the lock's stage both ways: open with the option, locked without it.
+  - The full run 51646520176 was green but for two faults of the tests' own in the graphics group; 51669225441 ran that group again with the tests repaired, and is green.
+  - All eight items are ticked. Ready for the coordinator to close.
+- 2026-12-24T22:10Z unblocked
+- 2026-12-24T22:10Z done
+
+## Result
+
+The compositor holds the lock: every start is locked but the one that brings a valid permission, and while it is locked no key, pointer, touch or gesture reaches an app.
+
+It is in the image's test build too (the twelfth joint build, a5749c683), where the image's own test finds a session locked without the opening option and open with it.
+
+The password step comes next, with the session's own unit (T1317, T1276).

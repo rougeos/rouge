@@ -2,10 +2,11 @@
 id: T1041
 title: Settings and Files — Return the outcome of showing one measured entry
 status: in-progress
-owner: coordinator
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T18:07Z
+updated: 2026-12-24T21:56Z
+blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
 parent: T802
 ---
 
@@ -52,3 +53,22 @@ Check the smallest request that can reach Files with the exact entry under Home 
   - A same-size replacement passed a check that first collected identity after measuring. Checking on both sides refused that replacement. The Files trial also refused a hard link in a replaced parent. Leave the action unavailable if either identity is missing. This was a controlled trial, without portal delivery or a real window.
 - 2026-12-24T18:07Z The condition for building is met: the list of large files is made by an ordinary program in the account, which can keep the exact names and both identities (Apps, T1398). Nothing is needed from the OS side for it. The two points of that trial go into the page when it is built: both identities are taken before and after the size is read, and with either one missing the action is not offered.
 - 2026-12-24T18:07Z unblocked
+- 2026-12-24T18:51Z assigned: t1041-show-in-files
+- 2026-12-24T18:53Z started
+- 2026-12-24T18:53Z Read the page and the dialog path on kit/t1041-show-in-files.
+  - The brief's kit/system is not a bus service (a child on a pipe); the method goes beside the file dialogs, in the native module's bus.
+  - Sent the plan to the kit coordinator; waiting for its answer before building.
+- 2026-12-24T19:00Z Built (527908592 on kit/t1041-show-in-files): core rules and one-request book, ShowItem1 on Files' bus name, showInFiles and serveShowRequests, a stand-in for Files and its behaviour part. Hosted job gh-51648815023 is running its first check.
+- 2026-12-24T19:28Z A refused caller (sandboxed or too fast) is now answered with a bus error and its call left unread; the one failing check of the last run. Check job gh-51652914955 and fault job gh-51652929023 started on 43ff4487f.
+- 2026-12-24T19:40Z Check job gh-51652914955 is green: kit-core 395 passed, clippy and typecheck passed, apps tests 79 pass 0 fail 1 skipped, every show-in-files check passed. Fault batches A and B were each caught; batch C did not build (my fault script) and is run again as gh-51654698240. Merged main; the whole workflow kit started on 80670bf39.
+- 2026-12-24T20:04Z Outside read's findings 1-9 repaired and main merged, head 00ee885d1. Check job gh-51658086260, the four faults of 1-4 in gh-51658099952.
+- 2026-12-24T20:19Z Kit coordinator: the repairs after the outside reading are read and accepted (0da5ee917). Of twelve findings nine points were made, four of them before it could land.
+  - The one that mattered beyond this task: opening a file took the person's press before the bus was reached, so a request that got nowhere had used it up. It is as before again, with a case that fails with the other order.
+  - Left: the job with the faults put back, the full run on the merged head, and the second reader's half (after 26 December).
+- 2026-12-24T20:25Z Repairs green in hosted jobs: backend tests 73 pass, clippy passes, and each of the four faults of the outside read's findings 1-4 was caught (gh-51658861673, gh-51660661807). Whole workflow kit started on c0dad9d70.
+- 2026-12-24T20:45Z Built and checked, not landed: head c0dad9d70 on kit/t1041-show-in-files. Workflow kit run 51661230356: every job that counts passed, show-in-files 18 of 18. Report sent to kit-coordinator.
+- 2026-12-24T20:45Z Kit coordinator: accepted. The full run 51661230356 is read on every arm64 job and macOS: no failure, every check of the thirteenth build is there, and 18 new ones (show-in-files.*) pass.
+  - Not seen yet: a real raise and focus under our compositor, on an image. The x86_64 jobs are read as they end.
+- 2026-12-24T20:45Z blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
+- 2026-12-24T21:10Z Kit coordinator: the rest of run 51661230356 is read too: x86_64 and macOS 27 pass, with nothing missing. Only the second outside reading is left before it lands.
+- 2026-12-24T21:56Z assigned: kit-coordinator

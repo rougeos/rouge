@@ -57,8 +57,8 @@ FIRMWARE = re.compile(r"BdsDxe: loading Boot")
 KERNEL = re.compile(r"Linux version \d")
 PROMPT = re.compile(r"\S login: ")
 SHELL = re.compile(r"\(automatic login\)|login: root")
-# What a first start says before its login prompt: that it made the test
-# account. One that made the machine area alone is judged as any other.
+# What a first start says before its login prompt, by the kernel's log: that it
+# made the test account. One that made the machine area alone is judged as any other.
 MADE = re.compile(r"rouge-dev: test account \S+ made")
 DOWN = re.compile(r"reboot: (Power down|Restarting system)")
 CPU = re.compile(r"smpboot: CPU0: (.+?) \(family")

@@ -20,11 +20,11 @@ import { useLauncherSurface } from "./useLauncherSurface.ts";
 //
 
 export const Launcher: FC = () => {
-  const { isKept, isReady, closings, close } = useLauncherSurface();
+  const { isKept, isReady, close } = useLauncherSurface();
 
   return isKept ? (
     <ShellSurface name="launcher" level="aboveAll" edge="top" align="center" keyboard={isReady ? "whileShown" : "never"} pointer="regions">
-      <LauncherPanel closings={closings} testID="launcher" onClose={close} />
+      <LauncherPanel testID="launcher" onClose={close} />
     </ShellSurface>
   ) : null;
 };

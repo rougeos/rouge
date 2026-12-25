@@ -29,11 +29,22 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
+  with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
+  typed letters, so after them; the compositor's feed does not.
+
+- **New. An install says which other source it waits for** (T1309). In `appsService.watch`, a job that is
+  `preparing` has `waitsFor`: the name of the source that is asked for the framework the app needs, as the
+  app's own does not have it; `undefined` while no other is asked. Its name as a person reads it is in
+  `appsService.list`'s `sources`, as for `source`.
 - **New. A window that is opened again is where it was** (T426, T423; [app-structure.md](app-structure.md), "A
   window that is opened again is where it was"). The desktop keeps its place, its size, and whether it was
   maximized, over a restart too. An app with one window has it with nothing to write.
   - **Act, in an app of several windows:** each `<Window>` has its `id` from its first render on, the same one the
     next time, and random: never a path or a title, which the desktop would then have in a file.
+  - **Act, if such an app drops a window's row as it closes:** the next window has a new `id` then, and is placed
+    as new. The desktop keeps the place of a closed window too, so let the first window that opens while none is
+    there have the `id` of the one closed last. Files does not do so yet (T1490).
   - **Act:** a window that belongs to a moment (a chooser, a Quick Look, a transfer) says
     `isRestorable={false}`, new. It then opens as a new one each time. One with a `parent` always does.
   - The size it had goes over `initialSize`, so an app that keeps a size (`onResizeEnd`) changes nothing: on a
@@ -46,6 +57,11 @@ Each entry says what changed, and one of:
   [packages/system/README.md](../packages/system/README.md#storagereport)). The person's own report, watched,
   with each figure whole, partial or missing, and an administrator's lines for the other accounts. `noService` is
   "no reading": drop what was shown. The system's service (T803) is not built yet, so every computer says that.
+
+- **Note. A change made as the word comes that the one before is on the screen is shown one refresh sooner**
+  (T1377), on a graphics card. An app that chains its changes with `notifyOnNextCommit` had half the screen's
+  rate: the window drew the same picture twice. A window at rest draws less too. The renderer's pin moves: build
+  the native module again.
 
 - **Note. `trashed` and `restored` do not prove which item was moved** (T1357;
   [packages/fs/README.md](../packages/fs/README.md#what-the-two-moves-promise)). The code is as it was; the words

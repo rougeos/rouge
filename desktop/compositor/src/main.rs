@@ -7,6 +7,7 @@ mod app_scale;
 mod apps;
 mod awake;
 mod backend;
+mod behind;
 mod clients;
 mod control;
 mod copied;
@@ -16,6 +17,7 @@ mod damage;
 mod decorations;
 mod dialogs;
 mod display_props;
+mod drag;
 mod feed;
 mod foreign;
 mod frames;
@@ -38,6 +40,7 @@ mod record;
 mod render;
 mod sandbox;
 mod scale;
+mod pace;
 mod schedule;
 mod scroll;
 mod session;
@@ -523,8 +526,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         event_loop
             .run(None, &mut state, |state| {
                 state.activation_follow();
+                state.drag_follow();
                 state.pointer_follow();
                 state.sessions_follow();
+                state.behind_look();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())

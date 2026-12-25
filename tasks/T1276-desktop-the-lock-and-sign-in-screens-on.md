@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:41Z
+updated: 2026-12-24T22:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -83,3 +83,17 @@ Lean: 1
   - The lock waits 45 s for an answer instead of 15 s, as agreed with both coordinators. The service does not end a check that has begun, so this limit is the only one.
   - It also says what the screen does while a check runs, what giving up means, and what "no room in memory" is.
 - 2026-12-24T18:41Z Step 1b is on main in fa0dc02e5: locked is a state of the desktop, with its cover. No password is asked yet. The page has the times of a password check as measured, 443b9a1d7.
+- 2026-12-24T21:34Z Step 2 of the page is on main (T1305, 86994cbc3). I compared its contract (specs/26-account-service.md, section 18.4) with the page's section 6: they agree, the 45 s limit included.
+  - For step 3, two things the contract has and the page does not say:
+  - With too little room in memory the recovery key is still checked, so the screen can name it as the way in beside a restart.
+  - Between tries the connection is kept. Only a check that was given up on needs a new one.
+- 2026-12-24T22:16Z Settled with the OS coordinator for the sign-in screen's unit and helper (T1306), for the page at step 8:
+  - The greeter's unit gives it a runtime folder and a state folder that holds the graphics driver's compiled programs only. It exports nothing, keeps no record of windows, and starts only the piece with 'lock = yes'.
+  - A compositor says 'shown N' in its status once its first frame after coming to the front was on the screen, N one higher each time. The helper waits 3 s at most for a new one before it ends the greeter.
+  - Behind another session it goes on waiting for the pieces that show something, 2 s at most, since the greeter is still seen meanwhile.
+  - The first version has a cut between the two screens. The fade comes with step 9.
+  - In the test image alone, a socket with one read: the state, the number of dots, the person chosen, the code of the words.
+  - Asked of the helper: a list that tells its changes, and a connection for sign-ins that ends a try when it is closed before the start.
+- 2026-12-24T22:20Z Two answers of the OS coordinator's for the sign-in screen (T1306):
+  - The 2 s that a session took to get ready behind the greeter were the power program's alone, which shows nothing. T1505 repairs that, in the fourteenth build.
+  - On a computer whose graphics card has no driver, the greeter is drawn by software after some seconds. If the real card comes late, the greeter's card goes away and its unit starts it again on the new one: 'The graphics card is lost' in the page's table covers that.

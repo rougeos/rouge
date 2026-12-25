@@ -29,7 +29,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
+        dnd::{DnDGrab, DndGrabHandler, DndTarget, GrabType, Source},
         keyboard::XkbConfig,
         pointer::{CursorImageStatus, Focus},
         tablet::TabletSeatHandler,
@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
@@ -268,8 +268,8 @@ pub struct Comp {
     /// (recognize.rs).
     pub pictures: crate::recognize::Pictures,
     pub cursor_arrow: MemoryRenderBuffer,
-    /// The last drag's icon (told the scale at a change while it lives).
-    pub drag_icon: Option<WlSurface>,
+    /// The drag in progress, if there is one (drag.rs).
+    pub drag: Option<crate::drag::Drag>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
     pub scale_switch: Option<std::path::PathBuf>,
     /// The renderer's largest texture side (the shrink way's bound; set
@@ -297,6 +297,9 @@ pub struct Comp {
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
+    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
+    pub pace: crate::pace::Pace,
+    pub pace_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -305,6 +308,8 @@ pub struct Comp {
     /// (`pointer_moved`: again in any case, the surface's own coordinates
     /// having moved). `pointer_follow` acts on them.
     pub pointer_recheck: bool,
+    /// Clients that have stopped reading (behind.rs).
+    pub behind: crate::behind::Behind,
     pub pointer_moved: bool,
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
@@ -332,6 +337,12 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// The serial each key's press was sent with, by its code, until it is
+    /// let go; and of the last releases, (the release's serial, its
+    /// press's). For a popup grab alone (`popup_grab_allowed`): GTK names a
+    /// key's release too.
+    key_presses: HashMap<smithay::input::keyboard::Keycode, Serial>,
+    key_releases: VecDeque<(Serial, Serial)>,
     /// Activation tokens, and the person's last press, which they stand for
     /// (activation.rs, T511).
     pub activation: crate::activation::Activation,
@@ -568,7 +579,7 @@ impl Comp {
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
-            drag_icon: None,
+            drag: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             redrawn: Default::default(),
@@ -582,8 +593,11 @@ impl Comp {
             last_empty_pass: None,
             pass_began,
             overdue_timer: None,
+            pace: crate::pace::Pace::new(),
+            pace_timer: false,
             last_take_out: None,
             pointer_recheck: false,
+            behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
             client_grab: None,
@@ -591,6 +605,8 @@ impl Comp {
             menu_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
+            key_presses: HashMap::new(),
+            key_releases: VecDeque::new(),
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
@@ -1281,8 +1297,9 @@ fn popup_parents(surface: &WlSurface) -> Result<(), &'static str> {
 
 impl Comp {
     /// A popup grab is allowed when the popup's root is a mapped window (or
-    /// layer surface), the serial is that of a key or button event this
-    /// client was sent since it last got the keyboard, and the client has the
+    /// layer surface), the serial is that of a key or button press this
+    /// client was sent since it last got the keyboard, or of the release of
+    /// such a key (`pressed_as`), and the client has the
     /// keyboard or the pointer now; or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
@@ -1308,7 +1325,8 @@ impl Comp {
         let pointer = seat.get_pointer().ok_or("no pointer")?;
         let holds_grab = keyboard.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Self>>()).unwrap_or(false)
             && keyboard.current_focus().and_then(|f| f.client()).is_some_and(|c| c.id() == client);
-        let from_input = self.recent_input.iter().any(|(s, c)| *s == serial && *c == client);
+        let pressed = self.pressed_as(serial);
+        let from_input = self.recent_input.iter().any(|(s, c)| *s == pressed && *c == client);
         if !(from_input || holds_grab) {
             return Err("the serial is not of an input event sent to this client");
         }
@@ -1324,6 +1342,16 @@ impl Comp {
             return Err("the pointer is grabbed");
         }
         Ok(())
+    }
+
+    /// The press a popup grab's `serial` stands for: itself, or for the
+    /// release of a key the serial of its press. So a release is good only
+    /// while its press is still in `recent_input` for the asking client:
+    /// whatever drops the press (the keyboard going elsewhere, the lock, the
+    /// way out) drops the release with it, and the release gives a client
+    /// nothing that the press does not give at that moment.
+    fn pressed_as(&self, serial: Serial) -> Serial {
+        self.key_releases.iter().find(|(r, _)| *r == serial).map_or(serial, |(_, p)| *p)
     }
 
     /// What a popup grab is judged on, for the log (T357): the serial and
@@ -1342,7 +1370,8 @@ impl Comp {
         let keyboard = self.seat.get_keyboard().unwrap();
         let pointer = self.seat.get_pointer().unwrap();
         let client = surface.wl_surface().client().map(|c| c.id());
-        let serial_of = self.recent_input.iter().find(|(s, _)| *s == serial).map(|(_, c)| format!("{c:?}"));
+        let pressed = self.pressed_as(serial);
+        let serial_of = self.recent_input.iter().find(|(s, _)| *s == pressed).map(|(_, c)| format!("{c:?}"));
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).ok();
         let window = root.as_ref().and_then(|r| self.window_for_surface(r));
         format!(
@@ -1676,6 +1705,15 @@ impl Comp {
                 self.ping_window(&w);
             }
             self.note_input(serial, focus.as_ref());
+            self.key_presses.insert(code, serial);
+        } else if !pressed
+            && kept.is_none()
+            && let Some(press) = self.key_presses.remove(&code)
+        {
+            if self.key_releases.len() >= 16 {
+                self.key_releases.pop_front();
+            }
+            self.key_releases.push_back((serial, press));
         }
         // A key that is not a modifier is the person's last press, sent to
         // the focused client or to none (a VT switch, the launcher's key); a
@@ -2155,9 +2193,10 @@ impl Comp {
     }
 
     /// Remember the serial of a key or button press and its client: what a
-    /// popup grab may be asked with. Never a release, so that letting go of
-    /// the keys of the way out hands the client no new serial; and the way
-    /// out forgets all of them (`take_out`).
+    /// popup grab may be asked with, and a drag. Never a release: a popup
+    /// grab takes a key's release only as its press (`pressed_as`), so that
+    /// letting go of the keys of the way out, which forgets the presses
+    /// (`take_out`), hands the client nothing.
     pub fn note_input(&mut self, serial: Serial, surface: Option<&WlSurface>) {
         if let Some(c) = surface.and_then(|s| s.client()) {
             if self.recent_input.len() >= 16 {
@@ -2360,6 +2399,9 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// The number of its socket, which is the library's and open for as long
+    /// as the client is there (behind.rs, `watch_for_room`).
+    pub socket: Option<std::os::fd::RawFd>,
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
@@ -2389,6 +2431,11 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// Requests answered with a descriptor since its socket was last found
+    /// to have room (clients.rs, `after_answer`).
+    pub unread: std::sync::atomic::AtomicU32,
+    /// A window of its has been shown (activation.rs, `open_unasked`).
+    pub has_shown: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
     /// smaller than it draws itself the client is shown (app_scale.rs).
     pub raised: crate::app_scale::Raised,
@@ -2457,6 +2504,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
+        self.drag_commit(surface);
         // (Sent only if it changed since the surface was last told.)
         self.tell_scale_one(surface);
         let mut root = surface.clone();
@@ -2513,8 +2561,9 @@ impl CompositorHandler for Comp {
         self.feed_gone(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
-        // A subsurface or popup going takes its pixels with it.
-        if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
+        // A subsurface, a popup or a drag's picture going takes its pixels with it.
+        let is_drag_icon = self.drag.as_ref().is_some_and(|d| d.icon.as_ref() == Some(surface));
+        if is_drag_icon || get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
         }
     }
@@ -2551,6 +2600,8 @@ impl Comp {
         }
         // Judged before it is shown, by who has the keyboard now.
         let in_front = self.opens_in_front(window);
+        let client = window.toplevel().and_then(|t| t.wl_surface().client());
+        let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -2560,7 +2611,7 @@ impl Comp {
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
-            None => self.open_unasked(window),
+            None => self.open_unasked(window, is_first),
             Some(how) => self.takes_keyboard(window, how),
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
@@ -2974,6 +3025,9 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status
             && s == root
         {
+            return true;
+        }
+        if self.drag_icon() == Some(root) {
             return true;
         }
         // A popup: visible when its own root is.
@@ -3490,6 +3544,9 @@ impl SeatHandler for Comp {
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client);
+        if let Some(f) = focused {
+            crate::behind::keep_more(&self.dh, f);
+        }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
@@ -3516,14 +3573,21 @@ impl DataDeviceHandler for Comp {
     }
 }
 
-impl DndGrabHandler for Comp {}
+impl DndGrabHandler for Comp {
+    fn dropped(&mut self, _target: Option<DndTarget<'_, Self>>, _validated: bool, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.drag_ended();
+    }
+
+    fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+        self.drag_ended();
+    }
+}
 impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
             self.tell_scale_tree(i, self.draw_scale() * crate::app_scale::of(i));
         }
-        self.drag_icon = icon;
         match type_ {
             GrabType::Pointer => {
                 let ptr = seat.get_pointer().unwrap();
@@ -3542,9 +3606,14 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 }
+                let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 self.cancel_hold();
                 ptr.set_grab(self, grab, serial, Focus::Keep);
+                // Only now, the drag allowed: taking the grab ends one that was
+                // on, and its picture with it.
+                self.drag = Some(crate::drag::Drag { icon, offset: Default::default(), source: data_source });
+                self.schedule_redraw();
                 // A drag out of a window behind leaves it behind, through
                 // the drop (D213).
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
@@ -3576,7 +3645,11 @@ where
         if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.size_asked.insert(resource.id());
         }
+        let answered = crate::clients::is_answered_with_a_descriptor(&request);
         data.request(state, client, resource, request, dh, init);
+        if answered {
+            crate::clients::after_answer(state, client);
+        }
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
         }

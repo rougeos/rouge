@@ -313,7 +313,7 @@ The second run, on the dev image with the session (spec 34):
 os/tools/mac-vm make 50425448809        # 14 min; the account dev is signed in at every start
 os/tools/mac-vm start                   # 22 s to SSH
 # the same payload, piped in as root to /home/dev/user/t074; chown -R dev
-rouge-session start dev --software      # as root: dev's logind session and rouge-compositor.service
+rouge-session start dev --software      # as root: dev's logind session and its compositor
 systemd-run -M dev@ --user --unit=kit-canvas --collect /home/dev/user/t074/run-canvas.sh app PAINTER
 ```
 

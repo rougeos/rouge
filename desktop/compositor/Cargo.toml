@@ -26,6 +26,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The code of our own protocols (protocols/*.xml), generated at build time;
 # the version Smithay already brings in (MIT).
 wayland-scanner = "0.31"
+# Smithay's, named for one method: a client's store can be made larger only
+# with this (behind.rs). Its own code, and no libwayland is linked.
+wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.

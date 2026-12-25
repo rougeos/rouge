@@ -233,7 +233,10 @@ export type AppJob = {
 } & (
   /** `not-known`: a step this app does not know, so it is not over as far as the app can tell. `cancel`
    *  works until `installing` or `removing`. */
-  | { readonly step: "waiting" | "preparing" | "installing" | "removing" | "cancelled" | "not-known" }
+  | { readonly step: "waiting" | "installing" | "removing" | "cancelled" | "not-known" }
+  /** `waitsFor`: the name of another source that is asked for the framework the app needs, as the app's
+   *  own does not have it. `undefined` while no other is asked. */
+  | { readonly step: "preparing"; readonly waitsFor: string | undefined }
   /** 0 to 100. It goes down only if the job waited in between: one of the service's own goes back to
    *  `waiting` when the person asks for something, and its percent then starts again. */
   | { readonly step: "downloading"; readonly percent: number }
@@ -587,6 +590,7 @@ function readJob(item: unknown): AppJob {
   } as const;
   const step = oneOf(textOf(o.step), ["waiting", "preparing", "downloading", "installing", "removing", "done", "failed", "cancelled"]);
   switch (step) {
+    case "preparing": return { ...job, step, waitsFor: o.waits_for === undefined ? undefined : textOf(o.waits_for) };
     case "downloading": return { ...job, step, percent: percentOf(o.percent) };
     case "done": return { ...job, step, hasChanged: truthOf(o.changed), needsRestart: truthOf(o.restart) };
     case "failed": {

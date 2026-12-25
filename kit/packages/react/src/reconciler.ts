@@ -976,7 +976,8 @@ const windowSignalListeners = new Set<WindowSignalListener>();
 const windowSignals = new Map<number, { shown?: WindowSignal; focus?: WindowSignal }>();
 
 /** Listen to what the window of `surface` (`SurfaceContext`) tells of itself; returns the function that
- *  stops listening. One that comes late hears at once how things are. An app has `<Window onShown>` and
+ *  stops listening. A shell surface tells of the keyboard alone (`focus`, `blur`), after the letters
+ *  that came before it. One that comes late hears at once how things are. An app has `<Window onShown>` and
  *  `mayConfirm()`. */
 export function addWindowSignalListener(hear: (signal: WindowSignal) => void, surface: Surface): () => void {
   const listener = { hear, surface };

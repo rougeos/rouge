@@ -34,12 +34,17 @@ use smithay::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
-            surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
+            surface_primary_scanout_output, take_presentation_feedback_surface_tree, update_surface_primary_scanout_output,
+            with_surfaces_surface_tree,
         },
     },
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
-    reexports::calloop::timer::{TimeoutAction, Timer},
+    reexports::calloop::{
+        Interest, Mode, PostAction,
+        generic::Generic,
+        timer::{TimeoutAction, Timer},
+    },
     utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::shell::wlr_layer::Layer,
     wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
@@ -109,6 +114,9 @@ pub struct SceneInput<'a> {
     /// renderer's own limit, within scale.rs's bound.
     pub max_side: i32,
     pub pointer: Option<Point<f64, Logical>>,
+    /// The picture of the drag in progress, and its top left from the
+    /// pointer in its app's points (drag.rs).
+    pub drag: Option<(&'a WlSurface, Point<i32, Logical>)>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
     /// Our cursor this frame, when the painter has drawn it (cursor.rs).
@@ -159,6 +167,7 @@ macro_rules! scene_input {
             scale: $c.draw_scale(),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
+            drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
@@ -205,27 +214,35 @@ const CURSOR_REACH: i64 = 4 * CURSOR_MAX as i64;
 /// the whole tree within `CURSOR_MAX` a side. Summed in i64, sizes through `sane_rect`, so that
 /// nothing a client sends overflows (Smithay's bounding box sums in i32).
 pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
-    use smithay::{
-        backend::renderer::utils::RendererSurfaceStateUserData,
-        utils::IsAlive,
-        wayland::compositor::{TraversalAction, with_surface_tree_downward},
-    };
+    use smithay::utils::IsAlive;
     if !surface.alive() {
         return false;
     }
     let hotspot = with_states(surface, |st| {
         st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
     });
-    let near = |v: i64| (-CURSOR_REACH..=CURSOR_REACH).contains(&v);
     if !near(hotspot.x as i64) || !near(hotspot.y as i64) {
         return false;
     }
-    let mut ok = true;
+    tree_box(surface, (0, 0)).is_some_and(|(w, h)| w <= CURSOR_MAX as i64 && h <= CURSOR_MAX as i64)
+}
+
+fn near(v: i64) -> bool {
+    (-CURSOR_REACH..=CURSOR_REACH).contains(&v)
+}
+
+/// The size of the box of a cursor's or a drag icon's tree, drawn `from` the
+/// pointer: none for more than `CURSOR_NODES` surfaces, or one of them
+/// farther than `CURSOR_REACH`. Summed in i64, sizes through `sane_rect`, so
+/// that nothing a client sends overflows (Smithay's bounding box sums in i32).
+fn tree_box(surface: &WlSurface, from: (i64, i64)) -> Option<(i64, i64)> {
+    use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
+    let mut ok = near(from.0) && near(from.1);
     let mut nodes = 0usize;
-    let (mut x0, mut y0, mut x1, mut y1) = (0i64, 0i64, 0i64, 0i64);
+    let (mut x0, mut y0, mut x1, mut y1) = (from.0, from.1, from.0, from.1);
     with_surface_tree_downward(
         surface,
-        (0i64, 0i64),
+        from,
         |_, states, &(x, y)| {
             nodes += 1;
             if nodes > CURSOR_NODES {
@@ -247,7 +264,22 @@ pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol:
         |_, _, _| {},
         |_, _, _| true,
     );
-    ok && x1 - x0 <= CURSOR_MAX as i64 && y1 - y0 <= CURSOR_MAX as i64
+    ok.then_some((x1 - x0, y1 - y0))
+}
+
+/// The drag's picture, when it is drawn: with the pointer on the output, and
+/// within the cursor's two bounds (`tree_box`). How large it is needs no
+/// bound of its own: it is there only while the person holds the button.
+/// With it, the pointer and its top left from there, in our points, and its
+/// app's factor (app_scale.rs).
+fn drag_shown<'a>(s: &SceneInput<'a>) -> Option<(&'a WlSurface, Point<f64, Logical>, f64)> {
+    let pointer = s.pointer?;
+    let (icon, offset) = s.drag?;
+    let k = crate::app_scale::of(icon);
+    if !smithay::utils::IsAlive::alive(icon) || tree_box(icon, (offset.x as i64, offset.y as i64)).is_none() {
+        return None;
+    }
+    Some((icon, pointer + offset.to_f64().upscale(k), k))
 }
 
 /// `f` for a cursor's or a drag icon's surface and its subsurfaces, the
@@ -403,6 +435,9 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
     }
     if cursor && let Some(c) = client_cursor(s) {
         each_in_cursor_tree(c, &mut look);
+    }
+    if let Some((icon, ..)) = drag_shown(s) {
+        each_in_cursor_tree(icon, &mut look);
     }
     whole
 }
@@ -1711,6 +1746,19 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // What is dragged, over everything else (the pointer is drawn before it).
+    // It takes no input: nothing looks for it under the pointer.
+    if let Some((icon, at, k)) = drag_shown(s)
+        && let Some(out_geo) = s.space.output_geometry(s.output)
+    {
+        let loc = (at - out_geo.loc.to_f64()).to_physical(scale).to_i32_round();
+        let app = App::of(icon);
+        out.extend(
+            render_elements_from_surface_tree(r, icon, loc, scale * k, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
+        );
+    }
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -2221,6 +2269,18 @@ pub struct FrameLog {
     /// Frames whose draw failed on one element and that were drawn again at
     /// once without it (`draw_sparing`, T588).
     pub spared: u64,
+    /// Pictures shown whose pass had waited for what the clients draw in answer to the refresh
+    /// before, and those of them that came a refresh too late (pace.rs, T1390).
+    pub waited: u64,
+    pub late: u64,
+    /// Wake-ups for a pass that waited.
+    pub pace_wakes: u64,
+    /// The longest pass remembered, and how long after a refresh a pass draws by it (null: at
+    /// once), in µs, as of the last picture shown.
+    pub worst_us: f64,
+    pub wait_us: Option<f64>,
+    /// The last passes that drew, the card's work included: [ms since start, µs].
+    pub whole: VecDeque<[f64; 2]>,
 }
 
 impl FrameLog {
@@ -2348,12 +2408,13 @@ impl Comp {
         if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
             tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
         }
+        self.pace.drew_nothing();
         self.dirty = true;
         let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.after_pass();
+        self.after_pass(false);
     }
 
     pub fn has_window(&self) -> bool {
@@ -2384,15 +2445,99 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, update);
+        }
         self.popups_shown();
     }
 
-    /// A pass begins, before anything of it is composed: now the clients may
-    /// draw their next frame, while we draw this one. So no client waits for
-    /// our drawing, and none is told by its callback how long that took (a
-    /// blur behind another's window). A client that commits without damage
-    /// cannot make us spin by it: passes that draw nothing are at most one a
-    /// refresh (`render`).
+    /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
+    /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
+    pub fn pass_draws(&mut self) -> bool {
+        // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
+        // new set, taken up as the pieces shown change) is not undone (T867).
+        self.dirty = false;
+        let turn = self.pace.turn(Instant::now(), self.frame_duration());
+        if turn.tell {
+            self.before_frame();
+        } else if turn.answer {
+            self.send_frame_callbacks();
+        }
+        let Some(at) = turn.wait_until else { return true };
+        if !self.pace_timer {
+            // Its own timer: one for a later time (`render_after`) does not stand in its way.
+            self.pace_timer = self
+                .handle
+                .insert_source(Timer::from_deadline(at), |_, _, state| {
+                    state.pace_timer = false;
+                    state.frames.pace_wakes += 1;
+                    if state.dirty {
+                        state.render();
+                    }
+                    TimeoutAction::Drop
+                })
+                .is_ok();
+        }
+        // (Without a timer it draws at once.)
+        if self.pace_timer {
+            self.dirty = true;
+        }
+        !self.pace_timer
+    }
+
+    /// How long the pass that began at `began` took, the card's work included: known as the card
+    /// signals its fence, or now without one.
+    pub fn pass_took(&mut self, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
+        let is_told = fence.is_some_and(|fd| {
+            let done = Generic::new(fd, Interest::READ, Mode::OneShot);
+            let added = self.handle.insert_source(done, move |_, _, state| {
+                state.pass_done(began);
+                Ok(PostAction::Remove)
+            });
+            added.is_ok()
+        });
+        if !is_told {
+            self.pass_done(began);
+        }
+    }
+
+    fn pass_done(&mut self, began: Instant) {
+        let took = began.elapsed();
+        self.pace.took(took);
+        if self.frames.whole.len() == 64 {
+            self.frames.whole.pop_front();
+        }
+        let at = self.ms_since_start();
+        self.frames.whole.push_back([at, took.as_micros() as f64]);
+    }
+
+    /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
+    /// the clients are told that they may draw, and the next pass is asked for.
+    pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
+        let frame = self.frame_duration();
+        if self.pace.shown(at, is_by_clock, frame) && self.pace.late.is_power_of_two() {
+            tracing::info!(
+                "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
+                self.pace.late,
+                self.pace.waited
+            );
+        }
+        (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
+        let (worst, wait) = self.pace.report(Instant::now(), frame);
+        (self.frames.worst_us, self.frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
+        if self.pace.tells(Instant::now(), frame, self.dirty) {
+            self.before_frame();
+        }
+        if self.dirty {
+            self.render();
+        }
+    }
+
+    /// Before anything of a pass is composed, and at the refresh where the pass waits (pace.rs):
+    /// now the clients may draw their next frame, while we draw this one. So no client waits for
+    /// our drawing, and none is told by its callback how long that took (a blur behind another's
+    /// window). A client that commits without damage cannot make us spin by it: passes that draw
+    /// nothing are at most one a refresh (`render`).
     pub fn before_frame(&mut self) {
         self.pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
@@ -2402,6 +2547,9 @@ impl Comp {
 
     /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
+        if !drawn {
+            self.pace.drew_nothing();
+        }
         self.glide_next(drawn);
         self.render_failures = 0;
         self.keep_awake_look();
@@ -2413,13 +2561,14 @@ impl Comp {
         if self.leaving.runs() || self.lock.moves() {
             self.schedule_redraw();
         }
-        self.after_pass();
+        self.after_pass(drawn);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
-    /// pass sends them before.
-    fn after_pass(&mut self) {
+    /// pass sends them before. (Not where the frame just queued sends them as it is shown:
+    /// pace.rs.)
+    fn after_pass(&mut self, drawn: bool) {
         let output = self.output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
@@ -2432,7 +2581,7 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed {
+        if owed && !(drawn && self.pace.flip_tells()) {
             let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
             self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
         }
@@ -2470,6 +2619,9 @@ impl Comp {
             smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), move |surface, states| {
                 if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
             });
+        }
+        if let Some(i) = self.drag_icon() {
+            smithay::desktop::utils::send_frames_surface_tree(i, &output, time, Some(FRAME_THROTTLE), surface_primary_scanout_output);
         }
         // The covered ones.
         let mut next: Option<Duration> = None;
@@ -2546,6 +2698,9 @@ impl Comp {
         }
         for l in layer_map_for_output(&self.output).layers() {
             l.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+        }
+        if let Some(i) = self.drag_icon() {
+            take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);
         }
         fb
     }

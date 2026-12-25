@@ -47,6 +47,7 @@ reserved rouge-dev-keys
 reserved rouge-dev-user
 reserved rouge-esp-pieces
 reserved rouge-flatpak-remotes
+reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
