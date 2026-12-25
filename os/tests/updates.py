@@ -1004,7 +1004,7 @@ def kept_of(st):
     return (st.get("kept") or {}).get("digest")
 
 
-def restart(v, ev, what):
+def restart(v, ev, what, settled=False):
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
     p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
@@ -1013,7 +1013,25 @@ def restart(v, ev, what):
         return False
     v.login(60)
     v.run(INSECURE)
+    # For an --auto that follows: it installs nothing on a first start, where
+    # a command typed by hand waits (those are typed at once, on purpose).
+    if settled and not uncounted(v)[0]:
+        ev.append(f"--- {what}: the start was not marked good")
+        return False
     return True
+
+
+def typed_at(v):
+    """Seconds since the kernel started, as a command is typed."""
+    return float(v.run("cut -d' ' -f1 /proc/uptime")[1].split()[0])
+
+
+def waited(v, typed):
+    """How long a command typed then had to wait for this start's check."""
+    _, out = v.run("systemctl show -P ActiveEnterTimestampMonotonic systemd-bless-boot.service")
+    at = int(out.split()[0]) / 1e6
+    return (f"typed {typed:.1f} s into the start; not a counted start" if not at else
+            f"typed {typed:.1f} s into the start; checked at {at:.1f} s: it waited {max(0, at - typed):.1f} s")
 
 
 def history_of(st):
@@ -1061,8 +1079,11 @@ def t_back(works, left, later, order_tags=()):
         V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
         V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
         retag(left, "follow")
-        rc, out = v.run("(rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
-        V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
+        typed = typed_at(v)
+        rc, out = v.run("rouge-update > /run/b1.out 2>&1; rc=$?; grep 'waiting until' /run/b1.out; tail -3 /run/b1.out; "
+                        "(exit $rc)", timeout=3600)
+        V.note("B1", "update", rc == 0 and staged_image(v) == x,
+               f"follow -> {left}; rouge-update: status {rc}; {waited(v, typed)}\n{out}")
         V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
         rc, out = v.run("rouge-update back 2>&1")
         st0 = update_status(v)
@@ -1126,7 +1147,7 @@ def t_back(works, left, later, order_tags=()):
                f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
         # B5: back again; then a later version under the tag: taken, record closed.
         rc, out = v.run("rouge-update back 2>&1")
-        ok = rc == 0 and restart(v, V.ev["B5"], "back")
+        ok = rc == 0 and restart(v, V.ev["B5"], "back", settled=True)
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         idx = publish_index(later, "follow")
@@ -1155,7 +1176,7 @@ def t_back(works, left, later, order_tags=()):
                f"the updater's deployments, and its state folders (the one left is collected at the next update):\n{deps.strip()}")
         # B6: the updater's own rollback, noticed at the next run.
         v.run("bootc rollback 2>&1 | tail -1")
-        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
+        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback", settled=True) and image_digest(v) == w,
                f"bootc rollback, restart: runs {image_digest(v)}")
         rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
         st = update_status(v)
@@ -1237,7 +1258,7 @@ def t_order(v, V, tags, works, set_aside):
     retag(xt, "follow")
     rc, out = v.run("(rouge-update --auto 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
     staged = staged_image(v)
-    ok = rc == 0 and staged == xd and restart(v, ev, xt)
+    ok = rc == 0 and staged == xd and restart(v, ev, xt, settled=True)
     st = update_status(v)
     V.note("B7", "versioned", ok and image_digest(v) == xd and versions_shown(v)[0] == xv and kept_of(st) == works
            and st.get("set_aside") is None and history_of(st)[-1:] == [(set_aside[:19], "later")],
@@ -1274,10 +1295,11 @@ def t_order(v, V, tags, works, set_aside):
     st = update_status(v)
     V.note("B7", "later runs", ok and image_digest(v) == nd and versions_shown(v)[0] == nv and kept_of(st) == xd,
            f"after the restart: runs {image_digest(v)}, shown as {versions_shown(v)[0]}, kept {kept_of(st)}")
+    typed = typed_at(v)
     rc, out = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{xt} 2>&1", timeout=600)
     V.note("B7", "named: kept", rc == 0 and "rouge-update back" in out and "older" not in out and not staged_image(v),
            f"rouge-update --to {REGISTRY}/rouge-test:{xt} ({xv}, the version kept): status {rc}, staged "
-           f"{staged_image(v) or 'nothing'}\n{out}")
+           f"{staged_image(v) or 'nothing'}; {waited(v, typed)}\n{out}")
     rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:{mt} 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})", timeout=3600)
     said = [x for x in out.splitlines() if "taken because it was named" in x]
     V.note("B7", "named: older", rc == 0 and staged_image(v) == md and len(said) == 1 and mv in said[0] and nv in said[0]

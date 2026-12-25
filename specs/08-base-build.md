@@ -477,7 +477,7 @@ Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matr
 - A start on trial is good when a person signs in, or when the system has finished starting and the machine's storage, the account service and the display drivers noted when the version was installed are there for 10 s. `systemd-bless-boot` then takes the counter off.
 - A start on trial that is not good 5 minutes after the kernel's start is restarted, unless a person is signed in. That is a few lines of shell, with nothing of the updater in it.
 - After three starts the loader takes the version before. That version records the new one as set aside, reason "did not start" (only if `rouge-update` staged it), and runs bootc's rollback. D185's rules then apply to it.
-- Nothing new is staged while the version that runs is on trial, and no version is closed as superseded by a later one until that one has been good.
+- Nothing new is staged while the version that runs is on trial, and no version is closed as superseded by a later one until that one has been good. A command typed by hand waits up to 60 s for that; `rouge-update back` does not wait.
 
 Not in this stage: counting a version that has already been good, a watchdog and lockup detectors. How it is used: `os/docs/install.md`, section 7. Tests G1 to G3 of `updates.py`.
 

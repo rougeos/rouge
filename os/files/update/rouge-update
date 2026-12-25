@@ -133,7 +133,9 @@ yet is counted by the boot loader, in the name of its boot entry: after staging
 and the loader starts it at most three times before it takes the other one. A
 version that has been good has no counter, so an ordinary start writes nothing
 of this to the EFI partition. It is on trial until the counter is off; nothing
-new is staged then (bootc would copy its entry without the counter). Where the
+new is staged then (bootc would copy its entry without the counter): an update
+or --again typed by hand waits up to 60 s for that, --auto does not, and back
+works at once. Where the
 running system cannot read the loader's counting, nothing is counted. A power
 cut between --again's rollback and the counting leaves that version uncounted.
 
@@ -202,6 +204,8 @@ EFIVARS = "/sys/firmware/efi/efivars"
 LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 # The starts the loader gives a new version.
 TRIES = 3
+# How long a command typed by hand waits for a first start to be checked.
+TRIAL_WAIT = 60
 # LoaderFeatures: the loader counts boots (systemd's efivars.h).
 LOADER_FEATURE_BOOT_COUNTING = 1 << 4
 # A boot entry's file name: NAME.conf, NAME+LEFT.conf or NAME+LEFT-DONE.conf.
@@ -1156,6 +1160,21 @@ def trial_message(form):
         return 0, "rouge-update: the version this computer runs is on its first start; nothing is staged yet"
     return 1, ("This version is on its first start and has not been checked yet; nothing was installed. "
                "Try again in a few minutes.")
+
+
+def wait_for_check(trial=on_trial, clock=time.monotonic, sleep=time.sleep):
+    """Before a command typed by hand that installs: on a first start, wait
+    until it has been checked, TRIAL_WAIT seconds at most (it takes seconds
+    after a sign-in). Past that, the run itself says why it installs
+    nothing."""
+    if not trial():
+        return
+    print("This version is on its first start; waiting until it has been checked.", flush=True)
+    end = clock() + TRIAL_WAIT
+    while clock() < end:
+        sleep(1)
+        if not trial():
+            return
 
 
 def step_trial(c):
@@ -2648,6 +2667,23 @@ def self_test_trial(check, stops):
     check("trial: nothing is staged on a first start",
           lambda: stops(lambda: step_trial({"form": "hand", "trial": lambda: True}), 1)
           and stops(lambda: step_trial({"form": "auto", "trial": lambda: True}), 0))
+
+    import io
+
+    def waits(ends):
+        """wait_for_check with a made-up clock, on a start checked `ends`
+        seconds in: (seconds waited, lines said)."""
+        now, said = [100.0], io.StringIO()
+
+        def passes(s):
+            now[0] += s
+        with contextlib.redirect_stdout(said):
+            wait_for_check(lambda: now[0] < 100 + ends, lambda: now[0], passes)
+        return now[0] - 100, said.getvalue().splitlines()
+    check("trial: by hand, a start that is not on trial is not waited for", lambda: waits(0) == (0, []))
+    check("trial: by hand, a first start is waited for, with one line",
+          lambda: waits(7)[0] == 7 and len(waits(7)[1]) == 1 and "waiting until it has been checked" in waits(7)[1][0])
+    check("trial: by hand, for 60 s at most", lambda: waits(10 ** 6)[0] == 60)
     check("trial: the commands of the system's units",
           lambda: parse_args(["boot", "check"]) == ("boot", "check") and parse_args(["boot", "x"]) is None)
     self_test_signals(check)
@@ -3846,6 +3882,9 @@ def main():
         if what == "boot" and arg == "check":
             boot_check()
             return 0
+        # Before the lock, so that nobody else is refused meanwhile.
+        if what in ("update", "again"):
+            wait_for_check()
         lock = open_lock(LOCK)
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
