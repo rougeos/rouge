@@ -153,7 +153,7 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_T1543": "1", **({"WAYLAND_DEBUG": "client"} if surfaces and "KIT_T1543_WIRE" in os.environ else {}), "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
     a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)

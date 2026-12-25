@@ -176,9 +176,11 @@ const Surface = tiwi.view`
 `;
 
 // The rows' column.
-const Rows = tiwi.view`
+const Rows = tiwi.scroll`
   flex
   flex-col
+  shrink
+  min-h-0
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
@@ -523,7 +525,7 @@ export const MenuList: FC<MenuListProps> = props => {
     >
       {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
           them (T535). */}
-      <Rows role="none">
+      <Rows role="none" scrollBar={false}>
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;

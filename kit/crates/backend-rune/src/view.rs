@@ -199,7 +199,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            reports_scroll(s.min_h(0.0), id, p)
+            let mut s = reports_scroll(s.min_h(0.0), id, p);
+            if std::env::var_os("KIT_T1543").is_some() {
+                s = s.on_scroll_offset(move |pos| eprintln!("kit: t1543 offset id={id} max={} viewport={} wall={:.1}", pos.max[1], pos.viewport[1], crate::now_ms()));
+            }
+            s
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);

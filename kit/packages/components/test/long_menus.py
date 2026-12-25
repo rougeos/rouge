@@ -58,6 +58,28 @@ def picture(ctl, name):
     open(os.path.join(FILES, name + ".png"), "wb").write(ask(ctl, {"cmd": "picture"})["png"])
 
 
+def widths(a, node):
+    """The menu's and its first row's widths, and the roles from the menu down to that row."""
+    def chain(n, roles):
+        if n.get("id") == f"{node}-v1":
+            return roles + [n.get("role")]
+        for c in n.get("children", []):
+            got = chain(c, roles + [n.get("role")] if n.get("id") == node or roles else roles)
+            if got:
+                return got
+        return None
+    t = a.tree()
+    m = find(t, node)
+    return (m["bounds"][2] if m else None), find(t, f"{node}-v1")["bounds"][2], chain(t, [])
+
+
+def first(a, node):
+    """The trace's lines of the first opening: what was drawn, and what the scroll area was told."""
+    ls = [l for l in o.lines(a, "kit:") if "t1543" in l or "overlay-first-frame" in l or "overlay-step" in l and " opened " in l]
+    at = next((i for i, l in enumerate(ls) if "t1543 offset" in l), None)
+    print(f"{node}: around the first offset told: {ls[max(0, at - 3):at + 5] if at is not None else ls[-5:]}", flush=True)
+
+
 def run(work, surfaces):
     path = "surface" if surfaces else "window"
     comp, log, log_path, ctl, a = o.session(work, surfaces, bundle=BUNDLE, size="400x300")
@@ -69,6 +91,9 @@ def run(work, surfaces):
             tag = f"{path}-{kind}"
             open_(a, ctl, w, trigger, node)
             picture(ctl, tag + "-open")
+            print(f"{tag}: menu width, row width, roles: {widths(a, node)}", flush=True)
+            if kind == "menu":
+                first(a, tag)
             r = rows(a, node)
             tb = find(a.tree(), trigger)["bounds"]
             if surfaces:

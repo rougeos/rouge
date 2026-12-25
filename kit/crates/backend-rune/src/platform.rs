@@ -82,6 +82,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
     app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {
         crate::caret::drawn(rt);
+        if std::env::var_os("KIT_T1543").is_some() {
+            eprintln!("kit: t1543 frame wall={:.1}", crate::now_ms());
+        }
         if records_first_rows {
             crate::first_rows::drawn(slot, rt);
         }
