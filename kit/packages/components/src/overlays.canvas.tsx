@@ -93,6 +93,14 @@ const LONG = [
   { value: "h", label: "Helvetica" }, { value: "i", label: "Inter" },
 ];
 
+// More items than any window has room for (docs/overlays.md, "A menu longer than its room").
+const MANY_FONTS = Array.from({ length: 80 }, (_, i) => ({ value: `f${i + 1}`, label: `Font ${i + 1}` }));
+const MANY: MenuEntry[] = [
+  ...ARRANGE.slice(0, 3),
+  { value: "fonts", label: "Font", submenu: MANY_FONTS },
+  ...Array.from({ length: 80 }, (_, i) => ({ value: `i${i + 1}`, label: `Item ${i + 1}` })),
+];
+
 const VIEW: MenuEntry[] = [
   { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
   { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", isChecked: true },
@@ -565,6 +573,29 @@ export const MenuBarOpen = entry("Menu bar", () => (
     <BarRoom />
   </Stage>
 ), { group: "Components/Menu", size: [640, 580], keywords: ["dropdown"] });
+
+export const MenuLong = entry("Menu: long", () => (
+  <Stage>
+    <Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note>
+    <Line4>
+      <Menu label="Arrange" entries={MANY} onAction={() => {}} defaultSubmenu="fonts" testID="long"
+        trigger={<Button>Arrange</Button>} />
+    </Line4>
+  </Stage>
+), { group: "Components/Menu", size: [640, 480], keywords: ["dropdown", "scroll"] });
+
+export const SelectLong = entry("Select: long", () => (
+  <Stage>
+    <Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note>
+    <Top6>
+      <Labeled>
+        <Text $weight="medium">Font</Text>
+        <OpenRoom />
+        <Select label="Font" options={MANY_FONTS} defaultValue="f40" width={140} isInitiallyOpen testID="long-select" />
+      </Labeled>
+    </Top6>
+  </Stage>
+), { group: "Components/Select", size: [640, 480], keywords: ["dropdown", "scroll"] });
 
 // The list opens over its trigger, as AppKit's pop-up button: the chosen row over the trigger,
 // its label where the trigger's is.
