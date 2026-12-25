@@ -3,7 +3,7 @@
 //! btrfs hands a metadata chunk back only when nothing in it is used, and
 //! data never goes into one. So a chunk that holds one tree block which is
 //! never written again stays the metadata's for good. That block is the tree
-//! of an "anchor": a tiny read-only subvolume, one a chunk. To bring a chunk
+//! of an "anchor": an empty read-only subvolume, one a chunk. To bring a chunk
 //! about, and an anchor into it, a filler of small files is written and then
 //! deleted.
 
@@ -41,21 +41,6 @@ pub fn chunk_length(size: u64) -> u64 {
     }
 }
 
-/// A piece of filler inside the metadata, and the 2 MiB the kernel's rule
-/// below counts beside what is used.
-const PIECE_AND_MARGIN: u64 = 10 * MIB;
-
-/// The free space inside the metadata's chunks (`total` bytes) under which
-/// one more piece of filler may make the kernel take a chunk, so that it is
-/// written only where one may be taken. Linux 7.4, fs/btrfs/block-group.c,
-/// `should_alloc_chunk`: unless forced, a chunk is taken once
-/// `used + 2 MiB` reaches 80 % of `total`, `used` being what is in use,
-/// reserved, pinned or read-only. (It is also forced when a reservation does
-/// not fit, which takes far less free than this.)
-fn slack(total: u64) -> u64 {
-    (total / 5).max(64 * MIB) + PIECE_AND_MARGIN
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chunk {
     pub start: u64,
@@ -79,8 +64,6 @@ pub struct State {
     pub free: u64,
     /// The metadata's chunks.
     pub chunks: Vec<Chunk>,
-    /// Free inside them.
-    pub metadata_free: u64,
 }
 
 pub trait Disk {
@@ -94,15 +77,29 @@ pub trait Disk {
     fn state(&mut self) -> Result<State, String>;
     /// Write one more piece of filler. `false`: the partition has no room.
     fn fill(&mut self) -> Result<bool, String>;
-    /// Make an anchor; keep it if its tree lies in one of `missing`, and say
-    /// where, else delete it.
-    fn try_anchor(&mut self, missing: &[Chunk]) -> Result<Option<u64>, String>;
+    /// Make an anchor, and keep it if its tree lies in one of `missing`.
+    fn try_anchor(&mut self, missing: &[Chunk]) -> Result<Try, String>;
     /// Have btrfs give back the chunks the filler leaves empty.
     fn reclaim(&mut self) -> Result<(), String>;
-    /// The pieces of filler after which something is wrong.
-    fn most_pieces(&self, state: &State, want: u64) -> u64 {
-        3 * (want + state.chunks.iter().map(|c| c.length).sum::<u64>()) / (8 * MIB) + 64
-    }
+    /// Whether the run has had the time it was given.
+    fn out_of_time(&mut self) -> bool;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Try {
+    /// Kept: its tree's block is there.
+    Held(u64),
+    /// Its tree was elsewhere: deleted.
+    Missed,
+    NoRoom,
+}
+
+/// Why the making stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    Held,
+    NoRoom,
+    OutOfTime,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -119,6 +116,12 @@ pub enum Outcome {
     },
     /// The partition has too little room now; the next start looks again.
     NoRoom {
+        held: u64,
+        want: u64,
+        added: u64,
+    },
+    /// The time given is over; the next start goes on.
+    OutOfTime {
         held: u64,
         want: u64,
         added: u64,
@@ -141,6 +144,13 @@ impl fmt::Display for Outcome {
                     m(added)
                 )
             }
+            Outcome::OutOfTime { held, want, added } => write!(
+                f,
+                "metadata room: {} of {} MiB held, {} MiB of it now; out of time, goes on at the next start",
+                m(held),
+                m(want),
+                m(added)
+            ),
             Outcome::NoRoom { held, want, added } => write!(
                 f,
                 "metadata room: {} of {} MiB held, {} MiB of it now; not enough free space for more, \
@@ -181,7 +191,9 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
     if had >= want {
         return Ok(Outcome::Had { held: had, want });
     }
-    let made = fill_until_held(disk, want, &mut anchors);
+    // Pieces of filler after which something is wrong.
+    let most = 3 * (want + first.chunks.iter().map(|c| c.length).sum::<u64>()) / (8 * MIB) + 64;
+    let end = fill_until_held(disk, want, most, &mut anchors);
     // Whatever happened, the filler goes.
     let cleared = disk.clear_filler().and_then(|was| {
         disk.commit()?;
@@ -190,57 +202,68 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
         }
         Ok(())
     });
-    let enough = made?;
+    let end = end?;
     cleared?;
-    let now = held(&disk.state()?.chunks, &anchors);
+    // Read again, not taken from the list: what is there now.
+    let chunks = disk.state()?.chunks;
+    let now = held(&chunks, &disk.anchors(&chunks)?);
     let added = now.saturating_sub(had);
-    Ok(if enough && now >= want {
-        Outcome::Made { held: now, want, added }
-    } else if !enough {
-        Outcome::NoRoom { held: now, want, added }
-    } else {
-        return Err(format!(
-            "{} MiB held of {} after the filler went",
-            now / MIB,
-            want / MIB
-        ));
+    Ok(match end {
+        End::Held if now >= want => Outcome::Made { held: now, want, added },
+        End::Held => {
+            return Err(format!(
+                "{} MiB held of {} after the filler went",
+                now / MIB,
+                want / MIB
+            ))
+        }
+        End::NoRoom => Outcome::NoRoom { held: now, want, added },
+        End::OutOfTime => Outcome::OutOfTime { held: now, want, added },
     })
 }
 
-/// `false`: stopped for want of room.
-fn fill_until_held(disk: &mut impl Disk, want: u64, anchors: &mut Vec<u64>) -> Result<bool, String> {
+/// Filler is written only where a chunk may be taken, so that none is ever
+/// taken below the reserve.
+fn fill_until_held(disk: &mut impl Disk, want: u64, most: u64, anchors: &mut Vec<u64>) -> Result<End, String> {
     let mut pieces = 0;
     loop {
         disk.commit()?;
         let s = disk.state()?;
         if held(&s.chunks, anchors) >= want {
-            return Ok(true);
+            return Ok(End::Held);
         }
-        let every_chunk_held = s.chunks.iter().all(|c| anchors.iter().any(|&a| c.holds(a)));
-        let total = s.chunks.iter().map(|c| c.length).sum();
-        if (every_chunk_held || s.metadata_free < slack(total)) && !may_take_a_chunk(&s) {
-            return Ok(false);
+        if disk.out_of_time() {
+            return Ok(End::OutOfTime);
         }
-        if pieces >= disk.most_pieces(&s, want) {
+        let missing: Vec<Chunk> = s
+            .chunks
+            .iter()
+            .filter(|c| !anchors.iter().any(|&a| c.holds(a)))
+            .copied()
+            .collect();
+        if !missing.is_empty() {
+            match disk.try_anchor(&missing)? {
+                Try::Held(at) => {
+                    anchors.push(at);
+                    continue;
+                }
+                Try::Missed => {}
+                Try::NoRoom => return Ok(End::NoRoom),
+            }
+        }
+        if !may_take_a_chunk(&s) {
+            return Ok(End::NoRoom);
+        }
+        if pieces >= most {
             return Err(format!(
                 "no end: {pieces} pieces of filler, {} MiB held",
                 held(&s.chunks, anchors) / MIB
             ));
         }
         if !disk.fill()? {
-            return Ok(false);
+            return Ok(End::NoRoom);
         }
         pieces += 1;
-        disk.commit()?;
-        let missing: Vec<Chunk> = disk
-            .state()?
-            .chunks
-            .into_iter()
-            .filter(|c| !anchors.iter().any(|&a| c.holds(a)))
-            .collect();
-        if !missing.is_empty() {
-            anchors.extend(disk.try_anchor(&missing)?);
-        }
     }
 }
 

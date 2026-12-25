@@ -1488,8 +1488,8 @@ def lock_checks(b):
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV15"]
-SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
+SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1543,9 +1543,10 @@ SV_TITLES = {
              "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
              "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
              "fails if SV2 failed"),
-    "SV15": ("The partition's metadata has its room", "rouge-metadata-room.service ran well, in at most 60 s, and ended before the account "
-             "service started; the metadata's total on the test disk is what the rule says for its size; the program run "
-             "again finds nothing to do (spec 26 section 10)"),
+    "SV15": ("The partition's metadata has its room, and keeps it", "after the restart: at the first start "
+             "rouge-metadata-room.service made it, in at most 60 s, before the account service started; at this start "
+             "there was nothing to do; the metadata's total on the test disk is what the rule says for its size, no "
+             "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
 }
 
 
