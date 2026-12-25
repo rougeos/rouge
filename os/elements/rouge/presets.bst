@@ -14,8 +14,7 @@
 # And drop-ins: one keeps systemd-network-generator.service from running
 # (systemd-networkd enables it with itself through Also=, which no preset can
 # stop); one lets systemd-boot-update.service run only in an image that holds
-# a signed loader; one keeps systemd-nsresourced's socket out of the user
-# database directory, so user lookups do not start it; one keeps the main
+# a signed loader; one keeps the main
 # system's half of systemd's TPM setup from running (T096).
 #
 # And systemd's SSH generator masked (task T216): with sshd in the image it
@@ -25,6 +24,12 @@
 # credentials ssh.listen and ssh.ephemeral-authorized_keys-all. No image of
 # ours uses it: the TEST/dev image runs sshd.service on its own terms
 # (test/dev.bst). Integrity test PD checks that the product takes no SSH.
+#
+# And, masked, the sockets systemd links statically, which no preset can turn
+# off: storage volumes and the factory reset (T247).
+#
+# And systemd-resolved's answers for this machine's name over LLMNR and mDNS
+# turned off (T247).
 #
 # And systemd's cloud metadata generator masked (task T247): on a machine it
 # takes for a cloud's, it would start the metadata socket and a network for
@@ -98,7 +103,7 @@ config:
   - install -Dm644 rouge-boot-once.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-boot-once.conf"
   - install -Dm644 50-rouge-no-network-generator.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-network-generator.service.d/50-rouge-no-network-generator.conf"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
-  - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
+  - install -Dm644 50-rouge-no-name-answers.conf "%{install-root}%{indep-libdir}/systemd/resolved.conf.d/50-rouge-no-name-answers.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
   - install -Dm644 50-rouge-timesyncd-no-stub.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-timesyncd.service.d/50-rouge-timesyncd-no-stub.conf"
   - install -Dm644 50-rouge-fwupd-refresh.conf "%{install-root}%{indep-libdir}/systemd/system/fwupd-refresh.timer.d/50-rouge-fwupd-refresh.conf"
@@ -114,7 +119,11 @@ config:
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"
   - |
-    install -d "%{install-root}%{sysconfdir}/systemd/system"
+    install -d "%{install-root}%{sysconfdir}/systemd/system" "%{install-root}%{sysconfdir}/systemd/user"
+    ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/user/systemd-storage-fs.socket"
+    for u in systemd-storage-block.socket systemd-storage-fs.socket systemd-factory-reset.socket; do
+      ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system/$u"
+    done
     for u in systemd-sysext.service systemd-sysext.socket systemd-sysext@.service \
              systemd-sysext-initrd.service systemd-sysext-sysroot.service \
              systemd-confext.service systemd-confext-initrd.service systemd-confext-sysroot.service; do

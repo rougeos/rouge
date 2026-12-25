@@ -546,6 +546,36 @@ def enabled_here():
         sys.exit(1)
 
 
+# What may listen on the network, loopback aside (task T247): (protocol,
+# program, port; None for any) with the reason. S1 reads the TEST image, which
+# has the product's units and the development door: the product has no shell.
+LISTENERS = {
+    ("udp", "systemd-network", 68): "DHCP: the wired network's address",
+    ("udp", "systemd-network", 546): "DHCPv6, when a router asks for it",
+    ("udp", "avahi-daemon", None): "mDNS (5353) and its port for one-off queries (Q157)",
+    ("udp", "systemd-timesyn", None): "the clock's own port while it asks a time server",
+    ("tcp", "sshd", 22): "the development door, in the TEST image alone",
+}
+
+
+def listening_problems(out):
+    """What `ss -Hlntup` shows that LISTENERS does not allow. Output without
+    avahi's mDNS port was not read, and is a problem too."""
+    problems, read = [], False
+    for line in out.replace("\r", "").splitlines():
+        f = line.split()
+        if len(f) < 6 or f[0] not in ("udp", "tcp"):
+            continue
+        address, port = f[4].rsplit(":", 1)
+        if address.startswith(("127.", "[::1]")):
+            continue
+        program = (re.search(r'\(\("([^"]*)"', line) or [None, "?"])[1]
+        read = read or (program, port) == ("avahi-daemon", "5353")
+        if (f[0], program, int(port)) not in LISTENERS and (f[0], program, None) not in LISTENERS:
+            problems.append(f"listens: {f[0]} {f[4]} {program}")
+    return problems if read else problems + ["the list of listening sockets was not read"]
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -557,7 +587,7 @@ def t_startup():
     crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
             "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
             "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
-            "10-rouge.preset files end with 'disable *'; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
+            "10-rouge.preset files end with 'disable *'; only what LISTENERS names listens on the network; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
             ") ran, and the journal's catalog is readable; the login banner names Rouge and its version, not the "
             "platform (T076); nothing in the start waits for a graphics card's driver: status lines only when "
             "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
@@ -607,12 +637,8 @@ def t_startup():
             # (spec 24 section 12.7) a new one per boot would show here as a leak.
             ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
                                "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
-            # Who starts systemd-nsresourced: its socket, its userdb link, and
-            # when it and userdbd became active (spec 24 section 12.7).
-            ("nsresourced", "ls -l /run/systemd/userdb/ 2>&1; "
-                            "for u in systemd-nsresourced.socket systemd-nsresourced.service systemd-userdbd.service rouge-accounts.service; do "
-                            "echo \"$u $(systemctl show -P ActiveState $u) active-at $(systemctl show -P ActiveEnterTimestampMonotonic $u)\"; done; "
-                            "journalctl -b -o short-monotonic --no-pager -u systemd-nsresourced.service 2>&1 | head -5"),
+            # What listens on the network (task T247).
+            ("listening", "ss -Hlntup"),
             # T096: when each unit that touches the ESP (/boot, an automount of
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages (spec 24
@@ -652,7 +678,6 @@ def t_startup():
                              "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -8; "
                              "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                              + WATCHED_CMD + "; "
-                             "echo \"nsresourced $(systemctl show -P ActiveState systemd-nsresourced.service)\"; "
                              "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"", timeout=300)
             except vmtest.Timeout as e:
                 o = f"timeout: {e}"
@@ -675,6 +700,7 @@ def t_startup():
             if left > 0:
                 (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
     problems, enabled_table = check_enabled(out["our presets"], out["enable links"])
+    problems += listening_problems(out["listening"])
     startup = startup_record(boot_texts)
     slow = [f"boot {i + 1}: {b['userspace']} s" for i, b in enumerate(startup)
             if b.get("userspace", 0) > USERSPACE_LIMIT]
