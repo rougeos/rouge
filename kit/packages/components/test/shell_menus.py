@@ -171,6 +171,9 @@ def main():
             button(p, "press")
             time.sleep(0.1)
             button(p, "release")
+            # The release is the app's to hear: a title's menu is held open until it has, and a
+            # press made within a few milliseconds of it is dropped, which no hand does.
+            bar_inspect.idle(3)
 
         def in_window(node):
             """The centre of one of the window's elements, on the screen."""

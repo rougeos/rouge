@@ -360,7 +360,7 @@ into the image's, whose element names its own features); the popup path runs onl
   right-click needs a second press.
 
 - **A press held into a menu (T1550):** done on our desktop: press on the trigger, let go over an
-  item, in a window's menu, a submenu, a select's list and a menu bar. Not done: the same from a
+  item, in a window's menu, a submenu, a select's list and a menu bar; Escape while held closes it, as in the window. Not done: the same from a
   trigger inside a popup (a select in a popover: the list stays open, and a click chooses), touch,
   and another compositor, which may give the release to another window of the app and leave the
   menu open. On macOS: not tried.

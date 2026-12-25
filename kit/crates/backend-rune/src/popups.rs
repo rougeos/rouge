@@ -238,6 +238,8 @@ struct Popups {
     open: Cell<Option<NodeId>>,
     /// The press held on a trigger of this window, or shell surface.
     press: Cell<Option<Press>>,
+    /// Escape was pressed in a popup while `press` was held.
+    is_escaped: Cell<bool>,
 }
 
 thread_local! {
@@ -268,6 +270,7 @@ impl Popups {
             focused_at: Cell::new(None),
             open: Cell::new(None),
             press: Cell::new(None),
+            is_escaped: Cell::new(false),
         })
     }
 
@@ -804,6 +807,17 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
         }
         tx.live_only();
     });
+    // Escape while the trigger's press is held: the popup has the keyboard and the window the press.
+    // It is cancelled there, at the next poll, as Escape cancels it for a menu drawn in the window.
+    let sized = match of(at).press.get() {
+        Some(_) => sized.on_escape(move |_h: &mut Host, tx: &mut Tx| {
+            let popups = of(at);
+            popups.is_escaped.set(true);
+            popups.wake();
+            tx.live_only();
+        }),
+        None => sized,
+    };
     crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit.child(sized)).child(crate::overlay::layer())
 }
 
@@ -1075,6 +1089,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         notes
     });
     let _ = host.schedule_retry_wake(tx);
+    if popups.is_escaped.take() {
+        tx.cancel_pointer();
+    }
     let mut changed = false;
     let mut reheld = Vec::new();
     let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
