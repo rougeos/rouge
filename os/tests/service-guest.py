@@ -829,9 +829,10 @@ def sv15(V):
     """SV15: the partition's metadata has its room, and keeps it (spec 26
     section 10). The disk was made with it (os/tools/make-disk-subvol), so at
     the first start the unit ran, before the account service, and found
-    nothing to do, as at this one; the metadata's total is what the rule says for this disk, no filler is left,
-    and btrfs takes no metadata chunk back of its own. The rule is stated here
-    again, so that a change of it in the program alone is seen."""
+    nothing to do, as at this one; the metadata's total is what the rule says
+    for this disk, only anchors are in its folder, and btrfs takes no metadata
+    chunk back of its own. The rule is stated here again, so that a change of
+    it in the program alone is seen."""
     unit = "rouge-metadata-room.service"
     first = journal_of(-1, unit)
     said = [m for _, m in first if m.startswith("metadata room:")]
@@ -840,9 +841,10 @@ def sv15(V):
     finished = [t for t, m in first if m.startswith("Finished ")]
     took = finished[0] - starting[0] if starting and finished else -1
     V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
-    accounts = [t for t, m in journal_of(-1, "rouge-accounts.service") if m.startswith("Started ")]
+    # The account service's first line: a simple unit says only "Started ".
+    accounts = [t for t, m in journal_of(-1, "rouge-accounts.service") if m.startswith(("Starting ", "Started "))]
     V.note("SV15", "order", bool(finished and accounts) and finished[0] <= accounts[0],
-           f"the room done at {finished[:1]} s, the account service started at {accounts[:1]} s")
+           f"the room done at {finished[:1]} s, the account service starting at {accounts[:1]} s")
     now = [m for _, m in journal_of(0, unit) if m.startswith("metadata room:")]
     V.note("SV15", "nothing", len(now) == 1 and now[0].endswith("nothing to do"), f"this start: {now}")
     rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")
@@ -863,7 +865,8 @@ def sv15(V):
     top = "/run/sv/top"
     rc, out, err = sh(f"mkdir -p {top} && mount --make-private -o ro,subvolid=5 "
                       f"\"$(findmnt -no SOURCE /var/lib/rouge/machine | sed 's/\\[.*//')\" {top} && ls -A {top}/metadata-room")
-    V.note("SV15", "filler", rc == 0 and "fill" not in out.split() and len(out.split()) > 0, f"rc={rc} {out.split()} {err}")
+    names = out.split()
+    V.note("SV15", "filler", rc == 0 and bool(names) and all(n.isdigit() for n in names), f"rc={rc} {names} {err}")
     sh(f"umount {top}")
     uuid = sh("findmnt -no UUID /var/lib/rouge/machine")[1]
     knobs = {}

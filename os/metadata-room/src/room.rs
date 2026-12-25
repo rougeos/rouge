@@ -197,7 +197,8 @@ fn may_take_a_chunk(s: &State) -> bool {
 
 pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
     // The filler of a run that was cut goes before anything else.
-    if disk.clear_filler()? {
+    let cut = disk.clear_filler()?;
+    if cut {
         disk.commit()?;
         disk.reclaim()?;
     }
@@ -217,7 +218,18 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
     }
     // Pieces of filler after which something is wrong.
     let most = 3 * (want + first.chunks.iter().map(|c| c.length).sum::<u64>()) / (8 * MIB) + 64;
+    let found = anchors.len();
     let end = fill_until_held(disk, want, most, &mut anchors);
+    // A limited run that ran out of time with nothing more held would do the
+    // same at every start: it says so for the next one. Not after a cut run,
+    // whose filler took the time. Written before the filler goes, so that a
+    // cleaning that is cut off leaves the note too.
+    let stuck = !cut && disk.limited() && end == Ok(End::OutOfTime) && anchors.len() == found;
+    let noted = if stuck {
+        disk.set_note(Some((had, want)))
+    } else {
+        Ok(())
+    };
     // Whatever happened, the filler goes.
     let cleared = disk.clear_filler().and_then(|was| {
         disk.commit()?;
@@ -227,17 +239,15 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
         Ok(())
     });
     let end = end?;
+    noted?;
     cleared?;
     // Read again, not taken from the list: what is there now.
     let chunks = disk.state()?.chunks;
     let now = held(&chunks, &disk.anchors(&chunks)?);
     let added = now.saturating_sub(had);
-    // A limited run that ran out of time with nothing more held would do the
-    // same at every start: it says so for the next one. Every other run that
-    // ends takes that back.
-    let left = (disk.limited() && end == End::OutOfTime && added == 0).then_some((now, want));
-    if left != note {
-        disk.set_note(left)?;
+    // Every other run that ends takes the note back.
+    if !stuck && note.is_some() {
+        disk.set_note(None)?;
     }
     Ok(match end {
         End::Held if now >= want => Outcome::Made { held: now, want, added },
