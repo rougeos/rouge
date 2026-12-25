@@ -52,6 +52,7 @@ export function useHold(ref: { current: any }, opts: { open: () => void; close: 
   const g = useRef<{ start: Pt; hasMoved: boolean } | null>(null);
   const quiet = useRef(0);
   const onTrack = (e: TrackEvent) => {
+    console.error(`t1550: track ${e.phase} x=${e.x} y=${e.y} dx=${e.dx} dy=${e.dy} canceled=${e.canceled} hasDrive=${!!drive.current}`);
     if (e.phase === "down") {
       const r = ref.current ? native.rect(ref.current) : null;
       g.current = { start: [(r ? r[0] : 0) + e.x, (r ? r[1] : 0) + e.y], hasMoved: false };

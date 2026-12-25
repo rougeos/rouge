@@ -81,7 +81,7 @@ class Rig:
         return p1
 
 
-WIRE = re.compile(r"wl_pointer|xdg_popup|get_popup|get_toplevel|get_layer_surface|get_xdg_surface|kit: overlay-(?:step id=\d+ opened|closed|dismissed|placed)|shell-menus: picked")
+WIRE = re.compile(r"t1550:|kit: overlay-window-|wl_keyboard#\d+\.(?:enter|leave)|wl_pointer|xdg_popup|get_popup|get_toplevel|get_layer_surface|get_xdg_surface|kit: overlay-(?:step id=\d+ opened|closed|dismissed|placed)|shell-menus: picked")
 
 
 def wire(text):
@@ -96,13 +96,13 @@ def wire(text):
                 continue
             if re.search(r"\.motion\b", l):
                 kind = "motion"
-        l = re.sub(r"^\[[\d .]+\]\s*", "", l.strip())[:170]
+        l = l.strip()
         if kind and kind == last:
             n += 1
-            out[-1] = f"{out[-1].split('  (x')[0]}  (x{n}, last: {l.split('motion', 1)[1].strip()})"
+            out[-1] = f"{out[-1].split('  (x')[0]}  (x{n}, last: {l.split('.motion', 1)[-1][:80]})"
             continue
         last, n = kind, 1
-        out.append(l)
+        out.append(l[:260])
     return out
 
 
