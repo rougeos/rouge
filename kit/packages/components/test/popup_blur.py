@@ -478,8 +478,6 @@ def popups_of(err):
 
 def told_first(events):
     """Told before the first commit that has a buffer."""
-    if "buffer" not in events:
-        return False
     at = events.index("commit", events.index("buffer"))
     return "set_rects" in events[:at]
 
@@ -536,8 +534,11 @@ def wire(work):
         seen = [{"dismissed": p["dismissed"], "events": squeeze(p["events"])} for p in popups]
         # Six openings, and one more each time a dismissed menu is opened again for the moment
         # before the app has closed it (popups.rs, `sync`), which the trace does not say.
-        check("wire.counted", len(popups) >= 6 and all(p["material"] for p in popups), {"popups": len(popups), "seen": seen})
-        check("wire.told-first", bool(popups) and all(told_first(p["events"]) for p in popups), seen)
+        # One gone before its first buffer showed nothing: it is not one of the six, nor judged on
+        # when its rectangle was told.
+        drawn = [p for p in popups if "buffer" in p["events"]]
+        check("wire.counted", len(drawn) >= 6 and all(p["material"] for p in popups), {"popups": len(popups), "seen": seen})
+        check("wire.told-first", bool(drawn) and all(told_first(p["events"]) for p in drawn), seen)
         again = max((p["events"].count("set_rects") for p in popups), default=0)
         check("wire.told-again", again >= 2, {"most told of one popup": again, "seen": seen})
         check("wire.let-go-first", bool(popups) and all(let_go_first(p) for p in popups), seen)
