@@ -77,7 +77,7 @@ pub(crate) fn encoded(slot: Slot, f: &rune::FrameEncoded) {
 
 pub(crate) fn drawn(slot: Slot, rt: &Runtime<Host>) {
     let Some((seq, at)) = WINDOWS.with(|w| w.borrow_mut().get_mut(&slot).and_then(|w| w.encoded.take())) else { return };
-    let lists = lists(rt.state(), &rt.elements());
+    let lists = lists(&rt.state, &rt.elements());
     WINDOWS.with(|w| {
         if let Some(w) = w.borrow_mut().get_mut(&slot) {
             let line = json!({"window": crate::windows::key(slot), "open": w.open, "frame": seq, "encodedAt": at, "lists": lists});
