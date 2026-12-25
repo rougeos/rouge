@@ -47,7 +47,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f30cfed2ed65af8932021a36ae975617b5392c0c
+  ref: d177985c8cb7d6d2d58b95c4b0121c2ae890d5dd
 - kind: local
   path: files/delivery
   directory: os-delivery

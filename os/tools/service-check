@@ -622,7 +622,11 @@ def check_portal(top, files, bad):
             bad.append(f"{PORTAL_BUS}: SystemdService={unit} is not one of the service's own user units")
     listed = None
     if portal is not None:
-        only_keys(PORTAL_FILE, portal, ("DBusName", "Interfaces"), bad)
+        # UseIn= may be left out: it chooses nothing over our settings. flatpak-portal logs a line
+        # about a file without it.
+        only_keys(PORTAL_FILE, {k: v for k, v in portal.items() if k != "UseIn"}, ("DBusName", "Interfaces"), bad)
+        if portal.get("UseIn", "rouge") != "rouge":
+            bad.append(f"{PORTAL_FILE}: UseIn={portal['UseIn']}; it must be rouge")
         if portal.get("DBusName", bus_name) != bus_name:
             bad.append(f"{PORTAL_FILE}: DBusName={portal['DBusName']}; it must be {bus_name}")
         listed = [i for i in portal.get("Interfaces", "").split(";") if i]
