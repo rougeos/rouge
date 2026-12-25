@@ -381,8 +381,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`, in the pin from `707e8c59`): the menu bar, the launcher and the dock draw one frame for each that somebody waits on | behaviour `presented`: `presented.strip.asked`, `presented.strip.chain` |
 | A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`, in the pin from `a49ff3f1`): a menu that leaves its window is whole in its first frame, a list in a popup glides, and on macOS its letters are the window's | behaviour `popup-blur`: `blur.*.first`, `flick.glides`; the letters by hand on a macOS runner | T1529 |
 | An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`, in the pin from `a49ff3f1`) | behaviour `cursor-shapes`, those two kinds | T100 |
-| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`, in the pin from `d851b8a4`): a click of a person's length leaves a menu in a surface of its own open | the checks of T1550, with a press held for 0.2 s | T1550 |
-| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows` | T1543 |
+| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`, in the pin from `d851b8a4`): a click of a person's length leaves a menu in a surface of its own open | shown in a trial with a press held for 0.2 s; its checks come with the last part of T1550 | T1550 |
+| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows`, with T1543 | T1543 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -1755,7 +1755,8 @@ that fades or moves", below, is its successor, written anew (T1123).
   so the renderer canceled the trigger's press, and the menu closed again on any click longer than the grab's
   round trip.
 - **Used by**: a tracked element that opens a popup (`range.rs`).
-- **Tests**: none in the renderer. In the framework: T1550's, with a press held for as long as a person does.
+- **Tests**: none in the renderer. Shown in a trial with a press held for as long as a person does; the
+  framework's checks come with the last part of T1550.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-25: `9d246b59` (tag `pin-2026-12-25p`), on `a49ff3f1`.
 
@@ -1766,8 +1767,8 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **Why**: T1543. A scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be asked
   from inside the popup, by a layout callback, after the frame that already had the new highlight: frames with
   no highlighted row as the arrow keys scrolled a long menu.
-- **Used by**: `popups.rs` (`ScrollAsk`).
-- **Tests**: none in the renderer. In the framework: behaviour `long-menus`, the arrows in a surface.
+- **Used by**: `popups.rs` (`ScrollAsk`), with T1543.
+- **Tests**: none in the renderer. In the framework, with T1543: behaviour `long-menus`, the arrows in a surface.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.
 
