@@ -8,7 +8,12 @@
 
 # Network cards. Before 80-net-setup-link.rules, so that a .link file with
 # WakeOnLan= turns a card on again in the same event: that is how it is asked.
-ACTION=="add", SUBSYSTEM=="net", ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
+# Once per device: at a second "add" event systemd finds the card's own setting
+# as it was asked and leaves the card alone, so the right taken here would stay
+# away. The mark is read at every event, or a "change" would lose it.
+SUBSYSTEM=="net", IMPORT{db}="ROUGE_WAKE_SET"
+ACTION=="add", SUBSYSTEM=="net", ENV{ROUGE_WAKE_SET}!="1", ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
+ACTION=="add", SUBSYSTEM=="net", ENV{ROUGE_WAKE_SET}="1"
 
 # Touchpads and touchscreens on i2c. The device that wakes is the i2c client:
 # the input device's own parent, or one above its HID device.
