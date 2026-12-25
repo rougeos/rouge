@@ -224,7 +224,6 @@ pub struct Comp {
 
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
-    pub output: Output,
     /// What is kept once for each screen (screens.rs).
     pub screens: Screens,
     /// Toplevels that have not shown anything yet: placed on their first
@@ -524,8 +523,7 @@ impl Comp {
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
-            screens: Screens::new(ScreenState::new(output.clone(), pass_began)),
-            output,
+            screens: Screens::new(ScreenState::new(output, pass_began)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,

@@ -802,17 +802,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     }
     let answer = match req {
         Request::Info => {
-            let mode = state.output.current_mode();
+            let mode = state.screens[state.main_screen()].output.current_mode();
             json!({
                 "ok": true,
                 "pid": std::process::id(),
                 "wayland_display": state.socket_name,
                 "backend": state.backend.describe(),
                 "output": {
-                    "name": state.output.name(),
+                    "name": state.screens[state.main_screen()].output.name(),
                     "size": mode.map(|m| [m.size.w, m.size.h]),
                     "refresh_mhz": mode.map(|m| m.refresh),
-                    "scale": state.output.current_scale().fractional_scale(),
+                    "scale": state.screens[state.main_screen()].output.current_scale().fractional_scale(),
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
@@ -829,7 +829,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             v["ok"] = json!(true);
             v
         }
-        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+        Request::SetScale { output: Some(name), .. } if name != state.screens[state.main_screen()].output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
@@ -841,12 +841,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let want = match &scale {
                 // The way alone: the scale as it is.
                 None if way.is_some() => Some(state.scale(state.main_screen())),
-                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                Some(Value::String(s)) if s == "default" => state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
             };
             // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.output);
+            let px = crate::scale::mode_px(&state.screens[state.main_screen()].output);
             let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
                 (false, _) => Ok(s),
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
@@ -1537,12 +1537,12 @@ fn scrolling_report(state: &Comp) -> Value {
 
 fn scale_report(state: &Comp) -> Value {
     let scale = state.scale(state.main_screen());
-    let mode = state.output.current_mode();
+    let mode = state.screens[state.main_screen()].output.current_mode();
     let logical = state.output_rect(state.main_screen()).size;
     let usable = state.usable_rect(state.main_screen());
-    let d = state.output.user_data().get::<crate::scale::Defaults>();
+    let d = state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>();
     json!({
-        "name": state.output.name(),
+        "name": state.screens[state.main_screen()].output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
         "whole": crate::scale::whole(state.draw_scale(state.main_screen())),
