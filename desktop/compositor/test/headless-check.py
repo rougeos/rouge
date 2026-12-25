@@ -661,7 +661,9 @@ def held_menu(renderer, target, work):
         inside = lambda w, p: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]  # noqa: E731
         free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)  # noqa: E731
                                  for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
-        pa, pb, desk = free(wa, wb), free(wb, wa), (SIZE[0] - 10, SIZE[1] - 10)
+        # The menu below is centered on (10, 10) of the first window: a point of the second clear
+        # of both, at its far side.
+        pa, pb, desk = free(wa, wb), (wb["x"] + wb["width"] - 4, wb["y"] + 2), (SIZE[0] - 10, SIZE[1] - 10)
 
         def button(at, state):
             r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
@@ -671,6 +673,10 @@ def held_menu(renderer, target, work):
             ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
 
         buttons = lambda p: int(p("pointer").split()[3])  # noqa: E731
+        enters = lambda p: int(p("pointer").split()[1])  # noqa: E731
+        k = enters(b)
+        motion(pb)
+        check(not inside(wa, pb) and enters(b) == k + 1, f"{renderer}: held menu: the point on the second window is on it and uncovered: {pb}, enters {k} -> {enters(b)} (T1550)")
         leaves = lambda p: int(p("leaves").split()[1])  # noqa: E731
         dones = lambda: int(a("popup-done").split()[1])  # noqa: E731
         for where, at in (("the desktop", desk), ("another client's window", pb)):
