@@ -188,17 +188,19 @@ def failing():
     # an empty terminal, so that only its answers hold the screen back.
     screen = "/usr/libexec/rouge-test/session/rouge-screen"
     os.makedirs(f"{RUN}/bin", exist_ok=True)
-    for what, cls in (("class", "exit 1"), ("name", "echo user-early")):
+    # A question that fails, and one answered with nothing and no error.
+    for what, cls, who in (("class", "exit 1", "exit 1"), ("name", "echo user-early", "exit 0")):
         with open(f"{RUN}/bin/loginctl", "w") as f:
             f.write('#!/bin/sh\ncase "$*" in\n'
                     'show-seat*) echo c999 ;;\n'
                     f'*"-p Class"*) {cls} ;;\n'
-                    '*"-p Name"*) exit 1 ;;\n'
+                    f'*"-p Name"*) {who} ;;\n'
                     '*) exec /usr/bin/loginctl "$@" ;;\nesac\n')
         os.chmod(f"{RUN}/bin/loginctl", 0o755)
         sh("chvt 5")
-        sh(f"PATH={RUN}/bin:$PATH sh {screen}")
-        check(f"a session in front whose {what} cannot be asked counts as somebody's", front() == "tty5", state())
+        rc = sh(f"PATH={RUN}/bin:$PATH sh {screen}")[0]
+        check(f"a session in front whose {what} cannot be asked counts as somebody's",
+              rc == 0 and front() == "tty5", f"rc={rc} {state()}")
     sh("systemctl start rouge-screen.service; chvt 1")
 
     # Killed once: run again.
@@ -211,17 +213,44 @@ def failing():
     undo("rouge-screen.service", "g20")
 
     # A sign-in screen that cannot start.
-    drop_in("rouge-greeter.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+    def text_login():
+        return active("getty@tty1.service") and front() == "tty1"
+
+    def broken(on):
+        if on:
+            drop_in("rouge-greeter.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+        else:
+            undo("rouge-greeter.service", "g20")
+            sh("systemctl reset-failed rouge-greeter")
+
+    broken(True)
     sh("systemctl stop rouge-greeter; systemctl restart rouge-screen.service")
-    login = wait(lambda: active("getty@tty1.service") and front() == "tty1", 40)
-    check("a sign-in screen that cannot start ends in the text login", login, state())
+    check("a sign-in screen that cannot start ends in the text login", wait(text_login, 40), state())
+
+    # The late call, killed while it waits for that screen: run again, it must
+    # still come to the text login.
+    sh("systemctl stop getty@tty1; rm -f /run/rouge-text-login; systemctl start --no-block rouge-screen-late.service")
+    waiting = wait(lambda: out("systemctl is-active rouge-greeter") == "activating"
+                   and out("systemctl is-active rouge-screen-late") == "activating", 10)
+    sh("systemctl kill -s KILL rouge-screen-late.service")
+    check("the late call, killed while the sign-in screen starts, ends in the text login all the same",
+          waiting and wait(text_login, 40), f"waiting={waiting} {state()}")
+
+    # On an empty terminal and with a screen that could start, only the text
+    # login that was fallen back to holds the late call back.
+    broken(False)
+
+    def getty():
+        return out("systemctl show -P InvocationID getty@tty1.service")
+
+    sh("chvt 5")
+    before = getty()
     sh("systemctl start rouge-screen-late.service")
     check("the late call leaves that text login alone",
-          active("getty@tty1.service") and os.path.exists("/run/rouge-text-login")
-          and not active("rouge-greeter.service"), state())
-    undo("rouge-greeter.service", "g20")
+          before and getty() == before and os.path.exists("/run/rouge-text-login")
+          and not active("rouge-greeter.service"), f"{before} {getty()} {state()}")
     # The text login of this image logs root in, over which nothing comes.
-    sh("systemctl stop getty@tty1; systemctl reset-failed rouge-greeter; systemctl restart rouge-screen.service")
+    sh("systemctl stop getty@tty1; systemctl restart rouge-screen.service")
     check("and the sign-in screen comes again once it can", wait(greeter_front, 30), state())
 
 

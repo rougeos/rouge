@@ -132,7 +132,10 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
     // Only a folder that this try opened is closed again: what the sign-in
     // says of it, noted before anything is waited for.
     t.open = reply["already"] != false;
-    w.note(Some(&t));
+    if !w.note(Some(&t)) {
+        undo(w, &t);
+        return Some(json!({"answer": "unavailable", "reason": "error"}));
+    }
     if gone() {
         undo(w, &t);
         return None;
@@ -525,7 +528,7 @@ mod tests {
     impl World for Fake {
         fn note(&mut self, t: Option<&Try>) -> bool {
             self.notes.push(t.cloned());
-            true
+            self.fails != "second note" || self.notes.len() != 2
         }
         fn is_open(&mut self, _: &str) -> bool {
             self.was_open
@@ -635,15 +638,27 @@ mod tests {
 
     #[test]
     fn the_note_takes_what_the_sign_in_says_of_the_folder() {
-        // Closed, or opened, between the first look and the sign-in.
+        // Closed, or opened, between the first look and the sign-in. Noted
+        // before the try looks whether its caller is still there, and before
+        // it asks after the session.
         for already in [false, true] {
-            let mut w = fake(done(already), true, "");
-            w.was_open = !already;
-            let (_, w, _) = run(w, &HERE);
-            let note = |open| Some(Try { user: "u".into(), open, started: false });
-            assert_eq!(w.notes, [note(!already), note(already), None]);
-            assert_eq!(w.did.contains(&"signout"), false);
+            for (running, gone) in [(Some(true), false), (None, false), (Some(true), true)] {
+                let mut w = fake(done(already), true, "");
+                (w.was_open, w.running) = (!already, running);
+                let (_, w, _) = run(w, &|| gone);
+                let note = |open| Some(Try { user: "u".into(), open, started: false });
+                assert_eq!(w.notes, [note(!already), note(already), None], "{running:?} {gone}");
+                assert_eq!(w.did.contains(&"signout"), !already && (running.is_none() || gone));
+            }
         }
+    }
+
+    #[test]
+    fn a_note_that_cannot_be_rewritten_ends_the_try() {
+        let (a, w, steps) = run(fake(done(false), false, "second note"), &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "unavailable", "reason": "error"}));
+        assert_eq!(w.did, ["signout"]);
+        assert_eq!(steps, ["checking"]);
     }
 
     #[test]
