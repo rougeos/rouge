@@ -97,6 +97,7 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 # For the check of the session bus's unit below.
 - freedesktop-sdk.bst:components/dbus.bst
+- freedesktop-sdk.bst:components/grep.bst
 
 variables:
   strip-binaries: ''
@@ -118,7 +119,8 @@ config:
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
   - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
   # Our drop-in states the whole command: it must not outlive a change of theirs.
-  - grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  - |
+    grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
   - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
   - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
