@@ -827,15 +827,15 @@ def journal_of(boot, unit):
 
 def sv15(V):
     """SV15: the partition's metadata has its room, and keeps it (spec 26
-    section 10). At the first start the unit made it, in at most 60 s, before
-    the account service started; at this one there was nothing to do; the
-    metadata's total is what the rule says for this disk, no filler is left,
+    section 10). The disk was made with it (os/tools/make-disk-subvol), so at
+    the first start the unit ran, before the account service, and found
+    nothing to do, as at this one; the metadata's total is what the rule says for this disk, no filler is left,
     and btrfs takes no metadata chunk back of its own. The rule is stated here
     again, so that a change of it in the program alone is seen."""
     unit = "rouge-metadata-room.service"
     first = journal_of(-1, unit)
     said = [m for _, m in first if m.startswith("metadata room:")]
-    V.note("SV15", "made", len(said) == 1 and said[0].endswith("MiB of it now"), f"the first start: {said}")
+    V.note("SV15", "made", len(said) == 1 and said[0].endswith("nothing to do"), f"the first start: {said}")
     starting = [t for t, m in first if m.startswith("Starting ")]
     finished = [t for t, m in first if m.startswith("Finished ")]
     took = finished[0] - starting[0] if starting and finished else -1

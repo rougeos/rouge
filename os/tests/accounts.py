@@ -1543,9 +1543,9 @@ SV_TITLES = {
              "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
              "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
              "fails if SV2 failed"),
-    "SV15": ("The partition's metadata has its room, and keeps it", "after the restart: at the first start "
-             "rouge-metadata-room.service made it, in at most 60 s, before the account service started; at this start "
-             "there was nothing to do; the metadata's total on the test disk is what the rule says for its size, no "
+    "SV15": ("The partition's metadata has its room, and keeps it", "after the restart: the test disk was "
+             "made with it, so at the first start rouge-metadata-room.service ran, before the account service started, "
+             "and found nothing to do, as at this start; the metadata's total on the test disk is what the rule says for its size, no "
              "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
 }
 
