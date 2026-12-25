@@ -2593,13 +2593,15 @@ fn main() {
                 "ok".into()
             }
             ["move"] => {
-                win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
+                let serial = cx.last_press();
+                win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), serial);
                 cx.roundtrip();
                 "ok".into()
             }
             ["resize", edges] => {
                 let e = xdg_toplevel::ResizeEdge::try_from(edges.parse::<u32>().unwrap()).unwrap();
-                win.as_ref().unwrap().toplevel.resize(cx.state.seat.as_ref().unwrap(), cx.state.input_serial, e);
+                let serial = cx.last_press();
+                win.as_ref().unwrap().toplevel.resize(cx.state.seat.as_ref().unwrap(), serial, e);
                 cx.roundtrip();
                 "ok".into()
             }
@@ -3041,8 +3043,8 @@ fn main() {
                 src.offer("text/plain".into());
                 src.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let wn = win.as_ref().unwrap();
-                dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
+                let (serial, wn) = (cx.last_press(), win.as_ref().unwrap());
+                dev.start_drag(Some(&src), &wn.surface, Some(&icon), serial);
                 cx.state.icon = Some(icon);
                 cx.state.drag = Some((src, dev, mgr));
                 cx.roundtrip();
@@ -3646,7 +3648,8 @@ fn main() {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let serial = with.iter().find_map(|n| n.parse().ok()).unwrap_or(cx.state.input_serial);
+                let last = cx.last_press();
+                let serial = with.iter().find_map(|n| n.parse().ok()).unwrap_or(last);
                 let origin = if with.contains(&"popup") { &popup.as_ref().expect("a popup first").surface } else { &win.as_ref().unwrap().surface };
                 dev.start_drag((!with.contains(&"nosource")).then_some(&source), origin, None, serial);
                 cx.roundtrip();
@@ -3929,6 +3932,13 @@ impl Ctx {
 
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
+    }
+
+    /// The last press's serial, with all heard that was sent before now: a check's command can
+    /// be read before the press it follows, and the serial was then an older press's.
+    fn last_press(&mut self) -> u32 {
+        self.roundtrip();
+        self.state.input_serial
     }
 
     /// Read and dispatch the Wayland connection until the commands' input
