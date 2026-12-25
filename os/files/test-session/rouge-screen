@@ -66,12 +66,17 @@ if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
   exit 0
 fi
 
-# At the timer a greeter that runs or starts is left as it is, since the person
-# may have switched away, and so is a text login that a caller before fell back
-# to.
+# At the timer a greeter that runs is left as it is, since the person may have
+# switched away. One that is still starting is waited for, with the text login
+# after it: the caller that started it may have been killed. may_come_forward
+# still guards a person's session. A text login that a caller before fell back
+# to stays, and is started where that caller was killed before it could.
 if [ -n "$late" ]; then
-  [ ! -e /run/rouge-text-login ] || exit 0
-  case "$(systemctl is-active rouge-greeter.service)" in active | activating | reloading) exit 0 ;; esac
+  if [ -e /run/rouge-text-login ]; then
+    systemctl start --no-block getty@tty1.service
+    exit 0
+  fi
+  ! systemctl -q is-active rouge-greeter.service || exit 0
 fi
 
 if [ -n "$late" ] && ! card; then

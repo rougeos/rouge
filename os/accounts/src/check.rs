@@ -599,6 +599,21 @@ mod tests {
     }
 
     #[test]
+    fn a_caller_whose_leader_has_ended_is_told_nothing() {
+        let (mut near, far) = UnixStream::pair().unwrap();
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let leader = pidfd(child.id());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let start = Instant::now();
+        serve(far, leader.as_raw_fd(), &mut Block::new().unwrap(), ARRIVE, &|_, _| unreachable!());
+        assert!(start.elapsed() < Duration::from_secs(1));
+        let mut got = Vec::new();
+        near.read_to_end(&mut got).unwrap();
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
     fn a_caller_that_reads_nothing_is_given_up_at_the_write_limit() {
         let (mut near, mut far) = UnixStream::pair().unwrap();
         // Its buffer full: the line cannot be written.
