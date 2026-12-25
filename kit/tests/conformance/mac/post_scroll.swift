@@ -75,14 +75,8 @@ usleep(400_000)
 let before = top(at: at)
 let start = uptime() + 0.05
 var posted: [Double] = []
-var previous = 0.0
 for e in events {
-    // Its place in the gesture, and never sooner after the event posted before it than the gesture
-    // has it: a poster that fell behind would otherwise send the late ones together, and movements
-    // under 2 ms apart hold no speed (T1497).
-    let due = max(start + number(e, "t"), (posted.last ?? start) + number(e, "t") - previous)
-    previous = number(e, "t")
-    let wait = due - uptime()
+    let wait = start + number(e, "t") - uptime()
     if wait > 0 { usleep(useconds_t(wait * 1e6)) }
     look()
     let dy = number(e, "dy")
@@ -101,5 +95,4 @@ for e in events {
 let until = uptime() + watch
 while uptime() < until { look(); usleep(10_000) }
 let after = top(at: at)
-let gaps = zip(posted, posted.dropFirst()).prefix(8).map { (($1 - $0) * 10000).rounded() / 10 }
-print("{\"gaps\": \(gaps), \"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"], \"foreign\": [\(foreign.map { "\"\($0)\"" }.joined(separator: ", "))]}")
+print("{\"posted\": \(posted.count), \"first\": \(posted.first ?? 0), \"last\": \(posted.last ?? 0), \"top\": [\"\(before)\", \"\(after)\"], \"foreign\": [\(foreign.map { "\"\($0)\"" }.joined(separator: ", "))]}")

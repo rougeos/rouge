@@ -8,6 +8,11 @@ echo "reduce motion before: $(defaults read com.apple.universalaccess reduceMoti
 [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && defaults write com.apple.universalaccess reduceMotion -bool false
 echo "reduce motion now: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1)"
 failed=0
-python3 kit/tests/ci/t1497_rounds.py 150 quiet as-main no-hold || failed=1
-
+python3 kit/tests/ci/t1497_rounds.py 200 quiet repaired 2>&1 || failed=1
+python3 kit/tests/ci/t1497_rounds.py 60 busy repaired 2>&1 || failed=1
+python3 kit/packages/components/test/edit_menu.py 2>&1 || failed=1
+python3 kit/tests/ci/t1497_rounds.py 150 quiet unrepaired 2>&1
+window=$root/kit/target/release/examples/mac_flick
+[ -x "$window" ] || { window=$root/kit/target/addon/mac_flick; chmod +x "$window"; }
+for i in $(seq 6); do python3 kit/tests/conformance/mac_flick.py "$window" 2>>"$logs/flick.log" | grep -E '^(PASS|FAIL|UNJUDGED)' | cut -c1-400 || failed=1; done
 exit $failed

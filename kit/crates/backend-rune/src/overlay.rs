@@ -132,7 +132,6 @@ pub(crate) fn window_left(h: &crate::Host) {
     // In the tree's order of creation, so that the events come the same way each time.
     ids.sort_unstable();
     for id in ids {
-        crate::trace_window("window-left", &format!(r#""dismisses":{id}"#));
         emit(Event::Dismiss { id });
     }
 }
@@ -191,11 +190,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
     if o.passive {
         content = content.inert()
     }
-    crate::trace_window("overlay", &format!(r#""id":{id},"modal":{},"anchor":{}"#, o.modal, serde_json::json!(o.anchor)));
     if o.modal {
         // Escape always asks to close; a press outside only with `outside` (a menu, not a dialog).
         content = content.modal_tx(o.outside, move |_h: &mut crate::Host, tx: &mut Tx| {
-            crate::trace_window("dismiss", &format!(r#""id":{id}"#));
             emit(Event::Dismiss { id });
             tx.live_only();
         });

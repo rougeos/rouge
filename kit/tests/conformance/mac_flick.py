@@ -179,7 +179,6 @@ def post(exe, tmp, gesture, pid):
     if r.returncode != 0:
         raise RuntimeError(f"post_scroll failed ({r.returncode}): {r.stderr.strip()}")
     out = json.loads(r.stdout)
-    print(json.dumps({"posted_ms": out["gaps"]}), file=sys.stderr)
     covered = [t for t in out.get("top", []) if int(t.split(" ", 1)[0]) != pid]
     if covered:
         raise Covered(f"another window was over ours where the events went: {covered[0].split(' ', 1)[1]}")

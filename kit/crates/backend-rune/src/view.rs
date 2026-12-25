@@ -616,7 +616,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            crate::trace_window("key", &format!(r#""id":{id},"key":{}"#, serde_json::json!(key)));
             let early = crate::signals::early(h, tx, 0);
             emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
             tx.live_only();
