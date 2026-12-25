@@ -130,6 +130,9 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     let os_momentum = false;
     scroll_record::event(ev, os_momentum);
     probe_log::event(ev, os_momentum, tx.input_time());
+    if let WindowEvent::PointerButton { pressed, .. } = *ev {
+        crate::trace_window("button", &format!(r#""pressed":{pressed}"#));
+    }
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)

@@ -58,6 +58,9 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             if let Some(event) = dragged.and_then(|dragged| crate::draggable::input(dragged, id, phase, input, d)) {
                 emit(event);
             }
+            if phase != "move" {
+                crate::trace_window("track", &format!(r#""id":{id},"phase":"{phase}","canceled":{canceled}"#));
+            }
             if is_tracked {
                 // Let go: a menu held open chooses by it.
                 let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
