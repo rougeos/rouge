@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20 and F22, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 and F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV14, os/tests/service-guest.py), CT (containers: CT1 to CT10,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -2156,6 +2156,19 @@ def judge_portal(p, after, person="u1"):
     }
 
 
+def judge_message_size(m):
+    """F24's verdicts, by name, from what flatpak-guest.py message_size() saw."""
+    limit = 16 * 1024 * 1024
+    before, after = m.get("before") or [], m.get("after") or []
+    both = len(before) == 2 and "0" not in before
+    return {
+        "the bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
+        "a message just under is answered": m.get("under") == [0, f"{limit - 1024} answered"],
+        "a message over is refused": m.get("over") == [0, f"{limit + 1024} refused"],
+        "the bus and the front end go on": (both and before == after and m.get("ping") == 0 and m.get("ping_after") == 0),
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -2507,6 +2520,15 @@ def part_fp():
            "an app with no permission asks netlink for the nbd family, which the kernel has as a module: nothing is "
            "loaded, and the kernel answers that there is no such family (task T513)",
            all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
+
+    # F24: the size of one message on the session bus (T1538).
+    ms_ = r.get("message_size", {})
+    f24 = judge_message_size(ms_)
+    record("F24", "A message far larger than any program needs is refused by the session bus",
+           "the person's bus runs with our settings; a call of the portal's front end of just under 16 MiB is "
+           "answered, one just over is refused with its sender's connection, and the bus and the front end are the "
+           "same processes and answer on",
+           all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})
@@ -2891,7 +2913,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22",)),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F24")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).

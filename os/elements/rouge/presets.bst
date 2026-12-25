@@ -70,7 +70,9 @@
 # and the journal says so. Integrity tests S2, S3 and S4.
 #
 # And the firmware updater's look for a newer catalogue: daily and after a
-# start, not hourly (T1508).
+# start, not hourly (T1508).#
+# And a limit on the size of one message on a person's session bus (T1538),
+# which takes settings of our own that the bus is started with.
 kind: manual
 
 sources:
@@ -79,6 +81,8 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+# For the check of the session bus's unit below.
+- freedesktop-sdk.bst:components/dbus.bst
 
 variables:
   strip-binaries: ''
@@ -98,6 +102,10 @@ config:
   - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
   - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
+  - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
   - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
