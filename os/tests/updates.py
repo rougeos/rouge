@@ -1163,7 +1163,9 @@ def t_back(works, left, later, order_tags=()):
         V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
                f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
                f"can go back {st.get('can_go_back')}")
-        ok = restart(v, V.ev["B5"], later)
+        # A version set aside is closed by a later one once that one has been
+        # good, not while it is on its first start.
+        ok = restart(v, V.ev["B5"], later, settled=True)
         st = update_status(v)
         V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
                f"after the restart: set aside {aside_of(st)}, history {history_of(st)}")
