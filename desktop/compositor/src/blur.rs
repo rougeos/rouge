@@ -1791,8 +1791,11 @@ where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let OutElems::Material(MaterialElement { tex: Some((_, at)), .. }) = &elems[i] else { return Vec::new() };
-    let region = region_of(*at, Rectangle::from_size(out), scale);
+    let OutElems::Material(m) = &elems[i] else { return Vec::new() };
+    let out = Rectangle::from_size(out);
+    // Of its box, though its picture may be a wide one: what that one alone holds is seen nowhere.
+    let Some((_, at)) = place(m, out).filter(|_| m.tex.is_some()) else { return Vec::new() };
+    let region = region_of(at, out, scale);
     let behind = &elems[start(elems, i)..];
     let may_show = |(j, e): (usize, &OutElem<R>)| {
         sought(e) && clip(e.geometry(Scale::from(scale)), region).is_some_and(|there| covered(behind, j, there, scale).is_none())
