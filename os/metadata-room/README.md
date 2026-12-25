@@ -12,7 +12,8 @@ is too little free space, or when the seconds it was given are over: the next
 start goes on. With the room there it writes nothing.
 
 If a run with a limit ends out of time with nothing more held than it found, it
-leaves `metadata-room/slow` ("held wanted", in bytes), and a later limited run
+leaves `metadata-room/slow` ("held wanted", in bytes; written before its filler
+goes, and not by a run that had a cut run's filler to delete), and a later limited run
 that finds the same two numbers ends at once: "not tried again at a start". A
 run with no limit always tries and removes the file, as does a run whose
 numbers differ.

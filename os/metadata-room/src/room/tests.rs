@@ -46,6 +46,8 @@ struct Fake {
     note: Option<(u64, u64)>,
     writes: u64,
     fail_fill: bool,
+    /// The filler cannot be deleted: a cleaning that is cut off.
+    fail_clear: bool,
 }
 
 impl Fake {
@@ -65,6 +67,7 @@ impl Fake {
             note: None,
             writes: 0,
             fail_fill: false,
+            fail_clear: false,
         }
     }
     fn used(&self) -> u64 {
@@ -78,6 +81,9 @@ impl Fake {
 impl Disk for Fake {
     fn clear_filler(&mut self) -> Result<bool, String> {
         let was = self.filler > 0;
+        if was && self.fail_clear {
+            return Err("cut off".into());
+        }
         if was {
             self.filler = 0;
             self.writes += 1;
@@ -257,6 +263,34 @@ fn a_limited_run_that_gained_leaves_no_note() {
     f.turns = 60;
     assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added, .. }) if added > 0));
     assert_eq!(f.note, None);
+}
+
+#[test]
+fn a_run_that_cleaned_up_after_a_cut_one_leaves_no_note() {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.filler = 100;
+    f.turns = 0;
+    assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added: 0, .. })));
+    assert_eq!((f.filler, f.note), (0, None));
+}
+
+#[test]
+fn the_note_is_there_before_the_filler_goes() {
+    let mut f = Fake::new(40);
+    let want = wanted(f.size);
+    // The first chunk is held; the time ends before a second is there.
+    f.anchors = vec![GIB];
+    f.limited = true;
+    f.turns = 3;
+    f.fail_clear = true;
+    assert_eq!(make(&mut f), Err("cut off".into()));
+    assert_eq!((f.filler, f.note), (3, Some((256 * MIB, want))));
+    // The next start ends the cleaning and tries no more.
+    f.fail_clear = false;
+    f.turns = u64::MAX;
+    assert_eq!(make(&mut f), Ok(Outcome::NotTried { held: 256 * MIB, want }));
+    assert_eq!(f.filler, 0);
 }
 
 #[test]

@@ -2284,10 +2284,18 @@ def cmd_gb_alone(user):
     """One account on the machine: its sign-out only cuts the empty end."""
     res = {"grow": _grow_root_partition()}
     # The larger disk asks for more metadata room (spec 26 section 10): made
-    # here, so that no later start, which is timed, has it to make.
-    room = subprocess.run(["rouge-metadata-room", "/var/lib/rouge/machine"], capture_output=True, text=True,
-                          timeout=600, check=True)
-    res.update(room=room.stdout.strip(), created=new_space_user(user), signin=_in(user, "GB-alone"))
+    # here, so that no later start, which is timed, has it to make. By the
+    # unit, so that the making is tried inside its limits, its 60 s among them.
+    unit = "rouge-metadata-room.service"
+    subprocess.run(["systemctl", "restart", unit], timeout=600, check=True)
+    subprocess.run(["journalctl", "--sync"], timeout=60, check=True)
+    log = subprocess.run(["journalctl", "-b", "-u", unit, "-o", "cat", "--no-pager"], capture_output=True,
+                         text=True, timeout=60, check=True).stdout
+    said = ([line for line in log.splitlines() if line.startswith("metadata room:")] or [""])[-1]
+    made = re.fullmatch(r"metadata room: (\d+) of (\d+) MiB held, \d+ MiB of it now", said)
+    if not made or made[1] != made[2]:
+        raise RuntimeError(f"the unit did not make the larger disk's room: {said!r}")
+    res.update(room=said, created=new_space_user(user), signin=_in(user, "GB-alone"))
     _emptied(user)
     res["accounts"] = sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))
     res["signout"] = _gb_signout(user)
