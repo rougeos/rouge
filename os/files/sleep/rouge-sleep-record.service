@@ -1,0 +1,60 @@
+# Before each sleep a mark, after it one line of the history (D166, spec 22
+# section 12.6). Started by sleep.target and stopped when it goes, after the
+# wake. Wanted, never required: its failure stops no sleep.
+[Unit]
+Description=Record this sleep
+DefaultDependencies=no
+After=local-fs.target rouge-machine-area.service rouge-sleep-lost.service
+Before=sleep.target
+StopWhenUnneeded=yes
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge/sleep-record before
+ExecStop=/usr/libexec/rouge/sleep-record after
+# The most this can hold a sleep back.
+TimeoutStartSec=2
+TimeoutStopSec=5
+# Root, for /var/lib/rouge/area/services/sleep alone. It may write there and in
+# /run/rouge/sleep, read /sys and /proc, and nothing else: no capability, no
+# device, no network (os/docs/service.md). /proc stays whole (no ProcSubset).
+StateDirectory=rouge/area/services/sleep
+StateDirectoryMode=0700
+RuntimeDirectory=rouge/sleep
+RuntimeDirectoryPreserve=yes
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=16

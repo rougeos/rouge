@@ -2124,6 +2124,84 @@ def t_sleep_hang_power_cut():
            f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
+def t_sleep_record():
+    """SR1: the record of each sleep and the list of wake devices (D166)."""
+    crit = ("With a USB keyboard, mouse, tablet and hub and an e1000e card, os/tools/wake-holders finds no device "
+            "with the right to wake that its list does not name, and names a USB keyboard; a sleep leaves one line "
+            "end=woke and no mark; a refused one end=failed; a power cut during a sleep one line end=lost after the "
+            "next start; the store is root's alone (0700) and every user reads /run/rouge/sleep/history; with no "
+            "TPM, and so no machine area, a sleep still leaves end=woke")
+    store = "/var/lib/rouge/area/services/sleep"
+    # The history's lines, the mark's presence, and the copy read as another user.
+    read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
+            "setpriv --reuid=65534 --regid=65534 --clear-groups cat /run/rouge/sleep/history | tail -n 1 | sed 's/^/public /'")
+    devices = ["-device", "qemu-xhci,id=xhci", "-device", "usb-hub,bus=xhci.0,port=1", "-device", "usb-kbd,bus=xhci.0,port=1.1",
+               "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2",
+               "-netdev", "user,id=n1", "-device", "e1000e,netdev=n1"]
+    d = overlay("SR1")
+    ev, checks = [], {}
+
+    def lines(out):
+        return [l for l in out.splitlines() if l.startswith("v=1 ")]
+
+    def serial_wake(v):
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
+
+    v = vm(d, "SR1", extra_args=devices)
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "wake-holders"), "/run/wake-holders")
+        rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
+        ev.append(f"wake-holders rc={rc}:\n{held}")
+        checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        serial_wake(v)
+        sleep_once(v, 10, 25)
+        _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
+        ev.append(f"after a sleep:\n{out}")
+        got = lines(out)
+        checks["woke"] = (len(got) == 1 and " end=woke " in got[0] and "MARK" not in out and "dir 700 root" in out
+                          and "public v=1 " in out)
+        rc, out = v.run("mount --bind /dev/full /sys/power/state; systemctl start systemd-suspend.service; "
+                        f"echo \"suspend rc $?\"; umount /sys/power/state; sleep 2; {read}", timeout=60)
+        ev.append(f"refused:\n{out}")
+        got = lines(out)
+        checks["failed"] = len(got) == 2 and " end=failed " in got[-1] and "MARK" not in out
+        _, times = v.run("journalctl -b -o short-monotonic --no-pager -u rouge-sleep-record.service | tail -n 12")
+        ev.append(f"the unit's times:\n{times}")
+        v.run("sync")
+        v.send("rtcwake -m freeze -s 300\n")
+        time.sleep(15)
+        vars_file, tpm_dir = v.vars_file, v.tpm_dir
+        v.power_cut()
+        time.sleep(3)
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-after.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, tpm_dir=tpm_dir, extra_args=devices)
+        v.start()
+        v.login(300)
+        _, out = v.run(f"systemctl is-system-running --wait >/dev/null; {read}", timeout=120)
+        ev.append(f"after a power cut during a sleep:\n{out}")
+        got = lines(out)
+        checks["lost"] = len(got) == 3 and " end=lost " in got[-1] and "MARK" not in out and "public v=1 " in out
+        v.poweroff()
+        v.stop()
+        v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True)
+        v.start()
+        v.login(300)
+        serial_wake(v)
+        sleep_once(v, 10, 25)
+        _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
+        ev.append(f"with no TPM:\n{out}")
+        got = lines(out)
+        checks["no_area"] = len(got) == 1 and " end=woke " in got[0] and "AREA" not in out and "public v=1 " in out
+        v.poweroff()
+    finally:
+        v.stop()
+    record("SR1", "The record of each sleep, and what may wake the computer", crit,
+           len(checks) == 5 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -7560,6 +7638,7 @@ def t_product_credentials():
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
+         "SR1": t_sleep_record,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5

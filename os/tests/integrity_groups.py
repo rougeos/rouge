@@ -61,6 +61,8 @@ GROUPS = {
         "SL1",
         # A sleep that gets stuck.
         "SL2",
+        # The record of each sleep, and the wake list (D166).
+        "SR1",
         # The ESP's check hung, failed, and the ESP dirty after a reset (T308);
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
