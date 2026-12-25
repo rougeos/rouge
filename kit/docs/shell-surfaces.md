@@ -311,6 +311,11 @@ on), and each system key is a line of its own, `{"key":"volumeUp","repeat":false
 not a state, so every one comes, in order, and a held level repeats from the compositor
 (`"repeat":true`). While a piece takes them, no app gets those keys.
 
+The one piece that also declares `locksScreen` (the menu bar; `may_lock = yes` in its piece file,
+T1516) has `"canLock"` in its state line: `true` while a person's order to lock the screen is taken,
+`false` while no password can be checked. It gives that order with one line on the same descriptor,
+`{"lock":"now"}`. What is typed at the lock is never on the feed.
+
 The parts of the desktop's one program (`apps/shell`) read the feed through one package,
 `@rouge-kit/shell-feed` (`apps/shell-feed`), which opens it once for the process: `watchFocus`,
 `watchCapsLock`, `watchSystemKeys` and `watchLauncher`. A part watches there in a controller, and
@@ -446,6 +451,9 @@ Declared once, in the `kit` section of the app's `package.json`:
   and of Caps Lock on that feed (the menu bar; above). `kit-react shell-piece` writes
   `keys = system`. The first piece in start order that asks has them; another starts without
   them. The default is `false`.
+- **`locksScreen`**: with `readsShellFeed`, `true` for the one piece whose menu locks the screen (the
+  menu bar; above). `kit-react shell-piece` writes `may_lock = yes`. The first piece in start order
+  that asks has it. The default is `false`.
 - **`launcherSurface`**: with `readsShellFeed` and an `id`, the name of the piece's surface that is
   the launcher's panel (above). `kit-react shell-piece` writes `launcher = <id>.<name>`. The first
   piece in start order that asks has it. There is none by default.

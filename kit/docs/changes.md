@@ -29,6 +29,9 @@ Each entry says what changed, and one of:
 
 ## 2026-12-24
 
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
+
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.

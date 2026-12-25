@@ -1245,12 +1245,29 @@ mod tests {
         ] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
+        // The order to lock.
+        assert_eq!(heard(b"{\"lock\":\"now\"}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"lock":"open"}"#[..], br#"{"lock":true}"#, br#"{"lock":"now","unlock":"now"}"#, br#"{"unlock":"now"}"#] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
+        }
         // The longest line, and one byte more, with and without its end.
         let long = |len: usize| [&stop[..], &vec![b' '; len - stop.len()]].concat();
         for n in [1, 100, CHUNK] {
             assert_eq!(heard(&[&long(HEARD_MAX)[..], b"\n"].concat(), n), (1, Ok(())), "{n}");
             assert_eq!(heard(&[&long(HEARD_MAX + 1)[..], b"\n"].concat(), n), (0, Err("a line that is too long")), "{n}");
             assert_eq!(heard(&long(HEARD_MAX + 1), n), (0, Err("a line that is too long")), "{n}");
+        }
+    }
+
+    #[test]
+    fn only_the_piece_that_may_lock_is_heard_on_it() {
+        // T1516.
+        for may_lock in [true, false] {
+            let (stream, theirs) = pair(true).unwrap();
+            UnixStream::from(theirs).write_all(b"{\"apps\":\"ask\"}\n{\"lock\":\"now\"}\n").unwrap();
+            let queue = Queue::new(String::new());
+            let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, may_lock, launcher: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+            assert_eq!(c.hear().map(|said| said.len()), if may_lock { Ok(2) } else { Err(NOT_KNOWN) });
         }
     }
 

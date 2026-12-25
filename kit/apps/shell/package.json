@@ -11,6 +11,7 @@
     "hasWindow": false,
     "readsShellFeed": true,
     "takesSystemKeys": true,
+    "locksScreen": true,
     "launcherSurface": "launcher"
   },
   "scripts": {

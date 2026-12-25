@@ -246,8 +246,8 @@ number of dots.
   in it. No folder and no file are the same as `none`. [OS]
 - **It is read once,** at the compositor's start, and the variable is not given on to what the compositor starts. The
   file can be read for as long as the session runs, so its content is no secret, and is worth nothing after the start.
-- **It lapses** at a sleep, at an order to lock, and at the time that the helper writes in it, 15 s after the folder is
-  open [OS]. So a lid closed in the middle of a sign-in wakes to a locked screen.
+- **It lapses** at a sleep, at an order to lock, and at the time that the helper writes in it, 25 s after it is
+  written [OS]. So a lid closed in the middle of a sign-in wakes to a locked screen.
 - **After two quick crashes** the next start leaves out the saved settings of the screens, which may be the reason.
 - After the third in a minute the session ends and the greeter comes to the front. [OS]
 
@@ -271,15 +271,15 @@ that, but not the case where the program is dead.
 | 1. The key press | the kernel's ring of key events for each reader; libinput; the keyboard's state in Smithay | In the ring until later events are written over it, also after it was read | Nothing zeroes these. The ring can hold a whole password as key presses; only root could get at it |
 | 2. A dead key or a compose sequence | xkbcommon's compose state in the compositor | until the sequence ends | Reset with the buffer |
 | 3. The buffer | the compositor: one fixed block of 1 KiB, locked in memory, made once | until Return, Escape or 60 s without a key | Zeroed then, and at sleep, a change of person, another terminal in front, a sign-out, and in the panic hook |
-| 4. The request | the compositor's connection thread, one block of the same kind. A line gives the length, the bytes follow it on the same connection | until it is written | Zeroed after the write |
+| 4. The request | the same block. The compositor writes the line that gives the length before the text, and sends both in one piece, without waiting. The connection's thread only connects, and never holds a password | until it is sent | Zeroed after that one try. If the socket does not take the whole at once, it is closed, and the password "cannot be checked now" |
 | 5. The socket | the kernel | until the other side reads | Freed, not zeroed. Only root can read it |
 | 6. At a sign-in only: the helper | one block | until passed on | Zeroed |
 | 7. The account service | one buffer of 1 KiB, locked in memory. The text is brought into one form inside it. No copy as JSON exists [OS] | until the check has ended, mostly about 1 s (section 6) | Zeroed |
 
 - **The compositor and the lock program hold their memory shut:** no core dumps, and no other process of the person may
-  read it. For the compositor its file on the image does that from the first moment, which can be run but not read; that
-  is being tried on the test PC [OS]. The lock program does it itself at its start (`PR_SET_DUMPABLE` 0 (D), as the
-  account service does (R)). Cost: a crash of either leaves a stack trace only if it writes one itself.
+  read it. Both do it themselves at their start (`PR_SET_DUMPABLE` 0 (D), as the account service does (R)). For the
+  compositor its file on the image does it from the first moment too, which can be run but not read; that is being
+  tried on the test PC [OS]. Cost: a crash of either leaves a stack trace only if it writes one itself.
 - **Only a parent may attach to a program.** That is a requirement of the system, and comes with T905 [OS]. It covers
   the moment before the lock program's own call, since the compositor is its parent. What is left then is root.
 - **The memory is only in memory:** swap is compressed memory, never the disk (R, `os/docs/sealing.md`). Hibernation,
@@ -288,7 +288,8 @@ that, but not the case where the program is dead.
   nothing can be pasted or copied. The drawn field shows a caret after the last dot.
 - **Dead keys and compose** must work in it. Smithay's keyboard code has nothing for them (R, at our pin), so the
   compositor uses xkbcommon's compose tables. The image has them, and its own library loads them (M, on
-  the test PC) [OS].
+  the test PC) [OS]. **Only the system's table counts,** the one of the session's language. A person's own `XCompose`
+  file does not: the sign-in screen cannot read it, and the same keys are to give the same password at both.
 - **The same text as at the account's creation:** a letter with an accent can be written in two ways. The compositor
   sends what was typed, and the service brings it into one form wherever it takes a password (new). [OS]
 - **No input method and no on-screen keyboard** types into it in the first version. The second would be drawn by the
@@ -316,6 +317,9 @@ question 5.
   the only places that can count a wrong one.
 - **The connection is made on the compositor's connection thread,** with a connect that waits: one that does not is
   refused while the service's queue is full (M, T1305). So the desktop never waits for it.
+- **There is a check once the service has said so.** It closes a caller that it does not answer without a word, and
+  says `{"answer":"ready"}` to the one that it does [OS]. Being connected alone says nothing: the connection may still
+  wait in its queue. The order to lock is taken only while there is a check.
 - **One request, with the password and nothing else.** Nobody can ask about somebody else.
 - **It opens, mounts and repairs nothing,** and writes only its count of wrong ones.
 - **Turns are fair:** at most one check of an account waits, and they are taken in the order they came. Another account
@@ -329,7 +333,8 @@ question 5.
 | Busy: the service has waited 10 s, because the computer is checking others, or still the one we gave up on | Says that it is still checking, never "incorrect" |
 | Not available: the image does not match, a damaged slot, no room in memory. The same if no answer comes in 45 s | Says that the password cannot be checked now, and keeps power |
 
-- **The recovery key works too,** as at a sign-in (R): it is typed in the same field.
+- **The recovery key works too,** as at a sign-in (R): it is typed in the same field. It is checked without the room
+  in memory that a password needs, so it opens the screen also where that is short [OS].
 - **It costs a second,** on purpose: 1.03 s on the test PC (M, spec 26), and one check at a time on the whole computer
   (T1178). A quicker check would need a second, cheaper proof of the password in memory, and would
   make guessing cheap too. If it feels slow, its cost is to be reopened.
@@ -339,8 +344,9 @@ question 5.
   person can go back with Escape, restart, or pick another person where there is a choice of people.
 - **The limit of 45 s is ours, and the only one.** The service waits 10 s at most for the turn, but it cannot stop a
   check that has begun. So it is those 10 s, the longest check seen, and 5 s to spare.
-- **Giving up closes the connection,** at that limit or when the person goes back. No late answer can come then. The
-  next try closes the old connection before it opens its own, since the service answers one for each session.
+- **The connection is kept between tries.** Giving up closes it, at that limit or when the person goes back: no late
+  answer can come then. The next is opened at once, and the service answers one for each session, so the old one is
+  closed before.
 - **Room in memory** is what is free and what compressed memory can still take, so having none is rare.
 
 **Wrong ones are counted,** for each account, in one count for signing in and unlocking. So a restart gives no new
@@ -358,7 +364,7 @@ tries.
 
 | When | How | Decided? |
 | --- | --- | --- |
-| The person's order: the menu, a key | The approved move | The key is not chosen: Super+L is my proposal |
+| The person's order: the menu, a key | The approved move | The key is Control-Command-Q (Ctrl+Super+Q), as on the Mac: the coordinator's choice until the owner has made his |
 | Sleep, whatever caused it | Before the machine sleeps, with no move | Yes (spec 22) |
 | The lid is closed | It means sleep (D135), so the same. With a monitor connected it goes on, unlocked, as the person sits before the monitor. When the monitor is then pulled out, the login service takes it for a closed lid by itself: sleep, so the lock (D, read in its source [OS]; to be tried on a laptop in step 6) | Yes, but for the monitor: several-screens.md, question 3 |
 | Another program asks through the login service | "Lock" locks. **"Unlock" is ignored,** and said in the log. Nothing of ours uses it [OS] | |

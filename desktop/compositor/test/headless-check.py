@@ -21185,13 +21185,20 @@ KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39),
 BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER = 14, 28, 1, 29, 42, 125
 
 
+def told_to(ctl, req):
+    """A request that has to be taken: a step does not go on without it."""
+    answer = ask(ctl, req)
+    assert answer.get("ok"), f"{req}: {answer}"
+    return answer
+
+
 def press(ctl, *codes, held=()):
     for code in held:
-        ask(ctl, {"cmd": "test_key", "code": code, "state": "pressed"})
+        told_to(ctl, {"cmd": "test_key", "code": code, "state": "press"})
     for code in codes:
-        ask(ctl, {"cmd": "test_key", "code": code})
+        told_to(ctl, {"cmd": "test_key", "code": code})
     for code in held:
-        ask(ctl, {"cmd": "test_key", "code": code, "state": "released"})
+        told_to(ctl, {"cmd": "test_key", "code": code, "state": "release"})
 
 
 def found_in(pid, text):
@@ -21313,7 +21320,7 @@ def lock_password(renderer, target, work):
         say(c.keys() - n == 1 and c.accounts.came == 1, f"open, the keys are the window's again; one connection had it all: {c.accounts.came}")
         c.accounts.right = "aaaaaaaaaaaaaaa"
         press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
-        ask(c.ctl, {"cmd": "set_scale", "scale": 2})
+        told_to(c.ctl, {"cmd": "set_scale", "scale": 2})
         c.type("vexq")
         big = lambda: field_seen(png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2], 2)
         say(stage_is(c.ctl, "locked") and wait_for(lambda: big() == (4, None), 2), f"the field at scale 2: {big()}")
@@ -21327,10 +21334,10 @@ def lock_password(renderer, target, work):
     tables, home = os.path.join(rt, "locale"), os.path.join(rt, "home")
     os.makedirs(os.path.join(tables, "own"))
     os.makedirs(home)
-    for path, text in (("locale/compose.dir", "own/Compose: C\n"), ("locale/own/Compose", '<dead_acute> <e> : "\u00e9" eacute\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
+    for path, text in (("locale/compose.dir", "own/Compose: en_US.UTF-8\n"), ("locale/own/Compose", '<dead_acute> <e> : "\u00e9" eacute\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
         with open(os.path.join(rt, path), "w") as f:
             f.write(text)
-    env = {"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose"), "LC_ALL": "C"}
+    env = {"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose"), "LC_ALL": "en_US.UTF-8"}
     with lock_with(renderer, target, rt, "wayland-lock-dead-keys", "\u00e9ve\u00e9", env, permit=None) as c:
         c.type("'eve'")
         say(c.shows((3, None)), f"a dead key and its letter are one dot, and none before the letter: {c.seen()}")
@@ -21365,7 +21372,7 @@ def lock_check(renderer, target, work):
             the service has it."""
             a.takes, a.says = how.get("takes", 0), how.get("says", "its answer")
             if c.stage() != "locked":
-                ask(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+                told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
             press(c.ctl, ESCAPE)
             n = len(a.asked)
             c.type(text)
@@ -21391,12 +21398,12 @@ def lock_check(renderer, target, work):
             ("Escape", {"cmd": "test_key", "code": ESCAPE}),
         ):
             ok, n, came = tries(takes=0.4), len(a.answered), a.came
-            ask(c.ctl, req)
+            told_to(c.ctl, req)
             late = wait_for(lambda: len(a.answered) > n, 3) and a.answered[-1]
             time.sleep(0.2)
             say(ok and late == b'{"answer":"right"}\n' and c.stage() == "locked" and a.came == came + 1, f'a "right" after {what} opens nothing, and there is another connection: {late}, {c.stage()}')
             say(c.shows((0, None)), f"nor is there a sign of it: {c.seen()}")
-            ask(c.ctl, {"cmd": "test_lock", "event": "front"})
+            told_to(c.ctl, {"cmd": "test_lock", "event": "front"})
         # The next check is not answered with that one's answer.
         tries(takes=0.4)
         ok = tries("wrong")
@@ -21477,7 +21484,7 @@ def lock_check(renderer, target, work):
             by_key(c)
             say(a.conns and c.stage() == "open" and not c.can_lock(), f"connected, and not told that it is answered: {c.stage()}")
             # Locked all the same, by a sleep: what is typed waits for the service.
-            ask(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+            told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
             c.type(right)
             press(c.ctl, ENTER)
             is_waiting = c.shows((5, "wait"))
@@ -24191,8 +24198,8 @@ STEP_SECONDS = {
     "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
-    # T1516: 0.6 s on the remote build machine.
-    "typed_log": (1, 0),
+    # T1516: on the remote build machine.
+    "typed_log": (1, 0), "lock_password": (7, 7), "lock_check": (30, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
     "session_ready": (11, 12),
     # T983: on a hosted arm64 runner (gh-51415848365).
