@@ -348,8 +348,22 @@ def helper():
     sh("systemctl restart rouge-greeter")
     wait(greeter_front, 20)
 
+    # The space file (T803): with the service's loop held back, only the
+    # request itself writes it.
+    drop_in("rouge-accounts.service", "g20", "[Service]\nEnvironment=ROUGE_ACCOUNTS_TICK_MS=600000\n")
+    sh("systemctl restart rouge-accounts")
+    # It answers a request once both its sockets are made.
+    wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
+    sh("systemctl restart rouge-greeter")
+    wait(greeter_front, 20)
+    space = f"/run/rouge/space/{out(f'id -u {USER}')}.json"
+    absent = not os.path.exists(space)
+
     before = len(noted())
     a = try_password(PASSWORD)
+    told = out(f"cat {space}")
+    check("a sign-in from the sign-in screen writes that person's space file before it is answered",
+          absent and '"view":"own"' in told, f"absent before: {absent}, after: {told}")
     check("the right password: the session in front, the greeter gone",
           a == {"answer": "done"} and wait(lambda: front() == "tty8" and not active("rouge-greeter"), 10),
           f"{a} {state()}")
@@ -368,6 +382,9 @@ def helper():
         os.unlink(f"{RUN}/ended")
     sh(f"rouge-accounts signout {USER}")
     check("its sign-out brings the greeter back", wait(greeter_front, 20), state())
+    check("and takes the space file away", not os.path.exists(space), out("ls /run/rouge/space"))
+    undo("rouge-accounts.service", "g20")
+    sh("systemctl restart rouge-accounts")
     try:
         with open(f"{RUN}/ended") as f:
             ended = f.read().split()
