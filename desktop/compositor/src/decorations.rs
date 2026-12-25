@@ -616,7 +616,6 @@ impl Comp {
     /// A server-framed window's bar for the next picture (before each
     /// frame): asks the painter for what it shows.
     pub fn bar_prepare(&mut self, w: &Window, data: &RefCell<WinData>, frame: &mut Frame) {
-        let screen = self.window_screen(w);
         let Some(tl) = w.toplevel() else { return };
         let deco = decorated(tl) && !is_fullscreen(w);
         let buttons = self.buttons(w);
@@ -624,7 +623,7 @@ impl Comp {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
-        let scale = self.draw_scale(screen);
+        let scale = self.draw_scale(self.window_screen(w));
         let s120 = (scale * 120.0).round() as u32;
         // A piece is asked at its size in points times the scale, rounded
         // up, and read one for one: its place covers the pixels the
