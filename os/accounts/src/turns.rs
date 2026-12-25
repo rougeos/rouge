@@ -8,9 +8,11 @@
 //! A request waits with its account's lock held, so the turn is the last
 //! lock: whoever holds it only derives, and takes no other lock of the
 //! service. A sign-out or a wipe of the same account, which wants that lock,
-//! first moves the account's checks to the front (`hurry`). Each check the
-//! account still has to do then waits for at most one check of another
-//! account: up to three for a password change. Several accounts signed out
+//! first moves the account's checks to the front (`hurry`); and a request
+//! with a password that gets the lock meanwhile gives it back until that one
+//! is over (`behind_hurry`), so it waits for one request of the account at
+//! most. Each check the account still has to do then waits for at most one
+//! check of another account: up to three for a password change. Several accounts signed out
 //! at once go in their own order. A wipe or a change of administrators also
 //! waits for a creation under way, since both hold the administrators' lock.
 //!
@@ -138,6 +140,29 @@ impl Queue {
         r
     }
 
+    /// The account's lock as `take` gets it, but not ahead of a sign-out or a
+    /// wipe of the account that waits for it (`hurry`): got then, it is given
+    /// back, and taken again once that one is over. Nothing is held in the
+    /// wait, and only requests with a password come this way, so two of those
+    /// that hurry never wait for each other. None where `take` gets none, or
+    /// `give_up` says so.
+    pub fn behind_hurry<G>(&self, account: &str, give_up: &dyn Fn() -> bool, mut take: impl FnMut() -> Option<G>) -> Option<G> {
+        loop {
+            let lock = take()?;
+            let mut s = self.state();
+            if !s.hurried.iter().any(|a| a == account) {
+                return Some(lock);
+            }
+            drop(lock);
+            while s.hurried.iter().any(|a| a == account) {
+                if give_up() {
+                    return None;
+                }
+                s = self.sleep(s, true);
+            }
+        }
+    }
+
     /// Put `account`'s checks first, as long as the result lives.
     pub fn hurry(&self, account: &str) -> Hurry<'_> {
         self.state().hurried.push(account.to_string());
@@ -150,6 +175,10 @@ static QUEUE: Queue = Queue::new();
 
 pub fn hurry(account: &str) -> Hurry<'static> {
     QUEUE.hurry(account)
+}
+
+pub fn behind_hurry<G>(account: &str, give_up: &dyn Fn() -> bool, take: impl FnMut() -> Option<G>) -> Option<G> {
+    QUEUE.behind_hurry(account, give_up, take)
 }
 
 thread_local! {
@@ -212,6 +241,7 @@ fn begin(check: bool, room: impl FnOnce() -> bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::sync::Arc;
 
@@ -285,6 +315,53 @@ mod tests {
         assert_eq!(order.try_iter().collect::<Vec<_>>(), ["c", "b"]);
         drop(h);
         assert!(q.state().hurried.is_empty());
+    }
+
+    // HC7: two checks of an account waited for its lock when its sign-out
+    // came, and both went ahead of it.
+    #[test]
+    fn a_sign_out_goes_before_the_checks_that_wait_for_the_lock() {
+        let q = Arc::new(Queue::new());
+        let account = Arc::new(Mutex::new(()));
+        let (got, order) = mpsc::channel();
+        // How often a check has had the lock.
+        let had = Arc::new(AtomicUsize::new(0));
+        // The check under way.
+        let held = account.lock().unwrap();
+        let checks: Vec<_> = ["check", "check"].into_iter().map(|what| {
+            let (q, account, got, had) = (q.clone(), account.clone(), got.clone(), had.clone());
+            std::thread::spawn(move || {
+                let take = || {
+                    let l = account.lock().unwrap();
+                    had.fetch_add(1, Ordering::SeqCst);
+                    Some(l)
+                };
+                let _l = q.behind_hurry("a", &|| false, take).unwrap();
+                got.send(what).unwrap();
+            })
+        }).collect();
+        let hurry = q.hurry("a");
+        drop(held);
+        // The sign-out takes the lock after both checks have had it.
+        // Each has had it once: the second has let it go when it is got here.
+        let t = Instant::now();
+        while had.load(Ordering::SeqCst) < 2 {
+            assert!(t.elapsed() < Duration::from_secs(5), "the checks did not take the lock");
+            std::thread::yield_now();
+        }
+        {
+            let _l = account.lock().unwrap();
+            got.send("sign-out").unwrap();
+        }
+        assert_eq!(order.try_iter().collect::<Vec<_>>(), ["sign-out"]);
+        // Another account's request is not held back, and a wait can be
+        // given up, the lock left free.
+        assert!(q.behind_hurry("b", &|| false, || Some(())).is_some());
+        assert!(q.behind_hurry("a", &|| true, || account.try_lock().ok()).is_none());
+        assert!(account.try_lock().is_ok());
+        drop(hurry);
+        checks.into_iter().for_each(|h| h.join().unwrap());
+        assert_eq!(order.try_iter().collect::<Vec<_>>(), ["check", "check"]);
     }
 
     #[test]

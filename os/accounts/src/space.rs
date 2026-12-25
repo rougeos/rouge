@@ -816,12 +816,16 @@ impl Tally {
 /// The rule's check where a step decides on it (a sign-in, before and after
 /// the mount; `adopt`): a map that forces nothing, and only if something is
 /// pending, the image written back and mapped again, at most three times;
-/// what is still pending then counts as not set aside. The loop device
-/// writes through the page cache, and the commit that grows a folder at
-/// sign-in writes the last copies of its superblock after its last flush:
-/// one landed in space the sign-in had just set aside, and was counted as a
-/// hole (T227). Written back, a page in space set aside is an extent like
-/// any other; one over a true hole is allocated by its write-back, or the
+/// what is still pending then counts as not set aside. A folder's loop
+/// device writes with direct I/O (`sys::loop_from`), but something can
+/// still be in the image's page cache: btrfs may send a single request
+/// through the cache even with the flag set (it then writes it out before it
+/// answers), and a kernel may not take the flag at all. So the write-back
+/// stays needed: without it, the last copies of the superblock of the commit
+/// that grows a folder at sign-in, written after its last flush, were once
+/// counted as a hole (T227). Written back, a page
+/// in space set aside is an extent like any other; one over a true hole is
+/// allocated by its write-back, or the
 /// write-back fails and so does the map: nothing that is not on the
 /// partition is counted as set aside. The write-back is the kernel's own,
 /// not an fsync of `f`: it advances no open description's write-back error
@@ -4705,7 +4709,10 @@ mod root {
             Err(e) => assert!(e.contains("the key has left"), "{e}"),
         }
         assert_eq!(folder::live_mapping("na").unwrap(), None, "the key did not leave");
-        assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
+        // Against a sign-out that hangs, not a measure of one: most of it is
+        // the suspend of the mapping, which waits for the disk to take what
+        // was on its way of the 3 GiB (32 s of 33 on a hosted runner).
+        assert!(t0.elapsed() < Duration::from_secs(90), "{:?}", t0.elapsed());
     }
 
     // Review 6, item 1: the mapping passes no discards, so a trim of an
@@ -5038,11 +5045,118 @@ mod root {
         sign_out("ea");
     }
 
+    /// What a program in a folder is told is written has reached the
+    /// partition's disk (T1482): written and handed on with
+    /// sync_file_range, with no flush. Through the memory cache of the
+    /// partition, as before, next to nothing has arrived by then.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_write_told_as_done_has_reached_the_disk() {
+        const N: u64 = 128 * M;
+        let base = setup("t1482-told", "3G");
+        let _torn = Torn(base.clone());
+        let vk = create("da", 3 << 30);
+        sign_in("da", &vk).unwrap();
+        let (dio, block) = folder_loop("da");
+        assert_eq!((dio.as_str(), block.as_str()), ("1", "4096"), "the folder's loop device");
+        // The disk under the partition: a loop device over `part.img`.
+        let disk = out(&format!("findmnt -vno SOURCE {} | xargs basename", folder::IMAGES));
+        let sectors = || -> u64 {
+            let s = std::fs::read_to_string(format!("/sys/block/{}/stat", disk.trim())).unwrap();
+            s.split_whitespace().nth(6).unwrap().parse().unwrap()
+        };
+        assert!(sh("sync"));
+        let before = sectors();
+        write_and_hand_on(&format!("{}/user/told", folder::home_of("da")), N);
+        let arrived = (sectors() - before) * 512;
+        eprintln!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
+        assert!(arrived >= N, "told as written, {} MiB of {} on the disk", arrived >> 20, N >> 20);
+        sign_out("da");
+    }
+
+    /// A folder made and written through a loop device as it was before
+    /// direct I/O (512-byte blocks, through the cache) opens with it, holds
+    /// its files, and takes new ones.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_folder_made_before_direct_io_opens_and_holds_its_files() {
+        let base = setup("t1482-before", "3G");
+        let _torn = Torn(base.clone());
+        let cached = ThroughTheCache::on();
+        let vk = create("db", 2 << 30);
+        sign_in("db", &vk).unwrap();
+        assert_eq!(folder_loop("db"), ("0".to_string(), "512".to_string()));
+        let d = format!("{}/user", folder::home_of("db"));
+        assert!(sh(&format!("head -c 4M /dev/urandom > {d}/f0 && head -c 5000 /dev/urandom > {d}/f1")));
+        let before = sums("db");
+        sign_out("db");
+        drop(cached);
+        sign_in("db", &vk).unwrap();
+        assert_eq!(folder_loop("db"), ("1".to_string(), "4096".to_string()));
+        assert_eq!(sums("db"), before);
+        assert!(sh(&format!("head -c 4M /dev/urandom > {d}/f2 && sync")));
+        let after = sums("db");
+        rule_holds("db");
+        sign_out("db");
+        sign_in("db", &vk).unwrap();
+        assert_eq!(sums("db"), after);
+        sign_out("db");
+        // The way back after an update: the older form opens what the new
+        // one wrote.
+        let _cached = ThroughTheCache::on();
+        sign_in("db", &vk).unwrap();
+        assert_eq!(folder_loop("db"), ("0".to_string(), "512".to_string()));
+        assert_eq!(sums("db"), after);
+        rule_holds("db");
+        sign_out("db");
+    }
+
+    /// Loop devices as before direct I/O while this is held, and no longer,
+    /// however the test ends.
+    struct ThroughTheCache;
+
+    impl ThroughTheCache {
+        fn on() -> Self {
+            crate::sys::THROUGH_THE_CACHE.store(true, std::sync::atomic::Ordering::SeqCst);
+            ThroughTheCache
+        }
+    }
+
+    impl Drop for ThroughTheCache {
+        fn drop(&mut self) {
+            crate::sys::THROUGH_THE_CACHE.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// The open folder's loop device: whether it has direct I/O, its block.
+    fn folder_loop(user: &str) -> (String, String) {
+        let st = crate::dm::state(&folder::dm_name(user).unwrap()).unwrap().unwrap();
+        let lp = out(&format!("ls /sys/block/dm-{}/slaves", st.minor));
+        let read = |f: &str| std::fs::read_to_string(format!("/sys/block/{}/{f}", lp.trim())).unwrap().trim().to_string();
+        (read("loop/dio"), read("queue/logical_block_size"))
+    }
+
+    /// `n` bytes written to `path`, each part handed to the disk and waited
+    /// for (what a copy that counts its progress does), nothing flushed.
+    fn write_and_hand_on(path: &str, n: u64) {
+        use std::os::fd::AsRawFd;
+        let mut f = File::create(path).unwrap();
+        let part = crate::store::random(M as usize).unwrap();
+        for i in 0..n / M {
+            f.write_all(&part).unwrap();
+            // SAFETY: sync_file_range on an open descriptor.
+            let r = unsafe {
+                libc::sync_file_range(f.as_raw_fd(), (i * M) as i64, M as i64,
+                                      libc::SYNC_FILE_RANGE_WAIT_BEFORE | libc::SYNC_FILE_RANGE_WRITE | libc::SYNC_FILE_RANGE_WAIT_AFTER)
+            };
+            assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
+        }
+    }
+
     /// T227: the sign-in's check counts what is set aside, not what is
     /// written back. A page written through the page cache into space set
-    /// aside (as the loop device writes the folder's last superblock
-    /// copies) is mapped DELALLOC|UNKNOWN by btrfs until it is written
-    /// back; the check refused a sign-in for it. The image is no-copy-on-
+    /// aside (as a loop device without direct I/O writes it: `loop_from`) is
+    /// mapped DELALLOC|UNKNOWN by btrfs until it is written back; the check refused a sign-in for it. The image is no-copy-on-
     /// write, as images are, and has more than 512 extents, so the walk
     /// takes several calls and the page is past the first. A true hole is
     /// still refused, and so is a dirty page over a true hole until its

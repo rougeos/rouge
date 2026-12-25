@@ -190,6 +190,20 @@ fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
 fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
     let _u = slow::lock(USERS_LOCK, &ul);
+    with_user_locked(name, despite_repair, f)
+}
+
+/// The same for a request that derives a key from a password (sign-in,
+/// password change, repair): behind a sign-out or a wipe of the account
+/// that waits for its lock (`turns::behind_hurry`).
+fn with_password_user(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
+    let ul = user_lock(name);
+    // Never given up here, as the lock itself is not.
+    let _u = slow::timed(USERS_LOCK, || turns::behind_hurry(name, &|| false, || Some(ul.lock().unwrap_or_else(|e| e.into_inner()))));
+    with_user_locked(name, despite_repair, f)
+}
+
+fn with_user_locked(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
     match steps::begin_request(&ctx(), name, despite_repair) {
@@ -225,7 +239,8 @@ fn parse_size(t: &str) -> Result<u64, String> {
         _ => (t, 1),
     };
     let n: u64 = num.parse().map_err(|_| format!("not a size: {t:?}"))?;
-    n.checked_mul(mul).ok_or_else(|| format!("{t}: too large"))
+    // Whole blocks of the folder's loop device (`sys::loop_from`).
+    n.checked_mul(mul).map(|bytes| bytes & !4095).ok_or_else(|| format!("{t}: too large"))
 }
 
 /// The size of the partition holding /home: by default a folder may grow to
@@ -287,7 +302,9 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
     slow::taken();
     turns::checking(caller, t0 + CHECK_WAIT);
     let ul = user_lock(name);
-    let r = match slow::timed(USERS_LOCK, || lock_by(&ul, t0 + CHECK_WAIT, caller)) {
+    let end = t0 + CHECK_WAIT;
+    let given_up = || turns::hung_up(caller.as_raw_fd()) || Instant::now() >= end;
+    let r = match slow::timed(USERS_LOCK, || turns::behind_hurry(name, &given_up, || lock_by(&ul, end, caller))) {
         Some(_u) => HOOK.at("check", name, 1).and_then(|()| steps::check(&ctx(), name, secret)),
         None => Err(turns::BUSY.to_string()),
     };
@@ -421,7 +438,7 @@ fn op_create(req: &Value) -> R {
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = password(req, "password")?;
-    with_user_as(name, true, || {
+    with_password_user(name, true, || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -812,7 +829,7 @@ fn op_passwd(req: &Value) -> R {
     let name = user_of(req)?;
     let old = password(req, "password")?;
     let new = new_password(req, "new_password")?;
-    with_user(name, || {
+    with_password_user(name, false, || {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
@@ -825,7 +842,7 @@ fn op_repair(req: &Value) -> R {
     let name = user_of(req)?;
     let rk = password(req, "recovery_key")?;
     let new = new_password(req, "new_password")?;
-    with_user_as(name, true, || {
+    with_password_user(name, true, || {
         let t0 = Instant::now();
         steps::repair(&ctx(), name, rk.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
@@ -1411,6 +1428,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folders_size_is_whole_blocks() {
+        assert_eq!(parse_size("1000000001"), Ok(999_997_440));
+        assert_eq!(parse_size("300M"), Ok(300 << 20));
+        assert!(parse_size("20000000T").is_err());
+    }
 
     #[test]
     fn a_sign_out_that_moves_the_folder_is_told_from_one_that_does_not() {

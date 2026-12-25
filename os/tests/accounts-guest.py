@@ -31,6 +31,7 @@ The checks read the kernel's view (mounts, device-mapper).
 """
 import collections
 import contextlib
+import ctypes
 import errno
 import hashlib
 import json
@@ -2196,6 +2197,50 @@ def _trash_whole(user):
         return False
 
 
+def _folder_loop(user):
+    """The loop device under USER's open folder: its name, whether it has
+    direct I/O, its block size (task T1482)."""
+    def read(path):
+        with open(path) as f:
+            return f.read().strip()
+    dm = os.path.basename(os.path.realpath(f"/dev/mapper/{mapped(user)[0]}"))
+    loop = os.listdir(f"/sys/block/{dm}/slaves")[0]
+    return {"loop": loop, "direct_io": read(f"/sys/block/{loop}/loop/dio") == "1",
+            "block": int(read(f"/sys/block/{loop}/queue/logical_block_size"))}
+
+
+def cmd_gb_told(user, size):
+    """SIZE bytes written into USER's folder as a copy that counts its progress
+    does (each part handed to the disk and waited for, nothing flushed): how
+    long it was told to take, and what the machine's disk had by then. The
+    host holds the disk's writes (task T1482)."""
+    size = int(size)
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.sync_file_range.argtypes = [ctypes.c_int, ctypes.c_int64, ctypes.c_int64, ctypes.c_uint]
+
+    def written():
+        with open("/sys/block/vda/stat") as f:
+            return int(f.read().split()[6]) * 512
+    path, part = f"/home/{user}/user/ag-told", os.urandom(8 << 20)
+    os.sync()
+    before, t0 = written(), time.monotonic()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    for at in range(0, size, len(part)):
+        n = 0
+        while n < len(part):
+            n += os.write(fd, part[n:])
+        # WAIT_BEFORE | WRITE | WAIT_AFTER.
+        if libc.sync_file_range(fd, at, n, 7):
+            raise OSError(ctypes.get_errno(), "sync_file_range")
+    told, arrived = time.monotonic() - t0, written() - before
+    os.fsync(fd)
+    durable = time.monotonic() - t0
+    os.close(fd)
+    os.unlink(path)
+    return {"size": size, "told_seconds": round(told, 2), "on_disk_when_told": arrived,
+            "durable_seconds": round(durable, 2), **_folder_loop(user)}
+
+
 def cmd_gb_alone(user):
     """One account on the machine: its sign-out only cuts the empty end."""
     res = {"grow": _grow_root_partition(), "created": new_space_user(user), "signin": _in(user, "GB-alone")}
@@ -2288,6 +2333,8 @@ def cmd_gb_after(user):
     holds, and the kernel says nothing against either file system."""
     res = {"signin": _in(user, "GB-power")}
     res["trash"] = _trash_whole(user)
+    # The cuts are of a folder with direct I/O (task T1482).
+    res["loop"] = _folder_loop(user) if res["signin"].get("ok") else None
     res["folder"] = (svc_space().get("open") or {}).get(user)
     r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
     res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
@@ -4417,7 +4464,7 @@ def main():
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
         res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
-               "gb-wipe": cmd_gb_wipe}[cmd](*args)
+               "gb-wipe": cmd_gb_wipe, "gb-told": cmd_gb_told}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "lock":
