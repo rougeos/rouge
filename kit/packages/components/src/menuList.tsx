@@ -384,6 +384,8 @@ export const MenuList: FC<MenuListProps> = props => {
   // A row the keys moved to comes into view; the pointer's never does.
   const bringIn = (v: string) => {
     restingDir.current = 0;
+    // What the scroll puts under a resting pointer is not pointed at until the pointer moves.
+    hasMoved.current = false;
     if (rows.current[v]) native.reveal(rows.current[v]);
   };
   useLayoutEffect(() => {
@@ -443,6 +445,8 @@ export const MenuList: FC<MenuListProps> = props => {
     hoverRow(v, isOver);
   };
   const onMove = (at: { x: number; y: number }) => {
+    // Rows scrolled under a pointer that has not moved leave the highlight where the keys put it.
+    if (!hasMoved.current && pointer.current?.[0] === at.x && pointer.current[1] === at.y) return;
     pointer.current = [at.x, at.y];
     const dir = stripAt(pointer.current);
     scrollOn(dir);

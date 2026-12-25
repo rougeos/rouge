@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A menu or a list longer than its room scrolls (T1543, docs/overlays.md), under our compositor in
-a 400x300 window, with the app of test/app/longMenus.tsx: in the window, and in a surface of its own.
+a small window, with the app of test/app/longMenus.tsx: in the window, and in a surface of its own.
 
 The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
 drawn: the highlighted row's band in a picture, and which row a press or Return picks.
@@ -101,7 +101,7 @@ class Run:
             inside, beside = img.getpixel((int(x + w - 14), j)), img.getpixel((int(x + w - 3), j))
             return sum(abs(p - q) for p, q in zip(inside, beside)) > 18
 
-        rows = [j for j in range(max(0, int(y) + 2), min(img.height, int(y + h) - 2)) if lit(j)]
+        rows = [j for j in range(max(0, int(y) + PAD), min(img.height, int(y + h) - PAD)) if lit(j)]
         # The longest run: the list's own corners and edges are a few pixels of their own.
         runs = []
         for j in rows:
@@ -309,6 +309,8 @@ def submenu(r, path):
     else:
         r.key(RIGHT)
         r.key(END)
+        # A popup of a popup is drawn a little after its parent says it is at rest.
+        time.sleep(0.6)
         r.picture("submenu")
         menu, r.rect = r.rect, sub
         band = r.band()
@@ -353,19 +355,20 @@ def fits(r, path):
     r.move(1, 1)
     time.sleep(0.4)
     o.settle(r.a)
-    check(f"long.{path}.fits", abs(rect[3] - (3 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
+    check(f"long.{path}.fits", abs(rect[3] - (8 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
     r.move(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
     o.click(r.ctl, rect[0] + rect[2] / 2 + 1, rect[1] + PAD + ROW / 2)
     time.sleep(0.4)
     check(f"long.{path}.fits-wheel", r.picked() == "s1", f"the first row's place after the wheel both ways: {r.picked()}")
 
 
-def run(work, surfaces):
+def run(work, surfaces, size, steps):
     path = "surface" if surfaces else "window"
-    comp, log, log_path, ctl, a = o.session(work, surfaces, purpose="-long", bundle=BUNDLE, size="400x300")
+    name = f"-long-{size}"
+    comp, log, log_path, ctl, a = o.session(work, surfaces, purpose=name, bundle=BUNDLE, size=size)
     try:
         r = Run(a, ctl, surfaces)
-        for step in (keys, wheel, strips, submenu, select, fits):
+        for step in steps:
             try:
                 step(r, path)
             except Exception as e:
@@ -373,7 +376,7 @@ def run(work, surfaces):
                 for node in ("long-menu", "pick-list", "short-menu"):
                     r.shut(node)
     finally:
-        o.end(comp, log, log_path, a, path + "-long")
+        o.end(comp, log, log_path, a, path + name)
 
 
 def main():
@@ -382,7 +385,9 @@ def main():
         return 0
     work = tempfile.mkdtemp(prefix="long-menus-")
     for surfaces in (False, True):
-        run(work, surfaces)
+        run(work, surfaces, "400x300", (keys, wheel, strips, submenu, select))
+        # A window with room for the menu that fits.
+        run(work, surfaces, "400x600", (fits,))
     return len(failures)
 
 

@@ -1,6 +1,6 @@
 // Menus and lists longer than the room a 400x300 window leaves them (test/long_menus.py, T1543): a
 // menu of 60 items, the third with a submenu of 40 and the fiftieth a name of its own, a select of
-// 60 options whose chosen one is the 40th, and a menu of three, which fits.
+// 60 options whose chosen one is the 40th, and a menu of eight, which fits.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -17,7 +17,7 @@ const ITEMS: MenuEntry[] = Array.from({ length: 60 }, (_, i) => ({
   ...(i === 2 ? { submenu: SUB } : {}),
 }));
 const OPTIONS = Array.from({ length: 60 }, (_, i) => ({ value: `v${i + 1}`, label: `Item ${i + 1}` }));
-const SHORT = [{ value: "s1", label: "One" }, { value: "s2", label: "Two" }, { value: "s3", label: "Three" }];
+const SHORT = Array.from({ length: 8 }, (_, i) => ({ value: `s${i + 1}`, label: `Row ${i + 1}` }));
 
 //
 // Style.
