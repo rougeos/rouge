@@ -732,6 +732,7 @@ def held_menu(renderer, target, work):
                 a("popup-destroy")
         # The press that opened the menu starts a drag: the other window is
         # entered and gets the drop.
+        b("clipboard")  # (its data device: without one it is told of no drag)
         b("accept")
         button(pa, "press")
         r = a("popup 40 40 ff0000 grab last")
