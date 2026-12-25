@@ -3081,9 +3081,21 @@ def kept(path, w):
         return f"error: {errno.errorcode.get(e.errno, e.errno)}"
 
 
-def svc_space():
-    ok, reply, _ = fe("space")
-    return reply if ok else {"error": reply.get("error")}
+def svc_space(wait=60):
+    """The service's space report. An asked-for report does not wait long for
+    a folder that a step holds and says it is busy, with no numbers: asked
+    again until none is, for `wait` seconds, then an error."""
+    end = time.time() + wait
+    while True:
+        ok, reply, _ = fe("space")
+        if not ok:
+            return {"error": reply.get("error")}
+        busy = [u for u, v in (reply.get("open") or {}).items() if v.get("busy")]
+        if not busy:
+            return reply
+        if time.time() > end:
+            raise RuntimeError(f"the folder of {busy} is still busy after {wait} s")
+        time.sleep(0.5)
 
 
 def settled_space(tries=3):

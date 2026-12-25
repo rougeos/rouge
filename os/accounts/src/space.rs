@@ -3027,6 +3027,11 @@ fn shared_check() {
     }
 }
 
+/// How long a report that was asked for waits for folders' locks, all of them
+/// together: well under the 2 s such a request may take. A folder not had by
+/// then is said to be busy (T1556).
+const REPORT_WAIT: Duration = Duration::from_secs(1);
+
 /// The numbers for one open folder and the machine (spec 31 section 3).
 pub fn report() -> serde_json::Value {
     report_with(false, None)
@@ -3038,15 +3043,15 @@ pub fn report() -> serde_json::Value {
 /// yet written back are `rule_pending`, apart; a report has none of the
 /// image's data written back: T227), judged under the
 /// folder's lock; and each folder's lock is waited for rather than tried,
-/// all of them within one `FOLDER_WAIT` (review 5, F8), so that a step of
-/// the space manager under way does not leave the folder unreported.
+/// all of them within one `REPORT_WAIT` (review 5, F8), so that a short
+/// step of the space manager under way does not leave the folder unreported.
 /// `only`: that folder's numbers alone (the partition's still computed).
 pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     report_on(partition, check, only)
 }
 
 fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&str>) -> serde_json::Value {
-    let until = Instant::now() + if check { FOLDER_WAIT } else { Duration::ZERO };
+    let until = Instant::now() + if check { REPORT_WAIT } else { Duration::ZERO };
     use serde_json::json;
     let (psize, pfree) = read().unwrap_or((0, 0));
     // Read once (F4).
@@ -4522,8 +4527,8 @@ mod root {
         let vk = create("ma", 3 << 30);
         sign_in("ma", &vk).unwrap();
         assert!(is_registered("ma"));
-        // The `space` report waits for a folder's step rather than leave it
-        // out (a step of 2 s here).
+        // The report asked again while a step holds the folder (one of 2 s
+        // here, longer than a report waits) gets its numbers once it ends.
         let (tx, rx) = std::sync::mpsc::channel();
         let step = std::thread::spawn(move || {
             let fl = folder_lock("ma");
@@ -4532,9 +4537,12 @@ mod root {
             std::thread::sleep(Duration::from_secs(2));
         });
         rx.recv().unwrap();
-        let r = report_with(true, None);
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut r = report_with(true, None);
+        while r["open"]["ma"]["busy"] == true && Instant::now() < end {
+            r = report_with(true, None);
+        }
         step.join().unwrap();
-        // The report answered once the lock was had: both numbers there.
         assert!(r["open"]["ma"]["rule_gap"].is_u64() && r["open"]["ma"]["rule_pending"].is_u64(), "{r}");
         let c = folder::close("ma").unwrap();
         assert!(!is_registered("ma"), "still watched after its close");
@@ -4542,6 +4550,35 @@ mod root {
         sign_in("ma", &vk).unwrap();
         rule_holds("ma");
         sign_out("ma");
+    }
+
+    // A folder held for longer than a report waits (T1556): the report is
+    // answered within the request's limit, that folder busy and with no
+    // numbers, the other with all of its own.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_held_folder_is_busy_in_a_report_that_does_not_wait_for_it() {
+        let _torn = Torn(setup("report-busy", "6G"));
+        for u in ["held", "free"] {
+            let vk = create(u, 1 << 30);
+            sign_in(u, &vk).unwrap();
+        }
+        let fl = folder_lock("held");
+        let held = fl.lock().unwrap();
+        let t0 = Instant::now();
+        // From another thread, as a request is: a lock is not had twice.
+        let r = std::thread::spawn(|| report_with(true, None)).join().unwrap();
+        let took = t0.elapsed();
+        drop(held);
+        // `space` and `status` have 2 s (os/tests/request_times.py).
+        assert!(took >= REPORT_WAIT && took < Duration::from_secs(2), "answered after {took:?}");
+        assert!(r["open"]["held"]["busy"] == true && r["open"]["held"]["fs_size"].is_null(), "{r}");
+        for n in ["fs_size", "free", "rule_gap", "rule_pending"] {
+            assert!(r["open"]["free"][n].is_u64(), "{n}: {r}");
+        }
+        for u in ["held", "free"] {
+            sign_out(u);
+        }
     }
 
     // Review 4, finding 1: a sign-out arriving while a real step of the space

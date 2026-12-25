@@ -519,8 +519,22 @@ def dev_machine(tid):
     return Machine(tid, overlay(tid), extra_args=smbios)
 
 
-def space(v):
-    """The account service's numbers (rouge-accounts space), or {}."""
+def space(v, wait=60):
+    """The account service's numbers (rouge-accounts space), or {}. Asked
+    again while a folder is busy (it has no numbers then), for `wait` seconds,
+    then an error."""
+    end = time.time() + wait
+    while True:
+        sp = space_once(v)
+        busy = [n for n, f in (sp.get("open") or {}).items() if f.get("busy")]
+        if not busy:
+            return sp
+        if time.time() > end:
+            raise RuntimeError(f"the folder of {busy} is still busy after {wait} s")
+        time.sleep(1)
+
+
+def space_once(v):
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
         # On the console, the shell's prompt can stand before the answer.
@@ -712,7 +726,8 @@ def t_room_update(tag):
         # update writes, unless the partition is below its reserve.
         chased = [(dev_of(x)["fs_size"], x.get("partition_free")) for x in helds[1:]
                   if dev_of(x)["fs_size"] < during[0] and (x.get("partition_free") or 0) >= (x.get("reserve") or 0)]
-        last = samples[-1] if samples else {}
+        # Asked anew: a sample may have found the folder busy.
+        last = space(v)
         staged = staged_image(v)
         ev.append(f"--- rouge-update --to {tag} ({secs:.0f} s):\n{up}")
         ev.append(f"dev's folder while the room was held: {during} ({len(during)} samples of {len(samples)}); "
@@ -786,7 +801,7 @@ def t_room_full(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp).get("free", 0)
+        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp)["free"]
         need = needed(tag)
         # Files that leave the folder 256 MiB less free than the room needs.
         keep = need - pfree + headroom(psize) - (256 << 20)
@@ -879,7 +894,7 @@ def t_room_cut(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        dfree = dev_of(sp).get("free", 0)
+        dfree = dev_of(sp)["free"]
         # 1 GiB of data at the top of the folder: a file allocated over all
         # but 1.2 GiB of its free space takes the lower chunks, the data is
         # written above it, then the first file is deleted. The take-back
