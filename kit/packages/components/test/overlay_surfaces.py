@@ -55,7 +55,9 @@ What it reports, for each path:
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
   nothing; `hover` and `held`, the pointer over rows of a menu opened by a click, and in a
   press held from the trigger: the menu holds its rows, the row under the pointer is the one told as
-  focused, and a press or the release on it chooses; `select`, a select's options
+  focused, and a press or the release on it chooses; `held-after`, the focus is told in the same place
+  after a choice, a release outside and Escape; `held-bar`, held on to a bar's next title, the old
+  menu's row is told as focused no more; `select`, a select's options
   held by the list box itself, where Down only moves and a row pressed from the bus is chosen; `submenu-focus`, on a submenu's row as Right opens it and Down
   moves in it, and on the first menu's row again once Left has closed it; `submenu`, the submenu's
   rows, one of them pressed from the bus.
@@ -1149,7 +1151,12 @@ def read(work, surfaces):
         def middle(n):
             return w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2
 
-        for way in ("hover", "held"):
+        def told_focused():
+            """What the client is told has the focus, by role and name."""
+            return sorted((n["role"], n["name"]) for n in client.walk() if FOCUSED in client.node(n["path"])["states"])
+
+        before, after = told_focused(), {}
+        for way, end_ in (("hover", "chosen"), ("held", "chosen"), ("held", "outside"), ("held", "escape")):
             at = middle(find(a.tree(), "edge"))
             ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
             button(ctl, at, "press")
@@ -1161,23 +1168,38 @@ def read(work, surfaces):
             shown = wait_for(lambda: (lambda m: m if len(m) == 5 else None)(
                 {n.get("label"): middle(n) for n in walk(a.tree()) if n.get("role") == "menuitem"}), 5) or {}
             moves = []
-            for name in ("Bravo", "Delta"):
-                if name not in shown:
-                    break
-                settle(a)
-                glide(ctl, at, shown[name])
-                at = shown[name]
-                moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
-            if way == "hover":
+            with client.events() as ev:
+                for name in ("Bravo", "Delta"):
+                    if name not in shown:
+                        break
+                    settle(a)
+                    glide(ctl, at, shown[name])
+                    at = shown[name]
+                    moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
+            events = sum("StateChanged ('focused', 1" in l for l in ev.lines)
+            if end_ == "escape":
+                key(ctl, ESC)
+            elif end_ == "outside":
+                at_new = (w["x"] + w["width"] + 150, w["y"] + 40)
+                glide(ctl, at, at_new)
+                at = at_new
+            elif way == "hover":
                 button(ctl, at, "press")
             button(ctl, at, "release")
             shut = bool(wait_for(lambda: not is_open(a), 3))
             settle(a)
             gone = bool(wait_for(lambda: not [n for n in rows if client.prop(n["path"], "Accessible", "Name")], 3))
-            check(f"os.{path}.reader.{way}", held == [("33", "Edge")] and len(moves) == 2 and all(ok for _, ok, _ in moves)
-                  and shut and gone and readout(a, "out-picked") == "delta",
-                  {"held by": held, "moves": moves, "closed": shut, "rows gone": gone, "picked": readout(a, "out-picked")})
+            after[f"{way} {end_}"] = told_focused()
+            if end_ == "chosen":
+                print(f"MEASURE os.{path}.reader.{way} focus events for two rows={events}", flush=True)
+                check(f"os.{path}.reader.{way}", held == [("33", "Edge")] and len(moves) == 2 and all(ok for _, ok, _ in moves)
+                      and shut and gone and readout(a, "out-picked") == "delta",
+                      {"held by": held, "moves": moves, "closed": shut, "rows gone": gone, "picked": readout(a, "out-picked")})
             close_all(a, ctl)
+        # Chosen, let go outside or Escape: the focus is told where it is after a menu used by clicks.
+        ended = after["hover chosen"]
+        check(f"os.{path}.reader.held-after", all(f == ended for f in after.values())
+              and not [f for f in ended if f[1] in names], {"before": before, "after": after})
 
         # A select's list: held by the list box itself, the arrows only move, a press chooses.
         b = find(a.tree(), "edge-select")["bounds"]
@@ -1223,6 +1245,44 @@ def read(work, surfaces):
         end(comp, log, log_path, a, path + "-read")
 
 
+def read_bar(work, surfaces):
+    """A window's menu bar as an assistive client has it in a press held on to the next title."""
+    path = "surface" if surfaces else "window"
+    comp, log, log_path, ctl, a = session(work, surfaces, "-read-bar", more={"APP_BAR": "1"})
+    try:
+        if not lines(a, "surfaces of their own"):
+            return
+        w = window(ctl)
+        client = Client(a.p.pid)
+        centre = lambda n: (w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2)
+        rows = lambda: {n.get("label"): centre(n) for n in walk(a.tree()) if n.get("role") == "menuitem"}
+        focused = lambda: [n["name"] for n in client.walk() if "Action" in n["ifaces"] and FOCUSED in client.node(n["path"])["states"]]
+        file, edit = centre(find(a.tree(), "bar-file")), centre(find(a.tree(), "bar-edit"))
+        button(ctl, file, "press")
+        if not wait_for(lambda: "One" in rows(), 5):
+            raise RuntimeError("a press on a title opened no menu")
+        settle(a)
+        at = rows()["One"]
+        glide(ctl, file, at)
+        first = bool(wait_for(lambda: focused() == ["One"], 3))
+        glide(ctl, at, file)
+        glide(ctl, file, edit)
+        moved = bool(wait_for(lambda: "Two of Edit" in rows(), 3))
+        settle(a)
+        between = focused()
+        where = rows().get("Two of Edit", edit)
+        glide(ctl, edit, (where[0], edit[1]))
+        glide(ctl, (where[0], edit[1]), where)
+        second = bool(wait_for(lambda: focused() == ["Two of Edit"], 3))
+        then = focused()
+        button(ctl, where, "release")
+        closed = bool(wait_for(lambda: not is_open(a), 3))
+        check(f"os.{path}.reader.held-bar", first and moved and "One" not in between and second and closed,
+              {"first row": first, "moved": moved, "after the title": between, "then": then, "closed": closed})
+    finally:
+        end(comp, log, log_path, a, path + "-read-bar")
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED os: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -1254,6 +1314,7 @@ def main():
             for surfaces in (False, True):
                 try:
                     read(work, surfaces)
+                    read_bar(work, surfaces)
                 except Exception as e:
                     check(f"os.{'surface' if surfaces else 'window'}.reader.run", False, {"error": str(e)[:600]})
         finally:

@@ -653,7 +653,8 @@ export const MenuList: FC<MenuListProps> = props => {
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
                 highlighted={hi === e.value && !e.isDisabled}
-                readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
+                // A menu held open from its trigger is not modal and has no focus: the row is told.
+                readerFocus={(hasKeys || (overlay.modal === false && !isPreview)) && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
