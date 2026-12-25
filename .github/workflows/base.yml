@@ -250,6 +250,13 @@ jobs:
     - &src-flatpak-ceiling-lint
       name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
+    # What the compositor offers, the list against its table at the pinned
+    # commit, which is fetched (task T611; os/docs/apps.md).
+    - &src-offered-globals
+      name: The list of what the compositor offers is its table
+      run: |
+        python3 -I os/tools/offered-globals-check self-test
+        python3 -I os/tools/offered-globals-check
     # rouge-install's decisions on each case, with no disk (task T214).
     - &src-rouge-install
       name: Unit tests of rouge-install
@@ -1633,6 +1640,7 @@ jobs:
     - *src-desktop-entries-check
     - *src-not-opened-kinds
     - *src-flatpak-ceiling-lint
+    - *src-offered-globals
     - *src-rouge-install
     - *src-accounts-table
     - *src-kit-module

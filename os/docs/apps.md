@@ -86,6 +86,21 @@ Not `flatpak kill`: with Chromium it left a helper process and its scope behind 
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
 
+## What the compositor offers an app in a sandbox
+
+Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
+
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+
+Two checks hold it:
+
+- `os/tools/offered-globals-check`, in the first minute of every run, with no image: names and who is offered each, against the table at the commit `os/elements/rouge/compositor.bst` pins. So a move of the pin that brings a new global changes the list in the same commit. It does not see versions.
+- Integrity G21 (`os/tests/offered-guest.py`), in the running image: what a program, a Flatpak app and a portal's sub-sandbox each find, by name both ways and by version, and that the compositor knows the two sandboxed ones by the app's id.
+
+A new global, or a new version of one, is not added to the list to make a check pass: a new version can bring new requests. It is looked at, and who may have it is ruled first.
+
+The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
+
 ## The folders of an app
 
 An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data-cache-and-temporary-folders.md)). For a Flatpak, `flatpak run` makes the folders (`FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`); for an app of the image, the launcher does (`os/files/kit-launcher/kit-react`), at each start that finds one missing.
