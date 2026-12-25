@@ -68,19 +68,16 @@ use crate::view::Host;
 const MARGIN: f32 = 24.0;
 
 /// A scroll asked of the window `at`, for an area that may be in one of its popups, whose runtime
-/// hears only what is asked from inside it: it goes into the next element each popup is given,
-/// whose layout runs it (`root`). A popup without the area does nothing with it.
+/// does not hear what is asked of the window's: each popup is asked right after it has its new
+/// content, so that what it scrolls to is drawn in the frame that draws that content. A popup
+/// without the area does nothing with it.
 pub(crate) fn scroll(at: Slot, ask: ScrollAsk) {
     let popups = of(at);
     // No popups here. Not `borrow`: the state may be out.
     if popups.state.try_borrow().is_ok_and(|s| s.host.is_none()) {
         return;
     }
-    if tracing() {
-        eprintln!("kit: overlay-scroll-asked wall={:.1}", crate::now_ms());
-    }
-    popups.asked.set(popups.asked.get() + 1);
-    popups.asks.borrow_mut().push((popups.asked.get(), ask));
+    popups.asks.borrow_mut().push(ask);
     popups.is_asked.set(true);
     popups.wake();
 }
@@ -170,12 +167,9 @@ struct Popups {
     laid: RefCell<Vec<(NodeId, [f32; 2])>>,
     #[allow(clippy::type_complexity, reason = "read once, in the order it was reported")]
     anchored: RefCell<Vec<(NodeId, Option<NodeId>, [f32; 4])>>,
-    /// What the app asked of scroll areas that a popup may not have run yet, each with its number,
-    /// the number of the last one each popup ran, and whether one was asked since the popups were
-    /// last given their elements.
-    asks: RefCell<Vec<(u64, ScrollAsk)>>,
-    ran: RefCell<HashMap<NodeId, u64>>,
-    asked: Cell<u64>,
+    /// What the app asked of scroll areas, kept while a popup that may hold the area is still to
+    /// open, and whether one was asked that the open popups have not run.
+    asks: RefCell<Vec<ScrollAsk>>,
     is_asked: Cell<bool>,
     /// Something was reported since the popups last followed.
     is_dirty: Cell<bool>,
@@ -213,8 +207,6 @@ impl Popups {
             laid: RefCell::default(),
             anchored: RefCell::default(),
             asks: RefCell::default(),
-            ran: RefCell::default(),
-            asked: Cell::new(0),
             is_asked: Cell::new(false),
             is_dirty: Cell::new(false),
             window: RefCell::new(None),
@@ -225,12 +217,20 @@ impl Popups {
         })
     }
 
-    /// Drops the asks that every open popup has run.
-    fn drop_run_asks(&self, shown: &HashMap<NodeId, Shown>) {
-        let mut ran = self.ran.borrow_mut();
-        ran.retain(|id, _| shown.contains_key(id));
-        let Some(all) = shown.keys().map(|id| ran.get(id).copied().unwrap_or(0)).min() else { return };
-        self.asks.borrow_mut().retain(|(n, _)| *n > all);
+    /// Asks `popup` what the app asked of scroll areas.
+    fn ask(&self, host: &mut PopupHost, popup: PopupId) {
+        let asks = self.asks.borrow();
+        if !asks.is_empty() {
+            host.update_popup_tx(popup, |tx| asks.iter().for_each(|ask| ask.run(tx)));
+        }
+    }
+
+    /// The open popups have what was asked: it is kept only for one still to open.
+    fn asked(&self, wanted: &HashMap<NodeId, Wanted>, shown: &HashMap<NodeId, Shown>) {
+        self.is_asked.set(false);
+        if wanted.keys().all(|id| shown.contains_key(id)) {
+            self.asks.borrow_mut().clear();
+        }
     }
 
     /// The window's loop runs its poll again soon (`poll`, which then follows what was reported).
@@ -728,24 +728,7 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
         }
         tx.live_only();
     });
-    // What the app asked of a scroll area is asked from inside the popup, by the layout of a mark.
-    // A content can be replaced before it is laid out, so an ask stays until a mark has run it, and
-    // the mark's key names the last one, so that a new list of them is laid out as new.
-    let popups = of(at);
-    let ran = popups.ran.borrow().get(&id).copied().unwrap_or(0);
-    let asks: Vec<(u64, ScrollAsk)> = popups.asks.borrow().iter().filter(|(n, _)| *n > ran).cloned().collect();
-    let last = asks.last().map_or(0, |(n, _)| *n);
-    let mark = el().key(format!("kit-popup-scrolls-{last}")).pin(Some(0.0), Some(0.0), None, None).w(1.0).h(1.0).inert();
-    let mark = mark.on_layout_any(move |_r, tx: &mut Tx| {
-        if tracing() && !asks.is_empty() {
-            eprintln!("kit: overlay-scrolls id={id} asks={} wall={:.1}", asks.len(), crate::now_ms());
-        }
-        asks.iter().for_each(|(_, ask)| ask.run(tx));
-        if last > 0 {
-            of(at).ran.borrow_mut().insert(id, last);
-        }
-    });
-    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(mark).child(fit.child(sized)).child(crate::overlay::layer())
+    crate::signals::notes_presses(el().key("kit-popup-root").w_full().h_full(), false).child(fit.child(sized)).child(crate::overlay::layer())
 }
 
 /// Each wanted overlay whose anchor is known: its popup opened, or moved and given the view's
@@ -810,6 +793,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                         crate::material::popup_opened(popups.at, id, wayland, margin, size, w.corner);
                     }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner, true));
+                    popups.ask(host, handle.id());
                     let asked = placement(&w.overlay, side, anchor, size, room, w.is_list);
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
                     woken = true;
@@ -827,14 +811,14 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
             }
             if !opening_only {
                 host.set_content(sh.popup, root(popups.at, id, w.content.clone(), sh.margin, sh.held, w.corner, false));
+                popups.ask(host, sh.popup);
                 woken = true;
             }
         }
     }
     if !opening_only && !s.shown.is_empty() {
-        popups.is_asked.set(false);
+        popups.asked(&s.wanted, &s.shown);
     }
-    popups.drop_run_asks(&s.shown);
     if woken {
         popups.wake();
     }
@@ -932,9 +916,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             f.frames.retain(|id, _| s.shown.contains_key(id));
         }
         if s.wanted.is_empty() {
-            popups.asks.borrow_mut().clear();
-            popups.ran.borrow_mut().clear();
-            popups.is_asked.set(false);
+            popups.asked(&s.wanted, &s.shown);
         }
         apply(&popups, s);
         popups.is_dirty.set(false);
@@ -1054,11 +1036,6 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 _ => {}
             }
         }
-        // Asked with no view to carry it: the popups are given their elements again.
-        let is_asked = popups.is_asked.get() && !s.shown.is_empty();
-        if is_asked {
-            reheld = s.shown.keys().copied().collect();
-        }
         // A content held, or let go: drawn again at its new height, at the next poll.
         if !reheld.is_empty() {
             popups.wake();
@@ -1070,8 +1047,12 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                 }
             }
         }
-        if is_asked {
-            popups.is_asked.set(false);
+        // Asked with no new content to carry it (a list that scrolls on under a resting pointer).
+        if popups.is_asked.get() && !s.shown.is_empty() {
+            if let Some(host) = s.host.as_mut() {
+                s.shown.values().for_each(|sh| popups.ask(host, sh.popup));
+            }
+            popups.asked(&s.wanted, &s.shown);
         }
         // The keyboard left a popup of ours for neither another of ours nor the window: the
         // window was left while its popup held the keyboard (another app's window given it, a

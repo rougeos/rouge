@@ -3022,6 +3022,18 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
+### A popup host can run a closure with a popup's own Tx
+
+- **What**: `proposed/popup-tx.patch` (rune-shell, about 30 lines):
+  `PopupHost::update_popup_tx` runs a closure with a `Tx` of the popup's runtime, for any content.
+  The next commit applies what it asks together with content set just before.
+- **Why**: a scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be
+  asked from inside the popup, by a layout callback, after the frame that already had the new
+  highlight: frames with no highlighted row as arrow keys scrolled a long menu (T1543).
+- **Used by**: `popups.rs` (`ScrollAsk`).
+- **Tests**: none in the renderer. Ours are `test/long_menus.py`'s arrows in a surface.
+- **Status**: proposed, not in the pin.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

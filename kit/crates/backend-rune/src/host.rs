@@ -157,8 +157,7 @@ pub(crate) struct Left {
 }
 
 /// A scroll the app asks of a scroll area: of the window's, or of one in a popup of its own, whose
-/// runtime hears only what is asked from inside it (popups.rs).
-#[derive(Clone)]
+/// runtime is asked itself (popups.rs).
 pub(crate) enum ScrollAsk {
     Reveal(String),
     /// So many points from the start, up and down.
