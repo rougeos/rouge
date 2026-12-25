@@ -49,7 +49,7 @@ const Picture = tiwi(Image)`
 /** Two pictures of one color each, which presented.py has too: a new one is never the same as the last. */
 const PICTURES = [[0xc0, 0x20, 0xc0], [0x20, 0xc0, 0xc0]].map(color => {
   const made = decodedImage({ width: 4, height: 4, rgba: new Uint8Array(64).map((_, i) => color[i % 4] ?? 0xff) });
-  if (made.kind !== "decoded") throw new Error(made.detail);
+  if (made.kind !== "decoded") throw new Error(`the picture is ${made.kind}`);
   return made.image;
 });
 
