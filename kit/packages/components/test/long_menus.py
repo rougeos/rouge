@@ -414,7 +414,10 @@ def ends(r, path, scale=1.0):
     r.open("long", "long-menu")
     for end, other, notches in (("bottom", "top", 200), ("top", "bottom", -200)):
         x, y = r.strip(end)
-        r.wheel(*r.middle(), notches)
+        # A row below the middle one, which at the top has a submenu: its shadow would fall on the
+        # pixel taken for the ground.
+        rest = (r.middle()[0], r.middle()[1] + ROW)
+        r.wheel(*rest, notches)
         # At the end itself, no mark: what the ground alone gives there.
         full, clean = strength(r, other, scale), strength(r, end, scale)
         r.send({"cmd": "test_axis", "source": "finger", "dy": -0.3 if notches > 0 else 0.3})
@@ -425,11 +428,11 @@ def ends(r, path, scale=1.0):
         r.move(x, y - 2)
         r.move(x, y)
         time.sleep(1.0)
-        r.move(*r.middle())
+        r.move(*rest)
         time.sleep(0.2)
         after = strength(r, end, scale)
         # Short: the mark is there, and fainter than one with rows to go.
-        check(f"long.{path}.rest-short-{end}", clean + 0.1 * full < short < 0.9 * full and after == clean,
+        check(f"long.{path}.rest-short-{end}", clean + 0.1 * full < short < 0.9 * full and after <= clean + 0.02 * full and clean <= 0.02 * full,
               f"the mark's strength {short} of {full} short of the end, {after} after resting there ({clean} at the end)")
     r.shut("long-menu")
 

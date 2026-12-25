@@ -293,19 +293,23 @@ def pictures(work, scale, dark, hidden):
             got = sc.watch(line, lambda: open_menu(sc))
             check(f"{tag}.off-first", states(got) == ["opaque"] and is_whole(got), {"seen": few(got), "n": len(got), "last": got[-1:]})
             close_all(sc)
+            # A popup still fading out is held too, at full strength, under the next menu, which
+            # then shows that and not the stripes: none is left before the menu that is judged.
+            wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
             sc.material(True)
 
             open_menu(sc)
-            sc.wait_state(line, "blurred")
+            opened = sc.wait_state(line, "blurred")
             made = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
             ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
             menus.key(sc.ctl, menus.ESC)
             wait_for(lambda: not menus.is_open(sc.a), 3)
             menus.settle(sc.a)
             held = sc.read(line)
-            stats = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]
+            told = ask(sc.ctl, {"cmd": "leaving"})["leaving"]
             ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
-            check(f"{tag}.leaving", stats["made"] == made + 1 and held[0] == "blurred", {"held": held, "leaving": stats})
+            check(f"{tag}.leaving", opened[0] == "blurred" and len(told["leaving"]) == 1 and told["stats"]["made"] == made + 1 and held[0] == "blurred",
+                  {"open": opened, "held": held, "leaving": told})
             wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
 
         close_all(sc)

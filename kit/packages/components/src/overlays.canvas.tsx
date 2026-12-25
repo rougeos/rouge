@@ -591,7 +591,7 @@ export const MenuLong = entry("Menu: long", () => (
             trigger={<Button>Arrange</Button>} />
         </Line4>
       </LongRoom>
-      <Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note>
+      <Labeled><Note>A menu longer than the room it has scrolls. An end with more shows a mark in a strip one row high; the menu scrolls there while the pointer rests on it, and the mark goes at the end. Two fingers or a wheel scroll it too, and the arrow keys, Home, End and typing bring their item into view. To try: rest at the bottom mark, then at the top one; open Font and do the same in the submenu; press Arrange again and drag into the menu with the button held.</Note></Labeled>
     </Top6>
   </Stage>
 ), { group: "Components/Menu", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
@@ -606,7 +606,7 @@ export const SelectLong = entry("Select: long", () => (
           <Select label="Font" options={MANY_FONTS} defaultValue="f60" width={140} isInitiallyOpen testID="long-select" />
         </Labeled>
       </LongRoom>
-      <Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note>
+      <Labeled><Note>A list longer than its room opens scrolled so that the chosen row is over the trigger, where the room allows. Shown already open here, it only brings the chosen row into view: press Escape, then the trigger, to see it open as it does in an app.</Note></Labeled>
     </Top6>
   </Stage>
 ), { group: "Components/Select", size: [1060, 1096], keywords: ["dropdown", "scroll"] });
