@@ -19,6 +19,8 @@ type Kind = (typeof KINDS)[number];
 
 /** What is seen on macOS where it is not the kind's own shape. */
 const MAC_LACKS: Partial<Record<Kind, string>> = {
+  "context-menu": "the arrow: the renderer has no such shape",
+  "vertical-text": "the arrow: the renderer has no such shape",
   help: "the arrow",
   progress: "the arrow",
   wait: "the arrow",
@@ -32,7 +34,8 @@ const MAC_LACKS: Partial<Record<Kind, string>> = {
 
 /** What is seen on Rouge's own desktop where it is not the kind's own shape. */
 const DESKTOP_LACKS: Partial<Record<Kind, string>> = {
-  "vertical-text": "the arrow: the set has no such cursor",
+  "context-menu": "the arrow: the renderer has no such shape",
+  "vertical-text": "the arrow: the renderer has no such shape",
   cell: "the arrow: the set has no such cursor",
   move: "the arrow: the set has no such cursor",
   "zoom-in": "the arrow: the set has no such cursor",
