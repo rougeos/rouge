@@ -622,6 +622,17 @@ says("Linux", disk({"sdb": ["gpt"], "sdb2": ["ext4"], "sdb3": ["swap"]}), "erase
 says("Windows beside Linux", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["ext4"]}), "erase_named",
      ["windows", "linux"])
 says("files", disk({"sdb": ["gpt"], "sdb1": ["exfat"]}), "erase_named", ["files"])
+# An MBR disk with an extended partition, as blkid prints it (read on a loop
+# device, 2026-12-25): the extended one's node is two sectors long and says
+# "dos", the logical ones start at 5.
+table("83", "5", "7")
+for name, logical, want in (("NTFS", "ntfs", ["windows", "linux"]), ("a FAT", "vfat", ["linux"])):
+    mbr = disk({"sdb": ["dos"], "sdb1": ["ext4"], "sdb2": ["dos"], "sdb5": [logical]})
+    mbr["partitions"]["sdb2"]["size"] = 2
+    ends_asked.clear()
+    says(f"MBR with a logical partition holding {name}", mbr, "erase_named", want)
+    check(f"the extended partition is not sampled ({name})", not ends_asked, ends_asked)
+table()
 says("Windows and files", disk({"sdb": ["gpt"], "sdb1": ["ntfs"], "sdb2": ["exfat"]}), "erase_named",
      ["windows", "files"])
 says("only a FAT", disk({"sdb": ["gpt"], "sdb1": ["vfat"]}), "erase_named", ["files"])

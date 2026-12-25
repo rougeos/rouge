@@ -29,7 +29,7 @@ FailureAction=poweroff-force
 Type=oneshot
 StandardOutput=tty
 TTYPath=/dev/console
-ExecStart=/usr/bin/echo "This stick cannot start. The computer is switched off; nothing on it was changed."
+ExecStart=/usr/bin/echo "This stick cannot start. The computer is switched off."
 ExecStart=/usr/bin/sleep 20
 UNIT
 # The mode's own target, and the two systemd falls back to when something

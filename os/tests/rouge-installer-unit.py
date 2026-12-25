@@ -410,7 +410,9 @@ def closed(early):
     except OSError:
         return False
     return ("Requires=rouge-stick-closed.service\n" in target and "DefaultDependencies=no" in target
-            and "Wants=" not in target and "SuccessAction=poweroff-force" in unit and "cannot start" in unit)
+            and "Wants=" not in target and "SuccessAction=poweroff-force" in unit and "cannot start" in unit
+            # It can be reached during an installation: it claims nothing of the disks.
+            and "changed" not in unit)
 
 
 def masks(early):
