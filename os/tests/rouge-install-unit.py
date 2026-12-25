@@ -184,19 +184,15 @@ for name, t, running, want in (
         ("the running disk unknown: refused", disk(SDB), set(), "cannot be told"),
         ("the disk the system runs from", disk(SDB), {"sdb"}, "runs from"),
         ("no sequence number", disk(SDB, diskseq=None), RUN, "sequence"),
-        ("one byte under 24 GiB", disk(SDB, size=(24 << 30) - 1), RUN, "T262"),
+        ("one byte under 24 GiB", disk(SDB, size=(24 << 30) - 1), RUN, "24 GiB"),
         ("a retail 24 GB disk", disk(SDB, size=24_000_000_000), RUN, "24 GiB"),
         ("held by device mapper", disk(SDB, holders={"dm-0"}), RUN, "in use by dm-0"),
         ("mounted", disk(SDB, mounted={"sdb1 on /mnt"}), RUN, "mounted"),
         ("swap", disk(SDB, swap={"/dev/sdb2"}), RUN, "swap"),
         ("a device of a mounted btrfs", disk(SDB, btrfs_members={"sdb2 (btrfs x)"}), RUN, "mounted btrfs"),
         ("backing a loop device", disk(SDB, loop_backing={"loop3"}), RUN, "loop"),
-        ("signatures unreadable", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None}), RUN, "cannot be read"),
-        ("signatures unreadable: names the command that clears them", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None},
-                                                                            partitions={"sdb1": {"number": 1}}), RUN,
-         "wipefs --all /dev/disk/by-diskseq/12-part1"),
-        ("the disk's own signatures unreadable", disk(SDB, signatures={"sdb": None}), RUN,
-         "wipefs --all /dev/disk/by-diskseq/12"),
+        ("signatures nothing can read", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": None}), RUN, "cannot be read: check"),
+        ("the disk's own signatures, when nothing can read them", disk(SDB, signatures={"sdb": None}), RUN, "cannot be read: check"),
         ("an LVM physical volume", disk(SDB, signatures={"sdb": ["gpt"], "sdb1": ["LVM2_member"]}), RUN, "LVM"),
         ("a RAID member", disk(SDB, signatures={"sdb": ["linux_raid_member"]}), RUN, "RAID"),
         ("a LUKS volume", disk(SDB, signatures={"sdb1": ["crypto_LUKS"]}), RUN, "LUKS"),
@@ -209,6 +205,17 @@ for name, t, running, want in (
          "exclusively")):
     ok, why = ri.check_target(t, running)
     check(f"refused: {name}", not ok and want in why, why)
+
+# -- a disk whose installation was cut -------------------------------------------
+CUT = {"sdb2": {"number": 2, "label": ri.UNFINISHED}}
+check("an installation that did not finish is told", ri.unfinished(disk(SDB, partitions=CUT)))
+check("a finished one is not", not ri.unfinished(disk(SDB, partitions={"sdb2": {"number": 2, "label": "root"}})))
+ok, why = ri.check_target(disk(SDB, partitions=CUT, btrfs_devices={"sdb2": None}), RUN)
+check("half a btrfs on it may be erased", ok, why)
+ok, why = ri.check_target(disk(SDB, partitions=CUT, btrfs_devices={"sdb2": 2}), RUN)
+check("but not one of two devices", not ok and "2 devices" in why, why)
+ok, why = ri.check_target(disk(SDB, partitions=CUT, signatures={"sdb1": ["linux_raid_member"]}), RUN)
+check("nor a RAID member on it", not ok and "RAID" in why, why)
 
 # -- the whole description taken again after the confirmation ---------------------
 D = disk(SDB, devnum=2064, serial="S1", wwn="0x5", model="M", links=["/dev/disk/by-id/ata-M_S1"], transport="ata",
@@ -280,7 +287,9 @@ for k, v, name in (("diskseq", 13, "re-plugged: a new sequence number"), ("devnu
 check("not the same disk: gone", not ri.same_disk(A, None)[0])
 
 # -- the new partitions -----------------------------------------------------------
-plan = ri.plan_table("x86_64")
+plan = ri.plan_table("x86_64", root_name="root")
+check("a new table names its root unfinished", ri.plan_table("x86_64")[1][2] == "rouge-incomplete")
+check("no swap by default", len(plan) == 2)
 table = {"label": "gpt", "sectorsize": 512, "lastlba": 67108830, "partitions": [
     {"node": "/dev/sdb1", "start": 2048, "size": 2097152, "type": ri.ESP_TYPE, "name": "EFI-SYSTEM"},
     {"node": "/dev/sdb2", "start": 2099200, "size": 65007616, "type": ri.ROOT_TYPES["x86_64"], "name": "root"}]}
@@ -304,6 +313,98 @@ for name, mut in (
     mut(t2, k2)
     ok, why = ri.check_new_table(plan, t2, k2, "sdb")
     check(f"not the partitions written: {name}", not ok, why)
+
+# -- with swap, last ------------------------------------------------------------
+GIB = 1 << 30
+splan = ri.plan_table("x86_64", 2 * GIB)
+check("swap is the third and last, of its own type", [p[2] for p in splan] == ["EFI-SYSTEM", "rouge-incomplete", "swap"]
+      and splan[2][1] == ri.SWAP_TYPE and ri.SWAP_TYPE != "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F", splan)
+script = ri.table_script(splan, 32 * GIB)
+rows = [dict(kv.strip().split("=") for kv in l.split(",")) for l in script.splitlines()[1:]]
+end = ri.root_end({"lastlba": 32 * GIB // 512 - 34, "sectorsize": 512})
+check("the script's partitions follow one another and end where the disk does",
+      int(rows[0]["start"]) + int(rows[0]["size"]) == int(rows[1]["start"])
+      and int(rows[1]["start"]) + int(rows[1]["size"]) == int(rows[2]["start"])
+      and int(rows[2]["start"]) + int(rows[2]["size"]) - 1 == end and int(rows[2]["size"]) == 2 * GIB // 512, script)
+check("without swap root is left to fill the disk",
+      ri.table_script(ri.plan_table("x86_64"), 32 * GIB).splitlines()[2].startswith("type="))
+stable = {"label": "gpt", "sectorsize": 512, "lastlba": 32 * GIB // 512 - 34, "partitions": [
+    {"start": int(r["start"]), "size": int(r["size"]), "type": r["type"], "name": r["name"]} for r in rows]}
+skernel = {n: {"number": n, "start": p["start"], "size": p["size"], "parent": "sdb"} for n, p in enumerate(stable["partitions"], 1)}
+ok, why = ri.check_new_table(splan, stable, skernel, "sdb")
+check("the partitions written, with swap", ok, why)
+for name, mut in (("swap ends before the disk's end", lambda t, k: (t["partitions"][2].update(size=t["partitions"][2]["size"] - 2048),
+                                                                   k[3].update(size=k[3]["size"] - 2048))),
+                  ("a gap between root and swap", lambda t, k: (t["partitions"][1].update(size=t["partitions"][1]["size"] - 2048),
+                                                                k[2].update(size=k[2]["size"] - 2048)))):
+    t2, k2 = copy.deepcopy(stable), copy.deepcopy(skernel)
+    mut(t2, k2)
+    ok, why = ri.check_new_table(splan, t2, k2, "sdb")
+    check(f"not the partitions written: {name}", not ok, why)
+ok, why = ri.check_target(disk(SDB, size=24 * GIB), RUN, 2 * GIB)
+check("swap raises the smallest disk", not ok and "2 GiB of swap" in why, why)
+check("--swap in bytes", ri.parse_args(["--follow", GOOD, "--swap", "16", "/dev/sdb"])["swap"] == 16 * GIB)
+check("no --swap is none", ri.parse_args(["--follow", GOOD, "/dev/sdb"])["swap"] == 0)
+for bad in ("0", "1.5", "129", "8G"):
+    refused(f"--swap {bad}", lambda bad=bad: ri.parse_args(["--follow", GOOD, "--swap", bad, "/dev/sdb"]), "--swap takes")
+check("--without-chip", ri.parse_args(["--follow", GOOD, "--without-chip", "/dev/sdb"])["without_chip"])
+
+# -- the security chip: the keeper's answer decides, then a test object ----------
+chip = tempfile.mkdtemp(prefix="ri-chip-")
+
+
+def fake(name, body):
+    p = os.path.join(chip, name)
+    with open(p, "w") as f:
+        f.write("#!/bin/sh\n" + body)
+    os.chmod(p, 0o755)
+    return p
+
+
+ri.TOOL.update({"tpm2_createprimary": fake("cp", "exit 0\n"), "tpm2_create": fake("cr", f"/bin/cat > {chip}/sealed\n"),
+                "tpm2_load": fake("ld", "exit 0\n"), "tpm2_unseal": fake("us", f"/bin/cat {chip}/sealed\n")})
+real_mkdtemp, ri.tempfile.mkdtemp = ri.tempfile.mkdtemp, lambda **kw: real_mkdtemp(prefix="ri-run-")
+good = dict(ri.TOOL)
+
+
+def chip_case(name, keeper, without, want, **tools):
+    ri.TOOL.update(good)
+    ri.TOOL.update(tools)
+    ri.TOOL["keeper"] = fake("keeper", keeper)
+    try:
+        ri.check_chip(without)
+        got = None
+    except ri.Refuse as e:
+        got = str(e)
+    check(name, got == want, got)
+
+
+chip_case("a chip that makes, seals and opens", "echo tpm2\n", False, None)
+chip_case("no chip: refused", "exit 1\n", False, ri.NO_CHIP)
+chip_case("no chip, --without-chip: goes on", "exit 1\n", True, None)
+chip_case("a chip that does not answer", "exit 2\n", False, ri.BAD_CHIP)
+chip_case("a chip that does not answer, --without-chip: still refused", "exit 2\n", True, ri.BAD_CHIP)
+chip_case("a chip that will not make a key", "echo tpm2\n", False, ri.BAD_CHIP,
+          tpm2_createprimary=fake("bad", "echo 'the owner password is wrong' >&2; exit 1\n"))
+chip_case("a chip that opens to other bytes", "echo tpm2\n", False, ri.BAD_CHIP, tpm2_unseal=fake("other", "echo no\n"))
+ri.tempfile.mkdtemp = real_mkdtemp
+
+# -- signatures blkid does not name ---------------------------------------------
+def signed(blkid, wipefs):
+    ri.TOOL.update({"blkid": fake("blkid", blkid), "wipefs": fake("wipefs", wipefs)})
+    return ri.signatures("/dev/x")
+
+
+TWO = """echo '{"signatures": [{"type": "vfat"}, {"type": "linux_raid_member"}, {"type": "vfat"}]}'\n"""
+for name, rc in (("nothing named (util-linux 2.42 on contradicting signatures)", 2), ("an ambiguous result", 8)):
+    got = signed(f"exit {rc}\n", TWO)
+    check(f"{name}: every signature wipefs finds", got == ["linux_raid_member", "vfat"], got)
+got = signed("echo PART_ENTRY_SCHEME=gpt\n", "exit 0\n")
+check("a blank partition: none", got == [], got)
+got = signed("echo TYPE=ext4\n", "exit 1\n")
+check("what blkid names is taken", got == ["ext4"], got)
+got = signed("exit 4\n", "exit 1\n")
+check("neither can read it", got is None, got)
 
 # -- text from the disk -------------------------------------------------------------
 check("bidi and control characters are not shown", ri.printable("disk\u202eevil\x1b[2J") == "disk?evil?[2J")
