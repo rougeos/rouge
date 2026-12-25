@@ -605,7 +605,7 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 
 **Cost,** in an aarch64 VM on an Apple Silicon Mac, 21 sleeps: before the sleep 42 ms in the middle, 65 ms at worst; after the wake 59 ms and 74 ms, which holds nothing back.
 
-**Tested** in a VM in every build (integrity test SR1). Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, touchpads, docks, and whether a battery's level read just after a wake is stale.
+**Tested** in a VM in every build (integrity test SR1). Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, that a network card loses the right and a `.link` file gives it back (no card of the VM can wake), touchpads, docks, and whether a battery's level read just after a wake is stale.
 
 ## Appendix A. Evidence
 

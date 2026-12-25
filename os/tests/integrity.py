@@ -2165,20 +2165,23 @@ def t_sleep_hang_power_cut():
 
 
 def t_sleep_record():
-    """SR1: the record of each sleep and the list of wake devices (D166)."""
-    crit = ("With a USB keyboard, mouse, tablet and hub and an e1000e card, os/tools/wake-holders finds no device "
-            "with the right to wake that its list does not name, and names a USB keyboard; a sleep leaves one line "
-            "end=woke and no mark; a refused one end=failed; with the store read-only a sleep still ends, and the unit "
-            "has failed; the card's right to wake is off, and a .link file with WakeOnLan=magic gives it back; a power cut during a sleep one line end=lost after the "
-            "next start; the store is root's alone (0700) and every user reads /run/rouge/sleep/history; with no "
-            "TPM, and so no machine area, a sleep still leaves end=woke")
+    """SR1: the record of each sleep and the list of wake devices (D166).
+    Each sleep is asked of systemd: rtcwake writes /sys/power/state itself,
+    so sleep.target is never started and nothing is recorded. No network card
+    of QEMU's can wake (it has no power/wakeup file), so that a card loses the
+    right, and a .link file with WakeOnLan= gives it back, is not shown here:
+    wake-holders on a real machine shows it."""
+    crit = ("With a USB keyboard, mouse, tablet and hub, os/tools/wake-holders finds no device with the right to wake "
+            "that its list does not name, and names a USB keyboard; a sleep leaves one line end=woke and no mark; a "
+            "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
+            "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
+            "reads /run/rouge/sleep/history; with no TPM, and so no machine area, a sleep still leaves end=woke")
     store = "/var/lib/rouge/area/services/sleep"
     # The history's lines, the mark's presence, and the copy read as another user.
     read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
             "setpriv --reuid=65534 --regid=65534 --clear-groups cat /run/rouge/sleep/history | tail -n 1 | sed 's/^/public /'")
     devices = ["-device", "qemu-xhci,id=xhci", "-device", "usb-hub,bus=xhci.0,port=1", "-device", "usb-kbd,bus=xhci.0,port=1.1",
-               "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2",
-               "-netdev", "user,id=n1", "-device", "e1000e,netdev=n1"]
+               "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2"]
     d = overlay("SR1")
     ev, checks = [], {}
 
@@ -2188,12 +2191,14 @@ def t_sleep_record():
     def serial_wake(v):
         v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
 
-    # The e1000e's interface, and its own right to wake.
-    card = ('for i in /sys/class/net/*; do [ "$(basename "$(readlink -f "$i/device/driver")")" = e1000e ] && '
-            'c=$i; done; echo "card $(cat "$c/device/power/wakeup")"')
-    # The .link file that asks: the image's test one, for this card.
-    link = ("[Match]\nDriver=e1000e\n\n[Link]\nNamePolicy=keep kernel database onboard slot path\n"
-            "AlternativeNamesPolicy=database onboard slot path mac\nMACAddressPolicy=persistent\nWakeOnLan=magic\n")
+    def sleep(v):
+        """One sleep, ended by a key on the serial port (the clock alarm does
+        not end suspend-to-idle under QEMU). The line is written just after."""
+        try:
+            v.run("systemctl start systemd-suspend.service", timeout=20)
+        except vmtest.Timeout:
+            v.send("\n")
+        v.run("sleep 3", timeout=60)
 
     v = vm(d, "SR1", extra_args=devices)
     v.start()
@@ -2203,16 +2208,8 @@ def t_sleep_record():
         rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
         ev.append(f"wake-holders rc={rc}:\n{held}")
         checks["only_listed"] = rc == 0 and "USB keyboard" in held
-        # Read from the card itself: switched off, not a card that cannot wake.
-        _, off = v.run(card)
-        _, asked = v.run(f"mkdir -p /run/systemd/network && printf '{link}' > /run/systemd/network/50-sr1-wake.link; "
-                         f"udevadm control --reload; {card} >/dev/null; udevadm trigger --action=add \"$c\"; "
-                         f"udevadm settle; {card}; python3 -I /run/wake-holders; echo \"holders rc $?\"")
-        ev.append(f"the card before: {off}\nwith the .link file:\n{asked}")
-        checks["asked"] = (off.strip() == "card disabled" and "card enabled" in asked
-                           and "network card, asked for" in asked and "holders rc 0" in asked)
         serial_wake(v)
-        sleep_once(v, 10, 25)
+        sleep(v)
         _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
         ev.append(f"after a sleep:\n{out}")
         got = lines(out)
@@ -2225,7 +2222,7 @@ def t_sleep_record():
         checks["failed"] = len(got) == 2 and " end=failed " in got[-1] and "MARK" not in out
         rc, out = v.run(f"mount --bind {store} {store} && mount -o remount,bind,ro {store}; wc -l < {store}/history",
                         timeout=60)
-        sleep_once(v, 10, 25)
+        sleep(v)
         _, out = v.run("systemctl show -P Result rouge-sleep-record.service; cat /sys/power/suspend_stats/success; "
                        f"umount {store}; systemctl reset-failed rouge-sleep-record.service; {read}", timeout=60)
         ev.append(f"with the store read-only:\n{out}")
@@ -2236,7 +2233,7 @@ def t_sleep_record():
         _, times = v.run("journalctl -b -o short-monotonic --no-pager -u rouge-sleep-record.service | tail -n 12")
         ev.append(f"the unit's times:\n{times}")
         v.run("sync")
-        v.send("rtcwake -m freeze -s 300\n")
+        v.send("systemctl start systemd-suspend.service\n")
         time.sleep(15)
         vars_file, tpm_dir = v.vars_file, v.tpm_dir
         v.power_cut()
@@ -2251,12 +2248,14 @@ def t_sleep_record():
         checks["lost"] = len(got) == 3 and " end=lost " in got[-1] and "MARK" not in out and "public v=1 " in out
         v.poweroff()
         v.stop()
+        # With the same devices: the firmware's boot entry names the disk's
+        # slot, and with others it tries the network first, for minutes.
         v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
-                      code=vmtest.firmware_x86(True)[0], secure_boot=True)
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices)
         v.start()
         v.login(300)
         serial_wake(v)
-        sleep_once(v, 10, 25)
+        sleep(v)
         _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
         ev.append(f"with no TPM:\n{out}")
         got = lines(out)
@@ -2265,7 +2264,7 @@ def t_sleep_record():
     finally:
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
-           len(checks) == 7 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+           len(checks) == 6 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
 def kv(out):
