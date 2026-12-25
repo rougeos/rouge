@@ -24,7 +24,7 @@ back at 0 after one start, as after a fallback's good start.
               QEMU is killed at a random moment; at the next start there is
               a whole confirmed bundle, no untried file without its marker,
               and the partition's check at start (systemd-fsck, fsck.fat -a)
-              truncated nothing. --cuts N cuts (CI runs 5; the long loop is
+              changed no file but a bundle still marked. --cuts N cuts (CI runs 5; the long loop is
               run by hand with a larger N).
 
 Run as root, with QEMU and swtpm (as os/tests/updates.py). x86_64 under KVM
@@ -428,6 +428,21 @@ def make_stand_ins(v):
               f"sys.stdout.buffer.write((l*({BUNDLE_SIZE}//len(l)+1))[:{BUNDLE_SIZE}])' > /run/bundle-{n}", check=True)
 
 
+def fsck_harmed(fsck, marked):
+    """Whether the check at start changed anything but a bundle that was being
+    written (one with its marker): without the sync flag a cut can leave such
+    a file's size on the disk before its clusters, and it is refused by its
+    name anyway."""
+    if "share clusters" in fsck:
+        return True
+    for path, what in re.findall(r"(?m)^(/\S+)\n((?:  .*(?:\n|$))+)", fsck):
+        if re.search(r"Truncat|free cluster", what):
+            m = re.fullmatch(rf"/{CUT_FOLDER}/boot-(\d+)-[0-9a-f]{{16}}\.bin", path)
+            if not m or int(m[1]) not in marked:
+                return True
+    return False
+
+
 def t_cuts():
     """C: the write under power cuts."""
     tid = "C-cuts"
@@ -469,11 +484,11 @@ def t_cuts():
             marked = {int(n[8:]) for n in names if n.startswith("pending-")}
             confirmed = [n for n, good in files.items() if good and n not in marked]
             untried_bare = [n for n, good in files.items() if not good and n not in marked]
-            bad_fsck = re.search(r"Truncat|share clusters|Contains a free cluster", fsck)
+            bad_fsck = fsck_harmed(fsck, marked)
             good = bool(confirmed and loops and checked) and not untried_bare and not bad_fsck and not failed
             ok &= good
             rows.append({"cut": i + 1, "after_s": round(delay, 2), "writes_begun": int(loops[-1]) if loops else 0,
-                         "confirmed": confirmed, "fsck_truncated": bool(bad_fsck), "loop_failed": failed})
+                         "confirmed": confirmed, "fsck_harmed": bad_fsck, "loop_failed": failed})
             ev.append(f"cut {i + 1} after {delay:.2f} s ({rows[-1]['writes_begun']} writes begun)"
                       f"{'' if good else '  <-- FAIL'}\n  fsck at start: {fsck.strip() or '(nothing)'}\n{got}"
                       + (f"\n  the loop failed before the cut:\n{seen}" if failed else ""))
@@ -485,7 +500,7 @@ def t_cuts():
         m.stop()
     record(tid, f"Writing a bundle under {A.cuts} power cuts",
            "After each cut the partition holds a whole confirmed bundle, no torn file stands without a marker, "
-           "and its check at start truncated nothing", "pass" if ok else "fail", "\n".join(ev), cuts=rows)
+           "and its check at start changed no bundle but one still marked", "pass" if ok else "fail", "\n".join(ev), cuts=rows)
 
 
 def main():
