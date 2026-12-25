@@ -89,7 +89,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
             }
         });
     }
-    if p.text == Behavior::Own {
+    let is_text_ours = p.text == Behavior::Own;
+    OWN_TEXT.store(is_text_ours, Ordering::Relaxed);
+    if is_text_ours {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
     }
     // Where the system shows our menus (system_menus.rs), the renderer must open every menu itself:
@@ -100,6 +102,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<
     app
 }
 
+/// Whether the windows' text is ours ([`apply`]), for their popups.
+static OWN_TEXT: AtomicBool = AtomicBool::new(false);
+
 /// What a popup's runtime is given: a menu in a surface of its own (popups.rs) runs in a runtime of
 /// its own, which has none of what our windows set on theirs (lib.rs, `app_for`; [`apply`]). The
 /// renderer's popups keep their wheel without a glide.
@@ -108,6 +113,7 @@ pub(crate) fn popup_settings() -> rune::popup::PopupSettings {
     rune::popup::PopupSettings {
         presence_opt_in: true,
         trackpad_momentum: Some(true),
+        font_smoothing: OWN_TEXT.load(Ordering::Relaxed).then_some(FontSmoothing::WindfoilChromium),
     }
 }
 
