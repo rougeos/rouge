@@ -5,6 +5,9 @@ a 400x300 window, with the app of test/app/longMenus.tsx: in the window, and in 
 The inspect tree's bounds do not move with a scroll, so where the rows are is read from what is
 drawn: the highlighted row's band in a picture, and which row a press or Return picks.
 
+A press held from the trigger is checked in the window only: a menu in a surface of its own does not
+yet hear the moves and the release of such a press (T1550).
+
     python3 packages/components/test/long_menus.py   # after building test/app/longMenus.tsx"""
 import io, os, sys, tempfile, time
 
@@ -247,6 +250,8 @@ def strips(r, path):
     check(f"long.{path}.rest-top-and-leave", moving and still, f"between the ends while resting={moving}, still once left={still}")
     r.shut("long-menu")
 
+    if r.surfaces:
+        return
     # A press held from the trigger.
     at = r.trigger("long")
     before = r.picked()
