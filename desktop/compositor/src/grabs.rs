@@ -131,7 +131,8 @@ impl Comp {
             .filter(|w| *w != except && !along.contains(w))
             .map(|w| (self.whole_of(w), crate::mode::mode_of(w) == crate::mode::Mode::Normal))
             .collect();
-        crate::align::Scene { others, outputs: vec![(self.output_rect(), self.usable_rect())] }
+        let outputs = self.screens.ids().map(|s| (self.output_rect(s), self.usable_rect(s))).collect();
+        crate::align::Scene { others, outputs }
     }
 
     /// Whether the key in Option's place (Alt) is held: a drag then lines up
