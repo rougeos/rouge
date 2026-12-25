@@ -86,6 +86,7 @@ if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
     from compositor import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
     from atspi import Client  # noqa: E402
+    from pixels import near, pixel, png_rows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
 MENUS_BUNDLE = os.path.join(HERE, "app", "dist", "menus.mjs")
@@ -136,7 +137,7 @@ def readout(a, id):
     return json.dumps(n)[:120]
 
 
-def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None, scale="1"):
+def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None, scale="1", more=None):
     """Our compositor, and the app in it with the menu's path chosen. `sandbox`: the app comes through
     a socket of its own, as from a sandbox (headless-check.py, `Sandbox`)."""
     path = ("sandboxed" if sandbox else "surface" if surfaces else "window") + purpose
@@ -153,7 +154,7 @@ def session(work, surfaces, purpose="", bundle=BUNDLE, size=WINDOW, sandbox=None
     if not wait_for(lambda: os.path.exists(ctl), 15):
         raise RuntimeError("compositor did not start: " + open(log_path, errors="replace").read()[-1500:])
     box = sandbox and sandbox(rt, "app", os.path.join(rt, path), engine="org.example.Sandbox", app="org.example.App", instance="1")
-    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0"}
+    app_env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": box.path if box else path, "KIT_OVERLAY_TRACE": "1", "KIT_OVERLAY_SURFACES": "1" if surfaces else "0", **(more or {})}
     a = App(bundle=bundle, size=size, n=0, painter=PAINTER, cwd=KIT, env=app_env)
     a.surfaces, a.box = surfaces, box
     a.wait_first_frame(30)
@@ -187,10 +188,17 @@ def window(ctl):
     return wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")), None), 10)
 
 
-def click(ctl, x, y):
-    r = ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+def button(ctl, p, state, which=None):
+    r = ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state, **({"button": which} if which else {})})
     if not r.get("ok", True):
-        raise RuntimeError(f"test_click: {r}")
+        raise RuntimeError(f"test_button: {r}")
+
+
+def click(ctl, x, y):
+    # Held as long as a person holds it: a press that opens a menu is then one the menu hears held.
+    button(ctl, (x, y), "press")
+    time.sleep(0.1)
+    button(ctl, (x, y), "release")
 
 
 def key(ctl, code):
@@ -869,6 +877,211 @@ def slide(work):
         end(comp, log, log_path, a, "surface-slide")
 
 
+RIGHT_BUTTON = 273
+
+
+def held(work):
+    """T1550: a press on a menu's trigger, held, moved into the menu in its own surface and let go."""
+    comp, log, log_path, ctl, a = session(work, True, "-held")
+    try:
+        if not lines(a, "surfaces of their own"):
+            print("UNJUDGED os.surface.held: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
+            return
+        w = window(ctl)
+        desktop = (w["x"] + w["width"] + 150, w["y"] + 40)
+        own = (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)  # the window, under no menu
+
+        def centre(key_):
+            b = find(a.tree(), key_)["bounds"]
+            return w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
+
+        def rows():
+            return {n.get("label"): (w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2)
+                    for n in walk(a.tree()) if n.get("role") in ("menuitem", "option")}
+
+        def place():
+            p = placed(a, opened_ids(a)[-1])
+            return (w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"])
+
+        def picked():
+            return readout(a, "out-picked")
+
+        def shut():
+            return bool(wait_for(lambda: not is_open(a), 3))
+
+        def stays():
+            settle(a)
+            time.sleep(0.3)
+            return is_open(a)
+
+        def press(trigger):
+            """The button down on `trigger` and left there, its menu open."""
+            close_all(a, ctl)
+            p = centre(trigger)
+            ask(ctl, {"cmd": "test_motion", "x": p[0], "y": p[1]})
+            button(ctl, p, "press")
+            if not wait_for(lambda: is_open(a) and rows(), 5):
+                raise RuntimeError(f"a press on {trigger} opened no menu")
+            settle(a)
+            return p
+
+        def let_go(p, *way):
+            for q in way:
+                glide(ctl, p, q)
+                p = q
+            settle(a)
+            button(ctl, p, "release")
+            settle(a)
+            return p
+
+        def lit(name):
+            """The row is drawn unlike another, from the screen: a pixel near each row's start."""
+            r = rows()
+            x = place()[0] + 8
+            img = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+            other = next(k for k in r if k != name)
+            return not near(pixel(img, int(x), int(r[name][1])), pixel(img, int(x), int(r[other][1])))
+
+        p = press("edge")
+        glide(ctl, p, rows()["Charlie"])
+        settle(a)
+        was_lit = lit("Charlie")
+        button(ctl, rows()["Charlie"], "release")
+        closed = shut()
+        check("os.surface.held.chooses", was_lit and closed and picked() == "charlie", {"lit": was_lit, "closed": closed, "picked": picked()})
+
+        p = press("edge")
+        x, y, wd, _ = place()
+        let_go(p, rows()["Bravo"], (x + wd / 2, y + 2))  # the menu's own padding, over no row
+        is_kept, before = stays(), picked()
+        click(ctl, *rows()["Delta"])
+        closed = shut()
+        check("os.surface.held.gap", is_kept and before == "charlie" and closed and picked() == "delta", {"open": is_kept, "then": picked()})
+
+        for name, away in (("outside", desktop), ("own-window", own)):
+            presses = readout(a, "out-presses")
+            p = press("edge")
+            let_go(p, rows()["Bravo"], away)
+            closed = shut()
+            check(f"os.surface.held.{name}", closed and picked() == "delta" and readout(a, "out-presses") == presses, {"closed": closed, "picked": picked()})
+
+        close_all(a, ctl)
+        r = ask(ctl, {"cmd": "test_click", "x": centre("edge")[0], "y": centre("edge")[1]})  # the one click in one breath
+        is_kept = bool(wait_for(lambda: is_open(a) and rows(), 5)) and stays()
+        click(ctl, *rows()["Echo"])
+        closed = shut()
+        check("os.surface.held.quick", r.get("ok", True) and is_kept and closed and picked() == "echo", {"open": is_kept, "picked": picked()})
+
+        p = press("edge")
+        where = rows()["Bravo"]
+        glide(ctl, p, where)
+        key(ctl, ESC)
+        was_shut = shut()
+        button(ctl, where, "release")
+        settle(a)
+        before = picked()
+        click(ctl, *centre("edge"))
+        is_again = bool(wait_for(lambda: is_open(a) and rows(), 5))
+        settle(a)
+        click(ctl, *rows()["Alpha"])
+        closed = shut()
+        check("os.surface.held.escape", was_shut and before == "echo" and is_again and closed and picked() == "alpha",
+              {"shut": was_shut, "at release": before, "again": is_again, "picked": picked()})
+
+        p = press("edge")
+        where = rows()["Delta"]
+        glide(ctl, p, where)
+        button(ctl, where, "press", RIGHT_BUTTON)
+        button(ctl, where, "release", RIGHT_BUTTON)
+        is_kept = stays()
+        button(ctl, where, "release")
+        closed = shut()
+        check("os.surface.held.second-button", is_kept and closed and picked() == "delta", {"open after it": is_kept, "picked": picked()})
+
+        p = press("edge-select")
+        let_go(p, rows()["Large"])
+        closed = shut()
+        check("os.surface.held.select", closed and picked() == "large", {"closed": closed, "picked": picked()})
+
+        # A select's list lies over its trigger: a quick click's release lands in the list.
+        for ms in (20, 100):
+            close_all(a, ctl)
+            at = centre("edge-select")
+            before = picked()
+            button(ctl, at, "press")
+            time.sleep(ms / 1000)
+            button(ctl, at, "release")
+            is_kept = bool(wait_for(lambda: is_open(a) and rows(), 5)) and stays()
+            same = picked() == before
+            click(ctl, *rows()["Small" if ms == 20 else "Larger"])
+            closed = shut()
+            want = "small" if ms == 20 else "larger"
+            check(f"os.surface.held.select-click-{ms}ms", is_kept and same and closed and picked() == want, {"open": is_kept, "unchanged": same, "picked": picked()})
+    finally:
+        end(comp, log, log_path, a, "surface-held")
+
+    comp, log, log_path, ctl, a = session(work, True, "-held-many", more={"APP_MANY": "1"})
+    try:
+        if not lines(a, "surfaces of their own"):
+            return
+        w = window(ctl)
+        b = find(a.tree(), "edge-select")["bounds"]
+        at = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        button(ctl, at, "press")
+        if not wait_for(lambda: is_open(a), 5):
+            raise RuntimeError("a press opened no list")
+        settle(a)
+        p = placed(a, opened_ids(a)[-1])
+        strip = (w["x"] + p["x"] + p["w"] / 2, w["y"] + p["y"] + p["h"] - 12)
+        first = lambda: next((n["bounds"][1] for n in walk(a.tree()) if n.get("role") == "option"), None)
+        y0 = first()
+        glide(ctl, at, strip)
+        time.sleep(0.6)
+        moved = first() != y0
+        before = readout(a, "out-picked")
+        button(ctl, strip, "release")
+        time.sleep(0.3)
+        settle(a)
+        check("os.surface.held.strip", moved and is_open(a) and readout(a, "out-picked") == before,
+              {"scrolled": moved, "open": is_open(a), "picked": readout(a, "out-picked")})
+    finally:
+        end(comp, log, log_path, a, "surface-held-many")
+
+    # Not built: the trigger is itself in a popup. The list stays open and is used by clicks.
+    comp, log, log_path, ctl, a = session(work, True, "-held-inside", more={"APP_SELECT_INSIDE": "1"})
+    try:
+        if not lines(a, "surfaces of their own"):
+            return
+        w = window(ctl)
+        centre = lambda n: (w["x"] + n["bounds"][0] + n["bounds"][2] / 2, w["y"] + n["bounds"][1] + n["bounds"][3] / 2)
+        click(ctl, *centre(find(a.tree(), "edge")))
+        if not wait_for(lambda: find(a.tree(), "inside"), 5):
+            raise RuntimeError("no popover with a select")
+        settle(a)
+        trigger = centre(find(a.tree(), "inside"))
+        options = lambda: {n.get("label"): centre(n) for n in walk(a.tree()) if n.get("role") == "option"}
+        before = pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), int(trigger[0]), int(trigger[1]))
+        button(ctl, trigger, "press")
+        if not wait_for(options, 5):
+            raise RuntimeError("a press opened no list in the popover")
+        settle(a)
+        where = options()["Large"]
+        glide(ctl, trigger, where)
+        button(ctl, where, "release")
+        time.sleep(0.3)
+        settle(a)
+        is_kept, unchanged = bool(options()), readout(a, "out-inside") == "medium"
+        if is_kept:
+            click(ctl, *options()["Larger"])
+        gone = bool(wait_for(lambda: not options(), 3))
+        settle(a)
+        after = pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), int(trigger[0]), int(trigger[1]))
+        check("os.surface.held.inside-popup", is_kept and unchanged and gone and readout(a, "out-inside") == "larger",
+              {"open": is_kept, "unchanged": unchanged, "closed by a click": gone, "picked": readout(a, "out-inside"), "trigger before and after": [before, after]})
+    finally:
+        end(comp, log, log_path, a, "surface-held-inside")
+
+
 def assistive(on):
     """Says whether an assistive client reads. A window keeps what it found at its start."""
     subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if on else "off"], check=True, capture_output=True, timeout=10)
@@ -989,6 +1202,10 @@ def main():
                 sandboxed(work)
             except Exception as e:
                 check("os.surface.sandboxed", False, {"error": str(e)[:600]})
+        try:
+            held(work)
+        except Exception as e:
+            check("os.surface.held.run", False, {"error": str(e)[:600]})
         try:
             slide(work)
         except Exception as e:

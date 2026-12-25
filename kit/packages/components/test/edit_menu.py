@@ -105,7 +105,11 @@ class OursHand:
         self.ask({"cmd": "test_motion", **self.at(x, y)})
 
     def press(self, x, y):
-        self.ask({"cmd": "test_click", **self.at(x, y)})
+        # Held as long as a person holds it (T1550).
+        for state in ("press", "release"):
+            self.ask({"cmd": "test_button", "state": state, **self.at(x, y)})
+            if state == "press":
+                time.sleep(0.1)
 
     def secondary(self, x, y):
         for state in ("press", "release"):

@@ -163,8 +163,14 @@ def main():
         def key(code):
             ask(ctl, {"cmd": "test_key", "code": code})
 
+        def button(p, state):
+            ask(ctl, {"cmd": "test_button", "x": p[0], "y": p[1], "state": state})
+
         def click(p):
-            ask(ctl, {"cmd": "test_click", "x": p[0], "y": p[1]})
+            # Held as long as a person holds it (T1550).
+            button(p, "press")
+            time.sleep(0.1)
+            button(p, "release")
 
         def in_window(node):
             """The centre of one of the window's elements, on the screen."""
@@ -319,6 +325,72 @@ def main():
         check("shell-menus.second", p and p[1] + p[3] == DOCK_AT[1] - GAP and p[1] > 400 and got == ["dock-two"] and shut and back and p2 == p
               and got2 == ["dock-one"] and shut2 and back2,
               {"place": p, "picked": [got, got2], "closed": [shut, shut2], "keyboard": [back, back2], "again": p2})
+
+        # A press held from a title into its menu and let go (T1550).
+        def press(node):
+            """The button down on a title and left there; where its menu then is."""
+            wait_for(lambda: not menus(), 3)
+            at = title(node)
+            button(at, "press")
+            return at, place(surface_at(node))
+
+        def let_go(at, *way):
+            """The button moved along `way` and let go; what the app then picked."""
+            def do():
+                p = at
+                for q in way:
+                    glide(ctl, p, q)
+                    p = q
+                time.sleep(0.2)
+                button(p, "release")
+            return picked(do)
+
+        at, p = press("bar-file")
+        got = let_go(at, row(p, 2)) if p else None
+        shut, back = closed(), keyboard()
+        check("shell-menus.held", p and got == ["file-three"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
+
+        at, p = press("bar-file")
+        first = menus()
+        glide(ctl, at, title("bar-edit"))
+        moved = wait_for(lambda: menus() and menus() != first, 3, 0.02)
+        p2 = place()
+        got = let_go(title("bar-edit"), (row(p2, 2)[0], title("bar-edit")[1]), row(p2, 2)) if p2 else None
+        shut, back = closed(), keyboard()
+        check("shell-menus.held-next", p and moved and got == ["edit-three"] and shut and back, {"to": p2, "picked": got, "closed": shut, "keyboard": back})
+
+        w = win()
+        for name, away in (("held-outside", (w["x"] - 40, w["y"] + w["height"] / 2)), ("held-dock", None)):
+            at, p = press("bar-file")
+            got = let_go(at, row(p, 1), away or title("dock")) if p else None
+            shut, back = closed(), keyboard()
+            time.sleep(0.3)
+            is_quiet = not menus()
+            then = opened()
+            click(title("bar-file"))
+            check(f"shell-menus.{name}", p and got == [] and shut and back and is_quiet and then and closed(),
+                  {"picked": got, "closed": shut, "keyboard": back, "nothing more": is_quiet, "opens again": then})
+
+        def last_place():
+            """Where the newest menu is: a submenu, placed against its parent's window."""
+            got = [fields(ln) for ln in said("overlay-placed") if menus() and f"id={menus()[-1]} " in ln]
+            return [float(got[-1].get(k, got[-1][k[1:]])) for k in ("rx", "ry")] + [float(got[-1][k]) for k in ("w", "h")] if got else None
+
+        at, p = press("more")
+        got = None
+        if p:
+            glide(ctl, at, row(p, 1))
+            sub = wait_for(lambda: len(menus()) == 2 and last_place(), 3, 0.02)
+            got = let_go(row(p, 1), row(sub, 0, 2)) if sub else None
+        shut, back = closed(), keyboard()
+        check("shell-menus.held-submenu", p and got == ["more-inner-one"] and shut and back, {"picked": got, "closed": shut, "keyboard": back})
+
+        at, p = press("more")
+        got = let_go(at, row(p, 2)) if p else None
+        time.sleep(0.3)
+        is_kept = len(menus()) == 1
+        key(ESC)
+        check("shell-menus.held-disabled", p and got == [] and is_kept and closed(), {"picked": got, "open": is_kept})
 
         crossed = []
         for here, there in (("bar-file", "dock"), ("dock", "bar-file")):

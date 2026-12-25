@@ -359,6 +359,12 @@ into the image's, whose element names its own features); the popup path runs onl
   (`os.surface.focus-away-consumed`, `focus-away-second`, `reactivated`) pass, and no
   right-click needs a second press.
 
+- **A press held into a menu (T1550):** done on our desktop: press on the trigger, let go over an
+  item, in a window's menu, a submenu, a select's list and a menu bar. Not done: the same from a
+  trigger inside a popup (a select in a popover: the list stays open, and a click chooses), touch,
+  and another compositor, which may give the release to another window of the app and leave the
+  menu open. On macOS: not tried.
+
 ## 17. A menu out of a shell surface (T879)
 
 The coordinator, 2026-12-23: everything of the bar stands on this (the system menu, the apps'

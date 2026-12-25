@@ -126,11 +126,11 @@ class Session:
         ask(self.ctl, {"cmd": "test_motion", "x": x, "y": y + 1})
         ask(self.ctl, {"cmd": "test_motion", "x": x, "y": y})
         time.sleep(0.1)
-        if button is None:
-            ask(self.ctl, {"cmd": "test_click", "x": x, "y": y})
-        else:
-            for state in ("press", "release"):
-                ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, "button": button})
+        # Held as long as a person holds it (T1550).
+        for state in ("press", "release"):
+            ask(self.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state, **({} if button is None else {"button": button})})
+            if state == "press":
+                time.sleep(0.1)
 
     def key(self, code):
         ask(self.ctl, {"cmd": "test_key", "code": code})
