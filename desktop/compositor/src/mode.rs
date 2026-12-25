@@ -561,6 +561,11 @@ impl Comp {
             },
         };
         let had = self.client_grab.as_ref().and_then(|g| g.had.clone());
+        // Nor is the pointer kept for a press of theirs any longer.
+        if self.held_press.as_ref().is_some_and(|h| client.is_none_or(|id| &h.client == id)) {
+            self.held_press = None;
+            self.pointer_recheck = true;
+        }
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
             self.client_grab = None;
         }
