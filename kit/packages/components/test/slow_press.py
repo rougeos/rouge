@@ -69,6 +69,9 @@ def tries(name, ctl, said, busy_file, trigger, behind, is_open, key=None, closer
             return
         if key or closer:
             o.key(ctl, key or closer)
+            # A popup's keys and the window's presses are read from two queues: two sent in the
+            # same millisecond can be taken in either order, which no hand does.
+            time.sleep(0.1)
         o.click(ctl, *behind)
         time.sleep(1.2)
         got.append((not is_open(), presses() - n))
