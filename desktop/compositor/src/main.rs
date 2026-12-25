@@ -46,6 +46,7 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+mod card_times;
 mod fill;
 mod leaving;
 mod lock;
@@ -298,7 +299,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
-        let mode = Mode { size: args.size.into(), refresh: 60_000 };
+        // ROUGE_COMPOSITOR_TEST_REFRESH=HZ: a headless screen of another rate (the blur's trial).
+        let hz: i32 = std::env::var("ROUGE_COMPOSITOR_TEST_REFRESH").ok().and_then(|v| v.parse().ok()).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
+        let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
         (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {

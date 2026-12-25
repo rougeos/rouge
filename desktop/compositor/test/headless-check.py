@@ -23270,6 +23270,109 @@ def materials(renderer, target, work):
         run_at(scale)
 
 
+def card_times(renderer, target, work):
+    """T1563 (card_times.rs): what a frame costs the card, read step by step, and the kept
+    picture off. Off until asked; measuring changes no picture and no count of frames or blurs,
+    and asks for no frame; every step of a blur has a reading; `set_material` `reblur` blurs in
+    every frame drawn; and the trial (blur-trial.py) runs. The painter here is software: its
+    times say nothing about a card."""
+    rt = os.path.join(work, f"{renderer}-card-times")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-card-times", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    p = Probe(target, cenv)
+    try:
+        def blurs():
+            return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+
+        def times(mode=None):
+            return ask(ctl, {"cmd": "card_times", **({"mode": mode} if mode else {})})["times"]
+
+        def bench(n):
+            b0 = blurs()
+            answer = ask(ctl, {"cmd": "bench", "frames": n}, timeout=120)
+            assert answer["ok"], answer
+            return blurs() - b0
+
+        def picture():
+            return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+
+        def reblur(on):
+            return ask(ctl, {"cmd": "set_material", "on": True, "reblur": on})
+
+        for line in ("toplevel 400 300 ccffffff", "material win rects 0 0 400 300 0", "material win commit"):
+            p(line)
+        assert wait_for(lambda: blurs() > 0, 5), "no blur to measure"
+        time.sleep(0.5)
+        bench(3)
+        t = times()
+        check(t.get("frames", 0) == 0 and not any((t.get("card") or {}).values()), f"{renderer}: no readings until asked: {t}")
+        plain = picture()
+        kept = bench(4)
+        said = reblur(True)
+        time.sleep(0.3)
+        every = bench(4)
+        check(said.get("reblur") is True and (kept, every) == (0, 4),
+              f"{renderer}: blurred in every frame at rest once asked: {said}; {kept} blurs in 4 frames kept, {every} with the kept picture off")
+        f0, b0 = frames(ctl), blurs()
+        time.sleep(1.0)
+        check((frames(ctl) - f0, blurs() - b0) == (0, 0), f"{renderer}: the kept picture off asks for no frame: {frames(ctl) - f0} frames, {blurs() - b0} blurs in a second")
+
+        def a_run():
+            """A live frame, a second's rest and benched frames: the frames, blurs, pieces and picture."""
+            f0, s0 = frames(ctl), ask(ctl, {"cmd": "material"})["stats"]
+            reblur(True)
+            time.sleep(1.0)
+            bench(10)
+            s1 = ask(ctl, {"cmd": "material"})["stats"]
+            return frames(ctl) - f0, s1["blurs"] - s0["blurs"], s1["pieces"] - s0["pieces"], picture()
+
+        off = a_run()
+        times("steps")
+        on = a_run()
+        check(on[:3] == off[:3] and on[3] == off[3] == plain and off[0] >= 1,
+              f"{renderer}: measuring, the same frames, blurs, pieces and picture: {on[:3]} measured, {off[:3]} not; pictures the same: {on[3] == off[3] == plain}")
+        if renderer == "pixman":
+            t = times()
+            check(bool(t.get("why")) and not t.get("card"), f"{renderer}: no card to read, and why: {t}")
+            return
+        steps = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 11 and t, 10) or times()
+        want = ("behind", "halve", "double", "last", "frame")
+        read = {k: (v or {}).get("n", 0) for k, v in (steps.get("card") or {}).items()}
+        check(steps.get("why") is None and all(read.get(k, 0) >= 11 for k in want) and read.get("one") == 0 and steps["cpu"] and steps["whole"],
+              f"{renderer}: every step has a reading: {read}, why {steps.get('why')}, disjoint {steps.get('disjoint')}, skipped {steps.get('skipped')}")
+        px = steps.get("px") or {}
+        taps = {"halve": 5, "double": 8, "last": 8}
+        check(px.get("last", {}).get("written") == 400 * 300 and all(px.get(k, {}).get("read") == n * px[k]["written"] for k, n in taps.items()),
+              f"{renderer}: the pixels each step wrote and read: {px}")
+        times("one")
+        bench(30)
+        one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
+        others = [k for k, v in (one.get("card") or {}).items() if v and k != "one"]
+        times("steps")
+        bench(30)
+        parts = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
+        total = sum(v["median"] for k, v in (parts.get("card") or {}).items() if v and k != "one")
+        whole = ((one.get("card") or {}).get("one") or {}).get("median") or 0
+        check(not others and whole > 0 and 0.5 * whole <= total <= 1.5 * whole,
+              f"{renderer}: the steps add up to about the whole: {total:.3f} ms against one query's {whole:.3f} ms (other steps in that run: {others})")
+        times("off")
+        bench(3)
+        t = times()
+        check(t.get("frames", 0) == 0, f"{renderer}: off again, no readings: {t}")
+        said = reblur(False)
+        check(said.get("reblur") is False and bench(4) == 0, f"{renderer}: the picture kept again: {said}")
+        trial = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "blur-trial.py"), "--headless",
+                                "--renderer", renderer, "--size", "640x400@1", "--seconds", "1", "--target", os.path.abspath(target)],
+                               capture_output=True, text=True, timeout=180)
+        print(trial.stdout + trial.stderr, flush=True)
+        card = "a software painter" if renderer == "gles" else "no card times: pixman"
+        check(trial.returncode == 0 and trial.stdout.count("== headless") == 2 and card in trial.stdout,
+              f"{renderer}: the trial runs and prints its table, paced and fast (status {trial.returncode})")
+    finally:
+        p.close()
+        stop(comp, log)
+
+
 def material_move(renderer, target, work):
     """T1512: a window with a material is dragged, over a translucent window as
     large as the screen with a material and a shadow of its own. OpenGL ES: over
@@ -24883,6 +24986,7 @@ STEP_SECONDS = {
     "materials": (38, 38),
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
+    "card_times": (10, 30),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
@@ -25061,7 +25165,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

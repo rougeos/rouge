@@ -30,6 +30,7 @@ use smithay::{
 };
 
 use crate::{
+    card_times,
     scene_input,
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
     state::Comp,
@@ -183,6 +184,48 @@ impl Backend {
     pub fn set_draw_time(&mut self, ms: u64, once: bool) {
         if let Backend::Headless(h) = self {
             *(if once { &mut h.draw_once } else { &mut h.draw_time }) = Duration::from_millis(ms);
+        }
+    }
+
+    /// Every admitted material blurred again in each frame drawn, or not (blur.rs,
+    /// `Cache::reblur`); given back: whether it is now.
+    pub fn material_reblur(&mut self, on: Option<bool>) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        if let Some(on) = on {
+            shrink.blur_gles.reblur = on;
+            shrink.blur_pixman.reblur = on;
+        }
+        shrink.blur_gles.reblur
+    }
+
+    fn gles(&mut self) -> Option<&mut GlesRenderer> {
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),
+            Backend::Udev(Udev { renderer: ScreenRenderer::Gles(r), .. }) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// The control command `card_times` (card_times.rs): what is measured from now on, if
+    /// said, and what was read so far.
+    pub fn card_times(&mut self, mode: Option<card_times::Mode>) -> serde_json::Value {
+        let Some(r) = self.gles() else { return serde_json::json!({"why": "pixman draws on the processor"}) };
+        if let Some(mode) = mode {
+            card_times::set(r, mode);
+        }
+        match card_times::of(r) {
+            Some(t) => t.report(r),
+            None => serde_json::json!({"mode": "off", "frames": 0}),
+        }
+    }
+
+    /// A pass that drew took this long, to the card's fence.
+    pub fn card_whole(&mut self, ms: f64) {
+        if let Some(t) = self.gles().and_then(|r| card_times::of(r)) {
+            t.whole(ms);
         }
     }
 
@@ -443,18 +486,33 @@ impl Comp {
         let age = h.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
-        let (mut failed, mut spared) = (None, None);
+        let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
+                let times = card_times::frame_begin(renderer);
+                is_measured = times.is_some();
                 let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
+                if let Some(t) = &times {
+                    t.begin_on(renderer, card_times::Step::Frame);
+                }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                    let r = h.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
+                    // When the card is done with it, asked only where it is measured.
+                    if is_measured {
+                        fence = r.sync.export();
+                    }
+                    Ok::<_, String>((damaged(r.damage), r.states))
                 });
+                if let Some(t) = &times {
+                    let wrote = res.as_ref().ok().and_then(|(d, _)| *d);
+                    t.pixels(card_times::Step::Frame, wrote.unwrap_or(0), 0);
+                    card_times::frame_end(renderer, t, wrote.is_some());
+                }
                 res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
@@ -489,9 +547,9 @@ impl Comp {
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
-        // What a pass costs, where it has a refresh to make (pace.rs).
-        if flip.is_some() && matches!(result, Ok((true, _))) {
-            self.pass_took(t, None);
+        // What a pass costs, where it has a refresh to make (pace.rs) or is measured.
+        if (flip.is_some() || is_measured) && matches!(result, Ok((true, _))) {
+            self.pass_took(t, fence);
         }
         if let Some(why) = spared {
             self.frame_spared(&why);
@@ -580,8 +638,10 @@ impl Comp {
                     h.shrink.blur_pixman.blur_again();
                 }
                 let t = Instant::now();
+                let mut measured = None;
                 match &mut h.gfx {
                     HeadlessGfx::Gles { renderer, fb } => {
+                        measured = card_times::frame_begin(renderer);
                         let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
                         // The same pass, on the elements as they are or watched.
@@ -592,11 +652,20 @@ impl Comp {
                                 renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))
                             }};
                         }
-                        if watched {
-                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
-                        } else {
-                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        if let Some(t) = &measured {
+                            t.begin_on(renderer, card_times::Step::Frame);
                         }
+                        let drawn = if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()
+                        };
+                        if let Some(times) = &measured {
+                            let out = output.current_mode().map_or(0, |m| m.size.w.max(0) as u64 * m.size.h.max(0) as u64);
+                            times.pixels(card_times::Step::Frame, out, 0);
+                            card_times::frame_end(renderer, times, drawn.is_ok());
+                        }
+                        drawn?
                     }
                     HeadlessGfx::Pixman { renderer, fb } => {
                         // SAFETY: `c` lives only in this arm: its elements go
@@ -623,7 +692,11 @@ impl Comp {
                 if let Some(why) = &failed {
                     return Err(format!("the shrink way's picture: {why}"));
                 }
-                times.push(t.elapsed().as_secs_f64() * 1000.0);
+                let took = t.elapsed().as_secs_f64() * 1000.0;
+                if let Some(t) = &measured {
+                    t.whole(took);
+                }
+                times.push(took);
             }
             Ok(())
         })();
