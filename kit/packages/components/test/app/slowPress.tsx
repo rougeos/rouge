@@ -18,7 +18,7 @@ const BUSY_MS = 400;
 const ENTRIES: MenuEntry[] = [
   { value: "one", label: "One" },
   { value: "two", label: "Two" },
-  { value: "three", label: "Three" },
+  { value: "three", label: "Three", submenu: [{ value: "deeper", label: "Deeper" }] },
 ];
 
 //
