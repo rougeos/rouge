@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T20:26Z
+updated: 2026-12-24T22:32Z
 ---
 
 ## Goal
@@ -177,3 +177,13 @@ Lean: 1
   - round 2 is not pushed yet: told the coordinator the expected time of part E first
 - 2026-12-24T20:25Z Run 51643604558 is green: 241 tests pass, 6 recorded as always, none failed. The new part E takes 14 minutes with its preparation, less than the other groups, so it stays one part. The second round is read by the OS coordinator and accepted; it goes up next with one full run. The merge waits for T1487.
 - 2026-12-24T20:26Z Round 2 pushed (37dd54795), full run 51661288065 started.
+- 2026-12-24T21:05Z Run 51661288065: part E is red in E4 and E7 to E10; E1 to E3, E5, E6 and the power cuts pass. With its agent.
+- 2026-12-24T21:05Z Run 51661288065 part E red. E4 is the test (the stand-in selector was not seen by rouge-update's call), fixed locally. E7 to E10 are one fault of the program: a start deletes the bundle it started on, then refuses every write until the next restart.
+  - rule sent to the coordinator; nothing pushed
+- 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
+- 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
+- 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.
+- 2026-12-24T22:10Z Run 51669691622 on dbbc26c33: part E green; one red test, LV3 (sign-out took 3.4 s where nothing listens on the compositor's socket). Image contents unchanged since 37dd54795, where it passed; looks like a slow moment on the runner. Not rerun; asked the coordinator. build/t261/vm (about 12 GB) kept until green.
+- 2026-12-24T22:12Z Run 51669691622, LV3: the compositor's call was over at once, the first program told to end 16 ms later; the 3.4 s are all after that. Nine other runs: 164 to 291 ms. Not this change; cause not recorded.
+  - a slow sign-out now leaves its journal and the pressure in LV3's evidence (test only, local)
+- 2026-12-24T22:32Z LV3 repair is one local commit, b578fcf13 on base/lv3-repair (not pushed). Planted in a VM: a date that waits was ended 10 of 10, bash's own write 0 of 10; 50 of 50 without planting showed no fault on either.

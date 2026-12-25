@@ -275,7 +275,7 @@ class Started:
     def events(self):
         try:
             return [json.loads(l) for l in open(self.out) if l.strip()]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
 
     def closings(self):
@@ -385,7 +385,7 @@ class Early:
     def events(self, kind=None):
         try:
             evs = [json.loads(l) for l in open(self.out) if l.strip()]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
         return [e for e in evs if kind is None or e.get("event") == kind]
 

@@ -467,6 +467,9 @@ impl Said {
         self.tell(json!({ "source": SOURCE, "state": state }), Instant::now());
     }
 
+    // Clippy would have `line` compared as it is: a JSON value equals a string only when it is a JSON
+    // string, so an object would never equal the line told, and every value would count as new.
+    #[allow(clippy::cmp_owned)]
     fn value(&mut self, model: &Model, now: Instant) {
         let line = json!({ "source": SOURCE, "state": "value", "value": model.value() });
         self.due = self.at.map(|at| at + LINE_GAP).filter(|due| *due > now && line.to_string() != self.line);

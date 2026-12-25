@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:05Z
+updated: 2026-12-24T22:38Z
 parent: T114
 ---
 
@@ -73,3 +73,12 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-24T20:05Z The round of repairs is written (fa83ad16e, not pushed yet), read in full by the OS coordinator and accepted. 42 unit tests are green; those of the main repairs were each seen red without their repair.
   - The test on the image has not run with them yet. The push waits for the first run's result, and for main to have saved the new kernel.
   - After that: the second outside reading (T1487), then Kit's dialog (T1485).
+- 2026-12-24T21:05Z Run 51646749465: MG1 is red. The guard as shipped passes its half; the files that switch pausing on are missing in the image, so the second half did not run. With its agent, together with the repairs from the first reading.
+- 2026-12-24T21:06Z Pausing files were not in the image (the element used find): fixed, fails the build when one is missing, MG1 checks the folders. Pushed 0e9323a8b with the repairs, main merged; waiting for run 51666874218.
+- 2026-12-24T21:49Z Run 51666874218: MG1 red on pausing-starts only, the test's: it read systemd's executor before the exec (hand run: the guard's own program always had its two capabilities). Fix committed, pushed once that run has ended.
+- 2026-12-24T21:59Z Run 51666874218 ended: red in the memory group (MG1 pausing-starts) only. Pushed 79fa33b69 [integrity:memory]: run 51674179913.
+- 2026-12-24T22:38Z Run 51674179913 [integrity:memory] green: MG1 passes whole (137 s). Memory group 15.7 min here, 13.8 min in the full run; sealing took 90 s then 174 s. base/memory-guard at 79fa33b69, ready for the coordinator; the account service's Release call still waits for T1305 and T1317.
+- 2026-12-24T22:38Z Run 51674179913 read by the coordinator: 13 pass, 1 recorded (D2), MG1 whole. The last two commits (the pausing files in the image, the test's reading of the capabilities) are read and accepted.
+  - The service is ready. It merges after the second outside reading (T1487) and after T1317, with the account service's call to it as the last commit.
+  - The check of who is asking (os/peer) moves in that last commit too.
+  - DL1 stays in the memory group: the longer run came from the sealing, not from the tests.

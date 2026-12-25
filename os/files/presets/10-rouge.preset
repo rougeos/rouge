@@ -14,13 +14,14 @@
 # section 12.3); the rest are needed by the product as it stands.
 #
 # Units started through static links that their component ships
-# (/usr/lib/systemd/system/*.wants/: systemd's own sysinit units, dbus,
-# plymouth) are not presets and are not listed here.
+# (/usr/lib/systemd/system/*.wants/: systemd's own sysinit units, dbus) are
+# not presets and are not listed here.
 
 # --- Login prompts ----------------------------------------------------------
-# A login prompt on the first virtual console (autovt@ is its alias for the
-# others). The TEST image logs root in there; the product image shows a
-# prompt (integrity test P0). Unsure for the product once there is a desktop.
+# A login prompt on the first virtual console, and on no other
+# (50-rouge-no-spare-text-logins.conf). The TEST image logs root in there;
+# the product image shows a prompt (integrity test P0). Unsure for the
+# product once there is a desktop.
 enable getty@.service
 # Ctrl+Alt+Del restarts the machine at a console (reboot.target's alias
 # ctrl-alt-del.target).

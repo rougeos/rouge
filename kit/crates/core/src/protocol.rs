@@ -827,8 +827,8 @@ pub enum Event {
     /// event. A window's loading state is content.
     #[serde(rename = "windowshown")]
     WindowShown { root: NodeId, ms: f64, shown: &'static str },
-    /// The window of a node has the keyboard (`on`), or has it no more; a menu of the window's own that
-    /// takes it changes nothing. `ms`: since when, on the wall clock. A node hears nothing until its
+    /// The window or shell surface of a node has the keyboard (`on`), or has it no more; a menu of the
+    /// window's own that takes it changes nothing. `ms`: since when, on the wall clock. A node hears nothing until its
     /// window has the keyboard, and at once when it takes over a window that has it.
     #[serde(rename = "windowfocus")]
     WindowFocus { root: NodeId, on: bool, ms: f64 },
