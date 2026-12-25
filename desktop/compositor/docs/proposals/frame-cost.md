@@ -6,7 +6,7 @@ T1567, step 1: read, count, rank. Nothing that is drawn changes.
 with no graphics card takes to draw are not to be quoted as anything.
 
 **In short.** For opaque windows the compositor already draws little more than what changed: between
-1.00 and 1.16 times as many pixels in every scene counted. A window with our material costs up to 1.5
+1.00 and 1.15 times as many pixels in every scene counted. A window with our material costs up to 1.5
 times, while it moves. What is left to save is composing that
 could be skipped altogether: a video, or an app over the whole screen, shown by the card from the
 app's own picture. Neither happens today, for reasons that are ours to remove.
@@ -126,7 +126,7 @@ microseconds with three windows.
 
 | | Cut | Saves | Risk | How it would be checked |
 | --- | --- | --- | --- | --- |
-| 1 | An app over the whole screen shown from its own picture | counted: all composing of that frame, 14.7 million pixels written and as many read at 5K, 4.1 at 2560x1600 | a picture the screen refuses, found only at the commit; tearing or a stall when changing between the two ways | on each card: `frame_cost` says where the element went; late frames by `lab/smooth.sh` |
+| 1 | An app over the whole screen shown from its own picture | counted: all composing of that frame, 14.7 million pixels written and as many read at 5K, 4.1 at 2560x1600 | a picture the screen refuses, found only at the commit; tearing or a stall when changing between the two ways (a guess) | on each card: `frame_cost` says where the element went; late frames by `lab/smooth.sh` |
 | 2 | With 1, where there is no pointer plane: the upper plane for the pointer | without it, 1 does not happen while the pointer shows | a change in the library we would carry | the same; the pointer's picture against a composed one |
 | 3 | A compressed layout for our pictures, where only the plain one is shared | guess: memory traffic of every frame, none of the pixel counts | a layout the screen shows wrong | the log's warning, then the card's timer before and after |
 | 4 | Keep the exact way where the shrink way is not clearly better to look at | counted: 14.8 million pixels a whole-screen change at 5K and 1.5; computed from its size: a 105 MB picture | the look between whole scales | the two ways side by side on a real panel |

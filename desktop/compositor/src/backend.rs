@@ -290,8 +290,6 @@ impl Backend {
         if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
     }
 
-    /// The display properties of the screen's device (display_props.rs;
-    /// T537): none headless, and why.
     /// The screen's buffers and planes (cost.rs); none without a screen.
     pub fn screen_formats(&self) -> serde_json::Value {
         match self {
@@ -300,6 +298,8 @@ impl Backend {
         }
     }
 
+    /// The display properties of the screen's device (display_props.rs;
+    /// T537): none headless, and why.
     pub fn display_properties(&self) -> serde_json::Value {
         match self {
             Backend::Headless(_) => serde_json::json!({

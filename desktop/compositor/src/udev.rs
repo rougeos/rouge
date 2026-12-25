@@ -243,8 +243,6 @@ pub struct Udev {
 }
 
 impl Udev {
-    /// Every connector's display properties, with the CRTC and plane we
-    /// drive named (display_props.rs). Queries only.
     /// The layouts the screen's buffers may have, for the format they are made in: taken by the
     /// renderer and the primary plane both, or by one of the two alone; and the planes there
     /// are (cost.rs).
@@ -282,6 +280,8 @@ impl Udev {
         }
     }
 
+    /// Every connector's display properties, with the CRTC and plane we
+    /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
         let ours = on_output!(&self.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
         let mut v = on_manager!(&self.screen, |m| crate::display_props::report(m.device(), ours));

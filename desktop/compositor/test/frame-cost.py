@@ -264,6 +264,11 @@ def running(target, names, seconds, elements):
     ctl = os.path.join(rt, display + ".control")
     info = hc.ask(ctl, {"cmd": "info"})["output"]
     points = (int(info["size"][0] / info["scale"]), int(info["size"][1] / info["scale"]))
+    # Two machines' readings are laid side by side: what they were read from, said first.
+    told = hc.ask(ctl, {"cmd": "info"})
+    commit = told.get("commit") or "not told by `info`: name it beside these figures"
+    print(f"The materials' kept pictures and a drag are as in the session: nothing here sets how a material is blurred, "
+          f"and no input is sent.\nThe compositor's commit: {commit}", flush=True)
     out = {}
     for name in names:
         scene = Scene(target, dict(os.environ), ctl)

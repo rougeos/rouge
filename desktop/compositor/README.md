@@ -1338,7 +1338,7 @@ shares no build with the renderer.
   asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
   of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
   either, and without `mode` it answers what was counted, with the layouts the screen's buffers
-  may have. `test/frame-cost.py` reads it over six scenes, headless or with `--read SECONDS`
+  may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
   against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). The
   check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,

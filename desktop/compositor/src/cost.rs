@@ -292,7 +292,11 @@ pub fn pass<R>(
     if let Some(cost) = cost
         && cost.borrow().pixels
     {
-        cost.borrow_mut().count(r, name, elems, size, scale, states);
+        let mut cost = cost.borrow_mut();
+        cost.count(r, name, elems, size, scale, states);
+        // Each frame's elements have their own ids: kept, the labels would only grow. (The
+        // shrink way's inner pass is counted before the outer one is labelled.)
+        cost.labels.clear();
     }
 }
 
