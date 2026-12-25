@@ -27,9 +27,12 @@ may_come_forward() {
   [ -z "$units" ] || return 1
   s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 1
   [ -n "$s" ] || return 0
+  class=$(loginctl show-session "$s" -p Class --value) || return 1
+  who=$(loginctl show-session "$s" -p Name --value) || return 1
+  [ -n "$class" ] && [ -n "$who" ] || return 1
   # user, and user-early (root at a text login).
-  case "$(loginctl show-session "$s" -p Class --value)" in
-    user*) [ "$(loginctl show-session "$s" -p Name --value)" = "$name" ] ;;
+  case "$class" in
+    user*) [ "$who" = "$name" ] ;;
   esac
 }
 
@@ -63,9 +66,11 @@ if [ ! -e /run/credentials/@system/rouge.test.greeter ] &&
   exit 0
 fi
 
-# At the timer a greeter that runs or starts is left as it is: the person may
-# have switched away.
+# At the timer a greeter that runs or starts is left as it is, since the person
+# may have switched away, and so is a text login that a caller before fell back
+# to.
 if [ -n "$late" ]; then
+  [ ! -e /run/rouge-text-login ] || exit 0
   case "$(systemctl is-active rouge-greeter.service)" in active | activating | reloading) exit 0 ;; esac
 fi
 

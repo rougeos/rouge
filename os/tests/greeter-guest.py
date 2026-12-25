@@ -167,16 +167,62 @@ def leaving():
         rc = sh(f"rouge-accounts signout {USER}")[0]
         return rc, round(time.monotonic() - t, 2)
 
-    rc, usual = signout()
-    check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {usual} s {state()}")
+    rc, took = signout()
+    check("a sign-out leaves the greeter in front", rc == 0 and wait(greeter_front, 10), f"rc={rc} {took} s {state()}")
+    # What the wait adds is told against a screen's unit that returns at once.
+    drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/true\n")
+    _, usual = signout()
     drop_in("rouge-screen@.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/sleep 60\n")
     rc, broken = signout()
     check("a sign-out with the screen's unit hanging takes 2 s more at most, and succeeds",
-          rc == 0 and not open_folder() and 1.5 <= broken <= 6, f"rc={rc} {broken} s, usual {usual} s")
+          rc == 0 and not open_folder() and 1.5 <= broken - usual <= 3.5, f"rc={rc} {broken} s, usual {usual} s")
     sh(f"systemctl stop rouge-screen@{USER}.service")
     undo("rouge-screen@.service", "g20")
     sh("systemctl start rouge-screen.service")
     sh("chvt 1")
+
+
+def failing():
+    """The rules when something they stand on fails."""
+    # The login service names a session in front and cannot say all of it: on
+    # an empty terminal, so that only its answers hold the screen back.
+    screen = "/usr/libexec/rouge-test/session/rouge-screen"
+    os.makedirs(f"{RUN}/bin", exist_ok=True)
+    for what, cls in (("class", "exit 1"), ("name", "echo user-early")):
+        with open(f"{RUN}/bin/loginctl", "w") as f:
+            f.write('#!/bin/sh\ncase "$*" in\n'
+                    'show-seat*) echo c999 ;;\n'
+                    f'*"-p Class"*) {cls} ;;\n'
+                    '*"-p Name"*) exit 1 ;;\n'
+                    '*) exec /usr/bin/loginctl "$@" ;;\nesac\n')
+        os.chmod(f"{RUN}/bin/loginctl", 0o755)
+        sh("chvt 5")
+        sh(f"PATH={RUN}/bin:$PATH sh {screen}")
+        check(f"a session in front whose {what} cannot be asked counts as somebody's", front() == "tty5", state())
+    sh("systemctl start rouge-screen.service; chvt 1")
+
+    # Killed once: run again.
+    with open(f"{RUN}/once", "w") as f:
+        f.write(f"#!/bin/sh\n[ -e {RUN}/killed ] || {{ : >{RUN}/killed; kill -KILL $$; }}\nexec {screen}\n")
+    drop_in("rouge-screen.service", "g20", f"[Service]\nExecStart=\nExecStart=/bin/sh {RUN}/once\n")
+    sh("chvt 5; systemctl restart rouge-screen.service")
+    ran = wait(lambda: front() == "tty1" and active("rouge-screen.service"), 15)
+    check("the rules' script, killed, is run again", ran and os.path.exists(f"{RUN}/killed"), state())
+    undo("rouge-screen.service", "g20")
+
+    # A sign-in screen that cannot start.
+    drop_in("rouge-greeter.service", "g20", "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+    sh("systemctl stop rouge-greeter; systemctl restart rouge-screen.service")
+    login = wait(lambda: active("getty@tty1.service") and front() == "tty1", 40)
+    check("a sign-in screen that cannot start ends in the text login", login, state())
+    sh("systemctl start rouge-screen-late.service")
+    check("the late call leaves that text login alone",
+          active("getty@tty1.service") and os.path.exists("/run/rouge-text-login")
+          and not active("rouge-greeter.service"), state())
+    undo("rouge-greeter.service", "g20")
+    # The text login of this image logs root in, over which nothing comes.
+    sh("systemctl stop getty@tty1; systemctl reset-failed rouge-greeter; systemctl restart rouge-screen.service")
+    check("and the sign-in screen comes again once it can", wait(greeter_front, 30), state())
 
 
 # --- the helper, with stand-ins --------------------------------------------
@@ -260,7 +306,7 @@ def helper():
     with open(f"/run/rouge/accounts/closing/{USER}", "w") as f:
         f.write("data_may_be_lost")
     sh(f"rouge-accounts signout {USER}")
-    wait(lambda: (listed() or {}).get("unsaved"), 10)
+    wait(lambda: (listed() or {}).get("unsaved") and listed()["state"] == "inactive", 10)
     check("a list opened before a sign-out that could not save ends with the account marked",
           (listed() or {}).get("state") == "inactive" and listed()["unsaved"], listed())
     sh("systemctl restart rouge-greeter")
@@ -268,9 +314,17 @@ def helper():
 
     a = try_password("not-the-password")
     check("a wrong password", a and a.get("answer") == "wrong" and clean(), f"{a} {state()}")
-    command({"op": "signin", "user": USER, "password": PASSWORD, "leave": 0.3})
-    time.sleep(1)
-    check("a try taken back while the folder opens leaves nothing", wait(clean, 20), state())
+    def logged():
+        """The sign-ins and sign-outs of USER that the operations log says ended well."""
+        with open("/run/rouge/accounts/ops.log") as f:
+            ends = [json.loads(x) for x in f if '"end"' in x]
+        return [e["op"] for e in ends if e.get("event") == "end" and e.get("user") == USER and e.get("ok")]
+
+    before = len(logged())
+    command({"op": "signin", "user": USER, "password": PASSWORD, "leave": True})
+    did = wait(lambda: logged()[before:] == ["signin", "signout"], 30)
+    check("a try taken back while the folder opens opens it and closes it again, and leaves nothing",
+          did and wait(clean, 20), f"{logged()[before:]} {state()}")
     for mark, at, text in (("no-frame", "frame", "a session that shows no frame"),
                            ("no-ready", "ready", "a session that never gets ready")):
         open(f"{RUN}/{mark}", "w").close()
@@ -306,8 +360,9 @@ def helper():
           and int(got[0].split(":")[0]) > int(got[0].split(":")[1]), got)
     sh(f"rouge-session stop {USER}; rouge-session start {USER}")
     check("and a start that is no sign-in is given none", noted()[-1].startswith("none:"), noted()[-1:])
-    logs = f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F {PASSWORD}"
-    check("the password is in no journal and no log of the service", out(logs) == "0")
+    logs = f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F -e {PASSWORD} -e not-the-password"
+    check("neither password, right or wrong, is in a journal or a log of the service",
+          os.path.getsize("/run/rouge/accounts/ops.log") > 0 and out(logs) == "0", out(logs))
     # The greeter was stopped by the sign-in.
     if os.path.exists(f"{RUN}/ended"):
         os.unlink(f"{RUN}/ended")
@@ -393,7 +448,10 @@ def stand_greeter():
         pw = c["password"].encode()
         s.sendall(json.dumps({"op": "signin", "user": c["user"], "length": len(pw)}).encode() + b"\n" + pw)
         if c.get("leave"):
-            time.sleep(c["leave"])
+            # Gone once the folder is being opened: the derivation takes
+            # longer than this by far, and a check not yet begun is given up.
+            say(s.makefile().readline().strip())
+            time.sleep(0.3)
             s.close()
             continue
         # The helper stops this unit after `done`: read to the end first.
@@ -440,5 +498,5 @@ def stand_session():
 
 
 if __name__ == "__main__":
-    {"start": start, "kills": kills, "leaving": leaving, "helper": helper,
+    {"start": start, "kills": kills, "leaving": leaving, "failing": failing, "helper": helper,
      "greeter": stand_greeter, "session": stand_session, "ask": ask}[sys.argv[1]]()

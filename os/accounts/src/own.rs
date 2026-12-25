@@ -563,9 +563,10 @@ pub(crate) fn screen_signin(caller: &UnixStream, name: &str, pw: signin::Passwor
 }
 
 /// A folder that a try opened and that did not end at a shown session: closed
-/// again, the sign-in screen left where it is.
+/// again, the sign-in screen left where it is. Without giving space back: the
+/// next try waits for this one, and the next sign-out does it.
 pub(crate) fn screen_signout(name: &str) {
-    let r = logged("signout", name, || signout_hurried(name, space::settings().shrink_budget, false));
+    let r = logged("signout", name, || signout_hurried(name, Duration::ZERO, false));
     if let Err(e) = r {
         eprintln!("greet: the sign-out of {name} after a sign-in that did not end: {e}");
     }

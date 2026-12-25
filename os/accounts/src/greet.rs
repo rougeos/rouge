@@ -43,8 +43,10 @@ const READY: Duration = Duration::from_secs(20);
 const FRAME: Duration = Duration::from_secs(3);
 /// How long a session that is ending is waited for before another is started.
 const ENDING: Duration = Duration::from_secs(20);
-/// How long the permission to open holds after it is written.
-const PERMIT: Duration = Duration::from_secs(15);
+/// How long the permission to open holds after it is written: past any start
+/// that the try still waits for, and its first frame, when the compositor
+/// reads it.
+const PERMIT: Duration = READY.saturating_add(FRAME).saturating_add(Duration::from_secs(2));
 const LINE_MAX: usize = 256;
 /// How long a sign-in waits for the one before it: one taken back ends its
 /// check and its sign-out first.
@@ -124,8 +126,10 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         }
         return Some(v);
     }
-    // Only a folder that this try opened is closed again.
+    // Only a folder that this try opened is closed again: what the sign-in
+    // says of it, noted before anything is waited for.
     t.open = reply["already"] != false;
+    w.note(Some(&t));
     if gone() {
         undo(w, &t);
         return None;
@@ -200,10 +204,19 @@ fn activate_unit(unit: &str) -> bool {
     loginctl(&["activate", session]).is_some()
 }
 
-/// Whether the sign-in screen may come over what is in front, the session of
-/// the class and name given: nobody's, or `user`'s own.
-fn may_cover(front: Option<(&str, &str)>, user: &str) -> bool {
-    front.is_none_or(|(class, name)| !class.starts_with("user") || name == user)
+/// Whether the sign-in screen may come over what is in front: no session, one
+/// that is no person's, or `user`'s own. What the login service cannot say
+/// (`ask` fails, or a session's property comes empty) is somebody's.
+fn may_cover(user: &str, ask: impl Fn(&[&str]) -> Option<String>) -> bool {
+    let Some(front) = ask(&["show-seat", "seat0", "-p", "ActiveSession", "--value"]) else { return false };
+    if front.is_empty() {
+        return true;
+    }
+    let of = |name: &str| ask(&["show-session", &front, "-p", name, "--value"]).filter(|v| !v.is_empty());
+    match (of("Class"), of("Name")) {
+        (Some(class), Some(name)) => !class.starts_with("user") || name == user,
+        _ => false,
+    }
 }
 
 /// The session's number in a `/proc/PID/cgroup` of a process in its scope.
@@ -322,11 +335,7 @@ impl World for System<'_> {
     }
 
     fn back(&mut self, user: &str) {
-        // What the login service cannot say is taken as somebody's.
-        let Some(front) = loginctl(&["show-seat", "seat0", "-p", "ActiveSession", "--value"]) else { return };
-        let of = |name: &str| loginctl(&["show-session", &front, "-p", name, "--value"]).unwrap_or_default();
-        let front = (!front.is_empty()).then(|| (of("Class"), of("Name")));
-        if may_cover(front.as_ref().map(|(c, n)| (c.as_str(), n.as_str())), user) {
+        if may_cover(user, loginctl) {
             activate_unit(GREETER_UNIT);
         }
     }
@@ -496,6 +505,8 @@ mod tests {
         did: Vec<&'static str>,
         notes: Vec<Option<Try>>,
         counted: u64,
+        /// What the folder was when the try began.
+        was_open: bool,
     }
 
     impl Fake {
@@ -511,7 +522,7 @@ mod tests {
             true
         }
         fn is_open(&mut self, _: &str) -> bool {
-            self.reply["already"] == true
+            self.was_open
         }
         fn signin(&mut self, _: &str, _: Password) -> Value {
             self.reply.clone()
@@ -573,7 +584,8 @@ mod tests {
     }
 
     fn fake(reply: Value, running: bool, fails: &'static str) -> Fake {
-        Fake { reply, running: Some(running), fails, ..Fake::default() }
+        let was_open = reply["already"] == true;
+        Fake { reply, running: Some(running), fails, was_open, ..Fake::default() }
     }
 
     const HERE: fn() -> bool = || false;
@@ -613,6 +625,19 @@ mod tests {
         // An answer of no known form.
         let (a, ..) = of(json!({"error": "x"}));
         assert_eq!(a.unwrap(), json!({"answer": "unavailable", "reason": "error"}));
+    }
+
+    #[test]
+    fn the_note_takes_what_the_sign_in_says_of_the_folder() {
+        // Closed, or opened, between the first look and the sign-in.
+        for already in [false, true] {
+            let mut w = fake(done(already), true, "");
+            w.was_open = !already;
+            let (_, w, _) = run(w, &HERE);
+            let note = |open| Some(Try { user: "u".into(), open, started: false });
+            assert_eq!(w.notes, [note(!already), note(already), None]);
+            assert_eq!(w.did.contains(&"signout"), false);
+        }
     }
 
     #[test]
@@ -674,11 +699,28 @@ mod tests {
 
     #[test]
     fn the_screen_covers_nobody_else() {
-        assert!(may_cover(None, "u"));
-        assert!(may_cover(Some(("greeter", "rouge-greeter")), "u"));
-        assert!(may_cover(Some(("user", "u")), "u"));
-        assert!(!may_cover(Some(("user", "other")), "u"));
-        assert!(!may_cover(Some(("user-early", "root")), "u"));
+        // What loginctl answers: the seat's session, its class, its name.
+        let ask = |front: Option<&'static str>, class: Option<&'static str>, name: Option<&'static str>| {
+            may_cover("u", |args: &[&str]| {
+                let of = |v: Option<&str>| v.map(str::to_string);
+                match args {
+                    ["show-seat", ..] => of(front),
+                    [_, _, _, "Class", _] => of(class),
+                    [_, _, _, "Name", _] => of(name),
+                    _ => panic!("{args:?}"),
+                }
+            })
+        };
+        assert!(ask(Some(""), None, None));
+        assert!(ask(Some("c1"), Some("greeter"), Some("rouge-greeter")));
+        assert!(ask(Some("c1"), Some("user"), Some("u")));
+        assert!(!ask(Some("c1"), Some("user"), Some("other")));
+        assert!(!ask(Some("c1"), Some("user-early"), Some("root")));
+        assert!(!ask(None, None, None));
+        assert!(!ask(Some("c1"), None, Some("u")));
+        assert!(!ask(Some("c1"), Some(""), Some("u")));
+        assert!(!ask(Some("c1"), Some("greeter"), None));
+        assert!(!ask(Some("c1"), Some("greeter"), Some("")));
     }
 
     #[test]

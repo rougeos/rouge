@@ -1753,7 +1753,7 @@ def t_greeter():
         v.run("chmod 644 /run/g20/greeter-guest.py", check=True)
         phase(v, "start")
         checks["the screen shows it"] = cover("G20-start", 10)
-        for name in ("kills", "leaving", "helper"):
+        for name in ("kills", "leaving", "failing", "helper"):
             phase(v, name)
         checks["the screen shows it at the end"] = cover("G20-end", 10)
         v.poweroff()
