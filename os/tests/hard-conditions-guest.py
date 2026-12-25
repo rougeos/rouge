@@ -357,7 +357,9 @@ def at_once():
         # Enough others that the sign-out would pass its limit if it waited
         # for one check of each.
         t1 = time.time_ns()
-        w.start(w.again, rest + [right])
+        # Three at once for the account that signs out, so that several of its
+        # checks wait for its lock when the sign-out asks for it.
+        w.start(w.again, rest + [right] * 3)
         time.sleep(3)
         checking = right in list(w.asked.values())
         asked = time.time()

@@ -241,6 +241,7 @@ fn begin(check: bool, room: impl FnOnce() -> bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::sync::Arc;
 
@@ -323,20 +324,31 @@ mod tests {
         let q = Arc::new(Queue::new());
         let account = Arc::new(Mutex::new(()));
         let (got, order) = mpsc::channel();
+        // How often a check has had the lock.
+        let had = Arc::new(AtomicUsize::new(0));
         // The check under way.
         let held = account.lock().unwrap();
         let checks: Vec<_> = ["check", "check"].into_iter().map(|what| {
-            let (q, account, got) = (q.clone(), account.clone(), got.clone());
+            let (q, account, got, had) = (q.clone(), account.clone(), got.clone(), had.clone());
             std::thread::spawn(move || {
-                let _l = q.behind_hurry("a", &|| false, || Some(account.lock().unwrap())).unwrap();
+                let take = || {
+                    let l = account.lock().unwrap();
+                    had.fetch_add(1, Ordering::SeqCst);
+                    Some(l)
+                };
+                let _l = q.behind_hurry("a", &|| false, take).unwrap();
                 got.send(what).unwrap();
             })
         }).collect();
-        std::thread::sleep(Duration::from_millis(100));
         let hurry = q.hurry("a");
         drop(held);
         // The sign-out takes the lock after both checks have had it.
-        std::thread::sleep(Duration::from_millis(200));
+        // Each has had it once: the second has let it go when it is got here.
+        let t = Instant::now();
+        while had.load(Ordering::SeqCst) < 2 {
+            assert!(t.elapsed() < Duration::from_secs(5), "the checks did not take the lock");
+            std::thread::yield_now();
+        }
         {
             let _l = account.lock().unwrap();
             got.send("sign-out").unwrap();

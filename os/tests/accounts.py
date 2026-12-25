@@ -1807,12 +1807,16 @@ def part_gb():
     disk_writes_held(qsock, TOLD_RATE)
     try:
         r = b.ag("gb-told", "g1", str(TOLD_SIZE), timeout=600)["result"]
-    finally:
+    except BaseException:
         try:
             disk_writes_held(qsock, 0)
         except Exception as e:  # noqa: BLE001
-            # What stopped the reading, if anything did, is the error to see.
+            # What stopped the reading is the error to see.
             print(f"GB8: the disk's writes were not given free again: {e!r}", flush=True)
+        raise
+    # After a good answer a failure here ends the part: the disk would stay
+    # slow for what follows.
+    disk_writes_held(qsock, 0)
     record("GB8", "A write told as done is on the disk",
            "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
            "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
