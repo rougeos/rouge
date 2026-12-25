@@ -119,7 +119,8 @@ impl Comp {
 
     fn scanout_feedbacks(&mut self) -> Option<(DmabufFeedback, DmabufFeedback)> {
         if self.scanout.feedbacks.is_none() {
-            let (device, formats) = self.backend.dmabuf_offer()?;
+            let (node, formats) = self.backend.dmabuf_offer()?;
+            let device = node.dev_id();
             let screen: FormatSet = self.backend.scanout_formats(&formats)?;
             let builder = || DmabufFeedbackBuilder::new(device, formats.clone());
             let advice = builder().add_preference_tranche(device, TrancheFlags::Scanout, screen, 4..=6).build();
