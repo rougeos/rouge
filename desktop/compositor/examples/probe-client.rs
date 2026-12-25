@@ -55,6 +55,7 @@
 //!   drag [SERIAL]                                wl_data_device.start_drag from the window with the
 //!                                                last press's serial; "ok"
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
+//!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
 //!   rebind N                                     bind xdg_wm_base N times more, then destroy every bind but
@@ -527,6 +528,7 @@ struct State {
     /// Drags that came over a window of ours, and drops (`dragged`; needs
     /// `clipboard`).
     dragged: (u32, u32),
+    drag_left: u32,
     /// The activation tokens given and not yet read (`token`).
     tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
@@ -1478,6 +1480,10 @@ fn main() {
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
+            ["drag-left"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("left {}", cx.state.drag_left)
+            }
             ["dragged"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("over {} dropped {}", cx.state.dragged.0, cx.state.dragged.1)
@@ -3010,6 +3016,7 @@ fn main() {
                 let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("wl_data_device_manager");
                 let src = mgr.create_data_source(&cx.qh, ());
                 src.offer("text/plain".into());
+                src.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 let wn = win.as_ref().unwrap();
                 dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
@@ -4331,6 +4338,7 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
                 }
             }
             wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),
+            wayland_client::protocol::wl_data_device::Event::Leave => st.drag_left += 1,
             wayland_client::protocol::wl_data_device::Event::Drop => {
                 st.dragged.1 += 1;
                 st.drop_at = st.drag_at;
