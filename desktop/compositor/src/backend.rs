@@ -1,7 +1,10 @@
 //! The two backends behind one type, and the headless one: an output with
 //! no screen, drawn into a buffer of our own, for checks.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
@@ -11,6 +14,7 @@ use smithay::{
         renderer::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
+            element::Id,
             gles::{GlesRenderbuffer, GlesRenderer},
             pixman::PixmanRenderer,
         },
@@ -157,6 +161,14 @@ impl Backend {
         }
     }
 
+    /// What the last pass showed through a material's blur alone (render.rs, `seen_through`).
+    pub fn seen_through(&self) -> &HashSet<Id> {
+        match self {
+            Backend::Headless(h) => &h.shrink.seen_through,
+            Backend::Udev(u) => &u.shrink.seen_through,
+        }
+    }
+
     /// pixman's materials while they move (blur.rs, `Cache::freeze`): None
     /// the rule, Some forced. OpenGL ES is always live.
     pub fn set_material_freeze(&mut self, freeze: Option<bool>) {
@@ -212,14 +224,15 @@ impl Backend {
         }
     }
 
-    /// How long until a blur is tried again while it is off (schedule.rs, `Health`), if it is.
-    pub fn material_retry_in(&self) -> Option<Duration> {
+    /// How long until the materials want a frame with nothing changed, if they do (blur.rs,
+    /// `Cache::wakes_in`).
+    pub fn material_wakes_in(&self) -> Option<Duration> {
         let shrink = match self {
             Backend::Headless(h) => &h.shrink,
             Backend::Udev(u) => &u.shrink,
         };
         let now = Instant::now();
-        match (shrink.blur_gles.retry_in(now), shrink.blur_pixman.retry_in(now)) {
+        match (shrink.blur_gles.wakes_in(now), shrink.blur_pixman.wakes_in(now)) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         }
@@ -442,7 +455,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -458,7 +471,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.

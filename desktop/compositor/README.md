@@ -18,6 +18,11 @@ shares no build with the renderer.
     by the session's `XDG_SESSION_ID`, and opens no device itself.
   - It drives the first card with a connected connector, and the first connected connector on
     that card at its preferred mode.
+  - When that card is taken away (the firmware's framebuffer, when the real driver arrives late), it
+    ends with an error that names the card, exit 1, and its unit starts it again on the card there
+    is then. It does not go over to another card while it runs. A start that finds no card at all
+    waits 10 s at most for one (T1511; the trial: `test/handover/handover-trial.py --gone`, on a
+    virtual card).
   - Frames are driven by page flips. A frame is drawn only when something changed (a commit, the
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
@@ -859,10 +864,20 @@ shares no build with the renderer.
     one behind is blurred whole, a cost bounded like any other.
   - The decision is a pure function of the frame's scene (`src/schedule.rs`): which materials are
     admitted (`admit`), and whether each keeps its picture or is blurred (`decide`). Across
-    frames only each admitted material's picture, with what it was made from, and the blur's
-    health are kept. Nothing is put off to a later frame.
+    frames only each admitted material's picture, with what it was made from, where and when what
+    is behind it changed and when it last moved, and the blur's health are kept. Nothing is put
+    off to a later frame.
+  - What a place looks like behind a material does not depend on where the material is: the
+    region a blur reads lies on a grid of the output's, a texel of the filter's deepest step (32
+    pixels at scale 1 and 1.5, 64 at 2), on both painters (T1512).
   - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
-    then the saturation, drawn live, also while a window moves. One blur is one piece of work for
+    then the saturation, drawn live, also while a window moves. While only a material's place or
+    size changes, over things at rest, one wider picture is made and each frame draws its part of
+    it, so that a drag makes one or two blurs and not one a frame (T1512). It is the box grown on
+    every side for as long as its blur costs at most two of the box's, up to the whole output.
+    What changes behind is blurred in the frame that shows it, the box alone; the next wide one
+    comes once nothing has changed for 100 ms. Half a second after the last move the box is
+    blurred alone again, and the wide picture goes. One blur is one piece of work for
     the graphics card (the material's stats, `pieces`): what is behind is drawn as a frame of the
     library's, and the filter's steps are GL calls of our own that go with the next one (T1507).
   - pixman: the same blur on the CPU. While the compositor's grab moves a window whose picture
@@ -1056,7 +1071,11 @@ shares no build with the renderer.
   they are compiled, but no check draws them until a real screen runs it. The frame log counts
   these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
-  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
+  nowhere (covered) gets its frame callbacks once a second, also on an idle screen. One that only
+  a material's blur shows is not covered: it is told of each frame, and its feedback is
+  `presented`, like one on the screen (T1514; `render.rs`, `seen_through`: what the blur of each
+  material the pass shows draws of what is behind it, so nothing hidden there by an opaque window
+  or out of its reach). It does not keep the screen on by that. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
@@ -1086,6 +1105,12 @@ shares no build with the renderer.
   that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
   window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
   before and after alike.
+- **The thread that draws asks for a fast core** (T1513, `src/session.rs`, `ask_for_speed`). It rests until
+  something moves and then has to be quick at once; by its past the kernel would take it for a thread with
+  little to do, and a processor with slow and fast cores would run it on a slow one. So at its start it asks
+  for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
+  starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
+  privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
 - **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
   refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
   refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
@@ -1923,6 +1948,19 @@ What a client can and cannot do today:
       no material is admitted.
   - A picture is kept with the place where it was made; moved (a frozen picture), it is drawn
     where the material is now, and is made again when it is no longer frozen.
+  - A wide picture (OpenGL ES, T1512) takes only what admission left under the two outputs' worth
+    of pictures, and is dropped first, so the peak above holds with it. With no room for it each
+    frame of a drag blurs the box, as before: a large window over another large translucent one
+    has room for one; with a third in the scene there may be none.
+  - A wide picture's blur costs at most two of its box's, in the one frame that makes it. Whatever
+    changes behind a material that goes on moving, and whenever, it adds at most a quarter to a
+    blur of the box in each frame (a unit case, over every pattern of twelve frames). A client that
+    moves its own material each time to where the last wide picture does not reach can have it
+    made again in each frame, so twice the cost of its boxes, within the caps.
+  - Under the lock's whole cover no material is drawn, so a wide picture that is there as it closes
+    stays, within the same caps, until the desktop is drawn again.
+  - A large window dragged under a large translucent one stays slow: what is behind the one in
+    front changes in each frame, and is blurred again in each.
   - A material's place is its parts within its outline, cut to the output; nothing in front is
     taken away, on either painter. So moving anything over a material blurs nothing again, short
     of covering it whole: a material wholly covered takes no part and its picture is dropped,
@@ -1945,7 +1983,7 @@ What a client can and cannot do today:
     is tried again after 10 s. A try that fails doubles the wait, up to 5 minutes. One that is
     drawn turns the blur on, and the clients are told only by a later prepass that drew its
     materials with none failing, never by the try's own. Nothing is placed or admitted while
-    the blur is off.
+    the blur is off. The screen is drawn as usual meanwhile: the wait has a timer of its own.
   - The programs that could not be made (OpenGL ES) are not made again: the blur stays off for
     the renderer's life, and the clients are told. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So
@@ -2381,12 +2419,26 @@ then freezing, is frozen from its first frame; and a frozen drag held still draw
 buffer made unreadable under a material leaves the compositor alive and the blur drawn. pixman's
 one blur at scale 2 is printed, not judged. On both painters, a window dragged across a
 material's edge and inside it for a hundred frames blurs nothing again; a material wholly
-covered takes no part and is not counted as turned away; geometry at i32's ends (an opaque
+covered takes no part and is not counted as turned away; while the blur is off, a minute before it
+is tried again, each change on the screen is drawn at once; geometry at i32's ends (an opaque
 region, a part, a window geometry) is drawn under the checked profile; and the pixels read by 32
 thin full-width materials blurred every frame are printed (reads). Admission, the decision and
 the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
 i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
 stale (`blur.rs`).
+
+Then a material that moves (task T1512, `material_move`), on three compositors (scale 1, 1.5 and
+2): a nearly clear window is dragged over another as large as the screen with a material and a
+shadow of its own, over colors as far apart as colors are, so that a shift of one pixel shows. On
+both painters: a place of the screen looks the same blurred for a window here and for one 7 by 5
+points on, and three places reached by a drag look as with a window put there, each within 3
+levels of 255; by each side of the output the blur has that side's own color; half a second after the drag the whole output is the same to the byte as with no
+drag, with the same memory held and no frame more; a window behind that changes in mid-drag is
+seen blurred in the one frame that shows it. On OpenGL ES: a drag of over 40 frames makes one or
+two blurs; a small window's wide picture is made again as the drag nears its end; a window behind
+that changes at every step of a drag never costs a wide picture; what changes past the reach of the
+window's blur costs nothing until the window comes near; and under a lock that is there at once,
+before the wide picture goes, nothing asks for a frame.
 
 Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 and 1.5), over the
 same kind of background. The client paints nothing and tells a color; light and dark, with no tint
@@ -2766,8 +2818,10 @@ clients; a window back from fullscreen keeps its bar on the output; a fullscreen
 frame; a covered window's callback asks no further wake-up; the pointer's focus after a popup under
 it goes and at the end of a move; a client's move on a maximized window takes it out; and the
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
-SIGABRT and SIGBUS. In `stuck`, a translucent rounded window's corners and a rounded window smaller
-than the spinner.
+SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
+thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
+compositor and no program it starts has it; a kernel that refuses is named once in the log. In `stuck`, a
+translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its
 app before the window's keyboard enter and activation, and nothing is raised while it is held; at

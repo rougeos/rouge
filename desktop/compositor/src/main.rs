@@ -259,8 +259,7 @@ fn main() {
     if !args.headless || std::env::var_os("ROUGE_COMPOSITOR_TEST_SHUT").is_some() {
         shut_memory();
     }
-    let password = password::Password::start();
-    if let Err(Failure { code, msg }) = run(args, password, start, notify, credentials) {
+    if let Err(Failure { code, msg }) = run(args, start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
     }
@@ -298,7 +297,7 @@ impl From<&str> for Failure {
     }
 }
 
-fn run(args: Args, password: password::Password, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
+fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     // A refusal first, before anything that can take time or block (the
     // renderer's start, the seat, the socket): a control path outside
@@ -309,6 +308,13 @@ fn run(args: Args, password: password::Password, start: Instant, notify: Option<
         && let Some(path) = &args.control_path
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    }
+    // Before the first thread: it changes the environment for a moment.
+    let password = password::Password::start();
+    // Before the first thread too, so that every other one starts without it.
+    match session::ask_for_speed() {
+        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
+        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
     }
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
@@ -343,7 +349,10 @@ fn run(args: Args, password: password::Password, start: Instant, notify: Option<
             state.loop_signal.stop();
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
-        let open = udev::open(args.renderer, args.device.as_deref())?;
+        let Some(open) = udev::open(args.renderer, args.device.as_deref())? else {
+            tracing::info!("ordered to end while waiting for a graphics card: leaving");
+            return Ok(());
+        };
         let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {

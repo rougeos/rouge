@@ -100,8 +100,7 @@ pub struct Password {
 }
 
 impl Password {
-    /// At the start of `main`, while there is no other thread
-    /// (`system_compose`).
+    /// At the start, while there is no other thread (`system_compose`).
     pub fn start() -> Password {
         let block = Block::new().inspect_err(|e| tracing::warn!("no password can be typed at the lock: no memory for it: {e}")).ok();
         if let Some(b) = block {

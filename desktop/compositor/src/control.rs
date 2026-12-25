@@ -737,7 +737,8 @@ fn flush(conn: &Shared, state: &mut Comp) -> bool {
     true
 }
 
-/// Forget the client: its queue is freed, its sources go.
+/// Forget the client: its queue is freed, its sources go, and its socket
+/// with them.
 fn close(conn: &Shared, state: &mut Comp) {
     let mut c = conn.borrow_mut();
     if c.dead {
@@ -751,10 +752,14 @@ fn close(conn: &Shared, state: &mut Comp) {
     }
     // The shutdown wakes the connection's own source, which sees it dead
     // and removes itself (a source is not removed from outside while it may
-    // be the one dispatching); its timer drops itself at its next tick.
+    // be the one dispatching). The timer holds the connection too, so it goes
+    // now and not at its next tick. (In the timer's own call as well: the
+    // loop lets go of a source removed there once the call returns.)
     let _ = c.stream.shutdown(std::net::Shutdown::Both);
     c.token = None;
-    c.timer = None;
+    if let Some(timer) = c.timer.take() {
+        state.handle.remove(timer);
+    }
     state.control_conns = state.control_conns.saturating_sub(1);
 }
 

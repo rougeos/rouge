@@ -5,7 +5,7 @@ status: in-progress
 owner: t1276-lock-signin
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T22:20Z
+updated: 2026-12-24T23:21Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -97,3 +97,4 @@ Lean: 1
 - 2026-12-24T22:20Z Two answers of the OS coordinator's for the sign-in screen (T1306):
   - The 2 s that a session took to get ready behind the greeter were the power program's alone, which shows nothing. T1505 repairs that, in the fourteenth build.
   - On a computer whose graphics card has no driver, the greeter is drawn by software after some seconds. If the real card comes late, the greeter's card goes away and its unit starts it again on the new one: 'The graphics card is lost' in the page's table covers that.
+- 2026-12-24T23:21Z Step 3, the password in the compositor, has its own task: T1516. It begins once the session's own unit is on main (T1317).

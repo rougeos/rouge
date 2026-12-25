@@ -301,6 +301,9 @@ pub struct Comp {
     /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
     pub pace: crate::pace::Pace,
     pub pace_timer: bool,
+    /// Whether a wake-up is set for the frame that tries the blur again while it is off, or lets a
+    /// wide picture go (blur.rs, `Cache::wakes_in`).
+    pub material_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -599,6 +602,7 @@ impl Comp {
             overdue_timer: None,
             pace: crate::pace::Pace::new(),
             pace_timer: false,
+            material_timer: false,
             last_take_out: None,
             pointer_recheck: false,
             behind: Default::default(),

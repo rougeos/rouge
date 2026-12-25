@@ -48,6 +48,18 @@ func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouse
     e?.flags = []
     post(e)
 }
+// Lets the button go, and stays until the system has it. A program that only posted the release and
+// ended lost it now and then (macOS 27 on a hosted runner, T1497): the system went on taking the
+// button for held, and the app rightly for a press not let go, so a menu never took the focus.
+func release(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
+    mouse(type, p, clicks: clicks, button: button)
+    for _ in 0..<200 {
+        if !CGEventSource.buttonState(.combinedSessionState, button: button) { return }
+        usleep(5_000)
+    }
+    FileHandle.standardError.write("macpointer: the system never took the release at \(p.x) \(p.y)\n".data(using: .utf8)!)
+    exit(1)
+}
 func num(_ i: Int) -> Double { Double(a[i])! }
 
 switch a.first ?? "" {
@@ -125,7 +137,7 @@ case "click":
     for i in 1...count {
         mouse(.leftMouseDown, p, clicks: Int64(i))
         usleep(30_000)
-        mouse(.leftMouseUp, p, clicks: Int64(i))
+        release(.leftMouseUp, p, clicks: Int64(i))
         usleep(60_000)
     }
 case "quit":
@@ -142,7 +154,7 @@ case "rclick":
     usleep(80_000)
     mouse(.rightMouseDown, p, button: .right)
     usleep(30_000)
-    mouse(.rightMouseUp, p, button: .right)
+    release(.rightMouseUp, p, button: .right)
     usleep(60_000)
 case "down", "up":
     let n = Int64(a[1])!, isDown = a[0] == "down"

@@ -23,6 +23,11 @@
 //! read, but nothing of the output is made: a card may refuse even its
 //! buffers to a session that is not in front. The output is set up, and the
 //! input devices are opened, when the session first comes to the front.
+//!
+//! The card taken away (the firmware's framebuffer, when the real driver
+//! arrives late) ends us, whatever state we are in: nothing comes back to a
+//! card that is gone, and the unit starts us again on the one there is then
+//! (T1511).
 
 use std::{
     path::{Path, PathBuf},
@@ -52,14 +57,14 @@ use smithay::{
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
-        udev::{all_gpus, primary_gpu},
+        udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
     desktop::utils::OutputPresentationFeedback,
     input::keyboard::FilterResult,
     output::Mode,
     reexports::{
         calloop::{
-            LoopHandle, RegistrationToken,
+            EventLoop, LoopHandle, RegistrationToken,
             timer::{TimeoutAction, Timer},
         },
         drm::control::{Device as _, ModeTypeFlags, ResourceHandles, connector, crtc},
@@ -453,6 +458,12 @@ fn arm_flip_watchdog(u: &mut Udev, handle: &LoopHandle<'static, Comp>) {
     }
 }
 
+/// Whether a word from udev is that the card we draw on is gone. By its
+/// device number: the card that comes in its place can have its path.
+fn takes_away(event: &UdevEvent, card: libc::dev_t) -> bool {
+    matches!(event, UdevEvent::Removed { device_id } if *device_id == card)
+}
+
 /// What `open` finds before the compositor's state exists.
 pub struct UdevOpen {
     session: LibSeatSession,
@@ -498,9 +509,46 @@ fn card_with_screen(cards: &[PathBuf]) -> Option<PathBuf> {
         .cloned()
 }
 
+/// How long a start waits for a card where the seat has none. A driver takes
+/// its time from taking the firmware's card away to bringing its own, and
+/// three starts that end at once leave the unit failed.
+const CARD_COMES: Duration = Duration::from_secs(10);
+
+/// The seat's cards, waited for where there is none (none still when the
+/// time is up). None: we were ordered to end while we waited.
+fn wait_for_cards(seat: &str) -> Result<Option<Vec<PathBuf>>, String> {
+    let look = || all_gpus(seat).unwrap_or_default();
+    let cards = look();
+    if !cards.is_empty() {
+        return Ok(Some(cards));
+    }
+    // A loop of its own, the compositor's not running yet: udev's word, and
+    // the signals, which are blocked and would wait unread otherwise.
+    let mut wait: EventLoop<'static, bool> = EventLoop::try_new().map_err(|e| e.to_string())?;
+    crate::session::on_signals(&wait.handle(), true, |ordered, sig| *ordered |= sig != libc::SIGHUP).map_err(|e| format!("signals: {e}"))?;
+    let watch = UdevBackend::new(seat).map_err(|e| format!("udev: {e}"))?;
+    wait.handle().insert_source(watch, |_, _, _| {}).map_err(|e| format!("udev events: {e}"))?;
+    tracing::info!("no graphics card yet: waiting {CARD_COMES:?} at most for one");
+    let until = Instant::now() + CARD_COMES;
+    let mut ordered = false;
+    loop {
+        // Looked at with the watch there, so that none comes unseen.
+        let cards = look();
+        let left = until.saturating_duration_since(Instant::now());
+        if ordered {
+            return Ok(None);
+        }
+        if !cards.is_empty() || left.is_zero() {
+            return Ok(Some(cards));
+        }
+        wait.dispatch(left, &mut ordered).map_err(|e| format!("waiting for a card: {e}"))?;
+    }
+}
+
 /// Take the seat from logind, open the screen's card and pick its first
-/// connected connector at its preferred mode.
-pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, crate::Failure> {
+/// connected connector at its preferred mode. None: we were ordered to end
+/// while we waited for a card.
+pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<UdevOpen>, crate::Failure> {
     let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| crate::Failure {
         code: crate::EXIT_NO_SEAT,
         msg: format!("cannot take the seat from logind through libseat: {e}"),
@@ -509,7 +557,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
     let path = match device {
         Some(p) => p.to_path_buf(),
         None => {
-            let cards = all_gpus(&seat).unwrap_or_default();
+            let Some(cards) = wait_for_cards(&seat)? else { return Ok(None) };
             card_with_screen(&cards)
                 .or_else(|| primary_gpu(&seat).ok().flatten())
                 .or_else(|| cards.first().cloned())
@@ -607,7 +655,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         tracing::info!(renderer = %renderer_desc, "another session is in front: the renderer is made; the screen is set up and the input devices are opened when ours comes to the front");
     }
 
-    Ok(UdevOpen {
+    Ok(Some(UdevOpen {
         session,
         session_notifier,
         drm,
@@ -621,7 +669,7 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<UdevOpen, c
         mode: Mode::from(drm_mode),
         connector_name,
         panel,
-    })
+    }))
 }
 
 impl UdevOpen {
@@ -657,6 +705,7 @@ impl UdevOpen {
             connector_name,
             ..
         } = self;
+        let card = drm.device_id();
         // Opaque first: nothing is behind the primary plane.
         let color_formats = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
         let mut screen = match &mut renderer {
@@ -719,6 +768,21 @@ impl UdevOpen {
         handle
             .insert_source(session_notifier, |event, _, state| state.on_session(event))
             .map_err(|e| format!("session events: {e}"))?;
+        let gone = format!("the graphics card {device_path} is gone: ending, to start again on the card there is then");
+        let cards = UdevBackend::new(session.seat()).map_err(|e| format!("udev: {e}"))?;
+        // Looked at once the watch is there, so that a card taken away before
+        // it is not missed: no word comes of that one.
+        if !Path::new(&format!("/sys/dev/char/{}:{}", libc::major(card), libc::minor(card))).exists() {
+            return Err(gone);
+        }
+        handle
+            .insert_source(cards, move |event, _, state| {
+                if takes_away(&event, card) {
+                    state.failure = Some(gone.clone());
+                    state.loop_signal.stop();
+                }
+            })
+            .map_err(|e| format!("udev events: {e}"))?;
 
         let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
         Ok(Udev {
@@ -804,7 +868,7 @@ impl Comp {
                         })
                         .map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output: Some(output), .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -822,7 +886,7 @@ impl Comp {
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
+                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink)))
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };
@@ -1334,6 +1398,18 @@ mod tests {
 
     fn at(t: Instant, ms: u64) -> Instant {
         t + Duration::from_millis(ms)
+    }
+
+    /// Only the removal of the card we opened ends us.
+    #[test]
+    fn only_our_own_card_going_takes_it_away() {
+        let (ours, other) = (libc::makedev(226, 0), libc::makedev(226, 1));
+        assert!(takes_away(&UdevEvent::Removed { device_id: ours }, ours));
+        assert!(!takes_away(&UdevEvent::Removed { device_id: other }, ours));
+        // The card that came in its place at the same path, coming and going.
+        let path = PathBuf::from("/dev/dri/card0");
+        assert!(!takes_away(&UdevEvent::Added { device_id: other, path }, ours));
+        assert!(!takes_away(&UdevEvent::Changed { device_id: ours }, ours));
     }
 
     /// T443: a frame in flight when the pause comes is dropped with it, so

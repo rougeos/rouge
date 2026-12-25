@@ -1,11 +1,11 @@
 ---
 id: T1505
 title: Session: a shell program that shows nothing holds every start for two seconds
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T23:10Z
+updated: 2026-12-25T05:19Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ The sign-in screen (T1306) will bring the session to the front when it says it i
 ## Done when
 
 - [x] A piece can say in its `.shell` file that it shows nothing, and the session does not wait for it
-- [ ] The power service's file says so (area os: `os/services/power/rouge-power.shell`)
-- [ ] On the test PC no start of the session ends at the bound
+- [x] The power service's file says so (area os: `os/services/power/rouge-power.shell`)
+- [x] On the test PC no start of the session ends at the bound
 
 ## Log
 
@@ -41,3 +41,11 @@ The sign-in screen (T1306) will bring the session to the front when it says it i
 - 2026-12-24T23:09Z On main in f45ac84ba; kit run 51680779048 on arm64 and macOS, and desktop run 51676250249 on both processor types (6,070 checks each), read job by job.
   - Open: the power service's file says it (item 2, the OS side's, with the first image that has this build), and no start on the test PC ends at the bound (item 3).
 - 2026-12-24T23:10Z The word is on main (f45ac84ba, in Kit's fourteenth build). The power service's file gets it in the same change as the pin of that build, T1515: an older compositor refuses a word it does not know.
+- 2026-12-25T05:19Z checked: The power service's file says so (area os: `os/services/power/rouge-power.shell`)
+- 2026-12-25T05:19Z checked: On the test PC no start of the session ends at the bound
+- 2026-12-25T05:19Z On the test PC with main's image (T1515): 22 starts of a session, each ready when the last part of the shell was in, none at the bound of 2 s.
+- 2026-12-25T05:19Z done
+
+## Result
+
+No start of the session waits for a program that shows nothing
