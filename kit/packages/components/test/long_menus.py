@@ -92,10 +92,10 @@ class Run:
             open(os.path.join(FILES, f"{'surface' if self.surfaces else 'window'}-{o.PAINTER}-{name}.png"), "wb").write(png)
         return Image.open(io.BytesIO(png)).convert("RGB")
 
-    def band(self, rect=None):
+    def band(self, rect=None, img=None):
         """The highlighted row's top and bottom on the screen, near the list's end edge."""
         x, y, w, h = rect or self.rect
-        img = self.picture()
+        img = img or self.picture()
         # The highlight stops 4 pt inside the list's sides: inside it against beside it.
         def lit(j):
             inside, beside = img.getpixel((int(x + w - 14), j)), img.getpixel((int(x + w - 3), j))
@@ -112,11 +112,11 @@ class Run:
         top, end = max(runs, key=lambda s: s[1] - s[0], default=(0, 0))
         return (top, end) if end - top >= 8 else None
 
-    def mark(self, end, rect=None):
+    def mark(self, end, rect=None, img=None):
         """Whether the strip at `end` shows its mark, and whether anything else is drawn in it."""
         x, y, w, h = rect or self.rect
         top = y + PAD if end == "top" else y + h - PAD - ROW
-        img = self.picture()
+        img = img or self.picture()
         ground = img.getpixel((int(x + w - 12), int(top + ROW / 2)))
 
         def differs(i, j):
@@ -127,13 +127,27 @@ class Run:
         has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
         return has_mark, has_row
 
-    def is_clear(self, band):
+    def shown(self, rect=None):
+        """The highlighted row's band, asked again until it is whole and clear or 2 s have gone:
+        the app being at rest says nothing of the frame the compositor last composed. With it,
+        whether it is, how long it took, and how many pictures had no highlight at all."""
+        start, none = time.time(), 0
+        while True:
+            img = self.picture()
+            band = self.band(rect, img)
+            ok = self.is_clear(band, rect, img)
+            none += band is None
+            if ok or time.time() - start > 2:
+                return band, ok, time.time() - start, none
+            time.sleep(0.02)
+
+    def is_clear(self, band, rect=None, img=None):
         """The band is a whole row, in the view and under no strip that shows."""
         if not band:
             return False
-        x, y, w, h = self.rect
-        top = y + PAD + (ROW if self.mark("top")[0] else 0)
-        bottom = y + h - PAD - (ROW if self.mark("bottom")[0] else 0)
+        x, y, w, h = rect or self.rect
+        top = y + PAD + (ROW if self.mark("top", rect, img)[0] else 0)
+        bottom = y + h - PAD - (ROW if self.mark("bottom", rect, img)[0] else 0)
         return abs(band[1] - band[0] - ROW) <= 1 and band[0] >= top - 1 and band[1] <= bottom + 1
 
     def middle(self):
@@ -162,19 +176,23 @@ def keys(r, path):
     top, bottom = r.mark("top"), r.mark("bottom")
     r.picture("menu-open")
     check(f"long.{path}.strips-open", not top[0] and bottom == (True, False), f"top={top} bottom={bottom}")
-    bad = []
+    bad, late, none = [], [], 0
     r.key(HOME)
     for code, count in ((DOWN, 59), (UP, 59)):
         for i in range(count):
             r.key(code)
-            b = r.band()
-            if not r.is_clear(b):
+            b, ok, took, missed = r.shown()
+            none += missed
+            if not ok:
                 bad.append((code, i, b))
+            elif took > 0.2:
+                late.append((code, i, round(took, 2)))
     check(f"long.{path}.arrows", not bad, f"{len(bad)} of 118 keys left the highlight out of view, first {bad[:3]}")
+    print(f"MEASURE long.{path}.arrows pictures-without-highlight={none} slower-than-200ms={len(late)} {late[:4]}", flush=True)
     for name, code, value in (("end", END, "v60"), ("home", HOME, "v1"), ("typed", KEY_Z, "v50")):
         r.key(code)
-        b = r.band()
-        ok = r.is_clear(b)
+        b, ok, took, missed = r.shown()
+        print(f"MEASURE long.{path}.{name} took={took:.2f}s pictures-without-highlight={missed}", flush=True)
         r.picture(f"menu-{name}")
         r.key(ENTER)
         time.sleep(0.3)
@@ -312,10 +330,7 @@ def submenu(r, path):
         # A popup of a popup is drawn a little after its parent says it is at rest.
         time.sleep(0.6)
         r.picture("submenu")
-        menu, r.rect = r.rect, sub
-        band = r.band()
-        ok = r.is_clear(band)
-        r.rect = menu
+        band, ok, _, _ = r.shown(sub)
         r.key(ENTER)
         time.sleep(0.4)
         check(f"long.{path}.submenu", ok and sub[3] < 40 * ROW and r.picked() == "u40", f"rect={sub} band={band} picked={r.picked()}")
@@ -332,16 +347,14 @@ def submenu(r, path):
 def select(r, path):
     r.open("pick", "pick-list")
     room(r, f"{path}.select", "pick-list")
-    band = r.band()
+    band, ok, _, _ = r.shown()
     r.picture("select-open")
-    ok = r.is_clear(band)
     if not r.surfaces:
         y = r.trigger("pick")[1]
         ok = ok and abs((band[0] + band[1]) / 2 - y) <= 2
     check(f"long.{path}.select-open", ok, f"band={band} trigger-y={r.trigger('pick')[1]} rect={r.rect}")
     r.key(UP, 25)
-    band = r.band()
-    ok = r.is_clear(band)
+    band, ok, _, _ = r.shown()
     r.key(ENTER)
     time.sleep(0.4)
     check(f"long.{path}.select-keys", ok and r.picked() == "v15", f"band={band} picked={r.picked()}")
