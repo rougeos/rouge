@@ -26,6 +26,10 @@
 # ours uses it: the TEST/dev image runs sshd.service on its own terms
 # (test/dev.bst). Integrity test PD checks that the product takes no SSH.
 #
+# And systemd's cloud metadata generator masked (task T247): on a machine it
+# takes for a cloud's, it would start the metadata socket and a network for
+# it, which nothing of ours uses.
+#
 # And system and configuration extensions shut (task T218, spec 21 section
 # 2.7): every sysext and confext unit systemd 261.5 ships masked (the image
 # job fails on one that is not), and drop-ins that make systemd-sysext and
@@ -108,6 +112,7 @@ config:
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
+  - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"
   - |
     install -d "%{install-root}%{sysconfdir}/systemd/system"
     for u in systemd-sysext.service systemd-sysext.socket systemd-sysext@.service \

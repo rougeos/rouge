@@ -1912,6 +1912,15 @@ jobs:
             'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
           echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
         done
+        # Every enabled unit is on our preset files' list, in every image, and
+        # no service is announced over mDNS (task T247).
+        for v in $products rouge-test; do
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -B /os/tests/integrity.py enabled \
+            | tee -a out/image-${{ matrix.arch }}.txt
+          announced=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls /etc/avahi/services')
+          if [ -n "$announced" ]; then echo "the image $v announces over mDNS: $announced" >&2; exit 1; fi
+          echo "mdns_announces_no_service_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
         # rouge-nvidia differs from rouge only by Nvidia's elements and the
         # files generated from them (spec 28 section 8.9): listed for review.
         if [ -n "${NVIDIA_IMAGE:-}" ]; then

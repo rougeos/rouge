@@ -126,9 +126,10 @@ enable systemd-boot-clear-sysfail.service
 enable dracut-shutdown.service
 
 # --- systemd's services on demand (sockets) -----------------------------------
-# Unsure, all: started only when something asks. Whether we use
-# systemd-report or the storage providers is not decided; nsresourced and
-# mountfsd serve unprivileged namespaces and mounts.
+# Unsure, all: started only when something asks. mountfsd and nsresourced
+# mount images and hand out user ID ranges to programs without root
+# (unprivileged containers); the storage providers hand out block devices and
+# folders as storage volumes, and whether we use them is not decided.
 # A drop-in of rouge/presets.bst takes nsresourced's socket out of the user
 # database directory, so ordinary user lookups no longer start it at every
 # boot; programs that ask for it still reach it (spec 24 section 12.7).
@@ -137,26 +138,26 @@ enable dracut-shutdown.service
 # rouge/presets.bst (task T218, spec 21 section 2.7).
 enable systemd-mountfsd.socket
 enable systemd-nsresourced.socket
-enable systemd-report-basic.socket
-enable systemd-report-cgroup.socket
 enable systemd-storage-block.socket
 enable systemd-storage-fs.socket
-# Unsure: cloud instance metadata, for agent desktops in a cloud (D40).
-enable systemd-imdsd.socket
 
 # --- Containers ---------------------------------------------------------------
 # Root's podman API socket is NOT enabled: containers are per person only
 # (D400); each person's socket is in 10-rouge-user.preset.
-# Unsure: DHCP for containers on macvlan networks, on demand.
-enable netavark-dhcp-proxy.socket
 
 # --- Everything else is off ---------------------------------------------------
 # Turned off by this line, with the reason (spec 24 section 12.3):
 # - podman.service, podman-restart.service, podman-auto-update.service and
 #   .timer, podman-clean-transient.service: the socket starts the API; nothing
 #   restarts or updates containers at boot; /var is new at every boot.
-# - netavark-dhcp-proxy.service (its socket starts it), and
-#   netavark-firewalld-reload, netavark-nftables-reload (we run neither).
+# - netavark-dhcp-proxy (socket and service): DHCP for root's containers on
+#   macvlan networks, which we do not offer (D400).
+# - netavark-firewalld-reload, netavark-nftables-reload: we run neither.
+# - systemd-imdsd.socket, the cloud metadata service: nothing of ours reads
+#   it. Its generator, which would pull it in on a cloud machine whatever a
+#   preset says, is masked (rouge/presets.bst).
+# - systemd-report-basic.socket, systemd-report-cgroup.socket: nothing of
+#   ours uses systemd-report.
 # - avahi-dnsconfd.service: resolved handles DNS.
 # - cups-lpd.socket: a desktop does not serve printers to the network.
 # - remote-fs, remote-cryptsetup, remote-integritysetup, remote-veritysetup

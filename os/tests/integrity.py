@@ -532,6 +532,20 @@ def check_enabled(presets_out, links_out):
     return problems, table
 
 
+def enabled_here():
+    """`integrity.py enabled`, run inside an image (the lint job, on every
+    image; task T247): fail if a unit is enabled that our preset files do not
+    name. S1 checks the same on the booted TEST image, and more."""
+    def read(command):
+        return subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=True).stdout
+
+    problems, table = check_enabled(read(OUR_PRESETS), read(ENABLE_LINKS))
+    bad = [p for p in problems if "is enabled but not on our list" in p]
+    print("\n".join(bad) or f"enabled units: {len(table)} read, all on our list")
+    if bad or not table:
+        sys.exit(1)
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -7674,4 +7688,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    enabled_here() if sys.argv[1:] == ["enabled"] else main()

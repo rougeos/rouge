@@ -31,6 +31,10 @@ public:
     # same without it; os/tools/desktop-entries-check compares the two. No
     # -f: when freedesktop-sdk stops shipping the file, this line goes.
     - rm /usr/share/applications/cups.desktop
+    # avahi's sample announcements of SSH and SFTP: the mDNS responder would
+    # tell the network of a server the image does not run (T247). No -f, as
+    # above.
+    - rm /etc/avahi/services/ssh.service /etc/avahi/services/sftp-ssh.service
     - mkdir /boot /run /sysroot /var /var/tmp
     # Relative targets: bootc container lint rejects absolute ones.
     # /home is a real directory: the users' subvolume (@homes) is mounted
