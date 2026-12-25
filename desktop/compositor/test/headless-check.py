@@ -775,6 +775,188 @@ def held_menu(renderer, target, work):
         stop(comp, log)
 
 
+def menu_drag(renderer, target, work):
+    """T1551: a drag begun by a press inside an open menu starts, though the pointer's grab is
+    the menu's, from an earlier press. The menu keeps the keyboard, and takes the pointer back
+    after, so that a press outside still closes it. A request no held press answers is told so."""
+    rt = os.path.join(work, renderer + "-menu-drag")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,smithay::wayland::selection=debug"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-menu-drag", env)
+    probes = []
+    try:
+        a, b = Probe(target, cenv), Probe(target, cenv)
+        probes += [a, b]
+        b("toplevel 200 150 aa5533")
+        a("toplevel 300 200 3355aa")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wb, wa = wins
+        inside = lambda w, p: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] <= p[1] < w["y"] + w["height"]  # noqa: E731
+        free = lambda w, o: next((x, y) for y in range(w["y"] + 2, w["y"] + w["height"], 4)  # noqa: E731
+                                 for x in range(w["x"] + 2, w["x"] + w["width"], 4) if not inside(o, (x, y)))
+        # The menu is centered on (10, 10) of the first window.
+        item, on_a, over = (wa["x"] + 10, wa["y"] + 10), (wa["x"] + 150, wa["y"] + 150), (wb["x"] + wb["width"] - 4, wb["y"] + 2)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        check(not inside(wa, over) and not inside(wa, desk) and not inside(wb, desk), f"{renderer}: menu drag: the points are clear (set-up): {over}, {desk} (T1551)")
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            check(r.get("ok", True), f"{renderer}: menu drag: the button is taken: {r} (T1551)")
+
+        def click(at):
+            button(at, "press")
+            button(at, "release")
+
+        def motion(at):
+            r = ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+            check(r.get("ok", True), f"{renderer}: menu drag: the motion is taken: {r} (T1551)")
+
+        number = lambda p, q, i=1: int(p(q).split()[i])  # noqa: E731
+        entered = lambda p: number(p, "dragged")  # noqa: E731
+        dropped = lambda p: number(p, "dragged", 3)  # noqa: E731
+        told = lambda p: number(p, "drag-cancelled")  # noqa: E731
+        dones = lambda: number(a, "popup-done")  # noqa: E731
+        a("clipboard")
+        b("clipboard")
+        b("accept")
+
+        def menu():
+            a("popup-destroy")
+            click(on_a)
+            r = a("popup 100 60 22aa22 grab last")
+            motion(item)
+            where = a("pfocus")
+            check(r == "ok done 0" and where == "pfocus popup", f"{renderer}: menu drag: a menu is open with the pointer in it (set-up): {r}, {where} (T1551)")
+
+        def outside_closes(what):
+            n, other = dones(), number(b, "pointer", 3)
+            motion(desk)
+            click(desk)
+            check(dones() == n + 1 and number(b, "pointer", 3) == other,
+                  f"{renderer}: menu drag: {what}, a press outside still closes the menu: done {n} -> {dones()} (T1551)")
+
+        def drag_over(what, request):
+            """`request` starts a drag that reaches the other window and drops."""
+            seen, got, n = entered(b), dropped(b), dones()
+            r = a(request)
+            motion(over)
+            came = wait_for(lambda: entered(b) > seen, 3)
+            keys = a("kfocus")
+            b("heard")  # (what it takes the drag with is sent at its next look)
+            button(over, "release")
+            # (More than one: it is told once for each data device it has made.)
+            landed = wait_for(lambda: dropped(b) > got, 3)
+            check(r == "ok" and came and landed,
+                  f"{renderer}: menu drag: {what} enters the other window and drops there: {r}, {b('dragged')}, from entered {seen} dropped {got} (T1551)")
+            return keys, dones() - n
+
+        menu()
+        button(item, "press")
+        keys, closed = drag_over("a drag begun by a press inside an open menu", "drag copy popup")
+        check(keys == "kfocus popup" and closed == 0, f"{renderer}: menu drag: the menu keeps the keyboard during it and is not closed: {keys}, done {closed} (T1551)")
+        outside_closes("after the drop")
+
+        # The app closes its menu as the drag begins: the drag goes on.
+        menu()
+        button(item, "press")
+        r = a("drag copy popup")
+        a("popup-destroy")
+        seen, got = entered(b), dropped(b)
+        motion(over)
+        came = wait_for(lambda: entered(b) > seen, 3)
+        b("heard")
+        button(over, "release")
+        landed = wait_for(lambda: dropped(b) == got + 1, 3)
+        check(r == "ok" and came and landed, f"{renderer}: menu drag: a menu closed by its app as the drag begins leaves the drag on: {r}, {b('dragged')} (T1551)")
+        k = a("kfocus")
+        click(over)
+        focused = [w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        check(k == "kfocus main" and focused == [wb["id"]], f"{renderer}: menu drag: and nothing is held after: {k}, a click activates the other window {focused} (T1551)")
+
+        # Escape ends it with the button down; the menu is as before.
+        menu()
+        button(item, "press")
+        n = told(a)
+        a("drag copy popup")
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        ended = told(a) - n
+        button(item, "release")
+        check(ended == 1, f"{renderer}: menu drag: Escape cancels it: {ended} (T1551)")
+        outside_closes("after Escape")
+
+        # Refused, and told: no drag, the menu untouched.
+        def refused(what, by, request):
+            seen, n, gone = entered(b), told(by), dones()
+            r = by(request)
+            motion(over)
+            time.sleep(0.2)
+            check(r == "ok" and told(by) == n + 1 and entered(b) == seen and dones() == gone,
+                  f"{renderer}: menu drag: {what} is refused and told so: {r}, cancelled {n} -> {told(by)}, entered {seen} -> {entered(b)} (T1551)")
+
+        menu()
+        click(item)
+        refused("a drag for a press that is over", a, "drag copy popup")
+        outside_closes("after a refusal")
+        menu()
+        motion(on_a)
+        button(on_a, "press")
+        refused("a press on the window for a drag out of its menu", a, "drag copy popup")
+        button(over, "release")
+        menu()
+        button(item, "press")
+        refused("a press in the menu for a drag out of the window", a, "drag copy")
+        button(over, "release")
+        menu()
+        button(item, "press")
+        press = number(a, "serial")
+        refused("another app's request for that press", b, f"drag {press}")
+        button(over, "release")
+
+        # A drag within the app, with no source.
+        menu()
+        click(item)
+        r = a("drag popup nosource")
+        check(r == "ok" and a("kfocus") == "kfocus popup", f"{renderer}: menu drag: a refused drag with no source harms nothing: {r} (T1551)")
+        button(item, "press")
+        seen = entered(a)
+        r = a("drag popup nosource")
+        motion(on_a)
+        came = wait_for(lambda: entered(a) > seen, 3)
+        button(on_a, "release")
+        check(r == "ok" and came, f"{renderer}: menu drag: and one begun inside a menu enters its own window: {r}, {a('dragged')} (T1551)")
+        outside_closes("after it")
+
+        # The press that opened the menu (held_menu's drag), which left the
+        # menu with no grab before.
+        a("popup-destroy")
+        button(on_a, "press")
+        r = a("popup 100 60 22aa22 grab last")
+        keys, closed = drag_over("a drag with the press that opened the menu", "drag copy")
+        check(r == "ok done 0" and keys == "kfocus popup" and closed == 0, f"{renderer}: menu drag: that menu keeps the keyboard too: {r}, {keys}, done {closed} (T1551)")
+        outside_closes("after that drag")
+
+        # And that press, held: another app's request for it.
+        a("popup-destroy")
+        button(on_a, "press")
+        r = a("popup 100 60 22aa22 grab last")
+        press = number(a, "serial")
+        refused("another app's request for the press that opened the menu", b, f"drag {press}")
+        button(over, "release")
+
+        # With no menu at all: the press held in one app, asked for by another.
+        a("popup-destroy")
+        button(on_a, "press")
+        press = number(a, "serial")
+        refused("another app's request for a press in a window", b, f"drag {press}")
+        button(over, "release")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+        with open(os.path.join(rt, "wayland-menu-drag.log")) as f:
+            print(f"    NOTE menu drag {renderer}: the library's own refusals in the log: {f.read().count('denying drag from client')}", flush=True)
+
+
 def popup_parents(renderer, target, work):
     """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
     what a client asks for, each on a compositor of its own, whether that client is ended, and
@@ -12059,7 +12241,10 @@ def first_click(renderer, target, work):
     sent to its app before the window is activated, so that the app can
     tell the activating press; the window is raised and activated at that
     button's release, at once if the app takes a popup grab or asks for a
-    move with that press's serial, and never if it starts a drag with it."""
+    move with that press's serial, and never if it starts a drag with it.
+
+    T1555: a popup the window asks for during the press and shows while the
+    button is down counts as that answer too, grab or none."""
     rt = os.path.join(work, renderer + "-first-click")
     os.mkdir(rt, 0o700)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
@@ -12084,8 +12269,9 @@ def first_click(renderer, target, work):
     def presses(pr):
         return int(pr("pointer").split()[3])
 
-    def two():
-        """A, then B over it and active; a point of A that B does not cover."""
+    def two(other=False):
+        """A, then B over it and active; a point of A that B does not cover.
+        `other`: A's app has a second window, "other"."""
         ids = []
         for rgb in ("3355aa", "aa5533"):
             pr = Probe(target, cenv)
@@ -12094,6 +12280,9 @@ def first_click(renderer, target, work):
             pr(f"toplevel 300 200 {rgb}")
             pr("frame 300")
             ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+            if other and len(ids) == 1:
+                pr("d open other 100 80 cccc33")
+                pr("frame 300")
         pa, pb = probes[-2], probes[-1]
         a, b = byid(ids[0]), byid(ids[1])
         # The cascade puts B below and right of A: A's top left is A's own.
@@ -12181,6 +12370,90 @@ def first_click(renderer, target, work):
         end = (byid(ia).get("focused"), top())
         check(r == "ok" and mid == (False, ib) and end == (False, ib) and byid(ib).get("focused"),
               f"{name}: a drag out of an inactive window leaves it behind and inactive: during {mid}, after the drop {end} (C1)")
+        close_all()
+
+        # A menu without a grab (T1555), as a browser's page menu is.
+        def state():
+            return byid(ia).get("focused"), top()
+
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        pa("order")
+        r = pa("popup 100 60 22aa22")
+        during, o = state(), pa("order").split()
+        ob = pb("order").split()
+        check(r == "ok" and during == (True, ia) and sorted(o[1:]) == ["active", "kenter"] and sorted(ob[1:]) == ["inactive", "kleave"] and pa("kfocus") == "kfocus main",
+              f"{name}: a popup without a grab, shown while the press is held, brings its window forward, active and with the keyboard: {r}, focused and top {during}, {o}; the other {ob} (T1555)")
+        release(at)
+        o = pa("order")
+        done = pa("popup-done")
+        check(o == "order release" and state() == (True, ia) and pb("order") == "order -" and done.startswith("done 0"),
+              f"{name}: and the release raises and activates nothing again, the popup staying: {o}, {done} (T1555)")
+        close_all()
+
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("popup 100 60 22aa22 later")
+        unseen = state()
+        check(r == "ok" and unseen == (False, ib), f"{name}: a popup asked for and not yet shown moves no window: {r}, {unseen} (T1555)")
+        pa("popup-redraw 100 60 22aa22")
+        check(state() == (True, ia), f"{name}: at its first picture, the button still down, the window comes forward: {state()} (T1555)")
+        release(at)
+        close_all()
+
+        # A tooltip: there, or asked for, before the press.
+        for shown, what in (("", "one already up, drawn again"), (" later", "one asked for before and first shown during it")):
+            pa, ia, pb, ib, at = two()
+            r = pa("popup-at 60 100 40 20 22aa22" + shown)
+            held(pa, at)
+            pa("popup-redraw 40 20 33bb33")
+            got = state()
+            check(r == "ok" and got == (False, ib), f"{name}: a popup from before the press brings no window forward, {what}: {r}, {got} (T1555)")
+            release(at)
+            check(state() == (True, ia), f"{name}: the release does, as ever: {state()}, {what} (T1555)")
+            close_all()
+
+        # A popup of another window of the same app, and one of another app.
+        pa, ia, pb, ib, at = two(other=True)
+        held(pa, at)
+        r = pa("popup 40 20 22aa22 of=other")
+        got = state()
+        check(r == "ok" and got == (False, ib), f"{name}: a popup of another window of the same app brings no window forward: {r}, {got} (T1555)")
+        release(at)
+        close_all()
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pb("popup 40 20 22aa22")
+        got = state()
+        check(r == "ok" and got == (False, ib), f"{name}: nor does another app's: {r}, {got} (T1555)")
+        release(at)
+        close_all()
+
+        # A drag leaves the window behind, also with a popup during it.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = (pa("drag"), pa("popup 100 60 22aa22"))
+        mid = state()
+        b = byid(ib)
+        over = (b["x"] + b["width"] // 2, b["y"] + b["height"] // 2)
+        ctl_ask({"cmd": "test_motion", "x": over[0], "y": over[1]})
+        release(over)
+        check(r == ("ok", "ok") and mid == (False, ib) and state() == (False, ib),
+              f"{name}: a popup the app shows during a drag brings no window forward: {r}, during {mid}, after {state()} (T1555)")
+        close_all()
+
+        # After the release, a popup of the press changes nothing: here the
+        # desktop is pressed between, and the window stays inactive.
+        pa, ia, pb, ib, at = two()
+        held(pa, at)
+        r = pa("popup-at 60 100 40 20 22aa22 later")
+        release(at)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        ctl_ask({"cmd": "test_click", "x": desk[0], "y": desk[1]})
+        was = byid(ia).get("focused")
+        pa("popup-redraw 40 20 22aa22")
+        check(r == "ok" and was is False and byid(ia).get("focused") is False,
+              f"{name}: a popup of the press first shown after the release activates nothing: {r}, focused before {was}, after {byid(ia).get('focused')} (T1555)")
         close_all()
     finally:
         for pr in probes:
@@ -24577,7 +24850,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -24782,7 +25055,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

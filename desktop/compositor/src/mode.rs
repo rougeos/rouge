@@ -556,7 +556,8 @@ impl Comp {
         let (end_pointer, end_keyboard, root) = match client {
             None => (pointer.is_grabbed(), keyboard.is_grabbed(), None),
             Some(id) => match self.client_grab.as_ref().filter(|g| &g.client == id) {
-                Some(g) => (pointer.with_grab(|s, _| s) == Some(g.serial), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
+                // (The pointer may have a drag begun from inside its menu.)
+                Some(g) => (pointer.with_grab(|s, _| s).is_some_and(|s| s == g.serial || Some(s) == g.drag), keyboard.with_grab(|s, _| s) == Some(g.serial), g.popup_root.clone()),
                 None => (false, false, None),
             },
         };
