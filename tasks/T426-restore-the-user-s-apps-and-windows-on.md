@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T22:34Z
+updated: 2026-12-25T05:32Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -253,3 +253,8 @@ Lean: 1
 - 2026-12-24T21:56Z blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 - 2026-12-24T22:34Z Step 3 is merged with the fourteenth build (kit/t426-on-n, 53550531c): desktop run 51676955732 on arm64 is read, 6,150 checks, the fourteenth's 6,070 and step 3's 80, no failure. It is ready to land as soon as the second outside reading is settled (T1487).
   - Step 4, the framework's half, has its own task and an agent at work on this branch: T1509.
+- 2026-12-24T23:17Z Step 3 had never been through a kit run, and its first one, on step 4's branch (51681437881), found something: a rule of ours said that the compositor uses no library of the bus. Step 3 uses it on purpose, to hear that the machine stops.
+  - The rule was meant for apps: none of their processes holds it. It says that now, and is seen red for it. On kit/t426-on-n.
+- 2026-12-25T05:32Z Seen on the test PC after a real restart, for the step that starts the apps (step 5) and for T1490: windows did come back at their places, and Files keeps one more saved window row in its own data at each restart (41 there by now).
+  - With `restore`, Files shows the rows that the desktop names, and no others. So the old ones neither come back nor go away.
+  - Before step 5 lands, Files needs a rule for when such a row is dropped. That is the apps' side, with T1490, once the owner has answered T423.
