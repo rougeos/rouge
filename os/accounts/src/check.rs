@@ -123,14 +123,15 @@ impl Held {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn take(self: &Arc<Self>, session: &Session, stream: &UnixStream) -> Option<Place> {
+    /// `most`: how many of one session's connections are held at once.
+    pub fn take(self: &Arc<Self>, session: &Session, stream: &UnixStream, most: usize) -> Option<Place> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut all = self.all();
         let (connections, threads) = &mut *all;
         // One whose other end is closed holds no place, seen or not yet.
         connections.retain(|(.., s)| !crate::turns::hung_up(s.as_raw_fd()));
         if *threads >= THREADS
-            || connections.iter().any(|(_, id, ..)| *id == session.id)
+            || connections.iter().filter(|(_, id, ..)| *id == session.id).count() >= most
             || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT
         {
             return None;
@@ -350,7 +351,7 @@ pub(crate) fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option
 
 /// Whether the process of `pidfd` has ended (its descriptor is readable
 /// then).
-fn ended(pidfd: RawFd) -> bool {
+pub(crate) fn ended(pidfd: RawFd) -> bool {
     let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
     // SAFETY: one pollfd; no wait.
     unsafe { libc::poll(&mut p, 1, 0) != 0 }
@@ -433,13 +434,20 @@ pub fn serve(mut s: UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     }
 }
 
-/// The socket, in place only once everyone may connect to it: who is answered
-/// is decided for each connection.
-fn listen(path: &str) -> io::Result<UnixListener> {
+/// The socket, in place only once those it is for may connect to it: who is
+/// answered is decided for each connection. `owner`: its one user, where it is
+/// not everyone's.
+pub(crate) fn listen(path: &str, owner: Option<u32>) -> io::Result<UnixListener> {
     let new = format!("{path}.new");
     let _ = std::fs::remove_file(&new);
     let listener = UnixListener::bind(&new)?;
-    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o666))?;
+    let mode = if let Some(uid) = owner {
+        std::os::unix::fs::chown(&new, Some(uid), None)?;
+        0o600
+    } else {
+        0o666
+    };
+    std::fs::set_permissions(&new, std::fs::Permissions::from_mode(mode))?;
     std::fs::rename(&new, path)?;
     Ok(listener)
 }
@@ -448,14 +456,26 @@ fn listen(path: &str) -> io::Result<UnixListener> {
 /// name of the account with this user ID; `check`: its password check.
 pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
              check: fn(&str, &UnixStream, &[u8]) -> Answer) -> io::Result<()> {
-    let listener = listen(SOCKET)?;
-    std::thread::Builder::new().name("check".into()).spawn(move || accept(&listener, &account, check))?;
+    let listener = listen(SOCKET, None)?;
+    std::thread::Builder::new().name("check".into()).spawn(move || {
+        let admit = |peer: &Real| caller(peer, &account);
+        accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
+            match Block::new() {
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| check(&name, s, pw)),
+                Err(e) => eprintln!("password check: no locked memory: {e}"),
+            }
+        }));
+    })?;
     Ok(())
 }
 
 /// Who is answered is decided here, on the accepting thread, before a byte is
 /// read: a connection that is refused costs a few small reads and no thread.
-fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, check: fn(&str, &UnixStream, &[u8]) -> Answer) {
+/// An admitted one has a thread, a place (`most` to a session) and its
+/// session's leader as a descriptor.
+pub(crate) fn accept<T: Send + 'static>(listener: &UnixListener, what: &str, most: usize,
+                                        admit: &dyn Fn(&Real) -> Option<(T, Session)>,
+                                        serve: Arc<dyn Fn(T, UnixStream, OwnedFd) + Send + Sync>) {
     let held = Arc::new(Held::default());
     let (mut refused, mut said) = (0u64, None::<Instant>);
     for stream in listener.incoming() {
@@ -465,22 +485,20 @@ fn accept(listener: &UnixListener, account: &dyn Fn(u32) -> Option<String>, chec
             continue;
         };
         let peer = Real::of(&stream);
-        let admitted = caller(&peer, account).and_then(|(name, session)| Some((name, held.take(&session, &stream)?)));
-        let (Some((name, place)), Some(leader)) = (admitted, peer.pidfd) else {
+        let admitted = admit(&peer).and_then(|(t, session)| Some((t, held.take(&session, &stream, most)?)));
+        let (Some((t, place)), Some(leader)) = (admitted, peer.pidfd) else {
             // One line a minute at most, so that no one fills the log.
             refused += 1;
-            if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
-                eprintln!("password check: a connection was refused ({refused} so far)");
+            if said.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                eprintln!("{what}: a connection was refused ({refused} so far)");
                 said = Some(Instant::now());
             }
             continue;
         };
+        let serve = serve.clone();
         let _ = std::thread::Builder::new().spawn(move || {
             let _place = place;
-            match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| check(&name, s, pw)),
-                Err(e) => eprintln!("password check: no locked memory: {e}"),
-            }
+            serve(t, stream, leader);
         });
     }
 }
@@ -551,23 +569,23 @@ mod tests {
         let held = Arc::new(Held::default());
         let pair = || UnixStream::pair().unwrap();
         let (a, a_far) = pair();
-        let first = held.take(&session("1", 1000), &a).unwrap();
-        assert!(held.take(&session("1", 1000), &a).is_none(), "a second of one session");
+        let first = held.take(&session("1", 1000), &a, 1).unwrap();
+        assert!(held.take(&session("1", 1000), &a, 1).is_none(), "a second of one session");
         let others: Vec<_> = (2..=4).map(|i| {
             let (s, far) = pair();
-            (held.take(&session(&i.to_string(), 1000), &s).unwrap(), far)
+            (held.take(&session(&i.to_string(), 1000), &s, 1).unwrap(), far)
         }).collect();
-        assert!(held.take(&session("5", 1000), &a).is_none(), "a fifth of one account");
+        assert!(held.take(&session("5", 1000), &a, 1).is_none(), "a fifth of one account");
         let (b, _b_far) = pair();
-        assert!(held.take(&session("6", 1001), &b).is_some(), "another account");
+        assert!(held.take(&session("6", 1001), &b, 1).is_some(), "another account");
         // Its other end closed, before its thread has seen it. Shut down, not
         // only dropped: a program another test starts holds it for a moment.
         a_far.shutdown(std::net::Shutdown::Both).unwrap();
         let (c, _c_far) = pair();
-        let again = held.take(&session("1", 1000), &c).unwrap();
+        let again = held.take(&session("1", 1000), &c, 1).unwrap();
         // The old thread's end does not take the new place away.
         drop(first);
-        assert!(held.take(&session("1", 1000), &c).is_none());
+        assert!(held.take(&session("1", 1000), &c, 1).is_none());
         drop((again, others));
         let (connections, threads) = { let all = held.all(); (all.0.len(), all.1) };
         assert_eq!((connections, threads), (0, 0), "every place given back");
@@ -580,12 +598,12 @@ mod tests {
         // threads are still there.
         let mut places: Vec<_> = (0..THREADS).map(|i| {
             let (s, _) = UnixStream::pair().unwrap();
-            held.take(&session(&i.to_string(), 1000 + i as u32), &s).unwrap()
+            held.take(&session(&i.to_string(), 1000 + i as u32), &s, 1).unwrap()
         }).collect();
         let (s, _far) = UnixStream::pair().unwrap();
-        assert!(held.take(&session("more", 2000), &s).is_none());
+        assert!(held.take(&session("more", 2000), &s, 1).is_none());
         places.pop();
-        assert!(held.take(&session("more", 2000), &s).is_some());
+        assert!(held.take(&session("more", 2000), &s, 1).is_some());
     }
 
     #[test]
@@ -605,7 +623,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("check-{}", std::process::id()));
         let path = path.to_str().unwrap();
         std::fs::write(path, "left from before").unwrap();
-        let _l = listen(path).unwrap();
+        let _l = listen(path, None).unwrap();
         assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o666);
         assert!(!std::path::Path::new(&format!("{path}.new")).exists());
         UnixStream::connect(path).unwrap();

@@ -44,12 +44,14 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer
   - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
   - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greet.socket rouge-greet.service
-  - install -d "%{install-root}%{indep-libdir}/systemd/system/sockets.target.wants"
-  - ln -s ../rouge-greet.socket "%{install-root}%{indep-libdir}/systemd/system/sockets.target.wants/rouge-greet.socket"
   - install -Dm644 50-rouge-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/50-rouge-screen.conf"
   - install -Dm644 70-rouge-screen.rules "%{install-root}%{indep-libdir}/udev/rules.d/70-rouge-screen.rules"
   - install -Dm644 rouge-greeter.pam "%{install-root}%{sysconfdir}/pam.d/rouge-greeter"
   - install -Dm644 rouge-greeter.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-greeter.conf"
+  - |
+    for u in pipewire.socket pipewire.service pipewire-pulse.socket pipewire-pulse.service wireplumber.service filter-chain.service mpris-proxy.service; do
+      install -Dm644 rouge-greeter-user.conf "%{install-root}%{indep-libdir}/systemd/user/$u.d/50-rouge-greeter.conf"
+    done
+  - install -Dm644 rouge-greeter-pcrlogin.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-pcrlogin@.service.d/50-rouge-greeter.conf"
   - install -Dm644 rouge-graphical.target "%{install-root}%{indep-libdir}/systemd/user/rouge-graphical.target"
   - install -Dm644 50-rouge-session.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-session.conf"

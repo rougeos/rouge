@@ -8,7 +8,8 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/rouge-test/session/rouge-screen %i
-TimeoutStartSec=40
+# It may wait 20 s behind another of its callers, then 20 s of its own.
+TimeoutStartSec=60
 # As every rouge-* service of the system (os/docs/service.md, T1228).
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM

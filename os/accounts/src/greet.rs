@@ -1,56 +1,78 @@
-//! The sign-in screen's helper (task T1306): `rouge-accounts greet`, a
-//! process of its own on /run/rouge/greet. It answers the sign-in screen's
-//! compositor alone (the leader of the session rouge-greeter.service opens),
-//! on two connections of its own making:
+//! The sign-in screen's requests (task T1306): a socket of the account
+//! service's, /run/rouge/greet, the user rouge-greeter's alone. It answers that
+//! user's compositor (the leader of the session rouge-greeter.service opens),
+//! on connections of its own making:
 //!
 //! - `{"op":"list"}`: the accounts and whose sign-in was the last, one line
 //!   now and one at each change.
 //! - `{"op":"signin","user":U,"length":N}`, then the password's N bytes: the
-//!   folder is opened by the account service, the person's session started
-//!   behind the sign-in screen, brought forward, and only once it has shown a
-//!   frame is the sign-in screen stopped. A line for each step
-//!   (`checking`, `starting`, `showing`), then the answer. Closed before
-//!   `starting`, the try is taken back; from then on it goes on to its end.
+//!   folder is opened, the person's session started behind the sign-in screen,
+//!   brought forward, and only once it has shown a frame is the sign-in screen
+//!   stopped. A line for each step (`checking`, `starting`, `showing`), then
+//!   the answer. Closed before `starting`, the try is taken back; from then on
+//!   it goes on to its end.
 //!
-//! It opens no folder and holds no capability: it asks the account service,
-//! systemd and the login service.
+//! A try is noted under /run until it has ended one way or the other: the
+//! service that finds such a note at its start undoes the try.
 
 use crate::check::{self, Real};
+use crate::own;
 use crate::signin::{self, Password};
 use crate::turns::hung_up;
 use crate::util;
 use serde_json::{json, Value};
-use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, RawFd};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::io::{self, Write};
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
+const SOCKET: &str = "/run/rouge/greet";
 /// Who is answered: this user's session of this PAM service
 /// (rouge-greeter.service).
 const GREETER: &str = "rouge-greeter";
 const GREETER_UNIT: &str = "rouge-greeter.service";
+/// Its connections at once: the list and a sign-in, and as many again for
+/// those it has given up and we have not yet seen closed.
+const CONNECTIONS: usize = 4;
 const PERMITS: &str = "/run/rouge-session";
-/// The session to be ready, then a frame of it to be on the screen.
-const READY: Duration = Duration::from_secs(10);
+/// The try under way, in the service's own folder.
+const TRY: &str = "/run/rouge/accounts/try";
+/// The session to be ready (its unit's own limit), then a frame of it to be on
+/// the screen.
+const READY: Duration = Duration::from_secs(20);
 const FRAME: Duration = Duration::from_secs(3);
+/// How long a session that is ending is waited for before another is started.
+const ENDING: Duration = Duration::from_secs(20);
 /// How long the permission to open holds after it is written.
 const PERMIT: Duration = Duration::from_secs(15);
-/// The account service's answer to a sign-in: it may repair a folder first.
-const SIGNIN: Duration = Duration::from_secs(120);
 const LINE_MAX: usize = 256;
 /// How long a sign-in waits for the one before it: one taken back ends its
 /// check and its sign-out first.
 const TURN: Duration = Duration::from_secs(5);
 
+/// What a try has done that its undoing has to know of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Try {
+    pub user: String,
+    /// The folder was open before the try: it stays open.
+    pub open: bool,
+    /// The try went on to start the session's unit.
+    pub started: bool,
+}
+
 /// What the sign-in asks of the system.
 pub trait World {
-    /// The account service's framed `signin`: its answer. The password is
-    /// let go with it.
+    /// Note the try, or that there is none under way any more.
+    fn note(&mut self, t: Option<&Try>) -> bool;
+    fn is_open(&mut self, user: &str) -> bool;
+    /// The folder opened with the password (signin.rs's answer), which is let
+    /// go with it.
     fn signin(&mut self, user: &str, password: Password) -> Value;
     fn signout(&mut self, user: &str);
-    /// Whether the person's session unit runs already.
-    fn runs(&mut self, user: &str) -> bool;
+    /// Whether the person's session unit runs or starts, once it is not on its
+    /// way out; None if it stays on its way out.
+    fn runs(&mut self, user: &str) -> Option<bool>;
     /// Leave the permission to open for the unit's next start.
     fn permit(&mut self, user: &str) -> bool;
     fn withdraw(&mut self, user: &str);
@@ -62,16 +84,36 @@ pub trait World {
     fn activate(&mut self, user: &str) -> bool;
     fn shown_after(&mut self, user: &str, before: u64) -> bool;
     fn stop(&mut self, user: &str);
-    /// The sign-in screen forward again.
-    fn back(&mut self);
+    /// The sign-in screen forward again, unless somebody else than `user` is
+    /// in front.
+    fn back(&mut self, user: &str);
+    /// The session was shown: this person signed in.
+    fn signed_in(&mut self, user: &str);
+}
+
+/// Take back what a try did, as far as it says.
+fn undo(w: &mut dyn World, t: &Try) {
+    if t.started {
+        w.withdraw(&t.user);
+        w.stop(&t.user);
+    }
+    if !t.open {
+        w.signout(&t.user);
+    }
+    w.note(None);
 }
 
 /// One sign-in. `gone`: the sign-in screen has closed the connection; `say`:
 /// a line to it. The answer is None when the try was taken back.
 pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn() -> bool, say: &mut dyn FnMut(Value)) -> Option<Value> {
     say(json!({"step": "checking"}));
+    let mut t = Try { user: user.to_string(), open: w.is_open(user), started: false };
+    if !w.note(Some(&t)) {
+        return Some(json!({"answer": "unavailable", "reason": "error"}));
+    }
     let reply = w.signin(user, password);
     if reply["answer"] != "done" {
+        w.note(None);
         let mut v = json!({"answer": reply["answer"].as_str().unwrap_or("unavailable")});
         match reply["answer"].as_str() {
             Some("wrong" | "early") => v["seconds"] = json!(reply["seconds"].as_u64().unwrap_or(0)),
@@ -84,25 +126,26 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         return Some(v);
     }
     // Only a folder that this try opened is closed again.
-    let opened = reply["already"] == false;
+    t.open = reply["already"] != false;
     if gone() {
-        if opened {
-            w.signout(user);
-        }
+        undo(w, &t);
         return None;
     }
     say(json!({"step": "starting"}));
-    let running = w.runs(user);
     let at = 'try_it: {
+        let Some(running) = w.runs(user) else { break 'try_it "start" };
         if !running {
-            if !w.permit(user) || !w.start(user) {
+            t.started = true;
+            if !w.note(Some(&t)) || !w.permit(user) || !w.start(user) {
                 break 'try_it "start";
             }
-            if !w.ready(user) {
-                break 'try_it "ready";
-            }
         }
-        let before = w.shown(user);
+        if !w.ready(user) {
+            break 'try_it "ready";
+        }
+        // A unit this try started has shown nothing yet: its first frame
+        // counts, whenever it said it.
+        let before = if running { w.shown(user) } else { 0 };
         if !w.activate(user) {
             break 'try_it "front";
         }
@@ -110,18 +153,14 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         if !w.shown_after(user, before) {
             break 'try_it "frame";
         }
+        w.signed_in(user);
+        w.note(None);
         return Some(json!({"answer": "done"}));
     };
     // The sign-in screen first: it still runs behind, and the rest takes as
     // long as a session takes to stop.
-    w.back();
-    if !running {
-        w.withdraw(user);
-        w.stop(user);
-    }
-    if opened {
-        w.signout(user);
-    }
+    w.back(user);
+    undo(w, &t);
     Some(json!({"answer": "failed", "at": at}))
 }
 
@@ -149,12 +188,23 @@ fn property(unit: &str, name: &str) -> String {
     systemctl(&["show", "-P", name, unit]).unwrap_or_default()
 }
 
+fn loginctl(args: &[&str]) -> Option<String> {
+    let o = util::run("loginctl", args, &[], Duration::from_secs(5)).ok()?;
+    (o.code == 0).then(|| o.stdout.trim().to_string())
+}
+
 /// Bring forward the login session that `unit`'s main process is in.
 fn activate_unit(unit: &str) -> bool {
     let pid = property(unit, "MainPID");
     let Ok(cgroup) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { return false };
     let Some(session) = session_of(&cgroup) else { return false };
-    matches!(util::run("loginctl", &["activate", session], &[], Duration::from_secs(5)), Ok(o) if o.code == 0)
+    loginctl(&["activate", session]).is_some()
+}
+
+/// Whether the sign-in screen may come over what is in front, the session of
+/// the class and name given: nobody's, or `user`'s own.
+fn may_cover(front: Option<(&str, &str)>, user: &str) -> bool {
+    front.is_none_or(|(class, name)| !class.starts_with("user") || name == user)
 }
 
 /// The session's number in a `/proc/PID/cgroup` of a process in its scope.
@@ -182,38 +232,43 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
     }
 }
 
-/// One line to the account service and its line of answer.
-fn accounts(request: &Value, bytes: &[u8]) -> io::Result<Value> {
-    let mut s = UnixStream::connect(util::SOCKET)?;
-    s.set_read_timeout(Some(SIGNIN))?;
-    s.write_all(format!("{request}\n").as_bytes())?;
-    s.write_all(bytes)?;
-    let mut reply = Vec::new();
-    s.take(1 << 20).read_to_end(&mut reply)?;
-    Ok(serde_json::from_slice(&reply)?)
+struct System<'a> {
+    caller: &'a UnixStream,
 }
 
-struct System;
+impl World for System<'_> {
+    fn note(&mut self, t: Option<&Try>) -> bool {
+        let done = match t {
+            Some(t) => {
+                let new = format!("{TRY}.new");
+                let text = json!({"user": t.user, "open": t.open, "started": t.started}).to_string();
+                std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, TRY))
+            }
+            None => std::fs::remove_file(TRY),
+        };
+        done.map_err(|e| eprintln!("greet: {TRY}: {e}")).is_ok()
+    }
 
-impl World for System {
-    fn signin(&mut self, user: &str, mut password: Password) -> Value {
-        let bytes = password.bytes();
-        accounts(&json!({"op": "signin", "user": user, "length": bytes.len()}), bytes).unwrap_or_else(|e| {
-            eprintln!("greet: the account service: {e}");
-            json!({"answer": "unavailable", "reason": "error"})
-        })
+    fn is_open(&mut self, user: &str) -> bool {
+        own::state(user) != "inactive"
+    }
+
+    fn signin(&mut self, user: &str, password: Password) -> Value {
+        own::screen_signin(self.caller, user, password)
     }
 
     fn signout(&mut self, user: &str) {
-        match accounts(&json!({"op": "signout", "user": user}), b"") {
-            Ok(v) if v["ok"] == true => {}
-            Ok(v) => eprintln!("greet: the sign-out of {user} after a sign-in that did not end: {}", v["error"]),
-            Err(e) => eprintln!("greet: the sign-out of {user} after a sign-in that did not end: {e}"),
-        }
+        own::screen_signout(user);
     }
 
-    fn runs(&mut self, user: &str) -> bool {
-        property(&session_unit(user), "ActiveState") == "active"
+    fn runs(&mut self, user: &str) -> Option<bool> {
+        let unit = session_unit(user);
+        let mut state = String::new();
+        until(ENDING, || {
+            state = property(&unit, "ActiveState");
+            (state != "deactivating").then_some(true)
+        })
+        .then(|| matches!(state.as_str(), "active" | "activating" | "reloading"))
     }
 
     fn permit(&mut self, user: &str) -> bool {
@@ -224,7 +279,10 @@ impl World for System {
         }
         let until = Duration::new(t.tv_sec as u64, t.tv_nsec as u32) + PERMIT;
         let path = format!("{PERMITS}/{user}.permit");
-        std::fs::write(&path, until.as_micros().to_string()).map_err(|e| eprintln!("greet: {path}: {e}")).is_ok()
+        std::fs::create_dir_all(PERMITS)
+            .and_then(|()| std::fs::write(&path, until.as_micros().to_string()))
+            .map_err(|e| eprintln!("greet: {path}: {e}"))
+            .is_ok()
     }
 
     fn withdraw(&mut self, user: &str) {
@@ -264,9 +322,27 @@ impl World for System {
         systemctl(&["stop", &session_unit(user)]);
     }
 
-    fn back(&mut self) {
-        activate_unit(GREETER_UNIT);
+    fn back(&mut self, user: &str) {
+        // What the login service cannot say is taken as somebody's.
+        let Some(front) = loginctl(&["show-seat", "seat0", "-p", "ActiveSession", "--value"]) else { return };
+        let of = |name: &str| loginctl(&["show-session", &front, "-p", name, "--value"]).unwrap_or_default();
+        let front = (!front.is_empty()).then(|| (of("Class"), of("Name")));
+        if may_cover(front.as_ref().map(|(c, n)| (c.as_str(), n.as_str())), user) {
+            activate_unit(GREETER_UNIT);
+        }
     }
+
+    fn signed_in(&mut self, user: &str) {
+        own::screen_shown(user);
+    }
+}
+
+/// Undo the try that the service's last run left under way.
+fn recover(w: &mut dyn World, note: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(note) else { return };
+    let Some(user) = v["user"].as_str().filter(|u| util::valid_name(u)) else { return };
+    eprintln!("greet: a sign-in of {user} was under way when the service ended; undone");
+    undo(w, &Try { user: user.to_string(), open: v["open"] == true, started: v["started"] == true });
 }
 
 // --- the socket -------------------------------------------------------------------
@@ -283,41 +359,25 @@ fn listed(reply: &Value) -> Value {
     })
 }
 
-/// Whether the list can change by itself: any account that is not closed. A
-/// sign-out brings the sign-in screen forward before the account reads
-/// "closing", and what it could not save is known only at its end.
-fn moving(list: &Value) -> bool {
-    list["accounts"].as_array().is_some_and(|a| a.iter().any(|u| u["state"] != "inactive"))
-}
-
-fn send(s: &mut UnixStream, v: &Value) -> bool {
+fn send(s: &mut impl Write, v: &Value) -> bool {
     s.write_all(format!("{v}\n").as_bytes()).is_ok()
 }
 
-/// The list, and each change of it, until the other end closes. `busy`: a
-/// sign-in is under way, which changes it.
-fn list(s: &mut UnixStream, busy: &Mutex<()>) {
+/// The list, and each change of it, until the other end closes or its session
+/// ends.
+fn list(s: &mut UnixStream, leader: &OwnedFd) {
     let mut said = Value::Null;
-    let mut was_busy = true;
     loop {
-        let under_way = matches!(busy.try_lock(), Err(TryLockError::WouldBlock));
-        // Once more after a sign-in's end.
-        if said.is_null() || under_way || was_busy || moving(&said) {
-            match accounts(&json!({"op": "list"}), b"") {
-                Ok(reply) if reply["ok"] == true => {
-                    let now = listed(&reply);
-                    if now != said && !send(s, &now) {
-                        return;
-                    }
-                    said = now;
-                }
-                Ok(reply) => eprintln!("greet: list: {}", reply["error"]),
-                Err(e) => eprintln!("greet: list: {e}"),
+        let reply = own::screen_list();
+        if reply["users"].is_array() {
+            let now = listed(&reply);
+            if now != said && (check::ended(leader.as_raw_fd()) || !send(s, &now)) {
+                return;
             }
+            said = now;
         }
-        was_busy = under_way;
         std::thread::sleep(Duration::from_secs(1));
-        if hung_up(s.as_raw_fd()) {
+        if hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd()) {
             return;
         }
     }
@@ -351,36 +411,42 @@ fn line(s: &mut UnixStream) -> Option<Value> {
     None
 }
 
-fn serve(mut s: UnixStream, busy: &Mutex<()>) {
+fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
     let Some(req) = line(&mut s) else { return };
     match req["op"].as_str() {
-        Some("list") => list(&mut s, busy),
+        Some("list") => list(&mut s, &leader),
         Some("signin") => {
             let user = req["user"].as_str().unwrap_or_default();
             let length = req["length"].as_u64().and_then(|l| usize::try_from(l).ok()).unwrap_or(0);
-            let password = signin::password(&mut s, length, &mut []);
+            let password = signin::password(&mut s, length);
             let (Some(password), true) = (password, util::valid_name(user)) else {
                 send(&mut s, &json!({"answer": "unavailable", "reason": "request"}));
                 return;
             };
-            let Some(one) = turn(busy, TURN, || hung_up(s.as_raw_fd())) else {
-                send(&mut s, &json!({"answer": "busy"}));
+            let gone = || hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd());
+            let Some(one) = turn(busy, TURN, gone) else {
+                send(&mut (&s), &json!({"answer": "busy"}));
                 return;
             };
-            let fd: RawFd = s.as_raw_fd();
             let mut to = &s;
-            let answer = attempt(&mut System, user, password, &|| hung_up(fd), &mut |v| {
-                let _ = to.write_all(format!("{v}\n").as_bytes());
+            let answer = attempt(&mut System { caller: &s }, user, password, &gone, &mut |v| {
+                if !check::ended(leader.as_raw_fd()) {
+                    let _ = to.write_all(format!("{v}\n").as_bytes());
+                }
             });
-            drop(one);
             if let Some(answer) = answer {
-                send(&mut s, &answer);
-                // Once answered: it is the sign-in screen that asked.
+                if !check::ended(leader.as_raw_fd()) {
+                    send(&mut (&s), &answer);
+                }
+                // Once answered: it is the sign-in screen that asked. The
+                // place is held until it is gone, so that no try after this
+                // one acts over the session just shown.
                 if answer["answer"] == "done" {
-                    systemctl(&["stop", "--no-block", GREETER_UNIT]);
+                    systemctl(&["stop", GREETER_UNIT]);
                 }
             }
+            drop(one);
         }
         _ => {
             send(&mut s, &json!({"answer": "unavailable", "reason": "request"}));
@@ -388,46 +454,35 @@ fn serve(mut s: UnixStream, busy: &Mutex<()>) {
     }
 }
 
-/// The socket systemd listens on (rouge-greet.socket).
-fn listener() -> Option<UnixListener> {
-    let ours = std::env::var("LISTEN_PID").ok()?.parse::<u32>().ok()? == std::process::id();
-    (ours && std::env::var("LISTEN_FDS").ok()? == "1").then(|| {
-        // SAFETY: systemd's first descriptor, ours alone (sd_listen_fds(3)).
-        let l = unsafe { UnixListener::from_raw_fd(3) };
-        // Not for the programs this one runs.
-        unsafe { libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) };
-        l
-    })
+/// The number of the user `name`, as the system knows it.
+fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
+    // SAFETY: a name with its end; the result is read at once, and no other
+    // thread of the service calls getpwnam.
+    let p = unsafe { libc::getpwnam(name.as_ptr()) };
+    // SAFETY: not null: an entry of libc's.
+    (!p.is_null()).then(|| unsafe { (*p).pw_uid })
 }
 
-fn uid_of(user: &str) -> Option<u32> {
-    let passwd = util::run("getent", &["passwd", user], &[], Duration::from_secs(5)).ok()?;
-    passwd.stdout.split(':').nth(2)?.parse().ok()
-}
-
-pub fn run() -> i32 {
-    // It holds passwords: no core dump, no ptrace by others.
-    // SAFETY: prctl with integer arguments.
-    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
-    let Some(listener) = listener() else {
-        eprintln!("greet: no socket from systemd (rouge-greet.socket)");
-        return 1;
-    };
-    let busy = Arc::new(Mutex::new(()));
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else {
-            std::thread::sleep(Duration::from_millis(100));
-            continue;
-        };
-        let Some(uid) = uid_of(GREETER) else { continue };
-        if check::leader(&Real::of(&stream), GREETER, uid).is_none() {
-            eprintln!("greet: a connection was refused");
-            continue;
+/// Make the socket and answer on it, on threads of their own, after what the
+/// last run left under way is undone. Nothing where the image has no user for
+/// the sign-in screen.
+pub fn start() -> io::Result<()> {
+    let left = std::fs::read_to_string(TRY).ok();
+    let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
+    let listener = check::listen(SOCKET, Some(uid))?;
+    std::thread::Builder::new().name("greet".into()).spawn(move || {
+        if let Some(note) = left {
+            let (near, _far) = match UnixStream::pair() {
+                Ok(p) => p,
+                Err(e) => return eprintln!("greet: {e}"),
+            };
+            recover(&mut System { caller: &near }, &note);
         }
-        let busy = busy.clone();
-        let _ = std::thread::Builder::new().spawn(move || serve(stream, &busy));
-    }
-    0
+        let busy = Arc::new(Mutex::new(()));
+        let admit = |peer: &Real| check::leader(peer, GREETER, uid).map(|s| ((), s));
+        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader, &busy)));
+    })?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -437,9 +492,11 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         reply: Value,
-        running: bool,
+        running: Option<bool>,
         fails: &'static str,
         did: Vec<&'static str>,
+        notes: Vec<Option<Try>>,
+        counted: u64,
     }
 
     impl Fake {
@@ -450,13 +507,20 @@ mod tests {
     }
 
     impl World for Fake {
+        fn note(&mut self, t: Option<&Try>) -> bool {
+            self.notes.push(t.cloned());
+            true
+        }
+        fn is_open(&mut self, _: &str) -> bool {
+            self.reply["already"] == true
+        }
         fn signin(&mut self, _: &str, _: Password) -> Value {
             self.reply.clone()
         }
         fn signout(&mut self, _: &str) {
             self.does("signout");
         }
-        fn runs(&mut self, _: &str) -> bool {
+        fn runs(&mut self, _: &str) -> Option<bool> {
             self.running
         }
         fn permit(&mut self, _: &str) -> bool {
@@ -466,6 +530,8 @@ mod tests {
             self.does("withdraw");
         }
         fn start(&mut self, _: &str) -> bool {
+            // Noted before it is done.
+            assert!(self.notes.last().unwrap().as_ref().unwrap().started);
             self.does("start")
         }
         fn ready(&mut self, _: &str) -> bool {
@@ -478,14 +544,17 @@ mod tests {
             self.does("front")
         }
         fn shown_after(&mut self, _: &str, before: u64) -> bool {
-            assert_eq!(before, 1);
+            self.counted = before;
             self.does("frame")
         }
         fn stop(&mut self, _: &str) {
             self.does("stop");
         }
-        fn back(&mut self) {
+        fn back(&mut self, _: &str) {
             self.does("back");
+        }
+        fn signed_in(&mut self, _: &str) {
+            self.does("signed in");
         }
     }
 
@@ -493,60 +562,77 @@ mod tests {
         json!({"ok": true, "answer": "done", "already": already})
     }
 
-    fn run(mut w: Fake, gone: bool) -> (Option<Value>, Vec<&'static str>, Vec<String>) {
+    fn run(mut w: Fake, gone: &dyn Fn() -> bool) -> (Option<Value>, Fake, Vec<String>) {
         let mut steps = Vec::new();
         let (mut a_end, mut b_end) = UnixStream::pair().unwrap();
         a_end.write_all(b"p").unwrap();
-        let password = signin::password(&mut b_end, 1, &mut []).unwrap();
-        let a = attempt(&mut w, "u", password, &|| gone, &mut |v| steps.push(v["step"].as_str().unwrap().to_string()));
-        (a, w.did, steps)
+        let password = signin::password(&mut b_end, 1).unwrap();
+        let a = attempt(&mut w, "u", password, gone, &mut |v| steps.push(v["step"].as_str().unwrap().to_string()));
+        // Every try leaves no note behind.
+        assert_eq!(w.notes.last(), Some(&None));
+        (a, w, steps)
     }
 
     fn fake(reply: Value, running: bool, fails: &'static str) -> Fake {
-        Fake { reply, running, fails, did: Vec::new() }
+        Fake { reply, running: Some(running), fails, ..Fake::default() }
     }
+
+    const HERE: fn() -> bool = || false;
 
     #[test]
     fn a_sign_in_starts_the_session_and_shows_it() {
-        let (a, did, steps) = run(fake(done(false), false, ""), false);
+        let (a, w, steps) = run(fake(done(false), false, ""), &HERE);
         assert_eq!(a.unwrap()["answer"], "done");
-        assert_eq!(did, ["permit", "start", "ready", "front", "frame"]);
+        assert_eq!(w.did, ["permit", "start", "ready", "front", "frame", "signed in"]);
+        assert_eq!(w.counted, 0, "a unit just started: its first frame counts");
         assert_eq!(steps, ["checking", "starting", "showing"]);
+        // Noted before the folder is opened.
+        assert_eq!(w.notes[0], Some(Try { user: "u".into(), open: false, started: false }));
     }
 
     #[test]
-    fn a_session_that_runs_gets_no_permission_and_is_brought_forward() {
-        let (a, did, _) = run(fake(done(true), true, ""), false);
+    fn a_session_that_runs_or_starts_gets_no_permission_and_is_brought_forward() {
+        let (a, w, _) = run(fake(done(true), true, ""), &HERE);
         assert_eq!(a.unwrap()["answer"], "done");
-        assert_eq!(did, ["front", "frame"]);
+        assert_eq!(w.did, ["ready", "front", "frame", "signed in"]);
+        assert_eq!(w.counted, 1, "a frame after those it has shown");
     }
 
     #[test]
     fn a_refusal_is_passed_on_and_nothing_is_done() {
-        let of = |reply| run(fake(reply, false, ""), false);
-        let (a, did, steps) = of(json!({"ok": false, "answer": "wrong", "seconds": 3, "error": "BadPassword: x"}));
+        let of = |reply| run(fake(reply, false, ""), &HERE);
+        let (a, w, steps) = of(json!({"answer": "wrong", "seconds": 3, "error": "BadPassword: x"}));
         assert_eq!(a.unwrap(), json!({"answer": "wrong", "seconds": 3}));
-        assert!(did.is_empty());
+        assert!(w.did.is_empty());
         assert_eq!(steps, ["checking"]);
-        let (a, ..) = of(json!({"ok": false, "answer": "unavailable", "reason": "space", "error": "x"}));
+        let (a, ..) = of(json!({"answer": "early", "seconds": 9}));
+        assert_eq!(a.unwrap(), json!({"answer": "early", "seconds": 9}));
+        let (a, ..) = of(json!({"answer": "busy", "error": "x"}));
+        assert_eq!(a.unwrap(), json!({"answer": "busy"}));
+        let (a, ..) = of(json!({"answer": "unavailable", "reason": "space", "error": "x"}));
         assert_eq!(a.unwrap(), json!({"answer": "unavailable", "reason": "space"}));
-        // A service that answers in no known form.
-        let (a, ..) = of(json!({"ok": false, "error": "x"}));
+        // An answer of no known form.
+        let (a, ..) = of(json!({"error": "x"}));
         assert_eq!(a.unwrap(), json!({"answer": "unavailable", "reason": "error"}));
     }
 
     #[test]
     fn a_try_taken_back_closes_only_what_it_opened() {
-        let (a, did, steps) = run(fake(done(false), false, ""), true);
+        let (a, w, steps) = run(fake(done(false), false, ""), &|| true);
         assert!(a.is_none());
-        assert_eq!(did, ["signout"]);
+        assert_eq!(w.did, ["signout"]);
         assert_eq!(steps, ["checking"]);
-        let (_, did, _) = run(fake(done(true), false, ""), true);
-        assert!(did.is_empty());
+        let (_, w, _) = run(fake(done(true), false, ""), &|| true);
+        assert!(w.did.is_empty());
+        // Once the session is being started, a caller that goes changes nothing.
+        let asked = std::cell::Cell::new(0);
+        let (a, w, _) = run(fake(done(false), false, ""), &|| asked.replace(asked.get() + 1) > 0);
+        assert_eq!(a.unwrap()["answer"], "done");
+        assert!(!w.did.contains(&"signout"));
     }
 
     #[test]
-    fn a_failure_undoes_what_the_try_did_and_brings_the_screen_back() {
+    fn a_failure_brings_the_screen_back_and_then_undoes_what_the_try_did() {
         for (fails, at, before) in [
             ("permit", "start", &["permit"][..]),
             ("start", "start", &["permit", "start"]),
@@ -554,16 +640,46 @@ mod tests {
             ("front", "front", &["permit", "start", "ready", "front"]),
             ("frame", "frame", &["permit", "start", "ready", "front", "frame"]),
         ] {
-            let (a, did, _) = run(fake(done(false), false, fails), false);
+            let (a, w, _) = run(fake(done(false), false, fails), &HERE);
             assert_eq!(a.unwrap(), json!({"answer": "failed", "at": at}), "{fails}");
-            assert_eq!(did, [before, &["back", "withdraw", "stop", "signout"]].concat(), "{fails}");
+            assert_eq!(w.did, [before, &["back", "withdraw", "stop", "signout"]].concat(), "{fails}");
         }
         // A folder that was open before the try stays open.
-        let (_, did, _) = run(fake(done(true), false, "ready"), false);
-        assert!(!did.contains(&"signout"));
+        let (_, w, _) = run(fake(done(true), false, "ready"), &HERE);
+        assert!(!w.did.contains(&"signout"));
         // And a session that ran before it is not stopped.
-        let (_, did, _) = run(fake(done(true), true, "frame"), false);
-        assert_eq!(did, ["front", "frame", "back"]);
+        let (_, w, _) = run(fake(done(true), true, "frame"), &HERE);
+        assert_eq!(w.did, ["ready", "front", "frame", "back"]);
+        // One that does not end is left alone.
+        let mut stuck = fake(done(false), false, "");
+        stuck.running = None;
+        let (a, w, _) = run(stuck, &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "failed", "at": "start"}));
+        assert_eq!(w.did, ["back", "signout"]);
+    }
+
+    #[test]
+    fn a_try_left_by_an_ended_service_is_undone_as_far_as_it_went() {
+        for (note, did) in [
+            (r#"{"user":"u","open":false,"started":true}"#, &["withdraw", "stop", "signout"][..]),
+            (r#"{"user":"u","open":false,"started":false}"#, &["signout"]),
+            (r#"{"user":"u","open":true,"started":true}"#, &["withdraw", "stop"]),
+            (r#"{"user":"../x","open":false,"started":true}"#, &[]),
+            ("", &[]),
+        ] {
+            let mut w = Fake::default();
+            recover(&mut w, note);
+            assert_eq!(w.did, did, "{note}");
+        }
+    }
+
+    #[test]
+    fn the_screen_covers_nobody_else() {
+        assert!(may_cover(None, "u"));
+        assert!(may_cover(Some(("greeter", "rouge-greeter")), "u"));
+        assert!(may_cover(Some(("user", "u")), "u"));
+        assert!(!may_cover(Some(("user", "other")), "u"));
+        assert!(!may_cover(Some(("user-early", "root")), "u"));
     }
 
     #[test]
@@ -575,9 +691,6 @@ mod tests {
         let l = listed(&reply);
         assert_eq!(l["last"], "b");
         assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
-        assert!(moving(&l));
-        assert!(moving(&listed(&json!({"users": [{"user": "a", "state": "active"}]}))));
-        assert!(!moving(&listed(&json!({"users": [{"user": "a", "state": "inactive"}]}))));
         assert_eq!(listed(&json!({"users": []}))["last"], Value::Null);
     }
 

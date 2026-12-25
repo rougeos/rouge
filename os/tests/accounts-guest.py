@@ -2092,47 +2092,26 @@ def _gb_signout(user):
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
 
 
-def cmd_framed(user, other):
-    """The sign-in screen's two needs of the service (task T1306): `signin`
-    with the password as bytes after the line, and `list`'s last sign-in and
-    note of what was not saved."""
-    pw = S["users"][user]["pw"].encode()
-
-    def ask(req, *parts):
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(120)
-            s.connect("/run/rouge/accounts/socket")
-            s.sendall(json.dumps(req).encode() + b"\n" + (parts[0] if parts else b""))
-            for p in parts[1:]:
-                time.sleep(0.3)
-                s.sendall(p)
-            return json.loads(s.makefile("rb").readline() or b"{}")
-
-    def signin(password, *parts, name=user, length=None):
-        reply = ask({"op": "signin", "user": name, "length": len(password) if length is None else length},
-                    *(parts or (password,)))
-        return {k: reply.get(k) for k in ("ok", "answer", "reason", "seconds", "already") if k in reply and not (k == "seconds" and reply.get("ok"))}
-
+def cmd_notes(user, other):
+    """What the sign-in screen's list reads of the service (task T1306): the
+    last sign-in and the note of what was not saved."""
     def listed():
-        return {u["user"]: {k: u.get(k) for k in ("state", "last_signin", "unsaved")} for u in ask({"op": "list"})["users"]}
+        return {u["user"]: {k: u.get(k) for k in ("state", "last_signin", "unsaved")} for u in fe("list")[1]["users"]}
 
-    res = {"wrong": signin(b"not-the-password"), "state_after_wrong": listed()[user]["state"]}
-    res["unknown"] = signin(pw, name="nobody-here")
-    res["too_long"] = signin(pw, length=len(pw) - 1)
-    res["none"] = signin(b"", length=0)
-    # In three pieces, the first with the line.
-    res["right"] = signin(pw, pw[:2], pw[2:5], pw[5:])
-    res["already"] = signin(pw)
+    def signin(name=user):
+        return fe("signin", name, env={"PASSWORD": S["users"][name]["pw"]})[0]
+
+    signin()
     signout(user)
-    fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})
+    signin(other)
     signout(other)
-    res["later_other"] = listed()
-    signin(pw)
+    res = {"later_other": listed()}
+    signin()
     signout(user)
     res["later_user"] = listed()
     # A sign-out that could not save. The service's own mark of a close cut
     # short after its flush failed (folder.rs) makes it end that way.
-    signin(pw)
+    signin()
     before = listed()[user]["last_signin"]
     os.makedirs("/run/rouge/accounts/closing", exist_ok=True)
     with open(f"/run/rouge/accounts/closing/{user}", "w") as f:
@@ -2141,7 +2120,7 @@ def cmd_framed(user, other):
     res["lost_signout"] = reply.get("data_may_be_lost")
     res["unsaved"] = listed()[user]
     res["unsaved_same_place"] = res["unsaved"]["last_signin"] == before
-    signin(pw)
+    signin()
     res["after_next_signin"] = listed()[user]
     signout(user)
     return res
@@ -4200,8 +4179,8 @@ def main():
         res = cmd_pam(*args)
     elif cmd == "pam-closing":
         res = cmd_pam_closing(*args)
-    elif cmd == "framed":
-        res = cmd_framed(*args)
+    elif cmd == "notes":
+        res = cmd_notes(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":

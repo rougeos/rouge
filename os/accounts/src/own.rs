@@ -11,6 +11,7 @@
 use crate::check::{self, Answer};
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
+use crate::greet;
 use crate::mounts;
 use crate::procs;
 use crate::signin;
@@ -421,12 +422,30 @@ fn op_create(req: &Value) -> R {
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = password(req, "password")?;
-    signin_with(name, pw.bytes())
+    signin_with(name, pw, true)
 }
 
-/// The sign-in itself, with the password's bytes in their one form.
-fn signin_with(name: &str, pw: &[u8]) -> R {
-    with_user_as(name, true, || {
+/// A password in its one form, let go as soon as it has opened the folder.
+trait Secret {
+    fn secret(&mut self) -> &[u8];
+}
+
+impl Secret for Formed {
+    fn secret(&mut self) -> &[u8] {
+        self.bytes()
+    }
+}
+
+impl Secret for signin::Password {
+    fn secret(&mut self) -> &[u8] {
+        self.bytes()
+    }
+}
+
+/// The sign-in itself. `noted`: whether it is this person's sign-in from now
+/// on; the sign-in screen notes its own when the session has been shown.
+fn signin_with(name: &str, mut pw: impl Secret, noted: bool) -> R {
+    with_user_as(name, true, move || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -434,13 +453,16 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            drop(steps::authenticate(&rec, &*keys, pw)?);
+            drop(steps::authenticate(&rec, &*keys, pw.secret())?);
+            drop(pw);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
             let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
-            note_signin(name);
+            if noted {
+                note_signin(name);
+            }
             return Ok(json!({"already": true, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
@@ -451,7 +473,8 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
         // its share of the free space (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
-            let (slot, vk) = steps::authenticate(&rec, &dev, pw)?;
+            let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;
+            drop(pw);
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
@@ -502,7 +525,9 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
         drop(held);
         let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
-        note_signin(name);
+        if noted {
+            note_signin(name);
+        }
         Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
@@ -510,17 +535,62 @@ fn signin_with(name: &str, pw: &[u8]) -> R {
     })
 }
 
-/// `signin` in its framed form (task T1306, signin.rs): the line gives the
-/// password's length, and `early` is what of its bytes came with the line.
-fn framed_signin(stream: &mut UnixStream, req: &Value, length: usize, early: &mut [u8]) -> Result<Value, Value> {
-    let got = signin::password(stream, length, early);
-    let r = match (user_of(req), got) {
-        (Ok(_), None) | (Err(_), _) => return Err(signin::refused("request", "bad request")),
-        (Ok(name), Some(_)) if space::leaving(name) => return Err(signin::refused("closing", "the account is being signed out")),
-        (Ok(name), Some(mut pw)) => signin_with(name, pw.bytes()),
-    };
+// --- what the sign-in screen's requests (greet.rs) ask of the service -------
+
+/// A request made in the service itself, in the logs as one from the socket is.
+fn logged(op: &str, user: &str, f: impl FnOnce() -> R) -> R {
+    let (t0, started) = (Instant::now(), util::now_ns());
+    util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+    let r = f();
+    let shrink = r.as_ref().map(|v| v["shrink"].clone()).unwrap_or_default();
+    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(op, moved(&shrink)));
+    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
+                         "user": user, "ok": r.is_ok(), "seconds": took.as_secs_f64(), "limit": limit,
+                         "steps": slow::logged(&steps)});
+    if let Err(e) = &r {
+        log["error"] = json!(e);
+        eprintln!("{op:?} {user:?}: {e}");
+    }
+    slow::report(op, user, took, &steps, limit);
+    util::log_line("ops.log", &log.to_string());
+    r
+}
+
+/// The folder of `name` opened with the sign-in screen's password, as
+/// signin.rs answers it. `caller`: a wait is given up once it has gone.
+pub(crate) fn screen_signin(caller: &UnixStream, name: &str, pw: signin::Password) -> Value {
+    if space::leaving(name) {
+        return signin::refused("closing", "the account is being signed out");
+    }
+    turns::serving(caller);
+    let r = logged("signin", name, || signin_with(name, pw, false));
     let kind = answer_of(&r.as_ref().map(|_| ()).map_err(Clone::clone));
     signin::answered(r, kind)
+}
+
+/// A folder that a try opened and that did not end at a shown session: closed
+/// again, the sign-in screen left where it is.
+pub(crate) fn screen_signout(name: &str) {
+    let r = logged("signout", name, || signout_hurried(name, space::settings().shrink_budget, false));
+    if let Err(e) = r {
+        eprintln!("greet: the sign-out of {name} after a sign-in that did not end: {e}");
+    }
+}
+
+/// The session of `name` was shown: the last sign-in is theirs, and what a
+/// sign-out could not save has been said.
+pub(crate) fn screen_shown(name: &str) {
+    let _ = with_user_as(name, true, || {
+        note_signin(name);
+        Ok(Value::Null)
+    });
+}
+
+pub(crate) fn screen_list() -> Value {
+    dispatch(&json!({"op": "list"})).unwrap_or_else(|e| {
+        eprintln!("greet: list: {e}");
+        Value::Null
+    })
 }
 
 /// The notes are changed under the account's lock, then this one: no sign-out
@@ -672,15 +742,15 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
-    // After the account reads "closing": the sign-in screen lists it so, and
-    // looks again until it is closed.
-    if asked {
-        show_screen(name);
-    }
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();
     stop_session(name);
+    // The sign-in screen forward before the programs end: rouge-screen comes
+    // over no session that runs or starts, and this one is now on its way out.
+    if asked {
+        show_screen(name);
+    }
     let te = Instant::now();
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = te.elapsed().as_secs_f64();
@@ -704,6 +774,11 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
         Ok(c) => c,
         Err(e) => return Err(readopt_after(name, e)),
     };
+    // Noted while the account still reads "closing": who sees it closed sees
+    // the note too.
+    if c.data_may_be_lost {
+        note_unsaved(name);
+    }
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
     // What it gave back goes to the folders still open: now if the space
@@ -726,9 +801,6 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     // reply (the client exits 3 and prints it); `close` has logged it in the
     // operations log. A socket client must read `outcome`, not `ok` alone
     // (review L-3).
-    if c.data_may_be_lost {
-        note_unsaved(name);
-    }
     let warning = c.data_may_be_lost.then(|| {
         format!("{name}: signed out, but its last writes may not have been saved (the folder was still held by other processes, or its partition is full or failing)")
     });
@@ -1286,10 +1358,6 @@ fn serve_one(mut stream: UnixStream) {
     let trailing = end + 1 < line.len();
     let parsed = serde_json::from_slice::<Value>(&line[..end]);
     let mut hold: Option<space::Hold> = None;
-    // A framed sign-in: what came after the line is the start of the
-    // password, moved on before the line is zeroed.
-    let framed = parsed.as_ref().ok().and_then(signin::length);
-    let mut early = framed.map(|_| signin::Early::new(&line[(end + 1).min(line.len())..]));
     util::zero_bytes(&mut line);
     turns::serving(&stream);
     let (mut resp, op, user) = match parsed {
@@ -1301,8 +1369,6 @@ fn serve_one(mut stream: UnixStream) {
                 // A protocol error, however the reads were grouped: nothing
                 // is held (H4).
                 Err(json!({"error": "bad request: bytes after the room request's line (a caller that holds sends nothing more)"}))
-            } else if let (Some(length), Some(early)) = (framed, early.as_mut()) {
-                framed_signin(&mut stream, &req, length, early.bytes())
             } else if op == "room" {
                 op_room(&stream, &req).map(|(h, v)| {
                     hold = Some(h);
@@ -1398,6 +1464,9 @@ pub fn run() {
     if let Err(e) = check::start(account, check_password) {
         // Sign-in and the rest go on without it.
         eprintln!("password check: {e}");
+    }
+    if let Err(e) = greet::start() {
+        eprintln!("greet: {e}");
     }
     for stream in listener.incoming() {
         match stream {

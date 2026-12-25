@@ -73,10 +73,5 @@ fn main() {
         own::run();
         return;
     }
-    // The sign-in screen's helper (rouge-greet.service).
-    #[cfg(not(feature = "homed"))]
-    if args.first().map(String::as_str) == Some("greet") {
-        std::process::exit(greet::run());
-    }
     std::process::exit(client::run(&args));
 }
