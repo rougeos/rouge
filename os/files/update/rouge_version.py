@@ -6,6 +6,10 @@
     rouge_version.py check TEXT    exit 0 when TEXT is a version, else 1
     rouge_version.py title TEXT    the version as a Release's title shows it
     rouge_version.py sort          the lines of standard input, oldest first
+    rouge_version.py steps FILE [OWN]
+                                   the versions that FILE lists (os/files/update/steps)
+                                   as the label of an image of version OWN holds them;
+                                   exit 1 when the list is not in order
     rouge_version.py self-test
 
 A version is 1.<YYYYMMDD>.<N> (for example 1.20261221.2124): the constant 1,
@@ -36,6 +40,10 @@ FORM = re.compile(r"1\.(\d{8})\.([1-9]\d{0,9})")
 UNVERSIONED = "unversioned"
 # The label bootc reads (bootc 1.17.6, bootc_composefs/status.rs).
 LABEL = "org.opencontainers.image.version"
+# The versions no computer may skip (task T1489): the image's label, the
+# versions oldest first, separated by commas.
+STEPS_LABEL = "org.rouge.update.steps"
+STEPS_MAX = 32
 
 
 def parse(text):
@@ -108,6 +116,32 @@ def of_commit(commit="HEAD", cwd=None):
     return make(int(git("show", "-s", "--format=%ct", commit)), int(git("rev-list", "--count", commit)))
 
 
+def check_steps(steps, own=None):
+    """`steps` if it is a list of at most STEPS_MAX versions, oldest first,
+    each older than `own` when that is a version; else ValueError."""
+    if len(steps) > STEPS_MAX:
+        raise ValueError(f"more than {STEPS_MAX} versions")
+    for i, v in enumerate(steps):
+        if parse(v) is None:
+            raise ValueError(f"not a version: {v[:64]!r}")
+        if i and compare(v, steps[i - 1]) <= 0:
+            raise ValueError(f"{v} is listed after {steps[i - 1]} and is not later than it")
+        if parse(own) is not None and compare(v, own) >= 0:
+            raise ValueError(f"{v} is not older than the image's own version, {own}")
+    return steps
+
+
+def read_steps(text, own=None):
+    """The versions of the source file: one a line, `#` starts a comment."""
+    lines = (line.split("#", 1)[0].strip() for line in text.splitlines())
+    return check_steps([line for line in lines if line], own)
+
+
+def label_steps(label, own=None):
+    """The versions of an image's label (None or "": none)."""
+    return check_steps(label.split(",") if label else [], own)
+
+
 # -- self-test ----------------------------------------------------------------
 
 def self_test():
@@ -147,6 +181,19 @@ def self_test():
     # 2026-12-21T23:59:59Z and the second after, in UTC whatever the zone.
     check("the day in UTC", make(1797897599, 2124), "1.20261221.2124")
     check("the next day in UTC", make(1797897600, 2125), "1.20261222.2125")
+    a, b, c = "1.20261220.5", "1.20261221.9", "1.20261222.20"
+    check("steps: comments and blank lines", read_steps(f"# why\n\n{a}  # one\n{b}\n", c), [a, b])
+    check("steps: none", read_steps("# nothing yet\n"), [])
+    check("steps: the label", label_steps(f"{a},{b}", c), [a, b])
+    check("steps: no label", label_steps(None), [])
+    for name, steps, own in (("not a version", ["0.1"], c), ("out of order", [b, a], c), ("twice", [a, a], c),
+                             ("the image's own", [c], c), ("newer than the image", [c], b),
+                             ("more than 32", [f"1.20261220.{n}" for n in range(1, 34)], c)):
+        try:
+            check_steps(steps, own)
+            check(f"steps refused: {name}", "taken", "refused")
+        except ValueError:
+            check(f"steps refused: {name}", "refused", "refused")
     for bad in (0, -1, True, "5"):
         try:
             make(1797897600, bad)
@@ -190,11 +237,16 @@ def main(args):
         if len(args) == 2 and args[0] == "title":
             print(title(args[1]))
             return 0
+        if args[:1] == ["steps"] and len(args) in (2, 3):
+            with open(args[1]) as f:
+                listed = read_steps(f.read(64 << 10), args[2] if len(args) == 3 else None)
+            print(",".join(listed))
+            return 0
         if args == ["sort"]:
             for line in sorted(sys.stdin.read().splitlines(), key=key):
                 print(line)
             return 0
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         print(f"rouge_version: {e}", file=sys.stderr)
         return 1
     print(__doc__.split("\n\n")[1], file=sys.stderr)

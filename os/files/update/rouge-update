@@ -13,6 +13,9 @@
                                     next restart; the version left is set
                                     aside
     rouge-update --again            install the version set aside, on purpose
+    rouge-update --then             for rouge-update-then.service only: the
+                                    rest of an update that takes more than
+                                    one restart
     rouge-update status [--json]    what runs, what is staged, what is kept to
                                     go back to, what is set aside
     rouge-update self-test
@@ -60,6 +63,15 @@ at the first that says so. Today:
              this command ends (the request lasts as long as its connection).
              If their files leave too little for what bootc checks, it says
              so and nothing is staged (exit 3).
+  Between 2 and 3, `between` (task T1489): some versions may not be skipped.
+             The target's image lists them (STEPS_LABEL). The first listed one
+             that is later than the version that runs is taken instead, found
+             as REPOSITORY:VERSION beside the name followed, of this machine's
+             variant and architecture, and decided on as any version is; when
+             it cannot be had, nothing is staged and the target is not taken
+             either. The record keeps the target as "then" until it is staged
+             or runs, and rouge-update-then.service takes it after the restart.
+             --to another name is taken as named, with one sentence.
   4. stage   hand over to bootc, for STAGE_LIMIT at most; bootc never outlives
              this command. From a registry, by the digest decided in step 1
              (`bootc switch --target-imgref docker://NAME NAME@DIGEST`), so
@@ -102,6 +114,8 @@ reads the fields it knows and writes the record back with its own schema).
                what lets a later run notice a going back made without this
                command. A change of name only (to the version that runs or is
                staged, under another name) is not recorded.
+  then         (absent when there is none; T1489) the version (version,
+               digest) still to come after the one staged or running now
   history      the versions set aside before, closed: the fields above, and
                closed (UTC) and closed_by ("later": a version later than it
                runs, by number when either has one;
@@ -160,6 +174,7 @@ another run holds it), writes nothing, and says no line of notice().
 import contextlib
 import fcntl
 import hashlib
+import io
 import json
 import os
 import platform
@@ -231,6 +246,11 @@ DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 # deployment's verity: two images with the same one have the same files.
 FILES_LABEL = "org.rouge.composefs.digest"
 FILES = re.compile(r"[0-9a-f]{64}(?:[0-9a-f]{64})?")
+# This machine's variant (VARIANT_ID), which a version in between must be of.
+OS_RELEASE = "/usr/lib/os-release"
+# --then: how long it waits for the start to be good, and its tries.
+THEN_WAIT = 3600
+THEN_TRIES = 5
 # What the room request aims at, as a multiple of the layers' sum (H5): one
 # measurement (2026-12-21, round 0 of T262) of an update that changes most of
 # the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
@@ -426,6 +446,13 @@ def check_record(v):
         raise ValueError(f"also_set_aside is not a list of at most {HISTORY_MAX}")
     if also:
         out["also_set_aside"] = [_aside(x, "also_set_aside") for x in also]
+    # T1489. A version from before it leaves the field out, as above.
+    then = v.get("then")
+    if then is not None:
+        if not isinstance(then, dict):
+            raise ValueError("then is not an object")
+        out["then"] = {"version": _text(then.get("version"), "then: version", 128),
+                       "digest": _digest(then.get("digest"), "then: digest")}
     return out
 
 
@@ -637,7 +664,10 @@ def notice(rec, dep, queued, when, trial=False):
       closed the same ways, when it runs, is staged, or a version later
       than it by number runs.
     While the version that runs is on trial (`trial`), no version is closed
-    as "later": the later one has not started well yet."""
+    as "later": the later one has not started well yet.
+
+    What was still to come ("then", T1489) is forgotten once it, or a later
+    version, is staged or runs, once it is set aside, and after a going back."""
     rec = json.loads(json.dumps(rec))
     said = []
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
@@ -659,6 +689,7 @@ def notice(rec, dep, queued, when, trial=False):
                                     "how": "noticed", "reason": None, "login_uid": None}
                 said.append(f"this computer went back from {label(rec['set_aside'])} to {label(None, back_to)} "
                             f"without rouge-update back; it is set aside")
+            rec.pop("then", None)
             rec["last_update"] = None
             break
         if d in (r, s, k):
@@ -695,6 +726,12 @@ def notice(rec, dep, queued, when, trial=False):
             rec["also_set_aside"] = keep
         else:
             del rec["also_set_aside"]
+    t = rec.get("then")
+    if t is not None:
+        aside = [x for x in (rec["set_aside"], *rec.get("also_set_aside", [])) if x is not None]
+        o = None if queued or r is None else order(dep["running"].get("version"), t["version"])
+        if t["digest"] in (s, None if queued else r, *(x["digest"] for x in aside)) or (o is not None and o >= 0):
+            del rec["then"]
     return rec, said
 
 
@@ -765,11 +802,20 @@ def change(rec, digest, over, image, when, by):
     return out
 
 
-def record_staging(rec, dep, digest, follow, form, when):
-    """Before bootc stages `digest`: the change, as last_update. A change of
-    name only (the version that runs, or the one staged) is no change of
-    version: nothing is recorded."""
+def with_then(rec, then):
+    """`rec` with `then` as what is still to come (None: nothing)."""
     rec = json.loads(json.dumps(rec))
+    rec.pop("then", None)
+    if then is not None:
+        rec["then"] = then
+    return rec
+
+
+def record_staging(rec, dep, digest, follow, form, when, then=None):
+    """Before bootc stages `digest`: the change, as last_update, and what is
+    still to come after it (`then`). A change of name only (the version that
+    runs, or the one staged) is no change of version: no change is recorded."""
+    rec = with_then(rec, then)
     running = dep["running"]
     if digest in ((dep.get(k) or {}).get("digest") for k in ("running", "staged")):
         return rec
@@ -796,7 +842,7 @@ def record_back(rec, dep, when, uid):
     moved back by its publisher to a version between), it stays in force,
     in also_set_aside; otherwise (later, or neither has a number) it goes to
     the history, as stage A had it."""
-    rec = json.loads(json.dumps(rec))
+    rec = with_then(rec, None)
     r, k = dep["running"], dep["kept"]
     put_aside_before(rec, r, when)
     rec["set_aside"] = {"digest": r["digest"], "image": r["image"], "version": r["version"], "since": when,
@@ -821,6 +867,7 @@ def record_failed(rec, dep, when):
     x = rec["set_aside"]
     if x is not None and x["digest"] != k["digest"]:
         rec["also_set_aside"] = (rec.get("also_set_aside", []) + [x])[-HISTORY_MAX:]
+    rec.pop("then", None)
     rec["set_aside"] = {"digest": k["digest"], "image": lu["image"] or k["image"], "version": k["version"],
                         "since": when, "went_back_to": r["digest"], "how": "noticed", "reason": "did not start",
                         "login_uid": None}
@@ -832,7 +879,7 @@ def record_again(rec, dep, queued, when):
     """After --again by bootc's rollback: closed, and the change recorded as
     an update from the version that runs (or, when a going back from it was
     queued and is now cancelled, from the version kept)."""
-    rec = json.loads(json.dumps(rec))
+    rec = with_then(rec, None)
     x = rec["set_aside"]
     over = dep["kept"] if queued else dep["running"]
     rec["last_update"] = change(rec, x["digest"], over["digest"] if over else None, x["image"], when, "again")
@@ -1225,14 +1272,17 @@ def skopeo_ref(transport, name):
     return TRANSPORTS[transport] + name
 
 
-def by_digest(name, digest):
-    """A registry name with its tag or digest replaced by `digest`."""
+def repository(name):
+    """A registry name without its tag or digest."""
     repo = name.split("@", 1)[0]
     slash = repo.rfind("/")
     colon = repo.rfind(":")
-    if colon > slash:
-        repo = repo[:colon]
-    return f"{repo}@{digest}"
+    return repo[:colon] if colon > slash else repo
+
+
+def by_digest(name, digest):
+    """A registry name with its tag or digest replaced by `digest`."""
+    return f"{repository(name)}@{digest}"
 
 
 def sha256(b):
@@ -1324,6 +1374,18 @@ def image_labels(raw, digest):
     return text(labels.get(rouge_version.LABEL), 128), files if isinstance(files, str) and FILES.fullmatch(files) else None
 
 
+def image_about(raw):
+    """What else a config that image_labels has checked says (T1489):
+    {"steps": the STEPS_LABEL text or None, "variant", "architecture"}."""
+    cfg = json_object(raw, "the image's config")
+    inner = cfg.get("config") if isinstance(cfg.get("config"), dict) else {}
+    labels = inner.get("Labels") if isinstance(inner.get("Labels"), dict) else {}
+    steps = labels.get(rouge_version.STEPS_LABEL)
+    return {"steps": steps if steps is None or isinstance(steps, str) else "?",
+            "variant": text(labels.get("org.opencontainers.image.variant"), 64),
+            "architecture": text(cfg.get("architecture"), 64)}
+
+
 def resolve(transport, name, arch, read=inspect_raw):
     """(the digests that name the target: its index's and its manifest's,
     and the manifest) for this machine's architecture."""
@@ -1370,7 +1432,9 @@ def step_target(c):
         if not isinstance(cd, str) or not DIGEST.fullmatch(cd):
             raise ValueError("the manifest names no config")
         ref = skopeo_ref(transport, by_digest(name, c["digest"]) if transport == "registry" else name)
-        c["new"]["version"], c["new"]["files"] = image_labels(c.get("read_config", inspect_config)(ref), cd)
+        config = c.get("read_config", inspect_config)(ref)
+        c["new"]["version"], c["new"]["files"] = image_labels(config, cd)
+        c["new"].update(image_about(config))
     except (Stop, OSError, *SHAPE_ERRORS) as e:
         c["new"].update(version=None, files=None, read=False)
         print(f"rouge-update: the update's labels cannot be read ({str(e)[:200]})", flush=True)
@@ -1535,6 +1599,82 @@ def step_new(c):
         older = named_older(c.get("new"), c["dep"])
         if older:
             print(older, flush=True)
+
+
+# -- between 2 and 3: the versions that may not be skipped (T1489) ------------
+
+def variant(path=None):
+    """This machine's VARIANT_ID, None when it cannot be read."""
+    try:
+        with open(path or OS_RELEASE) as f:
+            for line in f.read(64 << 10).splitlines():
+                if line.startswith("VARIANT_ID="):
+                    return line.split("=", 1)[1].strip().strip("\"'")
+    except OSError:
+        pass
+    return None
+
+
+def versions_first(new, running):
+    """The versions the target's list has this machine install before it,
+    oldest first; ValueError when the list is not one. A target without a
+    version is no published build and its list says nothing."""
+    if running is None or rouge_version.parse(new.get("version")) is None:
+        return []
+    listed = rouge_version.label_steps(new.get("steps"), new["version"])
+    return [v for v in listed if rouge_version.compare(v, running.get("version")) > 0]
+
+
+def step_between(c):
+    """Where the target may not be taken from the version that runs, the
+    version in between takes its place for the steps that follow."""
+    new, running = c.get("new") or {}, c["dep"]["running"]
+    try:
+        first = versions_first(new, running)
+    except ValueError as e:
+        print(f"rouge-update: {str(e)[:200]}", flush=True)
+        raise Stop(1, "What this update needs cannot be read. Nothing was changed.")
+    if not first:
+        return
+    if not c["same_name"]:
+        print(f"rouge-update: an update by the name this computer follows installs version {first[0]} before this "
+              f"one; it is taken straight because it was named", flush=True)
+        return
+    transport, name = c["target"]
+    then = {"version": new["version"], "digest": c["digest"]}
+    for version in first:
+        missing = Stop(1, f"This update needs version {version} first, and {version} cannot be found. "
+                          f"Nothing was changed.")
+        if transport != "registry":
+            raise missing
+        s = dict(c, target=(transport, f"{repository(name)}:{version}"))
+        try:
+            step_target(s)
+        except Stop as e:
+            print(f"rouge-update: {e}", flush=True)
+            raise missing
+        got = s["new"]
+        here = (version, c["arch"], c.get("variant") or variant())
+        there = (got["version"], got.get("architecture"), got.get("variant"))
+        if there != here or here[2] is None:
+            print(f"rouge-update: {s['target'][1][:512]} is version, architecture and variant {there}; "
+                  f"this computer needs {here}", flush=True)
+            raise missing
+        if got["files"] is not None and got["files"] == running.get("files"):
+            continue  # the version that runs has its files: it is passed
+        rec = c["record"]
+        said = decide(c["form"], s["names"], c["dep"], rec["set_aside"], True, got, rec.get("also_set_aside", ()))
+        if said:
+            if (c["dep"].get("staged") or {}).get("digest") in s["names"]:
+                c["records"].write(with_then(rec, then))
+            intro = f"This update needs version {version} first."
+            if c["form"] == "auto":
+                raise Stop(said[0], f"rouge-update: not taken: {intro} {said[1].removeprefix('rouge-update: ')}")
+            raise Stop(said[0], f"{intro}\n{said[1]}")
+        c.update({k: s[k] for k in ("names", "digest", "layers", "need", "want", "new")})
+        c["then"] = then
+        print(f"This update takes {len(first) + 1} restarts: version {version} is installed first.", flush=True)
+        return
 
 
 # -- step 3: the room ---------------------------------------------------------
@@ -1725,7 +1865,7 @@ def step_stage(c):
     going back made later without this command is noticed, even after a cut
     here); a staging that fails leaves a record of a version not on the
     disk, which the next run forgets (notice)."""
-    rec = record_staging(c["record"], c["dep"], c["digest"], c["follow"], c["form"], now_utc())
+    rec = record_staging(c["record"], c["dep"], c["digest"], c["follow"], c["form"], now_utc(), c.get("then"))
     c["record"] = rec
     try:
         c["records"].write(rec)
@@ -1744,7 +1884,7 @@ def step_stage(c):
         count(STAGED_ENTRIES, "staged")
 
 
-STEPS = [step_queued, step_trial, step_target, step_new, step_room, step_stage]
+STEPS = [step_queued, step_trial, step_target, step_new, step_between, step_room, step_stage]
 # --again, when the version set aside is no longer on the disk: fetched by its
 # digest. Whether it may be taken was decided before (decide_again).
 AGAIN_STEPS = [step_target, step_room, step_stage]
@@ -1815,6 +1955,48 @@ def run(form, to=None, records=None):
             c["room"].close()
     # The version set aside, if any, stays so until the later one runs (notice).
     print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
+    if c.get("then"):
+        print(f"Restart, and the rest follows: version {c['then']['version']}.", flush=True)
+
+
+def run_then(records=None, trial=None, sleep=time.sleep, lock=None, update=None):
+    """`--then` (T1489): after a restart, the rest of an update that takes
+    more than one. Nothing when the record names nothing still to come. It
+    stages as --auto does, once the start is good, and restarts nothing."""
+    records = records or Records()
+    def waiting():
+        return (records.read()[0] or {}).get("then")
+    if not waiting():
+        return 0
+    waited = 0
+    while (trial or on_trial)() and waited < THEN_WAIT:
+        sleep(10)
+        waited += 10
+    for attempt in range(THEN_TRIES):
+        # The lock is held for a try only: a person is not refused between two.
+        with (lock or held_lock)():
+            if not waiting():
+                return 0
+            try:
+                (update or run)("auto", None, records)
+                return 0
+            except Stop as e:
+                print(e, flush=True)
+                if e.code != 1:
+                    return e.code
+        if attempt + 1 < THEN_TRIES:
+            sleep(60 * (attempt + 1))  # the network may not be up yet
+    return 1
+
+
+@contextlib.contextmanager
+def held_lock():
+    fd = open_lock(LOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def decide_back(dep, queued, aside=None, also=()):
@@ -2034,7 +2216,9 @@ STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start",
                  # Added by T265 stage B (fields are added, never renamed).
                  "next_change", "after_restart", "also_set_aside",
                  # T261.
-                 "boot_bundle")
+                 "boot_bundle",
+                 # T1489.
+                 "then")
 
 
 def boot_bundle(path=None):
@@ -2100,6 +2284,7 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True, boot=None):
             "digest", "image", "version", "since", "went_back_to", "how", "reason", "closed", "closed_by")}
             for h in rec["history"]],
         "boot_bundle": boot,
+        "then": None if rec is None else rec.get("then"),
         "next_change": nxt,
         "after_restart": {"running": version(after[0]), "kept": version(after[1])},
         "also_set_aside": [dict({f: x[f] for f in ("digest", "image", "version", "since", "went_back_to", "how", "reason")},
@@ -2160,6 +2345,8 @@ def status_text(v):
     for x in v["also_set_aside"]:
         lines.append(f"Also set aside:       {label(x)}, since {day(x['since'])}; {where(x)}; it is not installed again "
                      f"by itself (no version later than it has run since)")
+    if v.get("then"):
+        lines.append(f"Then:                 {label(v['then'])} follows by itself after a restart (the same update)")
     boot = v["boot_bundle"]
     if boot and boot["problem"]:
         lines.append(f"Boot bundle:          {boot['problem']}")
@@ -2220,7 +2407,7 @@ def when_busy(what):
 
 def parse_args(args):
     """(what, argument), or None for a usage error (F13): ("update", IMAGE or
-    None), ("auto", None), ("back", None), ("again", None), ("status",
+    None), ("auto", None), ("then", None), ("back", None), ("again", None), ("status",
     as JSON), ("self-test", None)."""
     if args == ["self-test"]:
         return "self-test", None
@@ -2230,6 +2417,8 @@ def parse_args(args):
         return "update", None
     if args == ["--auto"]:
         return "auto", None
+    if args == ["--then"]:
+        return "then", None
     if args == ["back"]:
         return "back", None
     if args == ["--again"]:
@@ -2301,7 +2490,8 @@ def self_test():
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
     check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_target", "step_new",
-                                                                          "step_room", "step_stage"])
+                                                                          "step_between", "step_room",
+                                                                          "step_stage"])
 
     # U1 (review round 2): before any thread of this test is started (fork).
     with tempfile.TemporaryDirectory() as d:
@@ -2572,6 +2762,7 @@ def self_test():
     self_test_review(check, stops)
     self_test_t325(check, stops)
     self_test_order(check, stops)
+    self_test_between(check)
     self_test_trial(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
@@ -2819,7 +3010,8 @@ def self_test_t325(check, stops):
     c = {"target": ("registry", "r.example/os:latest"), "arch": "arm64", "read": reads.__getitem__, "read_config": rc}
     step_target(c)
     check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA,
-                                                                  "read": True})
+                                                                  "read": True, "steps": None, "variant": None,
+                                                                  "architecture": "arm64"})
     check("T325 target: the config read by the manifest's digest", lambda: asked == [f"docker://r.example/os@{sha256(man)}"])
 
     def failing(ref):
@@ -3883,6 +4075,198 @@ def self_test_order(check, stops):
     return 0
 
 
+def self_test_between(check):
+    """A version that may not be skipped (T1489): which one is taken for which
+    version that runs, what stops it, and what the record keeps."""
+    import tempfile
+    A, F, G = ("sha256:" + ch * 64 for ch in "aef")
+    V = {n: f"1.20261201.{n}" for n in (5, 10, 20, 30, 40)}
+    FA, FB = "a" * 128, "b" * 128
+
+    def image(version, steps=None, files=None, variant="test", arch="arm64"):
+        """(manifest bytes, config bytes) of an image."""
+        labels = {rouge_version.LABEL: version, "org.opencontainers.image.variant": variant}
+        if steps is not None:
+            labels[rouge_version.STEPS_LABEL] = steps
+        if files:
+            labels[FILES_LABEL] = files
+        cfg = json.dumps({"architecture": arch, "config": {"Labels": labels}}).encode()
+        return json.dumps({"config": {"digest": sha256(cfg)}, "layers": [{"size": 10}]}).encode(), cfg
+
+    def run_it(running, newest, tags=(), aside=None, form="hand", same=True, transport="registry", kept=None):
+        """step_target, step_new and step_between over a registry that holds
+        `newest` as :latest and `tags` ({version: image}); (context, Stop or None)."""
+        base = "r.example:5000/os"
+        at = TRANSPORTS[transport]
+        held = {f"{at}{base}:latest": newest, **{f"{at}{base}:{k}": x for k, x in dict(tags).items()}}
+        configs = {f"docker://{base}@{sha256(m)}": c for m, c in held.values()}
+        configs[f"{at}{base}:latest"] = newest[1]
+        asked, written = [], []
+
+        def read(ref):
+            asked.append(ref)
+            if ref not in held:
+                raise Stop(1, f"Cannot reach the update ({ref}): manifest unknown")
+            return held[ref][0]
+
+        def v(d, version, files=None):
+            return None if d is None else {"digest": d, "image": base + ":latest", "version": version,
+                                           "timestamp": None, "files": files}
+
+        class Records_:
+            def write(self, rec):
+                written.append(check_record(rec))
+        rec = empty_record()
+        rec["set_aside"] = aside
+        c = {"form": form, "arch": "arm64", "target": (transport, base + ":latest"), "same_name": same,
+             "dep": {"running": v(A, running, FA), "staged": None, "kept": v(kept and kept[0], kept and kept[1])},
+             "record": rec, "records": Records_(), "variant": "test", "read": read,
+             "read_config": configs.__getitem__, "asked": asked, "written": written}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                for step in (step_target, step_new, step_between):
+                    step(c)
+                stop = None
+            except Stop as e:
+                stop = e
+        c["said"] = out.getvalue()
+        return c, stop
+
+    newest = image(V[30], V[20])
+    stone = image(V[20])
+    tag = {V[20]: stone}
+    taken = lambda c: c["new"]["version"]  # noqa: E731
+    c, s = run_it(V[10], newest, tag)
+    check("T1489: a version older than the listed one takes it first, by its digest",
+          lambda: s is None and taken(c) == V[20] and c["digest"] == sha256(stone[0])
+          and c["then"] == {"version": V[30], "digest": sha256(newest[0])})
+    check("T1489: it is found as REPOSITORY:VERSION, a registry's port kept",
+          lambda: f"docker://r.example:5000/os:{V[20]}" in c["asked"])
+    check("T1489: it says two restarts, with no word for the version in between",
+          lambda: "takes 2 restarts" in c["said"] and "step" not in c["said"] and "stone" not in c["said"])
+    check("T1489: an unversioned version that runs takes it too", lambda: taken(run_it("0.1", newest, tag)[0]) == V[20])
+    for n in (20, 25):
+        c, s = run_it(f"1.20261201.{n}", newest, {})
+        check(f"T1489: a computer at {n} goes straight, and nothing else is looked for",
+              lambda: s is None and taken(c) == V[30] and "then" not in c and len(c["asked"]) == 1)
+    two = image(V[40], f"{V[10]},{V[20]}")
+    c, s = run_it(V[5], two, {V[10]: image(V[10]), V[20]: stone})
+    check("T1489: of two listed, the older one first, and three restarts",
+          lambda: s is None and taken(c) == V[10] and "takes 3 restarts" in c["said"])
+    check("T1489: then the next", lambda: taken(run_it(V[10], two, {V[20]: stone})[0]) == V[20])
+    c, s = run_it(V[10], two, {V[20]: image(V[20], files=FA)})
+    check("T1489: one with the files of the version that runs is passed",
+          lambda: s is None and taken(c) == V[40] and "then" not in c)
+    said = f"This update needs version {V[20]} first, and {V[20]} cannot be found. Nothing was changed."
+    for what, kw in (("no such tag", {"tags": {}}), ("another version under the tag", {"tags": {V[20]: image(V[10])}}),
+                     ("another variant", {"tags": {V[20]: image(V[20], variant="apple")}}),
+                     ("another architecture", {"tags": {V[20]: image(V[20], arch="amd64")}}),
+                     ("no variant said", {"tags": {V[20]: image(V[20], variant=None)}}),
+                     ("not a registry", {"tags": tag, "transport": "oci"})):
+        for form in ("hand", "auto"):
+            c, s = run_it(V[10], newest, form=form, **kw)
+            check(f"T1489: {what} ({form}): nothing is taken, said plainly",
+                  lambda: s is not None and s.code == 1 and str(s) == said and "then" not in c)
+    check("T1489: what was read says why another variant is refused",
+          lambda: "'apple'" in run_it(V[10], newest, {V[20]: image(V[20], variant="apple")})[0]["said"])
+    for bad in ("x", f"{V[20]},{V[10]}", V[30], V[40], ""):
+        c, s = run_it(V[10], image(V[30], bad), tag)
+        if bad:
+            check(f"T1489: a list that is not one ({bad}): nothing is taken",
+                  lambda: s is not None and s.code == 1 and "cannot be read" in str(s))
+        else:
+            check("T1489: an empty list is none", lambda: s is None and taken(c) == V[30])
+
+    def aside(m, version):
+        return {"digest": sha256(m[0]), "image": "r.example:5000/os:latest", "version": version,
+                "since": "2026-12-01T00:00:00Z", "went_back_to": A, "how": "back", "reason": None, "login_uid": None}
+    c, s = run_it(V[10], newest, tag, aside=aside(stone, V[20]), form="auto")
+    check("T1489: the one in between set aside: --auto takes neither, in one line",
+          lambda: s is not None and s.code == 0 and "\n" not in str(s) and "set aside" in str(s) and "then" not in c)
+    c, s = run_it(V[10], newest, tag, aside=aside(stone, V[20]))
+    check("T1489: ... by hand it says what is needed and names --again",
+          lambda: s is not None and s.code == 0 and f"needs version {V[20]} first" in str(s) and "--again" in str(s)
+          and "stone" not in str(s) and "step" not in str(s))
+    c, s = run_it(V[20], newest, tag, aside=aside(newest, V[30]), form="auto")
+    check("T1489: the newest set aside: as before, nothing else is looked for",
+          lambda: s is not None and s.code == 0 and "set aside" in str(s) and len(c["asked"]) == 1)
+    c, s = run_it(V[10], newest, tag, same=False)
+    check("T1489 --to another name: taken as named, with one sentence",
+          lambda: s is None and taken(c) == V[30] and "named" in c["said"] and len(c["asked"]) == 1)
+
+    # -- what the record keeps --
+    then = {"version": V[30], "digest": G}
+    dep = lambda r, rv, s=None, k=None: {  # noqa: E731
+        n: d and {"digest": d, "image": "i", "version": x, "timestamp": None}
+        for n, d, x in (("running", r, rv), ("staged", s, V[20]), ("kept", k, V[10]))}
+    when = "2026-12-01T00:00:00Z"
+    rec = record_staging(empty_record(), dep(A, V[10]), F, "r.example/os:latest", "hand", when, then)
+    check("T1489 record: written when the one in between is staged", lambda: rec["then"] == then)
+    check("T1489 record: kept while it is staged, and while it runs",
+          lambda: notice(rec, dep(A, V[10], s=F), False, when)[0]["then"] == then
+          and notice(rec, dep(F, V[20], k=A), False, when)[0]["then"] == then)
+    for what, d in (("the newest staged", dep(F, V[20], s=G)), ("the newest running", dep(G, V[30], k=F)),
+                    ("a later one running", dep(A, V[40]))):
+        check(f"T1489 record: forgotten with {what}", lambda d=d: "then" not in notice(rec, d, False, when)[0])
+    check("T1489 record: forgotten once the newest is set aside",
+          lambda: "then" not in notice(dict(rec, set_aside=aside((b"", b""), V[30]) | {"digest": G}), dep(F, V[20], k=A),
+                                       False, when)[0])
+    check("T1489 record: back forgets it", lambda: "then" not in record_back(rec, dep(F, V[20], k=A), when, None))
+    check("T1489 record: a version that did not start forgets it",
+          lambda: "then" not in record_failed(rec, dep(A, V[10], k=F), when))
+    check("T1489 record: another update forgets it",
+          lambda: "then" not in record_staging(rec, dep(A, V[10]), G, "r.example/os:latest", "hand", when))
+    check("T1489 record: read and written", lambda: check_record(json.loads(json.dumps(rec))) == rec)
+    check("T1489 record: a then that is not one cannot be read",
+          lambda: not _ok(lambda: check_record(dict(rec, then={"version": V[30], "digest": "x"}))))
+    # A version from before T1489 reads this record: the schema is the same,
+    # it leaves out what it does not know, and the rest is a record of its own.
+    check("T1489 record: what a version from before reads is a whole record of the same schema",
+          lambda: rec["schema"] == 1 and check_record({k: x for k, x in rec.items() if k != "then"})
+          == {k: x for k, x in rec.items() if k != "then"}
+          and check_record(dict(rec, unknown_later_field=then)) == rec)
+    v = status_view(dep(F, V[20], k=A), False, rec, None, "r.example/os:latest", False)
+    check("T1489 status: one update, with what is still to come",
+          lambda: v["then"] == then and f"Then:                 {V[30]}" in status_text(v))
+
+    # -- --then --
+    check("T1489: --then is a form of its own", lambda: parse_args(["--then"]) == ("then", None))
+
+    class Held:
+        def __init__(self, rec):
+            self.rec = rec
+
+        def read(self):
+            return self.rec, None
+
+    def then_run(rec, codes=(), trials=0):
+        ran, slept, left = [], [], [trials]
+
+        def update(form, to, records):
+            ran.append(form)
+            if len(ran) <= len(codes):
+                raise Stop(codes[len(ran) - 1], "no")
+
+        def trial():
+            left[0] -= 1
+            return left[0] >= 0
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = run_then(Held(rec), trial, slept.append, contextlib.nullcontext, update)
+        return code, ran, slept
+    check("T1489 --then: nothing still to come: nothing is run", lambda: then_run(empty_record()) == (0, [], []))
+    check("T1489 --then: a record that cannot be read: nothing is run", lambda: then_run(None) == (0, [], []))
+    check("T1489 --then: stages as --auto does", lambda: then_run(rec) == (0, ["auto"], []))
+    check("T1489 --then: waits for the start to be good", lambda: then_run(rec, trials=2) == (0, ["auto"], [10, 10]))
+    check("T1489 --then: tries again when the registry is not reached", lambda: then_run(rec, (1, 1)) == (0, ["auto"] * 3, [60, 120]))
+    check("T1489 --then: ends", lambda: then_run(rec, (1,) * 9)[:2] == (1, ["auto"] * THEN_TRIES))
+    check("T1489 --then: no room is not tried again", lambda: then_run(rec, (3,)) == (3, ["auto"], []))
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "os-release")
+        with open(p, "w") as f:
+            f.write('NAME=Rouge\nVARIANT_ID="test-apple"\n')
+        check("T1489: this machine's variant", lambda: variant(p) == "test-apple" and variant(p + "x") is None)
+
+
 def _ok(f):
     """True when f() returns, False when it raises (the self-test's checks)."""
     try:
@@ -3920,6 +4304,8 @@ def main():
         if what == "boot" and arg == "check":
             boot_check()
             return 0
+        if what == "then":
+            return run_then()
         lock = open_lock(LOCK)
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
