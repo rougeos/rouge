@@ -224,6 +224,7 @@ pub fn batches() -> Vec<Value> {
             ["ed", 5, "paste"],
             ["ed", 5, "selectAll"],
             ["rv", 4],
+            ["fl", 4, -400.0],
             ["ff", 1, 7],
             ["fp", 1, 8],
             ["rd", 8, 0, 2, [{"id": "r1"}]],

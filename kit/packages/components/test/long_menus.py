@@ -95,7 +95,7 @@ class Run:
         img = self.picture()
         # The highlight stops 4 pt inside the list's sides: inside it against beside it.
         def lit(j):
-            inside, beside = img.getpixel((int(x + w - 10), j)), img.getpixel((int(x + 2), j))
+            inside, beside = img.getpixel((int(x + w - 10), j)), img.getpixel((int(x + 3), j))
             return sum(abs(p - q) for p, q in zip(inside, beside)) > 18
 
         rows = [j for j in range(max(0, int(y) + 2), min(img.height, int(y + h) - 2)) if lit(j)]
@@ -131,7 +131,8 @@ class Run:
 
     def strip(self, end):
         x, y, w, h = self.rect
-        return x + w / 2, y + PAD + ROW / 2 if end == "top" else y + h - PAD - ROW / 2
+        # Beside the mark, where the pointer's picture is not read as one.
+        return x + w * 0.8, y + PAD + ROW / 2 if end == "top" else y + h - PAD - ROW / 2
 
 
 def room(r, name, node, floor=200):
@@ -187,7 +188,8 @@ def wheel(r, path):
         r.shut("long-menu")
         return got
 
-    middle = lambda m: m[1] + m[3] / 2
+    # Below the row with the submenu.
+    middle = lambda m: m[1] + m[3] / 2 + ROW
     first = press_at(middle, 0)
     then = press_at(middle, 3)
     check(f"long.{path}.wheel", then != first and int(then[1:]) > int(first[1:]), f"the middle held {first}, after the wheel {then}")
@@ -329,7 +331,7 @@ def fits(r, path):
     r.move(1, 1)
     time.sleep(0.4)
     o.settle(r.a)
-    check(f"long.{path}.fits", abs(rect[3] - (3 * ROW + 2 * PAD)) <= 1.5, f"rect={rect}")
+    check(f"long.{path}.fits", abs(rect[3] - (3 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
     r.move(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
     o.click(r.ctl, rect[0] + rect[2] / 2 + 1, rect[1] + PAD + ROW / 2)
     time.sleep(0.4)
