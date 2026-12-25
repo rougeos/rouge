@@ -2449,10 +2449,10 @@ def t_install_cut():
             ("I6", "A computer without a working security chip is refused before anything is written",
              "No TPM: refused, the disk unchanged, and --without-chip reaches the question. A TPM whose owner "
              "hierarchy another system gave a password: refused, the disk unchanged"),
-            ("I7", "Disks that held other systems are erased whole, and only the one chosen",
+            ("I7", "Disks that held other systems get the new table, and only the one chosen is written",
              "Windows-like (with a BitLocker-like volume) and Linux-like contents, one partition with signatures "
-             "that contradict each other: after the confirmation the new table is there and the old bytes are "
-             "discarded; a second disk's hash never changes"),
+             "that contradict each other: after the confirmation the new table is there and planted bytes read as "
+             "zeros (this VM's disk honours a discard); a second disk's hash never changes"),
             ("I8", "An installation without a network starts with Secure Boot on and has nothing to fetch",
              "The disk installed from the installer's own image (I4) starts as a new machine with Secure Boot on; "
              "rouge-update says there is nothing to update, asks for no layer and stages nothing")):

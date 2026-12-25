@@ -31,7 +31,7 @@ mapper, RAID, a loop device, a member of a mounted btrfs: each opened
 exclusively); no partition carries a member of a storage set (LVM, RAID,
 LUKS, any *_member, a btrfs of several devices); it is at least 24 GiB (plus
 the swap asked for); every program the run needs is there; the security chip
-can make, seal and open a test object; the image
+gives the machine area's keeper a key, the same twice; the image
 is a bootc image for this machine's architecture, resolved to one digest
 that is shown; the keys are public keys. It shows the disk's model, size,
 serial, WWN, persistent names and partitions, and asks for the disk's kernel
@@ -97,7 +97,8 @@ UNFINISHED = "rouge-incomplete"
 # The machine area's own keeper for a TPM (task T260): asked here whether
 # there is a chip, the way the installed machine will ask at its first start.
 KEEPER = "/usr/libexec/rouge/machine-secret.d/tpm2"
-TPM_DEVICE = "device:/dev/tpmrm0"
+# The lock the machine area's script holds while it runs (rouge-machine-area).
+AREA_LOCK = "/run/rouge-machine-area.lock"
 OCI_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}
 KEY_TYPES = {"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
              "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"}
@@ -119,8 +120,7 @@ OTHER_KINDS = ((r"dm-\d+", "a device-mapper device"), (r"md\d+|md_.+", "a softwa
 # absolute path.
 SAFE_PATH = "/usr/bin:/usr/sbin"
 TOOLS = ("blkdiscard", "blkid", "bootc", "btrfs", "lsblk", "mkfs.btrfs", "mkfs.vfat", "mount",
-         "rouge-metadata-room", "sfdisk", "skopeo", "sync", "tpm2_create", "tpm2_createprimary", "tpm2_load",
-         "tpm2_unseal", "udevadm", "umount", "wipefs")
+         "rouge-metadata-room", "sfdisk", "skopeo", "sync", "udevadm", "umount", "wipefs")
 TOOL = {}
 
 
@@ -917,10 +917,12 @@ BAD_CHIP = ("the security chip does not work for this system, perhaps because an
 
 
 def check_chip(without):
-    """Refuse, before anything is written, a computer whose security chip
-    cannot make, seal and open a test object: the installed machine seals its
-    own area to it. without: go on where there is no chip at all (not where
-    there is one that fails)."""
+    """Refuse, before anything is written, a computer whose security chip does
+    not do what the installed machine will ask of it at its first start: the
+    machine area's keeper derives a key from it (os/files/machine-area), so
+    the keeper itself is run here, twice, with a label of this check's own.
+    without: go on where there is no chip at all (not where there is one that
+    fails)."""
     r = sh("keeper", "probe", "--wait", "10", check=False)
     if r.returncode == 1:
         journal(f"security chip: none ({r.stderr.strip()[-300:]})")
@@ -930,23 +932,25 @@ def check_chip(without):
         raise Refuse(NO_CHIP)
     if r.returncode:
         raise Refuse(BAD_CHIP, detail=r.stderr.strip()[-600:])
-    secret = os.urandom(32)
-    d = tempfile.mkdtemp(prefix="rouge-install-chip.", dir="/run")
+    # No label of a real key holds a random part, so none can equal this one.
+    label = "rouge-install chip check, never a key: " + os.urandom(16).hex()
+    # The machine area's start derives under this lock, and a derive removes
+    # the folders of others: one at a time.
+    lock = os.open(AREA_LOCK, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
-        primary, obj, pub, priv = (os.path.join(d, n) for n in ("primary.ctx", "object.ctx", "object.pub", "object.priv"))
-        # noda: a cut or a wrong try must never lock the chip for this.
-        sh("tpm2_createprimary", "-T", TPM_DEVICE, "-Q", "-C", "o", "-G", "ecc", "-a",
-           "fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|decrypt|noda", "-c", primary, binary=True)
-        sh("tpm2_create", "-T", TPM_DEVICE, "-Q", "-C", primary, "-a", "fixedtpm|fixedparent|userwithauth|noda",
-           "-i", "-", "-u", pub, "-r", priv, inp=secret, binary=True)
-        sh("tpm2_load", "-T", TPM_DEVICE, "-Q", "-C", primary, "-u", pub, "-r", priv, "-c", obj, binary=True)
-        opened = sh("tpm2_unseal", "-T", TPM_DEVICE, "-c", obj, binary=True).stdout
-        if opened != secret:
-            raise Refuse(BAD_CHIP, detail="the test object opened to other bytes than were sealed")
-    except ToolFailed as e:
-        raise Refuse(BAD_CHIP, detail=e.detail)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        answers = []
+        for _ in range(2):
+            # What it prints is never logged and not kept.
+            r = sh("keeper", "derive", label, check=False, binary=True)
+            if r.returncode or len(r.stdout) != 32:
+                raise Refuse(BAD_CHIP, detail=f"the keeper's derive: status {r.returncode}, {len(r.stdout)} bytes; "
+                                              + r.stderr.decode("utf-8", "replace").strip()[-600:])
+            answers.append(r.stdout)
+        if answers[0] != answers[1]:
+            raise Refuse(BAD_CHIP, detail="the keeper gave two different answers for one label")
     finally:
-        shutil.rmtree(d, ignore_errors=True)
+        os.close(lock)
 
 
 def on_terminal():
@@ -1092,7 +1096,7 @@ class Install:
         # The new table is the first write, with the root named unfinished:
         # from here on a cut leaves a disk that says what it is.
         self.same()
-        self.phase = "the new partition table being written: the disk's earlier contents are gone"
+        self.phase = "the new partition table being written: the disk's earlier contents are erased from here on"
         sh("sfdisk", "--quiet", "--lock=no", "--wipe", "always", "--wipe-partitions", "always", self.seq,
            inp=table_script(plan, self.t["size"]))
         fcntl.flock(self.lock, fcntl.LOCK_UN)
@@ -1100,7 +1104,7 @@ class Install:
         self.table(plan)
         parts = [self.part(num) for num, *_ in plan]
         p1, p2 = parts[0], parts[1]
-        self.phase = "partitioned; the old contents being discarded"
+        self.phase = "partitioned; the disk being told the old contents are no longer needed"
         self.discard(parts)
         self.phase = "partitioned; file systems being made"
         self.doing = "make the file systems"
@@ -1221,8 +1225,9 @@ class Install:
         return t1 - t0, t2 - t1, deployed[0]
 
     def discard(self, parts):
-        """Tell the disk that the old contents are gone, where it takes that;
-        one that does not is no error."""
+        """Tell the disk that the old contents are no longer needed, where it
+        takes that; one that does not is no error. What it then does with
+        them is its own."""
         try:
             most = int(read(f"/sys/class/block/{self.t['name']}/queue/discard_max_bytes"))
         except (OSError, ValueError):
@@ -1230,7 +1235,7 @@ class Install:
         if not most:
             journal("the disk takes no discard")
             return
-        say("discarding the disk's old contents")
+        say("telling the disk that its old contents are no longer needed")
         for p in parts:
             self.same()
             r = sh("blkdiscard", "--force", p, check=False)

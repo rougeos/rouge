@@ -349,7 +349,7 @@ for bad in ("0", "1.5", "129", "8G"):
     refused(f"--swap {bad}", lambda bad=bad: ri.parse_args(["--follow", GOOD, "--swap", bad, "/dev/sdb"]), "--swap takes")
 check("--without-chip", ri.parse_args(["--follow", GOOD, "--without-chip", "/dev/sdb"])["without_chip"])
 
-# -- the security chip: the keeper's answer decides, then a test object ----------
+# -- the security chip: the keeper's answer decides, then its derive, twice ------
 chip = tempfile.mkdtemp(prefix="ri-chip-")
 
 
@@ -361,33 +361,57 @@ def fake(name, body):
     return p
 
 
-ri.TOOL.update({"tpm2_createprimary": fake("cp", "exit 0\n"), "tpm2_create": fake("cr", f"/bin/cat > {chip}/sealed\n"),
-                "tpm2_load": fake("ld", "exit 0\n"), "tpm2_unseal": fake("us", f"/bin/cat {chip}/sealed\n")})
-real_mkdtemp, ri.tempfile.mkdtemp = ri.tempfile.mkdtemp, lambda **kw: real_mkdtemp(prefix="ri-run-")
-good = dict(ri.TOOL)
+ri.AREA_LOCK = os.path.join(chip, "lock")
+ASKED = os.path.join(chip, "asked")
+KEY32 = "k" * 32
 
 
-def chip_case(name, keeper, without, want, **tools):
-    ri.TOOL.update(good)
-    ri.TOOL.update(tools)
-    ri.TOOL["keeper"] = fake("keeper", keeper)
+def keeper(probe="echo tpm2", derive=f"printf %s {KEY32}"):
+    return f'case "$1" in\nprobe) {probe} ;;\nderive) printf "%s\\n" "$2" >> {ASKED}; {derive} ;;\nesac\n'
+
+
+def chip_case(name, body, without, want):
+    ri.TOOL["keeper"] = fake("keeper", body)
+    if os.path.exists(ASKED):
+        os.unlink(ASKED)
+    detail = ""
     try:
         ri.check_chip(without)
         got = None
     except ri.Refuse as e:
-        got = str(e)
+        got, detail = str(e), e.detail or ""
     check(name, got == want, got)
+    check(f"{name}: what the keeper printed is not in the detail", "kkkk" not in detail, detail)
+    return open(ASKED).read().splitlines() if os.path.exists(ASKED) else []
 
 
-chip_case("a chip that makes, seals and opens", "echo tpm2\n", False, None)
-chip_case("no chip: refused", "exit 1\n", False, ri.NO_CHIP)
-chip_case("no chip, --without-chip: goes on", "exit 1\n", True, None)
-chip_case("a chip that does not answer", "exit 2\n", False, ri.BAD_CHIP)
-chip_case("a chip that does not answer, --without-chip: still refused", "exit 2\n", True, ri.BAD_CHIP)
-chip_case("a chip that will not make a key", "echo tpm2\n", False, ri.BAD_CHIP,
-          tpm2_createprimary=fake("bad", "echo 'the owner password is wrong' >&2; exit 1\n"))
-chip_case("a chip that opens to other bytes", "echo tpm2\n", False, ri.BAD_CHIP, tpm2_unseal=fake("other", "echo no\n"))
-ri.tempfile.mkdtemp = real_mkdtemp
+labels = chip_case("a chip the keeper gets a key from", keeper(), False, None)
+check("derived twice with one label", len(labels) == 2 and labels[0] == labels[1], labels)
+check("a label of the check's own", bool(labels) and "never a key" in labels[0]
+      and not labels[0].startswith("rouge machine-area"), labels)
+check("another label each run", chip_case("again", keeper(), False, None)[:1] != labels[:1])
+chip_case("no chip: refused", keeper("exit 1"), False, ri.NO_CHIP)
+chip_case("no chip, --without-chip: goes on", keeper("exit 1"), True, None)
+chip_case("a chip that does not answer", keeper("exit 2"), False, ri.BAD_CHIP)
+chip_case("a chip that does not answer, --without-chip: still refused", keeper("exit 2"), True, ri.BAD_CHIP)
+chip_case("a chip that will not make a key", keeper(derive="echo 'the owner password is wrong' >&2; exit 1"),
+          False, ri.BAD_CHIP)
+chip_case("a derive that fails after printing", keeper(derive=f"printf %s {KEY32}; exit 1"), False, ri.BAD_CHIP)
+chip_case("an answer that is short", keeper(derive="printf kkkkkkkk"), False, ri.BAD_CHIP)
+chip_case("two answers that differ", keeper(derive=f"printf '%032d' $(/usr/bin/wc -l < {ASKED})"), False, ri.BAD_CHIP)
+import fcntl
+import threading
+ri.TOOL["keeper"] = fake("keeper", keeper())
+os.unlink(ASKED)
+held = os.open(ri.AREA_LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(held, fcntl.LOCK_EX)
+waiting = threading.Thread(target=ri.check_chip, args=(False,))
+waiting.start()
+waiting.join(1.5)
+check("nothing is derived while the machine area's lock is held", waiting.is_alive() and not os.path.exists(ASKED))
+os.close(held)
+waiting.join(30)
+check("and it is once the lock is free", not waiting.is_alive() and os.path.exists(ASKED))
 
 # -- signatures blkid does not name ---------------------------------------------
 def signed(blkid, wipefs):
