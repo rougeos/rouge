@@ -58,8 +58,10 @@ check "drawing with EGL: a triangle drawn and read back" podman run -q --rm $dev
 check "Vulkan names the card" podman run -q --rm $dev localhost/gpu-draw \
   sh -c "vulkaninfo --summary 2>/dev/null | grep deviceName | grep -i '${wanted:-.}'"
 if [ "$mode" = card ]; then
+  # yuv420p, as nearly every video: from the test picture's RGB the encoder
+  # would take 4:4:4, which the cards do not decode in H.264.
   check "video: encoded and decoded on the card" podman run -q --rm $dev localhost/gpu-draw sh -c '
-    ffmpeg -v error -f lavfi -i testsrc=size=1280x720:rate=30 -t 2 -c:v h264_nvenc /tmp/a.mp4 &&
+    ffmpeg -v error -f lavfi -i testsrc=size=1280x720:rate=30 -t 2 -pix_fmt yuv420p -c:v h264_nvenc /tmp/a.mp4 &&
     ffmpeg -v error -c:v h264_cuvid -i /tmp/a.mp4 -f null - && ls -l /tmp/a.mp4'
 fi
 exit "$failed"
