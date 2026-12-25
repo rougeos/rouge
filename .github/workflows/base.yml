@@ -640,14 +640,16 @@ jobs:
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
       run: |
         t0=$(date +%s)
-        # One element at a time (buildstream.conf). Composing the three
-        # images side by side was tried (task T084, base run 50188942226):
-        # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
-        # instead of about 11; on aarch64 two took 5.5 instead of 7.
+        # Two elements at once (T592): on a first build of a branch, with all
+        # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
+        # instead of 1132 on aarch64 (runs 51845616253 and 51850416736, the
+        # same tree). Each element takes a third to a half longer, the whole
+        # less. Not more than two: three images composed side by side took 17
+        # to 18 minutes each on x86_64 instead of 3.5 (T084, run 50188942226).
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
