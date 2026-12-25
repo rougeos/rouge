@@ -20,7 +20,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
 - with 60 apps, their icons are read before anyone looks: once each, the shown page's first, the others
   only while the panel is away; then nothing more runs. So the first picture of a letter's results has
-  every icon, also of apps that no page has shown. The base's picture helper cannot run in a container,
+  every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
+  the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
   so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
@@ -648,6 +649,30 @@ def icons_are_there():
             d.is_closed()
         time.sleep(0.5)
         check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
+
+        # What a letter and Backspace cost, with rows that have icons: a frame for the field and one for the
+        # list, or one for both. The bar's clock may add one, as a minute begins.
+        drawn = lambda: ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"]
+
+        def cost(code):
+            from_, before = time.time(), drawn()
+            d.key(code)
+            time.sleep(0.3)  # under the caret's next blink
+            return {"frames": drawn() - before, "minutes_begun": int(time.time() // 60) - int(from_ // 60), "rows": len(d.listed()[0])}
+
+        costs = {}
+        for first, second in ("mu", "ph", "cl"):
+            d.is_ready()
+            d.chord()
+            time.sleep(0.6)
+            costs[first] = cost(CODES[first])
+            d.key(CODES[second])
+            time.sleep(0.3)
+            fewer = len(d.listed()[0])
+            costs[first + second + " back"] = {**cost(BACKSPACE), "rows_before": fewer}
+            d.chord()
+            d.is_closed()
+        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
 
         add(d, 60)
         one_more = wait_for(lambda: len(reads()) > 60, 10)
