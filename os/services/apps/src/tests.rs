@@ -1919,7 +1919,7 @@ fn an_instance_without_a_pid_is_not_open() {
     instance(&dir, 1, "Open", Some(std::process::id()));
     instance(&dir, 2, "Starting", None);
     instance(&dir, 3, "Ended", Some(dead));
-    in_session(&dir, INSIDE, "an_instance_without_a_pid_is_not_open");
+    in_session(&dir, INSIDE, "1", "an_instance_without_a_pid_is_not_open");
 }
 
 /// What Flatpak writes of one start of an app, in a session's folder.
@@ -1933,9 +1933,9 @@ fn instance(runtime: &Path, number: u32, name: &str, pid: Option<u32>) {
 }
 
 /// Runs one test again in a process whose session's folder is this one, with
-/// `inside` set.
-fn in_session(runtime: &Path, inside: &str, test: &str) {
-    let out = Command::new(std::env::current_exe().unwrap()).args([test, "--test-threads", "1"]).env("XDG_RUNTIME_DIR", runtime).env(inside, "1").output().unwrap();
+/// `inside` set to `value`.
+fn in_session(runtime: &Path, inside: &str, value: &str, test: &str) {
+    let out = Command::new(std::env::current_exe().unwrap()).args([test, "--test-threads", "1"]).env("XDG_RUNTIME_DIR", runtime).env(inside, value).output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
 }
@@ -1993,7 +1993,8 @@ fn the_mark_is_of_what_is_open() {
     let mark = |all: &[Running]| crate::open::mark(all);
     let (a, b) = (open("org.example.A", "1"), open("org.example.B", "1"));
     assert_eq!(mark(&[a.clone(), b.clone()]), mark(&[b.clone(), a.clone()]));
-    let others = [vec![], vec![a.clone()], vec![a.clone(), a.clone()], vec![open("org.example.A", "2")], vec![open("org.example.A", "2"), b.clone()], vec![a, b]];
+    let beta = Running { branch: "beta".into(), ..a.clone() };
+    let others = [vec![], vec![a.clone()], vec![beta], vec![a.clone(), a.clone()], vec![open("org.example.A", "2")], vec![open("org.example.A", "2"), b.clone()], vec![a, b]];
     let marks: std::collections::BTreeSet<String> = others.iter().map(|o| mark(o)).collect();
     assert_eq!(marks.len(), others.len(), "{marks:?}");
     assert!(marks.iter().all(|m| m.len() == 16));
@@ -2005,18 +2006,24 @@ fn the_mark_is_of_what_is_open() {
 fn a_folder_that_cannot_be_listed_is_not_known() {
     const INSIDE: &str = "ROUGE_APPS_TEST_FOLDER";
     match std::env::var(INSIDE).as_deref() {
-        Ok(_) => {
-            let expected = if crate::flatpak::runtime_dir().join(".flatpak").is_file() { Err("not-known") } else { Ok(vec![]) };
+        // Which folder the outer test made, not what is found where the
+        // service looks: a wrong place would have both look as without.
+        Ok(folder) => {
+            let expected = match folder {
+                "broken" => Err("not-known"),
+                "without" => Ok(vec![]),
+                other => panic!("no such folder: {other}"),
+            };
             assert_eq!(crate::open::now(), expected);
         }
         Err(_) => {
             let without = fresh("runtime");
-            in_session(&without, INSIDE, "a_folder_that_cannot_be_listed_is_not_known");
+            in_session(&without, INSIDE, "without", "a_folder_that_cannot_be_listed_is_not_known");
             // A file in its place: it is there, and no folder to list. Root,
             // as the tests can be, lists a folder whatever its mode says.
             let broken = fresh("runtime");
             std::fs::write(broken.join(".flatpak"), "").unwrap();
-            in_session(&broken, INSIDE, "a_folder_that_cannot_be_listed_is_not_known");
+            in_session(&broken, INSIDE, "broken", "a_folder_that_cannot_be_listed_is_not_known");
         }
     }
 }
