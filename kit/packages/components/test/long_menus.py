@@ -388,7 +388,7 @@ def select(r, path):
         y = r.trigger("pick")[1]
         ok = ok and abs((band[0] + band[1]) / 2 - y) <= 2
     check(f"long.{path}.select-open", ok, f"band={band} trigger-y={r.trigger('pick')[1]} rect={r.rect}")
-    r.key(UP, 25)
+    r.key(UP, 10)
     band, ok, _, _ = r.shown(at=below_strip)
     r.key(ENTER)
     time.sleep(0.4)
@@ -397,17 +397,21 @@ def select(r, path):
 
 def fits(r, path):
     rect = r.open("short", "short-menu")
-    a = r.picture("menu-fits")
-    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, 3)
-    r.wheel(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2, -6)
-    r.move(1, 1)
-    time.sleep(0.4)
-    o.settle(r.a)
+    r.picture("menu-fits")
     check(f"long.{path}.fits", abs(rect[3] - (8 * ROW + 2 * PAD)) <= 2.5, f"rect={rect}")
-    r.move(rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
-    o.click(r.ctl, rect[0] + rect[2] / 2 + 1, rect[1] + PAD + ROW / 2)
-    time.sleep(0.4)
-    check(f"long.{path}.fits-wheel", r.picked() == "s1", f"the first row's place after the wheel both ways: {r.picked()}")
+    # The wheel one way and then the other, with a look at the first row's place after each.
+    places = []
+    for notches in (3, -6):
+        if places:
+            r.open("short", "short-menu")
+        at = (rect[0] + rect[2] / 2, rect[1] + PAD + ROW / 2)
+        r.wheel(*at, notches)
+        r.move(at[0] + 1, at[1])
+        o.click(r.ctl, at[0] + 1, at[1])
+        time.sleep(0.4)
+        places.append(r.picked())
+        r.shut("short-menu")
+    check(f"long.{path}.fits-wheel", places == ["s1", "s1"], f"the first row's place after the wheel down, then up: {places}")
 
 
 def strength(r, end, scale):
@@ -482,14 +486,11 @@ def reach(r, path, kind, open_it, node, floor=200, value="v", count=60, before=(
 
     open_it()
     room(r, f"{path}.{kind}", node, floor)
-    # A select's list in a surface of its own opens at its end here: the chosen row is the 40th and
-    # the screen's room is not known (docs/overlays.md). Wheeled to the top, so that the ways down
-    # have somewhere to go.
-    if not r.mark("bottom")[0]:
-        r.wheel(*r.middle(), -200)
     mark = r.mark("bottom")
     r.picture(f"{kind}-open")
-    check(f"long.{path}.{kind}.mark", mark == (True, False), f"bottom={mark}")
+    # A select's list opens at its chosen row, with more on both sides: both marks.
+    above = r.mark("top") if kind == "list" else None
+    check(f"long.{path}.{kind}.mark", mark == (True, False) and above in (None, (True, False)), f"top={above} bottom={mark}")
     r.wheel(*r.middle(), 200)
     press_last()
     check(f"long.{path}.{kind}.wheel", *chosen())

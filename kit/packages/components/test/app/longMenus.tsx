@@ -1,6 +1,6 @@
 // Menus and lists longer than the room a 400x300 window leaves them (test/long_menus.py, T1543): a
 // menu of 60 items, the third with a submenu of 40 and the fiftieth a name of its own, a select of
-// 60 options whose chosen one is the 40th, and a menu of eight, which fits. The 60 items are also a
+// 60 options whose chosen one is the 25th, and a menu of eight, which fits. The 60 items are also a
 // menu bar's menu at the top of the window, and a context menu's on an area at its bottom.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -76,7 +76,7 @@ const App: FC = () => {
       </AreaAt>
       <Menu testID="long" label="Long" entries={ITEMS} onAction={setPicked} trigger={<Button>Long</Button>} />
       {/* Wide, so that no row's text reaches the middle of the list, where the strips' marks are read. */}
-      <Select label="Pick" options={OPTIONS} defaultValue="v40" width={220} onChange={setPicked} testID="pick" />
+      <Select label="Pick" options={OPTIONS} defaultValue="v25" width={220} onChange={setPicked} testID="pick" />
       <Menu testID="short" label="Short" entries={SHORT} onAction={setPicked} trigger={<Button>Short</Button>} />
       <Readout testID="out-picked" role="status" aria-label={`out-picked=${picked}`}>{picked}</Readout>
     </Page>
