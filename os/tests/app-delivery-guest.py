@@ -3,13 +3,20 @@
 app of ours, on the framework as a shared Flatpak extension, from a signed
 source whose key is in the image only (os/docs/app-delivery.md).
 
-    app-delivery-guest.py setup REPO PUBLISH     before the user's sign-in
+    app-delivery-guest.py setup REPO PUBLISH [--stock-platform]
+                                                 before the user's sign-in
     app-delivery-guest.py install USER           DL1; leaves the app's window open
     app-delivery-guest.py update USER            DL2; closes it
     app-delivery-guest.py repair USER            DL3
     app-delivery-guest.py folder USER            DL4
     app-delivery-guest.py beside USER STEP       DL5, once for each step of
                                                  os/tests/app-data-apart.py
+    app-delivery-guest.py trial USER             with --stock-platform only: the
+                                                 trial and a picture
+
+With --stock-platform the apps run on the stock Freedesktop Platform, which
+the sign-in's Flathub source gives (a download, so not for CI), and more is
+checked on it: os/tests/stock-platform.py.
 
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
@@ -19,6 +26,7 @@ and the folder of our sources, both empty in it, are stood in for with bind
 mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
+import importlib.util
 import json
 import os
 import pwd
@@ -167,6 +175,20 @@ def version(n):
     return f"{WORK}/built-{n}"
 
 
+def stock():
+    """The stock Platform's checks, os/tests/stock-platform.py, which the disk
+    has beside this script for a run with --stock-platform."""
+    spec = importlib.util.spec_from_file_location("stock_platform", "/run/apprepo/stock-platform.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.init(sys.modules[__name__])
+    return module
+
+
+def is_stock():
+    return json.load(open(f"{WORK}/framework.json"))["stock"]
+
+
 def platform():
     """A stand-in for the stock Freedesktop Platform, under its name: the
     machine's own copies of the programs and libraries the app uses (both are
@@ -229,7 +251,9 @@ printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.con
 """
 
 
-def setup(repo, tool):
+def setup(repo, tool, option=None):
+    if option not in (None, "--stock-platform"):
+        raise ValueError(f"setup has no option {option}")
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
     shutil.copy(tool, f"{WORK}/app-publish")
@@ -254,12 +278,16 @@ def setup(repo, tool):
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
     sh(f"ostree --repo={WORK}/built checkout -U {framework} {WORK}/framework", check=True)
     _, ext, _, br = framework.split("/")
-    json.dump({"platform": br.split("-", 1)[1], "extension": ext, "ref": framework}, open(f"{WORK}/framework.json", "w"))
+    json.dump({"platform": br.split("-", 1)[1], "extension": ext, "ref": framework, "stock": option is not None},
+              open(f"{WORK}/framework.json", "w"))
+    built = [f"{WORK}/built", ordinary()]
+    if option is None:
+        t = time.time()
+        built.insert(0, platform())
+        note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
     t = time.time()
-    p = platform()
-    note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
-    t = time.time()
-    note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + "\n" + publish(ordinary(), "a") + f"\n{time.time() - t:.0f} s")
+    said = [publish(b, "a", new=i == 0) for i, b in enumerate(built)]
+    note("published, signed with key A", "\n".join(said) + f"\n{time.time() - t:.0f} s")
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
     code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
@@ -375,13 +403,18 @@ def install(user):
     checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
     interface(u)
     t = time.time()
-    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=600)
+    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=2400 if is_stock() else 600)
     note(f"install (rc {rc}, {time.time() - t:.0f} s)", out)
     _, refs = u("flatpak list --user --columns=ref,origin")
     note("installed", refs)
     framework = json.load(open(f"{WORK}/framework.json"))["ref"].split("/", 1)[1]
-    checks["the app, the framework and the platform are installed from it"] = rc == 0 and all(
-        re.search(rf"^{re.escape(r)}\S*\s+{NAME}$", refs, re.M) for r in (APP, framework, "org.freedesktop.Platform/"))
+    # The stock Platform comes from Flathub, as it would for a person.
+    origin = "flathub" if is_stock() else NAME
+    said = ("the app and the framework are installed from it, the platform from Flathub" if is_stock()
+            else "the app, the framework and the platform are installed from it")
+    checks[said] = rc == 0 and all(
+        re.search(rf"^{re.escape(r)}\S*\s+{o}$", refs, re.M)
+        for r, o in ((APP, NAME), (framework, NAME), ("org.freedesktop.Platform/", origin)))
     checks["the app is the published commit"] = u.installed() == published()
     # As a launcher does: the exported desktop entry's own command.
     _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
@@ -400,7 +433,11 @@ def install(user):
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
+    if is_stock():
+        stock().platform(u)
     pictures(u)
+    if is_stock():
+        stock().pictures(u)
     # A sandbox of its own, which reaches the copy that is open (T661). Nobody
     # pressed anything for it here, so whether the window comes to the front
     # is recorded only.
@@ -785,7 +822,8 @@ def document(words):
 if __name__ == "__main__":
     t0 = time.time()
     try:
-        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside}[sys.argv[1]](*sys.argv[2:])
+        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside,
+         "trial": lambda user: stock().trial(user)}[sys.argv[1]](*sys.argv[2:])
     except Exception as e:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False
         note("stopped", f"{type(e).__name__}: {e}")

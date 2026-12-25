@@ -79,8 +79,9 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 
 DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
 
-    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
 
+- **`--stock-platform`** runs them on the stock Freedesktop Platform from Flathub, which the VM downloads ([app-delivery.md](app-delivery.md), "On the stock Platform").
 - **It needs no `make` and no VM of yours.** It takes the image's [sealed disk](#one-sealed-disk-for-each-image) (downloading and sealing the image only when there is none), downloads the app repository, runs the tests and removes its disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
 - **It says what is tested by what**, first and last, and in `test-dl1/commits.txt`: the commit of the image and of the app repository, the commit of the tests (this checkout), and by name each test script that differs between them.
 - **It refuses two runs.** Both artifacts must be of the run named, and of its commit, and their digests must be GitHub's. Kept downloads say in `run.json` which run they are of; those of another run, or without the file, are refused before anything is fetched.

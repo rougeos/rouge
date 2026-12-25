@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T13:54Z
+updated: 2026-12-25T16:50Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -93,3 +93,6 @@ Lean: 1
   - My first repair was not enough: some cards start with wake switched on, and would have lost the right for good.
   - Rule 2 is designed and the OS coordinator accepts it. The login service we already have puts the computer to sleep; the desktop only tells it when nobody is there. One mechanism does both: idle sleep, and back to sleep after a stray wake.
 - 2026-12-25T13:54Z asked: When may a computer that nobody uses go to sleep by itself? Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty. A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in. I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later. (1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; 2: The same on battery and after a stray wake, but never by itself when plugged in; 3: Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake)
+- 2026-12-25T15:54Z The rule for a network card that is asked to wake the computer is on main, and so is its check in every build. It asks each time the card appears or changes, so taking a card out and putting it back no longer loses the setting.
+  - Left: seen on the test PC's real card, and going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-25T16:50Z The rule for network cards is seen on the test PC's real card, in every case. What is left is going back to sleep by itself, which waits for the owner's answer about the times.

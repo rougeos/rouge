@@ -5,7 +5,7 @@ status: in-progress
 owner: t1550-held-press
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T14:44Z
+updated: 2026-12-25T16:53Z
 blocked: Waits for T1543 (long menus): choosing an item by letting go over it changes the same files, popups.rs and the menu components. The renderer's and the compositor's halves are done.
 parent: T535
 ---
@@ -75,3 +75,6 @@ It matters now, because the menus of the menu bar always open in a surface of th
 - 2026-12-25T13:55Z The renderer's and the compositor's halves are in the eighteenth joint tree (kit/joint-s, 6eb5b942e). Its whole kit run (51795593358) and desktop run (51795596369) have started.
 - 2026-12-25T14:44Z The first two parts are on main in 241bcb975 (compositor), 7ca2de4aa (framework) and the renderer's new version; kit run 51795593358 and desktop run 51795596369, read job by job.
   - Left: choosing an item by letting go over it, after T1543.
+- 2026-12-25T16:51Z Seen on the test PC by the OS coordinator, with the eighteenth build and a real browser: a right button held from the press on chooses the entry it is let go over; over an entry that is switched off the menu stays; over another app's window that window is told nothing and the menu stays open.
+  - One thing to follow: with the browser not in front, its menu opened on the press, but the window came forward only at the release. By D213 it comes forward at once when the app answers the press with a menu. Our own check has that; asked for the log line of the menu's grab.
+- 2026-12-25T16:53Z Answered: the browser takes no grab for its page's menu, so the desktop does not see that the press was answered with one, and the window waits for the release. A small task of its own; nothing in the held press is wrong.

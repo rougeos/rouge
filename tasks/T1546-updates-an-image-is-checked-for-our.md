@@ -5,7 +5,9 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-25T14:54Z
+updated: 2026-12-25T15:26Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T214
 ---
 
@@ -20,12 +22,32 @@ What is known from T246's design:
 - the updater's own flag for it cannot be used together with the way our updater names the image it follows, so the policy is the place;
 - our releases have to sign what they publish, and the version that the updater orders by has to be covered by that signature.
 
+## Choice
+
+May I make two lasting test keys, so that the test PC and the public test image check that an update comes from us?
+
+The check itself works. In the test run of today, four kinds of bad images were refused, by our updater and by a typed command, and a good one was taken right after. The keys there are made for each run and thrown away. A computer that keeps updating needs a key that stays.
+
+- The test PC: a key for its images, beside its start-up test keys from 14 December. Without it, the test PC goes on updating unchecked.
+- The public test image (`rouge-dev`): a key of its own, that only `main` can use. It is the image people can install today.
+- These are test keys. The real key for releases is not made by this and stays your decision (T246).
+
+What it costs: two more secrets in GitHub. If one leaks, the computers that trust it move to a spare key, which you keep offline.
+
+It is not urgent. The check lands after the outside reviews (T1487) in any case.
+
+1. Yes, both. You make them and store them as GitHub secrets, as on 14 December, and I keep the spare of each
+2. Only the one for the test PC, for now
+3. Neither yet: only the test runs check it
+
+Lean: 1
+
 ## Done when
 
-- [ ] Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
+- [x] Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
 - [ ] Releases sign the image and what names its version, with the TEST key until the real one exists
 - [ ] An unsigned image, one signed by another key, and one with a changed version are not staged, by our updater and by a typed command, in every build's update tests
-- [ ] A second trusted key works, so that a key can be changed without locking a computer out
+- [x] A second trusted key works, so that a key can be changed without locking a computer out
 - [ ] Specs 08 and 21 say what was built
 
 ## Log
@@ -48,3 +70,11 @@ What is known from T246's design:
 - 2026-12-25T14:39Z The first two parts are read by the OS coordinator. Two things are made smaller before they go to a run: how the updater reads the refusal, and which of the update tests sign their images (three of twelve).
 - 2026-12-25T14:41Z Both commits read; two changes made and pushed to base/image-policy (cc95b2540): bootc's error output read from a file, and signatures only in the update parts G, ST and B. Updater self-test and the lint job's source checks pass here. Run 51801284002 (updates only).
 - 2026-12-25T14:54Z The smaller version is read by the OS coordinator: the refusal is read from a file once the program has ended, and three of the twelve update groups sign their images. Its first run is going: 51801284002.
+- 2026-12-25T15:25Z Run 51801284002 (updates only) passed: TS1 to TS4 and every other update part green. Signing takes 12 to 19 s in each of G, ST and B.
+  - Stages 1 and 2 are done on base/image-policy. Still to come before landing: the outside readings and a full run.
+- 2026-12-25T15:26Z asked: May I make two lasting test keys, so that the test PC and the public test image check that an update comes from us? The check itself works. In the test run of today, four kinds of bad images were refused, by our updater and by a typed command, and a good one was taken right after. The keys there are made for each run and thrown away. A computer that keeps updating needs a key that stays. - The test PC: a key for its images, beside its start-up test keys from 14 December. Without it, the test PC goes on updating unchecked. - The public test image (`rouge-dev`): a key of its own, that only `main` can use. It is the image people can install today. - These are test keys. The real key for releases is not made by this and stays your decision (T246). What it costs: two more secrets in GitHub. If one leaks, the computers that trust it move to a spare key, which you keep offline. It is not urgent. The check lands after the outside reviews (T1487) in any case. (1: Yes, both. You make them and store them as GitHub secrets, as on 14 December, and I keep the spare of each; 2: Only the one for the test PC, for now; 3: Neither yet: only the test runs check it)
+- 2026-12-25T15:26Z The four signature tests are read by the OS coordinator (51801284002, 47 checks, all pass). Each bad image is refused by the updater and by a typed command, nothing is staged and nothing is set aside, and a good one is taken right after.
+  - It lands after the joint branch (T1521), after both outside readings and one full run.
+  - A refused update leaves no trace that Settings could show. That is a small piece for later, with the Settings page for updates.
+- 2026-12-25T15:26Z checked: Tried in a virtual machine: whether the policy holds on the way our updater pulls (T246's trial D)
+- 2026-12-25T15:26Z checked: A second trusted key works, so that a key can be changed without locking a computer out

@@ -8,6 +8,40 @@ import tempfile
 import unittest
 
 TOOL = runpy.run_path(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "tools", "wake-holders"))
+RULE = runpy.run_path(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "sleep", "rouge-wake-asked"))
+
+
+class Asked(unittest.TestCase):
+    """What the udev rule writes for a card, from its .link file and drop-ins."""
+
+    def asks(self, *files):
+        with tempfile.TemporaryDirectory() as root:
+            paths = []
+            for i, content in enumerate(files):
+                paths.append(f"/{i}:x.conf")
+                with open(root + paths[-1], "w") as f:
+                    f.write(content + "\n")
+            # As udev holds them: a ":" in a drop-in's path is escaped.
+            properties = {"ID_NET_LINK_FILE": paths[0] if paths else "",
+                          "ID_NET_LINK_FILE_DROPINS": ":".join(p.replace(":", "\\x3a") for p in paths[1:])}
+            return RULE["asks"](properties, root)
+
+    def test_the_file(self):
+        self.assertFalse(self.asks())
+        self.assertFalse(self.asks("[Link]\nNamePolicy=path"))
+        self.assertTrue(self.asks("[Link]\nWakeOnLan = magic"))
+        self.assertTrue(self.asks("[Link]\nWakeOnLan=phy magic\nWakeOnLan=bogus"))
+        for value in ("[Link]\nWakeOnLan=off", "[Link]\nWakeOnLan=bogus", "[Link]\n#WakeOnLan=magic",
+                      "[Match]\nWakeOnLan=magic", "[Link]\nWakeOnLan=magic\nWakeOnLan="):
+            self.assertFalse(self.asks(value), value)
+
+    def test_drop_ins(self):
+        base, magic = "[Link]\nNamePolicy=path", "[Link]\nWakeOnLan=magic"
+        self.assertTrue(self.asks(base, magic))
+        self.assertFalse(self.asks(magic, "[Link]\nWakeOnLan=off"))
+        self.assertFalse(self.asks(magic, "[Link]\nWakeOnLan="))
+        self.assertTrue(self.asks(magic, "[Link]\nWakeOnLan=off", magic))
+        self.assertTrue(self.asks("[Link]\nWakeOnLan=off", magic))
 
 
 class WakeHolders(unittest.TestCase):

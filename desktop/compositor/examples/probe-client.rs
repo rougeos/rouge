@@ -52,8 +52,9 @@
 //!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
-//!   drag [SERIAL]                                wl_data_device.start_drag from the window with the
-//!                                                last press's serial; "ok"
+//!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
+//!                                                from the open popup) with the last press's serial;
+//!                                                `nosource`: a drag within the app; "ok"
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
 //!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
@@ -86,6 +87,9 @@
 //!   popup W H RRGGBB [grab SERIAL] [fractional]  a popup at (10, 10) of the window, with a
 //!                                                grab: answers "ok done D" (D: popup_done seen);
 //!                                                fractional: with a wp_fractional_scale_v1 object
+//!   popup ... [later] [of=NAME]                  `later`: asked for and configured, no picture yet
+//!                                                (`popup-redraw`); `of=`: out of that window (`d open`)
+//!   popup-redraw W H RRGGBB                      the popup drawn again
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
@@ -2294,9 +2298,11 @@ fn main() {
                 } else {
                     ((0, 0), &a[1..])
                 };
-                let fractional = rest.last() == Some(&"fractional");
-                let rest = if fractional { &rest[..rest.len() - 1] } else { rest };
-                let [w, h, rgb, grab @ ..] = rest else { panic!("popup W H RGB") };
+                let fractional = rest.contains(&"fractional");
+                let later = rest.contains(&"later");
+                let of = rest.iter().find_map(|x| x.strip_prefix("of="));
+                let rest: Vec<&str> = rest.iter().copied().filter(|x| !matches!(*x, "fractional" | "later") && !x.starts_with("of=")).collect();
+                let [w, h, rgb, grab @ ..] = &rest[..] else { panic!("popup W H RGB") };
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 if !grab.is_empty() {
                     // The input the check just gave through the control
@@ -2306,7 +2312,7 @@ fn main() {
                     cx.roundtrip();
                 }
                 let done_before = cx.state.popup_done;
-                let parent = bar.is_none().then(|| &win.as_ref().unwrap().xdg);
+                let parent = bar.is_none().then(|| of.map_or_else(|| &win.as_ref().unwrap().xdg, |name| &dialogs.windows[name].win.xdg));
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
                 use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
@@ -2361,10 +2367,12 @@ fn main() {
                 while !cx.state.popup_configured {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
-                let buf = cx.buffer(w, h, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, w, h);
-                surface.commit();
+                if !later {
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                }
                 cx.roundtrip();
                 popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
                 if a[0] == "popup-up" {
@@ -2375,6 +2383,16 @@ fn main() {
                     cx.dispatch_for(Duration::from_millis(300));
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
+            }
+            ["popup-redraw", w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let surface = &popup.as_ref().expect("a popup first").surface;
+                let buf = cx.buffer(w, h, rgb);
+                surface.attach(Some(&buf), 0, 0);
+                surface.damage_buffer(0, 0, w, h);
+                surface.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["submenu", w, h, rgb, "grab", serial] => {
                 cx.roundtrip();
@@ -2575,13 +2593,15 @@ fn main() {
                 "ok".into()
             }
             ["move"] => {
-                win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), cx.state.input_serial);
+                let serial = cx.last_press();
+                win.as_ref().unwrap().toplevel._move(cx.state.seat.as_ref().unwrap(), serial);
                 cx.roundtrip();
                 "ok".into()
             }
             ["resize", edges] => {
                 let e = xdg_toplevel::ResizeEdge::try_from(edges.parse::<u32>().unwrap()).unwrap();
-                win.as_ref().unwrap().toplevel.resize(cx.state.seat.as_ref().unwrap(), cx.state.input_serial, e);
+                let serial = cx.last_press();
+                win.as_ref().unwrap().toplevel.resize(cx.state.seat.as_ref().unwrap(), serial, e);
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2628,7 +2648,12 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["popup-destroy"] => {
+            ["popup-destroy", how @ ..] => {
+                // `committed`: what is pending on it is committed in the same flush, so that no
+                // frame is drawn between the two.
+                if how == ["committed"] {
+                    popup.as_ref().unwrap().surface.commit();
+                }
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
                 cx.state.material_popup = None;
@@ -3018,8 +3043,8 @@ fn main() {
                 src.offer("text/plain".into());
                 src.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let wn = win.as_ref().unwrap();
-                dev.start_drag(Some(&src), &wn.surface, Some(&icon), cx.state.input_serial);
+                let (serial, wn) = (cx.last_press(), win.as_ref().unwrap());
+                dev.start_drag(Some(&src), &wn.surface, Some(&icon), serial);
                 cx.state.icon = Some(icon);
                 cx.state.drag = Some((src, dev, mgr));
                 cx.roundtrip();
@@ -3623,8 +3648,10 @@ fn main() {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let serial = with.iter().find(|w| **w != "copy").map_or(cx.state.input_serial, |n| n.parse().unwrap());
-                dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, serial);
+                let last = cx.last_press();
+                let serial = with.iter().find_map(|n| n.parse().ok()).unwrap_or(last);
+                let origin = if with.contains(&"popup") { &popup.as_ref().expect("a popup first").surface } else { &win.as_ref().unwrap().surface };
+                dev.start_drag((!with.contains(&"nosource")).then_some(&source), origin, None, serial);
                 cx.roundtrip();
                 drags.push((source, dev));
                 "ok".into()
@@ -3905,6 +3932,13 @@ impl Ctx {
 
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
+    }
+
+    /// The last press's serial, with all heard that was sent before now: a check's command can
+    /// be read before the press it follows, and the serial was then an older press's.
+    fn last_press(&mut self) -> u32 {
+        self.roundtrip();
+        self.state.input_serial
     }
 
     /// Read and dispatch the Wayland connection until the commands' input

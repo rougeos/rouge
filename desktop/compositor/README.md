@@ -655,7 +655,12 @@ shares no build with the renderer.
   or a move holds the input), and is raised and focused on click: a press on an inactive window's
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
-  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
+  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). A popup the
+  pressed window asks for while the button is down is an answer too once it is shown, with no grab:
+  a browser's page menu takes none (T1555). One asked for before the press, another window's and
+  one first shown after the release are not. What cannot be told from a menu: a slider's value
+  bubble, or a tooltip the app first asks for after the press. The window then comes forward with
+  the button still down, not at the release, and stays in front if the person goes on to drag. Our bar,
   the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
   where no window, frame or shell piece is, or on the background piece, takes the keyboard from
   the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
@@ -1143,6 +1148,14 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
+- **A drag from inside an open menu** (T1551; `drag_asked` in `src/state.rs`). The library starts a
+  drag only for the serial of the pointer's current grab, and an open menu's grab has an earlier
+  press's. So a later press, still down, on the surface the drag names, is given a grab of its own
+  before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
+  drag is over, one still open takes the pointer again, so that a press outside closes it. The same
+  holds for a drag begun with the press that opened the menu. A request that no press or touch
+  answers, or one that names a press sent to another app, is told so: its source is cancelled. Checked by `menu_drag` (a finger's grab is not: the
+  check has no touch).
 - **Escape ends a drag of data** (T1523), whichever app began it and whichever has the keyboard: it
   is cancelled, so the source is told so and the window under the pointer has its leave and no drop.
   The key is the compositor's: no app is sent its press or its release, so it closes no menu or

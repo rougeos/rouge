@@ -19,9 +19,13 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
 - `<tag>.off`: the compositor's blur turned off with the menu open: it is painted opaque, and no
   picture after that has the stripes; `<tag>.on`: turned on again, blurred again;
 - `<tag>.off-first`: opened with the blur off: opaque from the first picture;
-- `<tag>.leaving`: the picture the compositor fades out of a menu closed at rest, held at its start,
-  keeps the blur, and that menu is the one picture leaving;
+- `<tag>.leaving`, `<tag>.leaving-at-once`: the picture the compositor fades out of a menu closed at
+  rest, or at once after its first picture, held at its start, keeps the blur, and that menu is the
+  one picture leaving;
 - `<tag>.grows`: rows added while open: no picture shows the new part sharp;
+- `fitted.scale-<s>.<menu>`: at 1.5 and 2, a menu, a select's list and a submenu open at the size
+  they keep; `rescaled.menu`: the scale changed under an app that runs, its open menu is dismissed
+  and the next one opens at the size it keeps;
 - `wire.*`, from the app's own requests (WAYLAND_DEBUG=client): a popup's rectangle is told before
   its first buffer; told again when the menu grows; our object is destroyed before the popup's
   surface, unless the compositor dismissed the popup, and nothing else is asked of it after; for a
@@ -71,7 +75,7 @@ class Scene:
         self.log_path = os.path.join(rt, "compositor.log")
         self.log = open(self.log_path, "w")
         self.comp = subprocess.Popen(
-            [COMPOSITOR, "--headless", "--size", f"{SCREEN[0] * scale}x{SCREEN[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
+            [COMPOSITOR, "--headless", "--size", f"{round(SCREEN[0] * scale)}x{round(SCREEN[1] * scale)}", "--scale", str(scale), "--renderer", "pixman",
              "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = os.path.join(rt, name + ".control")
         self.apps = []
@@ -281,6 +285,54 @@ def first(sc, tag, name, open_it, prepare=None, act=None):
     return line
 
 
+def sizes(sc, open_it, n):
+    """Opens what `open_it` does, `n` popups, and gives their ids."""
+    before = set(menus.opened_ids(sc.a))
+    open_it(sc)
+    new_id(sc, before, n)
+    return [i for i in menus.opened_ids(sc.a) if i not in before]
+
+
+def told(sc, id, word):
+    """The sizes of popup `id` in the app's trace: `fitted`, what it opened at; `resized`, after."""
+    said = menus.lines(sc.a, f"overlay-step id={id} {'opened' if word == 'fitted' else word}")
+    return [l.split(f"{word}=")[1].split()[0] for l in said]
+
+
+def fitted(work, scale):
+    """A popup is fitted at the display's scale: it opens at the size it keeps (T1560)."""
+    sc = Scene(work, f"fitted-{round(scale * 100)}", scale)
+    try:
+        for name, open_it, n in (("menu", open_menu, 1), ("select", open_select, 1), ("submenu", open_submenu, 2)):
+            ids = sizes(sc, open_it, n)
+            seen = [(told(sc, i, "fitted"), told(sc, i, "resized")) for i in ids]
+            check(f"fitted.scale-{scale}.{name}", len(ids) == n and all(f and not r for f, r in seen), seen)
+            close_all(sc)
+    finally:
+        sc.end()
+
+
+def rescaled(work):
+    """The scale changed under an app that runs: our compositor dismisses its menu (scale.rs), and
+    the next one opens at the size it keeps."""
+    sc = Scene(work, "rescaled", 1)
+    try:
+        sizes(sc, open_menu, 1)
+        r = ask(sc.ctl, {"cmd": "set_scale", "scale": 2})
+        if not r.get("ok", True):
+            raise RuntimeError(f"set_scale: {r}")
+        shut = wait_for(lambda: not menus.is_open(sc.a), 3, 0.05)
+        menus.settle(sc.a)
+        # The screen has half the points it had: the window is where the compositor put it now.
+        ws = [w for w in ask(sc.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+        sc.w = next(w for w in ws if round(w["width"]) == 360)
+        ids = sizes(sc, open_menu, 1)
+        seen = [(told(sc, i, "fitted"), told(sc, i, "resized")) for i in ids]
+        check("rescaled.menu", bool(shut) and len(ids) == 1 and all(f and not r for f, r in seen), {"shut": shut, "next": seen, "window": sc.w})
+    finally:
+        sc.end()
+
+
 def pictures(work, scale, dark, hidden):
     tag = f"blur.scale-{scale}.{'dark' if dark else 'light'}{'.hidden-bar' if hidden else ''}"
     sc = Scene(work, tag.replace(".", "-"), scale, dark, hidden)
@@ -303,26 +355,34 @@ def pictures(work, scale, dark, hidden):
             got = sc.watch(line, lambda: open_menu(sc))
             check(f"{tag}.off-first", states(got) == ["opaque"] and is_whole(got), {"seen": few(got), "n": len(got), "last": got[-1:]})
             close_all(sc)
-            # A popup still fading out is held too, at full strength, under the next menu, which
-            # then shows that and not the stripes: none is left before the menu that is judged.
-            wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
             sc.material(True)
 
-            open_menu(sc)
-            opened = sc.wait_state(line, "blurred")
-            made = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
-            # The menu rests first: closed sooner, what leaves can lose its blur (T1560).
-            sc.at_rest()
-            ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
-            menus.key(sc.ctl, menus.ESC)
-            wait_for(lambda: not menus.is_open(sc.a), 3)
-            menus.settle(sc.a)
-            held = sc.read(line)
-            told = ask(sc.ctl, {"cmd": "leaving"})["leaving"]
-            ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
-            check(f"{tag}.leaving", opened[0] == "blurred" and len(told["leaving"]) == 1 and told["stats"]["made"] == made + 1 and held[0] == "blurred",
-                  {"open": opened, "held": held, "leaving": told})
-            wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
+            # Closed at once after its first picture, and after it has rested (T1560).
+            for name, is_rested in (("leaving-at-once", False), ("leaving", True)):
+                # A popup still fading out is held too, at full strength, under the next menu, which
+                # then shows that and not the stripes: none is left before the menu that is judged.
+                wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
+                open_menu(sc)
+                opened = sc.wait_state(line, "blurred")
+                made = ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
+                if is_rested:
+                    sc.at_rest()
+                ask(sc.ctl, {"cmd": "hold_leaving", "ms": 0})
+                start, at = time.time(), []
+                menus.key(sc.ctl, menus.ESC)
+                wait_for(lambda: not menus.is_open(sc.a), 3)
+                at.append(round(time.time() - start, 3))
+                menus.settle(sc.a)
+                at.append(round(time.time() - start, 3))
+                # The app's tree is without the menu before the compositor has its popup destroyed.
+                wait_for(lambda: ask(sc.ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"] > made or sc.read(line)[0] == "bare", 3, 0.02)
+                at.append(round(time.time() - start, 3))
+                held = sc.read(line)
+                told = ask(sc.ctl, {"cmd": "leaving"})["leaving"]
+                ask(sc.ctl, {"cmd": "hold_leaving", "ms": None})
+                check(f"{tag}.{name}", opened[0] == "blurred" and len(told["leaving"]) == 1 and told["stats"]["made"] == made + 1 and held[0] == "blurred",
+                      {"open": opened, "before": made, "held": held, "leaving": told, "shut, settled, destroyed at": at})
+                wait_for(lambda: sc.read(line)[0] == "bare", 3, 0.02)
 
         close_all(sc)
         first(sc, tag, "select", open_select)
@@ -418,8 +478,6 @@ def popups_of(err):
 
 def told_first(events):
     """Told before the first commit that has a buffer."""
-    if "buffer" not in events:
-        return False
     at = events.index("commit", events.index("buffer"))
     return "set_rects" in events[:at]
 
@@ -476,8 +534,11 @@ def wire(work):
         seen = [{"dismissed": p["dismissed"], "events": squeeze(p["events"])} for p in popups]
         # Six openings, and one more each time a dismissed menu is opened again for the moment
         # before the app has closed it (popups.rs, `sync`), which the trace does not say.
-        check("wire.counted", len(popups) >= 6 and all(p["material"] for p in popups), {"popups": len(popups), "seen": seen})
-        check("wire.told-first", bool(popups) and all(told_first(p["events"]) for p in popups), seen)
+        # One gone before its first buffer showed nothing: it is not one of the six, nor judged on
+        # when its rectangle was told.
+        drawn = [p for p in popups if "buffer" in p["events"]]
+        check("wire.counted", len(drawn) >= 6 and all(p["material"] for p in popups), {"popups": len(popups), "seen": seen})
+        check("wire.told-first", bool(drawn) and all(told_first(p["events"]) for p in drawn), seen)
         again = max((p["events"].count("set_rects") for p in popups), default=0)
         check("wire.told-again", again >= 2, {"most told of one popup": again, "seen": seen})
         check("wire.let-go-first", bool(popups) and all(let_go_first(p) for p in popups), seen)
@@ -570,6 +631,8 @@ def main():
         runs = [(f"blur.scale-{s}.{'dark' if d else 'light'}", lambda s=s, d=d, h=h: pictures(work, s, d, h))
                 for s, d, h in ((1, False, False), (1, True, True), (2, False, True), (2, True, False))]
         runs += [(f"window.scale-{s}.dark-{d}", lambda s=s, d=d: in_window(work, s, d)) for s in (1, 2) for d in (False, True)]
+        runs += [(f"fitted.scale-{s}", lambda s=s: fitted(work, s)) for s in (1.5, 2)]
+        runs += [("rescaled", lambda: rescaled(work))]
         runs += [("wire", lambda: wire(work)), ("gone", lambda: gone(work)), ("flick", lambda: flick(work))]
         if not PART:
             runs.append(("price", lambda: price(work)))

@@ -15,7 +15,7 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
                                                 to G10) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
-    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
                                                 DL1 to DL5, our packaged apps: the TEST image and
                                                 the app repository of one base run, in a machine
                                                 made for the test and removed after it
@@ -750,7 +750,9 @@ def cmd_test_graphics(args):
 
 REPO = "rougeos/rouge"
 # On the app repository's disk, beside the repository (as in integrity.yml).
-GUEST_SCRIPTS = ("os/tools/app-publish", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py")
+GUEST_SCRIPTS = ("os/tools/app-publish", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
+                 # For --stock-platform alone: its checks, and the framework's call for pictures.
+                 "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
 DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tools/vmtest.py", "os/tools/mac-vm")
 
 
@@ -758,7 +760,7 @@ def cmd_test_delivery(args):
     """integrity.py's DL1 to DL5 on arm64, which has no such job in CI: the
     image and the app repository of one base run."""
     if not args or not args[0].isdigit():
-        die("test-delivery RUN_ID [--downloads DIR] [--memory MB]")
+        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]")
     run = args[0]
     downloads = os.path.abspath(args[args.index("--downloads") + 1]) if "--downloads" in args else os.path.join(D, "downloads")
     os.makedirs(D, exist_ok=True)
@@ -792,7 +794,7 @@ def cmd_test_delivery(args):
         machine_disk(found[0], "32G", downloads)
         apps = fetch(found[1], downloads)
         in_linux("linux-app-disk", apps, app_disk)
-        ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk)
+        ok = run_test("DL1", memory_of(args), app_repo_disk=app_disk, stock_platform="--stock-platform" in args)
         with open(os.path.join(D, "test-dl1", "commits.txt"), "w") as f:
             f.write(said + "\n")
         log("\n" + said)
