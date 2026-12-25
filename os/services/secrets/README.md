@@ -19,8 +19,10 @@ It protects what an app saved from other apps and, with the person's folder encr
 
 - **Who can reach it.** The bus name `org.freedesktop.impl.portal.desktop.rouge-secrets`, on the person's session bus. A sandboxed app cannot call it: its bus is filtered. The person's own programs can, and only the holder of `org.freedesktop.portal.Desktop` is answered. A person's program could take that name while the front end is not running; it could read the files anyway.
 - **What it can do that its caller cannot.** Nothing for another account. A sandboxed app gets, through the front end, the bytes of its own file, which it cannot open itself.
-- **What it reads that the caller controls.** The app id the front end gives: it must be a D-Bus name, is compared whole, and `~/apps/<id>/` must already be a real folder of this account; no link is followed. The descriptor: only a pipe or a Unix stream socket, written without waiting, so a reader that does not read holds nothing up, and the flags of the app's own open file are left as they are. The other arguments are not used.
+- **What it reads that the caller controls.** The app id the front end gives: it must be a D-Bus name, is compared whole, and `~/apps/<id>/` must already be a real folder of this account; no link is followed. The descriptor: only a pipe or a Unix stream socket, written without waiting, so a reader that does not read holds nothing up, and the flags of the app's own open file are left as they are. A pipe or socket that is nearly full can take a part of the bytes, and the answer is then a failure. The other arguments are not used.
 - **When it cannot tell** who calls, which app, or whether the secret is whole: nothing is written, the portal answers that it failed, and the journal says the app's id and the reason, never a byte of a secret. After ten refusals, one in a hundred is logged.
+
+If the whole `apps` folder is put back while the person is signed in, the service sees the new one after its restart, and nobody restarts it today.
 
 The service sees only `~/apps` of the person's folder, has no network, leaves no core dump and nothing in swap. It holds 1.3 MB of its own memory at rest.
 

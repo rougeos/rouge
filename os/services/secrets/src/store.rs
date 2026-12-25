@@ -91,11 +91,18 @@ fn make(folder: &OwnedFd) -> Result<[u8; LENGTH], &'static str> {
     let unnamed = format!("/proc/self/fd/{}", file.as_raw_fd());
     match rustix::fs::linkat(CWD, unnamed, folder, NAME, AtFlags::SYMLINK_FOLLOW) {
         Ok(()) => {
+            // Again, under its name: btrfs does not promise that a file synced without one is
+            // whole under the name given to it later.
+            rustix::fs::fsync(&file).map_err(|_| "the secret cannot be kept")?;
             rustix::fs::fsync(folder).map_err(|_| "the secret cannot be kept")?;
             Ok(secret)
         }
         // Made by another in the meantime: theirs is the secret.
-        Err(Errno::EXIST) => read(folder)?.ok_or("the secret cannot be read"),
+        Err(Errno::EXIST) => {
+            // Its name may not be on the disk yet, and no app may get what a power cut could take.
+            rustix::fs::fsync(folder).map_err(|_| "the secret cannot be kept")?;
+            read(folder)?.ok_or("the secret cannot be read")
+        }
         Err(_) => Err("the secret cannot be kept"),
     }
 }

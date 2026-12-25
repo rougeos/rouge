@@ -2188,10 +2188,11 @@ def judge_secrets(s, signed_out, after, person="u1"):
     inside = run("inside")[1]
     link, short, pipe = s.get("link") or {}, s.get("short") or {}, s.get("full_pipe") or {}
     killed, restarted = s.get("killed") or {}, s.get("restarted") or {}
+    later = after.get("second_app") or {}
 
     def again(d):
         pids = d.get("pids") or ["", ""]
-        return same(d.get("asked") or {}) and pids[1] not in ("", "0", pids[0])
+        return same(d.get("asked") or {}) and not {"", "0"} & set(pids) and pids[0] != pids[1]
 
     sv = s.get("service") or {}
     exposure = re.search(r"exposure level for \S+: ([0-9.]+)", sv.get("exposure") or "")
@@ -2213,10 +2214,12 @@ def judge_secrets(s, signed_out, after, person="u1"):
                                     and "the app has no folder" in journal),
         "a full disk leaves nothing": (run("full_mount")[0] == 0 and nothing(s.get("full") or {})
                                        and s.get("full_left") == "filler" and other(s.get("full_freed") or {})),
-        "a full pipe holds nobody up": (same(pipe.get("next") or {}) and (pipe.get("seconds") or 999) < 60
+        "a full pipe holds nobody up": (same(pipe.get("next") or {}) and pipe.get("flags_kept") is True
                                         and "could not be written at once" in journal),
-        "a link is not followed": nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"],
+        "a link is not followed": (nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"]
+                                   and "the secret cannot be opened" in link.get("said", "")),
         "a short file is left": (nothing(short.get("asked") or {}) and short.get("after") == "10"
+                                 and "the secret is damaged" in short.get("said", "")
                                  and same(s.get("restored_file") or {})),
         "the same after a kill": again(killed),
         "the same after a restart": again(restarted),
@@ -2227,11 +2230,13 @@ def judge_secrets(s, signed_out, after, person="u1"):
                      and re.search(r"CapEff:\s+0{16}", status) is not None
                      and re.search(r"core file size\s+0\s+0", status) is not None),
         "sees only the apps": sv.get("home") == ["apps"],
+        "no swap": sv.get("swap") == "0",
         "small at rest": 0 < memory < 3000,
         "signed out, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
-                                        and signed_out.get("before") == signed_out.get("after")),
-        "the same after a start of the machine": (same(after.get("app") or {})
-                                                  and (after.get("second_app") or {}).get("sha") == got("second_app")[1]),
+                                        and signed_out.get("before") == signed_out.get("after")
+                                        and "rouge-secrets: refused" in signed_out.get("said", "")),
+        "the same after a start of the machine": (same(after.get("app") or {}) and later.get("n") == 64
+                                                  and later.get("sha") == got("second_app")[1]),
     }
 
 

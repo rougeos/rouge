@@ -266,7 +266,7 @@ def secrets(fx, where=None, old="", new="", extra=None):
 
 
 def image_portal(fx, name):
-    fx.write(fx.root, f"usr/share/xdg-desktop-portal/portals/{name}", "[portal]\n")
+    fx.write(fx.root, name, "[portal]\n")
     return fx.users()
 
 
@@ -440,8 +440,11 @@ CASES = [
     ("secrets: a unit that is not its own", "", lambda fx: secrets(fx, SBUS, "rouge-secrets.service", "rouge-portal.service"), 1, "is not one of the service's own user units"),
     ("secrets: one more interface", "", lambda fx: secrets(fx, SPORTAL, "Secret;", "Secret;org.freedesktop.impl.portal.FileChooser;"), 1, "and nothing else"),
     # An image holds no portal backend but ours.
-    ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "rouge-secrets.portal"), 0, ""),
-    ("portals: an image with another's", "", lambda fx: image_portal(fx, "gtk.portal"), 1, "a portal backend that is not ours"),
+    ("ok: portals: an image with ours", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/rouge-secrets.portal"), 0, ""),
+    ("ok: portals: an image with our settings", "", lambda fx: image_portal(fx, PCONF), 0, ""),
+    ("portals: an image with another's", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals/gtk.portal"), 1, "portals/gtk.portal: not ours"),
+    ("portals: an image with other settings", "", lambda fx: image_portal(fx, "usr/share/xdg-desktop-portal/portals.conf"), 1, "portals.conf: not ours"),
+    ("portals: an image with settings in /etc", "", lambda fx: image_portal(fx, "etc/xdg-desktop-portal/portals.conf"), 1, "reads it before the image's own"),
     # Links.
     ("links: to an absolute path", "", lambda fx: link(fx, f"{LIBEXEC}/shadow", "/etc/shadow"), 1, "a link to the absolute path"),
     ("links: '..' in the middle", "", lambda fx: link(fx, f"{LIBEXEC}/mid", "a/../rouge-example"), 1, "'..' may only lead the target"),

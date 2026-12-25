@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use zbus::Connection;
 use zbus::fdo::RequestNameFlags;
 use zbus::message::Header;
-use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue};
+use zbus::zvariant::{OwnedFd, OwnedObjectPath, Value};
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge-secrets";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -39,10 +39,11 @@ impl Secret {
         _handle: OwnedObjectPath,
         app_id: String,
         fd: OwnedFd,
-        _options: HashMap<String, OwnedValue>,
+        // Borrowed from the message: an app chooses how long the token in it is.
+        _options: HashMap<&str, Value<'_>>,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
-    ) -> (u32, HashMap<String, OwnedValue>) {
+    ) -> (u32, HashMap<String, Value<'static>>) {
         let answered = if from_front_end(connection, &header).await {
             self.give(&app_id, fd.into())
         } else {
@@ -102,7 +103,7 @@ fn say(line: impl Display) {
     let _ = std::io::stderr().write_all(format!("rouge-secrets: {line}\n").as_bytes());
 }
 
-/// Returns only when it could not start or the bus is gone; the service manager starts it again.
+/// Returns when the bus is gone, which is no fault (a sign-out), or with why it could not start.
 async fn serve(apps: PathBuf) -> zbus::Result<()> {
     let secret = Secret { apps, refused: AtomicU64::new(0) };
     let connection = zbus::connection::Builder::session()?.serve_at(PATH, secret)?.build().await?;
@@ -121,6 +122,11 @@ fn main() -> ExitCode {
         .build()
         .map_err(|error| error.to_string())
         .and_then(|runtime| runtime.block_on(serve(home.join("apps"))).map_err(|error| error.to_string()));
-    say(ended.err().unwrap_or_else(|| "the session bus went away".into()));
-    ExitCode::FAILURE
+    match ended {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(error);
+            ExitCode::FAILURE
+        }
+    }
 }

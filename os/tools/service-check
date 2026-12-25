@@ -656,16 +656,21 @@ def check_portal(name, top, files, bad):
 
 
 def check_portal_folder(root, bad):
-    """An image holds no .portal file but ours: the front end would take one
-    for whatever our two leave unanswered."""
+    """An image holds no .portal file but ours, and no settings of the front
+    end but ours: it would take another for whatever ours leave unanswered,
+    or instead of them."""
     ours = {f"{n}.portal" for n in PORTALS.values()}
-    try:
-        there = sorted(os.listdir(os.path.join(root, PORTAL_FOLDER)))
-    except FileNotFoundError:
-        return
-    for f in there:
-        if f not in ours:
-            bad.append(f"{PORTAL_FOLDER}/{f}: a portal backend that is not ours")
+    for folder, held in ((os.path.dirname(PORTAL_CONF), {os.path.basename(PORTAL_CONF), "portals"}),
+                         (PORTAL_FOLDER, ours)):
+        try:
+            there = sorted(os.listdir(os.path.join(root, folder)))
+        except FileNotFoundError:
+            continue
+        for f in there:
+            if f not in held:
+                bad.append(f"{folder}/{f}: not ours; the portal's front end would read it")
+    if os.path.lexists(os.path.join(root, "etc/xdg-desktop-portal")):
+        bad.append("etc/xdg-desktop-portal: the front end reads it before the image's own settings")
 
 
 def check_shell_piece(p, full, name, files, bad):

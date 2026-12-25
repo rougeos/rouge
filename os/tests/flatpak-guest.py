@@ -1772,6 +1772,44 @@ echo looked=yes
 """
 
 
+# The portal given a full pipe, both ends of which stay open while the next
+# app asks. So a backend that waits for the reader is still waiting then.
+FULL_PIPE = r"""
+import fcntl, json, os, subprocess, sys, time
+ask, by_hand = sys.argv[1], sys.argv[2]
+read, write = os.pipe()
+os.set_blocking(write, False)
+for size in (4096, 1):
+    try:
+        while True:
+            os.write(write, bytes(size))
+    except BlockingIOError:
+        pass
+os.set_blocking(write, True)
+before = fcntl.fcntl(write, fcntl.F_GETFL)
+subprocess.run(by_hand.replace(" 3 0", f" {write} 0"), shell=True, pass_fds=[write], timeout=60)
+t = time.time()
+try:
+    out = subprocess.run(["flatpak", "run", "--command=bash", sys.argv[3], "-c", ask], capture_output=True,
+                         text=True, timeout=10).stdout
+except subprocess.TimeoutExpired:
+    out = ""
+print(json.dumps({"flags_kept": fcntl.fcntl(write, fcntl.F_GETFL) == before, "seconds": round(time.time() - t, 1),
+                  "next": out}))
+"""
+
+
+def mark():
+    """Where the journal ends now."""
+    return sh("journalctl -n 0 --show-cursor")[1].split("cursor: ")[-1].strip()
+
+
+def said(user, since):
+    """The service's own lines since SINCE."""
+    sh("journalctl --sync")
+    return sh(f"journalctl --no-pager -o cat --after-cursor='{since}' _UID={uid_of(user)} USER_UNIT={SECRETS_UNIT}")[1][-600:]
+
+
 def taken(out):
     """What came down the pipe (od's lines; anything else is a command's words)."""
     data = bytes.fromhex("".join(re.findall(r"^((?: [0-9a-f]{2})+) *$", out, re.M)).replace(" ", ""))
@@ -1873,20 +1911,30 @@ def secrets(user, other):
     res["full_freed"] = ask_by_hand(user, BY_HAND)
 
     # A full pipe is a refusal at once, and the next app is answered.
-    fifo = f"/run/user/{uid_of(user)}/fg-secrets-fifo"
-    t = time.time()
-    out = as_user(user, f"mkfifo {fifo} && exec 7<>{fifo} && {{ dd if=/dev/zero of={fifo} oflag=nonblock bs=4096 count=64 "
-                        f"2>/dev/null; systemd-run --user --scope --quiet --collect --unit=app-{BY_HAND}-{next(SCOPES)}.scope "
-                        f"sh -c 'busctl {ASKED} 3>&7 1>/dev/null; sleep 1'; }}; rm {fifo}", timeout=240)
-    res["full_pipe"] = {"run": out, "seconds": round(time.time() - t, 1), "next": ask_as(user, APP)}
+    script = f"{WORK}/full-pipe.py"
+    with open(script, "w") as f:
+        f.write(FULL_PIPE)
+    os.chmod(script, 0o644)
+    scope = (f"systemd-run --user --scope --quiet --collect --unit=app-{BY_HAND}-{next(SCOPES)}.scope "
+             f"sh -c \"busctl {ASKED} 1>/dev/null; sleep 1\"")
+    out = as_user(user, f"python3 -I {script} '{ASK}' '{scope}' {APP}", timeout=240)[1]
+    try:
+        pipe = json.loads(out.splitlines()[0])
+        pipe["next"] = taken(pipe["next"])
+    except (ValueError, IndexError):
+        pipe = {"out": out[-1500:]}
+    res["full_pipe"] = pipe
     sh(f"umount {full} && rmdir {full}")
     res["forgotten"] = front_forgets(user)
 
     # The file replaced by a link to the right bytes, and cut short.
     sh(f"mv {file} {folder}/fg-kept && ln -s fg-kept {file}")
-    res["link"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c '%F' {file}; readlink {file}")[1].split("\n")}
+    since = mark()
+    res["link"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c '%F' {file}; readlink {file}")[1].split("\n"),
+                   "said": said(user, since)}
     sh(f"rm {file} && cp -p {folder}/fg-kept {file} && truncate -s 10 {file}")
-    res["short"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c %s {file}")[1]}
+    since = mark()
+    res["short"] = {"asked": ask_as(user, APP), "after": sh(f"stat -c %s {file}")[1], "said": said(user, since)}
     sh(f"mv {folder}/fg-kept {file}")
     res["restored_file"] = ask_as(user, APP)
 
@@ -1905,6 +1953,7 @@ def secrets(user, other):
         "status": sh(f"grep -E '^(NoNewPrivs|Seccomp|CapEff):' /proc/{main}/status; grep 'core file' /proc/{main}/limits")[1],
         "home": sh(f"ls -A /proc/{main}/root{home}")[1].split(),
         "memory": sh(f"grep -E '^Private_(Clean|Dirty):' /proc/{main}/smaps_rollup")[1],
+        "swap": sh(f"cat /sys/fs/cgroup$(cut -d: -f3 /proc/{main}/cgroup)/memory.swap.max")[1],
     }
 
     # A snapshot of apps taken, the app's data deleted and the app installed
@@ -1932,7 +1981,9 @@ def secrets_signed_out(other):
         return sh(f"stat -c '%U %a %i' {home}; ls -A {home}")[1]
     res = {"manager": sh(f"systemctl start user@{uid_of(other)}.service"), "before": look()}
     res["known"] = front_knows(other, [NO_FOLDER])
+    since = mark()
     res["asked"] = ask_by_hand(other, NO_FOLDER)
+    res["said"] = said(other, since)
     res["after"] = look()
     front_forgets(other)
     res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(other)} USER_UNIT={SECRETS_UNIT} | tail -10 | cut -c1-240")[1]
