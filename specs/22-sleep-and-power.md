@@ -445,7 +445,7 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
 
 **Built for both images** (TEST first; the product image since D157, branch `base/startup-2`):
 
-- **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image and kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
+- **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image with its version and which kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
 - **Why there:** it is on disk and survives restarts; it is encrypted, and kernel logs can hold network names, addresses, device serial numbers and file names; it opens at boot without anyone signing in. The users' folders are wrong for it: the machine's crash belongs to no user.
 - **Who can read it:** root only (the area is root-only; `crash/` is mode 0700). Later, the error-reporting service and an administrator's view in Settings, through our own interface; never apps or agents.
 - **Size and pruning:** each crash is about 10 to 40 KiB. Kept: the newest 20 directories and at most 4 MiB in all, pruned at each collection, oldest first. The area is 128 MiB.

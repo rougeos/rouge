@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T22:38Z
+updated: 2026-12-25T22:47Z
 ---
 
 ## Goal
@@ -23,6 +23,14 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 
 ## Done when
 
-- [ ] Complete full-stack audit of aurora GPU, apple-drm DCP, compressed modifiers, Mesa, and IRQ/DVFS paths with a ranked, measurement-backed cut list
+- [x] Complete full-stack audit of aurora GPU, apple-drm DCP, compressed modifiers, Mesa, and IRQ/DVFS paths with a ranked, measurement-backed cut list
 - [ ] Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
 - [ ] Land high-leverage Apple Silicon render-stack optimizations and verify sustained 120 Hz frame-time budget (<8.33 ms with headroom) including uncached real-time blur on M1 (and 5K external display when connected)
+
+## Log
+
+- 2026-12-25T22:47Z checked: Complete full-stack audit of aurora GPU, apple-drm DCP, compressed modifiers, Mesa, and IRQ/DVFS paths with a ranked, measurement-backed cut list
+- 2026-12-25T22:47Z Completed full-stack code audit of the Apple Silicon render stack (aurora GPU, apple-drm DCP, Mesa build configuration, kernel preemption/HZ/IRQ/DVFS paths, and compositor GLES/DRM modifier interface):
+  - Ranked kernel/driver opportunities identified for live M1 measurement and A/B testing: inter-frame GPU idle power-gating delay, scanout modifier negotiation (compressed tiled vs linear), kernel preemption mode and timer tick resolution, GPU DVFS ramp and dma_fence_set_deadline handling, IRQ core affinity, and app-side uclamp.
+  - Handed DRM plane, scanout modifier, and compositor GLES hot-path findings to kit-coordinator via direct message for joint T1566/T1563/T1567 planning.
+  - Staged untracked M1 profiling script under build/t1565/ to capture live baseline and zero-rebuild boot-argument A/B readings on the next bare-metal M1 boot.

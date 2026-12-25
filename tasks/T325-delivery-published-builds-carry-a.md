@@ -1,11 +1,11 @@
 ---
 id: T325
 title: Delivery: published builds carry a version (D194)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-25T00:39Z
+updated: 2026-12-25T22:52Z
 ---
 
 ## Goal
@@ -44,7 +44,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
+- [x] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
 - [x] The registry holds a tag with the version for each published build, and the Release's title and notes show it
 - [x] Two builds of one commit still give the same composefs digest: the version is in no file of the image
 - [x] A helper that parses and orders versions, with its self-test, for T265 to use
@@ -104,3 +104,11 @@ Lean: 1
 - 2026-12-25T00:39Z checked: Two builds of one commit still give the same composefs digest: the version is in no file of the image
 - 2026-12-25T00:39Z Item 3 is shown by the daily check: the images' elements, the test and the Nvidia one included, come out the same, byte for byte, when built again (run 51683179520 for main's present ones). The version is written after that, at the sealing, as a label of the image and in no file of it.
   - Left: item 1 on aarch64.
+- 2026-12-25T22:52Z checked: bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
+- 2026-12-25T22:52Z done
+
+## Result
+
+Every published build carries a version, taken from its commit (D194): in the image's label, in a tag and in the release's title.
+
+A computer shows it for what runs and what is staged. The staged one is read in every full run on x86_64; the running one also on the test PC and in an arm64 virtual machine (T568).

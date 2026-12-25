@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T20:55Z
+updated: 2026-12-25T22:44Z
 parent: T1558
 ---
 
@@ -51,3 +51,7 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - d, tried on a running TEST system in my VM: a whole installation through the service; root refused; a changed disk refused; the service killed mid-copy leaves a failed state, an unfinished disk, no mounts, and a new plan installs.
   - e: the target, the generator with its list of what may run, a placeholder screen. The mode itself is tried once this run's image is there.
 - 2026-12-25T20:55Z Corrections A to C are written and their unit tests seen red. Measured on a normal start: the generator as shell 0.5 ms, a Python one 8.8 ms.
+- 2026-12-25T21:34Z The setup screens' user is a service of its own (services/setup, number 855; 854 is base/leave's). sources now fails a user without a number. Not pushed yet.
+- 2026-12-25T21:37Z Run of pieces a to e: the images and all update tests pass; lint fails on both processors on the setup user's register row, fixed locally.
+- 2026-12-25T22:11Z Trial of the mode: /etc is transient on the image, so the branch's files are laid into a copy of the run's image and sealed locally; building.
+- 2026-12-25T22:44Z Trial of the mode: it starts and Probe is right. The install ran out of space: bootc put its copy of the layers (over 4 GB) in the stick's memory, not on the target disk. A fix in the engine is being tried.

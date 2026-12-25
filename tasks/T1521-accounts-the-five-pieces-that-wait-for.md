@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T17:56Z
+updated: 2026-12-25T21:35Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -85,3 +85,4 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 - 2026-12-25T17:56Z Full run 51821013201 on 41a2a0833: success, 284 pass, 6 recorded, none failed, in 35 minutes. Read by the OS coordinator. The sign-in screen's test (G20) passes whole.
   - One small change is on the branch since, not pushed: T1556's second step (2585a2145). It goes with the next push, which the landing needs anyway.
   - The branch waits for the second outside reader only (T1487). The reading material is ready.
+- 2026-12-25T21:35Z One more small repair on the joint branch, found by a new check of the installer's: the sign-in screen's user had no fixed number, so its file would have moved the numbers of the service users after it. It is 849 now. Goes with the final run.
