@@ -21655,10 +21655,6 @@ def lock_check(renderer, target, work):
             return bool(wait_for(lambda: len(a.asked) > n, 3, 0.01))
 
         wait_for(c.can_lock, 5)
-        c.click_window()
-        c.orders()
-        time.sleep(0.3)
-        say(c.stage() == "open", f"an order of the menu's piece with no press on it does nothing: {c.stage()}")
         by_menu(c)
         say(stage_is(c.ctl, "locked"), f"the menu's line locks it: {c.stage()}")
 
@@ -21704,6 +21700,10 @@ def lock_check(renderer, target, work):
         say(late == b'{"answer":"right"}\n' and c.stage() == "locked", f'a "right" after the limit opens nothing: {late}, {c.stage()}')
         ok = tries()
         say(ok and stage_is(c.ctl, "open"), f"and the next try opens it: {c.stage()}")
+        c.click_window()
+        c.orders()
+        time.sleep(0.3)
+        say(c.stage() == "open", f"an order of the menu's piece after a press on a window does nothing: {c.stage()}")
 
         # Each other answer.
         for says, sign, is_kept in (
