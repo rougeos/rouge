@@ -38,7 +38,7 @@ const OUT = resolve(args[0]?.startsWith("--") ? "app-frame" : (args[0] ?? "app-f
 const SIZES = option("sizes", "1200x800,2560x1600,5120x2880").split(",");
 const ROUNDS = Number(option("rounds", "3"));
 const MEASURE_MS = Number(option("ms", "3000"));
-const ALL = ["mover", "sidebar", "patch-10", "patch-30", "patch-50", "patch-70", "flick", "typing", "video", ...(IS_INPUT ? ["flick-react", "resize"] : [])];
+const ALL = ["mover", "sidebar", "patch-10", "patch-30", "patch-50", "patch-70", "unseen", "flick", "typing", "video", ...(IS_INPUT ? ["flick-react", "resize"] : [])];
 const SCENES = option("scenes", ALL.join(",")).split(",");
 const COMPOSITOR = process.env.KIT_COMPOSITOR || "rouge-compositor";
 const SCALE = 2;
@@ -162,9 +162,14 @@ async function drive(d, scene, stop) {
     }
   } else if (scene === "resize") {
     // The bottom right corner, from just outside the window, dragged out and back.
-    const [x, y] = [w.x + w.width + 2, w.y + w.height + 2];
-    const hit = await d.ask({ cmd: "test_motion", x, y });
-    if (!hit.edges) throw new Error(`no grip at ${x},${y} beside the window`);
+    const frame = w.frame ?? w;
+    let x, y, hit;
+    for (const off of [2, 4, 1, 6, -1, -3]) {
+      [x, y] = [frame.x + frame.width + off, frame.y + frame.height + off];
+      hit = await d.ask({ cmd: "test_motion", x, y });
+      if (hit.edges) break;
+    }
+    if (!hit.edges) throw new Error(`no grip at the window's corner: ${JSON.stringify({ x: w.x, y: w.y, width: w.width, height: w.height, frame: w.frame, pointer: hit })}`);
     await d.ask({ cmd: "test_button", x, y, state: "press" });
     let widest = w.width;
     for (let i = 0; !stop.now; i++) {
@@ -221,6 +226,7 @@ async function run(d, size, scene, round) {
   }
   const result = read(base, { before, after, window, cores });
   // A scene that nothing moved measures nothing.
+  if (result && kind === "patch" && !result.changed) throw new Error("the patch changed nothing that is drawn");
   // A list of React's rows has no place to read: the rows it was asked for say that it moved.
   if (result && ((kind === "flick" && !result.report.scrolled) || (kind === "flick-react" && !result.asked) || (kind === "typing" && !result.report.typed))) throw new Error("the input did not arrive");
   return result;
@@ -244,13 +250,20 @@ function read(base, { before, after, window, cores }) {
   const { begins, ends } = marks;
   if (!begins || !ends) return undefined;
   const inside = batches.filter(b => b.at >= begins.at && b.at <= ends.at);
-  // What a change took to the batch: from the app's own change, or from the event it answers.
+  // What a change took to the batch. The app's own change goes to the first batch after it. A batch that
+  // answers an event is read from the last one before it: most events call for no batch.
   const react = inside.filter(b => b.event === "trace").map(b => b.handlerMs + b.renderMs + b.commitMs);
   let i = 0;
-  for (const at of ends.changes.length ? ends.changes : asked.filter(at => at >= begins.at && at <= ends.at)) {
+  for (const at of ends.changes) {
     while (i < inside.length && inside[i].at < at) i++;
     if (i === inside.length) break;
     react.push(inside[i++].at - at);
+  }
+  if (!ends.changes.length) {
+    for (const batch of inside.filter(b => b.event === "trace-batch")) {
+      const at = asked.findLast(at => at >= begins.at && at <= batch.at);
+      if (at !== undefined) react.push(batch.at - at);
+    }
   }
   // The renderer logs what the card draws, and no frame of its own processor renderer.
   if (!existsSync(`${base}.frames`)) throw new Error("no frame log: the window was drawn on the processor (with no card, run with RUNE_CPU_FIRST=off)");
@@ -274,7 +287,7 @@ function read(base, { before, after, window, cores }) {
   const js = key => ends.counted.js[key] - begins.counted.js[key], native = key => ends.counted.native[key] - begins.counted.native[key];
   const card = before.card === undefined || after.card === undefined || !frames.length ? undefined : (after.card - before.card) / 1e6 / frames.length;
   return {
-    asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
+    changed: frames.filter(f => f.change).length, asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
     nodes: frames.map(f => f.nodes), shaped: frames.map(f => f.shaped), instances: frames.map(f => f.instances),

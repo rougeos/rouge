@@ -15,7 +15,7 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 type RowData = { id: number; name: string };
-type Scene = "flick" | "flick-react" | "mover" | "sidebar" | "typing" | "resize" | "video" | "patch";
+type Scene = "flick" | "flick-react" | "mover" | "sidebar" | "typing" | "resize" | "video" | "patch" | "unseen";
 
 //
 // Constants.
@@ -108,6 +108,11 @@ const Patch = tiwi.view`
   absolute
   top-0
   left-0
+  bg-blue-500
+`;
+
+const OtherPatch = tiwi(Patch)`
+  bg-blue-300
 `;
 
 const Row = tiwi.view`
@@ -173,6 +178,7 @@ const App: FC = () => {
           {LINES.map(line => <Label key={line}>{line}</Label>)}
         </Side>
         <Main>
+          {SCENE === "unseen" ? <Box aria-label={`Changed ${frame} times`} /> : null}
           {SCENE === "typing" ? <Field autoFocus value={text} onChangeText={setText} /> : null}
           {SCENE === "typing" ? <Label>{`${text.length} characters`}</Label> : null}
           {SCENE === "flick" ? (
@@ -190,7 +196,9 @@ const App: FC = () => {
         </Main>
       </Page>
       {SCENE === "mover" ? <Spin /> : null}
-      {SCENE === "patch" ? <Patch style={{ w: "full", h: `${PATCH}%`, bg: frame % 2 ? "#3366cc" : "#cc6633" }} /> : null}
+      {SCENE === "patch" ? (
+        frame % 2 ? <Patch style={{ w: SIZE.width, h: (SIZE.height * PATCH) / 100 }} /> : <OtherPatch style={{ w: SIZE.width, h: (SIZE.height * PATCH) / 100 }} />
+      ) : null}
     </Window>
   );
 };
