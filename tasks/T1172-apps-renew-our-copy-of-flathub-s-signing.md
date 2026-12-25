@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:01Z
+updated: 2026-12-25T21:28Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ Our copy is renewed when Flathub publishes the next key, at the latest in May 20
 
 - [ ] The image has Flathub's new key, and an install from Flathub works with it
 - [ ] A check fails the build when the key in the image has less than 60 days left
+
+## Log
+
+- 2026-12-25T21:28Z A check is written (os/tools/key-days, on base/small-checks): the lint job reads the keys in each image and fails when one has fewer than 60 days left. On the test PC's image today: until 2027-06-14, 170 days; with a limit of 200 it fails and says so. It lands with the next small build.

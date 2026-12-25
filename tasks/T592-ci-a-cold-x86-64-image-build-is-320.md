@@ -1,11 +1,11 @@
 ---
 id: T592
 title: CI: a cold x86_64 image build is 320 minutes of serial work; make it fit one run
-status: queued
-owner: coordinator
+status: in-progress
+owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T00:48Z
+updated: 2026-12-25T21:26Z
 ---
 
 ## Goal
@@ -21,3 +21,9 @@ A warm run is not affected: this is the cost of losing the cache, which happened
 - [ ] It is known why one element is built at a time (a setting of ours, or the runner's four processors), with what two builders at once does to the kernel's time on a hosted runner
 - [ ] A proposal, with its measured or estimated cold time: the kernel, Node and freedesktop-sdk's missing elements each built in a job of its own that saves its entry, in parallel, before the image job; or larger runners for a cold run only, with their cost for the owner
 - [ ] Why 54 freedesktop-sdk elements are not served by its public cache is written down, with whether any of them could be
+
+## Log
+
+- 2026-12-25T21:26Z started
+- 2026-12-25T21:26Z Two elements at once is tried on the image job, on the same tree as run 51845616253, whose first build of a branch took 1155 s on x86_64 and 1132 s on arm64, one element after the other (run 51850416736).
+  - Why it was one at a time: a setting of ours since the first commit, and a trial of T084 in which three images composed side by side were slower. The image job composes one image now.
