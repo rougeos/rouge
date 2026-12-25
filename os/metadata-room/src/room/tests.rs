@@ -38,6 +38,8 @@ struct Fake {
     chunks: Vec<Chunk>,
     anchors: Vec<u64>,
     filler: u64,
+    /// In use inside the metadata, beside the filler.
+    other: u64,
     writes: u64,
     fail_fill: bool,
 }
@@ -53,12 +55,13 @@ impl Fake {
             chunks: vec![Chunk { start: GIB, length: l }],
             anchors: vec![],
             filler: 0,
+            other: 0,
             writes: 0,
             fail_fill: false,
         }
     }
     fn used(&self) -> u64 {
-        MIB + self.filler * 8 * MIB
+        MIB + self.other + self.filler * 8 * MIB
     }
     fn total(&self) -> u64 {
         self.chunks.iter().map(|c| c.length).sum()
@@ -178,6 +181,31 @@ fn too_little_unallocated_takes_nothing() {
         o => panic!("{o:?}"),
     }
     assert_eq!((f.total(), f.filler), (256 * MIB, 0));
+}
+
+#[test]
+fn where_no_chunk_may_be_taken_filler_stays_under_the_kernels_line() {
+    // Two chunks of 1 GiB, one of them held, and nothing unallocated.
+    let line = 2 * GIB / 5 + PIECE_AND_MARGIN;
+    assert_eq!(slack(2 * GIB), line);
+    assert_eq!(slack(256 * MIB), 64 * MIB + PIECE_AND_MARGIN);
+    let two = |free_inside: u64| {
+        let mut f = Fake::new(200);
+        f.chunks.push(Chunk {
+            start: 2 * GIB,
+            length: GIB,
+        });
+        f.anchors = vec![GIB];
+        f.unallocated = 0;
+        f.other = f.total() - MIB - free_inside;
+        f
+    };
+    let mut f = two(line - 1);
+    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { added: 0, .. })));
+    assert_eq!(f.writes, 0);
+    let mut f = two(line);
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { added, .. }) if added == GIB));
+    assert_eq!((f.total(), f.filler), (2 * GIB, 0));
 }
 
 #[test]

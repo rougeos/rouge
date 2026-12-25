@@ -41,9 +41,20 @@ pub fn chunk_length(size: u64) -> u64 {
     }
 }
 
-/// Under this much free inside the metadata's chunks, more filler may make
-/// the kernel take a chunk, so it is written only where one may be taken.
-const SLACK: u64 = 64 * MIB;
+/// A piece of filler inside the metadata, and the 2 MiB the kernel's rule
+/// below counts beside what is used.
+const PIECE_AND_MARGIN: u64 = 10 * MIB;
+
+/// The free space inside the metadata's chunks (`total` bytes) under which
+/// one more piece of filler may make the kernel take a chunk, so that it is
+/// written only where one may be taken. Linux 7.4, fs/btrfs/block-group.c,
+/// `should_alloc_chunk`: unless forced, a chunk is taken once
+/// `used + 2 MiB` reaches 80 % of `total`, `used` being what is in use,
+/// reserved, pinned or read-only. (It is also forced when a reservation does
+/// not fit, which takes far less free than this.)
+fn slack(total: u64) -> u64 {
+    (total / 5).max(64 * MIB) + PIECE_AND_MARGIN
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chunk {
@@ -206,7 +217,8 @@ fn fill_until_held(disk: &mut impl Disk, want: u64, anchors: &mut Vec<u64>) -> R
             return Ok(true);
         }
         let every_chunk_held = s.chunks.iter().all(|c| anchors.iter().any(|&a| c.holds(a)));
-        if (every_chunk_held || s.metadata_free < SLACK) && !may_take_a_chunk(&s) {
+        let total = s.chunks.iter().map(|c| c.length).sum();
+        if (every_chunk_held || s.metadata_free < slack(total)) && !may_take_a_chunk(&s) {
             return Ok(false);
         }
         if pieces >= disk.most_pieces(&s, want) {

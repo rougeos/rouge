@@ -335,7 +335,7 @@ def before(user, other, out_user, never_user):
         "SV12": ["churn", "root", "threads", "limit"],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
-        "SV15": ["unit", "order", "total", "second"],
+        "SV15": ["unit", "time", "order", "total", "second"],
     })
     uid = pwd.getpwnam(user).pw_uid
     ouid = pwd.getpwnam(other).pw_uid
@@ -534,8 +534,10 @@ def sv15(V):
     log = sh(f"journalctl -b -u {unit} --no-pager -o cat | grep 'metadata room'")[1]
     ran = int(state["ExecMainStartTimestampMonotonic"] or 0)
     ended = int(state["ExecMainExitTimestampMonotonic"] or 0)
+    took = (ended - ran) / 1e6
     V.note("SV15", "unit", state["Result"] == "success" and state["ExecMainStatus"] == "0" and ran > 0 and ended >= ran,
-           f"{state}; {(ended - ran) / 1e6:.1f} s; {log}")
+           f"{state}; {log}")
+    V.note("SV15", "time", 0 <= took <= 60, f"the unit took {took:.1f} s on this disk (at most 60)")
     accounts = int(prop("rouge-accounts.service", "ExecMainStartTimestampMonotonic") or 0)
     V.note("SV15", "order", 0 < ended <= accounts, f"ended at {ended}, the account service started at {accounts}")
     rc, usage, err = sh("btrfs filesystem usage -b /var/lib/rouge/machine")

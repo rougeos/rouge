@@ -1543,7 +1543,7 @@ SV_TITLES = {
              "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
              "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
              "fails if SV2 failed"),
-    "SV15": ("The partition's metadata has its room", "rouge-metadata-room.service ran well and ended before the account "
+    "SV15": ("The partition's metadata has its room", "rouge-metadata-room.service ran well, in at most 60 s, and ended before the account "
              "service started; the metadata's total on the test disk is what the rule says for its size; the program run "
              "again finds nothing to do (spec 26 section 10)"),
 }
