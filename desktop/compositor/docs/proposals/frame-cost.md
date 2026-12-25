@@ -6,7 +6,8 @@ T1567, step 1: read, count, rank. Nothing that is drawn changes.
 with no graphics card takes to draw are not to be quoted as anything.
 
 **In short.** For opaque windows the compositor already draws little more than what changed: between
-1.00 and 1.16 times as many pixels in every scene counted. What is left to save is composing that
+1.00 and 1.16 times as many pixels in every scene counted. A window with our material costs up to 1.5
+times, while it moves. What is left to save is composing that
 could be skipped altogether: a video, or an app over the whole screen, shown by the card from the
 app's own picture. Neither happens today, for reasons that are ours to remove.
 
@@ -39,6 +40,24 @@ drawn (a pixel drawn twice counts twice). The buffers are two frames old.
 | A video in a window, a window over part of it | 1.819, 1.924 | 2.074, 2.240 |
 | Over the whole screen, something small moving | 0.001, 0.001 | 0.001, 0.001 |
 | A video over the whole screen | 4.096, 4.097 | 14.746, 14.747 |
+| Our material round an opaque middle: the content changed | 1.604, 1.620 | 6.941, 6.944 |
+| Our material round an opaque middle: the window dragged | 1.189, 1.797 | 3.995, 5.157 |
+
+## The material: whose pixels are whose
+
+The last two scenes have a window of the test program's with our material all round an opaque
+middle, over another window. The blur is on, and its picture is kept from frame to frame, as in a
+session.
+
+- **The blur's** (T1563 reads these): making its picture, which happens off screen and is not in
+  these counts, and drawing that picture, counted as `material`: 0.449 million pixels a frame in the
+  drag at 2560x1600, 0.884 at 5120x2880, and none when only the content changes.
+- **The base frame's**: everything else.
+- What lies under the material is not drawn into the screen: the kept picture is opaque. It is drawn
+  off screen when the picture is made.
+- Dragged, the material's ring is written twice, the blur's picture and then the window's own
+  translucent pixels: with the shadow, 0.609 million pixels a frame at 2560x1600 and 1.163 at 5K.
+- When the content changes, the ring is not drawn again, and no blur was made while counted.
 
 At 5120x2880 and 1.5, with the list scrolled:
 
@@ -112,9 +131,10 @@ microseconds with three windows.
 | 3 | A compressed layout for our pictures, where only the plain one is shared | guess: memory traffic of every frame, none of the pixel counts | a layout the screen shows wrong | the log's warning, then the card's timer before and after |
 | 4 | Keep the exact way where the shrink way is not clearly better to look at | counted: 14.8 million pixels a whole-screen change at 5K and 1.5; computed from its size: a 105 MB picture | the look between whole scales | the two ways side by side on a real panel |
 | 5 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | as 1, with a menu moved over the video |
-| 6 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
+| 6 | The material's ring drawn once, the blur's picture and the window's pixels together | at most the material's own pixels: 0.9 million at 5K in a drag, none when content changes (counted); what it saves of the time is a guess | a drawing program of our own for windows over a material | the counts of the two material scenes, and pictures compared |
+| 7 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
 
-Nothing in the scene's own drawing comes near the first four.
+Nothing in the drawing of the scene itself comes near the first four.
 
 Not worth cutting: the shadow while dragging (0.29 million pixels at 5K, 6% of what is written,
 and the look would change) and the rounded corners.

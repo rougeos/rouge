@@ -183,6 +183,8 @@ def read(ctl, window, seconds, headless):
 
 def show(title, got, elements):
     print(f"=== {title}", flush=True)
+    if not got["pixels"]["passes"]:
+        print("  no frame was drawn while it was read (a window to be dragged: was it?)")
     for name, p in got["pixels"]["passes"].items():
         n = max(p["frames"], 1)
         mp = lambda v: f"{v / n / 1e6:.3f}"
