@@ -14,6 +14,7 @@
 //                       (test_input); without it the app makes the changes itself, and there is no resize
 //   KIT_ADDON           a native module built with the feature `frame-profile`
 //   KIT_COMPOSITOR      else the machine's rouge-compositor
+//   RUNE_CPU_FIRST=off  on a machine with no card: the app draws with the software GPU, which has a frame log
 //
 // Each step is read over all the frames of all the rounds: the middle, the 95th and 99th of a hundred and
 // the largest, in ms.
@@ -208,8 +209,8 @@ async function run(d, size, scene, round) {
     driving.catch(() => {}); // Thrown again below, once the app has ended.
     await until("the app to end", MEASURE_MS + 20_000, () => said("ends") || child.exitCode !== null);
     clearInterval(watch);
-    after = await sample();
     stop.now = true;
+    after = await sample();
     await driving;
   } finally {
     stop.now = true;
@@ -250,6 +251,8 @@ function read(base, { before, after, window, cores }) {
     if (i === inside.length) break;
     react.push(inside[i++].at - at);
   }
+  // The renderer logs what the card draws, and no frame of its own processor renderer.
+  if (!existsSync(`${base}.frames`)) throw new Error("no frame log: the window was drawn on the processor (with no card, run with RUNE_CPU_FIRST=off)");
   const frames = readFileSync(`${base}.frames`, "utf8").split("\n").flatMap(line => {
     try {
       const f = JSON.parse(line);
@@ -325,7 +328,7 @@ let failed = 0;
 for (let round = 1; round <= ROUNDS; round++) {
   for (const size of SIZES) {
     const d = await desktop(size);
-    if (round === 1) say([`${size}: the compositor draws with ${d.info.renderer} (${d.info.backend})`]);
+    if (round === 1) say([`${size}: the compositor: ${d.info.backend}`]);
     for (const scene of SCENES) {
       const result = await run(d, size, scene, round).catch(error => void console.log(`${size} ${scene}: ${error.message}`));
       if (result && result.frames) (cases.get(`${size} ${scene}`) ?? cases.set(`${size} ${scene}`, []).get(`${size} ${scene}`)).push(result);

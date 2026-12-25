@@ -31,6 +31,7 @@ const MEASURE_MS = Number(process.env.MEASURE_MS ?? 3000);
 const TOO_LATE_MS = 1000;
 /** How often the sidebar opens or closes: its motion and a short rest. */
 const SIDEBAR_MS = 500;
+const LINGER_MS = 1000;
 const ROWS: RowData[] = Array.from({ length: 10_000 }, (_, i) => ({ id: i, name: `Row ${i} of a long list` }));
 const LINES = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of what a window shows`);
 const BOXES = Array.from({ length: 40 }, (_, i) => i);
@@ -124,7 +125,8 @@ const Virtual = tiwi(VirtualList<RowData>)`
 `;
 
 const Video = tiwi(Image)`
-  grow
+  w-full
+  h-full
 `;
 
 //
@@ -170,6 +172,7 @@ const App: FC = () => {
         </Side>
         <Main>
           {SCENE === "typing" ? <Field autoFocus value={text} onChangeText={setText} /> : null}
+          {SCENE === "typing" ? <Label>{`${text.length} characters`}</Label> : null}
           {SCENE === "flick" ? (
             <Template listRef={list} items={ROWS} keyField="id" rowHeight={28} row={r => <Row><Label>{r.name}</Label></Row>} />
           ) : SCENE === "flick-react" ? (
@@ -223,6 +226,8 @@ async function run(): Promise<void> {
     }
   }
   say("ends", { counted: await counted(), changes, report: await app.report() });
+  // app_frame.mjs reads what the kernel says of this process while it is still there.
+  await pause(LINGER_MS);
   quit();
 }
 
