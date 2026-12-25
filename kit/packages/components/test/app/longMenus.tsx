@@ -75,7 +75,8 @@ const App: FC = () => {
         </ContextMenu>
       </AreaAt>
       <Menu testID="long" label="Long" entries={ITEMS} onAction={setPicked} trigger={<Button>Long</Button>} />
-      <Select label="Pick" options={OPTIONS} defaultValue="v40" width={100} onChange={setPicked} testID="pick" />
+      {/* Wide, so that no row's text reaches the middle of the list, where the strips' marks are read. */}
+      <Select label="Pick" options={OPTIONS} defaultValue="v40" width={220} onChange={setPicked} testID="pick" />
       <Menu testID="short" label="Short" entries={SHORT} onAction={setPicked} trigger={<Button>Short</Button>} />
       <Readout testID="out-picked" role="status" aria-label={`out-picked=${picked}`}>{picked}</Readout>
     </Page>
