@@ -123,7 +123,7 @@ OBJECT = re.compile(r"(\w+)[@#](\d+)")
 
 def outlived(log):
     """What an app told our compositor for its windows, from its own requests (WAYLAND_DEBUG=client):
-    how many shape and material objects it made, those it still had as their window was destroyed,
+    how many shape and material objects it made, those it still had (and names' objects, T1522) as their window was destroyed,
     and what it asked of a surface that was gone. The last two are empty in an app that is right."""
     made, of, gone, kept, late = {"rouge_window_shape_v1": 0, "rouge_material_v1": 0}, {}, set(), [], []
     for line in open(log, errors="replace"):
@@ -135,6 +135,8 @@ def outlived(log):
         if what in ("get_window_shape", "get_material") and len(named) == 2:
             of[named[0]] = named[1]
             made[named[0][0]] += 1
+        elif what == "restore_toplevel" and len(named) == 2:
+            of[named[0]] = named[1]
         elif what == "create_surface" and named:
             gone.discard(named[0])
         elif (kind, id_) in gone:

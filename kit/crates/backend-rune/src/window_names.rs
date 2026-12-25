@@ -74,7 +74,7 @@ struct Of {
     is_left: Cell<bool>,
     /// It has drawn its first frame, so the desktop has answered.
     is_answered: Cell<bool>,
-    /// Dropped only as the window is released; what is left at the thread's end is not (shape.rs, `Held`).
+    /// Dropped as the window is released or goes; what is left at the thread's end is not (shape.rs, `Held`).
     #[cfg(target_os = "linux")]
     named: crate::shape::Held<wl::Named>,
 }

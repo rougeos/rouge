@@ -4,14 +4,16 @@ the renderer's line in its log that says why, no signal and no core.
 Our compositor, headless; in it the components' app window (test/app/appWindow.tsx), opened with
 `--title-bar hidden` (the window's shape and its material told on the window's own connection,
 shape.rs and material.rs: our objects on the renderer's display, which each round checks are
-there), with the compositor's title bar (none of our objects), and `named`: the shaped window of an
-app with an id and a data folder, so that the desktop knows the window by a name (window_names.rs;
-each round checks that the session was answered and the name told).
+there), with the compositor's title bar (none of our objects), and `named`: two shaped windows, the
+app's own and a further one, of an app with an id and a data folder, so that the desktop knows each by
+a name (window_names.rs; app/windowNames.tsx; each round checks that the session was answered and both
+names told).
 Once its first frame is drawn, the compositor is ended, by SIGTERM and by SIGKILL, ROUNDS times
 each, on each painter (gpu, cpu). Each round counts how the app ended: its exit status, or the
 signal that ended it, or still running after END_BOUND_S.
 
     python3 packages/components/test/compositor_gone.py     # after building test/app/appWindow.tsx
+                                                             # and test/app/windowNames.tsx
 
 COMPOSITOR_GONE_ROUNDS sets the rounds (20); COMPOSITOR_GONE_VARIANTS the windows
 (shaped,plain,named); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
@@ -39,6 +41,7 @@ END_BOUND_S = 5.0
 # What the app says as it ends for that: the renderer's line as its loop ends on the lost
 # connection ("run: OS windowing error: Wayland display read error: ..."), before it exits 1.
 SAID = "OS windowing error"
+NAMED_BUNDLE = os.path.join(HERE, "app", "dist", "windowNames.mjs")
 # The `named` app's id, and the start of a line of the protocol (WAYLAND_DEBUG) in its log.
 APP = "com.rougeos.test.CompositorGone"
 PROTOCOL_LINE = re.compile(r"\[ *\d+[.:]\d+")
@@ -72,14 +75,16 @@ def named_app(rt):
     os.mkdir(where)
     os.makedirs(data)
     with open(os.path.join(where, "package.json"), "w") as f:
-        json.dump({"name": "compositor-gone", "private": True, "kit": {"id": APP, "titleBar": "hidden", "size": [640, 400]}}, f)
-    return where, data, {"XDG_DATA_HOME": data, "WAYLAND_DEBUG": "client"}
+        json.dump({"name": "compositor-gone", "private": True, "kit": {"id": APP, "titleBar": "hidden", "size": [420, 300]}}, f)
+    windows = [{"key": "a", "id": "doc-a"}, {"key": "b", "id": "doc-b"}]
+    return where, data, {"XDG_DATA_HOME": data, "WAYLAND_DEBUG": "client", "NAMES_SOCK": os.path.join(rt, "names.sock"),
+                         "NAMES_START": json.dumps(windows)}
 
 
 def has_name(a, data):
-    """Whether the desktop has answered the app's session (its id is kept) and been told a window's name."""
+    """Whether the desktop has answered the app's session (its id is kept) and been told both windows' names."""
     kept = os.path.join(data, ".window-session")
-    return os.path.exists(kept) and "restore_toplevel(" in open(a.err_path, errors="replace").read()
+    return os.path.exists(kept) and open(a.err_path, errors="replace").read().count("restore_toplevel(") >= 2
 
 
 def one_round(n, variant, painter, sig):
@@ -94,10 +99,10 @@ def one_round(n, variant, painter, sig):
     try:
         args = ("--title-bar", "hidden") if variant == "shaped" else ()
         # A named window has no `--size`: that start's window would be a new one, with no name.
-        cwd, size, data, more = KIT, "640x400", None, {}
+        bundle, cwd, size, data, more = BUNDLE, KIT, "640x400", None, {}
         if variant == "named":
-            (cwd, data, more), size = named_app(rt), None
-        a = App(bundle=BUNDLE, size=size, n=900 + n % 50, painter=painter, cwd=cwd, args=args,
+            bundle, (cwd, data, more), size = NAMED_BUNDLE, named_app(rt), None
+        a = App(bundle=bundle, size=size, n=900 + n % 50, painter=painter, cwd=cwd, args=args,
                 env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name, **more))
         a.wait_first_frame(30)
         if variant != "plain":
