@@ -5,7 +5,7 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T15:13Z
+updated: 2026-12-25T16:16Z
 blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
 parent: T1487
 ---
@@ -75,3 +75,5 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
   - Next full run: after the desktop's eighteenth build is on main and merged in, so that one run covers both.
 - 2026-12-25T15:13Z G20's check now asks for the outcome, and the greeter's own drop-in is gone. Committed on base/joint-1, not pushed.
 - 2026-12-25T15:13Z Next: once base/joint-3 is on main, main is merged in, and one full run covers that merge and the G20 fix.
+- 2026-12-25T15:55Z Main at c4fd385c8 is merged into base/joint-1 with no conflicts, and T10's message is corrected. Local checks pass. Not pushed.
+- 2026-12-25T16:16Z Main (c4fd385c8, with the desktop's eighteenth build) is merged in without a conflict, and the sign-in screen's check asks for the outcome. Read by the OS coordinator and pushed as a33eb7a95. Full run: 51813054083.
