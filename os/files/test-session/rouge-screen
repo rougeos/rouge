@@ -16,11 +16,14 @@ flock 9
 [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
 
 # Terminal 1 to the front, unless somebody else is there or coming: no person's
-# session unit runs or starts (NAME's own too: one that is leaving is
-# neither), and what is in front is nobody's session or NAME's. What cannot be
-# asked counts as somebody.
+# session unit runs or starts (NAME's own counts too, unless the account service
+# says NAME is being signed out), and what is in front is nobody's session or
+# NAME's. What cannot be asked counts as somebody.
 may_come_forward() {
   units=$(systemctl list-units --state=active,activating,reloading --no-legend --plain 'rouge-session@*.service') || return 1
+  if [ -n "$name" ] && [ -e "/run/rouge-session/$name.leaving" ]; then
+    units=$(printf '%s\n' "$units" | grep -v -F "rouge-session@$name.service ")
+  fi
   [ -z "$units" ] || return 1
   s=$(loginctl show-seat seat0 -p ActiveSession --value) || return 1
   [ -n "$s" ] || return 0

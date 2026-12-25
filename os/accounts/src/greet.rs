@@ -35,7 +35,6 @@ const GREETER_UNIT: &str = "rouge-greeter.service";
 /// Its connections at once: the list and a sign-in, and as many again for
 /// those it has given up and we have not yet seen closed.
 const CONNECTIONS: usize = 4;
-const PERMITS: &str = "/run/rouge-session";
 /// The try under way, in the service's own folder.
 const TRY: &str = "/run/rouge/accounts/try";
 /// The session to be ready (its unit's own limit), then a frame of it to be on
@@ -278,15 +277,15 @@ impl World for System<'_> {
             return false;
         }
         let until = Duration::new(t.tv_sec as u64, t.tv_nsec as u32) + PERMIT;
-        let path = format!("{PERMITS}/{user}.permit");
-        std::fs::create_dir_all(PERMITS)
+        let path = format!("{}/{user}.permit", own::SESSION_RUN);
+        std::fs::create_dir_all(own::SESSION_RUN)
             .and_then(|()| std::fs::write(&path, until.as_micros().to_string()))
             .map_err(|e| eprintln!("greet: {path}: {e}"))
             .is_ok()
     }
 
     fn withdraw(&mut self, user: &str) {
-        let _ = std::fs::remove_file(format!("{PERMITS}/{user}.permit"));
+        let _ = std::fs::remove_file(format!("{}/{user}.permit", own::SESSION_RUN));
     }
 
     fn start(&mut self, user: &str) -> bool {

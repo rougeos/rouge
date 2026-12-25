@@ -134,6 +134,8 @@ def leaving():
     sh(f"rouge-accounts create {USER} --size 2G", env={"NEWPASSWORD": PASSWORD})
     ok = signin() and sh(f"rouge-session start {USER}")[0] == 0
     check("a session starts over the greeter", ok and wait(lambda: front() == "tty8", 10), state())
+    sh(f"systemctl start rouge-screen@{USER}.service")
+    check("a late call for that person's last session does not come over this one", front() == "tty8", state())
     sh(f"systemctl stop {session()}")
     check("its end brings the greeter back", wait(greeter_front, 20), state())
 
@@ -306,8 +308,17 @@ def helper():
     check("and a start that is no sign-in is given none", noted()[-1].startswith("none:"), noted()[-1:])
     logs = f"{{ journalctl -b -o cat --no-pager; cat /run/rouge/accounts/ops.log; }} | grep -c -F {PASSWORD}"
     check("the password is in no journal and no log of the service", out(logs) == "0")
+    # The greeter was stopped by the sign-in.
+    if os.path.exists(f"{RUN}/ended"):
+        os.unlink(f"{RUN}/ended")
     sh(f"rouge-accounts signout {USER}")
     check("its sign-out brings the greeter back", wait(greeter_front, 20), state())
+    try:
+        with open(f"{RUN}/ended") as f:
+            ended = f.read().split()
+    except OSError:
+        ended = []
+    check("and the greeter was in front before the session was told to end", ended[:1] == ["tty1"], ended)
     for unit in ("rouge-greeter.service", "rouge-session@.service"):
         undo(unit, "g20")
     print("journal:")
@@ -403,6 +414,14 @@ def stand_session():
         permit = "unread"
     with open(f"{RUN}/permit", "a") as f:
         f.write(f"{permit}:{time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000}\n")
+    def end(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        # Read here: a program started now would be ended with us.
+        with open("/sys/class/tty/tty0/active") as f, open(f"{RUN}/ended", "a") as to:
+            to.write(f.read())
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, end)
     if os.path.exists(f"{RUN}/no-ready"):
         time.sleep(1000)
     notify("READY=1")

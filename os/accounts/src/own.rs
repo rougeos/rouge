@@ -540,19 +540,13 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool) -> R {
 /// A request made in the service itself, in the logs as one from the socket is.
 fn logged(op: &str, user: &str, f: impl FnOnce() -> R) -> R {
     let (t0, started) = (Instant::now(), util::now_ns());
-    util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+    log_start(op, user, started);
     let r = f();
-    let shrink = r.as_ref().map(|v| v["shrink"].clone()).unwrap_or_default();
-    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(op, moved(&shrink)));
-    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
-                         "user": user, "ok": r.is_ok(), "seconds": took.as_secs_f64(), "limit": limit,
-                         "steps": slow::logged(&steps)});
-    if let Err(e) = &r {
-        log["error"] = json!(e);
-        eprintln!("{op:?} {user:?}: {e}");
-    }
-    slow::report(op, user, took, &steps, limit);
-    util::log_line("ops.log", &log.to_string());
+    let resp = match &r {
+        Ok(v) => json!({"ok": true, "shrink": v["shrink"]}),
+        Err(e) => json!({"ok": false, "error": e}),
+    };
+    log_end(op, user, t0, started, &resp);
     r
 }
 
@@ -706,6 +700,40 @@ fn stop_session(name: &str) {
     }
 }
 
+/// Where a session's unit finds its permission to open (greet.rs), and
+/// rouge-screen who is being signed out.
+pub(crate) const SESSION_RUN: &str = "/run/rouge-session";
+
+/// The word that `name` is being signed out, as long as it is held: its
+/// session, still running, is then no reason to keep the sign-in screen back.
+/// Held only while the account reads "closing", in which it can have no new one.
+struct Leaving(String);
+
+impl Leaving {
+    fn say(name: &str) -> Leaving {
+        let path = format!("{SESSION_RUN}/{name}.leaving");
+        if let Err(e) = std::fs::create_dir_all(SESSION_RUN).and_then(|()| std::fs::write(&path, "")) {
+            eprintln!("{name}: {path}: {e}");
+        }
+        Leaving(path)
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// What a run of the service that ended under a sign-out left said.
+fn forget_leaving() {
+    for f in std::fs::read_dir(SESSION_RUN).into_iter().flatten().flatten() {
+        if f.path().extension().is_some_and(|e| e == "leaving") {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
 /// All a sign-out waits for the sign-in screen to be in front (task T1306).
 const SCREEN_WAIT: Duration = Duration::from_secs(2);
 
@@ -742,15 +770,16 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    // The sign-in screen in front before the session starts to go: no bare
+    // terminal between it and the next one.
+    let said = asked.then(|| Leaving::say(name));
+    if asked {
+        show_screen(name);
+    }
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();
     stop_session(name);
-    // The sign-in screen forward before the programs end: rouge-screen comes
-    // over no session that runs or starts, and this one is now on its way out.
-    if asked {
-        show_screen(name);
-    }
     let te = Instant::now();
     let signalled = procs::end_programs(procs::Ids { uid, sub: subid::range(uid) })?;
     let ended = te.elapsed().as_secs_f64();
@@ -779,6 +808,7 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     if c.data_may_be_lost {
         note_unsaved(name);
     }
+    drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
     // What it gave back goes to the folders still open: now if the space
@@ -1345,6 +1375,25 @@ fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     ok
 }
 
+fn log_start(op: &str, user: &str, started: u128) {
+    util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+}
+
+/// A request's end in the logs, by its reply: `ok`, `error` and `shrink`.
+fn log_end(op: &str, user: &str, t0: Instant, started: u128, resp: &Value) {
+    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(op, moved(&resp["shrink"])));
+    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
+                         "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
+                         "steps": slow::logged(&steps)});
+    if let Some(e) = resp.get("error") {
+        log["error"] = e.clone();
+        // Quoted: a name typed at a sign-in prompt cannot forge a line.
+        eprintln!("{op:?} {user:?}: {e}");
+    }
+    slow::report(op, user, took, &steps, limit);
+    util::log_line("ops.log", &log.to_string());
+}
+
 fn serve_one(mut stream: UnixStream) {
     let mut line = Vec::with_capacity(REQUEST_MAX);
     if !read_request(&mut stream, &mut line) {
@@ -1364,7 +1413,7 @@ fn serve_one(mut stream: UnixStream) {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
-            util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+            log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
                 // is held (H4).
@@ -1393,17 +1442,7 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
-    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(&op, moved(&resp["shrink"])));
-    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
-                         "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
-                         "steps": slow::logged(&steps)});
-    if let Some(e) = resp.get("error") {
-        log["error"] = e.clone();
-        // Quoted: a name typed at a sign-in prompt cannot forge a line.
-        eprintln!("{op:?} {user:?}: {e}");
-    }
-    slow::report(&op, &user, took, &steps, limit);
-    util::log_line("ops.log", &log.to_string());
+    log_end(&op, &user, t0, started, &resp);
     let mut w = stream;
     let mut text = format!("{resp}\n");
     if hold.is_some() {
@@ -1434,6 +1473,7 @@ pub fn run() {
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
     let _ = std::fs::remove_file(SOCKET);
+    forget_leaving();
     #[cfg(feature = "test-hook")]
     let _ = std::fs::remove_file(PAUSED);
     let area = Area::open(&PathBuf::from(AREA)).expect("the machine area's accounts folder");
