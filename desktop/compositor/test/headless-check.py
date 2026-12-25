@@ -22791,13 +22791,14 @@ def material_move(renderer, target, work):
                   f"{name}: a window changes past the reach of the dragged one's blur ({said}): {none} blurs then (want 0), {then} on the way there (want 1 "
                   f"or more), {off} levels apart from every blur made again (want {BOUND}) (elsewhere)")
             gone(pr)
-            # A lock that comes before the wide picture goes: under it no
-            # material is drawn, and nothing asks for a frame.
+            # The machine sleeps before the wide picture goes: the lock's cover
+            # is there at once, no material is drawn under it, and nothing asks
+            # for a frame. (An order to lock takes longer than the picture stays.)
             pr, wid = window(LARGE, (40, 40))
             hand = Held(wid, step)
             hand.to((100, 80))
             hand.release()
-            wide, locked = stats()["wide"], ask(ctl, {"cmd": "lock"}).get("ok")
+            wide, locked = stats()["wide"], ask(ctl, {"cmd": "test_lock", "event": "sleep"}).get("ok")
             time.sleep(4 * REST)
             f0 = passes()
             time.sleep(2 * REST)

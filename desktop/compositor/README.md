@@ -2399,9 +2399,9 @@ levels of 255; by each side of the output the blur has that side's own color; ha
 drag, with the same memory held and no frame more; a window behind that changes in mid-drag is
 seen blurred in the one frame that shows it. On OpenGL ES: a drag of over 40 frames makes one or
 two blurs; a small window's wide picture is made again as the drag nears its end; a window behind
-that draws in every frame of a drag never costs a wide picture; what changes past the reach of the
-window's blur costs nothing until the window comes near; and a lock that comes before the wide
-picture goes asks for no frame.
+that changes at every step of a drag never costs a wide picture; what changes past the reach of the
+window's blur costs nothing until the window comes near; and under a lock that is there at once,
+before the wide picture goes, nothing asks for a frame.
 
 Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 and 1.5), over the
 same kind of background. The client paints nothing and tells a color; light and dark, with no tint
