@@ -467,7 +467,9 @@ pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     use ks::Cursor as C;
     use rune::Cursor as R;
     match c {
-        C::Default | C::ContextMenu | C::VerticalText => R::Default,
+        C::Default => R::Default,
+        C::ContextMenu => R::ContextMenu,
+        C::VerticalText => R::VerticalText,
         C::Pointer => R::Pointer,
         C::Text => R::Text,
         C::Wait => R::Wait,

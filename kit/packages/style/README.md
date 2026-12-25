@@ -248,8 +248,8 @@ What a system does not have:
 
 | Kind | macOS | Rouge's desktop |
 | --- | --- | --- |
-| `context-menu` | the arrow (the renderer has no such shape) | the arrow (the renderer has no such shape) |
-| `vertical-text` | the arrow (the renderer has no such shape) | the arrow (the renderer has no such shape) |
+| `context-menu` | its own | its own |
+| `vertical-text` | its own | the arrow (not in our set) |
 | `help`, `progress`, `wait` | the arrow (macOS offers them only privately, and we use no private interface) | its own |
 | `move` | the open hand | the arrow (not in our set) |
 | `cell` | the crosshair | the arrow (not in our set) |
