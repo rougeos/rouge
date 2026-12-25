@@ -117,6 +117,7 @@ use smithay::{
     },
 };
 
+use crate::screens::ScreenId;
 use crate::state::{Comp, WinData};
 
 /// Where a window goes back to after a change of scale fitted it (the
@@ -668,7 +669,7 @@ impl Comp {
         let placed: Vec<(Window, bool)> = self.space.elements().map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
         self.output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
-        self.cursor_arrow = crate::cursor::arrow(whole(new));
+        self.screens[ScreenId::ONLY].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
         self.refresh_factors();
