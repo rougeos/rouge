@@ -23383,6 +23383,9 @@ def card_times(renderer, target, work):
                                 "--socket", cenv["WAYLAND_DISPLAY"], "--seconds", "1", "--target", os.path.abspath(target)],
                                env=cenv, capture_output=True, text=True, timeout=180)
         print(trial.stdout + trial.stderr, flush=True)
+        # The trial's windows gone, and what was behind them blurred once more, before the blurs at rest are counted.
+        assert wait_for(lambda: len(ask(ctl, {"cmd": "windows"})["windows"]) == 1, 5), "the trial's windows are still there"
+        bench(1)
         left = (bench(4), times().get("mode", "off"), ask(ctl, {"cmd": "material"})["drawn"])
         check(trial.returncode == 0 and "== the session" in trial.stdout and card in trial.stdout and left[1:] == ("off", True) and left[0] == 0,
               f"{renderer}: the trial reads a running compositor and leaves it as it was (status {trial.returncode}; blurs in 4 frames at rest, "
