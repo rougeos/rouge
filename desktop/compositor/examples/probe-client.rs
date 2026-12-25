@@ -52,8 +52,9 @@
 //!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
-//!   drag [SERIAL]                                wl_data_device.start_drag from the window with the
-//!                                                last press's serial; "ok"
+//!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
+//!                                                from the open popup) with the last press's serial;
+//!                                                `nosource`: a drag within the app; "ok"
 //!   drag-cancelled                               "cancelled N": the drags cancelled so far
 //!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
@@ -3640,8 +3641,9 @@ fn main() {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
-                let serial = with.iter().find(|w| **w != "copy").map_or(cx.state.input_serial, |n| n.parse().unwrap());
-                dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, serial);
+                let serial = with.iter().find_map(|n| n.parse().ok()).unwrap_or(cx.state.input_serial);
+                let origin = if with.contains(&"popup") { &popup.as_ref().expect("a popup first").surface } else { &win.as_ref().unwrap().surface };
+                dev.start_drag((!with.contains(&"nosource")).then_some(&source), origin, None, serial);
                 cx.roundtrip();
                 drags.push((source, dev));
                 "ok".into()

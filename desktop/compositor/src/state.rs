@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
@@ -338,6 +338,9 @@ pub struct Comp {
     /// (`activate_for`) or with a popup it shows while the button is down
     /// (`popup_answers`), and never if it starts a drag with it.
     pub activating: Option<Activating>,
+    /// The last button press sent to a client: what a drag from inside an open menu
+    /// names (`drag_asked`).
+    pub last_press: Option<LastPress>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
@@ -612,6 +615,7 @@ impl Comp {
             kept_presses: Vec::new(),
             menu_presses: Vec::new(),
             activating: None,
+            last_press: None,
             recent_input: VecDeque::new(),
             key_presses: HashMap::new(),
             key_releases: VecDeque::new(),
@@ -1547,7 +1551,7 @@ impl Comp {
         // A move or a resize has the pointer now: it finds what is under it.
         self.held_press = None;
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None, drag: None });
         }
     }
 
@@ -2078,6 +2082,11 @@ impl Comp {
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
+        if pressed {
+            self.last_press = target.clone().map(|surface| LastPress { serial, button, surface });
+        } else {
+            self.menu_takes_pointer_back();
+        }
         // Whom a press went to is read after it, as every grab sends it to
         // the focus it has or leaves: none during a move, a resize or a drag,
         // another client's when it ended a menu's grab. A release went to the
@@ -2181,6 +2190,79 @@ impl Comp {
     fn popup_answers(&mut self, surface: &WlSurface) {
         if self.activating.as_ref().is_some_and(|a| a.popups.contains(surface)) && has_buffer(surface) {
             self.activate_waiting();
+        }
+    }
+
+    /// `wl_data_device.start_drag`, before the library has it: false if it is not to see it.
+    ///
+    /// The library starts a drag only for the serial of the pointer's (or a finger's) grab,
+    /// and while a menu is open that grab is the menu's, begun by an earlier press. So for a
+    /// press sent since, still down, on the surface the drag names, a grab of that press is
+    /// put in the menu's place, which the drag's then replaces. The menu keeps the
+    /// keyboard, and gets the pointer back after the drag (`menu_takes_pointer_back`).
+    /// Any other request that no grab answers is told so: its source is cancelled.
+    fn drag_asked(&mut self, source: Option<&WlDataSource>, origin: &WlSurface, serial: Serial) -> bool {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
+        let pointer = self.seat.get_pointer().unwrap();
+        let grab_serial = pointer.with_grab(|s, g| g.is::<PopupPointerGrab<Comp>>().then_some(s)).flatten();
+        let menu = self.client_grab.as_ref().filter(|g| grab_serial == Some(g.serial)).and_then(|g| Some((g.serial, g.popup.clone()?)));
+        let allowed = match &menu {
+            None => pointer.has_grab(serial) || self.seat.get_touch().is_some_and(|t| t.has_grab(serial)),
+            Some((menu_serial, _)) => self.last_press.as_ref().is_some_and(|p| {
+                p.serial == serial
+                    && self.buttons_down.contains(&p.button)
+                    && p.surface.alive()
+                    && p.surface.client().map(|c| c.id()) == origin.client().map(|c| c.id())
+                    // The press that opened the menu: whatever the library took before.
+                    && (serial == *menu_serial || tree_root(&p.surface) == tree_root(origin))
+            }),
+        };
+        if !allowed {
+            tracing::debug!("drag refused: no press that is still down answers it");
+            if let Some(s) = source {
+                s.cancelled();
+            }
+            return false;
+        }
+        let (Some((menu_serial, grab)), Some(button)) = (menu, self.last_press.as_ref().map(|p| p.button)) else { return true };
+        // (The keyboard's grab under a serial no grab has while the pointer's is replaced:
+        // else the library takes the keyboard from the menu; `grab` has why.)
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let holds_keyboard = keyboard.with_grab(|s, g| s == menu_serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
+        if holds_keyboard {
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+        // No surface in its start: the library drops a grab whose surface has gone, and the
+        // app may close its menu as the drag begins.
+        let start = smithay::input::pointer::GrabStartData { focus: None, button, location: pointer.current_location() };
+        pointer.set_grab(self, grabs::SpentGrab(start), serial, Focus::Keep);
+        if holds_keyboard {
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), menu_serial);
+        }
+        if let Some(g) = self.client_grab.as_mut() {
+            g.drag = Some(serial);
+        }
+        true
+    }
+
+    /// The drag from inside a menu is over, however it ended: the menu, if it is still
+    /// there, holds the pointer again, so that a press outside closes it.
+    pub fn menu_takes_pointer_back(&mut self) {
+        use smithay::desktop::PopupPointerGrab;
+        if self.drag.is_some() {
+            return;
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.is_grabbed() {
+            return;
+        }
+        let Some(g) = self.client_grab.as_mut().filter(|g| g.drag.is_some()) else { return };
+        g.drag = None;
+        let Some((serial, grab)) = g.popup.clone().map(|p| (g.serial, p)) else { return };
+        self.popups.cleanup();
+        if !grab.has_ended() {
+            pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+            self.pointer_recheck = true;
         }
     }
 
@@ -2369,8 +2451,17 @@ pub struct Activating {
     popups: Vec<WlSurface>,
 }
 
+pub struct LastPress {
+    serial: Serial,
+    button: u32,
+    surface: WlSurface,
+}
+
 /// A grab given to a client (`Comp::client_grab`).
 pub struct ClientGrab {
+    /// The serial of a drag begun from inside the popup grab's menu, while that drag may
+    /// have the pointer (`drag_asked`).
+    pub drag: Option<Serial>,
     pub client: ClientId,
     pub serial: Serial,
     /// For a popup grab, its toplevel: the keyboard goes back there when
@@ -2644,6 +2735,15 @@ impl CompositorHandler for Comp {
             self.schedule_redraw();
         }
     }
+}
+
+/// The surface a tree of subsurfaces hangs on (itself, for one that is in none).
+fn tree_root(surface: &WlSurface) -> WlSurface {
+    let mut root = surface.clone();
+    while let Some(parent) = get_parent(&root) {
+        root = parent;
+    }
+    root
 }
 
 pub fn has_buffer(surface: &WlSurface) -> bool {
@@ -2947,7 +3047,11 @@ impl Comp {
             if holds_pointer {
                 pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
             }
-            self.client_grab = None;
+            // A drag from inside the menu goes on: it is the client's grab now.
+            self.client_grab = self.client_grab.take().and_then(|g| {
+                let serial = g.drag.filter(|s| pointer.has_grab(*s))?;
+                Some(ClientGrab { client: g.client, serial, popup_root: None, popup: None, had: None, drag: None })
+            });
         }
     }
 
@@ -3428,7 +3532,7 @@ impl XdgShellHandler for Comp {
                 let on = start.filter(|(under, _)| under.0.client().is_some_and(|o| o.id() == c.id()));
                 self.held_press = on.filter(|_| !buttons.is_empty()).map(|(under, at)| HeldPress { client: c.id(), buttons, on: (under.0, at) });
             }
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had, drag: None });
         }
     }
 
@@ -3724,7 +3828,10 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None });
+                // A drag from inside a menu leaves that menu's grab the one noted.
+                if !self.client_grab.as_ref().is_some_and(|g| g.drag == Some(serial)) {
+                    self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None, drag: None });
+                }
             }
             GrabType::Touch => source.cancel(),
         }
@@ -3744,6 +3851,11 @@ where
         init: &mut DataInit<'_, Self>,
     ) {
         if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
+            return;
+        }
+        if let Some(wl_data_device::Request::StartDrag { source, origin, serial, .. }) = (&request as &dyn std::any::Any).downcast_ref()
+            && !state.drag_asked(source.as_ref(), origin, Serial::from(*serial))
+        {
             return;
         }
         // (Smithay keeps the size asked for, not that it was asked again.)
