@@ -133,10 +133,11 @@ const Video = tiwi(Image)`
 // Component.
 //
 
-const app: { tick: () => void; report: () => Promise<object> } = { tick: () => {}, report: async () => ({}) };
+const app: { wake: () => void; tick: () => void; report: () => Promise<object> } = { wake: () => {}, tick: () => {}, report: async () => ({}) };
 
 const App: FC = () => {
   const [frame, setFrame] = useState(0);
+  const [isAwake, setIsAwake] = useState(false);
   const [text, setText] = useState("");
   const [picture, setPicture] = useState<DecodedImage>();
   const list = useRef<HostNode>(null);
@@ -145,6 +146,7 @@ const App: FC = () => {
 
   useEffect(() => {
     let n = 0;
+    app.wake = () => setIsAwake(true);
     app.tick = () => {
       n++;
       if (SCENE === "flick") native.scrollTo(list.current!, 0, (n * 37) % 100_000);
@@ -165,7 +167,7 @@ const App: FC = () => {
   const isSideOpen = SCENE !== "sidebar" || frame % 2 === 0;
 
   return (
-    <Window id="app-frame" title="App frame" initialSize={SIZE} onClose={quit}>
+    <Window id="app-frame" title={isAwake ? "App frame" : "App frame, starting"} initialSize={SIZE} onClose={quit}>
       <Page>
         <Side style={{ w: isSideOpen ? 200 : 0 }}>
           {LINES.map(line => <Label key={line}>{line}</Label>)}
@@ -188,7 +190,7 @@ const App: FC = () => {
         </Main>
       </Page>
       {SCENE === "mover" ? <Spin /> : null}
-      {SCENE === "patch" ? <Patch style={{ w: "full", h: `${PATCH}%`, bg: frame % 2 ? "#3366cc40" : "#cc663340" }} /> : null}
+      {SCENE === "patch" ? <Patch style={{ w: "full", h: `${PATCH}%`, bg: frame % 2 ? "#3366cc" : "#cc6633" }} /> : null}
     </Window>
   );
 };
@@ -210,6 +212,10 @@ const say = (what: string, more: object) => writeSync(2, `APPFRAME ${JSON.string
 const isByItself = !["mover", "resize"].includes(SCENE) && !(IS_INPUT && ["flick", "flick-react", "typing"].includes(SCENE));
 
 async function run(): Promise<void> {
+  // Not before a first change is on the screen: a first start compiles the card's programs.
+  const first = notifyOnNextCommit();
+  app.wake();
+  await first;
   await pause(SETTLE_MS);
   say("begins", { counted: await counted() });
   const changes: number[] = [];
