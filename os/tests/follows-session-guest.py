@@ -19,12 +19,15 @@ From kit's trial of the unit (T574).
 """
 import json
 import os
+import pwd
 import signal
 import subprocess
 import sys
 import time
 
-APP, COMP, TARGET = "app-com.rougeos.Files.service", "rouge-compositor.service", "graphical-session.target"
+APP, TARGET = "app-com.rougeos.Files.service", "graphical-session.target"
+# The system unit that runs the compositor of the person this runs as.
+COMP = f"rouge-session@{pwd.getpwuid(os.getuid()).pw_name}.service"
 LINES = (f"After={TARGET}", f"PartOf={TARGET}")
 COPY = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/user/{APP}"
 
@@ -42,6 +45,9 @@ def show(unit, *names):
 def pid(unit):
     """The unit's main process while it is active, else 0."""
     s = show(unit, "ActiveState", "MainPID")
+    if unit == COMP:
+        out = run("systemctl", "show", "-pActiveState", "-pMainPID", unit)[1]
+        s = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
     return int(s.get("MainPID") or 0) if s.get("ActiveState") == "active" else 0
 
 

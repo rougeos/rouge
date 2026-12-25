@@ -44,7 +44,6 @@ depends:
 - freedesktop-sdk.bst:components/os-release.bst
 - freedesktop-sdk.bst:components/pcsc-lite.bst
 - freedesktop-sdk.bst:components/pinentry-ncurses.bst
-- freedesktop-sdk.bst:components/plymouth.bst
 - freedesktop-sdk.bst:components/podman.bst
 - freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:components/shadow.bst

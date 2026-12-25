@@ -1017,14 +1017,14 @@ BUS_SERVICE = "[D-BUS Service]\nName=NAME\nExec=/usr/bin/true\n"
 SESSION_PLACES = {
     "user": ("HOME/user", "", "NAME\n"),
     "unit": ("RUN/systemd/user", ".service", UNIT),
-    "dropin": ("RUN/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "dropin": ("RUN/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "autostart": ("HOME/config/xdg/config/autostart", ".desktop",
                   "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
     "bus": ("HOME/config/xdg/data/dbus-1/services", ".service", BUS_SERVICE),
     "bus_exports": ("HOME/config/flatpak/exports/share/dbus-1/services", ".service", BUS_SERVICE),
     "pipewire": ("HOME/config/xdg/config/pipewire/pipewire.conf.d", ".conf", "# NAME\n"),
     "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
-    "config_dropin": ("HOME/config/xdg/config/systemd/user/rouge-compositor.service.d", ".conf", DROPIN),
+    "config_dropin": ("HOME/config/xdg/config/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
 }
 SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
@@ -1074,7 +1074,7 @@ def session_places(user):
     units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
                       f"app-{mine['autostart'][0]}@autostart.service"])
     res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
-                                "systemctl --user show -P DropInPaths rouge-compositor.service; "
+                                "systemctl --user show -P DropInPaths pipewire.service; "
                                 f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
     res["read"] = sorted(p for p, (name, _, _) in mine.items() if name in res["seen"])
     clean("person")
@@ -1232,10 +1232,10 @@ def portal(user):
     """The settings portal as a sandboxed app sees it, under the TEST image's
     own ceiling, with the person's file changed and damaged, and the service
     stopped, killed, frozen and masked. There is no compositor here. What a
-    session gives that this needs is set by hand: the desktop's name, as the
-    leader sets it, and graphical-session.target: the compositor's unit runs a
-    sleep, and the apps that start with a session, which need a compositor,
-    are held back. G3 asks in a real session."""
+    session gives that this needs is set by hand: the desktop's name, and
+    graphical-session.target, through the marker a ready compositor starts
+    (rouge-graphical.target); the apps that start with a session, which need
+    a compositor, are held back. G3 asks in a real session."""
     home = f"/home/{user}"
     folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
     script = f"{WORK}/portal.sh"
@@ -1282,11 +1282,6 @@ def portal(user):
                 lst.append(f"{iface} {f[3]}")
         return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
                 "target": ctl("is-active graphical-session.target")[1].strip()}
-    stand_in = "/run/systemd/user/rouge-compositor.service.d"
-    os.makedirs(stand_in, exist_ok=True)
-    with open(f"{stand_in}/90-fg.conf", "w") as f:
-        f.write("[Service]\nType=simple\nExecStart=\nExecStart=/bin/sleep infinity\nExecStopPost=\n"
-                "ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target\n")
     held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
     ctl(f"mask --runtime {' '.join(held_back)}")
     ctl("daemon-reload")
@@ -1297,16 +1292,16 @@ def portal(user):
     ctl(f"stop {front} {unit}")
     early = res["early"] = {"asked": app("settings"), "before": offers()}
     res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
-    res["session"] = ctl("start rouge-compositor.service")
+    res["session"] = ctl("start rouge-graphical.target")
     time.sleep(1)
     early["asked_up"], early["up"] = app("settings"), offers()
     ctl(f"restart {front}")
     early["fresh"] = offers()
     # And by an app that outlives the compositor, while it is down.
-    ctl("stop rouge-compositor.service")
+    ctl("stop rouge-graphical.target")
     time.sleep(1)
     early["asked_down"], early["down"] = app("settings"), offers()
-    ctl("start rouge-compositor.service")
+    ctl("start rouge-graphical.target")
     time.sleep(1)
     early["asked_again"], early["again"] = app("settings"), offers()
     res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
@@ -1420,11 +1415,10 @@ def portal(user):
     as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
     res["removed"] = not os.path.exists(folder)
     ctl("unset-environment XDG_CURRENT_DESKTOP")
-    ctl("stop rouge-compositor.service")
+    ctl("stop rouge-graphical.target")
     time.sleep(1)
     res["after_session"] = ctl(f"show -P ActiveState graphical-session.target {unit} {front}")[1].split()
     ctl(f"unmask --runtime {' '.join(held_back)}")
-    shutil.rmtree(stand_in)
     ctl("daemon-reload")
     return res
 

@@ -1,11 +1,11 @@
 ---
 id: T1498
 title: Tests: one table for the parts of the accounts test
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T20:49Z
+updated: 2026-12-24T23:12Z
 parent: T1389
 ---
 
@@ -34,3 +34,8 @@ When: after the open branches that touch accounts.py or accounts.yml have landed
 - 2026-12-24T20:49Z checked: A hand run with `parts=["SV"]` ends with a verdict that judges SV (today, by reading, it reports the part as missing).
 - 2026-12-24T20:49Z checked: A part without a row, or a row without a part, fails in `lint (sources)`.
 - 2026-12-24T20:49Z checked: os/README.md, "A part of the accounts test", says the one place.
+- 2026-12-24T23:12Z done
+
+## Result
+
+The parts of the accounts test stand in one table that the workflow asks; a part without a row, or a row without a part, stops the run in its first minute. On main with T1491.

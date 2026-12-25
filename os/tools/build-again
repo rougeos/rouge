@@ -368,30 +368,34 @@ def incomplete(result, broken, keys):
 
 
 def report(elements, result, seconds, pulled=()):
-    """The report's lines, and the names of the identical elements."""
-    lines, same = [], []
+    """The report's lines, and the names of the elements that need no other
+    look: identical, or not built by us."""
+    lines, settled = [], []
     for _, name in elements:
         r = result.get(name, {"missing": "the comparison"})
         # Its public cache may serve an element again that it did not when
         # main ran: then that copy, which others built, is compared.
-        how = (f"built again in {seconds[name] // 60} min {seconds[name] % 60:02d} s" if name in seconds else
+        how = (f"built again in {seconds[name] // 60} min {seconds[name] % 60:02d} s{r.get('first', '')}" if name in seconds else
                "freedesktop-sdk's own copy, which its cache serves again" if name in pulled and name.startswith(FDSDK) else None)
         if "missing" in r:
             lines.append(f"{name}: NOT COMPARED: {r['missing']} is missing")
         elif not how:
             lines.append(f"{name}: NOT COMPARED: the log does not show that it was built again")
+        elif r["same_log"] and name not in seconds and name in pulled and name.startswith(FDSDK):
+            lines.append(f"{name}: not ours to compare: main has freedesktop-sdk's own copy, which its cache serves")
+            settled.append(name)
         elif r["same_log"]:
             lines.append(f"{name}: NOT COMPARED: both artifacts come from one build")
         else:
             what = f"{r['files']} files, {r['links']} links, {r['folders']} folders; {how}"
             if r["same"] and not r["lines"]:
                 lines.append(f"{name}: identical ({what})")
-                same.append(name)
+                settled.append(name)
             else:
                 n = sum(not x.startswith(" ") for x in r["lines"])
                 lines.append(f"{name}: DIFFERENT, {n} differences ({what})" if n != 1 else f"{name}: DIFFERENT, one difference ({what})")
                 lines += [f"    {x}" for x in r["lines"]]
-    return lines, same
+    return lines, settled
 
 
 def shortened(lines):
@@ -407,10 +411,10 @@ def shortened(lines):
 
 
 def errors(lines):
-    """One line for each element that is not identical, with its first
+    """One line for each element that is not settled, with its first
     difference."""
     return [line + (f"; the first: {after.strip()}" if after.startswith(" ") else "")
-            for line, after in zip(lines, lines[1:] + [""]) if not line.startswith(" ") and ": identical (" not in line]
+            for line, after in zip(lines, lines[1:] + [""]) if not re.search("^ |: identical \\(|: not ours to compare: ", line)]
 
 
 def run(*command, **how):
@@ -514,6 +518,13 @@ def build_and_compare(tree, arch, out, main_run):
             raise Stop(f"the key of {name} has moved since it was listed")
     if main_run:
         fetch_images(out, arch, [n for n in names if n in IMAGES], main_run)
+    # Listed by its key, but in the cache without one of its parts: main
+    # builds it when it next needs it. One of ours that is gone stays red.
+    lost = [n for n in names if n.startswith(FDSDK) and before[n][0] != "cached"]
+    if lost:
+        say(f"== built a first time, for main has no whole copy: {', '.join(lost)}")
+        run(*tree.bst, "build", *lost)
+        before = tree.show(names)
     held = [n for n in names if before[n][0] == "cached"]
     build = [n for n in names if n in held or n in IMAGES]
     if not build:
@@ -551,6 +562,8 @@ def build_and_compare(tree, arch, out, main_run):
     broken = os.path.join(out, "main", "incomplete.json")
     if os.path.exists(broken):
         incomplete(result, read(broken), keys)
+    for name in lost:
+        result.get(name, {})["first"] = ", as the first copy was: main has no whole one"
     with open(os.path.join(out, "build.log"), errors="replace") as f:
         lines, same = report(elements, result, *built(f.read()))
     for name, r in result.items():
@@ -571,7 +584,7 @@ def check(out, arch, main_run):
     say(text)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a") as f:
-            f.write(f"{len(same)} of {len(elements)} identical\n\n```\n{text}\n```\n")
+            f.write(f"{len(same)} of {len(elements)} settled\n\n```\n{text}\n```\n")
     if not ended_well:
         say("::error::the second build failed; what it built before is compared")
     for line in errors(lines):
@@ -780,6 +793,12 @@ def self_test():
     expect("one of ours pulled is red", verdict(good, {}, {"e.bst"}), (False, "e.bst: NOT COMPARED: the log does not show that it was built again", 1))
     expect("freedesktop-sdk's own copy", verdict(good, {}, {FDSDK + "e.bst"}, FDSDK + "e.bst"), (True, FDSDK + "e.bst: identical", 0))
     expect("one build twice is red", verdict({**good, "same_log": True}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: both artifacts come from one build", 1))
+    expect("one of ours from one build is red, pulled or not", verdict({**good, "same_log": True}, {}, {"e.bst"}),
+           (False, "e.bst: NOT COMPARED: the log does not show that it was built again", 1))
+    expect("main's copy too is freedesktop-sdk's own", verdict({**good, "same_log": True}, {}, {FDSDK + "e.bst"}, FDSDK + "e.bst"),
+           (True, FDSDK + "e.bst: not ours to compare: main has freedesktop-sdk's own copy, which its cache serves", 0))
+    expect("a first copy that is new as well is said", report([["k", "e.bst"]], {"e.bst": {**good, "first": ", as the first copy was"}}, {"e.bst": 60})[0],
+           ["e.bst: identical (1 files, 1 links, 1 folders; built again in 1 min 00 s, as the first copy was)"])
     expect("nothing of main's is red", verdict({"missing": "main's"}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: main's is missing", 1))
     expect("no result is red", verdict(None, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: the comparison is missing", 1))
     long = ["e.bst: DIFFERENT"] + ["    /a: contents"] * (SHOWN + 5) + ["f.bst: identical (…)"]

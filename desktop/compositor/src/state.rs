@@ -297,6 +297,9 @@ pub struct Comp {
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
+    /// When, within a refresh, a pass draws (pace.rs), and whether a wake-up for one is set.
+    pub pace: crate::pace::Pace,
+    pub pace_timer: bool,
     /// The person's last take-out of fullscreen (mode.rs: the quiet time).
     pub last_take_out: Option<Instant>,
     /// What is under a still pointer may have changed since the loop's last
@@ -305,6 +308,8 @@ pub struct Comp {
     /// (`pointer_moved`: again in any case, the surface's own coordinates
     /// having moved). `pointer_follow` acts on them.
     pub pointer_recheck: bool,
+    /// Clients that have stopped reading (behind.rs).
+    pub behind: crate::behind::Behind,
     pub pointer_moved: bool,
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
@@ -588,8 +593,11 @@ impl Comp {
             last_empty_pass: None,
             pass_began,
             overdue_timer: None,
+            pace: crate::pace::Pace::new(),
+            pace_timer: false,
             last_take_out: None,
             pointer_recheck: false,
+            behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
             client_grab: None,
@@ -2391,6 +2399,9 @@ pub struct ClientState {
     pub shell: Option<usize>,
     /// Which start of it (`ShellProc::generation`).
     pub shell_run: u64,
+    /// The number of its socket, which is the library's and open for as long
+    /// as the client is there (behind.rs, `watch_for_room`).
+    pub socket: Option<std::os::fd::RawFd>,
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
@@ -2420,6 +2431,9 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// Requests answered with a descriptor since its socket was last found
+    /// to have room (clients.rs, `after_answer`).
+    pub unread: std::sync::atomic::AtomicU32,
     /// A window of its has been shown (activation.rs, `open_unasked`).
     pub has_shown: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
@@ -3530,6 +3544,9 @@ impl SeatHandler for Comp {
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client);
+        if let Some(f) = focused {
+            crate::behind::keep_more(&self.dh, f);
+        }
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
@@ -3628,7 +3645,11 @@ where
         if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.size_asked.insert(resource.id());
         }
+        let answered = crate::clients::is_answered_with_a_descriptor(&request);
         data.request(state, client, resource, request, dh, init);
+        if answered {
+            crate::clients::after_answer(state, client);
+        }
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
         }

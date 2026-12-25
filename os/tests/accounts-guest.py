@@ -2091,6 +2091,35 @@ def _gb_signout(user):
     return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
 
 
+def cmd_pam_closing(user):
+    """The account step of PAM, as pam_exec runs it, before a sign-out of USER,
+    while one is held and after it (task T1317: no session begins in a folder
+    that is closing)."""
+    def account():
+        return subprocess.run(["rouge-accounts", "pam"], env={**os.environ, "PAM_USER": user, "PAM_TYPE": "account"},
+                              capture_output=True, text=True, timeout=120).returncode
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    res, out = {"open": account()}, {}
+    with open(PAUSE, "w") as f:
+        f.write(f"signout-space {user} 1")
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 60
+    while time.time() < end and t.is_alive() and not os.path.exists(PAUSED):
+        time.sleep(0.05)
+    res["held"] = os.path.exists(PAUSED)
+    res["closing"] = account()
+    if os.path.exists(PAUSE):
+        os.unlink(PAUSE)
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    t.join(180)
+    res["signout"], res["closed"] = out, account()
+    return res
+
+
 def cmd_gb_ready(user):
     """USER's folder open and emptied. A command of its own before a power
     cut: the host keeps the record of the files, and takes it from the guest
@@ -3676,6 +3705,27 @@ sys.stdin.read()
 '''
 
 
+@contextlib.contextmanager
+def closed_folder_allowed(user):
+    """A session may begin while `user`'s folder is closed: the image's
+    rouge-signin refuses that (T1317; O31 checks it), so where the folder is
+    closed its account line is set aside, for this long. Where it is open the
+    image's own file is on the way."""
+    if is_open(user):
+        yield
+        return
+    path = "/etc/pam.d/rouge-signin"
+    with open(path) as f:
+        image = f.read()
+    with open(path, "w") as f:
+        f.write(re.sub(r"(?m)^account\s.*$", "account  required  pam_permit.so", image))
+    try:
+        yield
+    finally:
+        with open(path, "w") as f:
+            f.write(image)
+
+
 class Leader:
     """A stand-in for the compositor: the leader of a session of rouge-signin."""
 
@@ -3684,10 +3734,15 @@ class Leader:
     def __init__(self, user, pam="rouge-signin"):
         Leader.count += 1
         self.unit = f"lk-{Leader.count}-{user}"
-        self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
-                                   f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
-                                   "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with closed_folder_allowed(user):
+            self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
+                                       f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
+                                       "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            # PAM has had its say once the login service shows the session.
+            end = time.monotonic() + 30
+            while not self.session() and self.p.poll() is None and time.monotonic() < end:
+                time.sleep(0.1)
 
     def send(self, do, password=""):
         self.p.stdin.write(json.dumps({"do": do, "password": password}).encode() + b"\n")
@@ -3732,6 +3787,11 @@ def lock_account(user, password):
     ok, reply, _ = fe("create", user, "--size", "512M", env={"NEWPASSWORD": password})
     if not ok:
         raise RuntimeError(f"create {user}: {reply}")
+    # The kernel lets the image's loop device go a moment after the answer.
+    # Waited for here, so that account_state() does not find it once.
+    end = time.monotonic() + 10
+    while sh(["losetup", "-j", f"{IMAGES}/{user}.home"])[1].strip() and time.monotonic() < end:
+        time.sleep(0.1)
     return reply["recovery_key"]
 
 
@@ -3830,6 +3890,10 @@ def lk1(say):
         killed(say, lead, pw)
         ok, reply, _ = fe("signin", "lk1", env={"PASSWORD": pw})
         say("a sign-in", reply, ok)
+        # A session of a signed-in person, begun by the image's own file.
+        lead.stop()
+        lead = Leader("lk1")
+        say("session, folder open", lead.session(), lead.session().get("Service") == "rouge-signin")
         sh(["sync"])
         answers("signed in", True)
     finally:
@@ -4333,6 +4397,8 @@ def main():
         res = cmd_pwcheck(*args)
     elif cmd == "pam":
         res = cmd_pam(*args)
+    elif cmd == "pam-closing":
+        res = cmd_pam_closing(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":
