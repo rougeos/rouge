@@ -90,6 +90,8 @@ depends:
 - rouge/bluetooth.bst
 # UPower does not set the keyboard's light (T896).
 - rouge/upower-config.bst
+# What may wake the computer, and a record of each sleep (D166).
+- rouge/sleep.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 # Kernel settings that keep running programs apart.

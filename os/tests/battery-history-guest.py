@@ -187,7 +187,8 @@ def noarea():
     say("state_written", "yes" if in_upower("touch", "/var/lib/upower/state/bh1") == 0 else "no")
     say("history_saved", "yes" if level(9) and level(8) and until(
         lambda: in_upower("grep", "-rqs", "8.000", "/var/lib/upower/history") == 0) else "no")
-    say("in_place", " ".join(glob.glob(f"{AREA}/services*")) or "nothing")
+    # UPower's alone: another service may keep its folder in memory there (StateDirectory=).
+    say("in_place", " ".join(glob.glob(f"{AREA}/services/upower*")) or "nothing")
     facts()
 
 

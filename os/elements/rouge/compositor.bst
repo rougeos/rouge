@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (f30cfed2) is the commit the desktop's elements are pinned
+# The pin (d177985c) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -67,7 +67,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f30cfed2ed65af8932021a36ae975617b5392c0c
+  ref: d177985c8cb7d6d2d58b95c4b0121c2ae890d5dd
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4
