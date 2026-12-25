@@ -1763,7 +1763,7 @@ def t_greeter():
         v.start()
         v.login(300)
         checks["firmware framebuffer only: the sign-in screen within the timer's time and 10 s"] = \
-            v.run("for i in $(seq 100); do systemctl -q is-active rouge-greeter && exit 0; sleep 0.2; done; exit 1",
+            v.run("(for i in $(seq 100); do systemctl -q is-active rouge-greeter && exit 0; sleep 0.2; done; exit 1)",
                   timeout=60)[0] == 0
         checks["firmware framebuffer only: the screen shows it"] = cover("G20-fb", 15)
         _, out = v.run("journalctl -b -u rouge-screen-late -u rouge-greeter -o short-monotonic --no-pager | tail -15")

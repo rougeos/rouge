@@ -321,6 +321,10 @@ def helper():
     check("and the greeter was in front before the session was told to end", ended[:1] == ["tty1"], ended)
     for unit in ("rouge-greeter.service", "rouge-session@.service"):
         undo(unit, "g20")
+    # The stand-in still runs, and draws nothing: the image's own again, for the
+    # picture that is taken next.
+    sh("systemctl restart rouge-greeter")
+    check("the image's own greeter is in front again", wait(greeter_front, 20), state())
     print("journal:")
     print(out("journalctl -b -u rouge-accounts -o cat --no-pager | grep -i 'greet' | tail -20"))
 

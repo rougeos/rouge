@@ -163,7 +163,8 @@ cmd_start() {
   if [ "$comp" = anvil ] || [ -n "$scale" ]; then
     mkdir -p "$dropin_dir" || die "cannot write $dropin"
     if [ "$comp" = anvil ]; then
-      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStart=\nExecStart=%s\n' "$ANVIL"
+      # For anvil only, a TEST compositor that cannot start behind another: it opens the card in front.
+      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStartPre=+/usr/bin/chvt 8\nExecStart=\nExecStart=%s\n' "$ANVIL"
     else
       printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
     fi > "$dropin"

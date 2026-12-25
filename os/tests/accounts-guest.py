@@ -2098,8 +2098,11 @@ def cmd_notes(user, other):
     def listed():
         return {u["user"]: {k: u.get(k) for k in ("state", "last_signin", "unsaved")} for u in fe("list")[1]["users"]}
 
+    # A second account of its own: those of the run's setup are not all left.
+    theirs = _account(other)
+
     def signin(name=user):
-        return fe("signin", name, env={"PASSWORD": S["users"][name]["pw"]})[0]
+        return fe("signin", name, env={"PASSWORD": theirs if name == other else S["users"][name]["pw"]})[0]
 
     signin()
     signout(user)
@@ -2123,6 +2126,7 @@ def cmd_notes(user, other):
     signin()
     res["after_next_signin"] = listed()[user]
     signout(user)
+    fe("wipe", other)
     return res
 
 

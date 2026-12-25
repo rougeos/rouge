@@ -69,8 +69,6 @@ NotifyAccess=main
 # fails a start that has no file.
 LoadCredential=permit:/run/rouge-session/%i.permit
 SetCredential=permit:none
-# The screen shows the session's terminal, so logind makes the session the
-# active one (root, before PAM; chvt from kbd).
 # --start open: a test session starts unlocked. The product's line has no such
 # word, and starts locked but for the permission (T1360).
 ExecStart=/usr/libexec/rouge-compositor --control --start open --cursor-theme /usr/share/icons/rouge
