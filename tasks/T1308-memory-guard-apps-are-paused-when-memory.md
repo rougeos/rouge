@@ -5,7 +5,8 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:48Z
+updated: 2026-12-25T02:50Z
+blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
 parent: T114
 ---
 
@@ -95,3 +96,4 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-25T02:05Z The local commit fde045d7b is read whole by the coordinator and accepted. A sign-out now has its own way to the guard, root's alone, and up to 32 at once are heard.
   - For the desktop nothing changes: its socket, the calls and the answers are as before. Left before the merge: the other outside reading (T1487), one push, one full run. The trial with data that does not compress is needed before pausing is switched on, not before the merge.
 - 2026-12-25T02:48Z Point 7 tried on the aarch64 image, 8 GiB VM, pausing on. The result is with the coordinator; it is to be settled before pausing is switched on, and changes nothing as shipped.
+- 2026-12-25T02:50Z blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.

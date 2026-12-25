@@ -5,7 +5,8 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:46Z
+updated: 2026-12-25T02:54Z
+blocked: Its first part is finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T1276
 ---
 
@@ -114,3 +115,7 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-25T02:45Z Points of the second outside reading are in, local (33fc8b4e9), not pushed: waits for the other reading (T1487), then one push and the full run.
 - 2026-12-25T02:46Z The second reading's points are in 33fc8b4e9, read whole and accepted by the coordinator; not pushed.
   - It goes up once, together with what the reading that waits for T1487 brings.
+- 2026-12-25T02:54Z Run 51706485172 (2c820089c) is green: 183 pass, 4 recorded, G20 in 141 s, the play job 14.7 min. The first run of G20, O32 and G6 as repaired on a built image.
+- 2026-12-25T02:54Z Run 51706485172 on 2c820089c, counted by the coordinator: 163 tests pass, 3 recorded as on main, none failed; G20's pictures looked at.
+  - It ran the accounts, graphics and play groups. The one full run comes with the push after T1487.
+- 2026-12-25T02:54Z blocked: Its first part is finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.

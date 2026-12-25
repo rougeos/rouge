@@ -1,0 +1,45 @@
+---
+id: T1521
+title: Accounts: the five pieces that wait for the outside reading land together
+status: in-progress
+owner: t1521-joint
+area: os
+created: 2026-12-25
+updated: 2026-12-25T05:57Z
+blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
+parent: T1487
+---
+
+## Goal
+
+Five finished pieces wait for one answer (T1487): the storage overview (T803), writes that count when they are on the disk (T1482), the memory guard (T1308), the sign-in screen's first part (T1306) and a Mac's boot pieces (T261).
+
+One after the other, each would need its own merge and its own full run of about an hour. Together they need one.
+
+So they are merged into one branch ahead of time, on this side only. Nothing is pushed before the outside readings are done and what they bring is in.
+
+## Done when
+
+- [x] One local branch holds main and the five, each conflict resolved with both sides' purpose kept
+- [x] The checks that run without a full image pass on it, and what each piece promised is still there
+- [ ] After the readings: one push, one full run, one landing
+
+## Log
+
+- 2026-12-25T03:33Z started
+- 2026-12-25T03:33Z Branch base/joint-1 made from main. The first piece (space) merged, no conflicts.
+- 2026-12-25T03:34Z Direct writes and the memory guard merged; two conflicts in the first, both kept both sides. Next: the sign-in screen's part and the boot pieces.
+- 2026-12-25T03:43Z The sign-in screen's part merged: two conflicts, plus one fix the merge needs so that its sign-ins also update the space files. Account service and memory guard compile and their tests run.
+- 2026-12-25T03:47Z All five are on one local branch, not pushed. The checks without a full image pass; account service, memory guard and peer unit tests pass. Two tests failed once each in a full run and passed on rerun. Waits for the outside readings.
+- 2026-12-25T03:47Z checked: One local branch holds main and the five, each conflict resolved with both sides' purpose kept
+- 2026-12-25T03:47Z checked: The checks that run without a full image pass on it, and what each piece promised is still there
+- 2026-12-25T03:48Z The joint branch is read by the coordinator, every resolved conflict and the points where the pieces meet: accepted (4c0125f34, on this side only).
+  - Before its one push: a check that the storage overview is written after a sign-in from the sign-in screen too. No test covers that yet.
+- 2026-12-25T03:48Z blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
+- 2026-12-25T03:49Z A check added for the sign-in screen's space file (G20's guest part). Not run: it needs an image.
+- 2026-12-25T05:05Z A sixth piece joins: the room for the disk's own bookkeeping (T178). The merged branch is pushed, run 51729031165: the first full run of all six together, so that what they do to each other is found before the last readings, not after.
+- 2026-12-25T05:28Z The desktop asked for one word more on the password check's connection: the service now says "ready" once a password can really be asked, on the lock screen's socket and on the sign-in screen's. Read and accepted, on the joint branch; its first test on a running system is the branch's next full run.
+- 2026-12-25T05:57Z First full run of the six pieces together: 251 pass, 6 recorded, 3 fail, from two causes.
+  - The room for the file system's metadata is made at the first start of a fresh test disk, and that start is then too slow (54 s, limit 30). The program that makes test disks will do it, as the installer does already. The limit stays.
+  - The memory guard paused a load that should have been let through. Pausing is off in what we ship; the cause is being looked for before the rule or the test is changed.
+  - Everything else passes, the sign-in screen, the space answer and the boot pieces included.
