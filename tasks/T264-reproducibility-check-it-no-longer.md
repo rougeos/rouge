@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T23:14Z
+updated: 2026-12-24T23:54Z
 ---
 
 ## Goal
@@ -113,3 +113,10 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-24T22:56Z Today's check (51668423135): image, Rust, Node and kernel are green, each built twice and identical. The part for freedesktop-sdk's own elements is still building (1 h 40 min so far). The coordinator reads it when it ends.
 - 2026-12-24T23:14Z GitHub's clock did start today's check, 4 h 47 min late: due at 18:17Z, started at 23:04Z (51683179520, on 909d540dd). It waits until the one started by hand has ended.
   - So nothing is moved into main's own run. A daily check that has not come by the evening is late, not missing.
+- 2026-12-24T23:53Z Today's check (51668423135) has ended: 183 of 185 parts that we build of freedesktop-sdk are identical, none differs, and image, Rust, kernel and Node are green. It is red for two parts that were not compared.
+  - cryptsetup: main has freedesktop-sdk's own copy, which its cache serves. Nothing of ours was built, so there is nothing to compare.
+  - cryptsetup-lvm2-stage1: main's saved copy lacks a part since 23 December. BuildStream takes it as absent, so main would build it when it next needs it.
+  - The check now settles both: the first is named as not ours, the second is built two times and compared. One of our own parts that is missing stays red.
+  - It is run once more by hand on main with that.
+- 2026-12-24T23:54Z Built twice on their own (51688883235): cryptsetup-lvm2-stage1 is identical. cryptsetup came from freedesktop-sdk's own cache both times, as thought.
+  - The full check with the repaired tool is queued on main: 51689640057.

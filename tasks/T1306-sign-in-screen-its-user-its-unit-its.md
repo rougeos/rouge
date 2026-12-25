@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:40Z
+updated: 2026-12-25T00:01Z
 parent: T1276
 ---
 
@@ -83,3 +83,16 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
   - To look at then: the virtual machine with only the firmware's framebuffer, where the fault was first seen.
 - 2026-12-24T23:33Z On base/greeter, local: the sign-in screen now comes only where the credential rouge.test.greeter asks for it (tried in a VM with the file on the ESP: with it no text login at once, without it as before); the session and the sign-in screen have 20 s to start, the session's three starts counted within 105 s.
 - 2026-12-24T23:40Z Correction to what was found on 22:20Z: in the x86_64 kernel the driver for the firmware's framebuffer is built in, and the test PC has that screen device from the first second. Only the 64-bit ARM image has it as a module that nothing loads. The rule and the timer here cover both: the framebuffer's device does not start the sign-in screen by itself, the timer does.
+- 2026-12-24T23:46Z On the test PC (an image of this branch), three starts, a session and a sign-out, with pictures of the display.
+  - The graphics card is announced and the sign-in screen (for now the cover with the lock) follows it directly. Nothing stands still in between, which was the open question.
+  - A session comes up over it. When the session ends, the sign-in screen is in front again at once.
+  - Two savings for its own start are with the agent: no sound programs for that user, and no measurement of that user into the security chip.
+- 2026-12-24T23:46Z The first outside reading (Gemini) is done and sorted by the coordinator against the code.
+  - The helper becomes a part of the account service: fewer units, one copy of the password less, less code to protect. The words to the sign-in screen stay the same.
+  - Taken besides: a try that is cut short is undone at the service's next start; the settled state of a session is waited for; the note of what was not saved is written earlier; one lock for the script that decides what is on the screen; and eight points on the tests.
+  - Six points are not taken, with the reason given to the agent.
+  - The second reading comes on the finished form.
+- 2026-12-25T00:00Z The first outside reading's rulings are in, local (813df79a6): the account service answers the sign-in screen itself on a socket of its own, the helper's units and the framed sign-in are gone, a try left under way is undone at the service's start. G20's guest phases pass in a local VM with the new binary and units laid over an image: 31 checks. Not run on a built image.
+- 2026-12-25T00:01Z The first reading's changes are written and read by the coordinator (813df79a6, local): the account service answers the sign-in screen itself, and the two units of the helper are gone.
+  - One point goes back: at a sign-out the sign-in screen must be in front before the session ends, so that no empty terminal shows in between.
+  - Not run as an image yet: that is one full run, after T1317 is on main.

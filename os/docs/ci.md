@@ -346,7 +346,7 @@ Five jobs, each on a hosted runner of its own (`ubuntu-24.04`, 4 processors, 16 
 
 1. **Which element and which file.** The run's page shows one error line for each element: its name and its first differing file. All of them are in the job's summary, and in `report.txt` of the artifact `build-again-GROUP` (14 days): `gh run download RUN -n build-again-GROUP`.
 2. **What differs.** The same artifact holds both copies of the first 25 files under 200 MB, in `differing/main/ELEMENT/PATH` and `differing/again/ELEMENT/PATH`. `diff` or `diffoscope` on the two says what it is. Usual causes: a date, a random name, the machine (its memory, its processors), the order of a folder's files.
-3. **`DIFFERENT` or `NOT COMPARED`.** The second is not a difference: something was missing, and the line says what. Usually `main`'s entry has left GitHub's cache, or its images are past their five days. The next green run of `main` brings them back.
+3. **`DIFFERENT` or `NOT COMPARED`.** The second is not a difference: something was missing, and the line says what. Usually `main`'s entry has left GitHub's cache, or its images are past their five days. The next green run of `main` brings them back. Two cases of freedesktop-sdk's elements are settled without that: one that `main` itself took from freedesktop-sdk's cache is not ours to compare, and one whose copy in `main`'s entry lacks a part is built two times.
 4. **Build that one element two times by hand**, to see the difference again or to try a repair:
 
    ```sh

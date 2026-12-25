@@ -5,7 +5,7 @@ status: queued
 owner: t1335-pin
 area: os
 created: 2026-12-24
-updated: 2026-12-24T23:20Z
+updated: 2026-12-24T23:52Z
 parent: T1335
 ---
 
@@ -25,3 +25,4 @@ What it brings: a session is ready as soon as its shell is on the screen, withou
 
 - 2026-12-24T23:15Z Prepared on base/desktop-pin14 (on pin13's head), nothing pushed: pins at 4380ce657, node-host's crate digest (the compositor's is unchanged), rouge-power.shell says shows = no, service-check learns the word (two new cases; service-check-test 201 passed), and G3 reads the compositor's READY=1 line: sent, and not at the bound.
 - 2026-12-24T23:20Z To go with the build after this one (Kit's fifteenth, T1511): the session's units get 20 s for their start, since a start without a graphics card may wait 10 s for one.
+- 2026-12-24T23:52Z Main (9f3a8d1d1) merged into base/desktop-pin14, with T1518 and T1508's first three items on it; local checks and the lint job's self-tests pass. Nothing pushed; waiting for the word after T1317.
