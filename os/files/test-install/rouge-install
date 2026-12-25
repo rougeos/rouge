@@ -175,13 +175,31 @@ def journal(msg):
         pass
 
 
+class Terminal:
+    """Who is told what happens: here the person at the terminal. The service
+    behind the installer's screens puts an object of its own in REPORT."""
+
+    def say(self, msg):
+        journal(msg)
+        to_terminal("stderr", f"rouge-install: {msg}\n")
+
+    def out(self, msg=""):
+        to_terminal("stdout", msg + "\n")
+
+    def step(self, name):
+        """The run came to: erasing, formatting, copying, installing,
+        verifying or finishing. The terminal has its own sentences."""
+
+
+REPORT = Terminal()
+
+
 def say(msg):
-    journal(msg)
-    to_terminal("stderr", f"rouge-install: {msg}\n")
+    REPORT.say(msg)
 
 
 def out(msg=""):
-    to_terminal("stdout", msg + "\n")
+    REPORT.out(msg)
 
 
 # -- decisions: facts in, verdict out (tested without a disk) -----------------
@@ -1085,6 +1103,7 @@ class Install:
         SIGNALS["hold"] = True
         say(f"erasing /dev/{self.t['name']} (sequence {self.t['diskseq']})")
         self.doing = "erase the disk"
+        REPORT.step("erasing")
         swap = self.o["swap"]
         plan = plan_table(self.arch, swap)
         # A file system on the disk itself, with no table, or signatures that
@@ -1108,6 +1127,7 @@ class Install:
         self.discard(parts)
         self.phase = "partitioned; file systems being made"
         self.doing = "make the file systems"
+        REPORT.step("formatting")
         for p in parts:
             self.same()
             sh("wipefs", "--all", "--quiet", p)
@@ -1134,6 +1154,7 @@ class Install:
         self.mount("--bind", tmp, "/var/tmp")
         self.phase = "file systems made; the image being copied onto the disk"
         self.doing = "copy the system to the disk"
+        REPORT.step("copying")
         local = "localhost/rouge-install:latest"
         t0 = time.time()
         # The copy needs the target's space, so it comes after the erase:
@@ -1160,6 +1181,7 @@ class Install:
         t1 = time.time()
         self.phase = "image copied; being installed (the disk does not start yet)"
         self.doing = "install the system on the disk"
+        REPORT.step("installing")
         say("installing")
         self.same()
         self.mount("-o", "subvol=@os", p2, target)
@@ -1175,6 +1197,7 @@ class Install:
         t2 = time.time()
         self.phase = "installed; being checked"
         self.doing = "check the installed system"
+        REPORT.step("verifying")
         deployed = sorted(os.listdir(f"{target}/state/deploy")) if os.path.isdir(f"{target}/state/deploy") else []
         if len(deployed) != 1:
             raise Refuse(f"the installed disk holds {len(deployed)} deployments, not one")
@@ -1210,6 +1233,7 @@ class Install:
                 os.fsync(f.fileno())
         sh("sync")
         self.doing = "finish the installation"
+        REPORT.step("finishing")
         errors = self.unmount_all()
         if errors:
             raise Refuse("not every file system on the disk was released", detail="; ".join(errors))
@@ -1263,6 +1287,68 @@ def describe_min(path, parts=False):
     return t
 
 
+# -- the run in three parts, for both who ask: this command and the service --
+
+def check_computer(o):
+    """What this computer and this run need whatever the disk: every program,
+    the keys given, the security chip. Returns the keys."""
+    TOOL.update(resolve_tools(TOOLS))
+    TOOL["keeper"] = KEEPER
+    keys = parse_keys([read_key_file(k) for k in o["keys"]])
+    check_chip(o["without_chip"])
+    return keys
+
+
+def plan_for(o, arch):
+    """The disk o["disk"] described and allowed, and the image that would go
+    on it: (description, image). Writes nothing."""
+    running = running_disks()
+    t = describe(o["disk"])
+    ok, why = check_target(t, running, o["swap"])
+    if not ok:
+        journal(f"refused {o['disk']}: {why}; exclusive opens: {t.get('exclusive')}")
+        raise Refuse(why)
+    return t, check_image(o, arch)
+
+
+def why_refused(e, disk):
+    """The sentence for what stopped the run before its first write, and what
+    goes to the journal only."""
+    if isinstance(e, Refuse) and not isinstance(e, ToolFailed):
+        return str(e), e.detail
+    if isinstance(e, FileNotFoundError) and e.filename == disk:
+        return f"there is no {disk}: check the disk's name", None
+    return ("the computer or the disk could not be checked: run the command again, or choose another disk",
+            getattr(e, "detail", None) or traceback.format_exc())
+
+
+def execute(t, o, keys, arch, image):
+    """Install what plan_for described. Never raises: the result says whether
+    it failed, with its one sentence ("why") and whether anything was written."""
+    inst = Install(t, o, keys, arch, image)
+    started = time.time()
+    try:
+        pull, install, verity = inst.run()
+    except Exception as e:  # noqa: BLE001 (writes may have begun: always report the phase)
+        errors = inst.unmount_all()
+        if inst.work and not errors:
+            for d in ("target", "esp", "top", ""):
+                try:
+                    os.rmdir(os.path.join(inst.work, d))
+                except OSError:
+                    pass
+        SIGNALS["hold"] = False
+        own = isinstance(e, Refuse) and not isinstance(e, ToolFailed)
+        journal(getattr(e, "detail", None) or f"{e!r}")
+        if errors:
+            journal("not released: " + "; ".join(errors))
+        return {"failed": True, "why": str(e) if own else f"it could not {inst.doing}",
+                "nothing_written": inst.phase == "nothing written"}
+    SIGNALS["hold"] = False
+    return {"failed": False, "seconds": time.time() - started, "image_seconds": pull, "install_seconds": install,
+            "verity": verity, "nothing_written": False}
+
+
 def main(argv):
     try:
         o = parse_args(argv)
@@ -1282,72 +1368,38 @@ def main(argv):
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, on_signal)
     try:
-        TOOL.update(resolve_tools(TOOLS))
-        TOOL["keeper"] = KEEPER
-        keys = parse_keys([read_key_file(k) for k in o["keys"]])
-        check_chip(o["without_chip"])
-        running = running_disks()
-        t = describe(o["disk"])
-        ok, why = check_target(t, running, o["swap"])
-        if not ok:
-            journal(f"refused {o['disk']}: {why}; exclusive opens: {t.get('exclusive')}")
-            raise Refuse(why)
-        image = check_image(o, arch)
+        keys = check_computer(o)
+        t, image = plan_for(o, arch)
         on_terminal()
         show(t, image, o["follow"], keys, o["swap"])
         confirm(t)
     except Exception as e:  # noqa: BLE001 (every refusal is one sentence)
-        if isinstance(e, Refuse) and not isinstance(e, ToolFailed):
-            why, detail = str(e), e.detail
-        elif isinstance(e, FileNotFoundError) and e.filename == o["disk"]:
-            why, detail = f"there is no {o['disk']}: check the disk's name", None
-        else:
-            why = "the computer or the disk could not be checked: run the command again, or choose another disk"
-            detail = getattr(e, "detail", None) or traceback.format_exc()
+        why, detail = why_refused(e, o["disk"])
         if detail:
             journal(detail)
         say(f"{why}; nothing written")
         return 1
-    inst = Install(t, o, keys, arch, image)
-    started = time.time()
-    failed = None
-    try:
-        pull, install, verity = inst.run()
-    except Exception as e:  # noqa: BLE001 (writes may have begun: always report the phase)
-        failed = e
-        errors = inst.unmount_all()
-        if inst.work and not errors:
-            for d in ("target", "esp", "top", ""):
-                try:
-                    os.rmdir(os.path.join(inst.work, d))
-                except OSError:
-                    pass
-    SIGNALS["hold"] = False
-    if failed is not None:
-        own = isinstance(failed, Refuse) and not isinstance(failed, ToolFailed)
-        journal(getattr(failed, "detail", None) or f"{failed!r}")
-        if errors:
-            journal("not released: " + "; ".join(errors))
-        why = str(failed) if own else f"it could not {inst.doing}"
+    r = execute(t, o, keys, arch, image)
+    if r["failed"]:
         where = f"/dev/{t['name']} (serial {t['serial'] or 'none'})"
-        if inst.phase == "nothing written":
-            say(f"FAILED: {why}; nothing written")
+        if r["nothing_written"]:
+            say(f"FAILED: {r['why']}; nothing written")
         else:
-            say(f"FAILED: {why}, so {where} is not installed: run the same command again to install it "
+            say(f"FAILED: {r['why']}, so {where} is not installed: run the same command again to install it "
                 "from the beginning")
     else:
-        done = (f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {time.time() - started:.0f} s "
-                f"(image {pull:.0f} s, install {install:.0f} s); every file system released.")
-        journal(f"{done} Composefs digest {verity}; follows {o['follow']}.")
+        done = (f"Installed on /dev/{t['name']} (serial {t['serial'] or 'none'}) in {r['seconds']:.0f} s "
+                f"(image {r['image_seconds']:.0f} s, install {r['install_seconds']:.0f} s); every file system released.")
+        journal(f"{done} Composefs digest {r['verity']}; follows {o['follow']}.")
         out()
         out(done)
-        out(f"  the image's composefs digest: {verity}")
+        out(f"  the image's composefs digest: {r['verity']}")
         out(f"It follows {o['follow']}: update it with `rouge-update` and a restart.")
         out("Power off, remove the stick, then start from the disk.")
     if SIGNALS["held"]:
         say(f"signal {SIGNALS['held'][0]} was held during the writes; stopping now")
         return 128 + SIGNALS["held"][0]
-    return 1 if failed is not None else 0
+    return 1 if r["failed"] else 0
 
 
 if __name__ == "__main__":

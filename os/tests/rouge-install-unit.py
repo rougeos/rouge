@@ -463,5 +463,71 @@ ri.SIGNALS.update(hold=False, held=[])
 sys.stderr, sys.stdout = saved
 check("nothing raises when the terminal answers EIO", not raised, "; ".join(raised))
 
+# -- the three parts main() and the service both call ------------------------------
+class Heard:
+    def __init__(self):
+        self.lines = []
+
+    def say(self, msg):
+        self.lines.append(msg)
+
+    def out(self, msg=""):
+        self.lines.append(msg)
+
+    def step(self, name):
+        self.lines.append(f"step {name}")
+
+
+kept_report, kept_install, kept_journal = ri.REPORT, ri.Install, ri.journal
+ri.REPORT, ri.journal = Heard(), lambda msg: None
+ri.say("x")
+ri.out("y")
+check("say and out go to REPORT", ri.REPORT.lines == ["x", "y"], ri.REPORT.lines)
+
+
+class FakeInstall:
+    fail = None
+    phase_at_failure = "nothing written"
+
+    def __init__(self, *a):
+        self.doing, self.work, self.phase, self.unmounted = "erase the disk", None, "nothing written", False
+
+    def run(self):
+        ri.SIGNALS["hold"] = True
+        if self.fail:
+            self.phase = self.phase_at_failure
+            raise self.fail
+        return 1.0, 2.0, "v" * 64
+
+    def unmount_all(self):
+        return []
+
+
+ri.Install = FakeInstall
+
+
+def ran(fail=None, phase="nothing written"):
+    FakeInstall.fail, FakeInstall.phase_at_failure = fail, phase
+    r = ri.execute({"name": "sdb"}, {}, [], "x86_64", {})
+    check("signals are no longer held after the run", ri.SIGNALS["hold"] is False)
+    return r
+
+
+r = ran()
+check("a whole run", r["failed"] is False and r["verity"] == "v" * 64 and r["image_seconds"] == 1.0, r)
+r = ran(ri.Refuse("the disk is gone"))
+check("own reason, before a write", r["failed"] and r["why"] == "the disk is gone" and r["nothing_written"], r)
+r = ran(ri.ToolFailed("sfdisk failed", detail="secret words of a tool"), "partitioned; file systems being made")
+check("a tool's failure says what could not be done", r["why"] == "it could not erase the disk"
+      and not r["nothing_written"], r)
+ri.REPORT, ri.Install, ri.journal = kept_report, kept_install, kept_journal
+check("why before the first write: own", ri.why_refused(ri.Refuse("no", detail="d"), "/dev/x") == ("no", "d"))
+check("why: no such disk", ri.why_refused(FileNotFoundError(2, "x", "/dev/x"), "/dev/x")[0].startswith("there is no /dev/x"))
+check("why: anything else is one sentence", ri.why_refused(ri.ToolFailed("t", detail="d"), "/dev/x")[0]
+      .startswith("the computer or the disk could not be checked"))
+src = open(path).read()
+for step in ("erasing", "formatting", "copying", "installing", "verifying", "finishing"):
+    check(f"the run says it is {step}", src.count(f'REPORT.step("{step}")') == 1)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)
