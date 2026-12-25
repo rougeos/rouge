@@ -96,6 +96,9 @@ GROUPS = {
         # The compositor's word before a sign-out, and at a restart (T1223):
         # two starts.
         "LV3",
+        # A power cut does not count as a failed try on the TPM (T1548): four
+        # starts and three cuts.
+        "TT1",
     ],
     # The product images only, no TEST disk; 157 s, job 793 s (before PD).
     "product": [
