@@ -163,7 +163,8 @@ jobs:
         elif [ "$PART" = IC ]; then
           # rouge-install's cuts (task T1559) install the installer's own
           # image only.
-          variants=(a)
+          variants=(a two)
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two --append /usr/lib/bootc/install/00-rouge.toml $'\n# red two\n'
         elif [ "$PART" = E ]; then
           python3 os/tests/esp-pieces.py images /var/tmp/oci/a /var/tmp/oci | tee out/variant-esp.txt
           rm -rf /var/tmp/oci/a
@@ -243,7 +244,7 @@ jobs:
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = IC ]; then
-          :
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = E ]; then
           for t in pa pb pc; do seal localhost/rouge-test:unsigned-$t localhost/rouge-test:$t "$k" $t; done
           grep -h esp_piece out/seal-p*/seal-summary.txt
@@ -281,7 +282,7 @@ jobs:
         fi
         if [ "$PART" = IC ]; then
           # I8: the name an offline install follows, holding the same image.
-          skopeo copy -q oci:/var/tmp/registry:a oci:/var/tmp/registry:follow
+          skopeo copy -q oci:/var/tmp/registry:two oci:/var/tmp/registry:follow
         fi
         if [ "$PART" = MS ]; then
           # a2: A's files under another config (one label more, and another

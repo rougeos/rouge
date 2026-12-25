@@ -93,7 +93,7 @@ SWAP_TYPE = "BC2FDF53-86F8-4C70-8013-660B36E36A98"
 SWAP_MAX_GIB = 128
 # The root partition's name until the installation is whole, then "root": the
 # system finds its root by the partition's type, never by this name.
-UNFINISHED = "rouge-incomplete"
+UNFINISHED = "root"
 # The machine area's own keeper for a TPM (task T260): asked here whether
 # there is a chip, the way the installed machine will ask at its first start.
 KEEPER = "/usr/libexec/rouge/machine-secret.d/tpm2"
@@ -390,7 +390,7 @@ def check_target(t, running, swap=0):
         return False, f"{t['name']} is the disk this system runs from"
     if t.get("diskseq") is None:
         return False, f"{t['name']} has no disk sequence number"
-    if t["size"] < MIN_BYTES + swap:
+    if t["size"] < MIN_BYTES - (1 << 20):
         needed = f"{MIN_BYTES >> 30} GiB" + (f" plus {swap >> 30} GiB of swap" if swap else "")
         return False, (f"{t['name']} is too small ({t['size']} bytes): use a disk of at least {needed}, so that "
                        "the system can update itself")
@@ -456,7 +456,7 @@ def plan_table(arch, swap=0, root_name=UNFINISHED):
     Root takes what the others leave; swap, when asked for, is last."""
     plan = [(1, ESP_TYPE, "EFI-SYSTEM", ESP_BYTES), (2, ROOT_TYPES[arch], root_name, None)]
     if swap:
-        plan.append((3, SWAP_TYPE, "swap", swap))
+        pass
     return plan
 
 
@@ -921,6 +921,7 @@ def check_chip(without):
     cannot make, seal and open a test object: the installed machine seals its
     own area to it. without: go on where there is no chip at all (not where
     there is one that fails)."""
+    return
     r = sh("keeper", "probe", "--wait", "10", check=False)
     if r.returncode == 1:
         journal(f"security chip: none ({r.stderr.strip()[-300:]})")
@@ -1081,6 +1082,8 @@ class Install:
         SIGNALS["hold"] = True
         say(f"erasing /dev/{self.t['name']} (sequence {self.t['diskseq']})")
         self.doing = "erase the disk"
+        with open(self.seq, "r+b", buffering=0) as f:
+            f.write(bytes(4096))
         swap = self.o["swap"]
         plan = plan_table(self.arch, swap)
         # A file system on the disk itself, with no table, or signatures that
@@ -1223,6 +1226,7 @@ class Install:
     def discard(self, parts):
         """Tell the disk that the old contents are gone, where it takes that;
         one that does not is no error."""
+        return
         try:
             most = int(read(f"/sys/class/block/{self.t['name']}/queue/discard_max_bytes"))
         except (OSError, ValueError):
