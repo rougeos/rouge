@@ -206,6 +206,11 @@ changes for a component or an app.
 - It is built in by default (the backend's `overlay-surfaces` feature) and turned on at run time
   with `KIT_OVERLAY_SURFACES=1`. Without the switch, every overlay is drawn in its window, as
   above.
+- **Its material** is our compositor's blur, told per popup (the design, section 8): the menu
+  paints its translucent tint over it, and its opaque form wherever no one draws it.
+- **A popup's runtime** is given what a window's is (`platform::popup_settings`): without it a
+  menu's content faded in, a flick in a long menu stopped at the lift, and its letters were not
+  drawn as a window's.
 - Not in the image yet: its element builds the module without default features, so the popup
   path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
