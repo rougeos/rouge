@@ -99,7 +99,15 @@ class Run:
             return sum(abs(p - q) for p, q in zip(inside, beside)) > 18
 
         rows = [j for j in range(max(0, int(y) + 2), min(img.height, int(y + h) - 2)) if lit(j)]
-        return (rows[0], rows[-1] + 1) if rows else None
+        # The longest run: the list's own corners and edges are a few pixels of their own.
+        runs = []
+        for j in rows:
+            if runs and j == runs[-1][1]:
+                runs[-1][1] = j + 1
+            else:
+                runs.append([j, j + 1])
+        top, end = max(runs, key=lambda s: s[1] - s[0], default=(0, 0))
+        return (top, end) if end - top >= 8 else None
 
     def mark(self, end, rect=None):
         """Whether the strip at `end` shows its mark, and whether anything else is drawn in it."""
@@ -230,8 +238,6 @@ def strips(r, path):
     r.shut("long-menu")
 
     # A press held from the trigger.
-    r.open("long", "long-menu")
-    r.shut("long-menu")
     at = r.trigger("long")
     before = r.picked()
     r.button(*at, "press")
@@ -247,8 +253,9 @@ def strips(r, path):
     r.button(x, r.strip("top")[1], "release")
     time.sleep(0.4)
     is_open = o.is_open(r.a, "long-menu")
-    check(f"long.{path}.held-strip", bool(gone) and is_open and r.picked() == before, f"reached the end={bool(gone)} open={is_open} picked={r.picked()}")
     r.shut("long-menu")
+    # Read with the menu closed: an open one is modal, and the page behind it is not in the tree.
+    check(f"long.{path}.held-strip", bool(gone) and is_open and r.picked() == before, f"reached the end={bool(gone)} open={is_open} picked={r.picked()}")
     r.button(*at, "press")
     wait_for(lambda: o.is_open(r.a, "long-menu"), 5, 0.05)
     time.sleep(0.4)

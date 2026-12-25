@@ -568,7 +568,8 @@ export const MenuList: FC<MenuListProps> = props => {
   const rows = useRef<Record<string, any>>({});
   const under = useRef<string | null>(null);
   const childDrive = useRef<MenuDrive | null>(null);
-  const rowAt = (p: Pt) => (isInside(own.current ? native.rect(own.current) : null, p) ? items.find((e) => isInside(rows.current[e.value] ? native.rect(rows.current[e.value]) : null, p)) : undefined);
+  // Only what is drawn: a row scrolled past the list's view is not under the pointer.
+  const rowAt = (p: Pt) => (isInside(list.current ? native.rect(list.current) : null, p) ? items.find((e) => isInside(rows.current[e.value] ? native.rect(rows.current[e.value]) : null, p)) : undefined);
   const hoverAny = (e: MenuItem, isOver: boolean) => (e.isDisabled ? onDisabledHover(e.value, isOver) : onRowHover(e.value, isOver));
   const mine = useRef<MenuDrive | null>(null);
   if (drive) {
@@ -587,6 +588,7 @@ export const MenuList: FC<MenuListProps> = props => {
       up: (p) => {
         if (isSystem) return "inside";
         const isOnStrip = stripAt(p) !== 0;
+        console.error("T1543 up", JSON.stringify([p, isOnStrip, offset.current, own.current && native.rect(own.current), list.current && native.rect(list.current)]));
         scrollOn(0);
         if (isOnStrip) return "inside";
         const r = childDrive.current?.up(p) ?? "none";
