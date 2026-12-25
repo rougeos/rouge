@@ -27,6 +27,24 @@ ESC, ENTER, HOME, UP, END, DOWN, RIGHT, KEY_Z = 1, 28, 102, 103, 107, 108, 106, 
 ROW, PAD = 24, 4
 
 
+# A highlighted row's top, in a list `m`: the first row's place, the last's, and the last's above
+# the strip that says there is more, or the first's below it.
+def first_row(m):
+    return m[1] + PAD
+
+
+def last_row(m):
+    return m[1] + m[3] - PAD - ROW
+
+
+def above_strip(m):
+    return last_row(m) - ROW
+
+
+def below_strip(m):
+    return first_row(m) + ROW
+
+
 class Run:
     def __init__(self, a, ctl, surfaces):
         self.a, self.ctl, self.surfaces = a, ctl, surfaces
@@ -127,15 +145,16 @@ class Run:
         has_row = any(differs(i, j) for j in lines for i in range(int(x) + 8, int(x + w / 2) - 14))
         return has_mark, has_row
 
-    def shown(self, rect=None):
+    def shown(self, rect=None, at=None):
         """The highlighted row's band, asked again until it is whole and clear or 2 s have gone:
         the app being at rest says nothing of the frame the compositor last composed. With it,
-        whether it is, how long it took, and how many pictures had no highlight at all."""
+        whether it is, how long it took, and how many pictures had no highlight at all. `at`: where
+        in the list it has to be too, so that a picture from before the key is not taken for it."""
         start, none = time.time(), 0
         while True:
             img = self.picture()
             band = self.band(rect, img)
-            ok = self.is_clear(band, rect, img)
+            ok = self.is_clear(band, rect, img) and (at is None or abs(band[0] - at(rect or self.rect)) <= 1)
             none += band is None
             if ok or time.time() - start > 2:
                 return band, ok, time.time() - start, none
@@ -189,9 +208,9 @@ def keys(r, path):
                 late.append((code, i, round(took, 2)))
     check(f"long.{path}.arrows", not bad, f"{len(bad)} of 118 keys left the highlight out of view, first {bad[:3]}")
     print(f"MEASURE long.{path}.arrows pictures-without-highlight={none} slower-than-200ms={len(late)} {late[:4]}", flush=True)
-    for name, code, value in (("end", END, "v60"), ("home", HOME, "v1"), ("typed", KEY_Z, "v50")):
+    for name, code, value, at in (("end", END, "v60", last_row), ("home", HOME, "v1", first_row), ("typed", KEY_Z, "v50", above_strip)):
         r.key(code)
-        b, ok, took, missed = r.shown()
+        b, ok, took, missed = r.shown(at=at)
         print(f"MEASURE long.{path}.{name} took={took:.2f}s pictures-without-highlight={missed}", flush=True)
         r.picture(f"menu-{name}")
         r.key(ENTER)
@@ -227,13 +246,14 @@ def wheel(r, path):
 
 
 def strips(r, path):
-    r.open("long", "long-menu")
+    # Read with the menu closed: an open one is modal, and the page behind it is not in the tree.
     before = r.picked()
+    r.open("long", "long-menu")
     o.click(r.ctl, *r.strip("bottom"))
     time.sleep(0.4)
     is_open = o.is_open(r.a, "long-menu")
-    check(f"long.{path}.strip-press", is_open and r.picked() == before, f"open={is_open} picked={before}->{r.picked()}")
     r.shut("long-menu")
+    check(f"long.{path}.strip-press", is_open and r.picked() == before, f"open={is_open} picked={before}->{r.picked()}")
 
     # A press that is not the pointer's, a screen reader's, chooses while the pointer rests on a strip.
     r.open("long", "long-menu")
@@ -330,7 +350,7 @@ def submenu(r, path):
         # A popup of a popup is drawn a little after its parent says it is at rest.
         time.sleep(0.6)
         r.picture("submenu")
-        band, ok, _, _ = r.shown(sub)
+        band, ok, _, _ = r.shown(sub, at=last_row)
         r.key(ENTER)
         time.sleep(0.4)
         check(f"long.{path}.submenu", ok and sub[3] < 40 * ROW and r.picked() == "u40", f"rect={sub} band={band} picked={r.picked()}")
@@ -354,7 +374,7 @@ def select(r, path):
         ok = ok and abs((band[0] + band[1]) / 2 - y) <= 2
     check(f"long.{path}.select-open", ok, f"band={band} trigger-y={r.trigger('pick')[1]} rect={r.rect}")
     r.key(UP, 25)
-    band, ok, _, _ = r.shown()
+    band, ok, _, _ = r.shown(at=below_strip)
     r.key(ENTER)
     time.sleep(0.4)
     check(f"long.{path}.select-keys", ok and r.picked() == "v15", f"band={band} picked={r.picked()}")
