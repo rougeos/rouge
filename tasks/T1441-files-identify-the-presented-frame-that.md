@@ -1,11 +1,11 @@
 ---
 id: T1441
 title: Files — Identify the presented frame that first shows the requested rows
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T09:52Z
+updated: 2026-12-25T10:44Z
 parent: T1438
 ---
 
@@ -37,3 +37,10 @@ In a generated Home, arm a test observation before cold activation and follow a 
 - 2026-12-25T09:31Z assigned: kit-coordinator
 - 2026-12-25T09:32Z In one hosted run (51759839445) the first graphics frame of the whole run was presented 2.0 s after it was encoded; every later one, and the same case in the full run, took about 12 ms. It was the first program to draw with that driver on a fresh runner, so an empty shader cache is the likely reason (T465). Not proven.
 - 2026-12-25T09:52Z On the joint tree `kit/joint-r` (0ca825699), with x86_64 this time. The whole kit run is 51766002857.
+- 2026-12-25T10:44Z done
+
+## Result
+
+On main in d579a27c3: with KIT_FIRST_ROWS=FILE a window writes its first frames, each with the rows it drew and when it reached the screen. A right first frame, an empty one, one with an old list and one whose row is not visible are told apart, on a cold and a warm open; kit run 51766002857 and desktop run 51766005923, read job by job.
+How to read it: kit/docs/backend.md, "Which frame first showed the rows". For generated folders only.
+Not shown: a real screen and a graphics card, and what another window covers.

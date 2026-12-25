@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T18:22Z
+updated: 2026-12-25T10:25Z
 parent: T1308
 ---
 
@@ -23,3 +23,7 @@ Today an app that does not read is disconnected once a small buffer is full, and
 - [ ] While apps are paused the compositor sends them nothing, waits for none of them, keeps their last picture, and does not call them hung
 - [ ] The dialog takes pointer and keyboard in the frame in which the pause is told; it lists apps and environments by name with their memory, another person's as one line, with End and Go On, and never answers for the person
 - [ ] After going on every app gets the present state (size, focus, screens) and is still there
+
+## Log
+
+- 2026-12-25T10:25Z From the OS side, tried three times on the test PC with Chromium: an app is ended by stopping its unit or scope through the person's service manager, not with `flatpak kill`. After `flatpak kill` a helper process and its scope stay (about 25 MB, no window, not listed by `flatpak ps`), which would look like an app that still runs. An app can have more than one scope.
