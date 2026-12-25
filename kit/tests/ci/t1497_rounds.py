@@ -41,7 +41,7 @@ def one(pointer, variant):
         p = em.Person(app, em.MacHand(window))
         got, more = em.no_field(p)
         seen += more
-        lines = em.timeline(p, seen + getattr(window, "said", []))
+        lines = em.timeline(p, seen + getattr(window, "printed", []))
     except (em.Stuck, Stopped, RuntimeError) as e:
         got = f"{type(e).__name__}: {e} {getattr(e, 'seen', '')}"
         lines = em.timeline(p, seen) if p else [str(s) for s in seen]

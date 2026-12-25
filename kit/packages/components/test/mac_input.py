@@ -40,7 +40,7 @@ class Window:
             raise Stopped("another app is in front", {"front": front, "ours": self.app.p.pid, "not posted": args})
         done = self.run(*args)
         if done.stdout.strip():
-            self.said = getattr(self, "said", []) + [(time.time() * 1000, f"pointer {args[0]}: {done.stdout.strip()}")]
+            self.printed = getattr(self, "printed", []) + [(time.time() * 1000, f"pointer {args[0]}: {done.stdout.strip()}")]
         if done.returncode != 0:
             raise RuntimeError(f"macpointer {args}: {done.stdout.strip()} {done.stderr.strip()[-300:]}")
 
