@@ -23,6 +23,9 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
   rest, or at once after its first picture, held at its start, keeps the blur, and that menu is the
   one picture leaving;
 - `<tag>.grows`: rows added while open: no picture shows the new part sharp;
+- `fitted.scale-<s>.<menu>`: at 1.5 and 2, a menu, a select's list and a submenu open at the size
+  they keep; `rescaled.menu`: the scale changed with a menu open, it stays and takes the size one
+  opened afterwards has from the start;
 - `wire.*`, from the app's own requests (WAYLAND_DEBUG=client): a popup's rectangle is told before
   its first buffer; told again when the menu grows; our object is destroyed before the popup's
   surface, unless the compositor dismissed the popup, and nothing else is asked of it after; for a
@@ -72,7 +75,7 @@ class Scene:
         self.log_path = os.path.join(rt, "compositor.log")
         self.log = open(self.log_path, "w")
         self.comp = subprocess.Popen(
-            [COMPOSITOR, "--headless", "--size", f"{SCREEN[0] * scale}x{SCREEN[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
+            [COMPOSITOR, "--headless", "--size", f"{round(SCREEN[0] * scale)}x{round(SCREEN[1] * scale)}", "--scale", str(scale), "--renderer", "pixman",
              "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = os.path.join(rt, name + ".control")
         self.apps = []
@@ -280,6 +283,55 @@ def first(sc, tag, name, open_it, prepare=None, act=None):
     got = sc.watch(line, act or (lambda: open_it(sc)))
     check(f"{tag}.{name}.first", states(got) == ["blurred"] and is_whole(got), {"seen": few(got), "n": len(got), "menu": r, "last": got[-1:]})
     return line
+
+
+def sizes(sc, open_it, n):
+    """Opens what `open_it` does, `n` popups, and gives their ids."""
+    before = set(menus.opened_ids(sc.a))
+    open_it(sc)
+    new_id(sc, before, n)
+    return [i for i in menus.opened_ids(sc.a) if i not in before]
+
+
+def told(sc, id, word):
+    """The sizes of popup `id` in the app's trace: `fitted`, what it opened at; `resized`, after."""
+    said = menus.lines(sc.a, f"overlay-step id={id} {'opened' if word == 'fitted' else word}")
+    return [l.split(f"{word}=")[1].split()[0] for l in said]
+
+
+def fitted(work, scale):
+    """A popup is fitted at the display's scale: it opens at the size it keeps (T1560)."""
+    sc = Scene(work, f"fitted-{round(scale * 100)}", scale)
+    try:
+        for name, open_it, n in (("menu", open_menu, 1), ("select", open_select, 1), ("submenu", open_submenu, 2)):
+            ids = sizes(sc, open_it, n)
+            seen = [(told(sc, i, "fitted"), told(sc, i, "resized")) for i in ids]
+            check(f"fitted.scale-{scale}.{name}", len(ids) == n and all(f and not r for f, r in seen), seen)
+            close_all(sc)
+    finally:
+        sc.end()
+
+
+def rescaled(work):
+    """The scale changed with a menu open: it stays, takes the size a menu opened afterwards has,
+    and that one opens at it."""
+    sc = Scene(work, "rescaled", 1)
+    try:
+        old = sizes(sc, open_menu, 1)
+        r = ask(sc.ctl, {"cmd": "set_scale", "scale": 2})
+        if not r.get("ok", True):
+            raise RuntimeError(f"set_scale: {r}")
+        wait_for(lambda: old and told(sc, old[0], "resized"), 3, 0.05)
+        menus.settle(sc.a)
+        kept = menus.is_open(sc.a)
+        was = old and (told(sc, old[0], "resized") or told(sc, old[0], "fitted"))[-1]
+        close_all(sc)
+        new = sizes(sc, open_menu, 1)
+        now = new and told(sc, new[0], "fitted")[-1]
+        check("rescaled.menu", bool(kept and now) and was == now and not told(sc, new[0], "resized"),
+              {"open": kept, "kept": was, "next": now})
+    finally:
+        sc.end()
 
 
 def pictures(work, scale, dark, hidden):
@@ -573,6 +625,8 @@ def main():
         runs = [(f"blur.scale-{s}.{'dark' if d else 'light'}", lambda s=s, d=d, h=h: pictures(work, s, d, h))
                 for s, d, h in ((1, False, False), (1, True, True), (2, False, True), (2, True, False))]
         runs += [(f"window.scale-{s}.dark-{d}", lambda s=s, d=d: in_window(work, s, d)) for s in (1, 2) for d in (False, True)]
+        runs += [(f"fitted.scale-{s}", lambda s=s: fitted(work, s)) for s in (1.5, 2)]
+        runs += [("rescaled", lambda: rescaled(work))]
         runs += [("wire", lambda: wire(work)), ("gone", lambda: gone(work)), ("flick", lambda: flick(work))]
         if not PART:
             runs.append(("price", lambda: price(work)))
