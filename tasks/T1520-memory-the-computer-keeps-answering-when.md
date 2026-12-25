@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-25
-updated: 2026-12-25T07:43Z
+updated: 2026-12-25T09:22Z
 parent: T1308
 ---
 
@@ -43,3 +43,5 @@ Found by the trials of T1308. It has to be settled before pausing is switched on
 - 2026-12-25T06:30Z Swap on a second test disk behind zswap: a first run paused the program and it stayed through a dialog, a password check and go on. The three cases, guard on and off, three times each, are running.
 - 2026-12-25T07:02Z Disk swap, first repeat: guard on, the program survived dialog, password and go on in one case of three; the computer was silent for longer than 2 s in all, so each will be tried with the larger reserve too. The run was cut off from outside and is resumed.
 - 2026-12-25T07:43Z Disk swap: some repeats ran over one another after a script stayed alive and are thrown away; only the first repeat stands. The rest runs again, a freshly booted machine for each run.
+- 2026-12-25T09:22Z Swap-on-disk trial, all repeats done (table in the report): the paused program survives the dialog and password check in the two smaller cases, not in the largest one; no setting keeps the person's session answering at all times.
+  - Now: a short series for the open point on T1308 (memory going into and out of compressed swap at once).

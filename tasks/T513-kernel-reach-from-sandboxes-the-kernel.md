@@ -5,7 +5,7 @@ status: done
 owner: t513-reach
 area: os
 created: 2026-12-22
-updated: 2026-12-25T07:04Z
+updated: 2026-12-25T09:12Z
 ---
 
 ## Goal
@@ -50,6 +50,7 @@ None of them loses data or breaks a boot, so this waits behind the bricks. The w
 - 2026-12-25T06:08Z Full run 51731672219 read and counted: 254 pass, 6 recorded, none fail. An ordinary program gets no kernel log, an administrator still reads it through the journal, and nothing on the list was loaded by asking for it, from an app, a container or the host.
   - It lands on main together with the desktop's fifteenth build (T1524), in one run.
 - 2026-12-25T07:04Z done
+- 2026-12-25T09:12Z Seen on the laptop too (Mac coordinator, 2026-12-25), with main's image of 9ce7eb480: Bluetooth is on, its modules are loaded by the system when needed, and no unit failed.
 
 ## Result
 

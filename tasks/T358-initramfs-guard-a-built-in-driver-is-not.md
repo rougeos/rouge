@@ -1,11 +1,11 @@
 ---
 id: T358
 title: initramfs guard: a built-in driver is not a missing one
-status: in-progress
+status: done
 owner: small-faults
 area: os
 created: 2026-12-21
-updated: 2026-12-25T08:15Z
+updated: 2026-12-25T09:27Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ Seen on the Mac variant's first full build (T324): nvme_core is built into that 
 - 2026-12-25T07:17Z checked: The tool's self-test covers it
 - 2026-12-25T08:13Z The first run is green (51749500917), read by the OS coordinator. It goes to its full run together with the desktop's next version (T1533).
 - 2026-12-25T08:15Z Test run 51749500917 passed: initramfs-check and its self-test on both architectures.
+- 2026-12-25T09:27Z done
+
+## Result
+
+On main since 2026-12-25 (run 51753638440).

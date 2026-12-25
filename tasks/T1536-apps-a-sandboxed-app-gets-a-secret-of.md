@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T08:56Z
+updated: 2026-12-25T09:25Z
 parent: T402
 ---
 
@@ -36,3 +36,10 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-25T08:53Z The first outside reading's repairs are in a second signed commit on the branch, not pushed: it goes up after run 51756814836 is read, in one push with what that run asks for. Local checks pass (10 unit tests, clippy, checker 212, source checks); the new full-pipe check was seen to fail against a copy of the service that waits on the pipe.
 - 2026-12-25T08:56Z unblocked
 - 2026-12-25T08:56Z The repairs after the first outside reading are read and accepted (OS coordinator, 2026-12-25; e059e0d0a, not pushed). They go up once run 51756814836 is read.
+- 2026-12-25T09:19Z Run 51756814836 read (OS coordinator): 19 of the group's 21 tests pass, F23 and F8 are red. One cause is real, two are in the test's script.
+  - Real: the portal's front end takes its name before it offers this interface, so the very first call after its start is refused. It is started with the session now, before any app.
+  - The test counted 48 of 64 bytes, and used a name that F8's script already had.
+- 2026-12-25T09:25Z First image run: the secret part and one older check of the same part came back red, for a timing fault at the front end's start and two faults of the test itself.
+  - The front end and the secrets service now start with the session.
+  - The test counts every byte, shares no name with the older check, and reads the service's own journal lines (it read only the manager's before).
+  - All commits pushed together; the second image run is running.
