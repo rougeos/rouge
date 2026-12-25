@@ -202,7 +202,7 @@ impl Sessions {
             "sessions": self.live.len(),
             "windows": self.live.values().map(|l| l.windows.len()).sum::<usize>(),
             "on_disk": self.record.is_some(),
-            "due": self.is_due || self.is_changed,
+            "due": self.is_due || self.is_changed || self.record.as_ref().is_some_and(Record::is_writing),
         })
     }
 }
