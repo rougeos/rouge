@@ -26,7 +26,7 @@ Each line is asserted to be bare before its menu opens: it is over the stripes a
   surface, unless the compositor dismissed the popup, and nothing else is asked of it after; for a
   menu chosen from, closed by Escape, by a press on its window or on the desktop, and by its window
   closing with it open;
-- `flick`: a finger's flick in a menu longer than the screen goes on after the lift;
+- `flick`: a finger's flick in a list in a popover's popup goes on after the lift;
 - `letters.*`: a row's letters are the same in the popup and in the menu drawn in its window;
 - `gone`: the compositor killed with a menu open: the app ends as with no menu (status 1, T1522).
 
@@ -496,8 +496,8 @@ def gone(work):
 
 
 def flick(work):
-    """A finger's flick in a menu longer than the screen: it goes on after the lift."""
-    sc = Scene(work, "flick", menu_env={"APP_MANY": "1"})
+    """A finger's flick in a list that scrolls in a popup: it goes on after the lift."""
+    sc = Scene(work, "flick", menu_env={"APP_SCROLL": "1"})
     try:
         before = set(menus.opened_ids(sc.a))
         open_menu(sc)
