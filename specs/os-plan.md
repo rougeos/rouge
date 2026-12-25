@@ -239,7 +239,7 @@ What the compositor offers a sandboxed app, held to a list in the repository in 
 
 What a person sees when the computer cannot start (T1540): the design is started on 2026-12-25. It has to be settled before the sign-in screen goes into the product image, where nobody has a login prompt to fall back to.
 
-Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): a design with the owner's questions, begun on 2026-12-25; nothing is built. It is a security foundation, and it has to be settled before the first real key signs anything. It has to fit two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).
+Which signers a computer accepts at start-up, and what keeps an older signed version from being started again (T246, with T248): a design made on 2026-12-25, now tried on virtual firmware; then the owner is asked. Nothing is built. The check of an update's signature before it is staged is a task of its own behind it (T1546). It is a security foundation, and it has to be settled before the first real key signs anything. It has to fit two rules that stand: after a rollback the last version that worked still starts (D185), and a version may name the oldest one that can go to it directly (T1489).
 
 Beside it, a small one: a fetch of a Rust program's crates checks their digest every time (T585). Every input of the build is pinned, and this is the one place found where the check can be passed over.
 

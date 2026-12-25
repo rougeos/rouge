@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T08:00Z
+updated: 2026-12-25T10:26Z
 parent: T1342
 ---
 
@@ -114,3 +114,7 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
 - 2026-12-25T08:00Z main's full run with the taken-over module: 51744577684, 53 minutes from its start to its end, 254 pass, 6 recorded, 0 fail.
   - Timed runs of main before: 40, 64 and 71 minutes.
   - Two more full runs of main follow for the comparison of item 3.
+- 2026-12-25T10:26Z Main's second full run with the module taken over (51762959934, a new desktop version in it): 54 minutes, against 53 for the one before.
+  - The images took longer (29 and 36 minutes against 24 and 31), as four other runs were building beside it.
+  - The slowest test groups: machine 15.2, graphics 14.5, memory 14.3, product 12.9, play 12.8. In the run of the branch before the merge, product took 15.4.
+  - What decides the length is the image, then the accounts group short-2 (19 minutes).

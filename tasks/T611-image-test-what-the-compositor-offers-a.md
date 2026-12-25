@@ -5,7 +5,7 @@ status: in-progress
 owner: t611-offered
 area: os
 created: 2026-12-23
-updated: 2026-12-25T09:41Z
+updated: 2026-12-25T10:18Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ It goes with the next compositor pin, which is also T609's before: the material 
   - Checked on the Mac: os/tools/offered-globals-check and its self-test, also from a shallow clone that lacked the pinned commit; an unfetchable commit and a removed name each fail it. The ceiling lint's self-test.
   - Not run: integrity G21 (os/tests/offered-guest.py). No image was built.
 - 2026-12-25T09:41Z Pushed base/offered-list at 8e0217ff0 after the OS coordinator read 5c7d7cb16: run 51764499308, [lint] [integrity:play]. Waiting for it, 40 minutes at most.
+- 2026-12-25T10:18Z Run 51764499308 passed the 40-minute end of the wait: the image job took 32 minutes, the play group started at 10:11 UTC and is still running, lint (sources) is green. Waiting once more, 15 minutes at most.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-19
-updated: 2026-12-25T09:57Z
+updated: 2026-12-25T10:05Z
 ---
 
 ## Goal
@@ -32,3 +32,11 @@ Only TEST keys exist today, so nothing signed with a real key is affected yet: t
 - 2026-12-25T09:57Z assigned: t246-signers
 - 2026-12-25T09:57Z started
 - 2026-12-25T09:57Z Design begun: reading the specs, decisions, sealing code and the sources in our pinned versions
+- 2026-12-25T10:03Z Sources read: systemd and bootc at our versions, TPM reference code, UEFI and Microsoft documents on card drivers and certificates
+- 2026-12-25T10:03Z Design page and three questions written, with trials proposed and not run. Requirement found: the updater must refresh the boot loader by its signer, not only by version number, before any revocation
+- 2026-12-25T10:04Z Coordinator accepted the direction; trials A, C, D (virtual machines only, TEST keys) approved and begun
+- 2026-12-25T10:05Z The design is read and accepted as the direction. It is not a decision yet.
+  - A computer trusts our two offline keys. The key that signs releases is a certificate they issue, one for each generation of releases.
+  - Old releases with a serious fault are withdrawn by one small entry in the firmware's own block list, for a whole generation. A computer applies it only when both versions it keeps, and its boot loader, are newer, so going back and falling back keep working.
+  - First it is tried on virtual firmware, then the owner is asked whether the online key may be issued by the offline one (it changes D121).
+  - No boot loader signed by a third party for the first release.

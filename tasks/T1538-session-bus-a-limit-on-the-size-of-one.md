@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:30Z
+updated: 2026-12-25T10:25Z
 parent: T402
 ---
 
@@ -37,3 +37,6 @@ It protects every program that answers a sandboxed app through the portal, ours 
   - It lands with T1537 on one full run, after the sixteenth desktop; test F24 runs there for the first time.
 - 2026-12-25T08:57Z The coordinator read the commit and accepted it, 16 MiB stays; a comment's slip is mended in a second commit. Not pushed: it lands with T1537 on one full run. The accessibility bus has its own settings and is left as it is, to be looked at when a screen reader is chosen.
 - 2026-12-25T09:30Z Its first build stopped on a line of the element that YAML reads as something else than a command (run 51762774400). It is repaired on base/battery-history, where it lands with T1537.
+- 2026-12-25T10:20Z The full run of the branch (51764232647) is green but for one test, which is not a fault of the limit: a pretend music player there sends an answer of 56 MB, the bus closes its connection as intended, and the later steps of the test use the same player.
+  - The test gets a second player for that step. A cover picture inside a message stays far below the limit.
+- 2026-12-25T10:25Z G14 sent an answer over the new limit from its one player, which the bus then disconnected. The test is changed: the large answer stays under the limit, and an answer over it has a player of its own. Its run is started.

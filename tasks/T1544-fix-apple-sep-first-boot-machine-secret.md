@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T10:00Z
+updated: 2026-12-25T10:23Z
 ---
 
 ## Goal
@@ -18,6 +18,24 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
 
 ## Done when
 
-- [ ] Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)
+- [x] Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)
 - [ ] Kernel builds cleanly in variant=apple CI and passes unit checks
 - [ ] Fresh-state bare-metal M1 boot with xart-guard=1 provisions the identity keybag and machine ref-key and brings rouge-machine-area.service up with 0 failed units on boot 1
+
+## Log
+
+- 2026-12-25T10:07Z Implemented fix on local unpushed branch rouge-apple-7.4-rev4 (commit 6d506da2a152e2) in build/linux-apple-rev2:
+  - drivers/soc/apple/refkey.rs: sks_create_refkey() and refkey_clear_machine() now enter FirstActivationWindow and wrap identity preparation in policy_window() before dropping the window and calling close_policy_window() ahead of sks_create_refkey_at().
+  - drivers/soc/apple/xart_guard.rs: added refkey_create_window_ordering KUnit test covering fresh boot (machine-secret first and Touch ID first) and recovery boot ordering.
+  - Built arm64 KUnit kernel (sep.kunitconfig) in orb -m rouge-base with 0 warnings in drivers/soc/apple/ and ran all 211 KUnit suites in QEMU aarch64: apple_sep_xart_guard 43/43 pass (including refkey_create_window_ordering), 0 total failures across all 211 suites.
+  - Independent D195 and security review running before any push or os-coordinator handoff.
+- 2026-12-25T10:18Z Completed independent D195 and security review on amended local commit 3afeb0f3d66d00 (rouge-apple-7.4-rev4):
+  - Addressed review findings by also wrapping with_identity_bag() in FirstActivationWindow::enter() (dropped before op()) and matching exact function names (sks_create_refkey(), with_identity_bag(), refkey_clear_machine()) in the commit message.
+  - Independent reviewer returned Final Verdict: PASS (D195 public-repo hygiene clean, no relaxed xart_guard caps or leaked WINDOW_OPEN paths, initrd keystore_only=1 safe).
+  - Rebuilt arm64 KUnit kernel (sep.kunitconfig) in orb -m rouge-base with 0 warnings in drivers/soc/apple/ and ran QEMU aarch64: apple_sep_xart_guard 43/43 pass (including refkey_create_window_ordering), FAIL_COUNT=0 across all 211 KUnit suites.
+  - Handing 3afeb0f3d66d00 to os-coordinator for pre-push clearance before tagging rouge-apple-7.4.0-rev4.
+- 2026-12-25T10:23Z os-coordinator cleared 3afeb0f3d66d00 (#10244) for push and signed tag:
+  - Pushed signed tag rouge-apple-7.4.0-rev4 and branch rouge-apple-7.4-rev4 to rougeos/linux-apple.
+  - Pinned os/elements/variants/apple/kernel.bst on branch mac/t1544-sep-rev4 (3aa5ef16b, 24/24 test_variant_check.py pass) and dispatched base.yml variant=apple variant-only=true (CI run 51769871402).
+  - Will verify on fresh-state bare-metal M1 boot 1 per #10244: machine-secret derive first (rouge-machine-area.service up, 0 failed units), followed immediately by Touch ID activation in the same boot.
+- 2026-12-25T10:23Z checked: Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)

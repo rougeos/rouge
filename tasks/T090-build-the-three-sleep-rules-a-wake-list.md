@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T09:39Z
+updated: 2026-12-25T10:21Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
   - Not run: the build of the element, integrity test SR1 (x86_64, CI), real hardware.
 - 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
   - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.
+- 2026-12-25T10:21Z First run red on SR1: its sleeps used rtcwake, which does not go through systemd; its no-TPM start spent 4 minutes in the firmware's network boot; no QEMU card can wake. Test fixed: 53a64fdf4, run 51769601175.
