@@ -1,0 +1,4 @@
+# Where the elements of the service rouge-setup may install files, checked by
+# os/tools/service-check within its own outer bound. One pattern a line.
+usr/lib/systemd/system/rouge-setup-screen.service
+usr/lib/sysusers.d/rouge-setup.conf

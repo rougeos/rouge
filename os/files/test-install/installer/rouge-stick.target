@@ -8,4 +8,4 @@ Requires=basic.target
 After=basic.target
 Conflicts=rescue.target shutdown.target
 AllowIsolate=yes
-Wants=rouge-installer.socket rouge-stick-screen.service
+Wants=rouge-installer.socket rouge-setup-screen.service

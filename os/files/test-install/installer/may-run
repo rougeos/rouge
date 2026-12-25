@@ -42,4 +42,4 @@ dbus.service
 # the installer
 rouge-installer.socket
 rouge-installer.service
-rouge-stick-screen.service
+rouge-setup-screen.service

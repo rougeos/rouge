@@ -455,7 +455,7 @@ check("no second half at all: closed", r.returncode != 0 and closed(early), r.st
 with open(os.path.join(files, "installer", "may-run")) as f:
     may = g.listed(f.read())
 check("the image's list: the installer is in it, sign-ins and the network are not",
-      {"rouge-installer.socket", "rouge-installer.service", "rouge-stick-screen.service"} <= may
+      {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service"} <= may
       and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
                                 "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)

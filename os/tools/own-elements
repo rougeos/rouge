@@ -135,6 +135,8 @@ cache_elements() {
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst
+  # The setup screens' user and unit (task T1561), TEST/dev image only.
+  echo services/setup/setup.bst
   # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
