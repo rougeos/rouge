@@ -335,7 +335,8 @@ pub struct Comp {
     /// the window is activated (`button_input`; T275, C1; D213): the window
     /// is raised and activated at that button's release, at once if the
     /// app answers the press with a popup grab, a move or a resize
-    /// (`activate_for`), and never if it starts a drag with it.
+    /// (`activate_for`) or with a popup it shows while the button is down
+    /// (`popup_answers`), and never if it starts a drag with it.
     pub activating: Option<Activating>,
     /// The serials of the last key and button events (at most 16), and the
     /// client each went to: a popup grab must name one of its own
@@ -2098,7 +2099,7 @@ impl Comp {
             // release. Gone elsewhere (the focus moved under the press):
             // forward now, as before.
             if target.as_ref().and_then(|t| self.window_of(t)).as_ref() == Some(&w) {
-                self.activating = Some(Activating { window: w, button, serial });
+                self.activating = Some(Activating { window: w, button, serial, popups: Vec::new() });
             } else {
                 self.focus_window(&w);
             }
@@ -2153,10 +2154,33 @@ impl Comp {
     /// popup grab, a move or a resize: the window comes forward now.
     fn activate_for(&mut self, serial: Serial) {
         if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
-            let a = self.activating.take().unwrap();
-            if self.space.element_location(&a.window).is_some() {
-                self.focus_window(&a.window);
-            }
+            self.activate_waiting();
+        }
+    }
+
+    /// The window that waits for its first click's release comes forward.
+    fn activate_waiting(&mut self) {
+        if let Some(a) = self.activating.take()
+            && self.space.element_location(&a.window).is_some()
+        {
+            self.focus_window(&a.window);
+        }
+    }
+
+    /// A popup asked for while a first click is held, by the window pressed on: a menu
+    /// without a grab (a browser's) is known by this alone. Its submenu has the same window.
+    fn popup_asked(&mut self, popup: &PopupSurface) {
+        let Some(a) = self.activating.as_mut() else { return };
+        let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
+        if a.window.toplevel().is_some_and(|t| t.wl_surface() == &root) && a.popups.len() < 8 {
+            a.popups.push(popup.wl_surface().clone());
+        }
+    }
+
+    /// Such a popup's first picture, the button still down, is the app's answer to the press.
+    fn popup_answers(&mut self, surface: &WlSurface) {
+        if self.activating.as_ref().is_some_and(|a| a.popups.contains(surface)) && has_buffer(surface) {
+            self.activate_waiting();
         }
     }
 
@@ -2336,13 +2360,16 @@ pub struct HeldPress {
     pub on: (WlSurface, Point<f64, Logical>),
 }
 
-/// A grab given to a client (`Comp::client_grab`).
+/// A first click whose window waits for its release (`Comp::activating`).
 pub struct Activating {
     window: Window,
     button: u32,
     serial: Serial,
+    /// The popups it has asked for since the press, shown or not (`popup_answers`).
+    popups: Vec<WlSurface>,
 }
 
+/// A grab given to a client (`Comp::client_grab`).
 pub struct ClientGrab {
     pub client: ClientId,
     pub serial: Serial,
@@ -2589,6 +2616,7 @@ impl CompositorHandler for Comp {
             }
         }
         self.popups.commit(surface);
+        self.popup_answers(surface);
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         if !unmapped && !self.launcher_commit(surface) {
@@ -3306,6 +3334,9 @@ impl XdgShellHandler for Comp {
         // twice, and there also when that refuses it.
         if surface.get_parent_surface().is_some() {
             let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
+        }
+        if !stuck {
+            self.popup_asked(&surface);
         }
         // A client not answering gets no new popup: dismissed at once.
         if stuck {
