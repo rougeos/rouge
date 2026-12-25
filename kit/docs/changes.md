@@ -29,11 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-25
 
+- **Note** A press that closes a menu, a select's list or another modal popup drawn in a surface
+  of its own reaches no control of the window, also while the app has an event to answer (T1553).
+  An overlay that is not modal is no longer closed by a press in its own window, as inside the
+  window it never was.
+
 - **Note** A menu, a submenu, a context menu, a menu bar's menu and a select's list longer than the
   room they have now scroll, with a mark at an end that has more (T1543, [overlays.md](overlays.md)).
   A native `<scroll>` takes `endStrips`, any element takes `inert`, and `native.fling` scrolls an
   area on by itself.
-
 
 - **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
   writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
