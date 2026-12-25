@@ -290,6 +290,14 @@ impl Backend {
         if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
     }
 
+    /// The screen's buffers and planes (cost.rs); none without a screen.
+    pub fn screen_formats(&self) -> serde_json::Value {
+        match self {
+            Backend::Headless(_) => serde_json::Value::Null,
+            Backend::Udev(u) => u.formats(),
+        }
+    }
+
     /// The display properties of the screen's device (display_props.rs;
     /// T537): none headless, and why.
     pub fn display_properties(&self) -> serde_json::Value {
@@ -434,12 +442,15 @@ impl Comp {
             }
             return;
         }
+        let t = Instant::now();
         if !self.pass_draws() {
             return;
         }
+        self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
+        crate::cost::step(input.cost, "scene input", t);
         let Backend::Headless(h) = &mut self.backend else { return };
         let age = h.age;
         let injected = h.fail_renders > 0;
@@ -447,7 +458,10 @@ impl Comp {
         let (mut failed, mut spared) = (None, None);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
+                let from = Instant::now();
                 let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
+                crate::cost::step(input.cost, "compose", from);
+                let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
@@ -456,14 +470,23 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
+                crate::cost::step(input.cost, "render (damage and drawing)", from);
+                res.map(|(d, st)| {
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink);
+                    let scale = input.output.current_scale().fractional_scale();
+                    crate::cost::pass(input.cost, renderer, "output", &c.elems, h.size, scale, &st);
+                    (d, st)
+                })
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
                 // frame's `render_output`, which keeps no texture (the damage
                 // tracker keeps ids and commits), and it is dropped before
                 // `h.shrink` is used again.
+                let from = Instant::now();
                 let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, true) };
+                crate::cost::step(input.cost, "compose", from);
+                let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
@@ -472,7 +495,13 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
                 });
-                res.map(|(d, st)| (d, crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink)))
+                crate::cost::step(input.cost, "render (damage and drawing)", from);
+                res.map(|(d, st)| {
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut h.shrink);
+                    let scale = input.output.current_scale().fractional_scale();
+                    crate::cost::pass(input.cost, renderer, "output", &c.elems, h.size, scale, &st);
+                    (d, st)
+                })
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
@@ -489,6 +518,7 @@ impl Comp {
             self.screens[ScreenId::ONLY].frames.damaged_px += *px;
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
+        let after = Instant::now();
         let seq = h.seq;
         // What a pass costs, where it has a refresh to make (pace.rs).
         if flip.is_some() && matches!(result, Ok((true, _))) {
@@ -526,6 +556,7 @@ impl Comp {
                     self.screens[ScreenId::ONLY].frames.empty += 1;
                 }
                 self.after_frame(drawn);
+                self.cost_step("after (feedback, callbacks)", after);
             }
             Err(e) => self.frame_failed(&format!("headless frame: {e}")),
         }

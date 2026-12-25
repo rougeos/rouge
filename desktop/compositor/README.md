@@ -1334,7 +1334,13 @@ shares no build with the renderer.
   `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
+  (the test image's session does). `frame_cost` says what a frame is made of (T1567; off unless
+  asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
+  of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
+  either, and without `mode` it answers what was counted, with the layouts the screen's buffers
+  may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). The
+  check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
