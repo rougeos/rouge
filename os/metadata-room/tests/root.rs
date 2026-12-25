@@ -164,12 +164,18 @@ fn an_anchors_block_stays_where_it_is() {
 
 #[test]
 #[ignore = "needs root"]
-fn time_over_is_no_failure() {
+fn time_over_is_no_failure_and_not_tried_again_at_a_start() {
     let fs = Fs::new("time", 16);
-    let line = sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&fs.path("sub"), "0"]);
+    let limited = |seconds: &str| sh(env!("CARGO_BIN_EXE_rouge-metadata-room"), &[&fs.path("sub"), seconds]);
+    let line = limited("0");
     assert!(line.contains("goes on at the next start"), "{line}");
     assert!(!fs.filler());
+    let note = fs.dir.join("top/metadata-room/slow");
+    assert_eq!(fs::read_to_string(&note).unwrap(), format!("0 {}\n", 512 << 20));
+    let line = limited("60");
+    assert!(line.contains("not tried again at a start"), "{line}");
     assert!(fs.run("sub").contains("512 of 512 MiB held"));
+    assert!(!note.exists());
 }
 
 #[test]

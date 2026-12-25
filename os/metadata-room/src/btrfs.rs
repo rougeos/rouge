@@ -38,6 +38,8 @@ const PRIVATE: &str = "/run/rouge-metadata-room";
 /// The folder of the anchors and of the filler, in the top level.
 const FOLDER: &str = "metadata-room";
 const FILLER: &str = "fill";
+/// Beside the anchors: "held wanted", left by a limited run that got nowhere.
+const NOTE: &str = "slow";
 /// Files of filler in a piece, and the bytes each holds inside the metadata.
 const PIECE: u64 = 512;
 const VALUE: usize = 16000;
@@ -454,5 +456,39 @@ impl Disk for Partition {
 
     fn out_of_time(&mut self) -> bool {
         self.until.is_some_and(|t| Instant::now() >= t)
+    }
+
+    fn limited(&self) -> bool {
+        self.until.is_some()
+    }
+
+    fn note(&mut self) -> Res<Option<(u64, u64)>> {
+        let path = self.room.join(NOTE);
+        match fs::read_to_string(&path) {
+            Ok(s) => {
+                let mut n = s.split_whitespace().map(str::parse);
+                Ok(match (n.next(), n.next()) {
+                    (Some(Ok(held)), Some(Ok(want))) => Some((held, want)),
+                    _ => None,
+                })
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => at(path.display(), Err(e)),
+        }
+    }
+
+    fn set_note(&mut self, note: Option<(u64, u64)>) -> Res<()> {
+        let path = self.room.join(NOTE);
+        match note {
+            Some((held, want)) => {
+                self.make_folder()?;
+                at(path.display(), fs::write(&path, format!("{held} {want}\n")))?;
+            }
+            None => match fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return at(path.display(), Err(e)),
+                _ => {}
+            },
+        }
+        self.commit()
     }
 }

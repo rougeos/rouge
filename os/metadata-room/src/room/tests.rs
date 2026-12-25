@@ -42,6 +42,8 @@ struct Fake {
     anchor: Option<Try>,
     /// Turns of the loop before the time is over.
     turns: u64,
+    limited: bool,
+    note: Option<(u64, u64)>,
     writes: u64,
     fail_fill: bool,
 }
@@ -59,6 +61,8 @@ impl Fake {
             filler: 0,
             anchor: None,
             turns: u64::MAX,
+            limited: false,
+            note: None,
             writes: 0,
             fail_fill: false,
         }
@@ -149,6 +153,16 @@ impl Disk for Fake {
         self.turns = self.turns.saturating_sub(1);
         over
     }
+    fn limited(&self) -> bool {
+        self.limited
+    }
+    fn note(&mut self) -> Result<Option<(u64, u64)>, String> {
+        Ok(self.note)
+    }
+    fn set_note(&mut self, note: Option<(u64, u64)>) -> Result<(), String> {
+        self.note = note;
+        Ok(())
+    }
 }
 
 #[test]
@@ -223,6 +237,56 @@ fn time_over_leaves_no_filler_and_the_next_run_goes_on() {
     assert_eq!(f.filler, 0);
     f.turns = u64::MAX;
     assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+}
+
+/// A 40 GiB partition where a run with a time limit just got nowhere.
+fn got_nowhere() -> Fake {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.turns = 0;
+    assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added: 0, .. })));
+    assert_eq!(f.note, Some((0, wanted(f.size))));
+    f.turns = u64::MAX;
+    f
+}
+
+#[test]
+fn a_limited_run_that_gained_leaves_no_note() {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.turns = 60;
+    assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added, .. }) if added > 0));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn not_tried_again_at_a_start() {
+    let mut f = got_nowhere();
+    let want = wanted(f.size);
+    assert_eq!(make(&mut f), Ok(Outcome::NotTried { held: 0, want }));
+    assert_eq!((f.writes, f.anchors.len()), (0, 0));
+}
+
+#[test]
+fn a_run_with_no_limit_tries_and_takes_the_note_away() {
+    let mut f = got_nowhere();
+    f.limited = false;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn other_numbers_are_tried() {
+    // The disk grew.
+    let mut f = got_nowhere();
+    f.size = 48 * GIB;
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+    // A chunk came to be held.
+    let mut f = got_nowhere();
+    f.anchors = vec![GIB];
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
 }
 
 #[test]

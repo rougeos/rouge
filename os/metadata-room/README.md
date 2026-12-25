@@ -11,6 +11,12 @@ makes what is missing, says one line and ends. It ends with 0 also when there
 is too little free space, or when the seconds it was given are over: the next
 start goes on. With the room there it writes nothing.
 
+If a run with a limit ends out of time with nothing more held than it found, it
+leaves `metadata-room/slow` ("held wanted", in bytes), and a later limited run
+that finds the same two numbers ends at once: "not tried again at a start". A
+run with no limit always tries and removes the file, as does a run whose
+numbers differ.
+
 ## How
 
 - A metadata chunk is handed back by btrfs only when nothing in it is used,
@@ -30,6 +36,7 @@ In the partition's top level, root's alone:
     metadata-room/        0700
     metadata-room/1 ...   the anchors
     metadata-room/fill/   the filler, only while a run lasts
+    metadata-room/slow    only after a limited run that got nowhere
 
 A run that is cut leaves filler, and perhaps an anchor that is not finished:
 the next run deletes both first. Anchors already good stay.

@@ -83,6 +83,11 @@ pub trait Disk {
     fn reclaim(&mut self) -> Result<(), String>;
     /// Whether the run has had the time it was given.
     fn out_of_time(&mut self) -> bool;
+    /// Whether it was given a time at all.
+    fn limited(&self) -> bool;
+    /// What a limited run that got nowhere left: the bytes held and wanted.
+    fn note(&mut self) -> Result<Option<(u64, u64)>, String>;
+    fn set_note(&mut self, note: Option<(u64, u64)>) -> Result<(), String>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +119,12 @@ pub enum Outcome {
         want: u64,
         added: u64,
     },
+    /// A run with a time limit got nowhere from here before: not tried again
+    /// until the numbers change, or a run without a limit.
+    NotTried {
+        held: u64,
+        want: u64,
+    },
     /// The partition has too little room now; the next start looks again.
     NoRoom {
         held: u64,
@@ -144,6 +155,12 @@ impl fmt::Display for Outcome {
                     m(added)
                 )
             }
+            Outcome::NotTried { held, want } => write!(
+                f,
+                "metadata room: {} of {} MiB held; not tried again at a start",
+                m(held),
+                m(want)
+            ),
             Outcome::OutOfTime { held, want, added } => write!(
                 f,
                 "metadata room: {} of {} MiB held, {} MiB of it now; out of time, goes on at the next start",
@@ -188,8 +205,15 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
     let mut anchors = disk.anchors(&first.chunks)?;
     let want = wanted(first.size);
     let had = held(&first.chunks, &anchors);
+    let note = disk.note()?;
     if had >= want {
+        if note.is_some() {
+            disk.set_note(None)?;
+        }
         return Ok(Outcome::Had { held: had, want });
+    }
+    if disk.limited() && note == Some((had, want)) {
+        return Ok(Outcome::NotTried { held: had, want });
     }
     // Pieces of filler after which something is wrong.
     let most = 3 * (want + first.chunks.iter().map(|c| c.length).sum::<u64>()) / (8 * MIB) + 64;
@@ -208,6 +232,13 @@ pub fn make(disk: &mut impl Disk) -> Result<Outcome, String> {
     let chunks = disk.state()?.chunks;
     let now = held(&chunks, &disk.anchors(&chunks)?);
     let added = now.saturating_sub(had);
+    // A limited run that ran out of time with nothing more held would do the
+    // same at every start: it says so for the next one. Every other run that
+    // ends takes that back.
+    let left = (disk.limited() && end == End::OutOfTime && added == 0).then_some((now, want));
+    if left != note {
+        disk.set_note(left)?;
+    }
     Ok(match end {
         End::Held if now >= want => Outcome::Made { held: now, want, added },
         End::Held => {
