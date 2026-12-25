@@ -822,7 +822,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
                 // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale()),
+                None if way.is_some() => Some(state.scale(state.main_screen())),
                 Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
@@ -834,7 +834,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
                 (true, None) => Err("the output has no size to nudge for".to_string()),
             });
-            let set = want.and_then(|s| state.set_scale(s, way));
+            let set = want.and_then(|s| state.set_scale(state.main_screen(), s, way));
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
@@ -1110,7 +1110,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
@@ -1128,7 +1128,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             let states: &[ButtonState] = match which.as_str() {
                 "press" => &[ButtonState::Pressed],
@@ -1183,7 +1183,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             let clamp = |x: f64, y: f64| -> smithay::utils::Point<f64, smithay::utils::Logical> {
                 (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into()
             };
@@ -1194,7 +1194,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestMotion { x, y, dx, dy, time_us } => {
-            let out = state.output_rect();
+            let out = state.output_rect(state.main_screen());
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
             let (x, y) = match (x, y, dx, dy) {
@@ -1321,7 +1321,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let px = |v: u32| (v as f64 * scale).round() as u32;
             let s120 = (scale * 120.0).round() as u32;
             let key = crate::painter::Key::new(kind, st, px(width), px(height), s120, if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light }, text.as_deref().unwrap_or(""));
@@ -1346,7 +1346,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestShadow { radius, active, dark, x, y } => {
             // At the scale the frame asks it at: the output's, or in the
             // shrink way the whole number composed at (T292).
-            let scale = state.draw_scale();
+            let scale = state.draw_scale(state.main_screen());
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
             match crate::frames::shadow_key(radius, active, scale, appearance) {
                 Some(key) => {
@@ -1512,19 +1512,19 @@ fn scrolling_report(state: &Comp) -> Value {
 }
 
 fn scale_report(state: &Comp) -> Value {
-    let scale = state.scale();
+    let scale = state.scale(state.main_screen());
     let mode = state.output.current_mode();
-    let logical = state.output_rect().size;
-    let usable = state.usable_rect();
+    let logical = state.output_rect(state.main_screen()).size;
+    let usable = state.usable_rect(state.main_screen());
     let d = state.output.user_data().get::<crate::scale::Defaults>();
     json!({
         "name": state.output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
-        "whole": crate::scale::whole(state.draw_scale()),
-        "way": state.scale_way().name(),
-        "way_note": state.scale_way_note(),
-        "drawn_at": state.draw_scale(),
+        "whole": crate::scale::whole(state.draw_scale(state.main_screen())),
+        "way": state.scale_way(state.main_screen()).name(),
+        "way_note": state.scale_way_note(state.main_screen()),
+        "drawn_at": state.draw_scale(state.main_screen()),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),

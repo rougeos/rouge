@@ -53,7 +53,6 @@ use smithay::{
         PopupKind, PopupManager,
         utils::{bbox_from_surface_tree, surface_primary_scanout_output},
     },
-    output::Output,
     reexports::{
         pixman,
         wayland_server::{Client, DataInit, DisplayHandle, New, Resource, WEnum, backend::{GlobalId, ObjectId}, protocol::wl_surface::WlSurface},
@@ -62,6 +61,7 @@ use smithay::{
     wayland::{Dispatch2, GlobalDispatch2, compositor::with_states, shell::xdg::PopupSurface},
 };
 
+use crate::screens::ScreenId;
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
 use crate::fill::{FillElement, Tint, Tone};
@@ -222,7 +222,7 @@ fn placed(at: Rect, middle: (f64, f64), size: f64, by: f64, o: Point<i32, Physic
 /// surface's place from its window's (points), and in that frame's pixels, at its scale, on the
 /// screen the frame was for.
 struct Shown {
-    screen: Output,
+    screen: ScreenId,
     popup: PopupSurface,
     root: WlSurface,
     parent: WlSurface,
@@ -330,11 +330,11 @@ impl Leaving {
 
 impl Comp {
     /// After each frame: the popups it showed, and where. Only these can leave.
-    pub fn popups_shown(&mut self) {
-        let (screen, scale) = (self.output.clone(), self.draw_scale());
-        let area = self.space.output_geometry(&screen).unwrap_or_default();
+    pub fn popups_shown(&mut self, screen: ScreenId) {
+        let scale = self.draw_scale(screen);
+        let area = self.space.output_geometry(&self.screens[screen].output).unwrap_or_default();
         let mut shown = Vec::new();
-        for w in self.windows_shown(&screen) {
+        for w in self.windows_shown(screen) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
@@ -351,7 +351,7 @@ impl Comp {
                     // been taken since the frame's elements were made (render.rs, `window_framed`).
                     let at = popup_px(base, from, scale);
                     let (parts, fill) = if asked(surface).is_some() { (parts_px(surface, at, scale), fill_of(surface)) } else { Default::default() };
-                    shown.push(Shown { screen: screen.clone(), popup, root: root.clone(), parent, from, at, scale, parts, fill });
+                    shown.push(Shown { screen, popup, root: root.clone(), parent, from, at, scale, parts, fill });
                 }
             }
         }
@@ -429,10 +429,10 @@ impl Comp {
         if !surface.alive() || !root.alive() {
             return Err("its surface or its window's is gone".into());
         }
-        if !self.backend.is_active() || scale != self.draw_scale() {
+        if !self.backend.is_active() || scale != self.draw_scale(screen) {
             return Err("the screen is not as it was".into());
         }
-        let area = self.space.output_geometry(&screen).unwrap_or_default();
+        let area = self.space.output_geometry(&self.screens[screen].output).unwrap_or_default();
         let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let now = Instant::now();
         let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {

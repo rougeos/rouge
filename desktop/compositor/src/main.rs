@@ -420,11 +420,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
-    if let Some(why) = state.logical_refusal(state.scale()) {
+    if let Some(why) = state.logical_refusal(state.main_screen(), state.scale(state.main_screen())) {
         tracing::warn!("{why}: 1 instead");
-        let _ = state.set_scale(1.0, None);
+        let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
-    state.start_way(args.way);
+    state.start_way(state.main_screen(), args.way);
     // Where each window was: in the folder that whoever starts us names, or, in a
     // session, in our own (record.rs).
     match record::folder(|name| std::env::var_os(name), notify.is_some()) {
@@ -499,7 +499,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
-    let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
+    let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
     // is drawn or asked (the painter's checks count the pieces shown).

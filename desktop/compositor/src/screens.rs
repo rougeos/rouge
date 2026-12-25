@@ -14,7 +14,10 @@ use smithay::{
     backend::renderer::element::memory::MemoryRenderBuffer,
     desktop::Window,
     output::Output,
-    reexports::{calloop::RegistrationToken, wayland_server::backend::ObjectId},
+    reexports::{
+        calloop::RegistrationToken,
+        wayland_server::{backend::ObjectId, protocol::wl_surface::WlSurface},
+    },
     utils::{Logical, Monotonic, Rectangle, Time},
 };
 
@@ -33,6 +36,9 @@ impl ScreenId {
 
 /// What is kept once for each screen.
 pub struct ScreenState {
+    /// The library's output for it: its mode, its scale, its place among the others and its layer
+    /// surfaces. (`Comp::output` is the same one, for the readers not yet told a screen.)
+    pub output: Output,
     pub frames: FrameLog,
     /// Something changed on screen since the last frame.
     pub dirty: bool,
@@ -79,9 +85,11 @@ pub struct ScreenState {
 }
 
 impl ScreenState {
-    /// A screen that has drawn nothing yet, so is owed its first frame. `scale` is its whole one.
-    pub fn new(now: Time<Monotonic>, scale: i32) -> ScreenState {
+    /// A screen that has drawn nothing yet, so is owed its first frame.
+    pub fn new(output: Output, now: Time<Monotonic>) -> ScreenState {
+        let scale = output.current_scale().fractional_scale().ceil() as i32;
         ScreenState {
+            output,
             frames: FrameLog::default(),
             dirty: true,
             render_queued: false,
@@ -114,6 +122,11 @@ impl Screens {
     pub fn new(only: ScreenState) -> Screens {
         Screens { only }
     }
+
+    /// Every screen there is.
+    pub fn ids(&self) -> impl Iterator<Item = ScreenId> + use<> {
+        std::iter::once(ScreenId::ONLY)
+    }
 }
 
 impl Index<ScreenId> for Screens {
@@ -131,6 +144,26 @@ impl IndexMut<ScreenId> for Screens {
 }
 
 impl Comp {
+    /// The screen with the menu bar and the dock, where what belongs to no window is.
+    pub fn main_screen(&self) -> ScreenId {
+        ScreenId::ONLY
+    }
+
+    /// The screen a window is on: its room, its scale and its full screen are that one's.
+    pub fn window_screen(&self, _window: &Window) -> ScreenId {
+        ScreenId::ONLY
+    }
+
+    /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
+    pub fn surface_screen(&self, _surface: &WlSurface) -> ScreenId {
+        ScreenId::ONLY
+    }
+
+    /// The screen the pointer is on.
+    pub fn pointer_screen(&self) -> ScreenId {
+        ScreenId::ONLY
+    }
+
     /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).
     pub fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> + ExactSizeIterator {
         self.space.elements()
@@ -138,7 +171,7 @@ impl Comp {
 
     /// The windows in sight on `screen`, back to front. With one screen, and one desktop on it, that
     /// is every window, those dragged past its edge too.
-    pub fn windows_shown(&self, _screen: &Output) -> impl DoubleEndedIterator<Item = &Window> + ExactSizeIterator {
+    pub fn windows_shown(&self, _screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> + ExactSizeIterator {
         self.windows()
     }
 }

@@ -896,7 +896,7 @@ impl Comp {
             self.frame_spared(&why);
         }
         if let Some(why) = failed {
-            self.shrink_failed(why);
+            self.shrink_failed(ScreenId::ONLY, why);
             // The next frame, at the exact scale; a failed frame's own retry
             // keeps its backoff (frame_failed).
             if result.is_ok() {
@@ -952,7 +952,7 @@ impl Comp {
     }
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
-        let frame = self.frame_duration();
+        let frame = self.frame_duration(ScreenId::ONLY);
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
         let began = self.screens[ScreenId::ONLY].pass_began;
@@ -1277,7 +1277,7 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();
                 pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
@@ -1285,7 +1285,7 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
-                let out = self.output_rect();
+                let out = self.output_rect(ScreenId::ONLY);
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
                 self.pointer_to(pos, event.time());
             }
