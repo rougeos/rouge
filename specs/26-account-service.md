@@ -367,6 +367,34 @@ Every place the service opens something on a folder's mount (review 5: checked a
 
 Measurements: section 13.
 
+### Proposed: what an account may read of where the disk's space is (task T803, D526)
+
+For the coordinator to mark decided. The code is `os/accounts/src/answer.rs`.
+
+**The files.** `/run/rouge/space/<uid>.json`, one for each signed-in account: root's, the account's group, mode 0440, in a folder that is root's, 0755. There is no request: the kernel's file permissions decide who reads. A file is written anew and renamed into place when a figure, a state, the list of accounts or a right has changed, and otherwise every 10 s; also before a sign-in, creation or change of administrator that worked, and any sign-out or wipe, is answered. It is removed at sign-out and wipe, and the folder when the service stops (`ExecStopPost`).
+
+**A reader** opens the file by its name each time, replaces a reading as a whole, and takes no file for no reading. A file whose `taken` is over 30 s old is out of date. It drops an administrator's details at once when the view changes or the file is missing or too old, also when the totals are the same.
+
+**The fields.** `version` 1; `serial`, which changes only with the figures, states, list or rights, starts from the milliseconds since start-up and never goes back until the computer starts again; `taken`, whole seconds since start-up, sleep included; `view`, `own` or `admin`; and in bytes `capacity`, `used`, `free`, `shared`, `others`, `system`, `kept`.
+
+| Figure | Rule |
+| --- | --- |
+| `capacity` | the size of the images' partition |
+| `used` | the account's folder file, less what is free inside its folder; the two read together, under the folder's lock |
+| `free` | free inside its folder: can be written now |
+| `shared` | the partition's free space beyond `kept`, and what is free in the other open folders: an upper bound, no promise |
+| `others` | what the other folder files take, less what is free inside the open ones |
+| `system` | by subtraction: the partition's size less its free space less all folder files |
+| `kept` | the service's reserve, or the room held for an update, at most the free space |
+
+The six after `capacity` are apart from each other and add up to it. A figure is whole (alone), in part (`<name>_partial`, `busy` or `not-read`: at least this much, may be 0) or not measured (no figure, `<name>_missing`), never 0 for unknown. A partial zero needs one measurement; a list read whole and empty is a whole zero. A folder that a step holds is `busy`, as is a folder file still being made (`.home.new`) and a folder with more free than its file takes; one whose free space cannot be read is `not-read`. A reading waits 100 ms in all for held folders. `system` is not measured where any folder file was not read (`not-read`), where the figures do not fit, or where the service took or gave back space during the reading and again during a second one (`busy`). "Up to", of `free` and `shared` together, is said only when both are whole.
+
+**An ordinary account** has these fields and nothing of another: no name, ID, count or line. **An administrator** also has `accounts`: a line for each other account and each folder file of no account, `{"key", "user", "holds"}` (`user` left out for a file of none; `holds_missing` where not measured). `key` is a string: the folder file's inode number (for an account with no file, one of its own). The lines add up to `others`. Where the list of accounts cannot be read there are no lines and no sum. Who is an administrator is the service's own record, read at each writing.
+
+It says nothing of anyone's files or apps, or of who is signed in. With two accounts, the others' figure is the other person's: not a secret (D526).
+
+**What it costs a request** (measured on a full run, x86_64). The middle time of a sign-in was 1.47 s with the files and 1.47 s without them (`main`), of a sign-out 0.10 s and 0.11 s; creations differ more between test machines than the files could add. Where writing them was a request's longest step, in requests that do little else, it took 1 to 2 ms.
+
 ## 11. Deliberately not built
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
@@ -686,7 +714,7 @@ Today only root reaches the service, so "a user wipes only their own account unl
 - **The answers** are one line each: `right`; `wrong`, with the seconds until the next try; `early`, with the seconds left; `busy`; `unavailable`, with a reason: `memory`, `image`, `repair`, `account`, `error` or `request`. The waits of wrong passwords are not built (task T1307), so `early` is not given and the seconds are 0.
 - **It changes nothing.** The full check of section 18.1 on the image opened to be read. No recovery of an unfinished change, no record rewritten, nothing mapped or mounted.
 - **Turns:** it takes the account's lock and then its turn, as a sign-in does, for 10 s at most together. So a sign-out that comes meanwhile moves it to the front and waits for no more than it. A check whose caller has gone is given up where it still waits. The threads that serve these connections have a fixed bound.
-- **Memory:** a password is not checked, and the answer says so, where room is under 576 MiB or the service's own control group allows less than that; the recovery key, which needs little, is still checked. Room is `MemAvailable` and, where all swap is zram, what its free part beyond a tenth would free at zram's own ratio (between 1 and 3; 2 until 64 MiB are stored), and no program is ended, reclaimed from or frozen for a check.
+- **Memory:** a password is not checked, and the answer says so, where room is under 576 MiB or the service's own control group allows less than that; the recovery key, which needs little, is still checked. Room is `MemAvailable` and, where all swap is zram, what its free part beyond a tenth, but no more than there is anonymous memory to move there, would free at zram's own ratio (between 1 and 3; 2 until 64 MiB are stored), and no program is ended, reclaimed from or frozen for a check.
 - **Times:** an admitted connection may be silent for as long as it likes. A request that has begun arrives whole within 10 s.
 - **One form for every password,** made by the service at creation, sign-in, change, repair and this check: every other space becomes the plain space, then NFC (RFC 8265, OpaqueString; no character is refused). A new password is not empty and at most 256 bytes in that form, so that every way of typing it fits the request's 1024.
 - **The password in memory:** one locked block, left out of core dumps and empty in a child process, zeroed after each request. The one exception is the normalizer's own working space (`unicode-normalization`), used only for text that is not in NFC already.

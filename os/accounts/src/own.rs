@@ -14,6 +14,7 @@ use crate::form::{self, Formed};
 use crate::mounts;
 use crate::procs;
 use crate::slow;
+use crate::answer;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
@@ -989,6 +990,80 @@ fn others_in_cgroup() -> Res<Vec<u32>> {
         .collect())
 }
 
+/// The files that tell each signed-in account where the disk's space is
+/// (answer.rs). Under one lock, so that an older reading never replaces a
+/// newer one.
+static ANSWERS: Mutex<Option<answer::Files>> = Mutex::new(None);
+
+/// Milliseconds since the computer started, sleep included.
+fn boot_ms() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the kernel fills the struct.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+}
+
+/// Read the disk's space and write what changed. The caller holds no lock of a
+/// folder.
+fn publish() {
+    let mut files = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(files) = files.as_mut() else { return };
+    // Read from the area each time: a role or an account just changed is in it.
+    let (names, known) = match svc().area.record_names() {
+        Ok(names) => {
+            let (names, known) = listed(names, |n| svc().area.read_record(n).ok().flatten());
+            (Some(names), known)
+        }
+        Err(_) => (None, svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone()),
+    };
+    let readers: Vec<answer::Reader> = known
+        .iter()
+        .filter(|r| state(&r.user_name) == "active")
+        .map(|r| answer::Reader { uid: r.uid, gid: r.gid, name: r.user_name.clone(), admin: r.admin })
+        .collect();
+    let ((partition, images), moved) = answer::steady(&space::changes, || {
+        let images = names.as_ref().and_then(|names| {
+            answer::images(Path::new(folder::IMAGES), names, &mut folder_now)
+                .map_err(|e| eprintln!("space: the folder files: {e}"))
+                .ok()
+        });
+        (space::partition_seen().ok(), images)
+    });
+    let kept = partition.map_or(0, |p| space::Floor::now(p.0).kept());
+    files.write(&answer::Reading { partition, kept, images, moved }, &readers, boot_ms() / 1000);
+}
+
+/// The accounts' names and the records that could be read. A folder is its
+/// account's by the name: one record that cannot be read does not make its
+/// folder nobody's. That account reads no file; the record is logged where
+/// records are served.
+fn listed<R>(names: Vec<String>, read: impl FnMut(&String) -> Option<R>) -> (Vec<String>, Vec<R>) {
+    let known = names.iter().filter_map(read).collect();
+    (names, known)
+}
+
+/// The folder of `name`, waited for until `until` at most: a step that holds it
+/// says "busy".
+fn folder_now(name: &str, until: Instant) -> answer::Now {
+    if !space::leaving(name) {
+        match space::inside(name, until.saturating_duration_since(Instant::now())) {
+            Some(space::Inside::Read { holds, free }) => return answer::Now::Open { holds, free },
+            Some(space::Inside::Busy) => return answer::Now::Busy,
+            Some(space::Inside::Unread) => return answer::Now::Unread,
+            None => {}
+        }
+    }
+    if state(name) == "inactive" { answer::Now::Closed } else { answer::Now::Busy }
+}
+
+/// Whether the files are written anew before this request is answered: who is
+/// signed in, an account or a role may have changed. A sign-in, creation or
+/// change of role that failed has changed nothing; a sign-out or a wipe that
+/// failed may have.
+fn changes_answers(op: &str, ok: bool) -> bool {
+    matches!(op, "signout" | "signout-all" | "wipe") || (ok && matches!(op, "signin" | "create" | "admin"))
+}
+
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
     let locked = |name: &str, f: &mut dyn FnMut()| {
@@ -1237,6 +1312,9 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
+    if changes_answers(&op, resp["ok"] == true) {
+        slow::timed("telling the space", publish);
+    }
     let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(&op, moved(&resp["shrink"])));
     let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
                          "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
@@ -1288,6 +1366,13 @@ pub fn run() {
         eprintln!("images directory: {e}");
     }
     let _ = SVC.set(Svc { area, disk, key, snap: snap.clone() });
+    // Before recovery: what an earlier run wrote is not left to stand while it
+    // runs.
+    match answer::Files::new(Path::new(answer::DIR), boot_ms()) {
+        Ok(f) => *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(f),
+        // Everything else goes on without it: no file is no reading.
+        Err(e) => eprintln!("space: {}: {e}", answer::DIR),
+    }
     // Recover and reconcile before answering anything, so no request (and
     // no name lookup) sees a half-made change.
     match reconcile() {
@@ -1297,7 +1382,8 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
-    space::start_loop(rewatch_again);
+    publish();
+    space::start_loop(rewatch_again, publish);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }
@@ -1397,6 +1483,29 @@ mod tests {
         drop(held);
         let (caller, _far) = UnixStream::pair().unwrap();
         assert!(lock_by(&m, Instant::now(), &caller).is_some());
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_leaves_its_folder_its_accounts() {
+        let dir = std::env::temp_dir().join(format!("rouge-space-listed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bad.home"), "x").unwrap();
+        let (names, known) = listed(vec!["ann".to_string(), "bad".into()], |n| (n != "bad").then(|| n.clone()));
+        assert_eq!(known, ["ann"]);
+        let l = answer::images(&dir, &names, &mut |_, _| answer::Now::Closed).unwrap();
+        assert!(l.iter().any(|i| i.file == "bad.home" && i.user.as_deref() == Some("bad")), "{l:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_request_that_changed_nothing_writes_nothing() {
+        for op in ["signin", "create", "admin"] {
+            assert!(changes_answers(op, true) && !changes_answers(op, false), "{op}");
+        }
+        for op in ["signout", "signout-all", "wipe"] {
+            assert!(changes_answers(op, true) && changes_answers(op, false), "{op}");
+        }
+        assert!(!changes_answers("status", true) && !changes_answers("passwd", true));
     }
 
     #[test]

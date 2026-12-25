@@ -926,6 +926,7 @@ const SETTING_ASIDE: &str = "setting space aside";
 fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
     // SAFETY: fallocate on an open descriptor; mode 0 allocates. Its error is
     // read inside the step, whose end makes calls of its own.
+    let _c = Changing::begin();
     timed(SETTING_ASIDE, || match unsafe { libc::fallocate(f.as_raw_fd(), 0, at as libc::off_t, len as libc::off_t) } {
         0 => Ok(()),
         _ => Err(std::io::Error::last_os_error()),
@@ -939,6 +940,29 @@ fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
 /// first, the partition's free space does not show them all.
 static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static COMMITTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Allocations and punches under way.
+static CHANGING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// One of them, until dropped.
+struct Changing;
+
+impl Changing {
+    fn begin() -> Changing {
+        CHANGING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Changing
+    }
+}
+
+impl Drop for Changing {
+    fn drop(&mut self) {
+        CHANGING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// How many allocations and punches were made, and whether one is under way.
+pub fn changes() -> (u64, bool) {
+    (CHANGES.load(std::sync::atomic::Ordering::SeqCst), CHANGING.load(std::sync::atomic::Ordering::SeqCst) > 0)
+}
 
 fn uncommitted() -> bool {
     COMMITTED.load(std::sync::atomic::Ordering::SeqCst) < CHANGES.load(std::sync::atomic::Ordering::SeqCst)
@@ -957,6 +981,7 @@ pub fn punch(f: &File, from: u64, to: u64) -> Res<()> {
     if to <= from {
         return Ok(());
     }
+    let changing = Changing::begin();
     // SAFETY: fallocate on an open descriptor.
     let r = unsafe {
         libc::fallocate(f.as_raw_fd(), libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE, from as libc::off_t, (to - from) as libc::off_t)
@@ -965,6 +990,7 @@ pub fn punch(f: &File, from: u64, to: u64) -> Res<()> {
         return Err(format!("give back {} MiB of the image: {}", (to - from) >> 20, std::io::Error::last_os_error()));
     }
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    drop(changing);
     #[cfg(test)]
     if SYNC_FAILS.lock().unwrap().as_mut().is_some_and(|f| f(from)) {
         return Err("fsync the image: made by the test".into());
@@ -1757,6 +1783,29 @@ pub fn forget(user: &str) -> Option<Arc<Open>> {
         o.leaving.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     o
+}
+
+/// An open folder, read for the files of the disk's space (answer.rs).
+#[derive(Debug, PartialEq)]
+pub enum Inside {
+    /// The bytes its image takes and what is free inside it, read in one step
+    /// under its lock, so that no resize comes between them.
+    Read { holds: u64, free: u64 },
+    /// Its lock was not had.
+    Busy,
+    Unread,
+}
+
+/// The open folder of `user`: None where it is not watched; its lock waited
+/// for at most `wait`. Only for a caller that holds no folder's lock.
+pub fn inside(user: &str, wait: Duration) -> Option<Inside> {
+    use std::os::unix::fs::MetadataExt;
+    let id = state().open.get(user)?.0;
+    let read = |o: &Open| match (o.image.metadata(), statfs(&o.dir)) {
+        (Ok(m), Ok((_, free))) => Inside::Read { holds: m.blocks() * 512, free },
+        _ => Inside::Unread,
+    };
+    Some(with_folder_within(user, id, wait, read).unwrap_or(Inside::Busy))
 }
 
 pub fn is_registered(user: &str) -> bool {
@@ -3099,7 +3148,7 @@ fn levels() {
 /// `rewatch` list again (`adopt`: with everything `adopt` checks), or says it no
 /// longer needs to be (Ok(true): done or not to be done; Ok(false) or an error:
 /// tried at the next tick).
-pub fn start_loop(again: fn(&str, bool) -> Res<bool>) {
+pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
     let _ = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
         std::thread::sleep(settings().tick);
         watch_pending(again);
@@ -3116,6 +3165,7 @@ pub fn start_loop(again: fn(&str, bool) -> Res<bool>) {
             crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "rebalance",
                 "result": done}).to_string());
         }
+        after();
     });
 }
 

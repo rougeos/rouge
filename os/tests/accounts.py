@@ -1821,12 +1821,40 @@ def part_gb():
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
            "the folder is one of the second layout, whose second mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
+    space_checks(b)
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
     b.poweroff()
     record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
            not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
+SPC = {
+    "SPC2": ("An ordinary account's answer on where the space is holds nothing of another", "read whole: the version, view, serial, time, the "
+             "capacity and the six parts, which add up to it; no name or user ID of another account"),
+    "SPC3": ("An administrator's role given and taken shows at once", "with the role: a line for each other account, adding up to "
+             "the others' figure; without it: none; each as soon as the change is answered, with a higher serial"),
+    "SPC4": ("Only its account reads a file, and nobody but root writes it", "root's, its account's group, 0440, in root's folder 0755; "
+             "another account cannot read it; its own cannot write, add, remove, replace or open it up"),
+    "SPC5": ("A folder in the middle of a step is said, never counted as whole", "while another's sign-out is held: the others and "
+             "the unused space in part, busy; whole again after"),
+    "SPC6": ("A stopped service leaves no figures behind", "stopped: no file; started or killed: written anew, above every old serial"),
+    "SPC8": ("No file is left to the next one", "gone at sign-out and at wipe, before they are answered; a new account reads only its own"),
+    "SPC9": ("The figures are the disk's own", "two accounts, one signed out, after writes in each: capacity, used, free, others and "
+             "system against root's stat and statvfs, and the parts add up"),
+    "signed-in": ("The accounts of the space checks sign in", "-"),
+}
+
+
+def space_checks(b):
+    """SPC2 to SPC6, SPC8 and SPC9 (task T803), on part GB's machine."""
+    try:
+        got = b.ag("spc", timeout=1800)["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in SPC}
+    for tid in SPC:
+        record("SPC-in" if tid == "signed-in" else tid, *SPC[tid], *got.get(tid, (False, "not run")))
 
 
 def part_ct():
@@ -1849,6 +1877,12 @@ def part_ct():
         res, carry = sv_take(out, CT_BEFORE, phase)
         for tid, passed, evidence in res:
             record(tid, *CT_TITLES[tid], passed, evidence)
+        _, out = b.run(f"python3 -I /run/ct/cg.py spc7 ct1 '{pw['ct1']}' 2>>/run/ct/cg.err", timeout=900)
+        sp = last_json(out)
+        inside = sp["container"]
+        record("SPC7c", "A container does not see the files of where the space is", "rootless Podman runs and finds no "
+               "/run/rouge, while the account's file is there outside (task T803)",
+               sp["file"] in sp["host"].split() and inside[0] == 0 and "ran" in inside[1] and "SEEN" not in inside[1], json.dumps(sp))
         phase = "CT-after"
         b.poweroff()
         b.boot()
@@ -2340,6 +2374,11 @@ def part_fp():
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
+    sp = g.get("space", {})
+    app = sp.get("app") or [1, ""]
+    record("SPC7", "A Flatpak does not see the files of where the space is", "the app the policy gives most runs and finds "
+           "no /run/rouge, while the account's file is there outside (task T803)",
+           sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
@@ -2876,7 +2915,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("SPC7",)),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -2890,10 +2929,10 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
