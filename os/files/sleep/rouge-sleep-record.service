@@ -14,6 +14,10 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge/sleep-record before
 ExecStop=/usr/libexec/rouge/sleep-record after
+# A `before` that was cut off after its mark leaves no ExecStop: without this,
+# the next start would count a sleep that never came back. After a stop the
+# mark is gone already.
+ExecStopPost=-/usr/bin/rm -f /var/lib/rouge/area/services/sleep/mark
 # The most this can hold a sleep back.
 TimeoutStartSec=2
 TimeoutStopSec=5

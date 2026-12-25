@@ -2128,7 +2128,8 @@ def t_sleep_record():
     """SR1: the record of each sleep and the list of wake devices (D166)."""
     crit = ("With a USB keyboard, mouse, tablet and hub and an e1000e card, os/tools/wake-holders finds no device "
             "with the right to wake that its list does not name, and names a USB keyboard; a sleep leaves one line "
-            "end=woke and no mark; a refused one end=failed; a power cut during a sleep one line end=lost after the "
+            "end=woke and no mark; a refused one end=failed; with the store read-only a sleep still ends, and the unit "
+            "has failed; the card's right to wake is off, and a .link file with WakeOnLan=magic gives it back; a power cut during a sleep one line end=lost after the "
             "next start; the store is root's alone (0700) and every user reads /run/rouge/sleep/history; with no "
             "TPM, and so no machine area, a sleep still leaves end=woke")
     store = "/var/lib/rouge/area/services/sleep"
@@ -2147,6 +2148,13 @@ def t_sleep_record():
     def serial_wake(v):
         v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup")
 
+    # The e1000e's interface, and its own right to wake.
+    card = ('for i in /sys/class/net/*; do [ "$(basename "$(readlink -f "$i/device/driver")")" = e1000e ] && '
+            'c=$i; done; echo "card $(cat "$c/device/power/wakeup")"')
+    # The .link file that asks: the image's test one, for this card.
+    link = ("[Match]\nDriver=e1000e\n\n[Link]\nNamePolicy=keep kernel database onboard slot path\n"
+            "AlternativeNamesPolicy=database onboard slot path mac\nMACAddressPolicy=persistent\nWakeOnLan=magic\n")
+
     v = vm(d, "SR1", extra_args=devices)
     v.start()
     try:
@@ -2155,6 +2163,14 @@ def t_sleep_record():
         rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
         ev.append(f"wake-holders rc={rc}:\n{held}")
         checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        # Read from the card itself: switched off, not a card that cannot wake.
+        _, off = v.run(card)
+        _, asked = v.run(f"mkdir -p /run/systemd/network && printf '{link}' > /run/systemd/network/50-sr1-wake.link; "
+                         f"udevadm control --reload; {card} >/dev/null; udevadm trigger --action=add \"$c\"; "
+                         f"udevadm settle; {card}; python3 -I /run/wake-holders; echo \"holders rc $?\"")
+        ev.append(f"the card before: {off}\nwith the .link file:\n{asked}")
+        checks["asked"] = (off.strip() == "card disabled" and "card enabled" in asked
+                           and "network card, asked for" in asked and "holders rc 0" in asked)
         serial_wake(v)
         sleep_once(v, 10, 25)
         _, out = v.run(f"systemctl is-active rouge-sleep-record.service; {read}")
@@ -2167,6 +2183,16 @@ def t_sleep_record():
         ev.append(f"refused:\n{out}")
         got = lines(out)
         checks["failed"] = len(got) == 2 and " end=failed " in got[-1] and "MARK" not in out
+        rc, out = v.run(f"mount --bind {store} {store} && mount -o remount,bind,ro {store}; wc -l < {store}/history",
+                        timeout=60)
+        sleep_once(v, 10, 25)
+        _, out = v.run("systemctl show -P Result rouge-sleep-record.service; cat /sys/power/suspend_stats/success; "
+                       f"umount {store}; systemctl reset-failed rouge-sleep-record.service; {read}", timeout=60)
+        ev.append(f"with the store read-only:\n{out}")
+        got = lines(out)
+        # Two sleeps reached the kernel (the refused one did not), and the
+        # third left no line.
+        checks["read_only"] = out.split()[:2] == ["exit-code", "2"] and len(got) == 2
         _, times = v.run("journalctl -b -o short-monotonic --no-pager -u rouge-sleep-record.service | tail -n 12")
         ev.append(f"the unit's times:\n{times}")
         v.run("sync")
@@ -2199,7 +2225,7 @@ def t_sleep_record():
     finally:
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
-           len(checks) == 5 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+           len(checks) == 7 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
 def kv(out):

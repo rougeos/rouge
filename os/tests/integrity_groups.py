@@ -61,8 +61,6 @@ GROUPS = {
         "SL1",
         # A sleep that gets stuck.
         "SL2",
-        # The record of each sleep, and the wake list (D166).
-        "SR1",
         # The ESP's check hung, failed, and the ESP dirty after a reset (T308);
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
@@ -111,6 +109,10 @@ GROUPS = {
         "T8",
         # The fs-verity reproduction.
         "V1",
+        # The record of each sleep, and the wake list (D166): three starts.
+        # Here and not in sleep, which took 11.5 minutes without it (run
+        # 51753638440) against this group's 9.4, to keep both under 15.
+        "SR1",
     ],
     # 762 s; this job also checks that sealing is deterministic.
     "tamper-2": [
