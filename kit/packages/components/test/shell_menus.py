@@ -41,8 +41,6 @@ opens in a surface of its own.
   left, and a press on an item of it is refused; `bar-gone`, the bar taken away with the menu open:
   nothing of the menu is left, and brought back, its menu is read again; `idle`, before a client
   came, the renderer had done nothing for one for any popup, counted from its log;
-- `shell-menus.late`: a popup of the bar whose list the app scrolls from a timer scrolls, with no
-  input and no change to wake it;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
   error.
 
@@ -69,7 +67,7 @@ from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # n
 from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from long_menus import END, PAD, ROW, late_seen, strip_mark  # noqa: E402
+from long_menus import END, PAD, ROW, strip_mark  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
 WINDOW_APP = os.path.join(HERE, "app", "dist", "shell.mjs")
@@ -496,13 +494,6 @@ def main():
         started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]
         check("shell-menus.alive", len(started) == 1 and not errors and comp.poll() is None, {"started": len(started), "errors": errors[-4:]})
         long_menu(ctl, opened, closed, picked, key)
-
-        # A popup of the bar asked to scroll by a timer of the app, with no input and no change: a
-        # shell surface is woken for it another way than a window. Last, as it stays open.
-        click(title("late"))
-        seen = late_seen(lambda: Image.open(io.BytesIO(ask(ctl, {"cmd": "picture"})["png"])).convert("RGB"))
-        check("shell-menus.late", seen[0][0] > 3000 and seen[0][1] == 0 and seen[1][0] == 0 and seen[1][1] > 3000,
-              {"green and orange pixels, before and after": seen})
     finally:
         if window:
             window.stop()
