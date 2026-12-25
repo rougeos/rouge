@@ -774,6 +774,56 @@ def held_menu(renderer, target, work):
         stop(comp, log)
 
 
+def t1550_drag(renderer, target, work):
+    """Trial only: whether a drag starts with and without a menu."""
+    for case in ("no menu", "menu opened by the press", "press inside an open menu"):
+        rt = os.path.join(work, renderer + "-t1550-" + case.replace(" ", "-"))
+        os.mkdir(rt, 0o700)
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-t1550", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "info"})
+        probes = []
+        try:
+            a, b = Probe(target, cenv), Probe(target, cenv)
+            probes += [a, b]
+            b("toplevel 200 150 aa5533")
+            a("toplevel 300 200 3355aa")
+            wb, wa = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+            pa, pb = (wa["x"] + 150, wa["y"] + 150), (wb["x"] + wb["width"] - 4, wb["y"] + 2)
+            button = lambda at, st: ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": st})  # noqa: E731
+            motion = lambda at: ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})  # noqa: E731
+            b("clipboard")
+            b("accept")
+            r = ""
+            if case == "no menu":
+                button(pa, "press")
+                a("pointer")
+            elif case == "menu opened by the press":
+                button(pa, "press")
+                r = a("popup 40 40 ff0000 grab last")
+            else:
+                button(pa, "press")
+                button(pa, "release")
+                r = a("popup 40 40 ff0000 grab last")
+                inside = (wa["x"] + 10, wa["y"] + 10)
+                button(inside, "press")
+                a("pointer")
+            before = b("dragged")
+            a("drag copy")
+            motion(pb)
+            wait_for(lambda: b("dragged") != before, 3)
+            over = b("dragged")
+            b("heard")
+            button(pb, "release")
+            wait_for(lambda: b("dragged") != over, 3)
+            print(f"T1550 {renderer} [{case}] popup {r!r}: {before} -> {over} -> {b('dragged')}; a {a('drag-cancelled')}", flush=True)
+        finally:
+            for p in probes:
+                p.close()
+            stop(comp, log)
+            for line in open(log.name, errors="replace"):
+                if "T1550DBG" in line:
+                    print("T1550 log", line.strip()[-120:], flush=True)
+
+
 def popup_parents(renderer, target, work):
     """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
     what a client asks for, each on a compositor of its own, whether that client is ended, and
@@ -24530,7 +24580,7 @@ def window_align(renderer, target, work):
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
-ASKED = [touchpad_replay, dialogs_cost]
+ASKED = [touchpad_replay, dialogs_cost, t1550_drag]
 TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 
 
