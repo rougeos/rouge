@@ -164,17 +164,15 @@ jobs:
           variants=(a two panic)
         elif [ "$PART" = GN ]; then
           # stall never gets good: a unit that never ends holds
-          # multi-user.target back. A second timer of the test's gives it a
-          # deadline of 60 s, so that three starts fit the job (the shipped
-          # one, 5 min, stays; G3 reads it on A).
+          # multi-user.target back. Its image gives the shipped deadline 60 s,
+          # so that three starts fit the job (A keeps 5 min; G3 reads it).
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
           printf '[Unit]\nDescription=Update test: never ends\nBefore=multi-user.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep infinity\n' > /var/tmp/stall.service
-          printf '[Unit]\nDefaultDependencies=no\n[Timer]\nOnBootSec=60s\nAccuracySec=1s\nUnit=rouge-boot-deadline.service\n' > /var/tmp/stall.timer
-          printf 'kargs = ["systemd.wants=rouge-test-stall.service", "systemd.wants=rouge-test-deadline.timer"]\n' > /var/tmp/stall.toml
+          printf 'kargs = ["systemd.wants=rouge-test-stall.service"]\n' > /var/tmp/stall.toml
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/stall \
             --add /usr/lib/systemd/system/rouge-test-stall.service 644 /var/tmp/stall.service \
-            --add /usr/lib/systemd/system/rouge-test-deadline.timer 644 /var/tmp/stall.timer \
+            --append /usr/lib/systemd/system/rouge-boot-deadline.timer $'\n[Timer]\nOnBootSec=\nOnBootSec=60s\n' \
             --add /usr/lib/bootc/kargs.d/99-rouge-test-stall.toml 644 /var/tmp/stall.toml
           variants=(a two stall)
         else

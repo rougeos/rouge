@@ -1982,11 +1982,13 @@ def wait_for(v, cmd, want, timeout):
 
 
 def uncounted(v, timeout=120):
-    """No counter is left in the loader's entries (the start was marked good)."""
+    """No counter is left in the loader's entries (the start was marked good)
+    and the unit that takes it off has ended: until then nothing is staged."""
     end = time.time() + timeout
     while True:
         names = entry_names(v)
-        if names and not counted(names):
+        busy = "activating" in v.run("systemctl is-active systemd-bless-boot.service")[1].split()
+        if names and not counted(names) and not busy:
             return True, names
         if time.time() > end:
             return False, names
@@ -2036,8 +2038,18 @@ def went_back(v, a, since, timeout):
     v.login(60)
     ok, _ = wait_for(v, "systemctl is-active rouge-boot-fallback.service; systemctl list-jobs | grep -c rouge-boot-fallback",
                      r"^0$", 120)
+    _, result = v.run("systemctl show -P Result rouge-boot-fallback.service")
     v.run(INSECURE)
-    return ok
+    return ok and "success" in result.split()
+
+
+def counter_of_start(v):
+    """The entry the loader counted for this start, with its counter as it was
+    then (None: not counted)."""
+    _, out = v.run("cat /sys/firmware/efi/efivars/LoaderBootCountPath-" + LOADER +
+                   " 2>/dev/null | tail -c +5 | tr -d '\\000'; echo; echo VAR-END")
+    path = out.split("VAR-END")[0].strip().split()
+    return path[-1].split("\\")[-1] if path else None
 
 
 def trial_end(v, a, x, ev, what):
@@ -2072,18 +2084,23 @@ def t_trial_good():
         ok &= v is not None and image_digest(v) == a
         v.run(INSECURE)
         ev.append(f"cut after staging: runs {image_digest(v)} (A is {a}); entries {entry_names(v)}")
+        # A later version staged over one that is staged and counted: its entry
+        # is the counted one.
+        ok &= follow_to(v, "panic", ev)
         ok &= follow_to(v, "two", ev)
+        ok &= len(counted(entry_names(v, "/boot/loader/entries.staged"))) == 1
         # One cut in the new version's first start, at the kernel's first line.
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
-        p, _ = v.wait([r"BdsDxe: starting"], 300, since=mk)
-        time.sleep(4)
+        p, _ = v.wait([r"Linux version \d"], 300, since=mk)
         m.vm.power_cut()
         v, note = started(m)
         ok &= p is not None and v is not None
         v.run(INSECURE)
+        entry = counter_of_start(v)
         good, names = uncounted(v)
-        ev.append(f"one cut in the first start: runs {image_digest(v)} (new is {x}); entries {names}")
+        ev.append(f"one cut in the first start: the start after it was counted as {entry}; runs {image_digest(v)} "
+                  f"(new is {x}); entries {names}")
         ok &= good and image_digest(v) == x
         # An ordinary start after it writes nothing to the EFI partition.
         _, before = v.run(ESP_CMD)
@@ -2174,6 +2191,13 @@ def t_trial_panic():
                 raise RuntimeError(f"no going back to cut, or no start after the cut: {note}")
             v.run(INSECURE)
             wait_for(v, "systemctl list-jobs | grep -c rouge-boot-fallback", r"^0$", 120)
+            _, journal = v.run("journalctl -b -o cat -u rouge-boot-fallback.service; "
+                               "systemctl show -P Result rouge-boot-fallback.service")
+            # Where the cut fell, as evidence: it is not the test's to choose.
+            fell = ("between the record and the rollback" if "the record was written before" in journal else
+                    "before the record" if GONE_BACK in journal else "after the rollback")
+            ev.append(f"cut {delay} s after the going back began: it fell {fell}")
+            ok &= "success" in journal.split()
             ok &= trial_end(v, a, x, ev, f"cut {delay} s into going back")
         # A later version is taken (A's image, gone from the disk by now).
         ok &= follow_to(v, "a", ev)
@@ -2196,7 +2220,7 @@ def t_trial_panic():
 def t_trial_never():
     """G3: a version that comes up and never gets good (multi-user.target is
     never reached; the deadline cut to 60 s in this image) is left after three
-    starts; with a person signed in it is not restarted."""
+    starts; `back` works on it; with a person signed in it is not restarted."""
     tid = "G3"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
@@ -2207,8 +2231,9 @@ def t_trial_never():
         a = first_version(v, ev)
         x = layout_blobs("stall")[0]
         _, out = v.run("systemctl show -P TimersMonotonic rouge-boot-deadline.timer")
-        ev.append(f"the deadline shipped: {out}")
-        ok &= "OnBootUSec=5min" in out
+        _, state = v.run("systemctl is-active rouge-boot-deadline.timer")
+        ev.append(f"the deadline shipped: {out}; on a start that is not counted the timer is {state.strip()}")
+        ok &= "OnBootUSec=5min" in out and "inactive" in state.split()
         ok &= follow_to(v, "stall", ev)
         mk = v.mark()
         t0 = time.time()
@@ -2218,6 +2243,16 @@ def t_trial_never():
         restarts = v.text()[mk:].count("the start is not good in time")
         ev.append(f"back after {time.time() - t0:.0f} s and {restarts} restarts at the deadline")
         ok &= restarts == 3 and trial_end(v, a, x, ev, "after going back")
+        # On a later try: `back` while on trial.
+        rc, out = v.run("rouge-update --again 2>&1", timeout=900)
+        ok &= rc == 0 and reboot_until_login(v)[0]
+        _, state = v.run("systemctl is-active rouge-boot-deadline.timer")
+        rc, out = v.run("rouge-update back 2>&1", timeout=900)
+        ok &= "active" in state.split() and rc == 0 and reboot_until_login(v)[0]
+        now, names = image_digest(v), entry_names(v)
+        ev.append(f"on a counted start the timer is {state.strip()}; rouge-update back there: status {rc}; after the "
+                  f"restart runs {now} (A is {a}), entries {names}")
+        ok &= now == a and not counted(names)
         rc, out = v.run("rouge-update --again 2>&1", timeout=900)
         ok &= rc == 0
         ok2, _ = reboot_until_login(v)
@@ -2238,8 +2273,9 @@ def t_trial_never():
     finally:
         m.stop()
     record(tid, "A version that never gets good is left at its deadline; a sign-in keeps it",
-           "The deadline shipped is 5 minutes; three starts each ending at the deadline, then A runs and status says "
-           "the version did not start; on a later try a person signs in: the start is good, and there is no restart",
+           "The deadline shipped is 5 minutes and runs on a counted start only; three starts each ending at the "
+           "deadline, then A runs and status says the version did not start; `back` works on a trial; on a later try a "
+           "person signs in: the start is good, and there is no restart",
            "pass" if ok else "fail", "\n".join(ev))
 
 
