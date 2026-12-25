@@ -967,9 +967,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
-        Request::Lock => {
+        // Where the tool may open it, it needs no other way to be opened.
+        Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
             json!({"ok": true, "lock": state.lock.report()})
+        }
+        Request::Lock => match state.lock_order("the test tool asks for it") {
+            Ok(()) => json!({"ok": true, "lock": state.lock.report()}),
+            Err(why) => json!({"ok": false, "error": why}),
         }
         Request::Unlock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Right, "the test tool opens it");

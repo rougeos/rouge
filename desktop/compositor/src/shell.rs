@@ -179,6 +179,10 @@ pub struct ShellProc {
     /// It is told on its feed how each app is (`apps = yes` in its piece file,
     /// which needs `feed = yes`; a `--shell` command never is): apps.rs, T662.
     pub apps: bool,
+    /// It may ask on its feed for the screen to be locked (`may_lock = yes` in
+    /// its piece file, which needs `feed = yes`; a `--shell` command never may):
+    /// feed.rs, T1516.
+    pub may_lock: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
@@ -204,7 +208,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, apps: d.apps, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, apps: d.apps, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -227,6 +231,7 @@ impl ShellProc {
             keys,
             awake,
             apps: false,
+            may_lock: false,
             child: None,
             generation: 0,
             watch: None,
@@ -268,7 +273,8 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // file asks for it only (never a `--shell` command, `feed` is false).
     let feed = match state.shell[i].feed {
         true => {
-            let (ours, theirs) = crate::feed::pair(state.shell[i].awake || state.shell[i].apps || state.shell[i].launcher.is_some())?;
+            let p = &state.shell[i];
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.may_lock || p.launcher.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,

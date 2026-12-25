@@ -41,8 +41,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
+import unicodedata
 import zlib
 
 BG = (41, 46, 59)  # render.rs BG, [0.16, 0.18, 0.23] in 8 bits
@@ -20795,6 +20797,10 @@ def opening_edges(renderer, target, work):
 
 COVER = (15, 15, 18)  # lock.rs COLOR, in 8 bits
 PADLOCK_SIDE = 48  # lock.rs SIDE, in points
+# lock.rs, in points: the password's field, from the middle of the screen down to
+# it, where its dots are in it, and for each sign a place that it alone marks.
+FIELD, FIELD_DOWN, DOTS = (240, 36), 56, [(22 + 14 * i, 18) for i in range(13)]
+SIGNS = {"wrong": (225.5, 21.5), "wait": (229, 18), "cannot": (222, 12.8)}
 # The moves, and what a runner's loop may be late by.
 LOCKING_S, OPENING_S, LATE_S = 1.2, 1.0, 0.8
 
@@ -20945,21 +20951,23 @@ def named_app(renderer, target, work):
 
 def beside_cover(rows, scale=1.0):
     """What a picture has besides the lock's cover: None, or the first such
-    place and its pixel. The cover is one color, and a white padlock drawn over
-    its middle."""
+    place and its pixel. The cover is one color, with a white padlock drawn over
+    its middle and the password's field, white too, under that."""
     w, h = len(rows[0]) // 4, len(rows)
     base = bytes(rows[0][:4])
     if not close(base[:3], COVER):
         return 0, 0, tuple(base[:3])
-    side = math.ceil(PADLOCK_SIDE * scale) + 2
-    x0, y0 = (w - side) // 2, (h - side) // 2
+    side, fw, fh = (math.ceil(n * scale) + 2 for n in (PADLOCK_SIDE, *FIELD))
+    boxes = (((w - side) // 2, (h - side) // 2, side, side), ((w - fw) // 2, h // 2 + round(FIELD_DOWN * scale) - 1, fw, fh))
     for y, r in enumerate(rows):
-        r, is_in = bytes(r), y0 <= y < y0 + side
-        for a, b in ((0, x0), (x0 + side, w)) if is_in else ((0, w),):
+        r = bytes(r)
+        # (The two are one over the other, never beside each other.)
+        x0, x1 = next(((x, x + bw) for x, top, bw, bh in boxes if top <= y < top + bh), (0, 0))
+        for a, b in ((0, x0), (x1, w)):
             if r[a * 4:b * 4] != base * (b - a):
                 x = next(x for x in range(a, b) if r[x * 4:x * 4 + 4] != base)
                 return x, y, tuple(r[x * 4:x * 4 + 3])
-        for x in range(x0, x0 + side) if is_in else ():
+        for x in range(x0, x1):
             p = tuple(r[x * 4:x * 4 + 3])
             white = (p[0] - COVER[0]) / (255 - COVER[0])
             if not close(p, [c + (255 - c) * white for c in COVER], 3):
@@ -20972,6 +20980,18 @@ def padlock_seen(rows, scale=1.0):
     body ends 19 points under it."""
     x, y = len(rows[0]) // 8, len(rows) // 2
     return min(pixel(rows, x, y + round(17 * scale))) > 150 and close(pixel(rows, x, y + round(22 * scale)), COVER)
+
+
+def field_seen(rows, scale=1.0):
+    """The password's field, as it is drawn: its dots, from the first on, and its
+    sign, if it has one. None: there is no field."""
+    left, top = (len(rows[0]) // 4 - round(FIELD[0] * scale)) // 2, len(rows) // 2 + round(FIELD_DOWN * scale)
+    light = lambda x, y: min(pixel(rows, left + int(x * scale), top + int(y * scale)))
+    if not close((light(120, 4),), (44,), 3):
+        return None
+    dots = [light(*at) > 150 for at in DOTS]
+    signs = [name for name, at in SIGNS.items() if light(*at) > 150]
+    return dots.index(False) if False in dots else len(dots), "+".join(signs) or None
 
 
 def lock_state(ctl):
@@ -21046,6 +21066,436 @@ def typed_log(renderer, target, work):
           f"{renderer}: the marker reaches the window while it is open ({n_open}), not under the lock ({n_locked}, {stage}), and the log is at its loudest: {loudest} lines meanwhile (set-up) (T1516 log)")
     names = [w for w in (*MARKER.values(), "keycode") if w in text.lower()]
     check(not names, f"{renderer}: what was typed is not in the log, by name or by code: {names} (T1516 log)")
+
+
+class Accounts:
+    """The account service's password check, for a compositor of the check: what
+    os/accounts/src/check.rs does with a connection and a request, its silences
+    and its closings too. It answers one connection at a time and closes any
+    other without a word; it says `ready` to the one it answers; it checks one
+    password after the other, and one that has begun runs to its end, whoever has
+    gone. A test changes how it does: `admits`; `takes`, the seconds of a check;
+    `says`, instead of its answer: a line, or None for silence, or b"" to close."""
+
+    ARRIVE, TURN = 10, 10  # check.rs, turns.rs
+
+    def __init__(self, path, right):
+        self.path, self.right = path, right
+        self.admits, self.takes, self.says = True, 0.0, "its answer"
+        self.ready, self.turn = threading.Event(), threading.Lock()
+        self.ready.set()
+        self.came, self.asked, self.answered, self.conns = 0, [], [], []
+        self.start()
+
+    def start(self):
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(self.path + ".new")
+        os.rename(self.path + ".new", self.path)
+        self.listener.listen(16)
+        threading.Thread(target=self.accept, args=(self.listener,), daemon=True).start()
+
+    def stop(self):
+        """As a service that ends: its connections close, its socket's name stays."""
+        for s in (self.listener, *self.conns):
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+        self.listener.close()
+        wait_for(lambda: not self.conns, 2)
+
+    def accept(self, listener):
+        while True:
+            try:
+                s, _ = listener.accept()
+            except OSError:
+                return
+            self.came += 1
+            hung_up = [c for c in self.conns if c.fileno() < 0 or select.select([c], [], [], 0)[0] and not c.recv(1, socket.MSG_PEEK)]
+            if not self.admits or len(self.conns) > len(hung_up):
+                s.close()
+                continue
+            self.conns.append(s)
+            threading.Thread(target=self.serve, args=(s,), daemon=True).start()
+
+    def serve(self, s):
+        try:
+            self.ready.wait()
+            s.sendall(b'{"answer":"ready"}\n')
+            while self.request(s):
+                pass
+        except OSError:
+            pass  # it has gone, or did not arrive in its time
+        self.conns.remove(s)
+        s.close()
+
+    def request(self, s):
+        """One request, if it comes; whether the connection goes on."""
+        def read(n):
+            got = b""
+            while len(got) < n:
+                s.settimeout(max(end - time.monotonic(), 0.001))
+                more = s.recv(n - len(got))
+                if not more:
+                    raise ConnectionError
+                got += more
+            return got
+
+        s.settimeout(None)
+        line = s.recv(1)
+        if not line:
+            return False
+        end = time.monotonic() + self.ARRIVE
+        while line[-1:] != b"\n" and len(line) < 64:
+            line += read(1)
+        refused = b'{"answer":"unavailable","reason":"request"}\n'
+        try:
+            asks = json.loads(line)
+            n = asks["length"] if asks["op"] == "check" else 0
+        except (ValueError, KeyError, TypeError):
+            n = 0
+        if line[-1:] != b"\n" or type(n) is not int or not 1 <= n <= 1024:
+            s.sendall(refused)
+            return False
+        raw = read(n)
+        self.asked.append(raw)
+        try:
+            text = unicodedata.normalize("NFC", "".join(" " if unicodedata.category(c) == "Zs" else c for c in raw.decode()))
+        except UnicodeDecodeError:
+            s.sendall(refused)
+            return True
+        if not self.turn.acquire(timeout=self.TURN):
+            s.sendall(b'{"answer":"busy"}\n')
+            return True
+        try:
+            time.sleep(self.takes)
+        finally:
+            self.turn.release()
+        says = self.says
+        if says == "its answer":
+            says = b'{"answer":"right"}\n' if text == self.right else b'{"answer":"wrong","seconds":0}\n'
+        self.answered.append(says)
+        if says is None:
+            s.settimeout(None)
+            return bool(s.recv(1))
+        s.sendall(says)
+        return bool(says)
+
+
+# The keys of a password, by their place on a US keyboard.
+KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39), *range(44, 51), 39, 40)))
+BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER = 14, 28, 1, 29, 42, 125
+
+
+def press(ctl, *codes, held=()):
+    for code in held:
+        ask(ctl, {"cmd": "test_key", "code": code, "state": "pressed"})
+    for code in codes:
+        ask(ctl, {"cmd": "test_key", "code": code})
+    for code in held:
+        ask(ctl, {"cmd": "test_key", "code": code, "state": "released"})
+
+
+def found_in(pid, text):
+    """Where in a process's memory a part of `text` is, that long that it is no
+    chance: as it is typed, as the keys' symbols or as their codes, one after the
+    other. Each place's flags in the kernel's list."""
+    as_words = lambda values: b"".join(struct.pack("<I", v) for v in values)
+    half = len(text) // 2
+    needles = [f(t) for t in (text[:half], text[half:]) for f in (
+        str.encode, lambda t: as_words(map(ord, t)), lambda t: as_words(KEYS[c] + 8 for c in t))]
+    places, flags, regions = [], [], []
+    with open(f"/proc/{pid}/smaps") as f:
+        for l in f:
+            if m := re.match(r"([0-9a-f]+)-([0-9a-f]+) (....) ", l):
+                regions.append((int(m[1], 16), int(m[2], 16), m[3]))
+            elif l.startswith("VmFlags:"):
+                flags.append(l.split()[1:])
+    with open(f"/proc/{pid}/mem", "rb", buffering=0) as mem:
+        for (start, end, may), of in zip(regions, flags):
+            if may[0] != "r" or {"io", "pf"} & set(of):
+                continue
+            with contextlib.suppress(OSError, OverflowError):  # the kernel's own pages
+                mem.seek(start)
+                got = mem.read(end - start)
+                places += [of for n in needles for _ in range(got.count(n))]
+    return places
+
+
+@contextlib.contextmanager
+def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=True):
+    """A compositor of the lock's with the account service, one window and the
+    piece that has the menu: what the password's steps start from."""
+    folder, sock = os.path.join(rt, name + ".shell.d"), os.path.join(rt, name + ".menu")
+    os.mkdir(folder, 0o700)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "menu.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\nfeed = yes\nmay_lock = yes\n")
+    accounts = Accounts(os.path.join(rt, name + ".accounts"), right) if service else None
+    env = {"ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, name + ".accounts"), **(env or {})}
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder))
+    menu = win = None
+    try:
+        menu, win = ShellProbe(listener), Probe(target, cenv)
+        win("toplevel 300 200 ff0000")
+        yield types.SimpleNamespace(
+            comp=comp, ctl=ctl, accounts=accounts, menu=menu, win=win,
+            logged=lambda: open(os.path.join(rt, name + ".log"), errors="replace").read(),
+            told=lambda: [json.loads(l) for l in json.loads(menu("feed"))["lines"]],
+            can_lock=lambda: [l["canLock"] for l in map(json.loads, json.loads(menu("feed"))["lines"]) if "canLock" in l][-1],
+            keys=lambda: int(win("keys").split()[1]),
+            stage=lambda: lock_state(ctl)["stage"],
+            type=lambda text: press(ctl, *(KEYS[c] for c in text)),
+            # (Drawn at the next frame: looked for until it is there.)
+            shows=lambda want, timeout=2: bool(wait_for(lambda: field_seen(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]) == want, timeout, 0.03)),
+            seen=lambda: field_seen(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]),
+        )
+    finally:
+        for p in (win, menu):
+            if p:
+                p.close()
+        if comp.poll() is None:
+            stop(comp, log)
+        log.close()
+        listener.close()
+        if accounts:
+            accounts.stop()
+
+
+def lock_password(renderer, target, work):
+    """T1516: a password is typed at the lock and opens it. What is typed is a dot
+    a character in the field on the cover, and it is in one place of the
+    compositor's memory until it is sent, and in none after that: not in the
+    menu's feed, the window's keys or the log either. Dead keys give what the
+    system's own table says of them."""
+    rt = os.path.join(work, renderer + "-lock-password")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1516 password)")
+    right = "vexqjypzwkbm"
+    with lock_with(renderer, target, rt, "wayland-lock-password", right, {"ROUGE_COMPOSITOR_LOG": "trace"}) as c:
+        find = lambda: found_in(c.comp.pid, right)
+        say(wait_for(c.can_lock, 5) and c.stage() == "open", "open, and the menu is told that it can be locked")
+        n = c.keys()
+        press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
+        stage = c.stage()
+        say(stage == "locking" and stage_is(c.ctl, "locked"), f"Control-Command-Q locks it: {stage}")
+        # The two held went to the window, down and up; the q did not.
+        sent = c.keys() - n
+        say(sent == 2, f"and the window is sent no q: {sent} presses, of the two keys held")
+        say(c.shows((0, None)), f"an empty field on the cover: {c.seen()}")
+        told, n = c.told(), c.keys()
+        c.type(right)
+        say(c.shows((12, None)), f"a dot for each of 12 characters: {c.seen()}")
+        rows = png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2]
+        say(beside_cover(rows) is None and padlock_seen(rows), f"and nothing else on the cover: {beside_cover(rows)}")
+        at = find()
+        say(len(at) == 2 and all({"lo", "dd", "wf"} <= set(f) for f in at), f"its two halves are in the memory once each, where it is locked, in no dump and in no child: {at}")
+        press(c.ctl, BACKSPACE, BACKSPACE)
+        say(c.shows((10, None)), f"Backspace takes one each time: {c.seen()}")
+        press(c.ctl, ESCAPE)
+        say(c.shows((0, None)) and not find(), f"Escape takes all, and nothing of it is left: {c.seen()}, {find()}")
+        press(c.ctl, ENTER)
+        c.type(right + "x")
+        press(c.ctl, ENTER)
+        say(c.shows((0, "wrong")) and c.accounts.asked == [(right + "x").encode()], f"a wrong one: the sign, and it is locked: {c.seen()}, {c.stage()}, asked {len(c.accounts.asked)} times, not for an empty field")
+        c.type("a" * 15)
+        say(c.shows((13, None)), f"typing takes the sign away; past 13 no more dots are drawn: {c.seen()}")
+        press(c.ctl, ESCAPE)
+        c.type(right)
+        told_now, sent = c.told(), c.keys() - n
+        press(c.ctl, ENTER)
+        say(wait_for(lambda: c.stage() == "opening", 2) and c.accounts.asked[-1] == right.encode(), f"the right one opens it: {c.stage()}")
+        say(not find(), f"sent, nothing of it is left in the memory: {find()}")
+        say(told_now == told and sent == 0, f"of all that was typed the menu was told nothing, nor the window: {told_now[len(told):]}, {sent}")
+        stage_is(c.ctl, "open")
+        c.type("x")
+        say(c.keys() - n == 1 and c.accounts.came == 1, f"open, the keys are the window's again; one connection had it all: {c.accounts.came}")
+        c.accounts.right = "aaaaaaaaaaaaaaa"
+        press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
+        ask(c.ctl, {"cmd": "set_scale", "scale": 2})
+        c.type("vexq")
+        big = lambda: field_seen(png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2], 2)
+        say(stage_is(c.ctl, "locked") and wait_for(lambda: big() == (4, None), 2), f"the field at scale 2: {big()}")
+        text = c.logged()
+        say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
+
+    if renderer == "gles":
+        return
+    # A table of our own, so that the machine's does not matter; and the person's,
+    # which says something else.
+    tables, home = os.path.join(rt, "locale"), os.path.join(rt, "home")
+    os.makedirs(os.path.join(tables, "own"))
+    os.makedirs(home)
+    for path, text in (("locale/compose.dir", "own/Compose: C\n"), ("locale/own/Compose", '<dead_acute> <e> : "\u00e9" eacute\n'), ("home/.XCompose", '<dead_acute> <e> : "x" x\n')):
+        with open(os.path.join(rt, path), "w") as f:
+            f.write(text)
+    env = {"XKB_DEFAULT_LAYOUT": "us", "XKB_DEFAULT_VARIANT": "intl", "XLOCALEDIR": tables, "HOME": home, "XDG_CONFIG_HOME": home, "XCOMPOSEFILE": os.path.join(home, ".XCompose"), "LC_ALL": "C"}
+    with lock_with(renderer, target, rt, "wayland-lock-dead-keys", "\u00e9ve\u00e9", env, permit=None) as c:
+        c.type("'eve'")
+        say(c.shows((3, None)), f"a dead key and its letter are one dot, and none before the letter: {c.seen()}")
+        c.type("e")
+        press(c.ctl, ENTER)
+        say(stage_is(c.ctl, "open") and c.accounts.asked == ["\u00e9ve\u00e9".encode()], f"dead keys give what the system's table says, not the person's: {c.accounts.asked}")
+
+
+def lock_check(renderer, target, work):
+    """T1516: how the lock and the account service go together (check.rs). An
+    answer opens the lock only for the check that runs: not after a sleep, Escape,
+    another session in front, another order, or the limit. Each other answer has
+    its sign; so has a service that closes, says something else or nothing. While
+    there is no check, a person's order to lock is refused, and a locked screen
+    says so and finds the service again. It draws nothing of its own, so with gles
+    it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-lock-check")
+    os.mkdir(rt, 0o700)
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1516 check)")
+    right, LIMIT_S = "right", 1.5  # for the 45 s of check.rs
+    env = {"ROUGE_COMPOSITOR_TEST_CHECK_MS": str(int(LIMIT_S * 1000)), "ROUGE_COMPOSITOR_TEST_TYPED_MS": "2500"}
+    by_key = lambda c: press(c.ctl, KEYS["q"], held=(CONTROL, SUPER))
+    by_menu = lambda c: c.menu("feed-write " + b'{"lock":"now"}\n'.hex())
+
+    with lock_with(renderer, target, rt, "wayland-lock-check", right, env) as c:
+        a = c.accounts
+
+        def tries(text=right, **how):
+            """Locked, with an empty field; then the password, and Return: whether
+            the service has it."""
+            a.takes, a.says = how.get("takes", 0), how.get("says", "its answer")
+            if c.stage() != "locked":
+                ask(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+            press(c.ctl, ESCAPE)
+            n = len(a.asked)
+            c.type(text)
+            press(c.ctl, ENTER)
+            return bool(wait_for(lambda: len(a.asked) > n, 3, 0.01))
+
+        wait_for(c.can_lock, 5)
+        by_menu(c)
+        say(stage_is(c.ctl, "locked"), f"the menu's line locks it: {c.stage()}")
+
+        # A check of the length that takes two thirds of the limit, as 30 s of 45.
+        ok = tries(takes=LIMIT_S * 2 / 3)
+        is_waiting = c.shows((5, "wait"), 0.5)
+        c.type("zz")
+        say(ok and is_waiting and c.seen() == (5, "wait"), f"while it is checked: the sign, and no key but Escape is taken: {c.seen()}")
+        say(stage_is(c.ctl, "open"), f"an answer that takes two thirds of the limit opens it: {c.stage()}")
+
+        # What ends a check: its "right" comes all the same, and opens nothing.
+        for what, req in (
+            ("a sleep", {"cmd": "test_lock", "event": "sleep"}),
+            ("another session in front", {"cmd": "test_lock", "event": "away"}),
+            ("an order to lock", {"cmd": "lock"}),
+            ("Escape", {"cmd": "test_key", "code": ESCAPE}),
+        ):
+            ok, n, came = tries(takes=0.4), len(a.answered), a.came
+            ask(c.ctl, req)
+            late = wait_for(lambda: len(a.answered) > n, 3) and a.answered[-1]
+            time.sleep(0.2)
+            say(ok and late == b'{"answer":"right"}\n' and c.stage() == "locked" and a.came == came + 1, f'a "right" after {what} opens nothing, and there is another connection: {late}, {c.stage()}')
+            say(c.shows((0, None)), f"nor is there a sign of it: {c.seen()}")
+            ask(c.ctl, {"cmd": "test_lock", "event": "front"})
+        # The next check is not answered with that one's answer.
+        tries(takes=0.4)
+        ok = tries("wrong")
+        say(ok and c.shows((0, "wrong")) and c.stage() == "locked", f"Escape, and a wrong one while the right one is still checked: {c.seen()}, {c.stage()}")
+        t0 = time.monotonic()
+        ok, n = tries(takes=LIMIT_S + 0.5), len(a.answered)
+        say(ok and c.shows((0, "cannot"), LIMIT_S + 1) and LIMIT_S - 0.1 <= time.monotonic() - t0, f"the limit is over: {c.seen()} after {time.monotonic() - t0:.2f} s")
+        late = wait_for(lambda: len(a.answered) > n, 3) and a.answered[-1]
+        time.sleep(0.2)
+        say(late == b'{"answer":"right"}\n' and c.stage() == "locked", f'a "right" after the limit opens nothing: {late}, {c.stage()}')
+        ok = tries()
+        say(ok and stage_is(c.ctl, "open"), f"and the next try opens it: {c.stage()}")
+
+        # Each other answer.
+        for says, sign, is_kept in (
+            ({"answer": "early", "seconds": 5}, "wait", True),
+            ({"answer": "busy"}, "wait", True),
+            *(({"answer": "unavailable", "reason": why}, "cannot", True) for why in ("memory", "image", "repair", "account", "error", "request")),
+            ({"answer": "yes"}, "cannot", False),
+            ({"answer": "ready"}, "cannot", False),
+            (b"right\n", "cannot", False),
+            (b"r" * 300, "cannot", False),
+            (b"", "cannot", False),
+        ):
+            came = a.came
+            ok = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
+            say(ok and c.shows((0, sign)) and c.stage() == "locked" and wait_for(lambda: a.came == came + (not is_kept), 3), f"{says}: the sign `{sign}`, and the connection {'stays' if is_kept else 'is another'}: {c.seen()}, {c.stage()}")
+            wait_for(lambda: len(a.conns) == 1, 3)
+        # Two answers to one question: the second is out of turn.
+        came = a.came
+        ok = tries(says=b'{"answer":"wrong","seconds":0}\n{"answer":"right"}\n')
+        say(ok and wait_for(lambda: a.came == came + 1, 3) and c.stage() == "locked", f'a "right" that nobody asked for ends the connection and opens nothing: {c.stage()}')
+        ok = tries(says=None)
+        say(ok and c.shows((0, "cannot"), LIMIT_S + 1) and c.stage() == "locked", f"silence: {c.seen()} once the limit is over")
+
+        # What is typed goes by itself.
+        a.says = "its answer"
+        press(c.ctl, ESCAPE)
+        c.type("abc")
+        say(c.shows((3, None)) and c.shows((0, None), 4), f"typed, and left alone: it goes: {c.seen()}")
+
+        # The service goes while it is locked, and comes back.
+        a.stop()
+        say(c.shows((0, "cannot")) and not c.can_lock(), f"the service goes: the cover says that nothing can be checked, and the menu that it cannot be locked: {c.seen()}")
+        c.type(right)
+        press(c.ctl, ENTER)
+        say(c.shows((0, "cannot")) and c.stage() == "locked", f"a try meanwhile: {c.seen()}")
+        a.start()
+        say(c.shows((0, "cannot")) and c.shows((0, None), 10) and wait_for(c.can_lock, 2), f"it is back, and found: {c.seen()}")
+        ok = tries()
+        say(ok and stage_is(c.ctl, "open"), f"and opens it: {c.stage()}")
+
+        # Open, and nothing could open it again: a person's order is refused.
+        a.stop()
+        wait_for(lambda: not c.can_lock(), 3)
+        by_key(c)
+        by_menu(c)
+        time.sleep(0.3)
+        told = [w in c.logged() for w in ("the screen is not locked (the key)", "the screen is not locked (the shell's menu)")]
+        say(c.stage() == "open" and all(told), f"with no service, neither the key nor the menu locks it, and the log says why: {c.stage()}, {told}")
+        a.admits = False
+        a.start()
+        came = a.came
+        wait_for(lambda: a.came > came, 10)
+        time.sleep(0.2)
+        by_key(c)
+        say(a.came > came and not c.can_lock() and c.stage() == "open", f"nor where the service refuses us without a word: {c.stage()}")
+
+    # Connected is not answered: only `ready` says that there is a check.
+    with lock_with(renderer, target, rt, "wayland-lock-ready", right, permit=30, service=False) as c:
+        by_key(c)
+        say(c.stage() == "open", f"a service that was never there: {c.stage()}")
+        a = Accounts(os.path.join(rt, "wayland-lock-ready.accounts"), right)
+        a.ready.clear()
+        try:
+            wait_for(lambda: a.conns, 10)
+            time.sleep(0.2)
+            by_key(c)
+            say(a.conns and c.stage() == "open" and not c.can_lock(), f"connected, and not told that it is answered: {c.stage()}")
+            # Locked all the same, by a sleep: what is typed waits for the service.
+            ask(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+            c.type(right)
+            press(c.ctl, ENTER)
+            is_waiting = c.shows((5, "wait"))
+            a.ready.set()
+            say(is_waiting and stage_is(c.ctl, "open"), f"a password typed before that is sent once it comes, and opens it: {c.stage()}")
+        finally:
+            a.ready.set()
+            a.stop()
+
+    # The memory, for another process of the same user (a root that has given up
+    # its powers, where the check runs as one).
+    reads = "import sys; open(f'/proc/{sys.argv[1]}/mem', 'rb')"
+    drop = ("setpriv", "--bounding-set=-all", "--inh-caps=-all") if os.geteuid() == 0 else ()
+    for shut in (False, True):
+        with lock_with(renderer, target, rt, f"wayland-lock-shut-{shut}", right, {"ROUGE_COMPOSITOR_TEST_SHUT": "1"} if shut else {}) as c:
+            r = subprocess.run([*drop, sys.executable, "-I", "-c", reads, str(c.comp.pid)], capture_output=True, text=True)
+            is_refused = r.returncode != 0 and "PermissionError" in r.stderr
+            say(is_refused == shut, f"{'shut' if shut else 'not shut (set-up)'}: another process of the same user {'may not' if is_refused else 'may'} read the compositor's memory: {r.stderr.strip().splitlines()[-1:]}")
 
 
 def lock_table(renderer, target, work):
@@ -23942,7 +24392,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, typed_log, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
+    steps = [run, protocol, popup_grabs, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

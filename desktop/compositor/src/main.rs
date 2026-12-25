@@ -8,6 +8,7 @@ mod apps;
 mod awake;
 mod backend;
 mod behind;
+mod check;
 mod clients;
 mod control;
 mod copied;
@@ -32,6 +33,7 @@ mod mode;
 mod grabs;
 mod painter;
 mod opening;
+mod password;
 mod pieces;
 mod placed;
 mod places;
@@ -251,9 +253,26 @@ fn main() {
         unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
     }
     log_to(std::env::var("ROUGE_COMPOSITOR_LOG").ok().as_deref()).init();
-    if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
+    let args = parse_args();
+    // Headless there is no password but the check's, which reads this process
+    // under /proc: it asks for this by itself.
+    if !args.headless || std::env::var_os("ROUGE_COMPOSITOR_TEST_SHUT").is_some() {
+        shut_memory();
+    }
+    let password = password::Password::start();
+    if let Err(Failure { code, msg }) = run(args, password, start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
+    }
+}
+
+/// From now on no other program of the person can read this process's memory, or
+/// stop it to look (ptrace), and it leaves no core dump. A password is typed into
+/// it, and is on its way there in libraries that zero nothing (password.rs).
+fn shut_memory() {
+    // SAFETY: sets a number of this process.
+    if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
+        tracing::warn!("this process's memory stays open to the person's programs: {}", std::io::Error::last_os_error());
     }
 }
 
@@ -279,7 +298,7 @@ impl From<&str> for Failure {
     }
 }
 
-fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
+fn run(args: Args, password: password::Password, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     // A refusal first, before anything that can take time or block (the
     // renderer's start, the seat, the socket): a control path outside
@@ -492,6 +511,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
+        // How long an answer of the password's check is waited for (check.rs, LIMIT), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_CHECK_MS").ok().and_then(|v| v.parse().ok()) {
+            state.check.limit = std::time::Duration::from_millis(ms);
+        }
     }
     // Locked from here on, or open: before any client is let in, and before the
     // first frame. Behind another session, its turn settles it (udev.rs).
@@ -503,6 +526,21 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         (lock::Start::Locked, None) => "locked",
     });
     state.lock = lock::Lock::new(start_as, permit);
+    // How long what is typed is kept (lock.rs, TYPED_LIFE), shorter for the check.
+    if state.test_input
+        && let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TYPED_MS").ok().and_then(|v| v.parse().ok())
+    {
+        state.lock.typed_life = std::time::Duration::from_millis(ms);
+    }
+    state.password = password;
+    // Headless there is nobody to ask, but for the check's own stand-in.
+    let service = match args.headless {
+        false => Some(check::SOCKET.into()),
+        true => std::env::var_os("ROUGE_COMPOSITOR_TEST_CHECK").filter(|_| state.test_input).map(PathBuf::from),
+    };
+    if let Some(socket) = service {
+        state.check_start(socket);
+    }
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
