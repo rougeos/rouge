@@ -69,6 +69,10 @@
 # 30 s and not tried again in that start; /boot is then absent for that start
 # and the journal says so. Integrity tests S2, S3 and S4.
 #
+# And the clock service's way to resolved's DNS address shut, so that a
+# lookup under way does not hold a shutdown for 5 s (T1193). Integrity test
+# CK1.
+#
 # And the firmware updater's look for a newer catalogue: daily and after a
 # start, not hourly (T1508).
 kind: manual
@@ -92,6 +96,7 @@ config:
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
   - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
+  - install -Dm644 50-rouge-timesyncd-no-stub.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-timesyncd.service.d/50-rouge-timesyncd-no-stub.conf"
   - install -Dm644 50-rouge-fwupd-refresh.conf "%{install-root}%{indep-libdir}/systemd/system/fwupd-refresh.timer.d/50-rouge-fwupd-refresh.conf"
   - install -Dm644 50-rouge-user-stop.conf "%{install-root}%{indep-libdir}/systemd/user.conf.d/50-rouge-user-stop.conf"
   - install -Dm644 50-rouge-user-manager-stop.conf "%{install-root}%{indep-libdir}/systemd/system/user@.service.d/50-rouge-user-manager-stop.conf"

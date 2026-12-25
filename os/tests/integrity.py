@@ -6317,6 +6317,22 @@ def t_machine_secret():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_clock_stop():
+    """CK1: the clock service ends at once although its name lookup gets no
+    answer (os/tests/clock-stop-guest.sh, task T1193)."""
+    crit = ("With resolved stopped and a socket that never answers at its DNS address: a lookup by getent takes at "
+            "least 4 s (the trap is real), and systemd-timesyncd, running and looking its servers up, stops in under 1 s")
+    d = overlay("CK1")
+    with vm(d, "CK1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "clock-stop-guest.sh"), "/run/ck1.sh")
+        _, out = v.run("bash /run/ck1.sh 2>&1", timeout=300)
+        v.poweroff()
+    got = dict(re.findall(r"^(control|state|stop) (\w+)", out.replace("\r", ""), re.M))
+    ok = got.get("state") == "active" and int(got.get("control", 0)) >= 4000 and int(got.get("stop", 10**9)) < 1000
+    record("CK1", "The clock service stops at once when its name lookup gets no answer", crit, ok, f"results: {got}\n{out}")
+
+
 def t_keeper_hook():
     """MS2: the hook through which a hardware variant brings its keeper of
     the machine's secret (T260 stage 4), proven with a test keeper put at
@@ -7567,6 +7583,7 @@ TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by opt
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657) and G14 (the picture of the song that plays, T882)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
+TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
 TESTS["LV3"] = t_ending  # the compositor's word before a sign-out, and at a restart (task T1223)
