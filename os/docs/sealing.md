@@ -100,6 +100,8 @@ Left on: `systemd-pcrextend.socket` (measurements on request; nothing of ours as
 
 `os/tools/seal-image` signs systemd-boot and the UKI for Secure Boot (`systemd-sbsign`, `db.key`), signs kernel modules (`sign-file`, `module.key`), and puts the composefs digest on the UKI's command line. It calls `bootc container ukify` with Secure Boot keys only and no PCR key, so the UKI has no `.pcrsig` or `.pcrpkey` section: there is no PCR policy signed by our key (read in `seal-image`; that `ukify` adds those sections only when given a PCR key is from systemd's documentation). Keys are TEST keys today (D133); no release key exists (spec 21 section 6).
 
+Sealing needs the relink kit of the image's kernel in its tools (the module certificate goes into the kernel with it). It stops, naming the kernel's release and the kits the tools hold, when the kernel has an empty certificate slot (ours and a hardware variant's) or no configuration to read, and the tools hold no kit for that release. It seals a kernel as it is, without the module steps, only for a kernel with no slot (freedesktop-sdk's, signed by its own build) and when told the kernel is not ours (`SEAL_KERNEL_NOT_OURS=1`, which `os/tools/swap-kernel` sets without `--kit`). Self-test: `os/tools/seal-image-test`.
+
 The update path (bootc) does not touch the TPM: since nothing is bound to PCRs, an update needs no re-enrollment and changes nothing for the area.
 
 The initramfs has no disk unlock: `os/files/bootc/dracut-rouge.conf` leaves out `crypt`, `systemd-cryptsetup`, `fido2` and `pkcs11`. The root is not encrypted (spec 04 section 1.3). So `systemd-cryptenroll` and `systemd-cryptsetup` are not used anywhere in our image.

@@ -281,6 +281,10 @@ jobs:
     - &src-initramfs-check
       name: Self-test of os/tools/initramfs-check
       run: python3 -I os/tools/initramfs-check self-test
+    # Sealing refuses a kernel whose relink kit the tools lack (task T397).
+    - &src-seal-image
+      name: Self-test of os/tools/seal-image's refusal
+      run: os/tools/seal-image-test
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -1636,6 +1640,7 @@ jobs:
     - *src-dev-start-py
     - *src-rouge-update
     - *src-initramfs-check
+    - *src-seal-image
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
