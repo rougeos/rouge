@@ -2915,7 +2915,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18))),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("SPC7",)),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -2929,10 +2929,10 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 9) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
