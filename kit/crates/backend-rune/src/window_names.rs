@@ -193,8 +193,10 @@ pub(crate) fn released(slot: Slot) {
     let _ = slot;
 }
 
-/// A further window's go with it.
+/// A further window's go with it. Its name first: dropping what is kept of it destroys nothing (`Held`),
+/// and the renderer may say only later that the window is released.
 pub(crate) fn forget(slot: Slot) {
+    released(slot);
     WINDOWS.with(|all| all.forget(slot));
 }
 
