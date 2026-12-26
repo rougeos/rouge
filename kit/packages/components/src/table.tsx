@@ -13,8 +13,8 @@
 // descending; the indicator is a chevron at the column's end, up for ascending.
 // Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 14 pt text (the control scale);
 // cell text 8 pt inside the selection, as AppKit's; header titles 12 pt (the smallest of our
-// ladder); the selection's look as the sidebar's (`fill` by default, `accent` the macOS look),
-// both put to the owner in compare entries, as are alternating rows and the row height.
+// ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
+// sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
 //
 // Its edges (owner, 2026-12-18, T126: "the table should go all the way to the top and not have
 // margin"): a table fills its area with no outer margin. Its header runs edge to edge, the 10 pt
@@ -82,8 +82,9 @@
 // it takes no ink, and keeps its colors on a selected row. It comes as decoded pixels
 // (`decodedImage`), drawn by the frame that is given them: the icon stays until then, and there is
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
-// picture that arrives sends its own row's record and no other. A corner or a hairline is the
-// owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+// picture that arrives sends its own row's record and no other. It has a small corner and a hairline,
+// at its own shape (owner, 2026-12-23: "yes for the outlined look for images"): the core gives both to
+// the fitted picture where the box is set by classes alone, so `Picture` takes no size of its own.
 //
 // Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
 // dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
@@ -148,9 +149,6 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
-  /** For the canvas's compare entry only, until the owner has chosen: how the picture's edge is
-   *  drawn. */
-  readonly pictureLook?: PictureLook;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -160,8 +158,6 @@ export interface TableColumn<T> {
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
 }
-
-export type PictureLook = "plain" | "rounded" | "outlined";
 
 export type SortDirection = "ascending" | "descending";
 
@@ -288,9 +284,9 @@ export interface TableProps<T> {
   readonly rowHeight?: number;
   /** A faint band on every other row. */
   readonly isAlternating?: boolean;
-  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
-   *  while the table has the focus, as macOS draws it, under the accent's ink (`accent-ink`, chosen
-   *  by contrast); `tint` (selection-look.ts).
+  /** `accent` (default, every list's): the accent while the table has the focus, as macOS draws it,
+   *  under the accent's ink (`accent-ink`, chosen by contrast), and a neutral fill without it.
+   *  `fill`: the neutral fill, focused or not (the sidebar's default); `tint` (selection-look.ts).
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
@@ -512,18 +508,9 @@ const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
-
-  ${{
-    look: {
-      plain: "",
-      rounded: "rounded-[3px]",
-      outlined: `
-        rounded-[3px]
-        border-hairline
-        border-line-2
-      `,
-    },
-  }}
+  rounded-[3px]
+  border-hairline
+  border-line-2
 `;
 
 // The last header cell's 1 pt, where the others give theirs to the separator after them.
@@ -797,7 +784,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`, emptyContent,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
@@ -1105,7 +1092,7 @@ export function Table<T>(props: TableProps<T>) {
                     {i === 0 && iconOf ? (
                       <CellIcon role="none" $ink={v.gi}>
                         {pictureOf ? when(v.hasNoPicture, icon) : icon}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                       </CellIcon>
                     ) : undefined}
                     {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
