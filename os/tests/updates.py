@@ -2206,42 +2206,58 @@ def content_hash(path):
 
 
 def cut_disks_start(V, copies, finished):
-    """I4: the disk of each cut is started, alone and under Secure Boot, all at
-    once. copies: {where it was cut: a copy of the disk as the cut left it};
+    """I4: the disk of each cut is started, alone and under Secure Boot.
     finished: the disk whose installation ended, which must start, so that the
-    others' silence says something."""
-    vms, seen = {}, {}
-    for n, (what, path) in enumerate([("finished", finished), *copies.items()]):
+    others' silence says something. It is started first and by itself, so that
+    its start is timed like any other; then copies ({where it was cut: a copy
+    of the disk as the cut left it}), all at once: none of them reaches a
+    sign-in, and none has a start to time."""
+    def machine(n, path):
         nv = os.path.join(A.work, f"vars-IC-start{n}.fd")
         shutil.copyfile(A.enrolled_vars, nv)
-        vms[what] = vmtest.VM(overlay(f"IC-start{n}", path), os.path.join(A.out, f"serial-IC-start{n}.log"),
-                              vars_file=nv, code=vmtest.firmware_x86(True)[0], secure_boot=True, memory=2048,
-                              tpm_dir=os.path.join(A.work, f"tpm-IC-start{n}"))
+        return vmtest.VM(overlay(f"IC-start{n}", path), os.path.join(A.out, f"serial-IC-start{n}.log"),
+                         vars_file=nv, code=vmtest.firmware_x86(True)[0], secure_boot=True, memory=2048,
+                         tpm_dir=os.path.join(A.work, f"tpm-IC-start{n}"))
+
+    def end(v):
+        return v.text().replace("\r", "")[-500:]
+
+    took, last = None, ""
+    v = machine(0, finished)
     try:
-        began, took = time.time(), None
+        v.start()
+        took = v.login(600)
+        v.poweroff()
+    except vmtest.Timeout:
+        last = end(v)
+    finally:
+        v.stop()
+    V.note("I4", "the finished disk starts", took is not None,
+           f"a sign-in after {took:.1f} s" if took is not None else last)
+
+    vms = {what: machine(n, path) for n, (what, path) in enumerate(copies.items(), 1)}
+    seen, ends = {}, {}
+    try:
         for v in vms.values():
             v.start()
-        # A disk of ours that starts says so within the finished one's time;
-        # the others are watched for three times that, and for no less than
-        # two minutes (the initramfs gives up on a root after 90 s).
-        while time.time() - began < (600 if took is None else max(120, 3 * took)):
+        # Watched for three times what the finished disk took, and for no
+        # less than two minutes (the initramfs gives up on a root after 90 s).
+        began, watch = time.time(), max(120, 3 * (took or 0))
+        while time.time() - began < watch:
             for what, v in vms.items():
                 text = v.text()
                 if what not in seen and ("login:" in text or "automatic login" in text):
                     seen[what] = time.time() - began
-            took = seen.get("finished")
             time.sleep(2)
-        ends = {what: v.text().replace("\r", "")[-500:] for what, v in vms.items()}
+        ends = {what: end(v) for what, v in vms.items()}
     finally:
         for v in vms.values():
             if v.alive():
                 v.power_cut()
             v.stop()
-    V.note("I4", "the finished disk starts", "finished" in seen,
-           f"a sign-in after {seen.get('finished')} s" if "finished" in seen else ends["finished"])
-    V.note("I4", "no unfinished disk starts", len(copies) == 3 and "finished" in seen and set(seen) == {"finished"},
-           f"started: {sorted(seen)}; cut at: {sorted(copies)}; the last of each console:\n"
-           + "\n".join(f"-- {w}: {t[-300:]}" for w, t in ends.items() if w != "finished"))
+    V.note("I4", "no unfinished disk starts", len(copies) == 3 and took is not None and not seen,
+           f"watched for {watch:.0f} s; started: {sorted(seen)}; cut at: {sorted(copies)}; the last of each console:\n"
+           + "\n".join(f"-- {w}: {t[-300:]}" for w, t in ends.items()))
 
 
 def t_install_cut():
