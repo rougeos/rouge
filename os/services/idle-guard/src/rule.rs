@@ -62,6 +62,20 @@ pub fn due(since: u64, quiet: u64, wait: u64) -> u64 {
 /// logind's `IdleActionSec=infinity`: no sleep of any kind.
 pub const NO_SLEEP: u64 = u64::MAX;
 
+/// The desktop's wait where no sleep follows from it: the plugged-in time less
+/// the two minutes, as an open app is updated only once nobody is there.
+const WAIT_WITHOUT_SLEEP: u64 = 1680;
+
+/// The desktop's line: the time in force less logind's own wait (in
+/// microseconds), at least 1; always a number.
+pub fn line(time: Option<u64>, logind_wait: u64) -> String {
+    let seconds = match time {
+        Some(time) if logind_wait != NO_SLEEP => time.saturating_sub(logind_wait / 1_000_000).max(1),
+        _ => WAIT_WITHOUT_SLEEP,
+    };
+    format!("{seconds}\n")
+}
+
 /// How long after a wake the desktop's "nobody there" is about that wake.
 pub const SAID_AT_WAKE: u64 = 30_000_000;
 
@@ -214,13 +228,10 @@ impl Times {
             Err(e) => (NEVER, Some(e.to_string())),
         }
     }
-    /// The compositor's line: the time less logind's own wait (in
-    /// microseconds), at least 1.
-    pub fn wait(&self, on_battery: bool, logind_wait: u64) -> String {
-        match if on_battery { self.battery } else { self.plugged } {
-            Some(time) if logind_wait != NO_SLEEP => format!("{}\n", time.saturating_sub(logind_wait / 1_000_000).max(1)),
-            _ => "never\n".into(),
-        }
+
+    /// The time in force; None is never.
+    pub fn in_force(&self, on_battery: bool) -> Option<u64> {
+        if on_battery { self.battery } else { self.plugged }
     }
 }
 
