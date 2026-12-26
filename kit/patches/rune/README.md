@@ -3133,8 +3133,13 @@ size.
   looks at which displays have one and stops. It asks for no wake of its own beyond the one the
   popups' events ask for anyway.
 - **Used by**: popups of kit's (`popups.rs`), where the input hold is set (Linux).
-- **Tests**: none in the renderer. Behaviour `slow-press.surface-escape` and `.surface-chosen`, which
-  lose presses on a busy machine without it.
+- **Tests**: none in the renderer. Behaviour `slow-press.surface-escape`, `.surface-chosen` and
+  `.surface-clicked`, which lose presses on a busy machine without it.
+- **Measured** (T1617, hosted runners, five busy programs beside the check, 100 tries a case; lost
+  after Escape, after choosing by key, after pressing the item): on the pin 20, 10, 10 (x86_64) and
+  19, 20, 10 (arm64); with the patch 0, 0, 0 on both, and 0, 0, 0 with nothing beside it. Applied
+  after `anchored-fit-snap-areas.patch` and `scroll-fade-whole.patch` (T1543). On x86_64 the menu,
+  overlay and surface parts passed with all three (385 checks, one known from T577).
 - **Upstream**: goes with the input hold, which is ours.
 - **Status**: proposed, not in the pin.
 
