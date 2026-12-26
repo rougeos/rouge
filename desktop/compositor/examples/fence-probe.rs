@@ -10,6 +10,7 @@
 //!   child W H RRGGBB [held]         a synchronized subsurface at (10, 10), committed
 //!   popup RRGGBB                    a popup of 200x120 at (20, 20) whose first picture is held
 //!   again N                         the last held picture attached and committed N times more
+//!   loose W H RRGGBB                a held picture on a surface with no role
 //!   finish                          every held picture is filled and its fence signaled
 //!   acks off|on, ack                whether a configure is acknowledged as it comes; the last one
 //!   maximize, unmaximize, fullscreen, unfullscreen, destroy-child, sync
@@ -149,6 +150,8 @@ fn main() {
                 c.commit(&surface, number(1), number(2), color(3), false);
             }
             "commit" => c.commit(&surface, number(1), number(2), color(3), words.get(4) == Some(&"held")),
+            // A surface with no role, so that its going changes nothing on the screen.
+            "loose" => c.commit(&compositor.create_surface(&qh, ()), number(1), number(2), color(3), true),
             "child" => {
                 let (s, _) = child.get_or_insert_with(|| {
                     let s = compositor.create_surface(&qh, ());

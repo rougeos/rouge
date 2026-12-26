@@ -25431,6 +25431,15 @@ def held_pictures(renderer, target, work):
         p.close()
         check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone, nothing is held: {held()}")
 
+        # And on a desktop that stands still: its surface is shown nowhere.
+        p = Held(target, cenv, node)
+        probes.append(p)
+        p("loose 64 64 00ff00")
+        check(held()["now"] == 1, f"{renderer}: held: a commit of a surface shown nowhere waits: {held()}")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone with nothing drawn, nothing is held: {held()}")
+
         # One client with very many commits waiting: said at 64, ended past 1,024.
         p, w = fresh()
         p("commit 400 300 00ff00 held")

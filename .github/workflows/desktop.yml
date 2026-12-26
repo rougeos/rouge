@@ -193,12 +193,16 @@ jobs:
       # OpenGL ES takes it for a card.
       run: |
         sudo modprobe vgem
-        sleep 1
+        # The node is made a moment after the module.
         node=
-        for c in /sys/class/drm/card*; do
-          case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+        for _ in $(seq 100); do
+          for c in /sys/class/drm/card*; do
+            case "$(readlink -f "$c")" in */vgem/*) node="/dev/dri/${c##*/}" ;; esac
+          done
+          [ -n "$node" ] && [ -e "$node" ] && break
+          sleep 0.1
         done
-        [ -n "$node" ] || { echo "::error::vgem loaded, and no node of it"; exit 1; }
+        [ -n "$node" ] && [ -e "$node" ] || { echo "::error::vgem loaded, and no node of it"; exit 1; }
         sudo chmod a+rw "$node"
         ls -l /dev/dri
     - name: Headless check, part ${{ matrix.part }} (pixman, and OpenGL ES on llvmpipe)
