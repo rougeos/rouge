@@ -218,12 +218,17 @@ time was inside the graphics library, on whichever call of ours came next, and n
 comes where a pass hands its work to the card, after a set number of such hand-overs, whatever else
 the pass does: more draws or more settings change nothing.
 
-One of the hand-overs was ours. The blur told the card at each step of its filter that the old
+Some of the hand-overs were ours. The blur told the card at each step of its filter that the old
 pixels of the step's picture did not matter, and that call is handed over on its own. A clear of the
 whole picture says the same to a card that draws in tiles, and is not. The filter clears now, and
-the pictures are the same to the byte. The long pass comes less often, but it has not gone: each
-window drawn still adds hand-overs of the library's own, so on a busy desktop it comes more often
-than over a single window.
+the pictures are the same to the byte.
+
+The rest were the library's painter's: fences and waits round every picture drawn or written, about
+two for each draw, shadow slices the largest share. They grew with every window and every blur.
+The renderer is made without them now (T1729; the rule and the counts are in the
+[README](../../README.md#drawing-without-the-librarys-fences)), and what is left is one hand-over a
+pass and one for each blur's picture made again. What a driver hands over by itself is not in any
+of these counts.
 
 The software painter pays a little for the clear, since it has to write the pixels. Only our own
 checks use it: a session with no card draws with the processor's painter, which this does not touch.
