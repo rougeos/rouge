@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-25
 
+- **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
+  (T1576). Scrolling renders only the rows that come in, and a tall window no longer waits for rows or
+  asks without end. An app that changes what a row shows without a new item or a new `renderRow`
+  (an item changed in place, a value read from outside React) now sees the old row: give a new item,
+  or make `renderRow` with what it reads (`useCallback` with those values). Keep `renderRow` the same
+  function otherwise, so that a render of the list's parent does not render every row
+  ([lists.md](lists.md)).
 - **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
   writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
   a start and has to know that the listing was right. For generated folders only. How to read it:
