@@ -529,7 +529,7 @@ interface OpenRequest {
 | The app's code | A request with `access` | A request for folders |
 | --- | --- | --- |
 | has the word in `serves` | is given it. Its answer goes to the service as it is. If the answer lacks it, or has another word: reading only, and a line in the log | is given it |
-| does not, as Files before T659 | is not told of it. The framework's half answers with the request's own word | is refused (`NotSupported`), as today. One for several folders asks for one, where only `openFolders` is there |
+| does not, as Files before T659 | is not told of it. The framework's half answers with the request's own word, or with reading only if the code says that all the same | is refused (`NotSupported`), as today. One for several folders asks for one, where only `openFolders` is there |
 
 An answer with `access` to a request that had none loses it, with a line in the log.
 

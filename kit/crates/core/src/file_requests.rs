@@ -300,11 +300,12 @@ impl Serves {
     }
 
     /// What goes to the service for `request` when the app's code `said` this of the choice. Code that does not
-    /// draw it left it as it was. An error says what is wrong with what it said.
+    /// draw it left it as it was, and can only make it less. An error says what is wrong with what it said.
     fn access(self, request: &FileRequest, said: Option<Access>) -> (Option<Access>, Result<(), &'static str>) {
         match (request.access, said) {
             (None, None) => (None, Ok(())),
             (None, Some(_)) => (None, Err("the request had no choice between reading only and saving: what was said of it was left out")),
+            (Some(_), Some(Access::Read)) => (Some(Access::Read), Ok(())),
             (Some(own), _) if !self.access => (Some(own), Ok(())),
             (Some(_), Some(said)) => (Some(said), Ok(())),
             (Some(_), None) => (Some(Access::Read), Err("it does not say whether the app may save: the app can only read")),
@@ -1067,7 +1068,10 @@ mod tests {
         for (begins, own) in [("save", Access::Save), ("read", Access::Read)] {
             assert_eq!(access(&["openFiles"], Some(begins), None), (serde_json::Value::Null, Some(own), false));
         }
-        assert_eq!(access(&["openFiles"], Some("read"), Some(Access::Save)), (serde_json::Value::Null, Some(Access::Read), false), "never more than that");
+        // What it says all the same can make it less, and never more.
+        for (begins, said) in [("read", Access::Save), ("save", Access::Read)] {
+            assert_eq!(access(&["openFiles"], Some(begins), Some(said)), (serde_json::Value::Null, Some(Access::Read), false));
+        }
     }
 
     #[test]
