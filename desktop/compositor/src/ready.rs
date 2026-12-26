@@ -31,7 +31,7 @@ use smithay::{
 
 use crate::state::{ClientState, Comp};
 
-/// At this many commits held for one client, a line in the log.
+/// At this many commits held for one client, a line in the log, once.
 const SAID: u32 = 64;
 /// Past this many, the client is ended: no app that draws comes near it, and each takes memory
 /// of ours.
@@ -44,6 +44,16 @@ struct One {
     ready: Barrier,
     commits: u32,
     wakes: Vec<RegistrationToken>,
+}
+
+/// One plane of a held picture, as the loop waits on it: the picture's own descriptor, so that
+/// waiting takes none more.
+struct Plane(Dmabuf, usize);
+
+impl AsFd for Plane {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.handles().nth(self.1).expect("a plane of the picture")
+    }
 }
 
 #[derive(Default)]
@@ -94,18 +104,15 @@ impl Comp {
             Some(at) => at,
             None => {
                 let mut wakes = Vec::new();
-                for fd in picture.handles().filter(|_| !self.held.no_wake) {
-                    let added = fd.as_fd().try_clone_to_owned().ok().and_then(|fd| {
-                        let source = Generic::new(fd, Interest::READ, Mode::OneShot);
-                        let token = self.handle.insert_source(source, |_, _, state: &mut Comp| {
-                            state.held.woken += 1;
-                            state.take_finished();
-                            Ok(PostAction::Remove)
-                        });
-                        token.ok()
+                for plane in (0..picture.num_planes()).filter(|_| !self.held.no_wake) {
+                    let source = Generic::new(Plane(picture.clone(), plane), Interest::READ, Mode::OneShot);
+                    let added = self.handle.insert_source(source, |_, _, state: &mut Comp| {
+                        state.held.woken += 1;
+                        state.take_finished();
+                        Ok(PostAction::Remove)
                     });
                     // Without a wake it could be held for ever: it is taken as it is.
-                    let Some(token) = added else {
+                    let Ok(token) = added else {
                         wakes.into_iter().for_each(|t| self.handle.remove(t));
                         tracing::warn!("a picture that is not finished could not be waited for: taken as it is");
                         return;
@@ -120,7 +127,7 @@ impl Comp {
         self.held.made += 1;
         add_blocker(surface, self.held.all[at].ready.clone());
         let held: u32 = self.held.all.iter().filter(|o| o.client == client).map(|o| o.commits).sum();
-        if held == SAID {
+        if held >= SAID && client.get_data::<ClientState>().is_some_and(|d| !d.holding_told.swap(true, Ordering::Relaxed)) {
             tracing::warn!("client {:?}: {SAID} commits wait for unfinished pictures", client.id());
         }
         if held == MOST + 1 {

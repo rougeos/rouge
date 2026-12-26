@@ -2555,6 +2555,9 @@ pub struct ClientState {
     /// The log says that it has as many windows' handles as it may
     /// (foreign.rs).
     pub foreign_told: AtomicBool,
+    /// The log says that many commits of its wait for unfinished pictures
+    /// (ready.rs).
+    pub holding_told: AtomicBool,
     /// That process, also of an app in a sandbox, for who started whom
     /// (launched.rs) and for its toolkit (toolkit.rs), and the press it may
     /// have been started for.
