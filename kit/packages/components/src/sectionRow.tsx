@@ -172,6 +172,10 @@ const Chevron = tiwi.view`
 // Component.
 //
 
+// A row's content and its two lines are each a group, with no name: a row's control stands beside
+// its own texts and no other row's, for assistive technology and for the picture check of labels
+// and controls (test/checks.mjs, rowCentring).
+
 export const SectionRow: FC<SectionRowProps> = props => {
   const { label, spokenLabel, detail, value, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
@@ -180,9 +184,9 @@ export const SectionRow: FC<SectionRowProps> = props => {
 
   const content = (
     <Inset role="none" $ruled={!isFirst} testID={testID && `${testID}-line`}>
-      <Content role="none" testID={testID && `${testID}-content`}>
+      <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
-        <Labels role="none">
+        <Labels role="group">
           <Label role={isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
           {detail !== undefined && <Detail $warning={isWarning} $disabled={isDisabled} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
