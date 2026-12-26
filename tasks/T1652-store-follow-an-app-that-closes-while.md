@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:15Z
+updated: 2026-12-26T18:23Z
 blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 parent: T851
 ---
@@ -50,3 +50,4 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T18:15Z The first wait ended at 18:15 UTC. The x86_64 build took 5m57s after arm64 and all nine test jobs are running. The longest arm64 suite took 18m28s.
   - Asked Kit once about runner delays. Allow the second set until 18:39 UTC. No repeat run.
 - 2026-12-26T18:15Z Kit confirmed normal timing. The x86_64 jobs started at 18:09 UTC. Expect the last between 18:26 and 18:30 UTC. Running both architectures together would remove the 23 minute delay but use more workers on a failing branch.
+- 2026-12-26T18:23Z Read x86_64 unit job 160738022417 at 6a2afeb7e. All 152 Store cases passed, including the eight T1652 cases. The full window and conformance run still has to finish.

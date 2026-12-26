@@ -1,11 +1,11 @@
 ---
 id: T1750
 title: Files — Keep Open and Show in Files with the browser that received them
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:21Z
+updated: 2026-12-26T18:22Z
 parent: T1709
 ---
 
@@ -35,3 +35,10 @@ Use the existing Kit T1713 and T1715 behavior. Keep New Window, its starting fol
 - 2026-12-26T18:19Z checked: Exercise both close orders, a delayed folder Open and a surviving target. Compare the current single-browser behavior. Report any remaining assumptions about focus and installed presentation.
 - 2026-12-26T18:21Z Coordinator replay passed with the existing one-browser launcher and the private two-browser model. The sibling’s own frame left the target waiting. Closing the target in the same turn as the frame withheld success. The Kit dispatcher refused a delayed reply after the original browser was replaced.
   - The test host supplies the target and presentation replies. A native desktop check is still needed in T1709.
+- 2026-12-26T18:22Z done
+
+## Result
+
+The current launcher and the two-browser trial both kept requests with their original browser. In the trial a sibling's drawing could not confirm Show. Closing that sibling left Open and Show intact. Closing the target refused delayed responses even after another browser took its place.
+
+Generated targets, row identities and presentation events were supplied. T1709 still requires the installed desktop.

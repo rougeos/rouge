@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:21Z
+updated: 2026-12-26T18:23Z
 blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
 parent: T498
 ---
@@ -46,3 +46,6 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T18:16Z blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
 - 2026-12-26T18:21Z I repeated strict types and all 31 cases at Kit 86cf7cd48, including the 13 socket cases. Two saves with the same revision produced one success and one Changed followed by a read. A lost reply never caused an extra write.
   - Told Kit and OS that an active page without a change signal can stay stale until activation. Also reported the duplicate word fixture. T1733 requires each word once.
+- 2026-12-26T18:22Z Kit agreed to reject duplicate known words and duplicate app IDs before landing T1744. Repeat the test on the corrected reader when it is available.
+- 2026-12-26T18:23Z Replayed the controller against Kit’s corrected reader at ddf5db754. Strict types, all 31 controller cases and all 14 Kit answer service tests passed. For the duplicate word fixture the public reader now reports notRead. The Settings controller was unchanged.
+  - The Kit interface copy after its source comment matches OS T1733 exactly. This used private sockets and generated answers.
