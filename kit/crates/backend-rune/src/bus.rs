@@ -2699,7 +2699,7 @@ impl Interface for Application {
         let token = token(&platform_data);
         // One that nobody pressed for is nothing to an app that is there already: asked for its
         // windows by itself, it has them, or has them by asking once more (T1806).
-        if launch == Launch::Activate && token.is_none() && is_without_press(&platform_data) && (gate.has_given || !self.is_for_a_call) {
+        if launch == Launch::Activate && token.is_none() && is_without_press(&platform_data) && (gate.has_given || !self.shared.is_for_a_call) {
             crate::launches::ask_for_windows();
         } else {
             crate::launches::deliver(launch, token);
