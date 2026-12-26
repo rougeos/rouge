@@ -2720,6 +2720,8 @@ impl Comp {
         self.screens[screen].dirty = false;
         let frame = self.frame_duration(screen);
         let turn = self.screens[screen].pace.turn(Instant::now(), frame);
+        // (Found once a pass: the callbacks of a pass that draws now find them for its frames.)
+        self.screens[screen].is_marked = turn.wait_until.is_none() && (turn.tell || turn.answer);
         if turn.tell {
             self.before_frame(screen);
         } else if turn.answer {

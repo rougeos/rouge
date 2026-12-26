@@ -118,6 +118,9 @@ pub struct ScreenState {
     pub wanted: Vec<crate::painter::Key>,
     /// Its pass is due, and drawn with the others that are (render.rs, `draw_due`).
     pub is_due: bool,
+    /// The pass under way has found its windows (`mark_windows`) with its callbacks, and nothing
+    /// has happened since: its frames are prepared with those.
+    pub is_marked: bool,
 }
 
 impl ScreenState {
@@ -150,6 +153,7 @@ impl ScreenState {
             round_shown: HashMap::new(),
             wanted: Vec::new(),
             is_due: false,
+            is_marked: false,
         }
     }
 }

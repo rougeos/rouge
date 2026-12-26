@@ -294,8 +294,12 @@ impl Comp {
     /// Build each framed window's frame for the next picture of `screen`, at
     /// `scale` (before each frame; asks the painter for what is missing).
     pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
+        // (A picture made here of a popup that just went is the screen's already: its window was
+        // in the last frame.)
         self.leaving_prepare();
-        self.mark_windows(screen);
+        if !std::mem::take(&mut self.screens[screen].is_marked) {
+            self.mark_windows(screen);
+        }
         self.frame_draws.clear();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of
