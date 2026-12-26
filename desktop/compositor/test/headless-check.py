@@ -25680,7 +25680,7 @@ STEP_SECONDS = {
     "behind": (23, 23),
     "asked_unread": (5, 5),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (10, 10),
+    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (8, 8),
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
     "drag_picture": (52, 56),
     # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
