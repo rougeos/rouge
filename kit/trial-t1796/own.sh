@@ -8,16 +8,9 @@ own() { git fetch -q --depth 1 origin kit/t1796-own-apps && git checkout -q FETC
 export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor
 chmod +x "$KIT_COMPOSITOR"
 
-section "today: a field, and undo after the loss"
-(cd packages/components/test/app && node ../../../cli/node/cli.mjs build --entry fieldCaret.tsx --css app.css --out dist/fieldCaret.mjs) | tail -1
-(eval "$(tests/lib/session.sh start 1)"; timeout 200 python3 trial-t1796/ours.py)
-
 apps_before
 
 own
-section "F1: today's module, the branch's check and TypeScript"
-timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
-
 section "building with the patches"
 R=$PWD/../build/rune-proposed
 git clone -q --depth 1 --branch pin-2026-12-26t https://github.com/rougeos/rune "$R"
@@ -35,6 +28,12 @@ section "clean: the new check"
 timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
 section "F2: the patched module, the desktop's run told it is elsewhere"
 COMMAND_KEY_OURS=sway timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
+section "F3: the German layout's run told it is the US one"
+COMMAND_KEY_LAYOUT=us timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
+section "F4: the worker's own line about the native module taken out"
+sed -i '/^globalThis.__kitHost = host();$/d' packages/cli/node/launch.mjs; git diff --stat -- packages/cli/node/launch.mjs
+timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
+git checkout -q FETCH_HEAD -- packages/cli/node/launch.mjs
 section "neighbors under sway, with the patched module"
 timeout 900 bash packages/components/test/behaviour.sh --only edit-menu,field-caret,lists > ../build/neighbors.log 2>&1; echo "exit $?"
 echo "PASS lines: $(grep -cE '^ *PASS' ../build/neighbors.log)  FAIL lines: $(grep -cE '^ *FAIL' ../build/neighbors.log)  UNJUDGED lines: $(grep -cE 'UNJUDGED' ../build/neighbors.log)"
@@ -49,3 +48,8 @@ rustfmt --edition 2024 --check crates/core/src/backend.rs crates/node-host/src/l
 CARGO_BUILD_JOBS=4 cargo test --release -q -p kit-core --lib the_logo_key 2>&1 | grep -E "test result|error|panicked" | head
 section "Files (apps, T1802)"
 node --test ../apps/files/test/filesTable.test.mjs 2>&1 | grep -E "^ℹ (tests|pass|fail)|✖|Error" | head -20
+
+section "F5: the renderer without the rule that Option types nothing"
+sed -i 's/^\( *let alt_is_bare = \).*;$/\1false;/' "$R/crates/rune-core/src/keys.rs"; git -C "$R" diff | grep -c "alt_is_bare = false"
+CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/rune-f5.log 2>&1 || { grep -E "^error" -A 14 ../build/rune-f5.log | head -40; exit 1; }
+timeout 600 bash packages/components/test/behaviour.sh --only command-key 2>&1 | grep -E "FAIL|PASS|UNJUDGED|Traceback|Error" | head -60
