@@ -208,7 +208,7 @@ impl Traces {
 /// What `calls` keeps from one pass to the next, as a material's blur does.
 #[derive(Default)]
 pub struct Load {
-    pub chain: Option<(smithay::utils::Size<i32, smithay::utils::Physical>, Vec<smithay::backend::renderer::gles::GlesTexture>)>,
+    pub chain: crate::blur::Sets<Vec<smithay::backend::renderer::gles::GlesTexture>>,
     pub picture: Option<smithay::backend::renderer::gles::GlesTexture>,
 }
 

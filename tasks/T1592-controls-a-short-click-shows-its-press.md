@@ -1,0 +1,62 @@
+---
+id: T1592
+title: Controls: a short click shows its press, and a menu flashes the item that was chosen
+status: in-progress
+owner: t1592-press
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T08:44Z
+waiting: the owner
+preview: canvas kit/t1592-press: Press feedback (compare)
+---
+
+## Goal
+
+A click that is over quickly shows no press at all today: the pressed look is there only while the button is held.
+
+The owner, 2026-12-26, in T508's thread: "new task for the kit coordinator: let's do a test of clickable controls where the pressed state is always shown for at least X ms on a click. Right now on short clicked, we never see it. Also, it's let's explore that in dropdowns/menus, like macOS does, with a flash of the selected item before closing the menu".
+
+It is a test: a preview with choices comes first, and nothing changes in the library before the owner has chosen.
+
+What is settled already and stays: nothing changes on hover; a menu opens at once, does not move before it closes, and leaves with the standard exit (T291, T760).
+
+## Thread
+
+- 2026-12-26T08:44Z agent, iteration 1: A page to compare a press that stays visible after a short click, and a menu that flashes the chosen item.
+  - My pick, and how the page opens: a press stays 120 ms and ends at once.
+  - Menus: one blink of 100 ms, then the action.
+  - The action waits for the menu to leave because, run at once, a dialog opens over the menu and nothing has the keyboard focus after it closes.
+  - Sidebar rows and segments show no press: they answer at once with their selection.
+  - your turn: is 120 ms right? And for menus, the blink or the stronger tone?
+
+## Done when
+
+- [ ] A canvas entry to compare, with a switch for how long a press stays visible (as today, and at least three lengths), on buttons, icon buttons, joined buttons, a switch, a checkbox, a row that opens and a card
+- [ ] In the same round, the chosen item of a menu, a context menu and a select's list flashes before the menu leaves, with a switch: as today, and at least two forms of the flash
+- [ ] What each choice costs is measured and written in the task: how much later the action runs and the menu is gone, in milliseconds, for the pointer and for the keyboard
+- [ ] The owner has chosen, for controls and for menus
+- [ ] The choice is built in the library for every control, with a check that a short click is visible and that the action is not later than chosen; a decision record; an entry in kit/docs/changes.md
+
+## Log
+
+- 2026-12-26T08:26Z assigned: t1592-press
+- 2026-12-26T08:26Z Handed out as a design round: a preview with choices first, TypeScript only.
+- 2026-12-26T08:27Z started
+- 2026-12-26T08:27Z Delegated agent t1592-press began on branch kit/t1592-press: read the controls and menus; plan sent to the coordinator before code.
+- 2026-12-26T08:27Z Plan approved. For the library later (not built in the design round):
+  - The renderer paints an element's own press on the drawing thread: a patch in our fork with a minimum press time (release plus timer, Space and Return too).
+  - group_press delays its live color reset by the same time.
+  - The action stays at the release; the preview's two library hunks are trial code only.
+- 2026-12-26T08:36Z Preview built on kit/t1592-press: entry Components/Button, "Press feedback (compare)".
+  - Cost, controls: the action stays at the release (0 to 3 ms measured, pointer and Space); the press is drawn 80, 120 or 180 ms.
+  - Cost, menus: the menu closes later by the flash (101 and 150 to 152 ms measured at 100 and 150), then its usual 0.2 s fade. The action waits too only with "when the menu leaves".
+  - Checked off screen: a press and release in the same turn shows the press in every control but the segmented control and the sidebar (as they are); "as today" shows none.
+  - Found: with the action at once, an item that opens a dialog leaves no focus after the dialog closes; with "when it leaves" the focus returns as today.
+- 2026-12-26T08:44Z For the page's readers (taken off the page):
+  - Figures: the lines beside each area give press to release, how long the pressed look is drawn, release to action and release to the menu closing. The menu's own 0.2 s fade follows.
+  - Reduce Motion: the one blink stays, since nothing moves and it happens once.
+  - With "Fade", the checkbox and a labelled switch's knob end at once.
+- 2026-12-26T08:44Z For the final form (not built yet):
+  - The press is held by the drawing thread (the renderer's shortest press; group_press waits with its reset), not by React timers.
+  - T1550 and T1543 change menuList.tsx: land after them.
+- 2026-12-26T08:44Z preview: canvas kit/t1592-press: Press feedback (compare)

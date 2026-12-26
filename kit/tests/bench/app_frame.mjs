@@ -17,18 +17,24 @@
 //   RUNE_CPU_FIRST=off  on a machine with no card: the app draws with the software GPU, which has a frame log
 //
 // Each step is read over all the frames of all the rounds: the middle, the 95th and 99th of a hundred and
-// the largest, in ms.
+// the largest, in ms, and how many took over 2 and over 4 ms. A run's first frames are told apart: they
+// make what later ones use again, so the table leaves them out and a line of its own gives their largest.
 //   react       from the change (or the list's word that other rows are in view) to the batch being written
 //   encode      the batch written as text; apply: handed to the native module and decoded there
 //   tree ...    the renderer's own steps of a frame, from its log: view, commit, layout, text, paint, apply
 //   upload, record, submit, present, acquire   what it hands to the card, and the wait for a buffer
-//   frame       all of the drawing thread's frame
+//   frame       the drawing thread's frame, from the start of the draw to its hand-over. A commit that ran
+//               before it, as the batch arrived, is not in it, though its steps are counted to this frame.
+//   work        the processor's steps of a frame added up: commit, paint, upload, record, submit. view,
+//               layout, text and apply are parts of commit and are not added again, and the two waits for the
+//               card are left out. It can be more than `frame`, for the reason above.
 //   card        the card's time a frame, from the kernel's record of the app's use of it (an average)
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PARTS, WHOLE, workMs } from "./app_frame_work.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -43,6 +49,8 @@ const SCENES = option("scenes", ALL.join(",")).split(",");
 const COMPOSITOR = process.env.KIT_COMPOSITOR || "rouge-compositor";
 const SCALE = 2;
 const TOO_LONG_MS = 60_000;
+/** How many of a run's first frames are told apart. */
+const FIRST = 4;
 
 const pause = ms => new Promise(done => setTimeout(done, ms));
 const now = () => Number(process.hrtime.bigint()) / 1e6;
@@ -141,8 +149,11 @@ async function windowOf(d) {
   return w;
 }
 
-/** Input for as long as the app measures. Throws at anything the compositor refuses. */
-async function drive(d, scene, stop) {
+/**
+ * Input for as long as the app measures. Throws at anything the compositor refuses. A resize notes in
+ * `sizes` what the window measures, and from when.
+ */
+async function drive(d, scene, stop, sizes) {
   const w = await windowOf(d);
   if (scene === "typing") {
     while (!stop.now) {
@@ -175,7 +186,9 @@ async function drive(d, scene, stop) {
     for (let i = 0; !stop.now; i++) {
       const out = 1 - Math.abs((i % 120) - 60) / 60;
       await d.ask({ cmd: "test_motion", x: x + Math.round(w.width * 0.3 * out), y: y + Math.round(w.height * 0.3 * out) });
-      if (i % 10 === 0) widest = Math.max(widest, (await windowOf(d)).width);
+      const { width, height } = await windowOf(d);
+      sizes.push({ ns: Number(process.hrtime.bigint()), width, height });
+      widest = Math.max(widest, width);
       await pause(16);
     }
     await d.ask({ cmd: "test_button", x, y, state: "release" });
@@ -203,14 +216,14 @@ async function run(d, size, scene, round) {
   const timer = setTimeout(() => child.kill("SIGKILL"), TOO_LONG_MS);
   const said = what => readFileSync(`${base}.trace`, "utf8").includes(`APPFRAME {"what":"${what}"`);
   const sample = async () => ({ card: cardNs(child.pid), desktop: (await d.ask({ cmd: "frames" })).frames });
-  const stop = { now: false }, cores = [];
+  const stop = { now: false }, cores = [], sizes = [];
   let before, after, window, driving;
   try {
     await until("the app to begin", 30_000, () => said("begins") || child.exitCode !== null);
     window = await windowOf(d);
     before = await sample();
     const watch = setInterval(() => cores.push(coreOf(child.pid)), 100);
-    driving = IS_INPUT ? drive(d, kind, stop) : Promise.resolve();
+    driving = IS_INPUT ? drive(d, kind, stop, sizes) : Promise.resolve();
     driving.catch(() => {}); // Thrown again below, once the app has ended.
     await until("the app to end", MEASURE_MS + 20_000, () => said("ends") || child.exitCode !== null);
     clearInterval(watch);
@@ -224,7 +237,7 @@ async function run(d, size, scene, round) {
     closeSync(fd);
     if (code !== 0) console.log(`${size} ${scene}: the app ended with ${code}: ${readFileSync(`${base}.trace`, "utf8").trim().split("\n").slice(-5).join(" | ").slice(0, 600)}`);
   }
-  const result = read(base, { before, after, window, cores });
+  const result = read(base, { before, after, window, cores, sizes });
   // A scene that nothing moved measures nothing.
   // Where every frame is drawn whole (a card with its own memory) the renderer compares no frame with the
   // last, so it names no change.
@@ -235,7 +248,7 @@ async function run(d, size, scene, round) {
 }
 
 /** What one run's files say: the time of each step of each frame, and the counts. */
-function read(base, { before, after, window, cores }) {
+function read(base, { before, after, window, cores, sizes }) {
   const lines = readFileSync(`${base}.trace`, "utf8").split("\n");
   const marks = {}, batches = [], asked = [];
   for (const line of lines) {
@@ -277,26 +290,38 @@ function read(base, { before, after, window, cores }) {
       return []; // The last one, cut.
     }
   });
-  const pixels = window.width * window.height * SCALE * SCALE;
-  const damaged = f => (f.whole || !f.damage ? 100 : Math.min(100, (100 * f.damage.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0)) / pixels));
-  const ms = key => frames.map(f => (f[key] ?? 0) / 1e6);
+  // Each frame's own window: a resize changes it.
+  const pixels = f => {
+    const { width, height } = sizes.findLast(size => size.ns <= f.t) ?? window;
+    return width * height * SCALE * SCALE;
+  };
+  const damaged = f => (f.whole || !f.damage ? 100 : Math.min(100, (100 * f.damage.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0)) / pixels(f)));
+  const later = frames.slice(FIRST);
+  const ms = (key, of = later) => of.map(f => (f[key] ?? 0) / 1e6);
+  const steps = of => ({
+    "tree view": ms("view", of), "tree commit": ms("commit", of), "tree layout": ms("layout", of), "tree text": ms("text", of), "tree paint": ms("paint", of), "tree apply": ms("apply", of),
+    upload: ms("upload", of), record: ms("encode", of), submit: ms("submit", of), present: ms("present", of), acquire: ms("acquire", of), frame: ms("total", of), "frame cpu": ms("cpu", of),
+  });
   const times = {
     react, encode: inside.map(b => b.encodeMs), apply: inside.map(b => b.applyMs),
-    "tree view": ms("view"), "tree commit": ms("commit"), "tree layout": ms("layout"), "tree text": ms("text"), "tree paint": ms("paint"), "tree apply": ms("apply"),
-    upload: ms("upload"), record: ms("encode"), submit: ms("submit"), present: ms("present"), acquire: ms("acquire"), frame: ms("total"), "frame cpu": ms("cpu"),
+    ...steps(later),
+    work: later.map(f => workMs({ ...f, record: f.encode })),
   };
   const drawn = after.desktop.drawn - before.desktop.drawn;
   const js = key => ends.counted.js[key] - begins.counted.js[key], native = key => ends.counted.native[key] - begins.counted.native[key];
   const card = before.card === undefined || after.card === undefined || !frames.length ? undefined : (after.card - before.card) / 1e6 / frames.length;
   return {
     // Each frame's own work of the processor by step: the two waits for the card are left out.
-    work: frames.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
+    first: steps(frames.slice(0, FIRST)),
+    work: later.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
+    // All of them, the first ones too: a key typed is one frame or two, so typing is also read by the key.
+    allWork: sum(frames.map(f => workMs({ ...f, record: f.encode }))),
     changed: frames.filter(f => f.change).length, isAllWhole: frames.length > 0 && frames.every(f => f.whole), asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
     nodes: frames.map(f => f.nodes), shaped: frames.map(f => f.shaped), instances: frames.map(f => f.instances),
     damage: frames.map(damaged), whole: frames.filter(f => f.whole || !f.damage).length, why: frames.map(f => f.whole).filter(Boolean),
-    desktopPx: drawn ? (after.desktop.damaged_px - before.desktop.damaged_px) / drawn / pixels * 100 : undefined,
+    desktopPx: drawn && frames.length ? (after.desktop.damaged_px - before.desktop.damaged_px) / drawn / (sum(frames.map(pixels)) / frames.length) * 100 : undefined,
     card, cores: cores.filter(c => c !== undefined),
     drawnOn: /the window is drawn on: (?!pending)(.*)/.exec(lines.join("\n"))?.[1],
   };
@@ -318,22 +343,28 @@ function commonest(list) {
 /** The rounds of one case, as lines. */
 function table(size, scene, runs) {
   const lines = [`== ${size} ${scene}: window ${runs[0].window} points, ${sum(runs.map(r => r.frames))} frames in ${round1(sum(runs.map(r => r.seconds)), 1)} s, ${runs.length} rounds`];
-  lines.push("   step             middle     95th     99th  largest      n");
+  lines.push("   step             middle     95th     99th  largest      n   over 2   over 4");
   for (const step of Object.keys(runs[0].times)) {
     const all = runs.flatMap(r => r.times[step]);
     const cell = v => (all.length ? v.toFixed(2) : "-").padStart(8);
-    lines.push(`   ${step.padEnd(14)}${cell(at(all, 0.5))} ${cell(at(all, 0.95))} ${cell(at(all, 0.99))} ${cell(at(all, 1))} ${String(all.length).padStart(6)}`);
+    const over = ms => String(all.filter(v => v > ms).length).padStart(8);
+    lines.push(`   ${step.padEnd(14)}${cell(at(all, 0.5))} ${cell(at(all, 0.95))} ${cell(at(all, 0.99))} ${cell(at(all, 1))} ${String(all.length).padStart(6)} ${over(2)} ${over(4)}`);
   }
+  const first = ["frame", "frame cpu", "tree layout", "tree text", "upload"].map(step => [step, runs.flatMap(r => r.first[step])]);
+  lines.push(`   left out above, the first ${FIRST} frames of each round, their largest: ${first.map(([step, all]) => `${step} ${round1(at(all, 1))}`).join(", ")}`);
   const each = key => (sum(runs.map(r => r[key])) / Math.max(1, sum(runs.map(r => r.frames)))).toFixed(1);
   const middle = key => at(runs.flatMap(r => r[key]), 0.5);
   const cards = runs.map(r => r.card).filter(v => v !== undefined), desktop = runs.map(r => r.desktopPx).filter(v => v !== undefined);
   const why = runs.flatMap(r => r.why), damage = runs.flatMap(r => r.damage), cores = runs.flatMap(r => r.cores);
   // Which step makes the slow tail: the hundredth of the frames with the most work of the processor's own.
-  const work = runs.flatMap(r => r.work), total = f => sum(Object.values(f)) / 1e6;
+  const work = runs.flatMap(r => r.work), total = workMs;
   const slow = [...work].sort((a, b) => total(b) - total(a)).slice(0, Math.max(1, Math.ceil(work.length / 100)));
   const mean = (list, key) => sum(list.map(f => f[key] ?? 0)) / list.length / 1e6;
-  const steps = Object.keys(work[0]).map(k => [k, mean(slow, k), mean(work, k)]).sort((a, b) => b[1] - b[2] - (a[1] - a[2])).slice(0, 3);
-  lines.push(`   the slowest hundredth (${slow.length} frames), where it is above an average frame: ${steps.map(([k, s, all]) => `${k} ${s.toFixed(2)} (${all.toFixed(2)})`).join(", ")}`);
+  const above = keys => keys.map(k => [k, mean(slow, k), mean(work, k)]).sort((a, b) => b[1] - b[2] - (a[1] - a[2]));
+  const shown = list => list.map(([k, s, all]) => `${k} ${s.toFixed(2)} (${all.toFixed(2)})`).join(", ");
+  lines.push(`   the slowest hundredth (${slow.length} frames), where it is above an average frame: ${shown(above(WHOLE).slice(0, 3))}; of its commit: ${shown(above(PARTS))}`);
+  const keys = sum(runs.map(r => r.report.typed ?? 0));
+  if (keys) lines.push(`   by the key: ${(sum(runs.map(r => r.frames)) / keys).toFixed(2)} frames and ${(sum(runs.map(r => r.allWork)) / keys).toFixed(2)} ms of work, the first frames too (a key is one frame or two, so a frame's figures mix both)`);
   lines.push(
     `   a frame: ${each("batches")} batches, ${each("ops")} ops, ${each("bytes")} bytes, ${each("views")} views run, ${each("built")} elements built`,
     `   in the window (middle): ${middle("nodes")} nodes, ${middle("shaped")} texts shaped, ${middle("instances")} shapes handed to the card; nodes laid out again: not told`,

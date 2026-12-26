@@ -276,6 +276,11 @@ pub(crate) fn enter(h: &Host, id: NodeId, o: Option<&Overlay>, env: &Env) {
     };
 }
 
+/// Whether node `id` is drawn in a popup, whose focus and selection are its own runtime's.
+pub(crate) fn holds(id: NodeId) -> bool {
+    ALL.with(|all| all.borrow().values().any(|p| p.owners.borrow().contains_key(&id)))
+}
+
 /// The popup overlay being built in, and whether its element is a material.
 fn building_in() -> Option<(NodeId, bool)> {
     BUILDING.with(|b| b.borrow().last().filter(|(_, popup, _)| *popup).map(|(o, _, is_material)| (*o, *is_material)))

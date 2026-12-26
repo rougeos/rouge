@@ -256,8 +256,10 @@ impl Comp {
         self.glide_of = GlideOf { surface, axes: [moved[0] || stopped[0], moved[1] || stopped[1]], heading };
         let say = self.glides.on(FingerScroll::Lift { time_us: time.micros() }, rests(toolkit));
         self.glide_says(say, time.micros());
-        if self.glides.is_gliding() {
-            self.schedule_redraw();
+        if self.glides.is_gliding()
+            && let Some(screen) = self.glide_screen()
+        {
+            self.schedule_redraw_on(screen.bit());
         }
         true
     }
@@ -322,8 +324,8 @@ impl Comp {
 
     /// A frame begins: the glide's next step goes out before the frame
     /// callbacks, so that the app draws it in its next frame.
-    pub fn glide_frame(&mut self) {
-        if self.glides.is_gliding() {
+    pub fn glide_frame(&mut self, screen: ScreenId) {
+        if self.glides.is_gliding() && self.glide_screen() == Some(screen) {
             let t = self.refresh_us();
             let say = self.glides.frame(t, rests(self.glide_toolkit()));
             self.glide_says(say, t);
@@ -333,7 +335,7 @@ impl Comp {
     /// After a frame: the next one is wanted while a glide goes on, whether
     /// or not this one had anything to draw.
     pub fn glide_next(&mut self, screen: ScreenId, drawn: bool) {
-        if !self.glides.is_gliding() {
+        if !self.glides.is_gliding() || self.glide_screen() != Some(screen) {
             return;
         }
         match &self.backend {
@@ -343,8 +345,13 @@ impl Comp {
                 self.screens[screen].dirty = true;
                 self.render_after(screen, self.frame_duration(screen));
             }
-            crate::backend::Backend::Headless(_) => self.schedule_redraw(),
+            crate::backend::Backend::Headless(_) => self.schedule_redraw_on(screen.bit()),
         }
+    }
+
+    /// The screen whose passes carry the glide: that of the surface that glides.
+    fn glide_screen(&self) -> Option<ScreenId> {
+        self.glide_of.surface.as_ref().map(|s| self.surface_screen(s))
     }
 
     /// The refresh this pass is drawn in, in microseconds: the screen's own
@@ -352,7 +359,7 @@ impl Comp {
     /// whenever in one the pass began; now, where the screen gave none
     /// lately.
     fn refresh_us(&self) -> u64 {
-        let screen = self.pointer_screen();
+        let screen = self.glide_screen().unwrap_or_else(|| self.pointer_screen());
         let (now, frame) = (self.now_us(), self.frame_duration(screen).as_micros() as u64);
         match self.screens[screen].last_refresh_us {
             Some(last) if last <= now && now - last < 4 * frame => last + (now - last) / frame * frame,

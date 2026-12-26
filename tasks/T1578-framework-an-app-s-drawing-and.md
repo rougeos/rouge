@@ -1,11 +1,11 @@
 ---
 id: T1578
 title: Framework: an app's drawing and JavaScript threads run at once when they wake
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T04:39Z
+updated: 2026-12-26T07:13Z
 parent: T1566
 ---
 
@@ -52,3 +52,10 @@ Not in this task: the request for a fast core, which the desktop makes as well. 
 - 2026-12-26T04:38Z Item 3's check is seen red with its faults, branch kit/t1573-last-checks (not landed). The code was right. gh-51895828594: three clean runs 12 of 12; a line on refusal and a panic each turn turns-refused red (11 PASS, 1 FAIL).
 - 2026-12-26T04:39Z checked: A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
 - 2026-12-26T04:39Z Item 3's check is read and accepted (the same branch): with the call refused, once as not permitted and once as unknown, an app starts, draws, answers a press and prints what it prints without the refusal (gh-51895828594). A line on its output and a panic are each red. The code was right.
+- 2026-12-26T07:13Z done
+
+## Result
+
+On main since the twenty-second build (bb4b64acf), and its last check in cb4132507: an app's drawing thread and its JavaScript thread ask the kernel once for turns of 0.5 ms, so that they run soon after they wake on a busy computer; kit run 51909631493 and desktop run 51909634369, read job by job.
+- The last check starts an app under a kernel that refuses the call: nothing changes for the app, and nothing is written to its log.
+- What it gives on the real machines is read with T1566.

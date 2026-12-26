@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a frame is made of, in six scenes of opaque windows and two with our material (T1567; docs/proposals/frame-cost.md).
+"""What a frame is made of, in six scenes of opaque windows, two with our material and one with two screens (T1567; docs/proposals/frame-cost.md).
 
 Each scene is made with probe windows, which move by themselves, and read through the control
 socket's `frame_cost`: first the pixels, then our own time by steps, never both at once.
@@ -36,7 +36,7 @@ _spec.loader.exec_module(hc)
 
 CTRL, LOGO = 29, 125
 RADIUS = 18
-SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag")
+SCENES = ("rest", "drag", "scroll", "video", "full-window", "full-video", "material-scroll", "material-drag", "two-screens")
 # A material window's frame round its opaque middle, in points: left, top, right, bottom.
 FRAME = (200, 52, 12, 12)
 # Forever, as far as a reading goes.
@@ -92,11 +92,39 @@ def animate(probe, side, at=(0, 0)):
     probe.p.stdin.flush()
 
 
+def two_screens(scene, points):
+    """A 5K screen at 2 beside the first (T985): on each, a window that changes a part of itself at
+    each of its frames. Headless only."""
+    ctl = scene.ctl
+    r = hc.ask(ctl, {"cmd": "test_screen_add", "width": 5120, "height": 2880, "scale": 2})
+    if not r.get("ok"):
+        raise RuntimeError(f"test_screen_add: {r}")
+    pw, ph = points
+    moved, at = scene.window(pw // 2, ph // 2, "2e5a88")
+    for command, words in (("test_button", {"state": "press"}), (None, None), ("test_motion", {"x": pw + 200}), ("test_button", {"x": pw + 200, "state": "release"})):
+        if command is None:
+            moved("serial")
+            moved("move")
+            continue
+        r = hc.ask(ctl, {"cmd": command, "x": at["x"] + 40, "y": at["y"] + 30, **words})
+        if not r.get("ok"):
+            raise RuntimeError(f"{command}: {r}")
+    time.sleep(0.3)
+    now = max(hc.ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["x"])
+    if now["x"] < pw:
+        raise RuntimeError(f"the window was not moved to the second screen: {now}")
+    animate(moved, 256)
+    p, _ = scene.window(pw * 3 // 4, ph * 3 // 4, "f2f2f2")
+    animate(p, 256)
+
+
 def make(scene, name, points):
     """The scene's windows on an output of `points`; returns the window that a drag takes."""
     pw, ph = points
     large = (pw * 3 // 4, ph * 3 // 4)
-    if name == "rest":
+    if name == "two-screens":
+        two_screens(scene, points)
+    elif name == "rest":
         scene.window(pw // 2, ph // 2, "2e5a88")
         p, _ = scene.window(*large, "f2f2f2")
         animate(p, 16, (large[0] // 3, large[1] // 3))
@@ -157,12 +185,13 @@ def blurs(ctl):
     return r["drawn"], r["stats"]["blurs"]
 
 
-def read(ctl, window, seconds, headless):
-    """The pixels, then the times, over `seconds` in all."""
+def read(ctl, window, seconds, headless, output=None):
+    """The pixels, then the times, over `seconds` in all; of the screen `output`, where given."""
     out = {}
+    on = {"output": output} if output else {}
     try:
         for mode in ("pixels", "times"):
-            r = hc.ask(ctl, {"cmd": "frame_cost", "mode": mode, "age": 2})
+            r = hc.ask(ctl, {"cmd": "frame_cost", "mode": mode, "age": 2, **on})
             if not r.get("ok"):
                 raise RuntimeError(f"frame_cost: {r}")
             before = blurs(ctl)[1]
@@ -222,7 +251,8 @@ def show(title, got, elements):
 def headless(target, names, seconds, elements):
     out = {}
     with tempfile.TemporaryDirectory(prefix="rouge-frame-cost-") as work:
-        sizes = [((2560, 1600), 2, None, names), ((5120, 2880), 2, None, names)]
+        # (The two screens are one reading, made from the first size.)
+        sizes = [((2560, 1600), 2, None, names), ((5120, 2880), 2, None, [n for n in names if n != "two-screens"])]
         # What a scale between whole ones adds, both ways.
         last = [n for n in ("scroll",) if n in names]
         sizes += [((5120, 2880), 1.5, way, last) for way in ("shrink", "exact")]
@@ -252,9 +282,10 @@ def headless(target, names, seconds, elements):
                             raise RuntimeError(f"{line}: {answer}")
                     window = make(scene, name, points)
                     time.sleep(1.0)
-                    got = read(ctl, window, seconds, True)
-                    show(title, got, elements)
-                    out[title] = got
+                    for output in ("HEADLESS-1", "HEADLESS-2") if name == "two-screens" else (None,):
+                        of = f"{title}, {output} of two" if output else title
+                        out[of] = read(ctl, window, seconds, True, output)
+                        show(of, out[of], elements)
                 finally:
                     scene.close()
                     hc.stop(comp, log)
@@ -273,7 +304,8 @@ def running(target, names, seconds, elements):
     print(f"The materials' kept pictures and a drag are as in the session: nothing here sets how a material is blurred, "
           f"and no input is sent.\nThe compositor's commit: {commit}", flush=True)
     out = {}
-    for name in names:
+    # (A second screen is added in a headless compositor alone.)
+    for name in [n for n in names if n != "two-screens"]:
         scene = Scene(target, dict(os.environ), ctl)
         title = f"{name}, {info['size'][0]}x{info['size'][1]} at {info['scale']}, running"
         try:
