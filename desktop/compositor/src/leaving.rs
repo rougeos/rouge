@@ -432,7 +432,9 @@ impl Comp {
         if !self.backend.is_active() || scale != self.draw_scale(screen) {
             return Err("the screen is not as it was".into());
         }
-        let area = self.space.output_geometry(&self.screens[screen].output).unwrap_or_default();
+        let Some(area) = self.space.output_geometry(&self.screens[screen].output) else {
+            return Err("its screen is gone".into());
+        };
         let out: Size<i32, Physical> = area.size.to_physical_precise_round(scale);
         let now = Instant::now();
         let Some(room) = self.leaving.spent.room(now, pixels(Rectangle::from_size(out))) else {
