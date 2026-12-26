@@ -659,14 +659,16 @@ def part_o():
     cut = b.ag("logcut", "u33", timeout=1200)["result"]
     record("O33", "A folder whose log cannot be played back opens without it, and the session is told",
            "a closed folder left as by a power cut, its log damaged: the service is killed once the log is set aside; "
-           "the next sign-in opens the folder with what was committed and without what was only in the log, the "
-           "journal has one line, and /run/rouge/notices/<uid>.json says it, readable by that account and by no other; "
-           "it is gone at sign-out and at the sign-in after",
+           "the next sign-in opens the folder with what was committed and without what was only in the log; the journal "
+           "has the line before and the line after; /run/rouge/notices/<uid>.json says it, readable by that account and "
+           "by no other; it is gone at sign-out and says false at the sign-in after. The log is set aside only on the "
+           "kernel's own words for it: a new kernel that words them otherwise turns this red",
            cut.get("opened") == 0 and cut.get("damaged", 0) > 0 and cut.get("held") is True and cut.get("signin") is True
            and cut.get("files") == [True, False] and cut.get("told") == {"last_changes_lost": True}
            and cut.get("rights") == [0, True, "0o440"] and cut.get("read_own") == 0 and cut.get("read_other") != 0
-           and len(cut.get("journal", [])) == 1 and cut.get("after_signout") is None
-           and cut.get("after_next_signin") is None, json.dumps(cut))
+           and cut.get("journal") == [1, 1] and cut.get("signout") is True and cut.get("after_signout") is None
+           and cut.get("next_signin") is True and cut.get("after_next_signin") == {"last_changes_lost": False}
+           and cut.get("last_signout") is True, json.dumps(cut))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",

@@ -3972,14 +3972,22 @@ mod root {
         let node = crate::dm::node(&folder::dm_name(user).unwrap()).unwrap();
         let dm = node.trim_start_matches("/dev/");
         to.insert(dm.to_string());
-        to.extend(out(&format!("ls /sys/block/{dm}/slaves; findmnt -no SOURCE {} | sed 's|/dev/||'", folder::IMAGES)).split_whitespace().map(String::from));
+        // findmnt names a subvolume after its device, in brackets.
+        to.extend(out(&format!("ls /sys/block/{dm}/slaves; findmnt -no SOURCE {} | sed 's|/dev/||; s|\\[.*||'", folder::IMAGES)).split_whitespace().map(String::from));
     }
 
     /// The same lines as `kernel_errors` counts, of `devices` only and after
     /// the time `since`: the log is the whole machine's.
     fn errors_of(devices: &BTreeSet<String>, since: f64) -> Vec<String> {
-        out("dmesg | grep -iE 'critical space|I/O error|BTRFS (error|critical)|forced readonly|Transaction aborted' || true")
+        let said = std::process::Command::new("dmesg").output().unwrap();
+        assert!(said.status.success(), "dmesg: {}", said.status);
+        let words = ["critical space", "i/o error", "btrfs error", "btrfs critical", "forced readonly", "transaction aborted"];
+        String::from_utf8_lossy(&said.stdout)
             .lines()
+            .filter(|l| {
+                let l = l.to_ascii_lowercase();
+                words.iter().any(|w| l.contains(w))
+            })
             .filter(|l| logged_at(l) > since && l.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|w| devices.contains(w)))
             .map(String::from)
             .collect()

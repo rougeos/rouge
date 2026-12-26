@@ -279,12 +279,13 @@ impl Intent {
 /// What the sign-in screen shows of an account beside its record: the place
 /// of its last sign-in among all of them (greater is later; a count, since
 /// the clock can jump), whether a sign-out since could not save all, and
-/// whether a sign-in set a log aside and no answer has said so yet (`lost`).
+/// whether a sign-in set a log aside since the last clean sign-out (`lost`;
+/// None where the note is there and cannot be read).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
     pub signin: Option<u64>,
     pub unsaved: bool,
-    pub lost: bool,
+    pub lost: Option<bool>,
 }
 
 /// The account service's part of the machine area.
@@ -371,10 +372,17 @@ impl Area {
     pub fn read_note(&self, name: &str) -> Note {
         let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
             eprintln!("{name}: the note: {e}");
-            None
+            Some(Value::Null)
         });
-        let Some(v) = v else { return Note::default() };
-        Note { signin: v["signin"].as_u64(), unsaved: v["unsaved"] == true, lost: v["lost"] == true }
+        match v {
+            None => Note { lost: Some(false), ..Note::default() },
+            Some(Value::Object(v)) => Note {
+                signin: v.get("signin").and_then(Value::as_u64),
+                unsaved: v.get("unsaved") == Some(&Value::Bool(true)),
+                lost: v.get("lost").map_or(Some(false), Value::as_bool),
+            },
+            Some(_) => Note::default(),
+        }
     }
 
     pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
@@ -614,9 +622,9 @@ mod tests {
     fn the_note_is_read_as_written_and_empty_where_there_is_none() {
         let d = temp_dir("note");
         let a = Area::open(&d).unwrap();
-        assert_eq!(a.read_note("u1"), Note::default());
+        assert_eq!(a.read_note("u1"), Note { lost: Some(false), ..Note::default() });
         assert!(!a.remove_note("u1").unwrap());
-        let note = Note { signin: Some(3), unsaved: true, lost: true };
+        let note = Note { signin: Some(3), unsaved: true, lost: Some(true) };
         a.write_note("u1", &note).unwrap();
         assert_eq!(a.read_note("u1"), note);
         std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();

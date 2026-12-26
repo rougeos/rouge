@@ -2161,23 +2161,36 @@ def cmd_logcut(user):
     def signin():
         return fe("signin", user, env={"PASSWORD": pw})[1]
 
-    signin()
+    def must(cmd, timeout=120):
+        rc, out = sh(cmd, timeout=timeout)
+        if rc:
+            raise RuntimeError(f"{cmd}: {rc}: {out[-300:]}")
+
+    if not signin().get("ok"):
+        raise RuntimeError(f"{user}: the first sign-in failed")
     with open(f"{home}/old", "w") as f:
         f.write("old")
-    sh(["sync", "-f", home])
+    must(["sync", "-f", home])
     with open(f"{home}/last", "w") as f:
         f.write("last")
         f.flush()
         os.fsync(f.fileno())
     # The image as a power cut now would leave it, put back once closed.
-    sh(["cp", "--sparse=always", image, cut])
-    fe("signout", user)
-    sh(["dd", f"if={cut}", f"of={image}", "bs=1M", "conv=notrunc"], timeout=300)
+    must(["cp", "--sparse=always", image, cut])
+    if not fe("signout", user)[0]:
+        raise RuntimeError(f"{user}: the first sign-out failed")
+    must(["dd", f"if={cut}", f"of={image}", "bs=1M", "conv=notrunc"], timeout=300)
     os.unlink(cut)
-    opened = subprocess.run(["cryptsetup", "open", "--type", "luks2", "--key-file=-", image, "ag-logcut"],
+    name = f"ag-t1621-{os.getpid()}"
+    opened = subprocess.run(["cryptsetup", "open", "--type", "luks2", "--key-file=-", image, name],
                             input=pw.encode(), capture_output=True, timeout=300)
-    res = {"opened": opened.returncode, "damaged": _damage_log("/dev/mapper/ag-logcut")}
-    sh(["cryptsetup", "close", "ag-logcut"])
+    res = {"opened": opened.returncode, "damaged": 0}
+    # Only a mapping that this test opened itself is written to.
+    if opened.returncode == 0:
+        try:
+            res["damaged"] = _damage_log(f"/dev/mapper/{name}")
+        finally:
+            must(["cryptsetup", "close", name])
     since = f"@{int(time.time())}"
 
     for p in (PAUSE, PAUSED):
@@ -2225,13 +2238,14 @@ def cmd_logcut(user):
     st = os.stat(notice) if res["told"] else None
     res["rights"] = [st.st_uid, st.st_gid == uid, oct(st.st_mode & 0o7777)] if st else None
     res["read_own"], res["read_other"] = read_as(uid), read_as(65534)
-    res["journal"] = [l for l in sh(["journalctl", "-u", "rouge-accounts.service", "-o", "cat", "--since", since])[1].splitlines()
-                      if "set aside" in l]
-    fe("signout", user)
+    lines = sh(["journalctl", "-u", "rouge-accounts.service", "-o", "cat", "--since", since])[1].splitlines()
+    res["journal"] = [sum(l.startswith(f'"{user}": the folder\'s log {what}') for l in lines)
+                      for what in ("cannot be played back and is being set aside (log_root ", "was set aside (log_root ")]
+    res["signout"] = fe("signout", user)[0]
     res["after_signout"] = told()
-    signin()
+    res["next_signin"] = signin().get("ok")
     res["after_next_signin"] = told()
-    fe("signout", user)
+    res["last_signout"] = fe("signout", user)[0]
     fe("wipe", user)
     return res
 
