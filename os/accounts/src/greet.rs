@@ -22,6 +22,7 @@
 use crate::check;
 use crate::own;
 use crate::signin::{self, Password};
+use crate::tries::{self, Refused, Said};
 use crate::turns::hung_up;
 use crate::util;
 use rouge_peer::session::{self, Real};
@@ -355,8 +356,24 @@ impl World for System<'_> {
         !matches!(own::state(user), "inactive" | "closing")
     }
 
-    fn signin(&mut self, user: &str, password: Password) -> Value {
-        own::screen_signin(self.caller, user, password)
+    fn signin(&mut self, user: &str, mut password: Password) -> Value {
+        // The account's count of wrong tries (tries.rs), with the lock
+        // screen's.
+        let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
+        let ticket = match tries::shared().enter(user, password.bytes(), &gone) {
+            Ok(t) => t,
+            Err(Refused::Early(s)) => return json!({"answer": "early", "seconds": s}),
+            Err(Refused::Busy) => return json!({"answer": "busy"}),
+        };
+        let mut reply = own::screen_signin(self.caller, user, password);
+        match reply["answer"].as_str() {
+            Some("done") => {
+                ticket.finish(Said::Right);
+            }
+            Some("wrong") => reply["seconds"] = json!(ticket.finish(Said::Wrong)),
+            _ => {}
+        }
+        reply
     }
 
     fn locked(&mut self, user: &str, f: &mut dyn FnMut(&mut dyn World)) -> bool {

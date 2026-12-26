@@ -4274,6 +4274,10 @@ def lk4(say):
         lead = Leader("lk4")
         both(lead, "after the change", "two")
         both(lead, "the old one", "one", "wrong")
+        # Three in a row, so a password would now come too early (T1307): the
+        # recovery key is not held, and sets the count back.
+        key = lead.do("check", rk)
+        say("the recovery key", key, key.get("answer") == "right")
         slot = next(k["slot"] for k in fe("status", "lk4")[1]["keys"] if k["kind"] == "password")
         rc, out = sh(["cryptsetup", "luksKillSlot", "-q", f"{IMAGES}/lk4.home", str(slot)])
         gone = lead.do("check", ways("two")[0])
@@ -4402,11 +4406,165 @@ def run_checks(parts, only=()):
     return results
 
 
+# --- the waits after wrong passwords (T1307) ------------------------------------------
+
+# A recovery key's form, and no account's key.
+NO_KEY = "-".join(["cbdefghi"] * 8)
+
+
+def waits(r, answer, least=0, most=0):
+    """Whether `r` is `answer` with its seconds from `least` to `most`."""
+    return r.get("answer") == answer and least <= r.get("seconds", -1) <= most
+
+
+def looked(user):
+    """The lock screen's checks of `user` that the operations log has: an
+    answer of "early" makes none."""
+    with open("/run/rouge/accounts/ops.log") as f:
+        entries = [json.loads(x) for x in f if x.strip()]
+    return sum(e.get("op") == "check" and e.get("user") == user and e.get("event") == "start" for e in entries)
+
+
+def count_of(user):
+    try:
+        with open(f"{AREA}/tries/{user}.json") as f:
+            return json.load(f)["wrong"]
+    except FileNotFoundError:
+        return 0
+
+
+def service_again(lead):
+    """The service is back, and the stand-in's next check connects anew."""
+    lead.do("close")
+    deadline = time.time() + 60
+    while not fe("ping")[0] and time.time() < deadline:
+        time.sleep(0.2)
+
+
+def wt1(say):
+    # Root's sign-ins come after the restart of the service: the stand-in does
+    # not stay through a restart with its account signed in.
+    pw = "wt1-pass"
+    rk = lock_account("wt1", pw)
+    lead = Leader("wt1")
+    try:
+        got = [lead.do("check", pw + "x") for _ in range(3)]
+        say("three tries are free, and the third says how long the next waits", got,
+            waits(got[0], "wrong") and waits(got[1], "wrong") and waits(got[2], "wrong", 58, 60))
+        before = looked("wt1")
+        fourth = lead.do("check", pw)
+        say("the fourth, with the right password, is too early", fourth, waits(fourth, "early", 1, 60))
+        say("and nothing was checked", [before, looked("wt1")], before == looked("wt1") == 3)
+        sh(["systemctl", "restart", "rouge-accounts.service"])
+        service_again(lead)
+        later = lead.do("check", pw)
+        say("and is so after a restart of the service, with no more time", later, waits(later, "early", 1, fourth.get("seconds", 0)))
+        ok, reply, _ = fe("signin", "wt1", env={"PASSWORD": pw})
+        say("root's sign-in does not wait", reply, ok)
+        ok, reply, _ = fe("signin", "wt1", env={"PASSWORD": pw + "y"})
+        say("and its wrong password is not counted", [reply, count_of("wt1")], not ok and count_of("wt1") == 3)
+        ok, reply, _ = fe("passwd", "wt1", env={"PASSWORD": pw, "NEWPASSWORD": NO_KEY.replace("-", " ").upper()})
+        say("a change to a password in a key's form, typed any way, is refused", reply,
+            not ok and "recovery key" in json.dumps(reply))
+        other = lead.do("check", NO_KEY)
+        say("a wrong recovery key is looked at during the wait", other, waits(other, "wrong", 1, 60))
+        key = lead.do("check", rk.replace("-", " ").upper())
+        say("the right one, typed in capitals with spaces, is right during the wait", key, key.get("answer") == "right")
+        after = lead.do("check", pw + "x")
+        say("and sets the count back", after, waits(after, "wrong"))
+        right = lead.do("check", pw)
+        say("the right password", right, right.get("answer") == "right")
+        kept = os.listdir(f"{AREA}/tries")
+        say("a right password leaves no count", kept, "wt1.json" not in kept)
+    finally:
+        lead.stop()
+
+
+def wt2(say):
+    pw = "wt2-pass"
+    lock_account("wt2", pw)
+    lead = Leader("wt2")
+
+    def three_counted(what, first_after):
+        got = [lead.do("check", pw + "x") for _ in range(3 - first_after)]
+        say(what, got, bool(got) and waits(got[-1], "wrong", 1, 60))
+
+    try:
+        got = [lead.do("check", pw + "x") for _ in range(2)]
+        say("two wrong", got, all(waits(r, "wrong") for r in got))
+        sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
+        service_again(lead)
+        three_counted("killed right after its answer: the count is there", 2)
+        lead.do("close")
+        fe("wipe", "wt2")
+        lock_account("wt2", pw)
+        lead.stop()
+        lead = Leader("wt2")
+        got = [lead.do("check", pw + "x") for _ in range(2)]
+        say("two wrong again", got, all(waits(r, "wrong") for r in got))
+        right = lead.do("check", pw)
+        say("set back", right, right.get("answer") == "right")
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(PAUSED)
+        with open(PAUSE, "w") as f:
+            f.write("tries wt2 1")
+        lead.send("check", pw + "x")
+        deadline = time.time() + 30
+        while not os.path.exists(PAUSED) and time.time() < deadline:
+            time.sleep(0.02)
+        held = os.path.exists(PAUSED)
+        sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
+        got = lead.answer()
+        say("the service killed between the count and its answer", [held, got], held and got.get("answer") == "closed")
+        service_again(lead)
+        three_counted("the count is there", 1)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(PAUSE)
+        lead.stop()
+
+
+def wt3(say):
+    pw = "wt3-pass"
+    lock_account("wt3", pw)
+    lead = Leader("wt3")
+    try:
+        got = [lead.do("check", pw + "x") for _ in range(3)]
+        say("three wrong", got, waits(got[-1], "wrong", 58, 60))
+        lead.stop()
+        ok, reply, _ = fe("wipe", "wt3")
+        say("a wipe", reply, ok and "wt3.json" not in os.listdir(f"{AREA}/tries"))
+        rk = lock_account("wt3", pw)
+        lead = Leader("wt3")
+        new = lead.do("check", pw + "x")
+        say("a new account of the name starts with no count", new, waits(new, "wrong"))
+
+        def new_password_sets_back(op, env, what, broken=False):
+            # One wrong try is counted already: two more reach the wait.
+            got = [lead.do("check", "not-it") for _ in range(2)]
+            say(f"{what}: wrong until a wait", got, waits(got[-1], "wrong", 58, 60))
+            if broken:  # a repair is for a damaged password slot
+                slot = next(k["slot"] for k in fe("status", "wt3")[1]["keys"] if k["kind"] == "password")
+                rc, out = sh(["cryptsetup", "luksKillSlot", "-q", f"{IMAGES}/wt3.home", str(slot)])
+                say("the password slot gone", [rc, out], rc == 0)
+            ok, reply, _ = fe(op, "wt3", env=env)
+            after = lead.do("check", "not-it")
+            say(f"{what} sets the count back", [reply, after], ok and waits(after, "wrong"))
+
+        new_password_sets_back("passwd", {"PASSWORD": pw, "NEWPASSWORD": "wt3-second"}, "a change of password")
+        new_password_sets_back("repair", {"RECOVERYKEY": rk, "NEWPASSWORD": "wt3-third"}, "a repair", broken=True)
+        ok, reply, _ = fe("create", "wt3k", "--size", "512M", env={"NEWPASSWORD": NO_KEY})
+        say("a password in a recovery key's form is refused", reply, not ok and "recovery key" in json.dumps(reply))
+    finally:
+        lead.stop()
+
+
 def cmd_lock(*only):
     with open(f"{AG}/leader.py", "w") as f:
         f.write(LEADER)
     os.chmod(f"{AG}/leader.py", 0o644)
-    return run_checks([("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6)], only)
+    return run_checks([("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6),
+                       ("WT1", wt1), ("WT2", wt2), ("WT3", wt3)], only)
 
 
 # --- where the disk's space is (T803) -----------------------------------------------
