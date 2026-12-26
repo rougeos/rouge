@@ -23187,7 +23187,7 @@ def edge(renderer, target, work):
             x = next((x for x in range(SIZE[0]) if row[x * 4:x * 4 + 4] != without[x * 4:x * 4 + 4]), SIZE[0])
             d.say({"area": "back"})
             d.rests()
-            half, want = d.do("scale")["outputs"][0]["usable"][2] // 2, SIZE[0] - end * scale
+            half, want = d.do("scale")["outputs"][0]["logical"][0] // 2, SIZE[0] - end * scale
             # (Two pictures may have a pixel or two alike at the edge.)
             say(end == half and abs(x - want) <= 3 and d.row() == without, f"at {scale} ({way}) it goes in by half the screen at most, {end} points of {half}: from pixel {x} on (want {want:.0f}), and back")
     finally:
@@ -28854,9 +28854,8 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
-    # T1731: 33.0 s pixman, 33.1 s gles on a hosted arm64 runner (gh-51992499452); its ends 21.7 s
-    # and 21.7 s, and 2.5 s for a lock on the way back since.
-    "edge": (33, 33), "edge_ends": (24, 24),
+    # T1731: 32.8 s pixman, 32.9 s gles on a hosted arm64 runner (gh-51993307812); its ends 24.8 s on both.
+    "edge": (33, 33), "edge_ends": (25, 25),
     # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
