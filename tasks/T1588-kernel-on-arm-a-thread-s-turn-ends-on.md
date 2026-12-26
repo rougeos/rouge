@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T08:04Z
+updated: 2026-12-26T09:28Z
 parent: T274
 ---
 
@@ -19,7 +19,7 @@ Tried on the laptop with the kernel's own switch, off, on and off again: with it
 
 ## Done when
 
-- [ ] Both ARM kernels end a turn on time, and are started with full preemption; the PC's kernel is not touched
+- [x] Both ARM kernels end a turn on time, and are started with full preemption; the PC's kernel is not touched
 - [x] What it costs other work is read on the laptop
 - [ ] Read on the laptop with an image from main: the target is met with no switch set by hand
 
@@ -35,3 +35,7 @@ Tried on the laptop with the kernel's own switch, off, on and off again: with it
 - 2026-12-26T08:04Z What it costs other work is read on the laptop, off and on by turns, four rounds: computing, many tiny programs, programs that wake each other, fresh memory. None became measurably slower, and the power under load is the same within the readings.
   - The target was read there under two of the three loads. Large writes are left for a laptop with the disk in it, since this one had its disk over the network.
   - The decision (D419) and spec 34 have their ARM part, ready for the merge.
+- 2026-12-26T09:28Z checked: Both ARM kernels end a turn on time, and are started with full preemption; the PC's kernel is not touched
+- 2026-12-26T09:28Z Merged into main. The full run 51918406849 is green on both architectures (261 pass, 6 recorded, none failed), and the ARM kernel's build log shows the changed default and the two checks behind it.
+  - The Mac variant's own run (51918422029) is still building; it uses the same step of the recipe.
+  - Left: the laptop read again with an image from main, which has the Mac's wake rules too.

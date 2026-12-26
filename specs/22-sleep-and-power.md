@@ -601,7 +601,7 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 - The kernel gives the right to wake to few devices by itself. `81-rouge-wake.rules` takes it from i2c touchpads and touchscreens, and decides it for each network card: a card has it when its `.link` file, or a drop-in of that file, asks with `WakeOnLan=`, and not otherwise. That is how a person, or an image, asks. The card's answer is worked out at every udev event, after systemd has set the card, because systemd leaves alone a card that is already set as asked, and some drivers start a card with the wake on.
 - The rest keeps what the kernel set: keyboards, the power button, the lid and other buttons of the computer, the clock alarm, battery and mains events, USB controllers, PCI bridges and Thunderbolt. A Bluetooth keyboard does not wake the computer.
 - `os/tools/wake-holders` prints what holds the right on a machine and what its list does not name.
-- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. A person has no way to change the list yet.
+- A hardware variant or profile adds a later-numbered udev rules file, or replaces this one by its name. The Mac's variant has one (`82-wake-rouge-apple.rules`, 2026-12-26): its Bluetooth part has no right to wake until each device can be decided by itself (T1585); the lid, the power button and the keyboard keep theirs. A person has no way to change the list yet.
 
 **A limit.** The right belongs to a whole USB device. A receiver or a remote keyboard that is a keyboard and also a mouse keeps it, so its mouse, or a stray signal of it, can still wake the computer. The lab's remote keyboard is such a device: rule 1 does not stop the wake of 12.3, and rule 2 is what covers it.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:49Z
+updated: 2026-12-26T09:17Z
 ---
 
 ## Goal
@@ -166,3 +166,23 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-26T08:49Z The owner's answer is D422: with someone else signed in, a restart or a shutdown asks for an administrator's password, or a fingerprint where the computer can check one.
   - The question says "Marie is signed in" and nothing of what they are doing. So the service no longer sends another person's lines, only the names.
   - What changes in the service: one step that checks an administrator. How the password reaches the check is designed first, on the page.
+- 2026-12-26T09:04Z The page has the owner's answer (D422) in its section 6, for the coordinator to read. No code yet.
+  - Proposed: polkit asks, the desktop's compositor takes the password, and the account service checks it as it does for the lock screen. The service that restarts the computer never has the password; it only hears yes or no.
+  - Any administrator's password will do, signed in or not. The question names who is signed in, and nothing of what they do.
+  - Tried with the image's own polkit in a container: only an administrator counts, the yes is good once, and the question goes away with whoever asked. The sign-in screen can ask in the same way.
+  - It has to wait for the sign-in screen's branch, and for the waits after wrong passwords (T1307).
+- 2026-12-26T09:06Z The page's section 6 (an administrator's password with someone else signed in, D422) is accepted, and the desktop's coordinator has read it and takes it.
+  - polkit asks, the account service checks the password, and the service that restarts the computer hears only yes or no.
+  - First stage, being built now: sign out, restart and shut down with nobody else signed in. With someone else signed in, the answer names them and says that an administrator is needed; nothing happens.
+  - Second stage: the password step. It needs base/joint-1, T1307 and T1516 first.
+- 2026-12-26T09:16Z Stage 1 is written on base/leave (7725d3009), on today's main. Not pushed: it waits for another run to end.
+  - With someone else signed in, a restart and a shutdown say that an administrator is needed, with the names, and do nothing. No parameter goes past that.
+  - What the others are doing is not read any more, and is in no answer.
+  - Alone, the person signs out, restarts and shuts down as before.
+  - 21 unit tests pass, and the image test's script passes in a container with stand-ins: 33 of 33 lines.
+  - The rule that gives the service its rights stays as it is: the login service takes the person's own session for someone else's, so it would refuse every restart without it (tried).
+  - The interface is in the desktop's task, T933.
+- 2026-12-26T09:17Z The first stage is written and read by the coordinator, on base/leave (7725d3009). Its full run comes after T863's.
+  - With someone else signed in, a restart and a shutdown answer with the names and do nothing. No parameter of a call goes past that.
+  - What other people's programs are doing is no longer looked at, and is in no answer.
+  - Both outside harnesses read this form before it lands: the first reading has begun, the second waits for its harness (T1487).

@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:49Z
+updated: 2026-12-26T08:53Z
 ---
 
 ## Goal
@@ -121,3 +121,8 @@ The building starts the same way for both answers.
 - 2026-12-26T08:49Z The owner's answer is D421: the computer remembers all three, a person's own language and keyboard win, and there is one time zone, the computer's.
   - The first stage goes to its full run now. Both outside readings of it are done since 2026-12-23.
   - Then the first account itself (stages 3 to 5), as T864's answer has it: setup hands off at sign-in.
+- 2026-12-26T08:53Z Stage 1 is on today's main and pushed for its full run: ddff1b111.
+  - Its unit refuses the asynchronous system calls too, as every service now does (T1228). The check of the unit files passes.
+  - 32 unit tests pass, and the trial with the real units in a container gives what it gave before.
+  - The document says what the owner decided: one time zone, the computer's. The code never offered a person one of their own.
+  - The image test says now that its three resets are power cuts, as the timing of every start asks (T1136).
