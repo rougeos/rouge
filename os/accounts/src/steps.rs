@@ -103,27 +103,25 @@ fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> 
 /// password slot, never on a slot the record does not name; the image must
 /// be this account's. Returns the slot and the volume key.
 ///
-/// The recovery slot first (T1135): it costs milliseconds, so the recovery key
-/// does not wait for a password's derivation, nor need its 512 MiB. A slot that
-/// cannot be tried does not keep the other from signing in; its error is
-/// returned when no slot opens.
+/// Which one is asked goes by the secret's form (T1135, T1307): a recovery key
+/// does not wait for a password's derivation, nor need its 512 MiB, and a slot
+/// that cannot be tried does not change what the other kind of secret is told.
 pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, VolumeKey)> {
     let active = keys.active_slots()?;
     let mut failed = None;
-    // Text in a recovery key's form is never tried as a password (tries.rs).
-    let kinds: &[&str] = if crate::tries::is_recovery_key(secret) { &[KIND_RECOVERY] } else { &[KIND_RECOVERY, KIND_PASSWORD] };
-    for &kind in kinds {
-        for k in rec.keys.iter().filter(|k| k.kind == kind && active.contains(&k.slot)) {
-            match keys.volume_key(k.slot, secret) {
-                Ok(vk) => {
-                    if binds(rec, keys, k.slot, &vk)? {
-                        return Ok((k.slot, vk));
-                    }
-                    return Err(IMAGE_MISMATCH.to_string());
+    // Text in a recovery key's form is for the recovery slot alone, all other
+    // text for the password's (tries.rs counts the one and not the other).
+    let kind = if crate::tries::is_recovery_key(secret) { KIND_RECOVERY } else { KIND_PASSWORD };
+    for k in rec.keys.iter().filter(|k| k.kind == kind && active.contains(&k.slot)) {
+        match keys.volume_key(k.slot, secret) {
+            Ok(vk) => {
+                if binds(rec, keys, k.slot, &vk)? {
+                    return Ok((k.slot, vk));
                 }
-                Err(e) if e.starts_with(BAD_PASSWORD) => continue,
-                Err(e) => failed = failed.or(Some(e)),
+                return Err(IMAGE_MISMATCH.to_string());
             }
+            Err(e) if e.starts_with(BAD_PASSWORD) => continue,
+            Err(e) => failed = failed.or(Some(e)),
         }
     }
     Err(failed.unwrap_or_else(|| format!("{BAD_PASSWORD}: no key slot of {} accepts it", rec.user_name)))
@@ -1363,6 +1361,25 @@ pub mod tests {
         authenticate(&rec, &*keys, secret.as_bytes()).map(|(s, _)| s)
     }
 
+    #[test]
+    fn each_form_of_secret_is_asked_of_its_own_slot_alone() {
+        let b = Bed::new("forms");
+        let rk = b.account("u1", "old-pw");
+        let rec = b.area.read_record("u1").unwrap().unwrap();
+        let (password, recovery) = (rec.password_slot().unwrap(), rec.slot(KIND_RECOVERY).unwrap());
+        // Slots that would accept a text of the other form.
+        let put = |slot: u32, secret: &str| {
+            b.disk.imgs.borrow_mut().get_mut("u1").unwrap().slots.insert(slot, secret.as_bytes().to_vec());
+        };
+        put(recovery, "no key at all");
+        put(password, &rk);
+        for (secret, own) in [("no key at all", password), (rk.as_str(), recovery)] {
+            b.disk.tried.borrow_mut().clear();
+            assert!(full(&b, "u1", secret).unwrap_err().starts_with(BAD_PASSWORD));
+            assert_eq!(*b.disk.tried.borrow(), [own]);
+        }
+    }
+
     /// At this instant: at least one of the two passwords passes the full
     /// check, neither is refused as an image mismatch, and the recovery key
     /// passes it.
@@ -2332,7 +2349,7 @@ pub mod tests {
     #[test]
     fn every_reachable_state_of_a_creation_is_no_account_or_a_whole_one() {
         let b = Bed::new("x-create");
-        let rk = "fixed-recovery-key".to_string();
+        let rk = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv".to_string();
         FIXED_RK.with(|f| *f.borrow_mut() = rk.clone());
         let op = |c: &Ctx| {
             let _ = create(c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
@@ -2658,7 +2675,7 @@ pub mod tests {
     fn every_reachable_state_of_a_first_start_keeps_the_first_account() {
         let b = Bed::new("x-first");
         std::fs::remove_dir_all(b.dir.join("accounts")).unwrap();
-        let rk = "fixed-recovery-key".to_string();
+        let rk = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv".to_string();
         FIXED_RK.with(|f| *f.borrow_mut() = rk.clone());
         let op = |c: &Ctx| {
             let Ok(area) = Area::open(&b.dir.join("accounts")) else { return };

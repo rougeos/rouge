@@ -4295,9 +4295,23 @@ NO_KEY = "-".join(["cbdefghi"] * 8)
 
 def waits(r, answer, least=0, most=0):
     """Whether `r` is `answer` with its seconds from `least` to `most`."""
-    # An answer with no check made comes at once.
-    soon = answer != "early" or r.get("took", 99) <= 5
-    return r.get("answer") == answer and least <= r.get("seconds", -1) <= most and soon
+    return r.get("answer") == answer and least <= r.get("seconds", -1) <= most
+
+
+def looked(user):
+    """The lock screen's checks of `user` that the operations log has: an
+    answer of "early" makes none."""
+    with open("/run/rouge/accounts/ops.log") as f:
+        entries = [json.loads(x) for x in f if x.strip()]
+    return sum(e.get("op") == "check" and e.get("user") == user and e.get("event") == "start" for e in entries)
+
+
+def count_of(user):
+    try:
+        with open(f"{AREA}/tries/{user}.json") as f:
+            return json.load(f)["wrong"]
+    except FileNotFoundError:
+        return 0
 
 
 def service_again(lead):
@@ -4309,6 +4323,8 @@ def service_again(lead):
 
 
 def wt1(say):
+    # Root's sign-ins come after the restart of the service: the stand-in does
+    # not stay through a restart with its account signed in.
     pw = "wt1-pass"
     rk = lock_account("wt1", pw)
     lead = Leader("wt1")
@@ -4316,16 +4332,25 @@ def wt1(say):
         got = [lead.do("check", pw + "x") for _ in range(3)]
         say("three tries are free, and the third says how long the next waits", got,
             waits(got[0], "wrong") and waits(got[1], "wrong") and waits(got[2], "wrong", 58, 60))
+        before = looked("wt1")
         fourth = lead.do("check", pw)
         say("the fourth, with the right password, is too early", fourth, waits(fourth, "early", 1, 60))
+        say("and nothing was checked", [before, looked("wt1")], before == looked("wt1") == 3)
         sh(["systemctl", "restart", "rouge-accounts.service"])
         service_again(lead)
         later = lead.do("check", pw)
         say("and is so after a restart of the service, with no more time", later, waits(later, "early", 1, fourth.get("seconds", 0)))
+        ok, reply, _ = fe("signin", "wt1", env={"PASSWORD": pw})
+        say("root's sign-in does not wait", reply, ok)
+        ok, reply, _ = fe("signin", "wt1", env={"PASSWORD": pw + "y"})
+        say("and its wrong password is not counted", [reply, count_of("wt1")], not ok and count_of("wt1") == 3)
+        ok, reply, _ = fe("passwd", "wt1", env={"PASSWORD": pw, "NEWPASSWORD": NO_KEY.replace("-", " ").upper()})
+        say("a change to a password in a key's form, typed any way, is refused", reply,
+            not ok and "recovery key" in json.dumps(reply))
         other = lead.do("check", NO_KEY)
         say("a wrong recovery key is looked at during the wait", other, waits(other, "wrong", 1, 60))
-        key = lead.do("check", rk)
-        say("the right one is right during the wait", key, key.get("answer") == "right")
+        key = lead.do("check", rk.replace("-", " ").upper())
+        say("the right one, typed in capitals with spaces, is right during the wait", key, key.get("answer") == "right")
         after = lead.do("check", pw + "x")
         say("and sets the count back", after, waits(after, "wrong"))
         right = lead.do("check", pw)

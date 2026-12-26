@@ -456,17 +456,25 @@ def helper():
         ended = []
     check("and the greeter was in front before the session was told to end", ended[:1] == ["tty1"], ended)
     # The waits after wrong passwords (T1307), the same count as the lock
-    # screen's (WT1 to WT3 in accounts.py).
+    # screen's (WT1 to WT3 in accounts.py). The service was restarted just
+    # above: it answers a request once its sockets are made.
+    wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
     wait(greeter_front, 20)
+    def signins_made():
+        with open("/run/rouge/accounts/ops.log") as f:
+            return sum('"signin"' in x and '"start"' in x and f'"{USER}"' in x for x in f)
+
     got = [try_password("not-the-password") for _ in range(3)]
+    made = signins_made()
     got.append(try_password(PASSWORD))
+    check("too early: no sign-in was begun", made > 0 and signins_made() == made, [made, signins_made()])
     check("three wrong passwords are free, and the fourth try is too early",
-          [a and a.get("answer") for a in got] == ["wrong"] * 3 + ["early"] and 58 <= got[2]["seconds"] <= 60
-          and 1 <= got[3]["seconds"] <= 60 and clean(), got)
+          [(a or {}).get("answer") for a in got] == ["wrong"] * 3 + ["early"] and 58 <= got[2].get("seconds", -1) <= 60
+          and 1 <= got[3].get("seconds", -1) <= 60 and clean(), got)
     wait(greeter_front, 20)
     with open(f"{RUN}/key") as f:
         key = f.read()
-    a = try_password(key)
+    a = try_password(key.replace("-", "").upper())
     check("the recovery key signs in during the wait", a == {"answer": "done"}, a)
     sh(f"rouge-accounts signout {USER}")
     check("and its sign-out brings the greeter back", wait(greeter_front, 20), state())

@@ -30,8 +30,54 @@ fn space(c: char) -> char {
 
 /// The form of `text`, written to `out`: its length, or None if `out` is too
 /// small (never with `grown(text.len())` bytes). Text that is in NFC already
-/// (all ASCII is) is only looked at.
+/// (all ASCII is) is only looked at. A recovery key as a person types it
+/// (capitals, spaces or nothing for the dashes) comes out in its one written
+/// form.
 pub fn write(text: &str, out: &mut [u8]) -> Option<usize> {
+    let n = one_form(text, out)?;
+    recovery_key(out, n)
+}
+
+/// The groups of a recovery key, the letters of each and its letters.
+const GROUPS: usize = 8;
+const GROUP: usize = 8;
+const KEY_LETTERS: &[u8] = b"cbdefghijklnrtuv";
+
+/// `out[..n]`, rewritten where it is when it is a recovery key: eight groups
+/// of eight letters in lower case joined by '-'. The new length.
+fn recovery_key(out: &mut [u8], n: usize) -> Option<usize> {
+    let mut at = 0;
+    for group in 0..GROUPS {
+        if group > 0 && matches!(out[..n].get(at), Some(b'-' | b' ')) {
+            at += 1;
+        }
+        let letters = out[..n].get(at..at + GROUP);
+        if !letters.is_some_and(|l| l.iter().all(|c| KEY_LETTERS.contains(&c.to_ascii_lowercase()))) {
+            return Some(n);
+        }
+        at += GROUP;
+    }
+    if at != n {
+        return Some(n);
+    }
+    // The letters moved together, then apart again from the end.
+    let mut to = 0;
+    for from in 0..n {
+        if !matches!(out[from], b'-' | b' ') {
+            out[to] = out[from].to_ascii_lowercase();
+            to += 1;
+        }
+    }
+    let len = GROUPS * GROUP + GROUPS - 1;
+    out.get_mut(..len)?;
+    for group in (1..GROUPS).rev() {
+        out.copy_within(group * GROUP..(group + 1) * GROUP, group * (GROUP + 1));
+        out[group * (GROUP + 1) - 1] = b'-';
+    }
+    Some(len)
+}
+
+fn one_form(text: &str, out: &mut [u8]) -> Option<usize> {
     // ASCII is its own form: copied, never taken apart.
     if text.is_ascii() {
         out.get_mut(..text.len())?.copy_from_slice(text.as_bytes());
@@ -117,6 +163,29 @@ mod tests {
             assert!(c.len_utf8() <= 4 * f.len(), "{c:?}");
             let apart: usize = f.nfd().map(|d| if d == ' ' { '\u{3000}'.len_utf8() } else { d.len_utf8() }).sum();
             assert!(apart <= 4 * f.len(), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn a_recovery_key_typed_any_way_is_one() {
+        let written = "cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv";
+        let typed = [
+            written.to_uppercase(),
+            written.replace('-', " "),
+            written.replace('-', ""),
+            written.replace('-', "").to_uppercase(),
+            written.replace('-', "\u{a0}"),
+            written.replacen('-', " ", 3).replacen('-', "", 2),
+        ];
+        for t in &typed {
+            assert_eq!(form(t), written, "{t:?}");
+        }
+        // Anything else stays as it is.
+        let bare = written.replace('-', "");
+        for s in [&bare[1..], &format!("{bare}c"), &format!(" {written}"), &format!("{written} "),
+                  &written.replace('-', "  "), &written.replace('-', "_"), &written.replace('c', "a"),
+                  &format!("{}-{}", &bare[..7], &bare[7..])] {
+            assert_eq!(form(s), s);
         }
     }
 

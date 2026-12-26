@@ -40,7 +40,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 use std::time::Instant;
 
-const AREA: &str = "/var/lib/rouge/area/accounts";
+pub(crate) const AREA: &str = "/var/lib/rouge/area/accounts";
 #[cfg(feature = "test-hook")]
 const PAUSE: &str = "/run/rouge/accounts/test-pause";
 #[cfg(feature = "test-hook")]

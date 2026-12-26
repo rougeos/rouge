@@ -915,7 +915,7 @@ mod tests {
         let area = crate::store::Area::open(&d.join("accounts")).unwrap();
         let (path, vk, dev) = image(&d);
         dev.add(0, &vk, b"pw-old", &BEFORE).unwrap();
-        dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
+        dev.add_slot(1, &vk, b"cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv", Kdf::Recovery).unwrap();
         drop(dev);
         older_digest(&path, &vk);
         let dev = Device::open_path(&path).unwrap();
@@ -952,7 +952,7 @@ mod tests {
         assert_eq!(digest(&dev), before, "the volume key's digest is as it was made");
         drop(dev);
         assert_eq!(signs_in(b"pw-new").unwrap(), (2, true));
-        assert_eq!(signs_in(b"recovery").unwrap(), (1, true));
+        assert_eq!(signs_in(b"cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv-cbdefghi-jklnrtuv").unwrap(), (1, true));
         assert!(signs_in(b"pw-old").unwrap_err().starts_with(BAD_PASSWORD));
         std::fs::remove_dir_all(&d).unwrap();
     }

@@ -734,9 +734,16 @@ mod tests {
         };
         let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", check).line()).collect();
         assert_eq!(made.get(), 3);
-        for (line, want) in got.iter().zip(["wrong", "wrong", "wrong", "early", "early"]) {
-            assert!(line.contains(want), "{got:?}");
+        let want = [Answer::Wrong(0), Answer::Wrong(0), Answer::Wrong(60), Answer::Early(60), Answer::Early(60)];
+        assert_eq!(got, want.map(|a| a.line()));
+        // An answer that says nothing of the password leaves the count.
+        let wrong = |_: &str, _: &UnixStream, _: &[u8]| Answer::Wrong(0);
+        for _ in 0..2 {
+            counted(&t, "v", &caller, b"pw", wrong);
         }
-        assert!(got[2].contains("60") && got[4].contains("60"), "{got:?}");
+        for said in [|| Answer::Busy, || Answer::Unavailable("memory")] {
+            assert_eq!(counted(&t, "v", &caller, b"pw", |_, _, _| said()), said());
+        }
+        assert_eq!(counted(&t, "v", &caller, b"pw", wrong), Answer::Wrong(60));
     }
 }

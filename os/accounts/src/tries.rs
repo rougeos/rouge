@@ -3,19 +3,19 @@
 //! and no other request adds to it or reads it; a new password and a wipe set
 //! it back. Kept in the machine's area and written before "wrong" is answered.
 //!
-//! Text in the form of a recovery key is tried against the key's slot only
-//! (steps::authenticate) and no password may have that form. Such text is
-//! looked at during a wait too, one at a time for the whole computer, and a
+//! Text in the form of a recovery key is tried against the key's slot only,
+//! all other text against the password's only (steps::authenticate), and no
+//! password may have that form. A key is looked at during a wait too, and a
 //! wrong one is not counted: it is 256 random bits.
 
 use crate::store;
 use std::collections::{HashMap, HashSet};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-/// The count's folder.
-const DIR: &str = "/var/lib/rouge/area/accounts/tries";
 /// How long a caller waits for another caller's check of the same account.
 const WAIT: Duration = Duration::from_secs(10);
 /// The wrong tries after which the wait no longer grows.
@@ -35,8 +35,9 @@ fn wait_after(n: u32) -> u64 {
     }
 }
 
-/// Whether `secret` has the form of a recovery key (steps::new_recovery_key):
-/// eight groups of eight "modhex" letters.
+/// Whether `secret` has the written form of a recovery key
+/// (steps::new_recovery_key): eight groups of eight "modhex" letters. Every
+/// way of typing one is brought to it first (form::write).
 pub fn is_recovery_key(secret: &[u8]) -> bool {
     secret.len() == 71 && secret.iter().enumerate().all(|(i, c)| if i % 9 == 8 { *c == b'-' } else { b"cbdefghijklnrtuv".contains(c) })
 }
@@ -72,9 +73,18 @@ impl Count {
     /// Milliseconds still to wait. After a restart the wait runs again, from
     /// the start of the computer.
     fn left(&self, (boot, now): &(String, u64)) -> u64 {
-        let at = if *boot == self.boot { self.at } else { 0 };
+        let at = if same_boot(boot, &self.boot) { self.at } else { 0 };
         (wait_after(self.wrong) * 1000).saturating_sub(now.saturating_sub(at))
     }
+}
+
+/// An id that could not be read is no boot's.
+fn same_boot(a: &str, b: &str) -> bool {
+    !a.is_empty() && a == b
+}
+
+fn passes(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::Interrupted || matches!(e.raw_os_error(), Some(libc::EMFILE | libc::ENFILE | libc::ENOMEM))
 }
 
 pub struct Tries {
@@ -83,10 +93,10 @@ pub struct Tries {
     /// The counts as they stand: the files follow them.
     counts: Mutex<HashMap<String, Count>>,
     /// Whose secrets are being checked: one at a time for an account, so that
-    /// none is made while another's answer is still to be counted, and one
-    /// recovery key on the whole computer (under "", which is no account's
-    /// name).
+    /// none is made while another's answer is still to be counted.
     checking: Mutex<HashSet<String>>,
+    /// The count's folder was made or seen, and its parent synced.
+    folder: AtomicBool,
 }
 
 /// The right to check one secret, held until the outcome is told or dropped.
@@ -96,9 +106,12 @@ pub struct Ticket<'a> {
     key: bool,
 }
 
+/// A read that failed for want of something that passes.
+struct Passing;
+
 impl Drop for Ticket<'_> {
     fn drop(&mut self) {
-        locked(&self.tries.checking).remove(if self.key { "" } else { &self.user });
+        locked(&self.tries.checking).remove(&self.user);
     }
 }
 
@@ -109,7 +122,7 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The counts of this computer.
 pub fn shared() -> &'static Tries {
     static T: OnceLock<Tries> = OnceLock::new();
-    T.get_or_init(|| Tries::new(Path::new(DIR), Box::new(boot_clock)))
+    T.get_or_init(|| Tries::new(&Path::new(crate::own::AREA).join("tries"), Box::new(boot_clock)))
 }
 
 fn boot_clock() -> (String, u64) {
@@ -122,36 +135,42 @@ fn boot_clock() -> (String, u64) {
 
 impl Tries {
     pub(crate) fn new(dir: &Path, clock: Clock) -> Tries {
-        Tries { dir: dir.into(), clock, counts: Mutex::default(), checking: Mutex::default() }
+        Tries { dir: dir.into(), clock, counts: Mutex::default(), checking: Mutex::default(), folder: AtomicBool::new(false) }
     }
 
     fn file(&self, user: &str) -> PathBuf {
         self.dir.join(format!("{user}.json"))
     }
 
-    /// The account's count. A file that is there and cannot be read, or that
-    /// tells of a moment of this boot still to come, counts as the last step's
-    /// wait, from now, and is written anew.
-    fn count(&self, counts: &mut HashMap<String, Count>, user: &str) -> Option<Count> {
-        if let Some(c) = counts.get(user) {
-            return Some(c.clone());
+    /// The account's count, from memory or else from its file. A file that is
+    /// there and cannot be read, or that tells of a moment of this boot still
+    /// to come, counts as the last step's wait, from now, and is written anew.
+    /// The map is not locked meanwhile: the account's place keeps one
+    /// account's reads and writes in order.
+    fn count(&self, user: &str) -> Result<Option<Count>, Passing> {
+        if let Some(c) = locked(&self.counts).get(user) {
+            return Ok(Some(c.clone()));
         }
         let read = match std::fs::read(self.file(user)) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if passes(&e) => {
+                eprintln!("{user}: the count of wrong passwords could not be read just now: {e}");
+                return Err(Passing);
+            }
             read => read.ok().and_then(|b| {
                 let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
                 Some(Count { wrong: u32::try_from(v["wrong"].as_u64()?).ok()?, boot: v["boot"].as_str()?.to_string(), at: v["at"].as_u64()? })
             }),
         };
         let (boot, now) = (self.clock)();
-        let count = read.filter(|c| c.boot != boot || c.at <= now).unwrap_or_else(|| {
+        let count = read.filter(|c| !same_boot(&boot, &c.boot) || c.at <= now).unwrap_or_else(|| {
             eprintln!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
             let c = Count { wrong: LAST, boot, at: now };
             self.write(user, &c);
             c
         });
-        counts.insert(user.to_string(), count.clone());
-        Some(count)
+        locked(&self.counts).insert(user.to_string(), count.clone());
+        Ok(Some(count))
     }
 
     /// Durable when it returns. Where it cannot be written, the count in
@@ -159,13 +178,15 @@ impl Tries {
     fn write(&self, user: &str, c: &Count) {
         let data = serde_json::json!({"wrong": c.wrong, "boot": c.boot, "at": c.at}).to_string();
         let made = || -> store::Res<()> {
-            if !self.dir.is_dir() {
-                std::fs::create_dir(&self.dir).map_err(|e| format!("mkdir {}: {e}", self.dir.display()))?;
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+            if !self.folder.load(Ordering::SeqCst) || !self.dir.is_dir() {
+                match std::fs::DirBuilder::new().mode(0o700).create(&self.dir) {
+                    Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(format!("mkdir {}: {e}", self.dir.display())),
+                    _ => {}
+                }
+                // Also for one that a killed service made and did not sync.
+                store::fsync_dir(self.dir.parent().ok_or("no parent")?)?;
+                self.folder.store(true, Ordering::SeqCst);
             }
-            // Also for one that a killed service made and did not sync.
-            store::fsync_dir(self.dir.parent().ok_or("no parent")?)?;
             store::write_atomic(&self.file(user), data.as_bytes(), 0o600)
         };
         if let Err(e) = made() {
@@ -173,12 +194,14 @@ impl Tries {
         }
     }
 
-    /// Set back to none: at a right password, and with the account.
+    /// Set back to none: at a right password, a new one, and with the account.
     pub fn forget(&self, user: &str) {
+        let removed = store::remove_durable(&self.file(user));
         let mut counts = locked(&self.counts);
         counts.remove(user);
-        if self.file(user).exists() {
-            if let Err(e) = store::remove_durable(&self.file(user)) {
+        // A file that stays is not looked at again while the service runs.
+        if let Err(e) = removed {
+            if self.file(user).exists() {
                 eprintln!("{user}: the count of wrong passwords stays on the disk: {e}");
                 counts.insert(user.to_string(), Count { wrong: 0, boot: String::new(), at: 0 });
             }
@@ -190,7 +213,7 @@ impl Tries {
     pub fn enter(&self, user: &str, secret: &[u8], gone: &dyn Fn() -> bool) -> Result<Ticket<'_>, Refused> {
         let key = is_recovery_key(secret);
         let end = Instant::now() + WAIT;
-        while !locked(&self.checking).insert(if key { String::new() } else { user.to_string() }) {
+        while !locked(&self.checking).insert(user.to_string()) {
             if Instant::now() >= end || gone() {
                 return Err(Refused::Busy);
             }
@@ -198,49 +221,56 @@ impl Tries {
         }
         // From here its drop gives the place back.
         let ticket = Ticket { tries: self, user: user.to_string(), key };
-        if !key {
-            let left = self.left(user);
-            if left > 0 {
-                return Err(Refused::Early(left));
-            }
+        // Read for a key too: a wrong one says how long a password waits.
+        let count = self.count(user).map_err(|Passing| Refused::Busy)?;
+        let left = self.left(count.as_ref());
+        if !key && left > 0 {
+            return Err(Refused::Early(left));
         }
         Ok(ticket)
     }
 
     /// Seconds still to wait, rounded up.
-    fn left(&self, user: &str) -> u64 {
-        let count = self.count(&mut locked(&self.counts), user);
+    fn left(&self, count: Option<&Count>) -> u64 {
         count.map_or(0, |c| c.left(&(self.clock)()).div_ceil(1000))
     }
 }
 
 impl Ticket<'_> {
     /// The check's outcome, counted before it is answered: the seconds until
-    /// the next try.
+    /// the next try. (A wipe or a new password that comes during a check can
+    /// be followed by that check's one wrong try.)
     pub fn finish(self, said: Said) -> u64 {
         let t = self.tries;
-        match said {
-            Said::Right => t.forget(&self.user),
-            Said::Wrong if !self.key => {
-                let mut counts = locked(&t.counts);
-                let wrong = t.count(&mut counts, &self.user).map_or(0, |c| c.wrong).saturating_add(1);
-                let (boot, at) = (t.clock)();
-                let count = Count { wrong, boot, at };
-                t.write(&self.user, &count);
-                counts.insert(self.user.clone(), count);
+        let seconds = match said {
+            Said::Right => {
+                t.forget(&self.user);
+                0
             }
-            Said::Wrong => {}
-        }
+            Said::Wrong => {
+                let held = locked(&t.counts).get(&self.user).cloned();
+                if self.key {
+                    t.left(held.as_ref())
+                } else {
+                    let wrong = held.map_or(0, |c| c.wrong).saturating_add(1);
+                    let (boot, at) = (t.clock)();
+                    let count = Count { wrong, boot, at };
+                    t.write(&self.user, &count);
+                    locked(&t.counts).insert(self.user.clone(), count);
+                    wait_after(wrong)
+                }
+            }
+        };
         // For the root test: killed here, the count is there already.
         let _ = crate::own::hook_at("tries", &self.user, 1);
-        t.left(&self.user)
+        seconds
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
     use std::sync::Arc;
 
     /// A computer: its boot and its clock, which the test moves.
@@ -335,7 +365,14 @@ mod tests {
         wrong(&t).unwrap();
         // Any other answer drops the ticket: nothing is learned, nothing counted.
         drop(t.enter("u", b"pw", &HERE));
+        assert_eq!(wrong(&t), Ok(60), "the two before it still count");
+        assert_eq!(tried(&t, "u", KEY, Said::Right), Ok(0));
+        wrong(&t).unwrap();
+        store::crash::ST.with(|s| s.borrow_mut().armed = true);
         assert_eq!(tried(&t, "u", b"pw", Said::Right), Ok(0));
+        // Gone for good: a power cut does not bring it back.
+        let pending = store::crash::ST.with(|s| std::mem::take(&mut *s.borrow_mut()).pending.len());
+        assert_eq!(pending, 0);
         assert!(!d.join("u.json").exists());
         for want in [0, 0, 60] {
             assert_eq!(wrong(&pc.service(&d)), Ok(want));
@@ -397,8 +434,9 @@ mod tests {
         std::fs::write(d.join("v.json"), "{\"wrong\":").unwrap();
         let t = pc.service(&d);
         assert_eq!(tried(&t, "v", b"pw", Said::Wrong), Err(Refused::Early(28800)));
-        // And it can be read from then on.
-        assert_eq!(tried(&pc.service(&d), "v", b"pw", Said::Wrong), Err(Refused::Early(28800)));
+        // Written anew: the wait runs on from that moment.
+        pc.after(100);
+        assert_eq!(tried(&pc.service(&d), "v", b"pw", Said::Wrong), Err(Refused::Early(28700)));
         assert_eq!(tried(&t, "v", KEY, Said::Right), Ok(0));
         // A moment of this boot still to come: the same.
         std::fs::write(d.join("w.json"), "{\"wrong\":3,\"boot\":\"boot0\",\"at\":999999}").unwrap();
@@ -419,18 +457,43 @@ mod tests {
     }
 
     #[test]
-    fn one_check_of_an_account_at_a_time_and_one_of_a_key_in_all() {
+    fn one_check_of_an_account_at_a_time_a_keys_too() {
         let (pc, d) = setup();
         let t = pc.service(&d);
         let gone: fn() -> bool = || true;
-        let held = t.enter("u", b"pw", &HERE).unwrap();
-        assert!(matches!(t.enter("u", b"pw", &gone), Err(Refused::Busy)));
-        assert!(t.enter("v", b"pw", &gone).is_ok());
-        assert!(t.enter("u", KEY, &gone).is_ok(), "a key waits for keys alone");
-        drop(held);
-        let held = t.enter("u", KEY, &HERE).unwrap();
-        assert!(matches!(t.enter("v", KEY, &gone), Err(Refused::Busy)));
-        drop(held);
-        assert!(t.enter("v", KEY, &gone).is_ok());
+        for held in [b"pw", KEY] {
+            let ticket = t.enter("u", held, &HERE).unwrap();
+            assert!(matches!(t.enter("u", b"pw", &gone), Err(Refused::Busy)));
+            assert!(matches!(t.enter("u", KEY, &gone), Err(Refused::Busy)));
+            assert!(t.enter("v", b"pw", &gone).is_ok());
+            assert!(t.enter("v", KEY, &gone).is_ok(), "one account's key holds up no other's");
+            drop(ticket);
+        }
+    }
+
+    #[test]
+    fn a_read_that_may_pass_is_busy_and_notes_nothing() {
+        for e in [libc::EMFILE, libc::ENFILE, libc::ENOMEM, libc::EINTR] {
+            assert!(passes(&std::io::Error::from_raw_os_error(e)), "{e}");
+        }
+        for e in [libc::EIO, libc::EACCES, libc::EISDIR] {
+            assert!(!passes(&std::io::Error::from_raw_os_error(e)), "{e}");
+        }
+    }
+
+    #[test]
+    fn an_empty_boot_id_is_no_boots() {
+        let count = Count { wrong: 3, boot: String::new(), at: 50_000 };
+        assert_eq!(count.left(&(String::new(), 100_000)), 0);
+        assert_eq!(count.left(&(String::new(), 10_000)), 50_000);
+    }
+
+    #[test]
+    fn the_folder_is_roots_alone() {
+        let (pc, d) = setup();
+        wrong(&pc.service(&d)).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(std::fs::metadata(d.join("u.json")).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }
