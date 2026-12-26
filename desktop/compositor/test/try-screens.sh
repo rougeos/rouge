@@ -43,12 +43,12 @@ PY
   timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-echo "=== fault: the monitors are asked on our own loop"
+echo "=== fault: the thread's work is done on our own loop"
 python3 -I - <<'PY'
 path = "src/udev.rs"
 text = open(path).read()
 for old, new in (('std::thread::Builder::new().name("screens".into()).spawn(move || {', 'Ok::<(), std::io::Error>((move || {'),
-                 ('            let _ = asked.send(());\n        });', '            let _ = asked.send(());\n        })());')):
+                 ('            let _ = done.send(work(card));\n        });', '            let _ = done.send(work(card));\n        })());')):
     assert text.count(old) == 1, (old, text.count(old))
     text = text.replace(old, new)
 open(path, "w").write(text)
@@ -56,7 +56,12 @@ PY
 build
 timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -20 || true
 git checkout -q -- src/udev.rs
-fault "a notice while the monitors are asked is dropped" src/udev.rs 'if is_old {' 'if is_old && false {'
+fault "a refusal while a screen is lit is a failure" src/udev.rs 'Err(e) if lighting.is_some() => {' 'Err(e) if false => {'
+fault "a notice while the thread works is dropped" src/udev.rs 'if work.is_old {' 'if work.is_old && false {'
+echo "=== fault: a screen lit behind another session is taken up (the unit test)"
+sed -i 's/        _ if is_over => Lit::Drop,/        _ if is_over \&\& false => Lit::Drop,/' src/udev.rs
+cargo test --locked --profile checked --features scanout-check --bins neither_taken_up 2>&1 | grep -E 'test result|panicked' | head -6 || true
+git checkout -q -- src/udev.rs
 echo "=== fault: screens are followed before the first frame (the unit test)"
 sed -i 's/    own \&\& active \&\& !is_waiting/    own \&\& active \&\& (!is_waiting || own)/' src/udev.rs
 cargo test --locked --profile checked --features scanout-check --bins main_ones_first_frame 2>&1 | grep -E 'test result|panicked' | head -6 || true
