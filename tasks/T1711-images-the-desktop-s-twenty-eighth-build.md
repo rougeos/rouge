@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:32Z
+updated: 2026-12-26T16:02Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The compositor's file can be run by everyone and read by root alone from this bu
 
 - 2026-12-26T15:32Z reworded item 3 of 'Done when'; it was: Looked at on the test PC: the lock takes the password, copy and paste between two apps, Show in Files
 - 2026-12-26T15:32Z Pinned on a branch, with the compositor's new entry for apps and its file rights. The four checks for a new desktop pass. It is pushed for its full run once the twenty-seventh is on main.
+- 2026-12-26T16:02Z started

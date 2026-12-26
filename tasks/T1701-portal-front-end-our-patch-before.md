@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:34Z
+updated: 2026-12-26T15:41Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The details are with the coordinators of OS and Kit.
 
 - 2026-12-26T15:34Z started
 - 2026-12-26T15:34Z Worktree and branch base/portal-front made; reading the element and the source.
+- 2026-12-26T15:41Z Patch and element written on base/portal-front; looking at what BuildStream would build.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t217-early-picture
 area: os
 created: 2026-12-18
-updated: 2026-12-26T15:03Z
+updated: 2026-12-26T15:55Z
 ---
 
 ## Goal
@@ -123,3 +123,8 @@ Lean: 1
 - 2026-12-26T13:35Z The kernel's part lands on main alone: the screen keeps what the firmware put there until text is written, and the kernel draws no logo of its own. Its full run is green (51944602717), and the Mac variant's (51943796104).
   - Next: once main has saved the new kernel, the picture itself (base/early-picture) gets its full run.
 - 2026-12-26T15:03Z Merged main into base/early-picture (d366e29a5) and pushed; full run 51965107679.
+- 2026-12-26T15:52Z Full run 51965107679: one check red so far, G3's restart of the sound services. It has nothing to do with this branch: the cause is a limit of the service that hands out sound's priority, and has its own task (T1717). That job is run again on the same commit when the run has ended.
+- 2026-12-26T15:54Z Run 51965107679 (base/early-picture, d366e29a5): P3 passed, the product image's screen showed exactly the picture until the login prompt; all product tests passed. One job failed: integrity graphics, G3's check that the sound threads are real time again after a restart of the sound servers (one of wireplumber's two was not). The picture at 1280x800 (from the run), 1920x1080 and 3840x2160 (composed) is in build/t217/. The start file grew by the picture's 231 KB.
+- 2026-12-26T15:55Z Full run 51965107679: the picture's own test passes in the product image. It is on the screen without a break until the login prompt; the coordinator looked at the screens.
+  - 41 jobs green; one red check, the restart of the sound services (T1717, not this branch). Its job is running again on the same commit.
+  - It lands when that is green. Left after that: the start with the Nvidia driver, on the test PC.

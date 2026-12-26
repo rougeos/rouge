@@ -1,11 +1,11 @@
 ---
 id: T1642
 title: Apps: updates by themselves wait until the app or the computer is not in use
-status: queued
+status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:27Z
+updated: 2026-12-26T15:43Z
 parent: T516
 ---
 
@@ -27,3 +27,4 @@ Today the service updates once a day, whatever is open. An app that is open goes
 ## Log
 
 - 2026-12-26T15:27Z assigned: t1448-open-builds
+- 2026-12-26T15:43Z started
