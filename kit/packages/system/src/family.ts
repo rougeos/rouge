@@ -49,6 +49,8 @@ const NO_SERVICE: SystemValue<never> = { kind: "noService" };
 interface Helper {
   readonly end: () => void;
   readonly send: (line: string) => void;
+  /** A process of it was started, so that what was sent may have been read. */
+  readonly hasRun: boolean;
 }
 
 interface Family {
@@ -67,17 +69,25 @@ interface Family {
   /** There is no helper program to start. */
   isMissing: boolean;
   /** Writes sent and not answered, by id. */
-  readonly pending: Map<number, (result: WriteResult) => void>;
+  readonly pending: Map<number, PendingWrite>;
 }
 
 let nextWrite = 1;
 const UNAVAILABLE: WriteResult = { kind: "unavailable" };
 const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded", "notKept", "unknown"]);
 
-function answerAll(family: Family, result: WriteResult): void {
+interface PendingWrite {
+  readonly resolve: (result: WriteResult) => void;
+  /** Its source's `isLostWriteUnknown`. */
+  readonly isLostUnknown: boolean;
+}
+
+/** Ends every write that the helper has not answered and will not: it is going, or gone. One that
+ *  never ran was handed nothing. */
+function answerAll(family: Family, hasRun: boolean): void {
   const all = [...family.pending.values()];
   family.pending.clear();
-  for (const resolve of all) resolve(result);
+  for (const { resolve, isLostUnknown } of all) resolve(hasRun && isLostUnknown ? { kind: "unknown" } : UNAVAILABLE);
 }
 
 const families = new Map<string, Family>();
@@ -130,7 +140,7 @@ function onLine(family: Family, line: string): void {
     return;
   }
   if (typeof o.write === "number") {
-    const resolve = family.pending.get(o.write);
+    const resolve = family.pending.get(o.write)?.resolve;
     if (resolve === undefined) return;
     family.pending.delete(o.write);
     const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unavailable";
@@ -239,7 +249,7 @@ function start(family: Family): void {
   const over = (why: string) => {
     if (!isOurs()) return;
     family.helper = undefined;
-    answerAll(family, UNAVAILABLE);
+    answerAll(family, helper.hasRun);
     setAll(family, UNKNOWN);
     if (!family.isRefused) {
       family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
@@ -256,7 +266,8 @@ function start(family: Family): void {
     over(`could not start (${e.message})`);
   });
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
-  const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line) };
+  // (No number: it could not be started.)
+  const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line), hasRun: child.pid !== undefined };
   family.helper = helper;
   // A helper serves none of them until it is told.
   if ([...family.watchers.keys()].some((name) => isOnDemand(family.sources.get(name)))) tellWatched(family);
@@ -294,7 +305,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     if ("observe" in source) {
       const end = source.observe(
         (value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE), () => set(f, source.name, UNKNOWN));
-      f.helper = { end, send: () => {} };
+      f.helper = { end, send: () => {}, hasRun: false };
     } else {
       start(f);
     }
@@ -319,7 +330,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     const helper = f.helper;
     f.helper = undefined;
     helper?.end();
-    answerAll(f, UNAVAILABLE);
+    answerAll(f, helper?.hasRun === true);
     setAll(f, UNKNOWN);
     f.pauseMs = FIRST_PAUSE_MS;
   };
@@ -340,7 +351,7 @@ export function write<T, W>(source: WritableSource<T, W>, value: W): Promise<Wri
   if ("request" in source) return source.request(value);
   const id = nextWrite++;
   return new Promise((resolve) => {
-    family.pending.set(id, resolve);
+    family.pending.set(id, { resolve, isLostUnknown: source.isLostWriteUnknown === true });
     helper.send(`${JSON.stringify({ write: source.name, id, value: source.write(value) })}\n`);
   });
 }

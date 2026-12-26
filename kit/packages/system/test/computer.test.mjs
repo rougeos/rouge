@@ -3,6 +3,10 @@
 // and the base's list is kit/system/tests/computer.py's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const { current, watch, write } = await import("../src/family.ts");
@@ -59,4 +63,42 @@ test("the three cases of what is kept stay apart", async () => {
       assert.deepEqual(value.kept, given.kind === "answered" ? { kind: "answered", value: undefined } : given);
     });
   }
+});
+
+/** Writes `plain` to a helper that reads it and does not answer, and gives the write's end.
+ *  `isGone`: the helper ends by itself; else its last watcher leaves. */
+async function endOfLostWrite(isGone) {
+  const dir = mkdtempSync(join(tmpdir(), "kit-computer-test-"));
+  const log = join(dir, "log.txt");
+  writeFileSync(log, "");
+  writeFileSync(join(dir, "plan.json"), JSON.stringify({ computer: {
+    lines: [{ protocol: 1, family: "computer" }, { source: "computer.keyboard", state: "value", value: kept(swiss) }],
+    then: "wait", isGoneAtWrite: isGone, answerWhen: join(dir, "never"),
+  } }));
+  const before = process.env.KIT_SYSTEM_HELPER;
+  process.env.KIT_SYSTEM_HELPER = join(dirname(fileURLToPath(import.meta.url)), "fakeHelper.mjs");
+  process.env.FAKE_HELPER_PLAN = join(dir, "plan.json");
+  process.env.FAKE_HELPER_LOG = log;
+  const stop = watch(computer.keyboard, () => {});
+  try {
+    await until(() => current(computer.keyboard).kind === "value");
+    const end = write(computer.keyboard, plain);
+    await until(() => readFileSync(log, "utf8").includes("computer write"));
+    if (!isGone) stop();
+    return await end;
+  } finally {
+    stop();
+    await sleep(500);
+    if (before === undefined) delete process.env.KIT_SYSTEM_HELPER;
+    else process.env.KIT_SYSTEM_HELPER = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a write that the helper took with it is not known, never unsent", async () => {
+  assert.deepEqual(await endOfLostWrite(true), { kind: "unknown" });
+});
+
+test("nor is one under way as its last watcher leaves", async () => {
+  assert.deepEqual(await endOfLostWrite(false), { kind: "unknown" });
 });

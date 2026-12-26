@@ -432,11 +432,12 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **A write** is done once the choice is on the disk, which may take some seconds. There is no time in it to
   compare: the helper does the proof. `refusal` otherwise says:
   - `refused`: the service said no, `detail` in its words;
-  - `unavailable`: it was not sent (no service, or an earlier change has had no end for 30 seconds);
+  - `unavailable`: it was not sent (no service, no helper to hand it to, or an earlier change has had no end
+    for 30 seconds);
   - `invalid`: not a value of this source;
   - `notKept`: the disk still says something else. Only this may be told to a person as not saved;
   - `unknown`: it may or may not have been kept. Keep the draft; nothing is tried again by itself. A change
-    can show as long as half a minute later, in `kept`.
+    can show as long as half a minute later, in `kept`. So ends, too, a write under way when the helper goes.
 - **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
   replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
   only, so a page never sees it.
