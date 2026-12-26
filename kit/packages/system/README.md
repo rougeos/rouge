@@ -447,6 +447,48 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
 
+### After `unknown`
+
+Nobody is stranded, and there is nothing else to call.
+
+1. **`unknown` locks nothing.** Read on, say that the change is not confirmed, keep the draft. The person may
+   press again at once.
+2. **The reading may settle it.** Where `kept` is answered with the value the person chose, it is on the disk:
+   say saved and go on. This holds for a new helper too, which reads it from the disk's list.
+3. **Another choice is a new write** with its own end. Its `done` is about its own value and call, never an
+   earlier one. While an earlier call is still waited for it may end `unavailable` after 30 s: it was not
+   sent, and may be pressed again.
+4. **Why this is safe:** a call that was lost waits only for the system's permission check, so it can take
+   effect 25 seconds later at the most. If it does, `inForce` and `kept` show it, as both are live. Nothing
+   for a page to count or wait for.
+5. **So compare, do not wait.** Before setup leaves the computer's part (before the account is made), compare
+   the three `kept` values with what the person last chose. Where one differs, show what is there, and let the
+   person accept it or choose again. A later change is like any other change of the setting.
+6. **Before a password is typed, look at `inForce` too:** the disk can have the chosen keyboard while another
+   variant is in force. It is what the computer's service says, not a word from what types: no source gives
+   that.
+
+```ts
+const isSaved = (now: SystemValue<Remembered<ComputerKeyboard>>, chosen: ComputerKeyboard) =>
+  now.kind === "value" && now.value.kept.kind === "answered" &&
+  now.value.kept.value?.layout === chosen.layout && now.value.kept.value.variant === chosen.variant;
+```
+
+The same, played by the stand-in (made-up values; `watch`, `current` and `write` are what the hooks use):
+
+```ts
+const swiss = { layout: "ch", variant: "fr" }, plain = { layout: "ch", variant: "" }, german = { layout: "de", variant: "" };
+const kept = (value: ComputerKeyboard) => ({ inForce: value, kept: { kind: "answered", value } }) as const;
+
+const fake = await startFakeComputer({ keyboard: kept(swiss), result: "unknown" });
+await write(computer.keyboard, plain);          // { kind: "unknown" }
+await fake.set({ result: "done" });
+await write(computer.keyboard, german);         // { kind: "done" }: about german alone
+await fake.set({ keyboard: kept(plain) });      // the first call takes effect after all
+// At the end of the computer's part: isSaved(current(computer.keyboard), german) is false, plain is there.
+await fake.stop();
+```
+
 A test stands in for the computer and leaves the app's code as it is:
 
 ```ts

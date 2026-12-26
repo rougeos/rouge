@@ -65,6 +65,45 @@ test("the three cases of what is kept stay apart", async () => {
   }
 });
 
+// After `unknown` (README, "After unknown"): the reading and a new choice say where things stand.
+const german = { layout: "de", variant: "" };
+const keptNow = () => current(computer.keyboard).value.kept.value;
+const isSaved = (chosen) => JSON.stringify(keptNow()) === JSON.stringify(chosen);
+
+test("after unknown, a late value that is the chosen one is saved, also for a new helper", async () => {
+  await withKeyboard({ keyboard: kept(swiss), result: "unknown" }, async (fake) => {
+    assert.deepEqual(await write(computer.keyboard, plain), { kind: "unknown" });
+    assert.equal(isSaved(plain), false);
+    await fake.set({ keyboard: kept(plain) });
+    await until(() => isSaved(plain));
+  });
+  // Another helper reads it from the disk's list, with no memory of the call.
+  await withKeyboard({ keyboard: kept(plain) }, async () => assert.equal(isSaved(plain), true));
+});
+
+test("after unknown, another choice is a write of its own, with its own end", async () => {
+  await withKeyboard({ keyboard: kept(swiss), result: "unknown" }, async (fake) => {
+    assert.deepEqual(await write(computer.keyboard, plain), { kind: "unknown" });
+    await fake.set({ result: "done" });
+    assert.deepEqual(await write(computer.keyboard, german), { kind: "done" });
+    await until(() => isSaved(german));
+    assert.deepEqual(fake.writes().map((w) => w.value), [plain, german]);
+  });
+});
+
+test("after unknown, one comparison at the end finds a call that came late", async () => {
+  await withKeyboard({ keyboard: kept(swiss), result: "unknown" }, async (fake) => {
+    assert.deepEqual(await write(computer.keyboard, plain), { kind: "unknown" });
+    await fake.set({ result: "done" });
+    assert.deepEqual(await write(computer.keyboard, german), { kind: "done" });
+    await until(() => isSaved(german));
+    // The first call takes effect after all.
+    await fake.set({ keyboard: kept(plain) });
+    await until(() => !isSaved(german));
+    assert.deepEqual(keptNow(), plain);
+  });
+});
+
 /** Writes `plain` to a helper that reads it and does not answer, and gives the write's end.
  *  `isGone`: the helper ends by itself; else its last watcher leaves. */
 async function endOfLostWrite(isGone) {
