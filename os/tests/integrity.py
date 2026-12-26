@@ -2317,7 +2317,9 @@ def t_sleep_record():
             "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
             "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
             "reads /run/rouge/sleep/history; the network card's udev rule passes udevadm verify, and its program answers "
-            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke")
+            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke; "
+            "the switch against the firmware's sleep calls (T1574) is off on an ordinary computer and on where the VM is given a listed maker and product, "
+            "and a sleep with it on still ends")
     store = "/var/lib/rouge/area/services/sleep"
     # The history's lines, the mark's presence, and the copy read as another user.
     read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
@@ -2326,6 +2328,11 @@ def t_sleep_record():
                "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2"]
     d = overlay("SR1")
     ev, checks = [], {}
+    # What a unit for one maker's computers reads, and what it left (T1574;
+    # os/files/hardware). The last start says it is one of the listed models.
+    switch = ("cat /sys/module/acpi_x86/parameters/sleep_no_lps0; "
+              "systemctl show -P ConditionResult -P ActiveState rouge-sleep-alienware.service")
+    listed = ["-smbios", "type=1,manufacturer=Alienware,product=Alienware Aurora ACT1250"]
 
     def lines(out):
         return [l for l in out.splitlines() if l.startswith("v=1 ")]
@@ -2350,6 +2357,9 @@ def t_sleep_record():
         rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
         ev.append(f"wake-holders rc={rc}:\n{held}")
         checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, an ordinary computer:\n{out}")
+        checks["switch_off"] = sorted(out.split()) == ["N", "inactive", "no"]
         rc, out = v.run(
             "r=/usr/lib/udev/rules.d/81-rouge-wake.rules; udevadm verify $r && echo VERIFIED; "
             "mkdir -p /run/udev/rules.d /run/systemd/network/10-sr1.link.d; "
@@ -2405,9 +2415,12 @@ def t_sleep_record():
         # With the same devices: the firmware's boot entry names the disk's
         # slot, and with others it tries the network first, for minutes.
         v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
-                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices)
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices + listed)
         v.start()
         v.login(300)
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, a listed computer:\n{out}")
+        checks["switch_on"] = sorted(out.split()) == ["Y", "active", "yes"]
         serial_wake(v)
         sleep(v)
         _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
@@ -2418,7 +2431,7 @@ def t_sleep_record():
     finally:
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
-           len(checks) == 7 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+           len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
 def kv(out):
