@@ -2339,6 +2339,44 @@ rouge-session start dev
   if mode setting then failed with a permission error, which would mean the card was not opened
   through the session.
 
+## Drawing without the library's fences
+
+Work goes to the card in hand-overs, and a graphics library may clean up after a set number of them,
+which makes one pass take several times as long ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)).
+Smithay's OpenGL ES painter made most of ours: a fence after each draw of a picture and after each
+picture written, and a wait on the fence before it. Fences order one context's work against
+another's, and we have one context, which orders its own. So the renderer is made without them
+(`gles_renderer` in `src/backend.rs`, by the library's own public call), and it refuses to start on a
+context that is shared. A second context, for a drawing thread or anything like it, needs the fences
+back or an order of its own. With no OpenGL ES 3 there were never any.
+
+The fence that the screen waits for (the pass's last sync point), the clients' own (`src/ready.rs`)
+and reading pixels back do not come from these.
+
+**The rule, with the fences:** a pass's hand-overs were its flushes (one, and one for each blur's
+picture made again), and two for every draw of a picture by the library's painter, and one more for
+each draw of a picture written in that pass. A draw is one call: each slice of a shadow, each piece
+of a rounded window, the wallpaper, a bar, and each of them again for each blur that reads it.
+**Without them** only the flushes are left.
+
+Counted on a hosted arm64 runner with the software painter, hand-overs a pass, with a bar, a dock
+and a side panel, every window changing, windows with rounded corners drawing into ordinary memory:
+
+| Blurred materials | 1, 3, 6 windows, with the fences | without |
+| --- | --- | --- |
+| None | 23, 65, 111 | 1 |
+| One | 36, 84, 160 | 2 |
+| Three | 86, 199, 338 | 3 |
+
+The unit test `the_renderer_makes_no_fences` holds the cause, not the number: a hand-over added by
+code of our own passes it. `test/calls/` counts the number, in a build of its own with a copy of
+Smithay's sources. Run it when Smithay's pin moves or a pass is drawn another way:
+
+```sh
+bash test/calls/job.sh                       # where the compositor builds
+NODE=/dev/dri/cardN bash test/calls/job.sh   # with windows that draw into the card's memory (vgem)
+```
+
 ## Software rendering
 
 With only a software EGL device the compositor draws with pixman, not OpenGL ES on llvmpipe.
