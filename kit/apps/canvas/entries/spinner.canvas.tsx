@@ -76,7 +76,7 @@ const Title = tiwi.text`
 `;
 
 const Cell = tiwi(Column)`
-  w-36
+  w-40
   items-center
   gap-2
 `;
