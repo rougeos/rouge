@@ -22871,7 +22871,10 @@ class EdgeDesk:
         """The surfaces of the desktop's program."""
         self.desk(f"layer bar top 0 {self.BAR} 222222 anchor=tlr exclusive={self.BAR} keyboard=none")
         self.desk("layer dock top 200 40 664422 anchor=b keyboard=none")
-        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 anchor=tbr keyboard=exclusive")
+        self.column()
+
+    def column(self):
+        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 keyboard=exclusive")
 
     def do(self, cmd, **words):
         r = ask(self.ctl, {"cmd": cmd, **words}, timeout=30)
@@ -23235,20 +23238,23 @@ def edge_ends(renderer, target, work):
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
 
         # The surface, and an ask that waits for it.
-        for change, again in ((f"layer-keyboard {d.COLUMN} none", f"layer-keyboard {d.COLUMN} exclusive"), (f"layer-unmap {d.COLUMN}", f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"), (f"layer-destroy {d.COLUMN}", None)):
+        takes = f"layer-keyboard {d.COLUMN} exclusive"
+        draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
+        # (One whose picture was taken away begins anew, and asks for the keyboard again.)
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: (d.desk(draws), d.desk(takes))), ("layer-destroy", d.column)):
             d.into()
             backs = d.told()[-1]["backs"]
-            d.desk(change)
-            over("surface", f"`{change.split()[0]}` of the column gives the edge back")
+            d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))
+            over("surface", f"`{change}` of the column gives the edge back")
             d.say_in()
             time.sleep(0.2)
             waits = d.told()[-1]["end"], d.edge_in(d.row())
-            answer = d.desk(again) if again else d.dress()
+            answer = again()
             say(waits == (0, 0) and d.is_at(d.END), f"an ask waits for it to be ready: {waits}, then {answer}, {d.told()[-1]}")
             d.back()
         d.into()
         backs, closed = d.told()[-1]["backs"], d.desk("layers-closed")
-        d.desk(f"layer {d.COLUMN} top {d.WIDE} 0 0122aa44 keyboard=exclusive")
+        d.column()
         over("surface", f"a second surface of that name takes the first one's place ({closed}, then {d.desk('layers-closed')})")
         d.into()
         say(d.desk("layers-closed") != closed, "which is closed, and the new one is the column")
@@ -23289,7 +23295,6 @@ def edge_ends(renderer, target, work):
 
         # Screens.
         d.do("test_screen_add", width=800, height=600)
-        d.away = d.picture()
         d.into()
         backs = d.told()[-1]["backs"]
         d.do("test_click", x=SIZE[0] + 400, y=300)
