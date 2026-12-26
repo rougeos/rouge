@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h, createRef, useState } from "react";
+import { settled, until, useSettled } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -54,7 +55,6 @@ globalThis.__kitHost = {
 const { render } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 const { axis, step, stops, within } = await import(pathToFileURL(join(dir, "drag.mjs")).href);
 
-const settle = () => new Promise((r) => setTimeout(r, 30));
 const idOf = (name) => [...wire].find(([, w]) => w.id === name)?.[0];
 const at = (name) => wire.get(idOf(name));
 
@@ -64,6 +64,7 @@ let setState;
 const App = () => {
   const [s, set] = useState({ knob: "track", hasKnob: true, isSwapped: false, isDisabled: false, x: 0 });
   setState = (change) => set((old) => ({ ...old, ...change }));
+  useSettled();
   const drag = (handle) => (s.isDisabled ? undefined : { handle, grab: "center", constraints: [axis("x"), within("parent")] });
   return h("view", null,
     s.hasKnob && h("view", null,
@@ -77,8 +78,7 @@ const App = () => {
     h("view", { id: "track", ref: track }),
     h("view", { id: "bar", ref: bar }));
 };
-render(h(App));
-await settle();
+await settled(() => render(h(App)));
 
 test("the constraints are plain data", () => {
   const plain = (c) => JSON.parse(JSON.stringify(c));
@@ -96,12 +96,10 @@ test("a handle is told what it drags, in the batch that shows both", () => {
 });
 
 test("two elements exchange their handles", async () => {
-  setState({ isSwapped: true });
-  await settle();
+  await settled(() => setState({ isSwapped: true }));
   assert.equal(at("track").handle_of, idOf("window"));
   assert.equal(at("bar").handle_of, idOf("knob"));
-  setState({ isSwapped: false });
-  await settle();
+  await settled(() => setState({ isSwapped: false }));
 });
 
 test("every input is answered by its number, with or without a commit", async () => {
@@ -110,28 +108,25 @@ test("every input is answered by its number, with or without a commit", async ()
   move(0, 1, "down");
   move(10, 2);
   move(20, 3);
-  await settle();
+  await until(() => batches.at(-1)?.input?.n === 3, "the answer to the last move");
   assert.deepEqual(seen.map((e) => e.placed[0]), [0, 20], "moves the app is behind on are merged");
   assert.deepEqual(batches.at(-1).input.n, 3);
   assert.deepEqual(at("knob").style.abs, [20, 0]);
   // The app refuses the place: nothing changes, and the input is answered all the same.
   batches.length = 0;
   move(-5, 4);
-  await settle();
+  await until(() => batches.length > 0, "the answer to the refused move");
   assert.deepEqual(batches.map((b) => [b.ops.length, b.input.n]), [[0, 4]]);
 });
 
 test("a handle whose element is no longer dragged, or gone, drags nothing", async () => {
-  setState({ isDisabled: true });
-  await settle();
+  await settled(() => setState({ isDisabled: true }));
   assert.equal(at("knob").draggable, undefined);
   assert.equal(at("track").handle_of, undefined);
-  setState({ isDisabled: false });
-  await settle();
+  await settled(() => setState({ isDisabled: false }));
   assert.equal(at("track").handle_of, idOf("knob"));
   // Its parent removed: React forgets the knob itself only after the commit.
-  setState({ hasKnob: false });
-  await settle();
+  await settled(() => setState({ hasKnob: false }));
   assert.equal(idOf("knob"), undefined);
   assert.equal(at("track").handle_of, undefined);
   assert.deepEqual(faults, [], "no op names a node the host has let go of");

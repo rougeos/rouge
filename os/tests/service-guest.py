@@ -4,15 +4,19 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10, SV12 and SV16. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
-        after a reboot: SV8, then SV11 (which stops the machine area: last).
+        after a reboot: SV8, then SV13 and SV14 (the size limits of the
+        machine area's folders, task T916), then SV11 (which stops the
+        machine area: last).
     service-guest.py client METHOD       (as any user) one call; prints JSON
     service-guest.py churn SECONDS      (as a user) four processes connect
                                          and close; prints how many
     service-guest.py moved TARGET METHOD (as a user) move into the user's
                                          own cgroup TARGET, then call
+    service-guest.py boxed METHOD        (as a user) call from a sandbox made
+                                         as Flatpak makes one, with no scope
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
@@ -20,6 +24,7 @@ checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
+import fcntl
 import hashlib
 import hmac
 import json
@@ -108,11 +113,15 @@ def sh(cmd, timeout=60):
 
 # Every stop of a user manager, timed: (uid, seconds, stopped, evidence).
 # A manager that takes more than STOP_SLOW seconds is a unit of that
-# user's session running into its stop timeout (90 s by default): a fault
+# user's session running into its stop timeout (5 s by default in our image,
+# 50-rouge-user-stop.conf, T878): a fault
 # of the skeleton or of the session, so the phase's "stops" check fails and
-# carries which unit it was (run 50706252622: user@60000 took over 60 s).
+# carries which unit it was (run 50706252622: user@60000 took over 60 s, with
+# systemd's own 90 s). It lies under those 5 s and well over what a stop
+# takes: 0.5 s at most, mpris-proxy being killed at once (T1518; it held a
+# stop for the 3 s it had before, 3.2 s in run 51675902011).
 STOPS = []
-STOP_SLOW = 15
+STOP_SLOW = 2.0
 
 
 def stop_user(uid):
@@ -133,8 +142,8 @@ def stop_user(uid):
         if not ev and time.monotonic() - t0 > STOP_SLOW:
             # What still has processes in the manager's tree (the user bus
             # may already be gone, so not through systemctl --user).
-            ev.append(f"at {time.monotonic() - t0:.0f} s, still running: {live_units(uid)}")
-        time.sleep(0.5)
+            ev.append(f"at {time.monotonic() - t0:.1f} s, still running: {live_units(uid)}")
+        time.sleep(0.2)
     took = time.monotonic() - t0
     stopped = state in ("inactive", "failed")
     if took > STOP_SLOW or not stopped:
@@ -181,9 +190,9 @@ def quick_stops(V):
     """SV10's measure of the slow stop (T213): a test user's manager
     started and stopped at once, QUICK_PAIRS times (fewer if they take
     more than QUICK_BUDGET seconds). A session unit that ignores SIGTERM
-    just after its start holds such a stop for its stop timeout (90 s by
-    default; mpris-proxy's is bounded to 3 s). Prints how many took over
-    2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
+    just after its start holds such a stop for its stop timeout (5 s by
+    default; mpris-proxy is killed at once, T1518). Prints how many took
+    over 2 s and the longest; a stop over STOP_SLOW fails, as in "stops"."""
     name = "svquick"
     rc, _, err = sh(f"getent passwd {name} >/dev/null || useradd -M -d /nonexistent {name}")
     if rc != 0:
@@ -309,6 +318,65 @@ def manager_env(uid):
         return None
 
 
+OPENABLE_LOCKS = """
+import json, os, re, sys
+uid, found = os.getuid(), []
+for top, _, files in os.walk("/run"):
+    if not os.access(top, os.X_OK):
+        continue
+    for name in files:
+        path = os.path.join(top, name)
+        try:
+            st = os.lstat(path)
+            if st.st_uid == uid or st.st_mode & 0o170000 != 0o100000:
+                continue
+            os.close(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+        except OSError:
+            continue
+        found.append([path, st.st_dev, st.st_ino])
+print(json.dumps(found))
+"""
+
+
+def openable_locks(user):
+    """The lock files under /run that USER can open and does not own: by
+    their name, or by a lock that is held on them now."""
+    p = pwd.getpwnam(user)
+    r = subprocess.run(["python3", "-I", "-c", OPENABLE_LOCKS], user=p.pw_uid, group=p.pw_gid,
+                       extra_groups=os.getgrouplist(user, p.pw_gid), cwd="/", capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return None, r.stderr[-300:]
+    with open("/proc/locks") as f:
+        held = {tuple(m.groups()) for m in re.finditer(r" ([0-9a-f]+):([0-9a-f]+):([0-9]+) ", f.read())}
+    return [p for p, dev, ino in json.loads(r.stdout)
+            if re.search(r"(^|[._-])(lock|lck)$", os.path.basename(p))
+            or ("%02x" % os.major(dev), "%02x" % os.minor(dev), str(ino)) in held], ""
+
+
+def sv16(V, user):
+    """SV16: a lock is held by whoever can open its file, for reading too. So
+    no lock file under /run that is not a person's own can be opened by them."""
+    mine = {"/run/sv16.lock": 0o644, "/run/sv16-root.lock": 0o600, "/run/sv16-held": 0o644}
+    fds = []
+    for path, mode in mine.items():
+        fds.append(os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, mode))
+        os.fchmod(fds[-1], mode)
+    fcntl.flock(fds[-1], fcntl.LOCK_EX)
+    try:
+        found, why = openable_locks(user)
+    finally:
+        for fd, path in zip(fds, mine):
+            os.close(fd)
+            os.unlink(path)
+    V.note("SV16", "ran", found is not None, why or f"{len(found)} found")
+    found = found or []
+    V.note("SV16", "seen", {p for p in found if p in mine} == {"/run/sv16.lock", "/run/sv16-held"},
+           "of the test's own three, the two that a person can open")
+    # /run/sv is the test's own too: its programs and the app source they make.
+    others = [p for p in found if p not in mine and not p.startswith("/run/sv/")]
+    V.note("SV16", "none", others == [], f"others: {others}")
+
+
 def secret_sha():
     with open(f"{STATE}/secret", "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
@@ -318,13 +386,14 @@ def before(user, other, out_user, never_user):
     V = Verdicts({
         "SV1": ["count", "status", "uid", "caps", "nnp", "seccomp", "score", "passwd", "folder"],
         "SV2": ["a1", "a2", "other", "root", "reset", "a3", "other2"],
-        "SV3": ["nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log"],
+        "SV3": ["system", "system-log", "nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log", "boxed", "boxed-log"],
         "SV4": ["session", "session-reset", "app", "app-reset", "logs"],
         "SV5": ["start", "modes", "reply", "service-mac", "user-mac", "root", "core", "filter", "after"],
         "SV6": ["c1", "restart", "c2", "pid-restart", "kill", "c3", "pid-kill", "secret"],
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
+        "SV16": ["ran", "seen", "none"],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
@@ -376,14 +445,21 @@ def before(user, other, out_user, never_user):
     V.note("SV2", "other2", counted(o2, ouid, 1, "user"), o2)
 
     # SV3: refusals, each proved by the service's own log line (its class
-    # for the caller), not by the shared NotAllowed alone. A system unit as
-    # nobody; the user asking for root's call; a process in a Flatpak-named
-    # scope (a sandbox: it may only lose rights). SV2 is the control.
+    # for the caller), not by the shared NotAllowed alone. A system unit with
+    # an account of its own, which the service refuses; one as nobody, which
+    # the crate refuses, because that ID says of no one who it is (T807); the
+    # user asking for root's call; and a caller with one of the two signs of
+    # an app and not the other (T807): a process in a Flatpak-named scope but
+    # in no sandbox, and one in a sandbox but in no such scope. SV2 is the
+    # control.
     mark = journal_mark()
-    rc, n, _ = sh(f"systemd-run --wait -q -P -p User=nobody /usr/bin/python3 -I {ME} client Count", 60)
-    nobody = last_json(n)
-    V.note("SV3", "nobody", rc == 0 and nobody == {"error": NA, "parameters": {}}, nobody)
-    V.note("SV3", "nobody-log", *logged(mark, "rouge-example: uid 65534 (system): Count refused"))
+    account = next(p for p in pwd.getpwall() if 0 < p.pw_uid < 1000 and p.pw_uid != UID)
+    for key, name, line in (("system", account.pw_name, f"rouge-example: uid {account.pw_uid} (system): Count refused"),
+                            ("nobody", "nobody", "caller refused: the peer has no user ID (1 refused so far)")):
+        rc, n, _ = sh(f"systemd-run --wait -q -P -p User={name} /usr/bin/python3 -I {ME} client Count", 60)
+        answer = last_json(n)
+        V.note("SV3", key, rc == 0 and answer == {"error": NA, "parameters": {}}, f"{name}: {answer}")
+        V.note("SV3", f"{key}-log", *logged(mark, line))
     mark = journal_mark()
     ur = user_json(user, "client Reset")
     V.note("SV3", "reset", ur.get("_rc") == 0 and ur.get("error") == NA, ur)
@@ -392,7 +468,14 @@ def before(user, other, out_user, never_user):
     fp = user_json(user, f"moved {mgr}/app.slice/app-flatpak-org.example.Fake-1.scope Count")
     V.note("SV3", "fp", fp.get("error") == NA, fp)
     V.note("SV3", "fp-moved", fp.get("moved_to", "").endswith("/app-flatpak-org.example.Fake-1.scope"), fp.get("moved_to"))
-    V.note("SV3", "fp-log", *logged(mark, f"rouge-example: uid {uid} (sandbox org.example.Fake): Count refused"))
+    V.note("SV3", "fp-log", *logged(mark, f"uid {uid}: caller refused: in an app's scope and in no app's sandbox (1 refused so far)"))
+    main0, mark = main_pid(), journal_mark()
+    # The crate logs the first of its refusals and one in a hundred: a fresh
+    # start of the service makes this one the first.
+    rc, _, err = sh(f"systemctl restart {UNIT}")
+    bx = user_json(user, "boxed Count")
+    V.note("SV3", "boxed", rc == 0 and main_pid() != main0 and bx.get("info") is True and bx.get("error") == NA, f"{bx} {err}")
+    V.note("SV3", "boxed-log", *logged(mark, f"uid {uid}: caller refused: in an app's sandbox and in no app's scope (1 refused so far)"))
 
     # SV4: the forged control group of T213. The user's process moves itself
     # into session.slice and into a scope named after a system app; the move
@@ -447,7 +530,8 @@ def before(user, other, out_user, never_user):
     V.note("SV5", "after", rc == 0 and "rouge-example.socket" not in p5.get("After", ""), f"After={p5.get('After')}")
 
     # SV6: a restart and a kill keep the count and the secret; each is a new
-    # process (its main PID changed).
+    # process (its main PID changed). Killed six times in a row, more often
+    # than systemd's own start limit lets a service come back.
     h1 = secret_sha()
     c1 = call("Count")
     n1 = 1  # root's first since SV2's Reset
@@ -459,15 +543,17 @@ def before(user, other, out_user, never_user):
     p2 = main_pid()
     V.note("SV6", "c2", counted(c2, 0, n1 + 1, "root"), c2)
     V.note("SV6", "pid-restart", p1 > 0 and p2 > 0 and p2 != p1, f"{p1} then {p2}")
-    rc, _, e = sh(f"systemctl kill -s KILL {UNIT}")
-    V.note("SV6", "kill", rc == 0, f"rc={rc} {e}")
-    for _ in range(50):
-        if sh(f"systemctl is-active {UNIT}")[1] != "active":
-            break
-        time.sleep(0.1)
-    c3 = call("Count")
+    kills, start = [], time.time()
+    for _ in range(6):
+        kills.append(sh(f"systemctl kill -s KILL {UNIT}")[0])
+        for _ in range(50):
+            if sh(f"systemctl is-active {UNIT}")[1] != "active":
+                break
+            time.sleep(0.1)
+        c3 = call("Count")
     p3 = main_pid()
-    V.note("SV6", "c3", counted(c3, 0, n1 + 2, "root"), c3)
+    V.note("SV6", "kill", kills == [0] * 6, f"rc={kills}, in {time.time() - start:.1f} s")
+    V.note("SV6", "c3", counted(c3, 0, n1 + 7, "root"), c3)
     V.note("SV6", "pid-kill", p3 > 0 and p3 not in (p1, p2), f"{p2} then {p3}")
     h2 = secret_sha()
     V.note("SV6", "secret", HEX64.match(h1) and h1 == h2, f"{h1[:16]} then {h2[:16]}")
@@ -483,14 +569,15 @@ def before(user, other, out_user, never_user):
     procs = [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}") and _owner(p) == UID]
     V.note("SV7", "processes", procs == [], f"processes of {UID}: {procs}")
     c4 = call("Count")
-    V.note("SV7", "again", counted(c4, 0, n1 + 3, "root"), f"next Count (activated again): {c4}")
+    V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
+    sv16(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
 
@@ -765,6 +852,10 @@ def sv10(V, user, out_user, never_user):
 def after(user, want_secret, want_next):
     V = Verdicts({
         "SV8": ["count", "secret", "modes", "socket"],
+        "SV13": ["limits", "own-limit", "service-at-limit", "account-made", "account-renamed", "account-password",
+                 "room-again", "service-after", "account-wiped", "inside", "inside-removed", "full-again"] + [f"full-{n}" for n in LIMITS],
+        "SV14": ["stopped", "old-layout", "holds-state", "closed", "killed-copying", "nothing-lost-1", "stop-1",
+                 "killed-exchanged", "nothing-lost-2", "stop-2", "started", "nothing-lost", "limits", "service"],
         "SV11": ["control", "stopped", "stops"] + [f"{k}-{c}" for k in "abc" for c in ("socket", "job", "refused", "nothing")]
                 + ["a-unmounted", "b-failed", "c-masked"],
     })
@@ -776,8 +867,204 @@ def after(user, want_secret, want_next):
            and all(st[p].st_mode & 0o7777 == 0o600 for p in (f"{STATE}/secret", f"{STATE}/counts.json")),
            {p: (s.st_uid, oct(s.st_mode)) for p, s in st.items()})
     V.note("SV8", "socket", prop("rouge-example.socket", "ActiveState") == "active", "socket active")
-    sv11(V, r)
-    return V.results(["SV8", "SV11"], needs={"SV11": ["SV8"]})
+    # One that cannot run leaves the others theirs: a fault is its result.
+    for tid, part in (("SV13", sv13), ("SV14", sv14)):
+        try:
+            part(V)
+        except Exception as e:  # noqa: BLE001
+            V.note(tid, "ran", False, f"{type(e).__name__}: {e}")
+    sv11(V, call("Count"))
+    return V.results(["SV8", "SV13", "SV14", "SV11"], needs={"SV11": ["SV8"]})
+
+
+# The size limits of the machine area's folders (os/files/machine-area, task
+# T916): the folder, and its limit in bytes. Parents before what is in them.
+MIB = 1024 * 1024
+LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
+          "shared/bluetooth": 2 * MIB, "services/rouge-example": MIB}
+AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
+
+
+def limits_now():
+    """{folder: its quota group's limit in bytes} for the folders that are
+    subvolumes, and what was read, for the evidence."""
+    rc, out, err = sh(f"btrfs qgroup show -r --raw {AREA}")
+    by_group = {}
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) >= 4 and f[0].startswith("1/") and f[3].isdigit():
+            by_group[f[0][2:]] = int(f[3])
+    got = {}
+    for name in LIMITS:
+        r, ident, _ = sh(f"btrfs inspect-internal rootid {AREA}/{name}")
+        if r == 0 and os.path.isdir(f"{AREA}/{name}") and os.stat(f"{AREA}/{name}").st_ino == 256:
+            got[name] = by_group.get(ident)
+    return got, f"rc={rc} {got} {err[-200:]}"
+
+
+def fill(path, user=None):
+    """Write to PATH until it fails: (bytes written, the error's name)."""
+    code = ("import errno,os,sys\n"
+            "n=0\n"
+            "try:\n"
+            "    f=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT,0o600)\n"
+            "    while n<64<<20:\n"
+            "        n+=os.write(f,os.urandom(4096)); os.fdatasync(f) if n%65536==0 else None\n"
+            "    print(n,'none')\n"
+            "except OSError as e:\n"
+            "    print(n,errno.errorcode.get(e.errno,e.errno))\n")
+    who = {"user": user, "group": user, "extra_groups": []} if user else {}
+    r = subprocess.run([sys.executable, "-I", "-c", code, path], capture_output=True, text=True, timeout=120, **who)
+    words = r.stdout.split()
+    return (int(words[0]), words[1]) if r.returncode == 0 and len(words) == 2 else (-1, r.stderr[-300:])
+
+
+def account(*args, **env):
+    """One request to the account service: (held, the evidence, without the
+    reply's recovery key)."""
+    r = subprocess.run(["/usr/bin/rouge-accounts", *args], env=dict(os.environ, **env), capture_output=True,
+                       text=True, timeout=600)
+    j = last_json(r.stdout)
+    return r.returncode == 0 and j.get("ok") is True, f"{args[0]}: rc={r.returncode} ok={j.get('ok')} {j.get('error', '')}"
+
+
+def sv13(V):
+    """SV13: each folder has its limit; with every limited folder full, an
+    account is made and changed; and a full folder is written again once
+    there is room."""
+    got, read = limits_now()
+    V.note("SV13", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
+    fills = []
+    # The service's own folder, by its own user; then the parents and the
+    # rest, by root, so that every byte the limits allow is taken.
+    for name, user in (("services/rouge-example", UID), ("services", None), ("shared/bluetooth", None),
+                       ("shared", None), ("crash", None)):
+        path = f"{AREA}/{name}/sv13-fill"
+        fills.append(path)
+        n, why = fill(path, user)
+        # What the parent holds already (its children's files) is in its room.
+        V.note("SV13", f"full-{name}", why == "EDQUOT" and 0 <= n <= LIMITS[name], f"{name}: {n} bytes, then {why}")
+    V.note("SV13", "own-limit", os.path.getsize(fills[0]) > LIMITS["services/rouge-example"] // 2,
+           f"the service's folder took {os.path.getsize(fills[0])} bytes")
+    # The limit counts everything under the folder, a subvolume too: with the
+    # folder emptied, one made in it by the service's user takes no more.
+    os.unlink(fills[0])
+    os.sync()
+    inside = f"{AREA}/services/rouge-example/sv13-inside"
+    made = subprocess.run(["btrfs", "subvolume", "create", inside], capture_output=True, text=True, timeout=60,
+                          user=UID, group=UID, extra_groups=[])
+    n, why = fill(f"{inside}/fill", UID) if made.returncode == 0 else (-1, made.stderr[-200:])
+    V.note("SV13", "inside", why == "EDQUOT" and 0 <= n <= LIMITS["services/rouge-example"], f"{n} bytes, then {why}")
+    rc, _, err = sh(f"rm -rf {inside}")
+    V.note("SV13", "inside-removed", rc == 0, f"rc={rc} {err[-200:]}")
+    n, why = fill(fills[0], UID)
+    V.note("SV13", "full-again", why == "EDQUOT", f"{n} bytes, then {why}")
+    try:
+        r = call("Count")
+    except OSError as e:
+        r = {"oserror": str(e)}
+    V.note("SV13", "service-at-limit", True, f"what the service answers with its folder full: {r}")
+    V.note("SV13", "account-made", *account("create", "sv13", "--size", "256M", NEWPASSWORD="sv13-first-password"))
+    V.note("SV13", "account-renamed", *account("update", "sv13", "--real-name", "Beside a full folder"))
+    V.note("SV13", "account-password", *account("passwd", "sv13", PASSWORD="sv13-first-password",
+                                               NEWPASSWORD="sv13-second-password"))
+    for path in fills:
+        if os.path.exists(path):
+            os.unlink(path)
+    os.sync()
+    n, why = fill(f"{AREA}/services/rouge-example/sv13-fill", UID)
+    V.note("SV13", "room-again", n > LIMITS["services/rouge-example"] // 2, f"after removing: {n} bytes, then {why}")
+    os.unlink(f"{AREA}/services/rouge-example/sv13-fill")
+    os.sync()
+    sh(f"systemctl reset-failed {UNIT} rouge-example.socket; systemctl restart {UNIT}")
+    r = call("Count")
+    V.note("SV13", "service-after", "parameters" in r and "count" in r["parameters"], f"Count after: {r}")
+    V.note("SV13", "account-wiped", *account("wipe", "sv13"))
+
+
+def area_files():
+    """Every entry of the area with its owner, mode, size, time and content."""
+    out = {}
+    for d, dirs, files in os.walk(AREA):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            s = os.lstat(p)
+            what = None
+            if os.path.islink(p):
+                what = os.readlink(p)
+            elif os.path.isfile(p):
+                with open(p, "rb") as f:
+                    what = (hashlib.sha256(f.read()).hexdigest(), s.st_mtime_ns)
+            out[os.path.relpath(p, AREA)] = (s.st_mode, s.st_uid, s.st_gid, what)
+    return out
+
+
+def killed_start(command, when):
+    """Run the area's script with COMMAND replaced by one that runs it and,
+    when the shell text WHEN holds for its arguments, kills the script with
+    no chance to tidy up. Returns the script's status."""
+    d = f"/run/sv/kill-{command}"
+    os.makedirs(d, exist_ok=True)
+    with open(f"{d}/{command}", "w") as f:
+        f.write(f'#!/bin/sh\n/usr/bin/{command} "$@"\nr=$?\ncase "$*" in {when}) kill -9 "$PPID" ;; esac\nexit $r\n')
+    os.chmod(f"{d}/{command}", 0o755)
+    return sh(f"PATH={d}:$PATH {AREA_SCRIPT} start >/run/sv/killed-{command}.log 2>&1", 120)[0]
+
+
+def sv14(V):
+    """SV14: an area as an image from before the limits left it (plain
+    folders, no quotas) gets them at its next start with nothing lost, though
+    that start is killed once with a copy made and once just after the
+    exchange."""
+    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
+                    "rouge-crash-logs.service upower.service", 120)
+    V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
+    with open(f"{AREA}/shared/sv14-marker", "w") as f:
+        f.write("sv14\n")
+    # Back to the old layout: the folders plain, the deepest first, and no
+    # quotas.
+    flat = []
+    for name in reversed(list(LIMITS)):
+        d = f"{AREA}/{name}"
+        rc, _, err = sh(f"cp -a {d} {d}.plain && rm -rf {d} && mv -T {d}.plain {d}")
+        flat.append((name, rc, err[-100:]))
+    rc, _, err = sh(f"btrfs quota disable {AREA}")
+    got, _ = limits_now()
+    V.note("SV14", "old-layout", rc == 0 and got == {} and all(r == 0 for _, r, _ in flat),
+           f"quota disable rc={rc} {err[-100:]}; {flat}; subvolumes left {got}")
+    before = area_files()
+    V.note("SV14", "holds-state", {"services/rouge-example/secret", "services/rouge-example/counts.json",
+                                   "accounts/key", "shared/sv14-marker"} <= set(before), f"{len(before)} entries")
+    rc, _, err = sh("systemctl stop rouge-machine-area.service")
+    V.note("SV14", "closed", rc == 0 and not os.path.ismount(AREA), f"rc={rc} {err[-200:]}")
+    # The first kill: after the first copy, before the exchange.
+    rc = killed_start("cp", "*--reflink=never*")
+    part = [n for n in LIMITS if os.path.isdir(f"{AREA}/{n}.limit-new")]
+    V.note("SV14", "killed-copying", rc in (137, -9) and os.path.ismount(AREA) and part == ["shared"],
+           f"status {rc}; copies left: {part}")
+    V.note("SV14", "nothing-lost-1", {k: v for k, v in area_files().items() if ".limit-new" not in k} == before,
+           "every entry as it was, beside the copy")
+    V.note("SV14", "stop-1", sh(f"{AREA_SCRIPT} stop")[0] == 0 and not os.path.ismount(AREA), "stopped")
+    # The second: just after an exchange, the old folder still at .limit-new.
+    rc = killed_start("mv", "*--exchange*")
+    part = [n for n in LIMITS if os.path.isdir(f"{AREA}/{n}.limit-new")]
+    V.note("SV14", "killed-exchanged", rc in (137, -9) and part == ["shared"] and os.stat(f"{AREA}/shared").st_ino == 256,
+           f"status {rc}; old folders left: {part}")
+    V.note("SV14", "nothing-lost-2", {k: v for k, v in area_files().items() if ".limit-new" not in k} == before,
+           "every entry as it was, beside the old folder")
+    V.note("SV14", "stop-2", sh(f"{AREA_SCRIPT} stop")[0] == 0 and not os.path.ismount(AREA), "stopped")
+    # The next start, as any start of the machine.
+    rc, _, err = sh("systemctl start rouge-machine-area.service", 120)
+    V.note("SV14", "started", rc == 0 and os.path.ismount(AREA), f"rc={rc} {err[-200:]}")
+    after = area_files()
+    differ = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    V.note("SV14", "nothing-lost", not differ, f"entries that differ: {differ[:20]}")
+    got, read = limits_now()
+    V.note("SV14", "limits", got == LIMITS, f"wanted {LIMITS}, read {read}")
+    rc, _, err = sh("systemctl start rouge-accounts.service rouge-example.socket", 120)
+    r = call("Count") if rc == 0 else {"rc": err[-200:]}
+    V.note("SV14", "service", "parameters" in r, f"Count after: {r}")
+    os.unlink(f"{AREA}/shared/sv14-marker")
 
 
 def sv11(V, control):
@@ -880,6 +1167,20 @@ def moved(target, method):
     print(json.dumps(r))
 
 
+def boxed(method):
+    """The call from inside a sandbox with Flatpak's mark, a file bound over
+    /.flatpak-info, made in this process's own control group."""
+    r, w = os.pipe()
+    os.write(w, b"[Application]\nname=org.example.Fake\n")
+    os.close(w)
+    os.set_inheritable(r, True)
+    os.execv("/usr/bin/bwrap", [
+        "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
+        "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "client":
@@ -891,6 +1192,15 @@ def main():
         churn(sys.argv[2])
     elif cmd == "moved":
         moved(sys.argv[2], sys.argv[3])
+    elif cmd == "boxed":
+        boxed(sys.argv[2])
+    elif cmd == "in-box":
+        try:
+            r = call(sys.argv[2])
+        except OSError as e:
+            r = {"oserror": str(e)}
+        r["info"] = os.path.exists("/.flatpak-info")
+        print(json.dumps(r))
     elif cmd == "before":
         res, carry = before(*sys.argv[2:6])
         print(json.dumps({"results": res, "carry": carry}))

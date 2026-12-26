@@ -1,5 +1,8 @@
 # Controls: SwiftUI's inventory against ours
 
+**State: a study** (T177, 2026-12-18), not kept current. What the library has now is in [its
+README](../../packages/components/README.md).
+
 T177, 2026-12-18. The owner asked: "Do an inventory of standard SwiftUI controls, and tell me what
 we're missing", and named the fancier pieces too ("like the animated numbers (when counting down
 a time for example)"). This document lists them so that the owner can choose what gets built. It

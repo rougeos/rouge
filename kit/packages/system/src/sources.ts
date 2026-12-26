@@ -2,6 +2,9 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import type { WriteResult } from "./family.ts";
+import { automaticBrightness } from "./powerService.ts";
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -12,14 +15,15 @@ export type SystemValue<T> =
 
 export type Source<T> = HelperSource<T> | OwnSource<T>;
 
-/** A source read in the app's own process, from files alone: no helper. */
+/** A source read in the app's own process, from files or a service of ours: no helper. */
 export interface OwnSource<T> {
   /** A family of its own: it holds this source and no other. */
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, and
+   *  `onUnknown` where what was read may be so no longer, until a next `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -33,12 +37,21 @@ export interface HelperSource<T> {
   /** Served only while it is watched, which the helper is told: serving it costs more than
    *  listening does. */
   readonly isOnDemand?: boolean;
+  /** `noService`, not `unknown`, where there is no helper to ask: on a Mac. */
+  readonly isAbsentWithoutHelper?: boolean;
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
-export interface WritableSource<T, W> extends HelperSource<T> {
+export type WritableSource<T, W> = WritableHelperSource<T, W> | WritableOwnSource<T, W>;
+
+export interface WritableHelperSource<T, W> extends HelperSource<T> {
   /** The write as the helper's JSON. */
   readonly write: (value: W) => unknown;
+}
+
+export interface WritableOwnSource<T, W> extends OwnSource<T> {
+  /** Asks for `value`. A `done` comes once the source has the value it led to. */
+  readonly request: (value: W) => Promise<WriteResult>;
 }
 
 export type BatteryState = "charging" | "discharging" | "empty" | "full" | "notCharging";
@@ -118,6 +131,62 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
+/** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
+ *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
+export interface AppIconFile {
+  /** The folder's absolute path. */
+  readonly folder: string;
+  readonly file: string;
+  /** Another text when the file is another: what a decoded icon is kept by, with the file. */
+  readonly stamp: string;
+}
+
+/** What is known of an app installed, beside its name and its icon. */
+export interface NamedApp {
+  /** Part of the system, whatever the person has installed under the same id. */
+  readonly isSystem: boolean;
+  /** Left out of a list of apps to start. It still has windows to name. */
+  readonly isUnlisted: boolean;
+}
+
+/** The apps installed: ours by their declarations, every other by its desktop entry. */
+export interface AppNames {
+  /** Each app once, by its own id. The two maps below have the other ids of its windows too. */
+  readonly apps: ReadonlyMap<string, NamedApp>;
+  /** Each app's name by its id, as a window gives it, in the session's language where the app has
+   *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
+   *  window's claim: to be shown, never trusted. */
+  readonly names: ReadonlyMap<string, string>;
+  /** Each app's icon by the same ids, of the apps that have one. */
+  readonly icons: ReadonlyMap<string, AppIconFile>;
+}
+
+function readAppNames(json: unknown): AppNames {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows: readonly unknown[] = Array.isArray(o.apps) ? o.apps : [];
+  const folders: readonly unknown[] = Array.isArray(o.iconFolders) ? o.iconFolders : [];
+  // Maps and not objects: an id may be any word, `constructor` too.
+  const installed = new Map<string, NamedApp>();
+  const names = new Map<string, string>();
+  const icons = new Map<string, AppIconFile>();
+  for (const row of rows) {
+    const [id, name, kind, at, file, stamp]: readonly unknown[] = Array.isArray(row) ? row : [];
+    if (typeof id !== "string" || typeof name !== "string") continue;
+    names.set(id, name);
+    // The helper's bits: an app's own id, an app of the image, one that is not listed.
+    if (typeof kind === "number" && (kind & 1) !== 0) {
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+    }
+    const folder = typeof at === "number" ? folders[at] : undefined;
+    if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
+      icons.set(id, { folder, file, stamp });
+    }
+  }
+  return { apps: installed, names, icons };
+}
+
+const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
+
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
 /** The media player shown: the last to start playing among those on the session bus. Its text is
@@ -132,8 +201,10 @@ export interface MediaPlayer {
   /** A number the helper gives the song: another when its title, its artist or the player's own id
    *  for it changes. `player.artwork` names its song by it. */
   readonly track: number | undefined;
-  /** The player's own name ("Music"). */
-  readonly name: string | undefined;
+  /** The id of the app behind the player, found from its process and never from what it says of
+   *  itself, which any program can say. Undefined for a program that is no app (one started in a
+   *  terminal), or where it is not certain: show its track, and no app. */
+  readonly appId: string | undefined;
   readonly title: string | undefined;
   /** The artists, joined with ", ". */
   readonly artist: string | undefined;
@@ -142,6 +213,8 @@ export interface MediaPlayer {
   readonly canPause: boolean;
   readonly canGoNext: boolean;
   readonly canGoPrevious: boolean;
+  /** Whether it can go to a place in its track (the `seek` write): never in a stream. */
+  readonly canSeek: boolean;
   /** The track's length in seconds; undefined for a stream, or where the player does not say
    *  (or says what cannot be: a length of 0 or less, or past a week). */
   readonly length: number | undefined;
@@ -170,11 +243,12 @@ export function mediaPositionAt(position: MediaPosition, length: number | undefi
 
 export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
-/** A press on the player shown: what, and on which (its `player`). */
-export interface MediaPlayerWrite {
-  readonly action: MediaPlayerAction;
-  readonly player: number;
-}
+/** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
+ *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+export type MediaPlayerWrite =
+  | { readonly action: MediaPlayerAction; readonly player: number }
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -194,7 +268,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     isPresent,
     player: isPresent ? numberOf(o.player) : undefined,
     track: isPresent ? numberOf(o.track) : undefined,
-    name: text(o.name),
+    appId: text(o.appId),
     title: text(o.title),
     artist: text(o.artist),
     state: PLAYER_STATES.find((s) => s === o.state),
@@ -202,6 +276,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     canPause: o.canPause === true,
     canGoNext: o.canGoNext === true,
     canGoPrevious: o.canGoPrevious === true,
+    canSeek: o.canSeek === true,
     length: length !== undefined && length > 0 ? length : undefined,
     position: readMediaPosition(o.position, at),
   };
@@ -211,7 +286,10 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) => ({ action: value.action, player: value.player }),
+  write: (value) =>
+    value.action === "seek"
+      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
+      : { action: value.action, player: value.player },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of
@@ -257,3 +335,138 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
+
+/** The brightness family: whether the light around the computer sets it. */
+export const brightness = { automatic: automaticBrightness } as const;
+
+/** One start of an app that is not over. An app has several while a copy runs beside it, or where it
+ *  runs in a sandbox that has a unit of its own. */
+export interface AppRun {
+  /** The app's id, as in `apps.names`, by the name of its unit: to be shown, never trusted. */
+  readonly id: string;
+  /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
+  readonly start: string;
+  readonly state: "starting" | "running" | "ending";
+}
+
+/** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
+ *  that is a program's normal end or somebody's word. */
+export interface AppEnd {
+  readonly id: string;
+  readonly start: string;
+  /** `fault`: it crashed, or the system ended it for the memory it held. `exited`: it went by itself. */
+  readonly how: "fault" | "exited";
+  /** What it exited with, or the number of its fault's signal. */
+  readonly status: number;
+}
+
+export interface AppRuns {
+  readonly runs: readonly AppRun[];
+  /** Those seen to end while this was watched, each until its app's next start. */
+  readonly ends: readonly AppEnd[];
+}
+
+const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
+
+function readAppRuns(json: unknown): AppRuns {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
+  const runs = rows(o.runs).flatMap((row): AppRun[] => {
+    const state = RUN_STATES.find((s) => s === row?.state);
+    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+  });
+  const ends = rows(o.ends).flatMap((row): AppEnd[] =>
+    typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
+      ? [{ id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status }]
+      : []);
+  return { runs, ends };
+}
+
+/** Written to, it ends the start named (`forceQuit`). */
+const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+
+/** The names and the icons of the apps installed, and how each start of an app goes and ended, by
+ *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
+ *  own process. */
+export const apps = { names, running, runs } as const;
+
+/** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
+export type StorageReason = "busy" | "not-read" | "not-known";
+
+/** A number of bytes, in one of three states. Only a `whole` 0 means that there is nothing. */
+export type StorageFigure =
+  | { readonly kind: "whole"; readonly bytes: number }
+  /** At least this much, which may be 0. */
+  | { readonly kind: "partial"; readonly bytes: number; readonly reason: StorageReason }
+  | { readonly kind: "missing"; readonly reason: StorageReason };
+
+/** Another account's folder, in an administrator's report. */
+export interface StorageAccount {
+  /** Tells the lines of one report apart, also two with no account. Good while the service runs. */
+  readonly key: string;
+  /** Undefined for a folder with no account. */
+  readonly user: string | undefined;
+  readonly holds: StorageFigure;
+}
+
+/** Where the disk's space is, for the person signed in (T803). Each byte is in one of `used`,
+ *  `others`, `system`, `kept`, `free` and `shared`, where all of them are whole. */
+export interface StorageReport {
+  readonly view: "own" | "admin";
+  /** The disk's size. */
+  readonly capacity: StorageFigure;
+  readonly used: StorageFigure;
+  /** What the person can write now. */
+  readonly free: StorageFigure;
+  /** Unused space open to everyone signed in: an upper bound and no promise. "Up to" `free` plus
+   *  `shared` is said only when both are whole. */
+  readonly shared: StorageFigure;
+  readonly others: StorageFigure;
+  readonly system: StorageFigure;
+  /** Kept for updates. */
+  readonly kept: StorageFigure;
+  /** The other accounts, for an administrator only. Undefined otherwise, and where their list
+   *  could not be read. */
+  readonly accounts: readonly StorageAccount[] | undefined;
+}
+
+const STORAGE_REASONS: readonly StorageReason[] = ["busy", "not-read"];
+
+function readStorageFigure(json: unknown): StorageFigure {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const reason = STORAGE_REASONS.find((r) => r === o.reason) ?? "not-known";
+  const bytes = numberOf(o.bytes);
+  // Never a 0 that was not said.
+  if (bytes === undefined || (o.kind !== "whole" && o.kind !== "partial")) return { kind: "missing", reason };
+  return o.kind === "whole" ? { kind: "whole", bytes } : { kind: "partial", bytes, reason };
+}
+
+function readStorageReport(json: unknown): StorageReport {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const view = o.view === "admin" ? "admin" : "own";
+  const accounts = view === "admin" && Array.isArray(o.accounts) ? (o.accounts as readonly Record<string, unknown>[]) : undefined;
+  return {
+    view,
+    capacity: readStorageFigure(o.capacity),
+    used: readStorageFigure(o.used),
+    free: readStorageFigure(o.free),
+    shared: readStorageFigure(o.shared),
+    others: readStorageFigure(o.others),
+    system: readStorageFigure(o.system),
+    kept: readStorageFigure(o.kept),
+    accounts: accounts?.map((a) => ({
+      key: String(a.key),
+      user: typeof a.user === "string" ? a.user : undefined,
+      holds: readStorageFigure(a.holds),
+    })),
+  };
+}
+
+const report: HelperSource<StorageReport> = { family: "storage", name: "storage.report", read: readStorageReport, isAbsentWithoutHelper: true };
+
+/** The storage family: where the disk's space is. `noService` means "no reading": no report was
+ *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
+ *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
+export const storage = { report } as const;

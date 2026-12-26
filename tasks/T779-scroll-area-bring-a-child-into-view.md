@@ -1,11 +1,11 @@
 ---
 id: T779
 title: Scroll area: bring a child into view, sideways too
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:53Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Today a scroll area can be shown at its start or its end only from top to bottom
 - [x] In a scroll area that scrolls sideways, start and end mean its left and right ends
 - [x] A child named by its key is brought into view by the smallest move, along both axes, in the frame that draws the change that added it
 - [x] Moving the keyboard's focus into a child that is out of sight brings it into view, or it is written why an app does that itself
-- [ ] Checked on both architectures and on macOS; protocol.md and changes.md say it; Files' columns sample uses it
+- [x] Checked on both architectures and on macOS; protocol.md and changes.md say it; Files' columns sample uses it
 
 ## Log
 
@@ -50,3 +50,17 @@ Today a scroll area can be shown at its start or its end only from top to bottom
   - macOS: the window draws now, and the first two results pass. Then the check stopped, waiting for a frame after a press that changes nothing. It now reads the places at rest, and asks a frame only of a press that must draw one.
   - unit-pictures (arm64): the check's app had two classes in one className, which the structure test refuses. Fixed; that test was missing from the remote jobs.
   - main merged in (dbeec5a31). A remote job runs the rewritten check before and after, with the packages' unit tests.
+- 2026-12-23T14:32Z Hosted run 51351674651 on dbeec5a31: every arm64 job and the macOS job passed; x86_64 was still running when read.
+  - scroll-into-view on macOS: 8 results, all PASS. The ninth, the focus ring, needs real keys and is Linux's.
+  - Not run: the rewritten check on main's code, with 10 repeats on the change. The build machine refused the job (13 GB free, 15 needed). The version before it did fail on main (20261223-123735-1f36), and the ways it judges a move are the same.
+- 2026-12-23T14:34Z Taken by the coordinator for the joint run at dbeec5a31. The proof on main's code may follow the landing.
+- 2026-12-23T14:49Z The short job is on the build machine (20261223-144950-4565): the check on main's code, which must fail, and ten repeats with the change.
+- 2026-12-23T14:57Z The missing proof is there (remote job 20261223-144950-4565, on dbeec5a31):
+  - on main's code the check fails at each of the five cases it reaches: end, start, smallest move, both axes, added column. It stops there, as main has no focusFirst, so the four focus checks were not run on main.
+  - With the change: ten repeats, 9 results each, 90 PASS, no FAIL.
+- 2026-12-23T16:32Z checked: Checked on both architectures and on macOS; protocol.md and changes.md say it; Files' columns sample uses it
+- 2026-12-23T16:32Z done
+
+## Result
+
+A child can be brought into view, sideways too: native.reveal and native.focusFirst. On main with the renderer's pin; checked on arm64, macOS and x86_64 (run 51367326535).

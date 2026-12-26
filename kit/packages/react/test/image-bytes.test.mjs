@@ -27,25 +27,40 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 /** The bytes the native module holds, by number. */
 const held = new Map();
+/** The number of the bytes each element names, as the batches say. */
+const named = new Map();
 globalThis.__kitHost = {
   connect() {},
-  apply() {},
+  apply(json) {
+    for (const [op, id, a, b] of JSON.parse(json).ops) {
+      const props = op === "c" ? b : op === "u" ? a : undefined;
+      if (props?.image) {
+        named.set(id, props.image.source.bytes);
+        assert.ok(held.has(props.image.source.bytes), "named once they are there");
+      }
+      if (op === "d") named.delete(a);
+    }
+  },
   request() { return "null"; },
   putBytes: (id, bytes) => held.set(id, bytes),
-  dropBytes: (id) => held.delete(id),
+  dropBytes(id) {
+    assert.ok(![...named.values()].includes(id), "dropped once nothing names them");
+    held.delete(id);
+  },
 };
-const { render } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
+const { instantly, render, stats } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
-// React visits what a commit removed in the passive effects it flushes after it, and what nothing
-// uses is dropped with the batch after that: a line of text that changes sends one.
-const settle = () => new Promise((r) => setTimeout(r, 30));
-let batches = 0;
+// React visits what a commit removed in the passive effects it flushes some turns after it. No batch
+// need follow: none does once an app's last window has closed (T811).
+let how = (commit) => commit();
 const show = async (...images) => {
-  const pictures = images.map(([key, bytes, label]) => h("image", { key, label, image: { source: { bytes } } }));
-  render(h("view", null, h("text", null, "before"), pictures));
-  await settle();
-  render(h("view", null, h("text", null, `batch ${++batches}`), pictures));
-  await settle();
+  const { commits } = stats;
+  how(() => render(h("view", null, h("text", null, `commit ${commits}`),
+    images.map(([key, bytes, label]) => h("image", { key, label, image: { source: { bytes } } })))));
+  const end = performance.now() + 30_000;
+  while (stats.commits === commits && performance.now() < end) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 100; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(stats.commits, commits + 1, "one batch, and none after it");
 };
 
 test("bytes shown by two elements stay until the second has gone, however often the first has rendered", async () => {
@@ -77,6 +92,18 @@ test("other bytes for the same element let the old ones go", async () => {
   const [old, next] = [new Uint8Array([1]), new Uint8Array([2])];
   await show(["one", old, "a"]);
   await show(["one", next, "a"]);
+  assert.deepEqual([...held.values()], [next]);
+  await show();
+  assert.equal(held.size, 0);
+});
+
+// React then visits what the commit removed before the commit's own batch has gone.
+test("so they are when a commit is made at once", async (t) => {
+  how = instantly;
+  t.after(() => { how = (commit) => commit(); });
+  const [old, next] = [new Uint8Array([1]), new Uint8Array([2])];
+  await show(["one", old, "a"], ["two", next, "a"]);
+  await show(["two", next, "a"]);
   assert.deepEqual([...held.values()], [next]);
   await show();
   assert.equal(held.size, 0);

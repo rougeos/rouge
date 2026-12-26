@@ -1,12 +1,11 @@
 ---
 id: T613
 title: Menu bar: an app's name from what it installed, not from a table (Files shows its id today)
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
-blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
+updated: 2026-12-23T17:20Z
 ---
 
 ## Goal
@@ -24,7 +23,7 @@ Two steps:
 
 - [x] Every app in the image shows its name in the bar; a check holds it for Files
 - [x] A design for names from installed declarations and desktop entries, read by the coordinator
-- [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+- [x] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
 
 ## Log
 
@@ -87,3 +86,31 @@ Two steps:
   - Hidden removes the id from later folders, and a shadowed entry's window class goes;
   - the four checks repaired. A small tool now sees every call the helper makes about a file, so a check can leave one unanswered (a hung file system) and can say what was opened.
   - Next: that run, then each fault put in on the build machine to see its check fail, and the numbers measured again.
+- 2026-12-23T14:52Z On it again after the restart. Its run of 50add09f (51353071146): every check of the apps passes but one, and the fault was in the checks' own tool.
+  - Folders that are not there were said not to answer. The tool that sees the helper's calls never answered one whose path it could not read, and Rust's library makes such a call once, with no path, to learn whether the kernel has it. The folder's thread was stuck on the tool, not in the helper.
+  - The tool now lets such a call go on.
+  - Found in the numbers of the same run, and changed: one more app installed was told after 212 ms, 110 before the repairs. The file an installer writes beside the entry cost a rest of its own. All that comes in one rest is now looked at together.
+  - Main is merged in, so that the run that goes now is of what would land.
+- 2026-12-23T15:17Z The hosted run on 844e83754 is green on arm64, and the coordinator has read and accepted the reader's three files whole.
+  - One comment corrected since (42d84b5cc).
+  - The fourteen faults are waiting for a place on the build machine. After them: the numbers and the as-built notes in the documents.
+- 2026-12-23T15:30Z The documents now hold the green run's figures and what was built otherwise (ea1557da7). The faults still wait for a place on the build machine.
+- 2026-12-23T15:35Z Main is merged in (8fa84d907). It had gained the running apps (T788) under the same family as the names.
+  - A fault found by the apps coordinator and here: the package runs one reader a family, so the second of the two to be watched never started. The running apps have a family of their own now, with a test in both orders that fails when the fault is put back.
+  - The type of the names is AppNames, as the coordinator ruled; InstalledApps stays the store service's.
+  - Lands after the pin and the tree with T817, with main merged once more; the fourteen faults still wait for the build machine.
+- 2026-12-23T15:56Z The fourteen faults on the build machine: thirteen are caught by name.
+  - The fourteenth showed a fault of its check, not of the reader. It replaced one file 65,000 times a second and wanted its name to follow, which a listing of the folder there seems to pass by.
+  - The check now follows a second file beside it, and holds the thread to 3% of a core in place of 12% (it uses 1.4%). It runs again on the same machine, with a measurement of the listing alone.
+- 2026-12-23T16:05Z All 14 faults are now seen by name, on the build machine (aarch64).
+  - The check 'written-to-without-end' was wrong and the reader was right: 299 of 300 listings of a folder miss a file that is replaced without end, and none misses another file. The check follows a second file now, and passes in three runs of three: 1.6% of a core, a change beside it told in 3.8 s at most.
+  - Not run yet: the head with main merged in, on a hosted runner. It is run once, after main is merged in again with the pin and T817's tree.
+- 2026-12-23T16:06Z Coordinator: no run of its own and no further merge of main. a25a70d75 lands from the joint tree, whose two runs have d88e555f6 in them; what came after is a comment and figures.
+- 2026-12-23T17:20Z checked: Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+- 2026-12-23T17:20Z done
+
+## Result
+
+On main (f75797a9b). The bar's names come from what is installed, for our apps and for others; the table is gone.
+
+All 14 faults put in were seen by name. Not seen yet: the names in the bar on the image, which comes with the image's next pin (T704).

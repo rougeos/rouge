@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:38Z
+updated: 2026-12-24T09:54Z
 ---
 
 ## Goal
@@ -18,3 +18,15 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 
 - [ ] Design Rouge-only Apple Silicon partition layout (minimal required Apple boot/Recovery containers + Rouge) and standalone on-device firmware update flow integrated with Q300/Q114
 - [ ] Verify a Rouge-only install boots cleanly with Wi-Fi, Bluetooth, and Touch ID without a full macOS partition and can refresh radio firmware on-device
+
+## Log
+
+- 2026-12-23T16:04Z Drafted the Rouge-only Apple Silicon install and standalone firmware update plan:
+  - The machine keeps what it needs to go back to macOS without a second computer (about 8 GiB instead of 40 to 60 GiB for a full dual-boot install), giving the rest of the disk to Rouge.
+  - Per-machine radio, camera tuning, and install-time light-sensor calibration data live in the machine's encrypted area with versioned rollback, aligning with Q300 and Q114.
+  - Routine radio and camera tuning refreshes run through a separate on-device updater, keeping boot-time extraction offline.
+- 2026-12-24T06:58Z OS coordinator (#9601) ruled on T474 Phase 2:
+  - Machine-area state lives under /var/lib/rouge/area/services/rouge-apple-fwextract/ (StateDirectory=, 0700), with a small post-rouge-machine-area.service oneshot copying only the single factory file (no manifest/generations until Phase 4 updater).
+  - Verified read-only on bare-metal M1 that the light-sensor calibration is not present in DT, iBootSystemContainer, or NOR/NVMe SysCfg and requires a one-time macOS capture.
+  - Holding the reader until the manual hardware batch at the end, when both manual steps will go into one owner inbox question.
+- 2026-12-24T09:54Z Noted os-coordinator #9844 (T916, ccfa7f54b): when Phase 2 adds state under /var/lib/rouge/area/services/rouge-apple-fwextract/, declare its size limit in /usr/lib/rouge/area.d/rouge-apple-fwextract.conf (<= 4 MiB, sized for atomic replace; os/docs/service.md).

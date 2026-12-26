@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
 import { capture, when } from "../src/template.ts";
+import { until } from "./commits.mjs";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -41,8 +42,11 @@ globalThis.__kitHost = {
   },
 };
 const { render, toWire, decodedImage } = await import(pathToFileURL(join(dir, "react.mjs")).href);
-const settle = () => new Promise((r) => setTimeout(r, 20));
-const ops = () => batches.splice(0).flatMap((b) => b.ops);
+/** What the next batch says. */
+const ops = async () => {
+  await until(() => batches.length > 0, "a batch");
+  return batches.splice(0).flatMap((b) => b.ops);
+};
 const pixels = (width, height) => ({ width, height, rgba: new Uint8Array(width * height * 4) });
 const image = (picture) => h("image", { image: { source: { pixels: picture } }, style: { w: 16, h: 16 } });
 
@@ -58,19 +62,16 @@ test("the pixels cross once; an element and a record carry their number", async 
   const picture = made.image;
   assert.deepEqual([picture.width, picture.height], [2, 1]);
   render(h("view", null, image(picture), h("tlist", { template: {}, keyField: "k", items: [{ k: 1, p: picture }, { k: 2, p: null }] })));
-  await settle();
-  const sent = ops();
+  const sent = await ops();
   assert.deepEqual(sent.find((o) => o[0] === "c" && o[2] === "image")[3].image, { source: { pixels: 1 } });
   assert.deepEqual(sent.find((o) => o[0] === "rd")[4], [{ k: 1, p: { pixels: 1 } }, { k: 2, p: null }]);
   // The same picture in another render: nothing is sent.
   render(h("view", null, image(picture), h("tlist", { template: {}, keyField: "k", items: [] })));
-  await settle();
-  assert.ok(!ops().some((o) => o[0] === "u" && o[2].image), "the element's picture is unchanged");
+  assert.ok(!(await ops()).some((o) => o[0] === "u" && o[2].image), "the element's picture is unchanged");
   assert.equal(puts.length, 1);
   // Another of the same size is another picture.
   render(h("view", null, image(decodedImage(pixels(2, 1)).image), h("tlist", { template: {}, keyField: "k", items: [] })));
-  await settle();
-  assert.deepEqual(ops().filter((o) => o[0] === "u").map((o) => o[2].image), [{ source: { pixels: 2 } }]);
+  assert.deepEqual((await ops()).filter((o) => o[0] === "u").map((o) => o[2].image), [{ source: { pixels: 2 } }]);
 });
 
 test("released, it is nothing", () => {

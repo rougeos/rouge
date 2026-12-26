@@ -28,6 +28,11 @@ pub(crate) fn multiline_split(st: &Style) -> (Style, Style) {
     (outer, inner)
 }
 
+/// The key of the box a multi-line field keyed `key` is drawn in, which is what scrolls.
+pub(crate) fn box_key(key: &str) -> String {
+    [key, "/box"].concat()
+}
+
 /// The box a multi-line field is drawn in: a scroll viewport as tall as the field's text,
 /// between its least and greatest heights, clipping the text to the box and scrolling it inside
 /// once the text is taller. The renderer keeps the caret's line in view in this viewport in the
@@ -41,7 +46,7 @@ pub(crate) fn multiline_box(field: El, key: &str, st: &Style, forced_ring: Optio
     let mut st = st.clone();
     let focus_ring = st.focus.as_mut().and_then(|f| f.ring.take());
     let visible_ring = st.focus_visible.as_mut().and_then(|f| f.ring.take());
-    let mut b = col().key(format!("{key}/box")).scroll(ScrollSpec::default());
+    let mut b = col().key(box_key(key)).scroll(ScrollSpec::default());
     b = paint::apply_border(b, &st, dark, false);
     if let Some(r) = focus_ring {
         b = b.focus_within_ring(r.0, r.1, paint::cv(&r.2, dark))

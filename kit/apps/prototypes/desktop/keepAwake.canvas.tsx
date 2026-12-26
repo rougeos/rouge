@@ -3,16 +3,17 @@
 // visible. Can we explore this as a tile in control center instead?"). Two ways, over made-up apps:
 // the Keep Awake tile says which app does it, or the apps have a tile of their own that is there
 // only while one asks. The first entry shows both in each case; in the second they work, in the
-// column on black (notificationsOnBlack.canvas.tsx).
+// column the clock opens. The Control Center is the approved one (kit/design/notifications.md,
+// section 15).
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Column, Preview, Row, SegmentedControl } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { Desktop } from "./desktop.tsx";
 import { NotificationCenter } from "./notificationCenter.tsx";
 import { IN_CENTER } from "./notifications.ts";
 import { QuickControls, type AwakeApp, type AwakeLook, type QuickDetailKind } from "./quickControls.tsx";
-import { barFrame, cornerRadius, type BarMetrics } from "./screen-corners.ts";
+import { barFrame, type BarMetrics } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
@@ -26,7 +27,7 @@ type Case = "one" | "two" | "stopped" | "none";
 interface Shown {
   readonly caption: string;
   readonly apps: readonly AwakeApp[];
-  readonly detail?: QuickDetailKind;
+  readonly menu?: QuickDetailKind;
 }
 
 //
@@ -37,7 +38,7 @@ const GROUP = "Prototypes/Desktop";
 
 const SCREEN_W = 1440;
 const SCREEN_H = 900;
-const COLUMN_W = 360;
+const COLUMN_W = 392;
 
 /** The bar's metrics, as the desktop entries measure them (desktop.canvas.tsx). */
 const BAR: BarMetrics = { w: SCREEN_W, h: 28, pad: 16, firstH: 18, lastH: 18 };
@@ -57,7 +58,7 @@ const SHOWN: readonly Shown[] = [
   { caption: "One app keeps the screen on", apps: CASES.one.apps },
   { caption: "Two apps", apps: CASES.two.apps },
   { caption: "After a press on the tile: stopped", apps: CASES.stopped.apps },
-  { caption: "What the chevron opens, one of two stopped", apps: [app("Cinema"), app("Slides", true)], detail: "awake" },
+  { caption: "The chevron's menu, one of two stopped", apps: [app("Cinema"), app("Slides", true)], menu: "awake" },
 ];
 
 const LOOKS: Readonly<Record<AwakeLook, { readonly label: string; readonly title: string }>> = {
@@ -102,7 +103,8 @@ const Pane = tiwi(Column)`
   gap-1
 `;
 
-// The column's black, as the Control Center's own entries draw it (controlCenter.canvas.tsx).
+// The column's black, as the Control Center's own entries draw it (controlCenter.canvas.tsx). The
+// open menu reaches past it, at its end and below: the page has room for that.
 const Black = tiwi(Column)`
   w-[360px]
   px-4
@@ -150,14 +152,13 @@ const Choice: FC<ChoiceProps> = props => {
     <Section>
       <Title>{LOOKS[look].title}</Title>
       <Panes>
-        {SHOWN.map(({ caption, apps, detail }, i) => (
+        {SHOWN.map(({ caption, apps, menu }, i) => (
           <Pane key={caption}>
             <Caption>{caption}</Caption>
             <Black appearance="dark" $look={look}>
               <QuickControls
-                layout="pairs"
                 isDoNotDisturb={false}
-                initialDetail={detail}
+                initialMenu={menu}
                 initialAwakeApps={apps}
                 awakeLook={look}
                 testID={`ka-${look}-${i}`}
@@ -171,12 +172,13 @@ const Choice: FC<ChoiceProps> = props => {
   );
 };
 
-/** The laptop's screen with the column open: the icon before the clock closes and opens it. */
+/** The laptop's screen with the column open: the clock closes and opens it. */
 const Screen: FC<ScreenProps> = props => {
   const { look, apps } = props;
   const [isOpen, setIsOpen] = useState(true);
   const [isDoNotDisturb, setIsDoNotDisturb] = useState(false);
-  const frame = barFrame("r16", "black", BAR)!;
+  // The bar's ends as the column's own entries have them (notificationsOnBlack.canvas.tsx).
+  const frame = { ...barFrame("r16", "black", BAR)!, ps: 16, pe: 16 };
   const toggle = () => setIsOpen(!isOpen);
   const close = () => setIsOpen(false);
 
@@ -186,29 +188,22 @@ const Screen: FC<ScreenProps> = props => {
         <Desktop
           layout="bar-and-dock"
           barFrame={frame}
-          clock={{ isOpen: false, isDoNotDisturb, onPress: toggle }}
-          controlCenter={{ isOpen, onPress: toggle }}
+          clock={{ isOpen, isDoNotDisturb, hasControls: true, onPress: toggle }}
           crop={{
             width: COLUMN_W,
             isOpen,
             screenWidth: SCREEN_W,
             screenHeight: SCREEN_H,
-            edgeRadius: cornerRadius("r16"),
-            motion: undefined,
-            isDockRecentered: false,
             onDesktopPress: close,
             panel: (
               <NotificationCenter
                 design="column"
-                isControlsFirst
                 notices={IN_CENTER}
                 openSources={[]}
                 isDoNotDisturb={isDoNotDisturb}
                 noticeControls="hover"
-                noticeLook="under-app"
                 quickControls={(
                   <QuickControls
-                    layout="pairs"
                     isDoNotDisturb={isDoNotDisturb}
                     initialAwakeApps={apps}
                     awakeLook={look}
@@ -241,10 +236,12 @@ const Screen: FC<ScreenProps> = props => {
 //
 
 export const ToChoose = entry("Control Center: screen kept on (to choose)", () => (
-  <Page>
-    {LOOK_ORDER.map(look => <Choice key={look} look={look} />)}
-  </Page>
-), { group: GROUP, size: [4 * 360 + 3 * 16 + 48, 1080], padding: 24, background: "sunken" });
+  <Preview>
+    <Page>
+      {LOOK_ORDER.map(look => <Choice key={look} look={look} />)}
+    </Page>
+  </Preview>
+), { group: GROUP, size: [4 * 360 + 3 * 16 + 48 + 130, 1180], padding: 24, background: "sunken" });
 
 export const ToTry = entry("Control Center: screen kept on (to try)", () => {
   const k = useKnobs({

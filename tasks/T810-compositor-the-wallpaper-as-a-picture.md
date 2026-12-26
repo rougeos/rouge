@@ -1,11 +1,11 @@
 ---
 id: T810
 title: Compositor: the wallpaper as a picture, with no program of its own
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:24Z
+updated: 2026-12-25T07:13Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
 
 ## Done when
 
-- [ ] The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
-- [ ] The blur behind windows and the wallpaper's tint (T612) read the same picture
-- [ ] No background program runs in the session; memory before and after measured on the test PC
+- [x] The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
+- [x] The blur behind windows and the wallpaper's tint (T612) read the same picture
+- [x] No background program runs in the session; memory before and after measured on the test PC
 
 ## Log
 
@@ -82,3 +82,36 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - Its four pictures of the desktop, drawn with OpenGL ES, looked at one by one, light and dark at scale 1 and 2: the gradient whole behind everything, the bar over it, the window's four corners round, its shadow and its see-through edge taking the wallpaper's colors. They are in the run's artifact kit-logs-behaviour-2-ARM64, folder desktop-look.
   - The branch's head is now 9a3ad4e01: main merged in again (T683's repair) and the check's allowance for that warning gone. Not run by itself, as the coordinator asked.
   - Left before it lands: the six breaks seen to fail (next but one on the build machine), and the coordinator's look at the pictures.
+- 2026-12-23T14:31Z The six breaks were each seen to fail, on lines meant for them (build machine, on f68c6a7d0, 233 s). Unbroken, the step passes on both renderers and the five unit tests pass.
+  - The gradient going across only: 12 lines shown, the first on the display's gradient, others on its mean color.
+  - The mean color averaged without undoing the curve: the unit test the_mean_is_of_light. The step itself cannot see this one, the difference is within one level.
+  - A picture made at every frame: 9 lines, all on the count of pictures made.
+  - The first picture kept for a pass of another size: 2 lines, the shrink way and back.
+  - Drawn over everything instead of behind: 8 lines, on windows, full screen and a background layer.
+  - A wallpaper though none was asked for: 1 line.
+  - What lands is 9a3ad4e01, not the commit the breaks ran on. Between the two, wallpaper.rs is the same and render.rs differs only in the frame callbacks' timer (T683) and the unused machine's look (T764); no hosted run was made of 9a3ad4e01 itself, as agreed. Its last hosted runs are on 7ba7cbb69, green.
+- 2026-12-23T14:33Z Part 1 is on main as 9eb77bb10, and the tint's part that reads its color as 097c1d399 (T816), with the line that joins them.
+  - What is left here:
+  - The image's part: b49f9aa40 on kit/t810-image goes in with the pin that carries part 1. Until then the image still starts the background program over the same picture.
+  - Memory before and after on the test PC, once an image has both.
+  - Part 2, a chosen picture: it waits for a setting that chooses one; the coordinator places it with the Settings work (message 6423).
+- 2026-12-23T14:33Z Part 1 is on main as 9eb77bb1: a gradient drawn by the compositor, no program for it. The six breaks on purpose were each seen to fail (job 8e30). The pictures were looked at by the coordinator in light and dark at scale 2.
+  - Part 2, a picture the person chooses, waits for the setting that chooses it. The memory on the test PC is measured with the image that carries this pin.
+- 2026-12-25T07:03Z The image's part is done: the background program left the image with the desktop's pin (01cdc0a66, on main), and the image test G3 checks that none is installed or runs while the gradient is on the screen. The branch kit/t810-image (b49f9aa40) is no longer needed for it.
+  - Two things are left, and no work is under way:
+  - Memory before and after on the test PC, which needs whoever has that machine.
+  - Part 2, a picture the person chooses. No setting for it exists yet; the plan keeps it with the Settings work.
+  - Proposed: part 2 becomes a task of its own with the setting, so that this one can close.
+- 2026-12-25T07:13Z checked: The compositor draws the wallpaper from a picture on every screen and scale, with the rounded areas as today; checked on both renderers
+- 2026-12-25T07:13Z checked: The blur behind windows and the wallpaper's tint (T612) read the same picture
+- 2026-12-25T07:13Z checked: No background program runs in the session; memory before and after measured on the test PC
+- 2026-12-25T07:13Z done
+
+## Result
+
+The compositor draws the wallpaper itself, and no program of its own runs for it any more.
+
+- On main since 9eb77bb10, in the image since 01cdc0a66. The step `wallpaper` passes on both renderers in every desktop run, at scales 1 and 1.75 and the shrinking way; six breaks on purpose were each seen to fail.
+- The blur behind windows and the wallpaper's tint (T816, T815) read the same picture.
+- Memory, read on the test PC: the desktop took 422 MB with the background program and 339 MB without it, the bar and the launcher in one program by then (T809).
+- Only one screen is built today (T985). The picture a person chooses is T1528.

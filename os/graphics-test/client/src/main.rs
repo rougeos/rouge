@@ -21,8 +21,12 @@
 //!
 //!   result mode=M frames=N seconds=S fps=F
 //!
+//! Started with XDG_ACTIVATION_TOKEN, it presents the token with its window
+//! (xdg_activation_v1), unless told `--activation no`.
+//!
 //! Usage: rouge-gfx-client MODE [--color RRGGBB] [--size WxH] [--seconds S]
 //!                              [--present-mode fifo|default|mailbox|immediate]
+//!                              [--activation yes|no]
 
 mod egl;
 mod shm;
@@ -41,12 +45,14 @@ pub struct Args {
     pub height: u32,
     pub seconds: f64,
     pub present_mode: String,
+    /// Whether it presents the activation token it was started with.
+    pub activates: bool,
 }
 
 fn parse_args() -> Result<Args> {
     let mut it = std::env::args().skip(1);
     let mode = it.next().ok_or("usage: rouge-gfx-client shm|egl|vulkan|wgpu [--color RRGGBB] [--size WxH] [--seconds S] [--present-mode M]")?;
-    let mut a = Args { mode, color: [0x20, 0x80, 0xe0], width: 480, height: 300, seconds: 10.0, present_mode: "fifo".into() };
+    let mut a = Args { mode, color: [0x20, 0x80, 0xe0], width: 480, height: 300, seconds: 10.0, present_mode: "fifo".into(), activates: true };
     while let Some(k) = it.next() {
         let v = it.next().ok_or(format!("{k} needs a value"))?;
         match k.as_str() {
@@ -61,6 +67,7 @@ fn parse_args() -> Result<Args> {
             }
             "--seconds" => a.seconds = v.parse().map_err(|_| "--seconds S")?,
             "--present-mode" => a.present_mode = v,
+            "--activation" => a.activates = match v.as_str() { "yes" => true, "no" => false, _ => return Err("--activation yes|no".into()) },
             _ => return Err(format!("unknown option {k}")),
         }
     }

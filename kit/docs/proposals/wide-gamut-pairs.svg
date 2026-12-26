@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 396" width="680" height="396" font-family="system-ui, sans-serif" font-size="12">
+<rect x="0" y="0" width="340" height="396" fill="#ffffff"/>
+<text x="12" y="22" fill="#1a1a1a" font-weight="600">light</text>
+<text x="120" y="44" fill="#1a1a1a">today (sRGB)</text><text x="228" y="44" fill="#1a1a1a">P3 limit</text>
+<text x="12" y="74" fill="#1a1a1a">accent</text><text x="12" y="90" fill="#1a1a1a" opacity="0.6">ΔE 0.025</text>
+<rect x="120" y="54" width="108" height="46" fill="#f0b100"/>
+<rect x="228" y="54" width="96" height="46" fill="#f0b100" style="fill:color(display-p3 0.9274 0.6945 0.0000)"/>
+<text x="12" y="130" fill="#1a1a1a">positive</text><text x="12" y="146" fill="#1a1a1a" opacity="0.6">ΔE 0.062</text>
+<rect x="120" y="110" width="108" height="46" fill="#18864b"/>
+<rect x="228" y="110" width="96" height="46" fill="#18864b" style="fill:color(display-p3 0.0000 0.5468 0.2452)"/>
+<text x="12" y="186" fill="#1a1a1a">danger</text><text x="12" y="202" fill="#1a1a1a" opacity="0.6">ΔE 0.077</text>
+<rect x="120" y="166" width="108" height="46" fill="#c53a3a"/>
+<rect x="228" y="166" width="96" height="46" fill="#c53a3a" style="fill:color(display-p3 0.8097 0.0000 0.1258)"/>
+<text x="12" y="242" fill="#1a1a1a">warning</text><text x="12" y="258" fill="#1a1a1a" opacity="0.6">ΔE 0.017</text>
+<rect x="120" y="222" width="108" height="46" fill="#9a6700"/>
+<rect x="228" y="222" width="96" height="46" fill="#9a6700" style="fill:color(display-p3 0.5922 0.4039 0.0000)"/>
+<text x="12" y="298" fill="#1a1a1a">status-violet</text><text x="12" y="314" fill="#1a1a1a" opacity="0.6">ΔE 0.085</text>
+<rect x="120" y="278" width="108" height="46" fill="#8250df"/>
+<rect x="228" y="278" width="96" height="46" fill="#8250df" style="fill:color(display-p3 0.5013 0.1642 1.0000)"/>
+<text x="12" y="354" fill="#1a1a1a">notice-text</text><text x="12" y="370" fill="#1a1a1a" opacity="0.6">ΔE 0.023</text>
+<rect x="120" y="334" width="108" height="46" fill="#e17100"/>
+<rect x="228" y="334" width="96" height="46" fill="#e17100" style="fill:color(display-p3 0.8562 0.4426 0.0000)"/>
+<rect x="340" y="0" width="340" height="396" fill="#121212"/>
+<text x="352" y="22" fill="#e7e7e7" font-weight="600">dark</text>
+<text x="460" y="44" fill="#e7e7e7">today (sRGB)</text><text x="568" y="44" fill="#e7e7e7">P3 limit</text>
+<text x="352" y="74" fill="#e7e7e7">accent</text><text x="352" y="90" fill="#e7e7e7" opacity="0.6">ΔE 0.022</text>
+<rect x="460" y="54" width="108" height="46" fill="#d08700"/>
+<rect x="568" y="54" width="96" height="46" fill="#d08700" style="fill:color(display-p3 0.7987 0.5293 0.0000)"/>
+<text x="352" y="130" fill="#e7e7e7">positive</text><text x="352" y="146" fill="#e7e7e7" opacity="0.6">ΔE 0.121</text>
+<rect x="460" y="110" width="108" height="46" fill="#3fb950"/>
+<rect x="568" y="110" width="96" height="46" fill="#3fb950" style="fill:color(display-p3 0.0054 0.7667 0.0000)"/>
+<text x="352" y="186" fill="#e7e7e7">danger</text><text x="352" y="202" fill="#e7e7e7" opacity="0.6">ΔE 0.076</text>
+<rect x="460" y="166" width="108" height="46" fill="#f85149"/>
+<rect x="568" y="166" width="96" height="46" fill="#f85149" style="fill:color(display-p3 1.0000 0.1848 0.1820)"/>
+<text x="352" y="242" fill="#e7e7e7">warning</text><text x="352" y="258" fill="#e7e7e7" opacity="0.6">ΔE 0.031</text>
+<rect x="460" y="222" width="108" height="46" fill="#d29922"/>
+<rect x="568" y="222" width="96" height="46" fill="#d29922" style="fill:color(display-p3 0.8207 0.5959 0.0000)"/>
+<text x="352" y="298" fill="#e7e7e7">status-violet</text><text x="352" y="314" fill="#e7e7e7" opacity="0.6">ΔE 0.034</text>
+<rect x="460" y="278" width="108" height="46" fill="#a371f7"/>
+<rect x="568" y="278" width="96" height="46" fill="#a371f7" style="fill:color(display-p3 0.6187 0.4159 1.0000)"/>
+<text x="352" y="354" fill="#e7e7e7">notice-text</text><text x="352" y="370" fill="#e7e7e7" opacity="0.6">ΔE 0.037</text>
+<rect x="460" y="334" width="108" height="46" fill="#ffd230"/>
+<rect x="568" y="334" width="96" height="46" fill="#ffd230" style="fill:color(display-p3 1.0000 0.8222 0.0452)"/>
+</svg>

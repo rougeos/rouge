@@ -43,7 +43,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer, find  # noqa: E402
-from behaviour import check, failures, key  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key  # noqa: E402
 import caret as C  # noqa: E402
 import caret_height as H  # noqa: E402
 
@@ -91,6 +92,7 @@ def caret_x(a, fid, keys, scale, tag):
     a.inspect.call("snapshot", path=p, id=fid)
     _, _, rows = C.read_png(p)
     m = H.measure(rows, scale)
+    # The caret's middle, which is the insertion point (caret_height.py, `place_check`).
     return (m and m["caret x px"]), rows
 
 
@@ -110,9 +112,6 @@ def case(a, fid, tag, scale, ref):
     xs, rest = caret_x(a, fid, start, scale, f"{tag}.start")
     xe, _ = caret_x(a, fid, end, scale, f"{tag}.end")
     home, _ = caret_x(a, fid, ["ctrl+Home", "Home"], scale, f"{tag}.home")
-    # Where the caret stands: it is drawn from there, a caret's width (2 pt) to the right, and
-    # read at its centre.
-    xs, xe, home = [None if v is None else v - 1.0 * scale for v in (xs, xe, home)]
     key(*select)
     time.sleep(0.25)
     p = os.path.join(SHOTS, f"{tag}.png")

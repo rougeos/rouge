@@ -37,6 +37,11 @@ tiwi! {
     Label = text "text-sm font-medium text-primary truncate" { code: "font-mono text-xs" }
 
     BarPill = view "rounded-full corner-continuous corner-smoothing-bar-pill bg-black overflow-hidden"
+
+    // A part of what the base draws, in a variant (T700, T679, T614).
+    Bar = view "bg-linear-to-r from-violet-500 via-sky-500 to-pink-500" { at: { from: "from-10%", via: "dark:via-45%", to: "to-90%" } }
+
+    Marked = view "focus:ring-2 ring-sky-500 transition" { wrong: "ring-red-500 dark:ring-red-300 spring-bouncy" }
 }
 
 // The code examples' Style sections (apps/canvas/examples): every example's tiwi! blocks, as its
@@ -65,6 +70,11 @@ fn cases() -> Vec<(String, Style)> {
         ("label", Label::new().style()),
         ("label_code", Label::new().code(true).style()),
         ("bar_pill", BarPill::new().style()),
+        ("bar_from", Bar::new().at(BarAt::From).style()),
+        ("bar_via", Bar::new().at(BarAt::Via).style()),
+        ("bar_to", Bar::new().at(BarAt::To).style()),
+        ("marked", Marked::new().style()),
+        ("marked_wrong", Marked::new().wrong(true).style()),
     ];
     mine.into_iter().map(|(k, s)| (k.to_string(), s)).chain(examples::cases()).collect()
 }

@@ -1,11 +1,11 @@
 ---
 id: T214
 title: Delivery: from a published image to an installed, updating machine, for people who are not us
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T03:51Z
+updated: 2026-12-25T21:30Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ Real signing keys are not part of this task: they need the owner and are made wh
 ## Done when
 
 - [x] From a published image to an installed machine in written steps that someone outside the OS part followed
-- [ ] The tags a machine follows for updates are written and kept by CI: newest good build, and how a release will be named
-- [ ] The same for a work branch's image, for a team that needs to try a change of the image itself
+- [x] The tags a machine follows for updates are written and kept by CI: newest good build, and how a release will be named
+- [x] The same for a work branch's image, for a team that needs to try a change of the image itself
 
 ## Log
 
@@ -362,3 +362,13 @@ Real signing keys are not part of this task: they need the owner and are made wh
 - 2026-12-21T10:16Z Coordinator: the owner, 2026-12-21, in the session: 'Also, let's re-use the [reference app's] versioning scheme.' (the app is named in the owner's sentence; it is another project of the owner's and is not named in this repository) It bears on this task's second item (how a release will be named). The scheme is not in this repository and neither coordinator knows it; asked of the owner in the session: its format, and what makes each part move. Nothing is named or numbered until then
 - 2026-12-21T10:18Z Coordinator: the scheme reached me through the desktop's coordinator, who read it at the owner's word; recorded as D194 (1.<UTC date>.<run number>), with how it applies to our images marked as mine: the version in the image's label, a registry tag and the Release's title, not in the image's files. Building it is T325, queued behind T262
 - 2026-12-22T03:51Z Coordinator: main's run on 5b85fe66 (50959883138) passed every job but the last, the dev tag: the index of the two architectures was written to the registry (no error on the write) and the read-back that follows at once got 404 'manifest unknown'. The registry had not yet made the new name readable; the tool retries on 429 and 5xx but not on a 404 after its own write. The tool was not changed by tonight's merge. The failed job alone is run again (the write is the same bytes); the read-back gets a short retry in the tool, with a check, in the next push to main
+- 2026-12-25T21:29Z Checked today. A computer follows ghcr.io/rougeos/rouge-dev:latest, which main's run moves only when every job has passed; each published build also has its version's tag (1.20261225.5345 and latest are both there, for both processors), and the Release carries the same number (D194).
+  - A branch's image for another team: a run by hand with lab-disk pushes rouge-lab:<commit> (os/docs/ci.md, "The lab job"), and a hardware variant's run makes that variant's image. Both have been used for the Mac and for the test PC.
+- 2026-12-25T21:29Z checked: From a published image to an installed machine in written steps that someone outside the OS part followed
+- 2026-12-25T21:30Z checked: The tags a machine follows for updates are written and kept by CI: newest good build, and how a release will be named
+- 2026-12-25T21:30Z checked: The same for a work branch's image, for a team that needs to try a change of the image itself
+- 2026-12-25T21:30Z done
+
+## Result
+
+People who are not us can follow this system: a published image for both processors under a name anyone can pull, a tag and a Release with the version for each good build, a moving name that computers follow, and written steps from the image to an installed computer that updates itself.

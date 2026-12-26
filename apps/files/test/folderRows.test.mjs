@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FolderCache } from "../src/folderCache.ts";
-import { folderRows } from "../src/folderRows.ts";
+import { folderIndex, folderRows } from "../src/folderRows.ts";
 
 test("unfiltered rows share only the last matching snapshot, direction and collator", () => {
   const entries = Object.freeze([
@@ -34,6 +34,29 @@ test("unfiltered rows share only the last matching snapshot, direction and colla
   assert.equal(byText.rows[2], entries[0]);
   assert.equal(folderRows(snapshot, "ascending", "", lexical), byText);
   assert.notEqual(folderRows({ entries }, "ascending", "", lexical), byText);
+});
+
+test("a selection can borrow the exact-name index before or after sorting without ordering a folder", () => {
+  const entries = [
+    { name: "Z", kind: "directory" },
+    { name: "\xFF", kind: "file" },
+    { name: "\0ff", kind: "file" },
+  ];
+  const snapshot = { entries };
+  const beforeView = { entries: ["One", "Two"].map(name => ({
+    name, kind: "file", get label() { assert.fail("indexing names compared display labels"); },
+  })) };
+  assert.equal(folderIndex(beforeView).size, 2);
+  const names = folderIndex(snapshot);
+  assert.equal(names.get("\xFF"), entries[1]);
+  assert.equal(names.get("\0ff"), entries[2]);
+  assert.equal(folderIndex(snapshot), names);
+  assert.equal(folderRows(snapshot, "ascending", "").byName, names);
+  const reversed = folderRows(snapshot, "descending", "");
+  assert.equal(folderIndex(snapshot), reversed.byName);
+  assert.equal(folderRows(snapshot, "descending", ""), reversed);
+  assert.notEqual(folderRows(snapshot, "ascending", "Z").byName, names);
+  assert.notEqual(folderIndex({ entries }), names);
 });
 
 test("only completed successful reads can share an empty result", () => {
