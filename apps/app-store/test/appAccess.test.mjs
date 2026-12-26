@@ -3670,6 +3670,22 @@ test("a late offer and superseded Lists cannot restore a source after Watch chan
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "List", "Look", "List", "List"]);
 });
 
+test("a late marked first List meets an already unknown Watch only once", async t => {
+  const s = await session(t, useStoreActions);
+  const [first, watch] = s.calls;
+  await s.select(page);
+  const missing = { ...snapshot(), sources_mark_missing: "not-known" };
+  await watch.progress(missing);
+  await watch.progress({ ...missing, updates: "off" });
+  assert.equal(s.calls.length, 2);
+  await first.answer({ ...available, sources_mark: "A" });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer({ ...available, sources_mark: "A" });
+  await watch.progress(missing);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.calls.length, 3);
+});
+
 test("a missing sources mark during the first List needs one local check alongside the open builds", async t => {
   const s = await session(t, useStoreActions);
   const [first, watch] = s.calls;
