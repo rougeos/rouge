@@ -103,7 +103,7 @@ The names, in one place:
 | `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case and dotted, at least two parts, each starting lower case and holding only letters and digits, camelCase inside a part (`file.newFolder`; D220, "Ids" below). The type checker refuses another spelling, and `command()` throws when the module loads, with the right spelling in its message; an empty title throws too. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
-| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
+| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Back, Forward, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Back and Forward are the mouse's buttons too ("The mouse's back and forward buttons"). Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
@@ -253,6 +253,33 @@ owner: "Yes let's throw in dev"):
 A command with no handler at all is not enabled, and its item is drawn **disabled, never hidden**
 (D63), roles included.
 
+## The field with the focus
+
+Undo, Redo, Cut, Copy, Paste and Select All are a text field's own. While a field has the focus they
+are the field's, from a menu as from their keys (T1094). An app registers nothing for it.
+
+- **From the menu bar**, as from a key, the field goes before every handler of the app. So Edit > Copy
+  copies what is selected in the field, also where the window or a panel has a Copy of its own.
+- **From a menu inside the interface** (`CommandMenu`, `CommandContextMenu`), the walk up from the
+  menu's scope comes to the field just before the window's own scope. A list's context menu copies the
+  list's rows; a menu in a toolbar edits the field.
+- **Enabled** when the field can do it: Undo and Redo with a step to take back or to do again, Cut and
+  Copy with something selected, Select All with some text, Paste always, whatever the clipboard holds.
+  A secure field gives no Copy and no Cut, and keeps no step to undo. When the field cannot, the item
+  is disabled: the app's own handler does not run in its place.
+- **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
+  The field has the focus again when the menu closes, with its caret and its selection, unless the
+  command moved the focus. A press on what opens a menu, or in a submenu, does not take the focus.
+- **The caret.** After an edit a multi-line field scrolls to its caret, as after a key. A page around
+  the field is not scrolled, which a key does too.
+- **Not from a button.** `CommandButton`, `CommandIconButton` and `useCommand` run the app's handlers
+  only: a press on a button takes the focus, so the field has it no more.
+- **How.** The core tells which field has the focus and what it can do when either changes (`edits`),
+  and does an edit when asked (`ed`; [protocol.md](protocol.md)). An app that needs this without the
+  commands reads `addFieldListener` of `@rouge-kit/react`.
+
+Checked by `edit-menu.*` (`packages/components/test/edit_menu.py`), on Linux and on macOS.
+
 ## Keys
 
 How a key reaches the registry:
@@ -260,10 +287,12 @@ How a key reaches the registry:
 1. The renderer gives the key to the focused element first. A focused text field keeps what
    editing needs: printable characters, the editing keys (arrows, Home, End, Backspace, Delete,
    Return, Tab), and the edit chords it implements: Select All, Undo and Redo (`Mod+Z`,
-   `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut and Copy when there is a selection, Paste, and
-   Bold, Italic, Underline in rich text. Every other Command or Control chord goes on. This is the
-   macOS rule (a field's editor answers the keys it understands and the rest go to the menu bar),
-   and it is the renderer's own behaviour today; we did not change it.
+   `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut, Copy and Paste, and Bold, Italic, Underline in rich
+   text. It keeps these also when it can do nothing with them (Copy with nothing selected). Every other
+   Command or Control chord goes on. This is the macOS rule (a field's editor answers the keys it
+   understands and the rest go to the menu bar), and it is the renderer's own behaviour today; we did
+   not change it. Outside macOS, Alt with an arrow is one of the editing keys (it moves by a word), so
+   `Alt+Left` goes Back only when no field has the focus.
 2. An element with a `keys` prop (a list, a table, a sidebar) claims the keys it names, and **only
    the chords it names** (`Mod+a`, not `a` with any modifiers). Before T094, a focused list took
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
@@ -287,9 +316,9 @@ Control key and is distinct.
 
 **What still reaches commands while a field has focus:** every Command or Control chord the
 field does not keep (step 1). So in the search field, `Mod+[` goes Back and `Mod+Shift+N` makes a
-new folder; `Mod+C` with text selected copies the text, and with nothing selected goes to the window's
-Copy. Plain keys, Shift and Option with a letter, and the editing keys never reach commands from
-a field. The check `files.commands-chord-from-field` proves the `Mod+[` case.
+new folder; `Mod+C` with text selected copies the text, and with nothing selected does nothing.
+Plain keys, Shift and Option with a letter, and the editing keys never reach commands from a field.
+The check `files.commands-chord-from-field` proves the `Mod+[` case.
 
 **Consumption.** A key reaches the app's JavaScript on its own thread, after the renderer has
 already decided what to do with it, so the registry cannot tell the renderer "not consumed, go on".
@@ -297,6 +326,27 @@ Today nothing is lost by that: the renderer does nothing with a key no element t
 platform needs it (a key that should reach the system when the app does not use it), the backend
 can consume exactly the keys that match a published binding, from the `cm` document, without
 asking the app.
+
+## The mouse's back and forward buttons
+
+An app that handles the standard `Back` and `Forward` gets the mouse's two side buttons with them
+(T548): `useCommandHandler(Back, …, { isEnabled: canGoBack })` answers `Mod+[`, the menu item, a
+button of the app's and the mouse's back button. With `STANDARD_ALTERNATES` in the table, `Alt+Left`
+and `Alt+Right` run them too outside macOS.
+
+- The command runs as the button goes down, from outside, as for a key: the deepest scope in play
+  wins, and a dialog's scope keeps it from the window behind.
+- Where the pointer is in the window does not matter, nor does which element has the focus.
+- Nothing runs while another button's press is held (a drag), nor with a menu or a popover open.
+- They are not strokes: no entry of the shortcut table names them, and an app cannot give them to
+  another command. A window whose table has no `go.back` does nothing with them.
+- An app that declares a command of its own with the id `go.back` gets the button too. It should use
+  the standard one, and must once it spreads `STANDARD_COMMANDS`: an id is declared once.
+
+A sideways swipe on a touchpad is not one of them yet. On macOS the system's own swipe between pages,
+where the person has turned it on for three fingers, comes to an app as these buttons.
+
+Checked by `back-forward.*` in the behaviour suite, and on macOS (`packages/components/test/back_forward.py`).
 
 ## Inputs
 
@@ -329,12 +379,18 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   registry (`command-menu.ts`).
 - An item's value in a drawn menu is readable: the command's id, with the item's own title when it
   has one (`go.place:downloads`); a submenu's is `menu:<title>`. Checks name rows by it.
+- An item that destroys something says so where it is put in the menu, `item(DeleteConversation,
+  { isDestructive: true })`, and is drawn in the danger color, as an entry of `Menu` with
+  `isDestructive` is. The publication carries it.
 - **Roles.** `role("copy")` is the platform's item for an edit or window action (Undo, Redo, Cut,
   Copy, Paste, Select All, Settings, Hide, Quit, Close, Minimize, Zoom). It runs its standard
-  command where something handles it. Where nothing does, the role stands in: it is drawn disabled
-  in our menus (D63), and its key still reaches a focused field, which handles the edit chords
-  itself (step 1). A disabled handler still claims a role. A role cannot yet ask the focused field
-  to copy from a menu click: that needs an `edit` request in the protocol ("Left out").
+  command where something handles it: the text field with the focus for the six edits (above), or a
+  handler of the app's. Where nothing does, it is drawn disabled (D63). A disabled handler still claims
+  a role.
+- **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
+  `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
+  role. So an app that should have no Quit leaves the role out, and has no key for it. In the canvas
+  they stay disabled: the window there is the canvas's.
 
 ## The platforms
 
@@ -344,25 +400,26 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   open (above).
 - **Windows and Linux.** `Mod` is Control; `Meta` never matches. Where `{ default, mac }` differs,
   the default applies (Redo is also `Ctrl+Y`, Settings has no key). The menus are drawn in the
-  window, under the title bar (T083's fallback).
+  window, under the title bar.
 - **Our desktop** follows the classic macOS guidelines (D63): `Mod` is Command, the macOS entries
   apply, and the shell's global menu bar (D80) draws the key window's menus. The desktop prototype
-  does this now for Files: it makes Files' registry, gives it to the window, and draws
+  does this now for Files and Messages: it makes each app's registry, gives it to its window, and draws
   `CommandMenuBar` from it in the global bar, so the bar, the window's keys and the window's own
-  menu row all come from `files/commands.ts`. The real shell will read the same `cm` document from
+  menu row all come from that app's `commands.ts`. The real shell will read the same `cm` document from
   the core instead of sharing a JavaScript object.
 
-## The global menu bar (D80) and the fallback (T083)
+## The global menu bar (D80), and a window without one
 
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
 state. That document is what the shell's menu bar will read (D80), and what a window without a
-global bar draws in the window (T083). The shell runs an item by its value; the request for that
+global bar draws in the window. The shell runs an item by its value; the request for that
 is the next step of D80 and is not built (the desktop prototype calls the registry directly).
 
 ## What the inspect interface reports
 
-`{"op":"commands"}` answers the window's last published document (or `null`):
+`{"op":"commands"}` answers the window's last published document (or `null`), in an app of several
+windows that of the one named with `"surface"`, or else of the one used last:
 
 ```json
 {
@@ -422,8 +479,9 @@ runtime exists, with the TSX package calling it, rather than to write them twice
   arrives as the US physical character; without it, it arrives as typed. It needs the physical key
   code in the event.
 - **Sequences** (`Mod+K Mod+S`): shown, not bound. It needs a pending-stroke state in the registry.
-- **Roles that run the field's own action from a menu click** (Copy in the menu while a field has
-  focus): an `edit` request to the core.
+- **Copy of text selected outside a field** (`select-text`) from a menu: its key copies it,
+  the menu's Copy does not know of it. The core would tell of that selection as it does of a field.
+- **A text field's own context menu** on Linux: an app puts a `CommandContextMenu` around the field.
 - **An app registry** for commands with no window (above), and the **multi-window** routing of
   keys and the menu bar between registries.
 - **The agent interface** to an app's commands (listing and running them from outside): the

@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import native from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { identifyEntries, moveWithoutReplacing } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { folderWriter } from "./folderWriter.mjs";
+import { provisionData } from "./appData.mjs";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
-import { FilesWindows, visibleSelection } from "../src/windowState.ts";
 
 // Kit uses TypeScript parameter properties, which Node cannot strip directly.
 const root = fileURLToPath(new URL("../../../build/", import.meta.url));
@@ -22,6 +26,7 @@ await build({
   stdin: {
     contents: `
       export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows, visibleSelection } from "./src/windowState.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
@@ -37,7 +42,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
+const { LiveDb, FilesWindows, visibleSelection, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -65,6 +70,95 @@ test("a quit keeps two views of one folder, a close retires just its own key", a
   assert.deepEqual(windows.keys(), [b]);
   assert.equal(windows.get(a), undefined);
   assert.deepEqual(windows.get(b), right);
+  db.raw.close();
+});
+
+test("a failing sidebar reader cannot hide a resize from another reader", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const view = windows.open();
+  const failure = new Error("sidebar reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.sidebar.subscribe(() => { throw failure; });
+  const widths = [];
+  view.sidebar.subscribe(() => widths.push(view.sidebar.get().width));
+  view.sidebar.resize(240);
+  assert.deepEqual(widths, [240]);
+  stop();
+  view.sidebar.resize(260);
+  assert.deepEqual(widths, [240, 260]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  const reopened = windows.open(view.key);
+  reopened.sidebar.resize(280);
+  assert.deepEqual(widths, [240, 260]);
+  reopened.finish("quit");
+});
+
+test("sidebar choices survive restart by window key without changing navigation", async () => {
+  const file = join(dir, "sidebars.db");
+  let db = await LiveDb.open(file);
+  let windows = new FilesWindows(db);
+  const a = windows.open();
+  const b = windows.open();
+  a.update(left);
+  b.update(right);
+  const before = a.get();
+  const notices = [];
+  const layout = () => a.sidebar.get();
+  const other = b.sidebar.get();
+  const navigation = [];
+  a.subscribe(() => navigation.push(a.get()));
+  a.sidebar.subscribe(() => notices.push(layout()));
+  assert.deepEqual(layout(), { width: 200, isCollapsed: false });
+  const writes = () => db.get("SELECT total_changes() AS n").n;
+  const start = writes();
+  // Layout clamps and cancelled drags are local to Kit. Only a
+  // completed resize reaches the window. Never store zero as hidden.
+  for (const width of [200, 0, -1, 1.2, NaN, Infinity]) a.sidebar.resize(width);
+  a.sidebar.setCollapsed(false);
+  assert.equal(writes(), start);
+  a.sidebar.resize(420);
+  a.sidebar.resize(420);
+  assert.equal(writes(), start + 1);
+  a.sidebar.setCollapsed(true);
+  assert.equal(writes(), start + 2);
+  assert.equal(a.get(), before);
+  assert.equal(b.sidebar.get(), other);
+  assert.throws(() => db.transaction(() => {
+    a.sidebar.resize(280);
+    throw new Error("cancel");
+  }), /cancel/);
+  db.transaction(() => {
+    a.sidebar.resize(240);
+    a.sidebar.resize(420);
+    a.sidebar.setCollapsed(false);
+    a.sidebar.setCollapsed(true);
+  });
+  assert.deepEqual(layout(), { width: 420, isCollapsed: true });
+  b.sidebar.resize(245);
+  assert.deepEqual(navigation, []);
+  assert.deepEqual(notices, [{ width: 420, isCollapsed: false }, { width: 420, isCollapsed: true }]);
+  a.finish("quit");
+  b.finish("ended");
+  a.sidebar.resize(220);
+  db.raw.close();
+
+  db = await LiveDb.open(file);
+  windows = new FilesWindows(db);
+  const second = windows.open(b.key);
+  const first = windows.open(a.key);
+  assert.deepEqual(second.sidebar.get(), { width: 245, isCollapsed: false });
+  assert.deepEqual(first.sidebar.get(), { width: 420, isCollapsed: true });
+  first.sidebar.setCollapsed(false);
+  assert.deepEqual(first.sidebar.get(), { width: 420, isCollapsed: false });
+  assert.deepEqual(windows.get(a.key), left);
+  assert.deepEqual(windows.get(b.key), right);
+  first.finish("closed");
+  first.sidebar.resize(300);
+  assert.deepEqual(windows.keys(), [b.key]);
+  second.finish("ended");
   db.raw.close();
 });
 
@@ -168,7 +262,8 @@ test("saved names keep exact text and byte keys and reject an unpaired surrogate
     assert.throws(() => windows.open(bad), /Invalid Files window state/);
     assert.deepEqual(row(), saved);
     const restored = windows.open(key);
-    assert.deepEqual(restored.get(), state);
+    assert.deepEqual(windows.get(key), state);
+    assert.deepEqual(restored.get(), { ...state, selected: [] });
     restored.finish("ended");
   }
 });
@@ -184,9 +279,9 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 2");
+  db.raw.exec("PRAGMA user_version = 5");
   assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
   assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
 });
 
@@ -201,8 +296,7 @@ test("a killed process recovers exactly its last committed window edit", async (
   for (const beforeCommit of [true, false]) {
     const child = spawnSync(process.execPath, ["--input-type=module"], {
       input: `
-        import { LiveDb } from ${JSON.stringify(liveUrl)};
-        import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+        import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
         const db = await LiveDb.open(${JSON.stringify(path)});
         const windows = new FilesWindows(db);
         db.transaction(() => {
@@ -236,12 +330,78 @@ test("the first read inside a failed transaction cannot seed a stale snapshot", 
   assert.equal(windows.get(key), windows.get(key));
 });
 
+test("installed, trial and development IDs in one Home reopen only their own windows", async () => {
+  const home = join(dir, "one-home");
+  const shipped = "com.rougeos.Files";
+  const file = join(home, "apps", shipped, "data", "windows.sqlite");
+  await mkdir(join(home, "apps", shipped, "data"), { recursive: true, mode: 0o700 });
+  const old = await LiveDb.open(file);
+  const installed = new FilesWindows(old);
+  const key = installed.create();
+  installed.save(key, left);
+  const size = { width: 1000, height: 680 };
+  installed.resize(key, size);
+  old.raw.close();
+  const inode = (await stat(file)).ino;
+
+  const keys = new Map([[shipped, key]]);
+  for (const id of ["org.example.FilesTrial", shipped + ".Devel"]) {
+    const data = await provisionData(home, id);
+    const db = await openFilesDb();
+    assert.equal(db.raw.get("PRAGMA database_list").file, join(data, "windows.sqlite"));
+    const windows = new FilesWindows(db);
+    assert.deepEqual(windows.keys(), []);
+    const own = windows.create();
+    windows.save(own, right);
+    keys.set(id, own);
+    db.raw.close();
+  }
+
+  for (const [id, own] of keys) {
+    await provisionData(home, id);
+    const db = await openFilesDb();
+    const windows = new FilesWindows(db);
+    assert.deepEqual(windows.keys(), [own]);
+    assert.deepEqual(windows.get(own), id === shipped ? left : right);
+    assert.deepEqual(windows.size(own), id === shipped ? size : undefined);
+    db.raw.close();
+  }
+  assert.equal((await stat(file)).ino, inode);
+});
+
+test("missing, shared, mismatched and linked data folders never create a database", async () => {
+  const home = join(dir, "no-data");
+  const data = await provisionData(home);
+  const shared = join(home, "config", "xdg", "data");
+  await mkdir(shared, { recursive: true });
+  const trial = "org.example.FilesTrial";
+  const trialData = join(home, "apps", trial, "data");
+  const before = (await readdir(home, { recursive: true })).sort();
+  const refuses = () => assert.rejects(openFilesDb(), /requires its own data folder/);
+  delete process.env.KIT_APP_ID;
+  await refuses();
+  process.env.KIT_APP_ID = trial;
+  await refuses();
+  delete process.env.XDG_DATA_HOME;
+  await refuses();
+  process.env.XDG_DATA_HOME = shared;
+  await refuses();
+  process.env.XDG_DATA_HOME = trialData;
+  await refuses();
+  assert.deepEqual((await readdir(home, { recursive: true })).sort(), before);
+
+  await mkdir(join(home, "apps", trial));
+  await symlink(data, trialData);
+  await refuses();
+  assert.deepEqual(await readdir(data), []);
+});
+
 test("a fresh launch never claims another key, including after quit or session end", async () => {
   const home = join(dir, "generated-home");
   const { kit } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(kit.id, "com.rougeos.Files");
-  const data = join(home, "apps", kit.id, "data");
-  let db = await openFilesDb(home);
+  const data = await provisionData(home);
+  let db = await openFilesDb();
   assert.equal((await stat(data)).mode & 0o777, 0o700);
   const file = await realpath(join(data, "windows.sqlite"));
   assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
@@ -250,7 +410,7 @@ test("a fresh launch never claims another key, including after quit or session e
   first.finish("quit");
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   const windows = new FilesWindows(db);
   const second = windows.open();
   assert.notEqual(first.key, second.key);
@@ -261,18 +421,20 @@ test("a fresh launch never claims another key, including after quit or session e
   assert.deepEqual(windows.keys(), [first.key, second.key]);
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
   const restored = new FilesWindows(db);
   const b = restored.open(second.key);
   const a = restored.open(first.key);
-  assert.deepEqual(b.get(), right);
-  assert.deepEqual(a.get(), left);
+  assert.deepEqual(restored.get(b.key), right);
+  assert.deepEqual(restored.get(a.key), left);
+  assert.deepEqual(b.get(), { ...right, selected: [] });
+  assert.deepEqual(a.get(), { ...left, selected: [] });
   a.finish("closed");
   b.finish("quit");
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   assert.deepEqual(new FilesWindows(db).keys(), [second.key]);
   db.raw.close();
   assert.deepEqual(await readdir(join(home, "apps")), [kit.id]);
@@ -281,7 +443,8 @@ test("a fresh launch never claims another key, including after quit or session e
 test("controller reads a stable live snapshot without SQL on render", async t => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
-  const db = await openFilesDb(join(dir, "controller-home"));
+  await provisionData(join(dir, "controller-home"));
+  const db = await openFilesDb();
   t.after(() => db.raw.close());
   const window = new FilesWindows(db).open();
   const reads = [t.mock.method(db.raw, "get"), t.mock.method(db.raw, "all")];
@@ -374,30 +537,99 @@ test("only the requesting window follows an edit, preserving its latest sort acr
   let db = await LiveDb.open(database);
   t.after(() => db.raw.close());
   let windows = new FilesWindows(db);
-  const first = windows.open();
-  const other = windows.open();
   const source = "\0ff";
+  const name = " Report.📚 ";
+  let at = source;
+  const observe = async ({ selected }) => ({
+    parent: token(1), items: selected.map(key => key === at ? token(2) : undefined),
+  });
+  const first = windows.open(undefined, observe);
+  const other = windows.open(undefined, observe);
   const original = { path: "work", selected: [source], direction: "ascending" };
   first.update(original);
   other.update(original);
-  const rename = t.mock.fn(async () => {});
-  const name = " Report.📚 ";
-  const pending = first.edit({ rename }, { kind: "rename", key: source, name });
+  await settled();
+  const rename = t.mock.fn(async next => { at = next; return "confirmed"; });
+  const cache = { prepareRename: t.mock.fn(async () => rename) };
+  const editor = first.beginRename(cache, {}, source);
+  await editor.ready;
+  const pending = editor.confirm(name);
   first.update({ direction: "descending" });
   assert.equal(await pending, "selected");
-  assert.deepEqual(rename.mock.calls[0].arguments, ["work", source, name]);
+  assert.deepEqual(cache.prepareRename.mock.calls[0].arguments.slice(0, 2), ["work", source]);
+  assert.deepEqual(rename.mock.calls[0].arguments, [name]);
   const expected = { path: "work", selected: [name], direction: "descending" };
   assert.deepEqual(first.get(), expected);
   assert.deepEqual(other.get(), original);
-  await assert.rejects(first.edit({ rename }, { kind: "rename", key: source, name }), { code: "ESTALE" });
+  assert.throws(() => first.beginRename(cache, {}, source), { code: "ESTALE" });
+  await assert.rejects(editor.confirm(name), { code: "ESTALE" });
   assert.equal(rename.mock.callCount(), 1);
+  await settled();
+  assert.deepEqual(JSON.parse(proof(db, first.key)).names, [name]);
+  assert.deepEqual(JSON.parse(proof(db, other.key)).names, [source]);
   first.finish("quit");
   other.finish("quit");
   db.raw.close();
   db = await LiveDb.open(database);
   windows = new FilesWindows(db);
-  assert.deepEqual(windows.open(first.key).get(), expected);
-  assert.deepEqual(windows.open(other.key).get(), original);
+  const restored = windows.open(first.key, observe);
+  const untouched = windows.open(other.key, observe);
+  await Promise.all([restored.restored, untouched.restored]);
+  assert.deepEqual(restored.get(), expected);
+  assert.deepEqual(windows.get(other.key), original);
+  assert.deepEqual(untouched.get(), { ...original, selected: [] });
+  restored.finish("quit");
+  untouched.finish("quit");
+});
+
+// Let the edit reach the writer before testing how a late success is handled.
+function submitFolder(view, name = "New") {
+  const started = Promise.withResolvers();
+  const editor = view.beginCreateFolder({
+    prepareCreateFolder: async () => async () => {
+      started.resolve();
+      return "confirmed";
+    },
+  }, {});
+  return { started: started.promise, result: editor.confirm(name) };
+}
+
+test("a superseded edit and its late evidence cannot replace a newer proven choice", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const delayed = Promise.withResolvers();
+  const calls = [];
+  const observe = async ({ selected: [name] }, signal) => {
+    calls.push({ name, signal });
+    if (name === "New") return delayed.promise;
+    return { parent: token(1), items: [token(2)] };
+  };
+  const view = windows.open(undefined, observe);
+  assert.equal(await submitFolder(view).result, "selected");
+  const late = submitFolder(view, "Older");
+  await late.started;
+  view.update({ selected: ["chosen"] });
+  assert.equal(await late.result, "superseded");
+  assert.equal(calls[0].signal.aborted, true);
+  await settled();
+  const kept = proof(db, view.key);
+  assert.deepEqual(JSON.parse(kept).names, ["chosen"]);
+  delayed.resolve({ parent: token(1), items: [token(9)] });
+  await settled();
+  assert.equal(proof(db, view.key), kept);
+  assert.deepEqual(calls.map(call => call.name), ["New", "chosen"]);
+  view.finish("quit");
+
+  const restored = windows.open(view.key, observe);
+  await restored.restored;
+  assert.deepEqual(restored.get().selected, ["chosen"]);
+  const stale = Object.assign(new Error(), { code: "ESTALE" });
+  const editor = restored.beginRename({ prepareRename: async () => async () => { throw stale; } }, {}, "chosen");
+  await assert.rejects(editor.confirm("lost"), { code: "ESTALE" });
+  assert.equal(proof(db, view.key), kept);
+  assert.deepEqual(restored.get().selected, ["chosen"]);
+  restored.finish("quit");
 });
 
 test("a later selection or visit wins even after returning to the same folder and selection", async t => {
@@ -406,52 +638,381 @@ test("a later selection or visit wins even after returning to the same folder an
   const windows = new FilesWindows(db);
   const view = windows.open();
   const before = { path: "work", selected: ["first"], direction: "ascending" };
-  const folder = { kind: "createFolder", name: "New" };
-  const cache = { createFolder: async () => {} };
   view.update(before);
-  const first = view.edit(cache, folder);
+  const first = submitFolder(view);
+  await first.started;
   view.update({ selected: ["second"] });
-  assert.equal(await first, "superseded");
+  assert.equal(await first.result, "superseded");
   assert.deepEqual(view.get().selected, ["second"]);
   view.update(before);
-  const next = view.edit(cache, folder);
+  const next = submitFolder(view);
+  await next.started;
   view.update({ path: "", selected: [] });
   view.update(before);
-  assert.equal(await next, "superseded");
+  assert.equal(await next.result, "superseded");
   assert.deepEqual(view.get(), before);
-  const external = view.edit(cache, folder);
+  const external = submitFolder(view);
+  await external.started;
   windows.save(view.key, { ...before, path: "elsewhere" });
   windows.save(view.key, before);
-  assert.equal(await external, "superseded");
+  assert.equal(await external.result, "superseded");
   assert.deepEqual(view.get(), before);
-  const old = view.edit(cache, folder);
-  const latest = view.edit(cache, { ...folder, name: "Later" });
-  assert.deepEqual(await Promise.all([old, latest]), ["superseded", "selected"]);
+  const old = submitFolder(view);
+  await old.started;
+  const latest = submitFolder(view, "Later");
+  assert.deepEqual(await Promise.all([old.result, latest.result]), ["superseded", "selected"]);
   assert.deepEqual(view.get().selected, ["Later"]);
   view.finish("closed");
+});
+
+// Hold back watcher callbacks so these changes arrive before the cache
+// hears about them, including on a host that batches earlier notifications.
+function delayWatches(t) {
+  const watch = t.mock.method(native, "watch", () => { throw new Error("no watch"); });
+  syncBuiltinESMExports();
+  t.after(() => { watch.mock.restore(); syncBuiltinESMExports(); });
+}
+
+test("a new folder prompt cannot cross a visit, dismissal, superseding edit or close", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const view = new FilesWindows(db).open();
+  view.update(right);
+  const write = t.mock.fn(assert.fail);
+  const shown = {};
+  const cache = {
+    async prepareCreateFolder(path, listing) {
+      assert.equal(path, right.path);
+      assert.equal(listing, shown);
+      return write;
+    },
+  };
+  const start = () => view.beginCreateFolder(cache, shown);
+  const stale = { code: "ESTALE" };
+  const dismissed = start();
+  dismissed.cancel();
+  await assert.rejects(dismissed.confirm("late"), stale);
+  for (const back of [false, true]) {
+    const edit = start();
+    await edit.ready;
+    view.update({ path: "other" });
+    if (back) view.update(right);
+    await assert.rejects(edit.confirm("late"), stale);
+    view.update(right);
+  }
+  const first = start();
+  const last = start();
+  await assert.rejects(first.confirm("late"), stale);
+  view.finish("closed");
+  await assert.rejects(last.confirm("late"), stale);
+  assert.equal(write.mock.callCount(), 0);
+});
+
+test("a delayed rename belongs to one visit, including cancellation during preparation or the final check", async t => {
+  delayWatches(t);
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const view = windows.open();
+  view.update(right);
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const pins = [];
+  const home = await mkdtemp(join(dir, "visit-"));
+  await mkdir(join(home, "work"));
+  await writeFile(join(home, "work", "second"), "chosen");
+  const identity = { kind: "identified", identity: token(1) };
+  const identify = async (directory, names) => {
+    pins.push(directory);
+    if (!names.length) {
+      started.resolve();
+      await resume.promise;
+    }
+    return { directory: identity, entries: names.map(() => identity) };
+  };
+  const cache = new FolderCache(home, identify, undefined, () => assert.fail("stale move"));
+  t.after(() => cache.close());
+  await cache.preload("work");
+  const begin = () => view.beginRename(cache, cache.get("work"), "second");
+  const stale = { code: "ESTALE" };
+  const early = begin();
+  early.cancel();
+  await assert.rejects(early.ready, stale);
+  for (const change of [{ selected: ["other"] }, { ...right, path: "elsewhere" }]) {
+    const editor = begin();
+    await editor.ready;
+    assert.ok(pins.every(pin => pin.fd === -1));
+    view.update(change);
+    view.update(right);
+    await assert.rejects(editor.confirm("late"), stale);
+  }
+  const previous = begin();
+  await previous.ready;
+  const dismissed = begin();
+  await dismissed.ready;
+  previous.cancel();
+  await assert.rejects(previous.confirm("late"), stale);
+  const pending = dismissed.confirm("late");
+  await started.promise;
+  dismissed.cancel();
+  resume.resolve();
+  await assert.rejects(pending, stale);
+  assert.ok(pins.every(pin => pin.fd === -1));
+  const closing = begin();
+  await closing.ready;
+  view.finish("quit");
+  await assert.rejects(closing.confirm("late"), stale);
+  assert.deepEqual(windows.get(view.key), right);
+});
+
+test("an unconfirmed committed rename cannot be repeated or select a different file", async t => {
+  delayWatches(t);
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const view = new FilesWindows(db).open();
+  const home = await mkdtemp(join(dir, "committed-"));
+  await writeFile(join(home, "old"), "chosen");
+  view.update({ selected: ["old"] });
+  const original = { kind: "identified", identity: token(1) };
+  const other = { kind: "identified", identity: token(2) };
+  for (const status of ["changed", "unverified"]) {
+    const identify = async (_, names) => {
+      if (names[0] === "new" && status === "unverified") throw new Error("destination unavailable");
+      return { directory: original, entries: names.map(name => name === "new" ? other : original) };
+    };
+    const move = t.mock.fn(async () => ({ kind: "moved" }));
+    const cache = new FolderCache(home, identify, undefined, move);
+    await cache.preload("");
+    const editor = view.beginRename(cache, cache.get(""), "old");
+    const result = editor.confirm("new");
+    await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
+    assert.equal(await result, status);
+    await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
+    assert.deepEqual(view.get().selected, ["old"]);
+    assert.equal(move.mock.callCount(), 1);
+    cache.close();
+  }
+  view.finish("quit");
+});
+
+test("an unreadable visit supersedes a pending rename even after the original row returns", async t => {
+  const path = join(dir, "unreadable-visit.db");
+  const db = await LiveDb.open(path);
+  const windows = new FilesWindows(db);
+  const writer = await LiveDb.open(path);
+  t.after(() => { writer.raw.close(); db.raw.close(); });
+  const other = new FilesWindows(writer);
+  const view = windows.open();
+  view.update(right);
+  const gate = Promise.withResolvers();
+  const rename = t.mock.fn(() => gate.promise);
+  const editor = view.beginRename({ prepareRename: async () => rename }, {}, "second");
+  await editor.ready;
+  const result = editor.confirm("renamed");
+  await settled();
+  const report = t.mock.method(console, "error", () => {});
+  const told = t.mock.fn();
+  view.subscribe(() => view.get());
+  view.subscribe(told);
+  const failure = new Error("window read failed");
+  other.save(view.key, { ...right, path: "away" });
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  // Starting the watch checks for an external commit synchronously.
+  db.watchExternal(path)();
+  assert.throws(() => view.get(), failure);
+  assert.equal(other.get(view.key).path, "away");
+  const first = told.mock.callCount();
+  other.save(view.key, right);
+  db.watchExternal(path)();
+  assert.deepEqual(view.get(), right);
+  gate.resolve("confirmed");
+  const outcome = await result;
+  assert.deepEqual({ first, outcome }, { first: 1, outcome: "superseded" });
+  assert.equal(told.mock.callCount(), 2);
+  assert.equal(rename.mock.callCount(), 1);
+  assert.deepEqual(other.get(view.key), right);
+  assert.ok(report.mock.calls.some(call => call.arguments.includes(failure)));
+  view.finish("quit");
+});
+
+test("a saved selection survives an unreadable refresh after creating a folder", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  const createFolder = t.mock.fn(async () => "confirmed");
+  const failure = new Error("selection read failed");
+  const operation = view.beginCreateFolder({ prepareCreateFolder: async () => createFolder }, {}).confirm("New");
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  const result = await operation;
+  assert.throws(() => view.get(), failure);
+  assert.deepEqual(windows.get(key).selected, ["New"]);
+  assert.equal(result, "selected");
+  view.update({ direction: "descending" });
+  assert.deepEqual(view.get().selected, ["New"]);
+  assert.equal(createFolder.mock.callCount(), 1);
+  view.finish("quit");
+});
+
+test("a local reveal propagates the errors that stop unbounded updates", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const observe = async () => ({ parent: token(1), items: [token(2)] });
+  const initial = windows.open(undefined, observe);
+  initial.update(right);
+  await settled();
+  initial.finish("quit");
+  const restore = windows.open(initial.key, observe);
+  restore.subscribe(() => { throw new Error("Maximum update depth exceeded"); });
+  await assert.rejects(restore.restored, /Maximum update depth exceeded/);
+  restore.finish("quit");
+
+  const view = windows.open(initial.key);
+  view.subscribe(() => { throw new RangeError("Maximum call stack size exceeded"); });
+  assert.throws(() => view.update(right), /Maximum call stack size exceeded/);
+  view.finish("quit");
+});
+
+test("revealing the same saved name tells every reader without changing a completed edit", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  assert.deepEqual(view.get().selected, []);
+  const failure = new Error("reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.subscribe(() => { throw failure; });
+  const seen = [];
+  view.subscribe(() => seen.push(view.get().selected));
+  const createFolder = t.mock.fn(async () => "confirmed");
+  assert.equal(await view.beginCreateFolder({ prepareCreateFolder: async () => createFolder }, {}).confirm("second"), "selected");
+  assert.equal(createFolder.mock.callCount(), 1);
+  assert.deepEqual(seen, [["second"]]);
+  stop();
+  view.update({ selected: ["next"] });
+  assert.deepEqual(seen, [["second"], ["next"]]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  windows.save(key, right);
+  assert.equal(seen.length, 2);
 });
 
 test("closing or ending a window during an edit cannot revive it or write to a reopened key", async t => {
   const db = await LiveDb.open(":memory:");
   t.after(() => db.raw.close());
   const windows = new FilesWindows(db);
-  const cache = { createFolder: t.mock.fn(async () => {}) };
-  const edit = { kind: "createFolder", name: "New" };
   const first = windows.open();
-  const closing = first.edit(cache, edit);
+  const closing = submitFolder(first);
+  await closing.started;
   first.finish("closed");
-  assert.equal(await closing, "superseded");
+  assert.equal(await closing.result, "superseded");
   assert.deepEqual(windows.keys(), []);
-  await assert.rejects(first.edit(cache, edit), /no longer open/);
-  assert.equal(cache.createFolder.mock.callCount(), 1);
+  assert.throws(() => submitFolder(first), /no longer open/);
   const quitting = windows.open();
-  const ending = quitting.edit(cache, edit);
+  const ending = submitFolder(quitting);
+  await ending.started;
   quitting.finish("ended");
   const restored = windows.open(quitting.key);
   restored.update(right);
-  assert.equal(await ending, "superseded");
+  assert.equal(await ending.result, "superseded");
   assert.deepEqual(restored.get(), right);
   restored.finish("closed");
+});
+
+test("a new folder never retries an unproven creation or a failed check after creation", {
+  skip: process.platform !== "linux",
+}, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-proof-"));
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  const { cache, createFolder, opened } = folderWriter(t, new FolderCache(home), {
+    replaced: { kind: "unproven" },
+    unreadable: { kind: "unproven", errno: 13 },
+    full: { kind: "noSpace" },
+    volume: { kind: "unsupported" },
+    refused: { kind: "failed", errno: 13 },
+  });
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const start = () => view.beginCreateFolder(cache, cache.get(""));
+  for (const [name, code] of [["full", "ENOSPC"], ["volume", "ENOTSUP"], ["refused", "EACCES"]]) {
+    await assert.rejects(start().confirm(name), { code });
+  }
+  for (const name of ["replaced", "unreadable"]) {
+    const edit = start();
+    assert.equal(await edit.confirm(name), "unverified");
+    assert.ok(cache.get("").entries.some(entry => entry.name === name));
+    await assert.rejects(edit.confirm("again"), { code: "ESTALE" });
+  }
+  assert.equal(opened.length, 0);
+  const identify = cache.identify;
+  for (const failure of ["child", "entry", "cancel"]) {
+    const edit = start();
+    await edit.ready;
+    cache.identify = async (handle, names) => {
+      if (handle.fd === opened.at(-1)?.child.fd && failure === "child") throw new Error("unreadable handle");
+      if (names.length) {
+        assert.ok(opened.at(-1).child.fd >= 0);
+        if (failure === "entry") throw new Error("unreadable entry");
+        edit.cancel();
+      }
+      return identify(handle, names);
+    };
+    assert.equal(await edit.confirm(failure), failure === "cancel" ? "superseded" : "unverified");
+    cache.identify = identify;
+    assert.equal(opened.at(-1).child.fd, -1);
+    await assert.rejects(edit.confirm("again"), { code: "ESTALE" });
+  }
+  assert.deepEqual(view.get().selected, []);
+  assert.equal(createFolder.mock.callCount(), 8);
+  assert.deepEqual((await readdir(home)).sort(), ["cancel", "child", "entry", "replaced", "unreadable"]);
+});
+
+test("a late new folder read accepts an unchanged listing but not a known replacement", {
+  skip: process.platform !== "linux",
+}, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "folder-read-"));
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  const { cache } = folderWriter(t, new FolderCache(home));
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const identify = cache.identify;
+  cache.identify = async (handle, names) => {
+    const proof = await identify(handle, names);
+    if (names[0] === "swap") {
+      // Hold the final answer until the cache sees another folder under
+      // that same name. A swap without any notification is unobservable.
+      await rename(join(home, "swap"), join(home, "moved"));
+      await mkdir(join(home, "swap"));
+      await cache.prepareForOpen("");
+    } else if (names[0] === "ordinary") {
+      void cache.prepareForOpen("");
+    }
+    return proof;
+  };
+  const begin = () => view.beginCreateFolder(cache, cache.get(""));
+  assert.equal(await begin().confirm("swap"), "unverified");
+  assert.deepEqual(view.get().selected, []);
+  assert.equal(await begin().confirm("ordinary"), "selected");
+  assert.deepEqual(view.get().selected, ["ordinary"]);
 });
 
 test("a failed selection write after creating a folder is separate from a collision", {
@@ -463,7 +1024,7 @@ test("a failed selection write after creating a folder is separate from a collis
   const view = windows.open();
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "creation-"));
   await writeFile(join(home, "note"), "original");
-  const cache = new FolderCache(home);
+  const { cache } = folderWriter(t, new FolderCache(home));
   t.after(async () => {
     cache.close();
     await rm(home, { recursive: true, force: true });
@@ -471,16 +1032,19 @@ test("a failed selection write after creating a folder is separate from a collis
   await cache.preload("");
   view.update({ selected: ["note"] });
   const before = view.get();
-  await assert.rejects(view.edit(cache, { kind: "createFolder", name: "note" }), { code: "EEXIST" });
+  const editor = view.beginCreateFolder(cache, cache.get(""));
+  await assert.rejects(editor.confirm("note"), { code: "EEXIST" });
   assert.equal(view.get(), before);
   db.raw.exec("CREATE TEMP TRIGGER reject_selection BEFORE UPDATE ON open_windows BEGIN SELECT RAISE(ABORT, 'full'); END");
-  assert.equal(await view.edit(cache, { kind: "createFolder", name: "Work" }), "notSaved");
+  assert.equal(await editor.confirm("Work"), "notSaved");
+  await assert.rejects(editor.confirm("again"), { code: "ESTALE" });
   assert.ok((await stat(join(home, "Work"))).isDirectory());
   assert.equal(view.get(), before);
   db.raw.exec("DROP TRIGGER reject_selection");
-  assert.equal(await view.edit(cache, { kind: "createFolder", name: "Newest" }), "selected");
+  assert.equal(await view.beginCreateFolder(cache, cache.get("")).confirm("Newest"), "selected");
   view.finish("quit");
-  assert.deepEqual(windows.open(view.key).get().selected, ["Newest"]);
+  assert.deepEqual(windows.get(view.key).selected, ["Newest"]);
+  assert.deepEqual(windows.open(view.key).get().selected, []);
 });
 
 let nativeEdit = { skip: process.platform !== "linux" };
@@ -491,6 +1055,168 @@ if (!nativeEdit.skip && !process.env.CI) {
     nativeEdit = { skip: "needs the Kit native module" };
   }
 }
+
+// The app enables the writer on Linux. On macOS the same Kit calls can
+// exercise delayed edits in disposable folders with an existing module.
+let nativeMove = nativeEdit;
+if (process.platform === "darwin") {
+  try {
+    addonPath();
+    nativeMove = {};
+  } catch { /* Source-only checkout. */ }
+}
+
+test("a new folder keeps the original byte path and parent through a corrected name", nativeEdit, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "new-folder-"));
+  const work = Buffer.concat([Buffer.from(home + "/"), Buffer.of(255)]);
+  await mkdir(work);
+  const path = "\0ff";
+  const name = "  Cafe\u0301. ";
+  const cache = new FolderCache(home);
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  view.update({ path });
+  await cache.preload(path);
+  const start = () => view.beginCreateFolder(cache, cache.get(path));
+  const stale = { code: "ESTALE" };
+  const original = start();
+  await original.ready;
+  await rename(work, join(home, "old"));
+  await mkdir(work);
+  await cache.prepareForOpen(path);
+  await assert.rejects(original.confirm("late"), stale);
+  assert.deepEqual(await readdir(work), []);
+  assert.deepEqual(await readdir(join(home, "old")), []);
+
+  const current = start();
+  await current.ready;
+  await mkdir(Buffer.concat([work, Buffer.from("/taken")]));
+  await cache.prepareForOpen(path);
+  await assert.rejects(current.confirm("taken"), { code: "EEXIST" });
+  await writeFile(Buffer.concat([work, Buffer.from("/sibling")]), "other");
+  await cache.prepareForOpen(path);
+  view.update({ direction: "descending" });
+  const creating = current.confirm(name);
+  await assert.rejects(current.confirm("double"), stale);
+  assert.equal(await creating, "selected");
+  await assert.rejects(current.confirm("again"), stale);
+  assert.deepEqual((await readdir(work)).sort(), [name, "sibling", "taken"]);
+  assert.deepEqual(view.get(), { path, selected: [name], direction: "descending" });
+});
+
+test("a new folder checks dismissal before creating and selects no replacement directory", nativeEdit, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "pending-folder-"));
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  let reads = 0;
+  const cache = new FolderCache(home, async (directory, names) => {
+    const proof = await identifyEntries(directory, names);
+    if (++reads === 2) {
+      started.resolve();
+      await resume.promise;
+    }
+    return proof;
+  });
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await cache.preload("");
+  const edit = view.beginCreateFolder(cache, cache.get(""));
+  const pending = edit.confirm("canceled");
+  await started.promise;
+  edit.cancel();
+  resume.resolve();
+  await assert.rejects(pending, { code: "ESTALE" });
+  assert.deepEqual(await readdir(home), []);
+
+  const refresh = cache.refreshEdit.bind(cache);
+  t.mock.method(cache, "refreshEdit", async (path, source, target, name) => {
+    if (name === "created") throw new Error("read failed");
+    await rename(join(home, name), join(home, "moved-" + name));
+    if (name === "file") await writeFile(join(home, name), "replacement");
+    if (name === "directory") await mkdir(join(home, name));
+    await refresh(path, source, target, name);
+  });
+  for (const name of ["gone", "file", "directory", "created"]) {
+    const after = view.beginCreateFolder(cache, cache.get(""));
+    assert.equal(await after.confirm(name), name === "directory" ? "changed" : "unverified");
+    await assert.rejects(after.confirm("again"), { code: "ESTALE" });
+    assert.deepEqual(view.get().selected, []);
+  }
+  assert.deepEqual((await readdir(home)).sort(), ["created", "directory", "file", "moved-directory", "moved-file", "moved-gone"]);
+});
+
+test("a corrected rename still targets the original item and parent after a conflict", nativeMove, async t => {
+  delayWatches(t);
+  const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "conflict-"));
+  const work = join(home, "work");
+  await mkdir(work);
+  const source = join(work, "second");
+  await writeFile(source, "chosen");
+  const cache = new FolderCache(home, undefined, undefined, moveWithoutReplacing);
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  t.after(async () => {
+    view.finish("quit");
+    db.raw.close();
+    cache.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  view.update(right);
+  const begin = async () => {
+    await cache.prepareForOpen("work");
+    const editor = view.beginRename(cache, cache.get("work"), "second");
+    await editor.ready;
+    return editor;
+  };
+  const editor = await begin();
+  await writeFile(join(work, "taken"), "competitor", { flag: "wx" });
+  await assert.rejects(editor.confirm("taken"), { code: "EEXIST" });
+  await rename(source, join(work, "previous"));
+  await writeFile(source, "replacement");
+  await cache.prepareForOpen("work");
+  await assert.rejects(editor.confirm("free"), { code: "ESTALE" });
+  assert.equal(await readFile(join(work, "taken"), "utf8"), "competitor");
+  assert.equal(await readFile(source, "utf8"), "replacement");
+  assert.deepEqual(view.get(), right);
+
+  const unseen = await begin();
+  await rename(source, join(work, "displaced"));
+  await writeFile(source, "unseen");
+  await assert.rejects(unseen.confirm("free"), { code: "ESTALE" });
+  assert.equal(await readFile(source, "utf8"), "unseen");
+
+  const another = await begin();
+  await rename(work, join(home, "old"));
+  await mkdir(work);
+  // A hard link in a different parent would pass the item check.
+  await link(join(home, "old", "second"), source);
+  await assert.rejects(another.confirm("free"), { code: "ESTALE" });
+  assert.deepEqual(await readdir(work), ["second"]);
+  const current = await begin();
+  await writeFile(join(work, "claimed"), "competitor", { flag: "wx" });
+  await assert.rejects(current.confirm("claimed"), { code: "EEXIST" });
+  await rename(source, join(work, "temporary"));
+  await rename(join(work, "temporary"), source);
+  await writeFile(source, "edited in place");
+  view.update({ direction: "descending" });
+  assert.equal(await current.confirm("free"), "selected");
+  assert.equal(await readFile(join(work, "free"), "utf8"), "edited in place");
+  assert.deepEqual(view.get(), { ...right, selected: ["free"], direction: "descending" });
+});
 
 test("a native rename follows the byte key and preserves the literal escape beside it", nativeEdit, async t => {
   const home = await mkdtemp(join(process.env.FILES_TEST_ROOT ?? dir, "rename-"));
@@ -509,14 +1235,16 @@ test("a native rename follows the byte key and preserves the literal escape besi
   await writeFile(join(home, literal), "literal");
   await cache.preload("");
   view.update({ selected: [key] });
-  await assert.rejects(view.edit(cache, { kind: "rename", key, name: literal }), { code: "EEXIST" });
+  const editor = view.beginRename(cache, cache.get(""), key);
+  await assert.rejects(editor.confirm(literal), { code: "EEXIST" });
   assert.deepEqual(view.get().selected, [key]);
   const name = "Report.txt";
-  assert.equal(await view.edit(cache, { kind: "rename", key, name }), "selected");
+  assert.equal(await editor.confirm(name), "selected");
   assert.equal(await readFile(join(home, name), "utf8"), "byte");
   assert.equal(await readFile(join(home, literal), "utf8"), "literal");
   view.finish("quit");
-  assert.deepEqual(windows.open(view.key).get().selected, [name]);
+  assert.deepEqual(windows.get(view.key).selected, [name]);
+  assert.deepEqual(windows.open(view.key).get().selected, []);
 });
 
 test("Linux byte names retain selection and open their own directory after restore", {
@@ -568,6 +1296,10 @@ test("Linux byte names retain selection and open their own directory after resto
   ]);
   assert.equal(targets.size, 5);
   const saved = [];
+  const observe = async ({ path, selected }) => ({
+    parent: token([...targets.keys()].indexOf(path)),
+    items: selected.map(name => name === targets.get(path) ? token(10) : undefined),
+  });
   for (const [path, marker] of targets) {
     const pin = new AbortController();
     const request = await cache.prepareRequest([home + "/" + path], pin.signal);
@@ -575,9 +1307,11 @@ test("Linux byte names retain selection and open their own directory after resto
     pin.abort();
     await cache.preload(path);
     assert.deepEqual(cache.get(path).entries.map(label), [marker]);
-    const key = windows.create();
-    windows.save(key, { ...left, path, selected: [marker] });
-    saved.push({ key, path, marker });
+    const window = windows.open(undefined, observe);
+    window.update({ ...left, path, selected: [marker] });
+    await settled();
+    window.finish("quit");
+    saved.push({ key: window.key, path, marker });
   }
   db.raw.close();
   db = await LiveDb.open(database);
@@ -587,7 +1321,10 @@ test("Linux byte names retain selection and open their own directory after resto
   const fresh = new FolderCache(home);
   t.after(() => fresh.close());
   for (const { key, path, marker } of saved) {
-    const state = windows.open(key).get();
+    const window = windows.open(key, observe);
+    await window.restored;
+    const state = window.get();
+    window.finish("ended");
     assert.equal(state.path, path);
     await fresh.preload(state.path);
     const entries = fresh.get(state.path).entries;
@@ -683,7 +1420,8 @@ test("a rolled-back view and retirement cannot replace a reopened window", async
   assert.deepEqual(windows.keys(), [saved.key]);
   assert.throws(() => current.update(left), /no longer open/);
   const restored = windows.open(saved.key);
-  assert.deepEqual(restored.get(), left);
+  assert.deepEqual(windows.get(saved.key), left);
+  assert.deepEqual(restored.get(), { ...left, selected: [] });
   restored.finish("ended");
   assert.deepEqual(windows.keys(), [saved.key]);
 });
@@ -768,4 +1506,323 @@ test("Open and Save leave the browser subscribed with its original selection and
   assert.deepEqual(windows.keys(), [browser.key]);
   stop();
   browser.finish("closed");
+});
+
+const token = n => Uint8Array.of(1, n);
+const proof = (db, key) => db.get("SELECT selection_proof FROM open_windows WHERE window_key = ?", [key]).selection_proof;
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test("a v1 upgrade preserves names, other windows and unrelated tables but restores no unproven highlight", async t => {
+  const db = await LiveDb.open(join(dir, "upgrade.db"));
+  t.after(() => db.raw.close());
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK(direction IN ('ascending', 'descending'))) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'office', '["draft"]', 'descending'), ('b', 'art', '["print"]', 'ascending');
+    CREATE TABLE workspace(value TEXT);
+    INSERT INTO workspace VALUES ('other work');
+    PRAGMA user_version = 1;
+  `);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 1);
+  const windows = new FilesWindows(db);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.deepEqual(windows.keys(), ["a", "b"]);
+  const observe = t.mock.fn();
+  const window = windows.open("a", observe);
+  await window.restored;
+  assert.deepEqual(window.get(), { path: "office", direction: "descending", selected: [] });
+  assert.deepEqual(windows.get("a").selected, ["draft"]);
+  assert.deepEqual(windows.get("b"), { path: "art", direction: "ascending", selected: ["print"] });
+  assert.equal(db.get("SELECT value FROM workspace").value, "other work");
+  assert.equal(observe.mock.callCount(), 0);
+  window.finish("quit");
+});
+
+test("window sizes migrate from v3, survive restart by key and leave navigation and the sidebar alone", async t => {
+  const file = join(dir, "window-sizes.db");
+  let db = await LiveDb.open(file);
+  t.after(() => db.raw.close());
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL, selection_proof TEXT, sidebar_width INTEGER NOT NULL, sidebar_hidden INTEGER NOT NULL) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'work', '["draft"]', 'ascending', 'proof', 260, 1);
+    INSERT INTO open_windows VALUES ('b', 'print', '[]', 'descending', NULL, 230, 0);
+    PRAGMA user_version = 3;
+  `);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  let windows = new FilesWindows(db);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(windows.size("a"), undefined);
+  const view = windows.open("a");
+  const state = view.get();
+  const sidebar = view.sidebar.get();
+  const notify = t.mock.fn();
+  view.subscribe(notify);
+  view.sidebar.subscribe(notify);
+  const first = { width: 1521.5, height: 801.25 };
+  const second = { width: 900, height: 590 };
+  windows.resize("a", first);
+  windows.resize("b", second);
+  for (const side of [0, -1, Infinity, NaN]) {
+    windows.resize("a", { width: 850, height: side });
+    windows.resize("a", { width: side, height: 400 });
+  }
+  assert.equal(notify.mock.callCount(), 0);
+  assert.equal(view.get(), state);
+  assert.equal(view.sidebar.get(), sidebar);
+  assert.equal(proof(db, "a"), "proof");
+  view.finish("quit");
+  db.raw.close();
+
+  db = await LiveDb.open(file);
+  windows = new FilesWindows(db);
+  assert.deepEqual(windows.size("a"), first);
+  assert.deepEqual(windows.size("b"), second);
+  assert.deepEqual(windows.get("a"), { path: "work", selected: ["draft"], direction: "ascending" });
+  const reopened = windows.open("a");
+  assert.deepEqual(reopened.sidebar.get(), { width: 260, isCollapsed: true });
+  reopened.sidebar.resize(300);
+  reopened.update({ direction: "descending" });
+  assert.deepEqual(windows.size("a"), first);
+  reopened.finish("closed");
+  windows.resize("a", second);
+  assert.deepEqual(windows.keys(), ["b"]);
+  assert.equal(windows.size("a"), undefined);
+  assert.deepEqual(windows.size("b"), second);
+  for (const invalid of ["NULL, 400", "900, 0", "-1, 400", "900, 1e999"]) {
+    db.raw.exec(`UPDATE open_windows SET (window_width, window_height) = (${invalid})`);
+    assert.equal(windows.size("b"), undefined);
+  }
+});
+
+test("the v2 upgrade and a resize during restore preserve the exact pending selection", async t => {
+  const db = await LiveDb.open(join(dir, "sidebar-upgrade.db"));
+  t.after(() => db.raw.close());
+  const selected = ["\0ff", "\\xFF"];
+  const encoded = JSON.stringify({ version: 1, path: "work", names: selected,
+    parent: "AQE=", items: ["AQI=", "AQM="] });
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL, selection_proof TEXT) STRICT;
+    PRAGMA user_version = 2;
+  `);
+  db.run("INSERT INTO open_windows VALUES ('a', 'work', ?, 'descending', ?)",
+    [JSON.stringify(selected), encoded], ["open_windows"]);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  const windows = new FilesWindows(db);
+  const gate = Promise.withResolvers();
+  const window = windows.open("a", () => gate.promise);
+  assert.deepEqual(window.sidebar.get(), { width: 200, isCollapsed: false });
+  window.sidebar.resize(260);
+  windows.resize("a", { width: 1000, height: 640 });
+  window.sidebar.setCollapsed(true);
+  assert.deepEqual(window.get().selected, []);
+  gate.resolve({ parent: token(1), items: [token(2), token(3)] });
+  await window.restored;
+  assert.deepEqual(window.get(), { path: "work", selected, direction: "descending" });
+  assert.equal(proof(db, "a"), encoded);
+  assert.deepEqual(window.sidebar.get(), { width: 260, isCollapsed: true });
+  window.finish("quit");
+});
+
+test("restart checks the exact parent and each opaque identity independently, including byte keys", async () => {
+  const database = join(dir, "selection.db");
+  const selected = [".draft", "\0ff", "\\xFF", "gone", "unknown"];
+  const initial = { ...left, selected };
+  const ids = { parent: token(1), items: [token(2), token(3), token(4), token(5), undefined] };
+  let db = await LiveDb.open(database);
+  const first = new FilesWindows(db).open(undefined, async () => ids);
+  first.update(initial);
+  await settled();
+  const encoded = proof(db, first.key);
+  assert.ok(encoded);
+  first.update({ direction: "ascending" });
+  assert.equal(proof(db, first.key), encoded);
+  first.finish("ended");
+  db.raw.close();
+
+  const child = spawnSync(process.execPath, ["--input-type=module"], {
+    input: `
+      import assert from "node:assert/strict";
+      import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
+      const db = await LiveDb.open(${JSON.stringify(database)});
+      const token = n => Uint8Array.of(1, n);
+      const window = new FilesWindows(db).open(${JSON.stringify(first.key)}, async () => ({
+        parent: token(1), items: [token(2), token(3), token(9), undefined, token(5)]
+      }));
+      await window.restored;
+      assert.deepEqual(window.get().selected, ${JSON.stringify(selected.slice(0, 2))});
+      window.finish("quit");
+      db.raw.close();
+    `,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(child.status, 0, child.stderr);
+
+  db = await LiveDb.open(database);
+  try {
+    const windows = new FilesWindows(db);
+    for (const [actual, expected] of [
+      [undefined, []], // Temporarily unavailable.
+      [{ ...ids, parent: token(9) }, []], // A different folder with the same hard-linked items.
+      [{ parent: token(1), items: [token(2), token(3), token(9), undefined, token(5)] }, [".draft", "\0ff"]],
+      [{ ...ids, items: ids.items.slice(1) }, []],
+      [ids, selected.slice(0, 4)], // The original folder returns. In-place edits keep their tokens.
+    ]) {
+      const window = windows.open(first.key, async state => {
+        assert.deepEqual(state.selected, selected);
+        return actual;
+      });
+      assert.deepEqual(window.get().selected, []);
+      await window.restored;
+      assert.deepEqual(window.get(), { ...initial, selected: expected, direction: "ascending" });
+      assert.equal(window.get(), window.get());
+      window.finish("ended");
+      assert.equal(proof(db, first.key), encoded);
+    }
+    const data = JSON.parse(encoded);
+    for (const invalid of ["{", null, { version: 2 }, { path: "other" }, { names: [...selected].reverse() },
+      { names: selected.slice(1) }, { items: [] }, { parent: null }]) {
+      const value = invalid && typeof invalid === "object" ? JSON.stringify({ ...data, ...invalid }) : invalid;
+      db.run("UPDATE open_windows SET selection_proof = ? WHERE window_key = ?", [value, first.key], ["open_windows"]);
+      const window = windows.open(first.key, async () => ids);
+      await window.restored;
+      assert.deepEqual(window.get().selected, []);
+      window.finish("quit");
+    }
+  } finally {
+    db.raw.close();
+  }
+});
+
+test("changing the sort before and after confirmation keeps only the matching items selected", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const ids = { parent: token(1), items: [token(2), token(3)] };
+  const first = windows.open(undefined, async () => ids);
+  first.update(left);
+  await settled();
+  first.finish("quit");
+  const encoded = proof(db, first.key);
+
+  const delayed = Promise.withResolvers();
+  const view = windows.open(first.key, () => delayed.promise);
+  view.update({ direction: "ascending" });
+  assert.deepEqual(view.get(), { ...left, selected: [], direction: "ascending" });
+  delayed.resolve({ ...ids, items: [token(2), token(4)] });
+  await view.restored;
+  assert.deepEqual(view.get(), { ...left, selected: [".draft"], direction: "ascending" });
+  view.update({ direction: "descending" });
+  assert.deepEqual(view.get(), { ...left, selected: [".draft"] });
+  assert.equal(proof(db, first.key), encoded);
+  view.finish("quit");
+});
+
+test("late selection observations cannot survive A to B to A, a new choice, or a close", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const pending = [];
+  const observe = (state, signal) => new Promise(resolve => pending.push({ signal, resolve }));
+  const ids = { parent: token(1), items: [token(2)] };
+  const windows = new FilesWindows(db);
+  const a = windows.open(undefined, observe);
+  a.update(right);
+  a.update({ selected: ["elsewhere"] });
+  a.update(right);
+  assert.deepEqual(pending.map(call => call.signal.aborted), [true, true, false]);
+  const marker = proof(db, a.key);
+  pending[0].resolve(ids);
+  pending[1].resolve(ids);
+  await settled();
+  assert.equal(proof(db, a.key), marker);
+  pending[2].resolve(ids);
+  await settled();
+  assert.ok(proof(db, a.key));
+  a.finish("quit");
+
+  const b = windows.open(a.key, observe);
+  assert.deepEqual(b.get().selected, []);
+  b.update({ selected: ["new"] });
+  const closedMarker = proof(db, a.key);
+  pending[3].resolve(ids);
+  await b.restored;
+  assert.deepEqual(b.get().selected, ["new"]);
+  b.finish("ended");
+  pending[4].resolve(ids);
+  await settled();
+  assert.equal(proof(db, a.key), closedMarker);
+
+  const c = windows.open(a.key, observe);
+  c.update(right);
+  c.finish("closed");
+  pending[5].resolve(ids);
+  await settled();
+  assert.equal(windows.get(a.key), undefined);
+});
+
+test("a legacy connection cannot carry proof through A to B to A or attach a late capture", async t => {
+  const file = join(dir, "legacy.db");
+  const old = await LiveDb.open(file);
+  t.after(() => old.raw.close());
+  old.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL CHECK(direction IN ('ascending', 'descending'))) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'work', '["second"]', 'ascending');
+    PRAGMA user_version = 1;
+  `);
+  const db = await LiveDb.open(file);
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const legacy = (selected, direction = "ascending") => old.run(
+    "UPDATE open_windows SET path = ?, selected = ?, direction = ? WHERE window_key = ?",
+    ["work", JSON.stringify(selected), direction, "a"], ["open_windows"]);
+  const ids = { parent: token(1), items: [token(2)] };
+  const pending = [];
+  const view = windows.open("a", async () => new Promise(resolve => pending.push(resolve)));
+  view.update(right);
+  pending.shift()(ids);
+  await settled();
+  const encoded = proof(db, "a");
+  assert.equal(JSON.parse(encoded).version, 1);
+  legacy(["second"], "descending");
+  assert.equal(proof(db, "a"), encoded);
+  legacy(["gone"]);
+  legacy(["second"]);
+  assert.equal(proof(db, "a"), null);
+  view.update(right);
+  legacy(["gone"]);
+  legacy(["second"]);
+  pending.shift()(ids);
+  await settled();
+  assert.equal(proof(db, "a"), null);
+  assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
+  view.update(right);
+  const before = proof(db, "a");
+  old.raw.exec("PRAGMA user_version = 5");
+  pending.shift()(ids);
+  await settled();
+  assert.equal(proof(db, "a"), before);
+  assert.throws(() => view.update(left), /Unsupported/);
+  assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
+  assert.throws(() => view.sidebar.resize(245), /Unsupported/);
+  assert.throws(() => view.sidebar.setCollapsed(true), /Unsupported/);
+  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), /Unsupported/);
+  assert.throws(() => windows.create(), /Unsupported/);
+  assert.throws(() => windows.retire("a"), /Unsupported/);
+  assert.deepEqual(windows.get("a"), right);
+  view.finish("ended");
 });

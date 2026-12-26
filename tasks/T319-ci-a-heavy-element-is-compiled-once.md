@@ -1,11 +1,11 @@
 ---
 id: T319
 title: CI: a heavy element is compiled once across runs of main
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:35Z
+updated: 2026-12-25T21:28Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Two forms: a run of main that finds a heavy entry missing waits, with a limit, f
 
 ## Done when
 
-- [ ] A run of main does not compile the kernel, Node or the desktop's module while another run of main is already compiling the same entry; shown on a real case, with the wait bounded
+- [x] A run of main does not compile the kernel, Node or the desktop's module while another run of main is already compiling the same entry; shown on a real case, with the wait bounded
 
 ## Log
 
@@ -27,3 +27,10 @@ Two forms: a run of main that finds a heavy entry missing waits, with a limit, f
   - proposed to the owner: on main one run at a time and at most one waiting, a newer push replacing the waiting one (what the framework's workflow does), which also ends the repeated cold compiles this task is about; documentation under os/ starting no run; on work branches, a push naming the jobs it wants and a full run once before the merge
   - waiting for the owner's word between that and starting main's runs by hand
 - 2026-12-21T10:35Z Coordinator: landed with T277's merge: main's runs go one at a time with at most one waiting, and a change of Markdown alone under os/ starts no run. The third rule (a branch push names its jobs) is T327, in work
+- 2026-12-25T21:28Z Checked on ten full runs of main in a row (2026-12-23 23:25 to 2026-12-24 10:13): each started seconds after the last job of the one before had ended, so none compiles what another is compiling. A newer push takes the place of the one that waits.
+- 2026-12-25T21:28Z checked: A run of main does not compile the kernel, Node or the desktop's module while another run of main is already compiling the same entry; shown on a real case, with the wait bounded
+- 2026-12-25T21:28Z done
+
+## Result
+
+Main's runs go one at a time, with at most one waiting. Ten runs in a row never overlapped, so the kernel, Node and the desktop's module are no longer compiled twice side by side.

@@ -20,6 +20,7 @@ export const strings = {
   pressAnyKey: "Press any key or click to sign in",
   moreUsers: (n: number) => `${n} more`,
   // Layout D's other people, in the bar.
+  people: "People",
   otherPeople: "Other People",
   morePeople: (n: number) => `${n} more people`,
   // The controls at the edges.
@@ -33,12 +34,16 @@ export const strings = {
   keyboardLayout: "Keyboard Layout",
   layouts: ["U.S.", "French", "German", "Japanese"] as const,
   network: "Wi-Fi: Home",
+  /** Layout D's Wi-Fi menu (T310): the networks in reach, made up. */
+  wifi: "Wi-Fi",
+  networks: ["Home", "Home 5G", "Corner Café", "Library"] as const,
   battery: "Battery: 82%",
+  wired: "Ethernet: Connected",
   power: "Power",
   sleep: "Sleep",
   restart: "Restart",
   shutDown: "Shut Down",
-  // Time, fixed in the prototype.
-  time: "10:24",
+  // Time: the prototype's clock starts at 10:24 (lockClock.tsx).
+  time: (minutes: number) => `${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}`,
   date: "Tuesday, March 3",
 };

@@ -218,7 +218,8 @@ caps() { local c r; c=$(podman create "$1" /bin/true); r=$(podman mount "$c"); g
 # 4. Seal (throwaway TEST keys) and install.
 keys=${keepkeys:-$work/keys}
 rm -rf "$keys"; "$work/os/tools/test-keys" "$keys" >/dev/null
-rc=0; "$work/os/tools/seal-image" "$work/seal-tools" "$tag:swapped" "$tag:sealed" "$keys" > "$out.seal.log" 2>&1 || rc=$?
+notours=; [ -n "$kit" ] || notours=1   # no kit to ask for (seal-image)
+rc=0; SEAL_KERNEL_NOT_OURS=$notours "$work/os/tools/seal-image" "$work/seal-tools" "$tag:swapped" "$tag:sealed" "$keys" > "$out.seal.log" 2>&1 || rc=$?
 grep -E '^(uki_cmdline|signed|kernel with|initramfs from|module certificates|seal-image)' "$out.seal.log" || true
 [ "$rc" = 0 ] || { echo "swap-kernel: seal-image failed ($rc); its log: $out.seal.log" >&2; tail -30 "$out.seal.log"; exit 1; }
 "$work/os/tools/make-disk-subvol" "$tag:sealed" "$work/disk.raw" "$size" 1G >/dev/null

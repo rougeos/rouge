@@ -9,16 +9,19 @@ a half-updated task.
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 TASK_TOOL names tools/task (default: beside kit/).
 """
-import os, re, shutil, subprocess, sys, tempfile, threading, time
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, typed, click  # noqa: E402
+from reading import node, walk, focused  # noqa: E402
 
-BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
+APP = os.path.join(HERE, "..")
+BUNDLE = os.path.join(APP, "dist", "app.mjs")
 FIXTURE = os.path.join(HERE, "..", "fixture")
 TOOL = os.environ.get("TASK_TOOL") or os.path.join(KIT, "..", "tools", "task")
 GROUPS = ["broken", "in-progress", "queued", "done"]
@@ -31,8 +34,8 @@ def tool(folder, *args):
     return r.stdout
 
 
-def open_app(folder, n, env=None):
-    a = App(bundle=BUNDLE, size="1100x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
+def open_app(folder, n, env=None, cwd=None):
+    a = App(bundle=BUNDLE, size="1100x640", n=n, cwd=cwd, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -242,16 +245,22 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    # The session's compositor has no window shape protocol: not shaped either (T258); nor the
-    # material's: nothing asked (T530).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None}
-    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
-    # look it was last drawn with (`inactive`, T535) is the focus checks'
-    # (packages/components/test/overlay_surfaces.py).
-    shown_window = {k: v for k, v in shown_window.items() if k not in ("drawnOn", "inactive")}
-    hidden_window = {k: v for k, v in hidden_window.items() if k not in ("drawnOn", "inactive")}
-    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
-          and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
+    # In what the window reports, the request changes what was asked and nothing else: the two
+    # windows' reports are held to each other, so that a field another change adds is not this
+    # check's to know (packages/inspect/test/windowReport.test.mjs tells it, without a run: T1140).
+    # What draws a window (`drawnOn`) and the look it was last drawn with (`inactive`) are not the
+    # request's, and may differ between two starts.
+    unasked = ("drawnOn", "inactive")
+    both = lambda k: [w.get(k, "no field") for w in (shown_window, hidden_window)]
+    changed = {k: both(k) for k in {**shown_window, **hidden_window} if k not in unasked and both(k)[0] != both(k)[1]}
+    # And these say what they do in this session. Its compositor has no window shape protocol: not
+    # shaped either (T258); nor the material's: nothing asked (T530). The person may close and
+    # minimize it (T858); the buttons are a Mac's. The app calls its one window nothing (T820).
+    here = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
+            "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None, "windows": [None]}
+    wrong = {k: both(k) for k, v in here.items() if both(k) != [v, v]}
+    check("tasks.title-bar-window-reported", changed == {"titleBar": ["shown", "hidden"]} and not wrong,
+          {"changed by the request": changed, "not as here": wrong, "window": hidden_window})
     bar = hidden.get("tasks-toolbar")
     check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 
@@ -667,6 +676,14 @@ def send_command(a):
     return (c.get("isEnabled"), c.get("shortcuts")) if c else (None, None)
 
 
+def can_run(a, id, button):
+    """A command, its item in the published File menu and its button (T468): whether each can run."""
+    doc = a.inspect.call("commands") or {}
+    command = next((c.get("isEnabled") for c in doc.get("commands", []) if c.get("id") == id), None)
+    item = next((i.get("isEnabled") for m in doc.get("menus", []) for i in m.get("items", []) if i.get("id") == id), None)
+    return [command, item, "disabled" not in (node(a, button).get("states") or [])]
+
+
 def shortcut_checks(folder):
     """Command-Return sends the answer (T336; Control-Return here, on Linux): from the written
     answer's field, from a picked option with the focus on the group, never when Send is disabled,
@@ -681,6 +698,7 @@ def shortcut_checks(folder):
         # Nothing picked or written: the key does nothing, and the command says it cannot run.
         click(a, f"{C}-text")
         state = send_command(a)
+        follows = {"nothing picked": can_run(a, "answer.send", f"{C}-send"), "new task": can_run(a, "task.new", "tasks-new")}
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0, 1.0)
         send = node(a, f"{C}-send")
@@ -692,6 +710,7 @@ def shortcut_checks(folder):
         click(a, f"{C}-options-2")
         state = send_command(a)
         on_group = [i for i in focused(a) if i.startswith(f"{C}-options")]
+        follows["picked"] = can_run(a, "answer.send", f"{C}-send")
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0)
         check("shortcut.sent-from-option", got == ["option 2: 14 pt, closer to current macOS"] and state[0] is True and on_group,
@@ -725,6 +744,8 @@ def shortcut_checks(folder):
             if node(a, "tasks-new-task"):
                 break
             time.sleep(0.02)
+        # Behind the dialog the command is out of reach; its button is drawn as it was.
+        follows["behind the dialog"] = can_run(a, "task.new", "tasks-new")[:2]
         key("Tab")
         on = focused(a)
         key("ctrl+Return")
@@ -747,8 +768,13 @@ def shortcut_checks(folder):
             time.sleep(0.02)
         click(a, f"{C}-text")
         typed("Only the first")
+        follows["no message"] = can_run(a, "thread.send", f"{R}-send")
         click(a, f"{R}-text")
         typed("Looks right")
+        follows["message written"] = can_run(a, "thread.send", f"{R}-send")
+        check("commands.menu-follows-command", follows == {
+            "nothing picked": [False] * 3, "new task": [True] * 3, "picked": [True] * 3, "behind the dialog": [False] * 2,
+            "no message": [False] * 3, "message written": [True] * 3}, follows)
         key("ctrl+Return")
         msgs = settle(lambda: owner_messages(folder, q), 0)
         check("shortcut.thread-field-unchanged", msgs == ["Looks right"] and answer_lines(folder, q) == [],
@@ -827,6 +853,7 @@ def empty_checks(folder):
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and node(a, "tasks-empty").get("description") == "Task files in this folder show here as they are written."
               and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
         check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
@@ -966,8 +993,9 @@ def no_reports_checks(folder):
     try:
         show(a, "reports")
         e = texts_of(a, "tasks-no-reports")
-        # The state speaks its title; the sentence is a text of its own.
+        # The state is named by its title and described by its sentence, which is a text of its own too.
         check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and "reports folder" in (node(a, "tasks-no-reports").get("description") or "")
               and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
     finally:
         a.stop()
@@ -1004,13 +1032,19 @@ def pseudo_checks(folder):
     drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
     drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
     corpus = "\n".join([*files, text, drawn])
-    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
+    # Under the app's own declaration, whose name its window has (the other checks start in the
+    # demo's folder). A declared name is one word for every language, so it is not bracketed.
+    with open(os.path.join(APP, "package.json")) as f:
+        name = json.load(f)["kit"]["name"]
+    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"}, cwd=APP)
     seen, bracketed, bad = set(), 0, {}
 
     def read(where):
         nonlocal bracketed
-        # The root is the window, named by the session, not by the app.
-        for n in walk(a.tree())[1:]:
+        window, *inside = walk(a.tree())
+        if window.get("label") != name:
+            bad.setdefault(where, []).append([window.get("id"), "label", window.get("label"), f"the window's name is not the app's, {name}"])
+        for n in inside:
             for k in ("label", "placeholder"):
                 v = n.get(k)
                 if not isinstance(v, str) or not v or (k, v) in seen:

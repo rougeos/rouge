@@ -1,8 +1,7 @@
 // What the window can do now (T545): a handler for Back and for Forward, enabled when there is
-// somewhere to go (commands.ts). Draws nothing.
+// somewhere to go. Draws nothing.
 import type { FC } from "react";
-import { useCommandHandler } from "@rouge-kit/commands";
-import { Back, Forward } from "./commands.ts";
+import { Back, Forward, useCommandHandler } from "@rouge-kit/commands";
 
 //
 // Props.

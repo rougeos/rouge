@@ -8,7 +8,6 @@ export const strings = {
   call: "Call",
   videoCall: "Video Call",
   message: "Message",
-  send: "Send",
   you: "You",
   thread: "Messages",
   noMatches: "No Matches",

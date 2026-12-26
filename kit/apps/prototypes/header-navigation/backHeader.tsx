@@ -2,10 +2,9 @@
 // on an area's own page it is drawn disabled rather than hidden, so that the title never moves
 // (a command that cannot run is drawn disabled, kit/docs/commands.md).
 import type { FC } from "react";
-import { useCommand } from "@rouge-kit/commands";
+import { Back, useCommand } from "@rouge-kit/commands";
 import { IconButton } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
-import { Back } from "./commands.ts";
 import type { HeaderLook } from "./headerLook.ts";
 import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";

@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D234]
 refines: []
 specs:
   - specs/16-files-app.md
@@ -37,7 +37,7 @@ The owner also requested direct links.
 
 The two surfaces need to show the same saved choice. Opening one file in an editor leaves the default alone unless the person explicitly asks to change it. Following an invitation opens Settings. The invitation itself changes nothing.
 
-The launch interface for the links is still open in T646. Kit covers the chooser in T625, Files the actions in T644 and Settings the page in T645.
+The launch interface for the links was open when this decision was made. Later that day, [D234](D234-an-app-invites-to-a-page-of-settings.md) settled how an app can invite someone to a page in Settings (T646). Kit covers the chooser in T625, Files the actions in T644 and Settings the page in T645.
 
 ## Relationship to earlier decisions
 

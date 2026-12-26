@@ -5,7 +5,7 @@ status: done
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:30Z
+updated: 2026-12-24T07:32Z
 ---
 
 ## Goal
@@ -86,3 +86,4 @@ It rides with the image pin that holds the first step of T584.
 - 2026-12-23T06:03Z Coordinator: the next pin after aaa818af is named by the desktop coordinator: 96c35739, with the framework's 'first-commit' and 'first-frame' trace lines (printed only with KIT_TRACE_LAUNCH set), beside ed451b36 and 5e019449 noted before. It moves after the combined run lands; then G8 prints the lines and Files' cold first frame is read on the lab PC
 - 2026-12-23T06:05Z Coordinator: the combined run 51252427430 is read: green on every job in 60.5 min (graphics: 10 results, 0 failed; going back's part B: 7 results, 0 failed). The pin aaa818af lands on main as its own merge (e06afbdd), on a tree whose image inputs are those of the run
 - 2026-12-23T13:30Z done
+- 2026-12-24T07:32Z Seen on the test PC (desktop b6fe0bf4): a launch of Files by a program that ends at once (gio launch) is refused, since its process can no longer be read. A caller that waits for the answer gets through. Told to the kit coordinator.

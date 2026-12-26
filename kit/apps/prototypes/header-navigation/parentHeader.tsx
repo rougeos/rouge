@@ -13,11 +13,10 @@
 // and cannot hold a CrossFade (known since T532; a task only if the owner leans to this pattern).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { useCommand } from "@rouge-kit/commands";
+import { Back, useCommand } from "@rouge-kit/commands";
 import { Button, Icon, Row } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { Back } from "./commands.ts";
 import type { HeaderLook } from "./headerLook.ts";
 import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";

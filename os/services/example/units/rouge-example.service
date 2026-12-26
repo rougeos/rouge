@@ -13,6 +13,9 @@ After=rouge-example.socket
 Requires=rouge-machine-area.service
 After=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
+# Without it, five quick failures leave the service and its socket down until
+# the next start of the machine. RestartSec= is the pause between two starts.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge-example/rouge-example
@@ -58,13 +61,14 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Its numbers: a few MB in use; exactly 37 threads, made at the start
 # (rouge_peer::serve: the accepting one, and PER_UID + TOTAL = 4 + 32 that
 # serve), whatever callers do. One more could not be made.
 MemoryMax=64M
+MemorySwapMax=0
 TasksMax=37
 Restart=on-failure
 RestartSec=1

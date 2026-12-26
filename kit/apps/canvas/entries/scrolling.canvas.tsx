@@ -123,6 +123,13 @@ const Tall = tiwi.scroll`
   shrink-0
 `;
 
+// Everything a list scrolls, in one element: its place in a frame says how far the list had scrolled.
+const Content = tiwi.view`
+  flex
+  flex-col
+  shrink-0
+`;
+
 const Low = tiwi.scroll`
   h-[252px]
   shrink-0
@@ -446,7 +453,9 @@ export const Bar = entry("Scroll bar", () => (
   <Page>
     <PaneRow>
       <Pane title="Long (100 rows)">
-        <Tall testID="bar-long">{LONG.map((i) => <Row key={i} i={i} />)}</Tall>
+        <Tall testID="bar-long">
+          <Content testID="bar-long-content">{LONG.map((i) => <Row key={i} i={i} />)}</Content>
+        </Tall>
       </Pane>
       <Pane title="Just over (14 rows in 13)">
         <Tall testID="bar-short">{SHORT.map((i) => <Row key={i} i={i} />)}</Tall>

@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 # What a song is, and what a request for its picture says: one code for both sides.
 kit-artwork = { path = "../artwork" }
+# The watches of the apps' folders (inotify), with no unsafe code.
+rustix.workspace = true
 zbus.workspace = true
 tokio.workspace = true
 futures-lite.workspace = true

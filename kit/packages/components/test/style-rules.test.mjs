@@ -87,7 +87,7 @@ test("one focus ring for every component", () => {
       if (!focusClasses.length && !ringClasses.length) continue;
       const one = [FOCUS_RING, FIELD_FOCUS_RING, ROW_FOCUS_RING].filter((r) => has(t.text, r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
-      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows") && c === "ring-inset"));
+      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "Member" || t.name === "List" || t.name === "Rows" || t.name === "Middle") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
     }
   }
@@ -129,7 +129,7 @@ test("every element that takes the focus says how it shows it", () => {
       if (!exempt.has(id) && !/(focus|focus-visible):ring-2|outline-none/.test(text)) bad.push(id);
     }
   }
-  for (const id of ["menuList.tsx: Rows", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
+  for (const id of ["menuList.tsx: Surface", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
   assert.deepEqual(bad, [], `elements that take the focus with no ring and no \`outline-none\`:\n${bad.join("\n")}`);
 });
 

@@ -61,12 +61,12 @@ Things the reference does inconsistently:
 Web-only choices that need a decision for a native platform (as listed on 2026-12-15; where one has since been decided, it says so):
 
 - **Fonts.** The reference uses the platform's system fonts, which on macOS cannot be shipped elsewhere. Our OS needs an open font (tokens.md lists candidates), and the 13 / 18 scale must be checked against it. *Decided (D62): Inter for the interface, Fira Code for code.*
-- **Window chrome.** The reference sits in a macOS window with inset traffic lights, under-window vibrancy and drag regions. Our OS has no such chrome to borrow: the window frame, title bar, controls and material are ours to design (spec 02). *Decided (D62): our own frame, the controls at the top start; built as `WindowFrame` (`packages/components/src/Window.tsx`).*
+- **Window chrome.** The reference sits in a macOS window with inset traffic lights, under-window vibrancy and drag regions. Our OS has no such chrome to borrow: the window frame, title bar, controls and material are ours to design (spec 02). *Decided (D62): our own frame, the controls at the top start; built as `WindowFrame` (`packages/components/src/windowFrame.tsx`).*
 - **Scroll bars.** Hidden in popups and tab strips, the platform's elsewhere. We draw our own on Linux; their look is not defined by the reference. *Since built: our own overlay scroll bar, to the numbers measured on AppKit's (spec 13, section 10; `kit/docs/scrolling.md`).*
 - **Text selection.** Off in the chrome, on in content, accent-tinted. Our core must offer the same defaults.
 - **Focus rings.** The web engine's keyboard-versus-pointer heuristic decides when the ring shows; our core must make that decision itself.
 - **Materials.** The popup frost is a backdrop blur of the window's own content; blur of what is behind the window needs a compositor protocol on our OS. *Still open (T061, Q96).*
-- **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too. *Since built: `ContextMenu` in `packages/components/src/menus.tsx`; the desktop has a global menu bar (D80).*
+- **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too. *Since built: `ContextMenu` in `packages/components/src/contextMenu.tsx`; the desktop has a global menu bar (D80).*
 - **Corners.** Continuous corners are part of the look where available; the renderer's support is not known. *Decided (D62): a per-element choice, `corner-continuous`, used by all our components; the renderer's curve is patched on our fork.*
 
 ## Decided by the owner (2026-12-15, D62 and D63)

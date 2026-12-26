@@ -3,11 +3,10 @@
 // an area chosen in the sidebar is a step too, so Back from an area's page goes to the area seen
 // before it. Both are drawn disabled when there is nowhere to go.
 import type { FC } from "react";
-import { useCommand } from "@rouge-kit/commands";
+import { Back, Forward, useCommand } from "@rouge-kit/commands";
 import { IconButton, JoinedButtons, Row } from "@rouge-kit/components";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { Back, Forward } from "./commands.ts";
 import type { HeaderLook } from "./headerLook.ts";
 import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
