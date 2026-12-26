@@ -3787,17 +3787,27 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
 # one row a window, its folder `path` relative to Files' Home, $HOME/user)
-# with Node's SQLite, read-only, as the user. One JSON line: {"ok": true,
+# with Node's SQLite, as the user. A running app keeps the file for itself
+# (T1694), so a copy is read: the log first, so that what goes from it into
+# the database meanwhile is in one of the two. One JSON line: {"ok": true,
 # "rows": [{"key", "path"}]}, or {"ok": false, "error"}.
-G8_ROWS = r"""import { DatabaseSync } from "node:sqlite";
+G8_ROWS = r"""import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+const into = mkdtempSync(join(tmpdir(), "g8-rows-"));
 try {
-  const db = new DatabaseSync(process.argv[2], { readOnly: true });
+  const [from, copy] = [process.argv[2], join(into, "windows.sqlite")];
+  if (existsSync(`${from}-wal`)) copyFileSync(`${from}-wal`, `${copy}-wal`);
+  copyFileSync(from, copy);
+  const db = new DatabaseSync(copy);
   const rows = db.prepare("SELECT window_key AS key, path, selected FROM open_windows ORDER BY rowid").all();
   db.close();
   console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path), selected: String(r.selected) })) }));
 } catch (e) {
   console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
 }
+rmSync(into, { recursive: true, force: true });
 """
 
 
@@ -4577,7 +4587,7 @@ def t_play():
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
-             "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
+             "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, a copy read with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
              "The window's title is recorded, not judged. With that window there (T1326), one Open over the bus, by gdbus, "
              "of another new folder of Home and /usr together is answered com.rougeos.Launch.NotInHome, and 10 s later the "
