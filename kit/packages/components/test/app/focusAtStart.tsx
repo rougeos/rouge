@@ -12,7 +12,7 @@
 //          and fs-field after it outside: fs-field takes the focus, the list does not
 //   replaced  a field with shouldAutoFocus that Enter replaces by another one: the new one has the
 //          focus (T1629)
-//   replaced-button  a button that Enter replaces by such a field, which has the focus
+//   replaced-button  a focused button that, pressed, makes way for such a field, which has the focus
 //   kept   the field with shouldAutoFocus is replaced while another field (fs-other) has the
 //          focus: it stays there
 // Each field prints what is typed in it ("fs-typed: TEXT", "fs-other-typed: TEXT" on standard

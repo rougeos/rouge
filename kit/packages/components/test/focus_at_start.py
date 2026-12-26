@@ -14,7 +14,7 @@ TextInput has shouldAutoFocus, once the window is the active one:
   field after it outside: the field takes the focus, the list does not;
 - replaced: a field that asks and has the focus is replaced by another that asks, in one change
   (Enter): the new one has the focus and what is typed next lands in it (T1629);
-- replaced-button: the same where a focused button makes way for the field;
+- replaced-button: the same where a focused button, pressed, makes way for the field;
 - kept: the field that asks is replaced while the focus is in another field: it stays there;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
@@ -234,7 +234,11 @@ def replacing(host, a, mode, name, is_active):
     if mode != "replaced":
         a.inspect.act(before, "focus")
     had = has(before)
-    host.enter(a)
+    # A button is pressed through the inspect interface: Return is not its key.
+    if mode == "replaced-button":
+        a.inspect.act(before, "press")
+    else:
+        host.enter(a)
     came = comes(after)
     want = before if mode == "kept" else after
     has_focus = has(want)
