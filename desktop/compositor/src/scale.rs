@@ -923,7 +923,7 @@ impl Comp {
             along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
             along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
         ));
-        whole_inside(at, s1, Comp::bar_of(w), self.place_area())
+        whole_inside(at, s1, Comp::bar_of(w), self.place_area(self.window_screen(w)))
     }
 }
 

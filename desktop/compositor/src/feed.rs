@@ -1003,7 +1003,7 @@ impl Comp {
         }
         if self.feed_is_mapped(&root) {
             Owner::Window(root)
-        } else if layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some() {
+        } else if layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some() {
             Owner::Layer
         } else {
             Owner::Unknown
