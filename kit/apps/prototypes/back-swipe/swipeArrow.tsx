@@ -2,9 +2,8 @@
 // that comes in from the window's edge. It turns to the accent when lifting would count; the arrow
 // itself keeps its color.
 import type { FC } from "react";
-import { chevronLeft, chevronRight } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { SwipeChevron } from "./swipeChevron.tsx";
 import type { Swipe, SwipeWay } from "./useSwipe.ts";
 
 //
@@ -68,12 +67,16 @@ const Face = tiwi.view`
   w-full
   h-full
   rounded-full
-  bg-material-control
+  bg-material-control-on-pressed
+  dark:bg-material-control
   text-primary
   motion-follow
 
   ${{
-    armed: "bg-accent",
+    armed: `
+      bg-accent
+      dark:bg-accent
+    `,
   }}
 `;
 
@@ -94,7 +97,7 @@ export const SwipeArrow: FC<SwipeArrowProps> = props => {
     <Side role="none" $way={way < 0 ? "back" : "forward"}>
       <Disc role="none" style={{ off: [off, 0] }}>
         <Face role="none" $armed={isArmed}>
-          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={size} />
+          <SwipeChevron way={way} size={size} />
         </Face>
       </Disc>
     </Side>

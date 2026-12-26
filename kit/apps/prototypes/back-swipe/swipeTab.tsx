@@ -3,9 +3,8 @@
 // edge wherever it is. It turns to the accent when lifting would count, and goes back into the edge
 // after the lift; the arrow keeps its color.
 import type { FC } from "react";
-import { chevronLeft, chevronRight } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
+import { SwipeChevron } from "./swipeChevron.tsx";
 import type { Swipe, SwipeWay } from "./useSwipe.ts";
 
 //
@@ -14,6 +13,9 @@ import type { Swipe, SwipeWay } from "./useSwipe.ts";
 
 /** How far past the edge it rests, so that its shadow is out of sight too. */
 const AWAY = 14;
+/** Where the arrow is in what is seen of the tab, from the edge: it is rounder at the other side, so its
+ * middle for the eye is a little nearer to the edge than half. Judged by eye. */
+const MIDDLE = 0.47;
 
 //
 // Props.
@@ -68,12 +70,16 @@ const Face = tiwi.view`
   h-full
   rounded-full
   overflow-hidden
-  bg-material-control
+  bg-material-control-on-pressed
+  dark:bg-material-control
   text-primary
   motion-follow
 
   ${{
-    armed: "bg-accent",
+    armed: `
+      bg-accent
+      dark:bg-accent
+    `,
   }}
 `;
 
@@ -92,15 +98,15 @@ export const SwipeTab: FC<SwipeTabProps> = props => {
   const out = width * Math.min(1, travel / distance);
   // From its own edge: at rest it is just outside it.
   const off = way * (2 * width - (travel === 0 ? -AWAY : out));
-  // The middle of what is seen of it, from the circle's own.
-  const middle = -way * (width - out / 2);
+  // The middle of what is seen of it for the eye, from the circle's own: nearer to the flat side.
+  const middle = -way * (width - (1 - MIDDLE) * out);
 
   return (
     <Side role="none" $way={way < 0 ? "back" : "forward"}>
       <Tab role="none" style={{ w: 2 * width, h: 2 * width, off: [off, 0] }} testID={testID}>
         <Face role="none" $armed={isArmed} testID={`${testID}-face`}>
           <Arrow role="none" style={{ off: [middle, 0] }} testID={`${testID}-arrow`}>
-            <Icon icon={way < 0 ? chevronLeft : chevronRight} size={size} />
+            <SwipeChevron way={way} size={size} />
           </Arrow>
         </Face>
       </Tab>
