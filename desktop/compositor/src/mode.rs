@@ -72,7 +72,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{screens::ScreenId, state::Comp};
 
 /// How far outside its geometry an app's own shadow may reach while its
 /// window still counts as fitting the saved size (logical points). GTK 4
@@ -780,11 +780,10 @@ impl Comp {
     /// output; nothing otherwise. Every place that draws or hits a window's
     /// surfaces adds it.
     pub fn mode_offset(&self, w: &Window) -> Point<i32, Logical> {
-        let screen = self.window_screen(w);
         if !matches!(mode_of(w), Mode::Fullscreen { .. }) {
             return Point::default();
         }
-        let out = self.output_rect(screen).size;
+        let out = self.output_rect(self.window_screen(w)).size;
         let g = crate::shape::own(w).size;
         Point::from((((out.w as i64 - g.w as i64) / 2).max(0) as i32, ((out.h as i64 - g.h as i64) / 2).max(0) as i32))
     }
@@ -795,11 +794,10 @@ impl Comp {
     /// surfaces' real bounding box, not their declared geometry. None: not
     /// cut.
     pub fn mode_clip(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        let screen = self.window_screen(w);
         let loc = self.space.element_location(w)?;
         let (mode, crop) = (mode_of(w), crop_of(w));
         let to = match mode {
-            Mode::Fullscreen { .. } => self.output_rect(screen),
+            Mode::Fullscreen { .. } => self.output_rect(self.window_screen(w)),
             Mode::Maximized => self.zoomed_rect(w.toplevel()?),
             Mode::Normal => Rectangle::new(loc, crop?),
         };
@@ -816,8 +814,7 @@ impl Comp {
     /// A fullscreen window's black backdrop (global): the output, the
     /// window's own (a press there reaches no client).
     pub fn mode_backdrop(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
-        let screen = self.window_screen(w);
-        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect(screen))
+        (matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.element_location(w).is_some()).then(|| self.output_rect(self.window_screen(w)))
     }
 
     /// The backdrop's rectangle and buffer, for drawing.
@@ -833,27 +830,26 @@ impl Comp {
 
     /// Whether the front window is fullscreen, or a dialog that stands on one
     /// that is (T664): it is then above the top layer (below the overlay one).
-    pub fn mode_front_fullscreen(&self) -> bool {
+    pub fn mode_front_fullscreen(&self, screen: ScreenId) -> bool {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
-        let Some(front) = self.space.elements().next_back() else { return false };
+        let Some(front) = self.windows_shown(screen).next_back() else { return false };
         is_full(front) || crate::dialogs::parents(front).find(is_full).is_some_and(|w| self.stand_together(front, &w))
     }
 
     /// The place the mode gives a window (None: the person's or the
     /// cascade's): the output's origin, or the usable area's.
     fn mode_place(&self, w: &Window) -> Option<Point<i32, Logical>> {
-        let screen = self.window_screen(w);
         match mode_of(w) {
             Mode::Normal => None,
             // Placed by the frame it has committed, which is what is drawn
             // and hit (Astra 11); its size is configured from the frame it
             // asked for (`zoomed_rect`).
             Mode::Maximized => {
-                let u = self.usable_rect(screen);
+                let u = self.usable_rect(self.window_screen(w));
                 let bar = if crate::decorations::decorated(w.toplevel()?) { crate::decorations::BAR } else { 0 };
                 Some(Point::from((u.loc.x, u.loc.y.saturating_add(bar))))
             }
-            Mode::Fullscreen { .. } => Some(self.output_rect(screen).loc),
+            Mode::Fullscreen { .. } => Some(self.output_rect(self.window_screen(w)).loc),
         }
     }
 
