@@ -939,13 +939,15 @@ fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
     Ok(())
 }
 
-/// How many allocations and punches the service has made on the partition, and
+/// How many allocations, punches and removals the service has made on the partition, and
 /// how many of them a commit has taken in. While the second is behind the
 /// first, the partition's free space does not show them all.
 static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static COMMITTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Allocations and punches under way.
+/// Allocations, punches and removals under way.
 static CHANGING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+thread_local!(static COMMITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
 
 /// One of them, until dropped.
 struct Changing;
@@ -963,9 +965,26 @@ impl Drop for Changing {
     }
 }
 
-/// How many allocations and punches were made, and whether one is under way.
+/// A folder's file taken away, by `remove` (true: there was one): counted as
+/// the allocations and punches are, since its space too shows only once
+/// committed.
+pub fn removing(remove: impl FnOnce() -> Res<bool>) -> Res<bool> {
+    let _c = Changing::begin();
+    let gone = remove();
+    if matches!(gone, Ok(true)) {
+        CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    gone
+}
+
+/// How many changes were made, and whether one is under way.
 pub fn changes() -> (u64, bool) {
-    (CHANGES.load(std::sync::atomic::Ordering::SeqCst), CHANGING.load(std::sync::atomic::Ordering::SeqCst) > 0)
+    // Whether one is under way is asked first: one that has ended by then has
+    // raised the count already, and one that begins later is after what was
+    // measured. The other way round, a change that ends between the two reads
+    // would be in neither.
+    let under_way = CHANGING.load(std::sync::atomic::Ordering::SeqCst) > 0;
+    (CHANGES.load(std::sync::atomic::Ordering::SeqCst), under_way)
 }
 
 fn uncommitted() -> bool {
@@ -1869,15 +1888,32 @@ pub fn partition() -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
+    commit_changes();
+    statfs_path(crate::folder::IMAGES)
+}
+
+/// Commit, where the partition's free space does not yet show all of the
+/// service's changes.
+pub fn commit_changes() {
     if uncommitted() {
         commit_partition();
     }
-    statfs_path(crate::folder::IMAGES)
+}
+
+/// `partition_seen` without the commit, for a caller that must not wait for
+/// one: whether the figures lack a change, and the figures.
+pub fn partition_as_is() -> (bool, Res<(u64, u64)>) {
+    // Asked first: a commit of somebody else's between the two is not taken
+    // for one that these figures have seen.
+    let lacking = uncommitted();
+    (lacking, statfs_path(crate::folder::IMAGES))
 }
 
 /// Commit the partition's running transaction and wait for it
 /// (`commit`): metadata only, no data flushed.
 pub fn commit_partition() {
+    #[cfg(test)]
+    COMMITS.set(COMMITS.get() + 1);
     // Read before the commit: a change made during it asks for another one.
     let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
     if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_ok() {
@@ -3222,6 +3258,19 @@ mod tests {
 
     fn holds_test() -> MutexGuard<'static, ()> {
         HOLDS_TEST.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn what_a_request_reads_of_the_partition_is_not_committed_for_it() {
+        let made = changes().0;
+        assert!(removing(|| Ok(true)).unwrap());
+        assert!(changes().0 > made, "a removal counts as a change");
+        let commits = COMMITS.get();
+        assert!(partition_as_is().0, "it says that a change is not in the figures");
+        assert_eq!(COMMITS.get(), commits);
+        // The loop's way commits.
+        let _ = partition_seen();
+        assert_eq!(COMMITS.get(), commits + 1);
     }
 
     #[test]

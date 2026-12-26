@@ -1214,8 +1214,17 @@ fn boot_ms() -> u64 {
     t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
 }
 
+/// The space loop's writing, which commits first: a commit takes as long as
+/// the disk does, so it is made before the files' lock is taken, and only here.
+/// A request never waits for one.
+fn commit_and_publish() {
+    space::commit_changes();
+    publish();
+}
+
 /// Read the disk's space and write what changed. The caller holds no lock of a
-/// folder.
+/// folder. It does not commit: where the partition lacks a change, "system" and
+/// "shared" say "busy" until the loop's next pass.
 fn publish() {
     let mut files = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
     let Some(files) = files.as_mut() else { return };
@@ -1232,16 +1241,19 @@ fn publish() {
         .filter(|r| state(&r.user_name) == "active")
         .map(|r| answer::Reader { uid: r.uid, gid: r.gid, name: r.user_name.clone(), admin: r.admin })
         .collect();
-    let ((partition, images), moved) = answer::steady(&space::changes, || {
+    // Before the reading: a file says no later than its figures.
+    let taken = boot_ms() / 1000;
+    let (((lacking, partition), images), moved) = answer::steady(&space::changes, || {
         let images = names.as_ref().and_then(|names| {
             answer::images(Path::new(folder::IMAGES), names, &mut folder_now)
                 .map_err(|e| eprintln!("space: the folder files: {e}"))
                 .ok()
         });
-        (space::partition_seen().ok(), images)
+        (space::partition_as_is(), images)
     });
+    let partition = partition.ok();
     let kept = partition.map_or(0, |p| space::Floor::now(p.0).kept());
-    files.write(&answer::Reading { partition, kept, images, moved }, &readers, boot_ms() / 1000);
+    files.write(&answer::Reading { partition, kept, images, moved: moved || lacking }, &readers, taken);
 }
 
 /// The accounts' names and the records that could be read. A folder is its
@@ -1268,11 +1280,11 @@ fn folder_now(name: &str, until: Instant) -> answer::Now {
 }
 
 /// Whether the files are written anew before this request is answered: who is
-/// signed in, an account or a role may have changed. A sign-in, creation or
-/// change of role that failed has changed nothing; a sign-out or a wipe that
-/// failed may have.
+/// signed in, an account or a role may have changed. A sign-in or creation that
+/// failed has changed nothing; a sign-out or a wipe that failed may have, and
+/// so may a change of role, which the next look at the account finishes.
 fn changes_answers(op: &str, ok: bool) -> bool {
-    matches!(op, "signout" | "signout-all" | "wipe") || (ok && matches!(op, "signin" | "create" | "admin"))
+    matches!(op, "signout" | "signout-all" | "wipe" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create"))
 }
 
 /// Spec 26 section 6.7: bring the machine to a known state.
@@ -1589,11 +1601,7 @@ pub fn run() {
     let _ = SVC.set(Svc { area, disk, key, snap: snap.clone() });
     // Before recovery: what an earlier run wrote is not left to stand while it
     // runs.
-    match answer::Files::new(Path::new(answer::DIR), boot_ms()) {
-        Ok(f) => *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(f),
-        // Everything else goes on without it: no file is no reading.
-        Err(e) => eprintln!("space: {}: {e}", answer::DIR),
-    }
+    *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer::Files::new(Path::new(answer::DIR), boot_ms()));
     // Recover and reconcile before answering anything, so no request (and
     // no name lookup) sees a half-made change.
     match reconcile() {
@@ -1603,8 +1611,8 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
-    publish();
-    space::start_loop(rewatch_again, publish);
+    commit_and_publish();
+    space::start_loop(rewatch_again, commit_and_publish);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }
@@ -1730,10 +1738,10 @@ mod tests {
 
     #[test]
     fn a_request_that_changed_nothing_writes_nothing() {
-        for op in ["signin", "create", "admin"] {
+        for op in ["signin", "create"] {
             assert!(changes_answers(op, true) && !changes_answers(op, false), "{op}");
         }
-        for op in ["signout", "signout-all", "wipe"] {
+        for op in ["signout", "signout-all", "wipe", "admin", "reconcile"] {
             assert!(changes_answers(op, true) && changes_answers(op, false), "{op}");
         }
         assert!(!changes_answers("status", true) && !changes_answers("passwd", true));

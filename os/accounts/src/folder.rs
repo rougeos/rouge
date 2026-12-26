@@ -1235,15 +1235,17 @@ impl Disk {
 
     fn unlink(&self, d: &std::fs::File, name: &str) -> Res<bool> {
         let n = c(name)?;
-        // SAFETY: unlinkat removes the entry itself, link or not.
-        if unsafe { libc::unlinkat(d.as_raw_fd(), n.as_ptr(), 0) } != 0 {
-            let e = std::io::Error::last_os_error();
-            if e.raw_os_error() == Some(libc::ENOENT) {
-                return Ok(false);
+        crate::space::removing(|| {
+            // SAFETY: unlinkat removes the entry itself, link or not.
+            if unsafe { libc::unlinkat(d.as_raw_fd(), n.as_ptr(), 0) } != 0 {
+                let e = std::io::Error::last_os_error();
+                if e.raw_os_error() == Some(libc::ENOENT) {
+                    return Ok(false);
+                }
+                return Err(io(&format!("remove {name}"), e));
             }
-            return Err(io(&format!("remove {name}"), e));
-        }
-        Ok(true)
+            Ok(true)
+        })
     }
 
     /// The image's LUKS2 header, opened from the image file (spec 26
@@ -1563,6 +1565,20 @@ pub(crate) fn punch_unallocated(image: &std::fs::File, user: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folders_file_taken_away_counts_as_a_change_of_space() {
+        let d = std::env::temp_dir().join(format!("rouge-unlink-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("u.home"), "x").unwrap();
+        let disk = Disk { home: d.clone() };
+        let dir = std::fs::File::open(&d).unwrap();
+        let made = crate::space::changes().0;
+        assert!(disk.unlink(&dir, "u.home").unwrap());
+        assert!(crate::space::changes().0 > made);
+        assert!(!d.join("u.home").exists() && !disk.unlink(&dir, "u.home").unwrap());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     // Review finding 2: an image lookup that fails (here ENOTDIR) is an
     // error, not "no image".

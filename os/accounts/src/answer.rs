@@ -84,7 +84,9 @@ pub struct Reading {
     pub kept: u64,
     /// None where the list of accounts or of folder files could not be read.
     pub images: Option<Vec<Image>>,
-    /// The service took or gave back space while this was read, twice over.
+    /// The partition's figures may lack a change of the service's own: it took
+    /// or gave back space while this was read, twice over, or has not yet
+    /// committed what it did.
     pub moved: bool,
 }
 
@@ -152,6 +154,10 @@ pub fn images(dir: &Path, names: &[String], now: &mut dyn FnMut(&str, Instant) -
         let file = entry.file_name().to_string_lossy().into_owned();
         let Some(name) = file.strip_suffix(".home").or_else(|| file.strip_suffix(".home.new")) else { continue };
         let meta = entry.metadata();
+        // Taken away since it was listed: no file, not one that cannot be read.
+        if meta.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            continue;
+        }
         if meta.as_ref().is_ok_and(|m| !m.is_file()) {
             continue;
         }
@@ -166,6 +172,16 @@ pub fn images(dir: &Path, names: &[String], now: &mut dyn FnMut(&str, Instant) -
             Now::Unread => (takes, Folder::Unread),
         };
         out.push(Image { key: entry.ino().to_string(), file, user, holds, folder });
+    }
+    // A folder being made beside one that is there (a creation cut short):
+    // one account's one row, both files counted, busy.
+    while let Some(new) = out.iter().position(|i| i.file.strip_suffix(".new").is_some_and(|f| out.iter().any(|o| o.file == f))) {
+        let half = out.remove(new);
+        let whole = out.iter_mut().find(|o| Some(o.file.as_str()) == half.file.strip_suffix(".new"));
+        if let Some(w) = whole {
+            w.holds = w.holds.zip(half.holds).map(|(a, b)| a.saturating_add(b));
+            w.folder = Folder::Busy;
+        }
     }
     for n in names {
         if !out.iter().any(|i| i.user.as_ref() == Some(n)) {
@@ -256,7 +272,14 @@ pub fn body(r: &Reading, who: &Reader) -> Value {
                     Folder::Unread => shared.add(Err(Why::NotRead)),
                 }
             }
-            shared.put(&mut v, "shared");
+            // Put together from the partition's free space and the folders'
+            // own: where the two may not belong together it can be off either
+            // way, so there is no figure.
+            if r.moved {
+                figure(&mut v, "shared", Err(Why::Busy));
+            } else {
+                shared.put(&mut v, "shared");
+            }
         }
         _ => figure(&mut v, "shared", Err(Why::NotRead)),
     }
@@ -308,29 +331,67 @@ pub struct Files {
     serial: u64,
     /// For each account's file: its figures, their serial, and when written.
     written: HashMap<u32, (Value, u64, u64)>,
+    /// What could not be done with the files at the last try, said once.
+    fault: Option<String>,
 }
 
 impl Files {
     /// An empty folder of root's that anyone may list and watch: whatever an
-    /// earlier run left is gone. `boot_ms`: milliseconds since the computer
-    /// started, sleep included.
-    pub fn new(dir: &Path, boot_ms: u64) -> std::io::Result<Files> {
-        match std::fs::remove_dir_all(dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-            _ => {}
+    /// earlier run left is taken away. `boot_ms`: milliseconds since the
+    /// computer started, sleep included. What cannot be done now is said once
+    /// and tried again at each writing.
+    pub fn new(dir: &Path, boot_ms: u64) -> Files {
+        let mut files = Files { dir: dir.into(), serial: boot_ms, written: HashMap::new(), fault: None };
+        let cleared = match std::fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("clear it: {e}")),
+            _ => Ok(()),
+        };
+        let fault = cleared.err().or(files.make_dir().err());
+        files.say(fault);
+        files
+    }
+
+    fn make_dir(&self) -> Result<(), String> {
+        match std::fs::create_dir(&self.dir) {
+            Ok(()) => std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| format!("set its mode: {e}")),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && self.dir.is_dir() => Ok(()),
+            Err(e) => Err(format!("make it: {e}")),
         }
-        std::fs::create_dir(dir)?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
-        Ok(Files { dir: dir.into(), serial: boot_ms, written: HashMap::new() })
+    }
+
+    fn say(&mut self, fault: Option<String>) {
+        if fault != self.fault {
+            if let Some(f) = &fault {
+                eprintln!("space: {}: {f}", self.dir.display());
+            }
+            self.fault = fault;
+        }
     }
 
     /// Write each reader's file, where its figures changed or it is due, and
     /// take away every other file. `now`: seconds since the computer started.
     pub fn write(&mut self, reading: &Reading, readers: &[Reader], now: u64) {
-        for e in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
-            let name = e.file_name();
-            if !readers.iter().any(|r| name == *format!("{}.json", r.uid)) {
-                let _ = std::fs::remove_file(e.path());
+        let mut fault = self.make_dir().err();
+        match std::fs::read_dir(&self.dir) {
+            Ok(entries) => {
+                for e in entries {
+                    let done = e.and_then(|e| {
+                        let name = e.file_name();
+                        if readers.iter().any(|r| name == *format!("{}.json", r.uid)) {
+                            return Ok(());
+                        }
+                        std::fs::remove_file(e.path())
+                    });
+                    if let Err(e) = done {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            fault.get_or_insert(format!("take a file away: {e}"));
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                fault.get_or_insert(format!("list it: {e}"));
             }
         }
         self.written.retain(|uid, _| readers.iter().any(|r| r.uid == *uid));
@@ -360,10 +421,11 @@ impl Files {
                 Err(e) => {
                     let _ = std::fs::remove_file(&path);
                     self.written.remove(&who.uid);
-                    eprintln!("space: the file for user {}: {e}", who.uid);
+                    fault.get_or_insert(format!("the file for user {}: {e}", who.uid));
                 }
             }
         }
+        self.say(fault);
     }
 }
 
@@ -532,7 +594,13 @@ mod tests {
     #[test]
     fn a_reading_the_services_own_changes_crossed_is_read_again() {
         let r = Reading { moved: true, ..reading(vec![open("ann", G, 0)]) };
-        assert_eq!(of(&r, &who("ann", false))["system_missing"], "busy");
+        let v = of(&r, &who("ann", false));
+        assert_eq!((v["system_missing"].as_str(), v["shared_missing"].as_str()), (Some("busy"), Some("busy")), "{v}");
+        assert!(v.get("shared").is_none() && v.get("system").is_none(), "{v}");
+        // What stands alone stays.
+        for k in ["used", "free", "others", "kept"] {
+            assert!(v.get(k).is_some(), "{k}: {v}");
+        }
         let ran = std::cell::Cell::new(0);
         let read = || {
             ran.set(ran.get() + 1);
@@ -596,6 +664,45 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_being_made_beside_one_that_is_there_is_one_busy_row() {
+        let dir = folder("both");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bob.home"), [1; 5000]).unwrap();
+        std::fs::write(dir.join("bob.home.new"), [1; 5000]).unwrap();
+        let each = std::fs::metadata(dir.join("bob.home")).unwrap().blocks() * 512;
+        let l = images(&dir, &["bob".into()], &mut |_, _| Now::Closed).unwrap();
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert_eq!((l[0].file.as_str(), l[0].folder, l[0].holds), ("bob.home", Folder::Busy, Some(2 * each)));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_cannot_be_done_with_the_files_is_kept_and_tried_again() {
+        let dir = folder("fault");
+        let _ = std::fs::remove_dir_all(&dir);
+        let r = reading(vec![]);
+        let readers = [who("ann", false)];
+        // Something that is no folder stands where it goes.
+        std::fs::write(&dir, "x").unwrap();
+        let mut f = Files::new(&dir, 5000);
+        assert!(f.fault.is_some());
+        f.write(&r, &readers, 100);
+        assert!(f.fault.is_some(), "said once, and kept");
+        std::fs::remove_file(&dir).unwrap();
+        f.write(&r, &readers, 101);
+        assert!(f.fault.is_none() && dir.join("1000.json").exists(), "{:?}", f.fault);
+        // A file that cannot be removed.
+        std::fs::create_dir(dir.join("9.json")).unwrap();
+        f.write(&r, &readers, 102);
+        assert!(f.fault.as_deref().is_some_and(|f| f.starts_with("take a file away")), "{:?}", f.fault);
+        std::fs::remove_dir(dir.join("9.json")).unwrap();
+        f.write(&r, &readers, 103);
+        assert!(f.fault.is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn an_administrator_has_a_line_for_each_other_and_they_add_up() {
         let r = reading(vec![Image { user: None, ..closed("gone", 7) }, open("cat", 10, 4), open("ann", G, 0), closed("bob", 3)]);
         let v = body(&r, &who("ann", true));
@@ -624,7 +731,7 @@ mod tests {
         let dir = folder("files");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("999.json"), "left").unwrap();
-        let mut f = Files::new(&dir, 5000).unwrap();
+        let mut f = Files::new(&dir, 5000);
         assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o755);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "left from before");
         let r = reading(vec![open("ann", G, 0), closed("bob", G)]);
