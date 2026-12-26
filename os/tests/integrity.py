@@ -3107,8 +3107,11 @@ except (ValueError, KeyError, TypeError):
                 # Four threads: WirePlumber has two.
                 ok = ({f[0] for f in found} == {"pipewire", "pipewire-pulse", "wireplumber"}
                       and len(found) >= 4 and all(f[1].startswith("SCHED_RR") for f in found))
-                if ok or time.time() > end:
+                if ok:
                     return ok, o
+                if time.time() > end:
+                    # With systemd's own lines: a killed rtkit is one of them.
+                    return ok, o + v.run("journalctl -u rtkit-daemon -b -o cat --no-pager | tail -20", timeout=60)[1]
                 time.sleep(1)
 
         ok_rt, o = sound_is_real_time()
@@ -3123,7 +3126,6 @@ except (ValueError, KeyError, TypeError):
         # requests the third start of the servers ran without real time
         # (T1717; 8 requests a start). reset-failed: systemd allows a unit 5
         # starts in 10 s, which is not what is tested here.
-        since = v.run("date +%s")[1].split()[-1]
         rounds = []
         for _ in range(4):
             v.run(f"{mgr} sh -c 'systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service; "
@@ -3132,10 +3134,15 @@ except (ValueError, KeyError, TypeError):
             ok_rt, o2 = sound_is_real_time()
             rounds.append(rc == 0 and ok_rt)
             if not rounds[-1]:
-                _, log = v.run(f"journalctl -u rtkit-daemon --since @{since} -o cat --no-pager | tail -20", timeout=60)
-                ev.append(f"--- round {len(rounds)} (rc {rc})\n{o}\n{o2}\n{log}")
+                ev.append(f"--- round {len(rounds)} (rc {rc})\n{o}\n{o2}")
                 break
         checks["the sound servers restarted again and again, real time each time"] = all(rounds)
+        # rtkit under its own RLIMIT_RTTIME is killed after some thousands of
+        # requests, and the requests then waiting are lost without a word
+        # (T1717): too many for a test to make, so the limit itself is judged.
+        _, own = v.run("grep 'Max realtime timeout' /proc/$(pidof rtkit-daemon)/limits", timeout=60)
+        checks["rtkit is under no real-time limit of its own"] = own.split()[3:5] == ["unlimited", "unlimited"]
+        ev.append(f"--- rtkit's own limit\n{own}")
         ev.append(f"--- restarts in a row: {rounds}")
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
