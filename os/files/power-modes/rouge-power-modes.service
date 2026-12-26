@@ -76,6 +76,8 @@ ReadOnlyPaths=-/sys/devices/system/cpu/intel_pstate -/sys/devices/system/cpu/amd
 ReadOnlyPaths=-/sys/devices/system/cpu/microcode -/sys/devices/system/cpu/hotplug
 # /run is read-only but for its own folder there (RuntimeDirectory).
 ReadOnlyPaths=/run
+# Nothing in /run/rouge is used here.
+TemporaryFileSystem=/run/rouge:ro
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes

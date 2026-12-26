@@ -8,9 +8,15 @@ It reads and changes nothing.
 
     unit-locks-guest.py [--user NAME] [--all] [--unit UNIT]...
 
-Any difference is red. The last line is a JSON object {"checks": ..., "seen":
-...}; --unit looks at those units alone, for a trial, and does not judge the
-count.
+A difference means that the main process could write what its unit says it
+cannot: a writable mount that the process's user cannot enter, or an empty
+folder that it cannot write, is told apart. Any difference is red, but for
+ProtectSystem:/run of the units in --not-yet's file (os/tools/run-not-yet),
+and a line of it that is no longer needed is red too. The output names units
+and locks only; what was found goes to a file that stays in the machine, and
+--detail prints it (never in CI, whose logs are public). The last line is a
+JSON object {"checks": ..., "seen": ...}; --unit looks at those units alone,
+for a trial, and does not judge the count.
 
 What is compared, and no more (NOT_COMPARED says what is not): mounts, the
 net, IPC, process number and user namespaces, no-new-privileges, the
@@ -39,6 +45,9 @@ NOT_COMPARED = (
 )
 
 OURS = "rouge-"
+DETAIL_FILE = "/run/unit-locks-detail"
+# Capabilities with which a process may get past what a folder's mode says.
+PAST_MODES = ("cap_chown cap_dac_override cap_dac_read_search cap_fowner cap_setgid cap_setuid cap_sys_admin")
 
 CAPS = ("chown dac_override dac_read_search fowner fsetid kill setgid setuid setpcap linux_immutable "
         "net_bind_service net_broadcast net_admin net_raw ipc_lock ipc_owner sys_module sys_rawio sys_chroot "
@@ -46,7 +55,7 @@ CAPS = ("chown dac_override dac_read_search fowner fsetid kill setgid setuid set
         "audit_write audit_control setfcap mac_override mac_admin syslog wake_alarm block_suspend audit_read "
         "perfmon bpf checkpoint_restore").split()
 
-PROPERTIES = ("Id MainPID ProtectSystem ProtectHome PrivateTmp PrivateTmpEx PrivateDevices ProtectKernelTunables "
+PROPERTIES = ("Id MainPID ControlGroup ProtectSystem ProtectHome PrivateTmp PrivateTmpEx PrivateDevices ProtectKernelTunables "
               "ProtectKernelModules ProtectKernelLogs ProtectClock ProtectControlGroups ProtectControlGroupsEx "
               "PrivateNetwork PrivateIPC PrivatePIDs PrivateUsers PrivateUsersEx NoNewPrivileges "
               "CapabilityBoundingSet AmbientCapabilities SystemCallFilter SystemCallArchitectures "
@@ -204,8 +213,49 @@ def destinations(value):
 class Process:
     """What the check reads of one process."""
 
-    def __init__(self, table, status, namespaces, resolve_path):
+    def __init__(self, table, status, namespaces, resolve_path, barred=lambda path: False):
         self.table, self.status, self.ns, self.resolve = table, status, namespaces, resolve_path
+        # Whether the process could write nothing at or under a path.
+        self.barred = barred
+
+
+def mapped(uid_map, uid):
+    """Whether a user namespace's uid_map holds the outside number `uid`."""
+    return any(int(b) <= uid < int(b) + int(n) for _, b, n in (line.split() for line in uid_map.splitlines()))
+
+
+def barred(status, folder, entries, acl, first_namespace, uid_map):
+    """Whether a process of this status could write nothing at or under a
+    folder (`folder` its stat): it cannot enter it, or it is empty and it
+    cannot write it. Its owner could change the mode, so is never barred."""
+    if not stat.S_ISDIR(folder.st_mode) or acl:
+        return False
+    ids = status.get("Uid", "").split(), status.get("Gid", "").split()
+    if len(ids[0]) < 2 or len(ids[1]) < 2:
+        return False
+    uid, gids = int(ids[0][1]), {int(g) for g in [ids[1][1], *status.get("Groups", "").split()]}
+    if uid == folder.st_uid:
+        return False
+    caps = int(status.get("CapEff", "0"), 16) | int(status.get("CapPrm", "0"), 16)
+    # In a namespace of its own they count only over owners that it holds.
+    if caps & cap_mask(PAST_MODES) and (first_namespace or mapped(uid_map, folder.st_uid)):
+        return False
+    bits = (folder.st_mode >> 3 if folder.st_gid in gids else folder.st_mode) & 7
+    return not bits & 1 or (not bits & 2 and entries == [])
+
+
+def barred_at(root, path, status, first_namespace, uid_map):
+    try:
+        folder = os.lstat(root + path)
+        if not stat.S_ISDIR(folder.st_mode):
+            return False
+        try:
+            acl = "system.posix_acl_access" in os.listxattr(root + path, follow_symlinks=False)
+        except OSError:
+            acl = False
+        return barred(status, folder, os.listdir(root + path), acl, first_namespace, uid_map)
+    except OSError:
+        return False
 
 
 def read_process(pid):
@@ -217,7 +267,11 @@ def read_process(pid):
     ns = {}
     for kind in ("net", "ipc", "pid", "user", "cgroup"):
         ns[kind] = os.readlink(f"{proc}/ns/{kind}")
-    return Process(table, status, ns, lambda path: resolve(f"{proc}/root", path))
+    with open(f"{proc}/uid_map") as f:
+        uid_map = f.read()
+    first = ns["user"] == os.readlink("/proc/1/ns/user")
+    return Process(table, status, ns, lambda path: resolve(f"{proc}/root", path),
+                   lambda path: barred_at(f"{proc}/root", path, status, first, uid_map))
 
 
 def compare(unit, process, base, system, runtime="/run"):
@@ -236,7 +290,8 @@ def compare(unit, process, base, system, runtime="/run"):
 
     # Paths the unit itself keeps writable, or lays its own mount on.
     writable = [p for p, _ in paths_of(get("ReadWritePaths"))] + destinations(get("BindPaths"))
-    writable += destinations(get("TemporaryFileSystem"))
+    writable += [word.split(":")[0] for word, _ in paths_of(get("TemporaryFileSystem"))
+                 if "ro" not in word.partition(":")[2].split(",")]
     # systemd keeps these writable itself; `runtime` is what %t is.
     writable += [f"{runtime}/{name.split(':')[0]}" for name in get("RuntimeDirectory").split()]
     writable = [r for r in (process.resolve(p) or p for p in writable)]
@@ -248,10 +303,13 @@ def compare(unit, process, base, system, runtime="/run"):
         if real is None:
             return
         for point in [real] + (table.below(real) if submounts else []):
-            if open_by_unit(point) or any(within(point, k) for k in keep):
+            # systemd leaves a unit its own memory.pressure to write.
+            own_pressure = get("ControlGroup") and point == f"/sys/fs/cgroup{get('ControlGroup')}/memory.pressure"
+            if own_pressure or open_by_unit(point) or any(within(point, k) for k in keep):
                 continue
             mount = table.at(point)
-            differ(lock, None if read_only(mount) or inaccessible(mount) else f"{point} is writable")
+            differ(lock, None if read_only(mount) or inaccessible(mount) or process.barred(point)
+                   else f"{point} is writable")
 
     def gone(lock, path):
         real = process.resolve(path)
@@ -400,6 +458,20 @@ def chosen(names, only, every):
     return [n for n in names if every or n.startswith(OURS)]
 
 
+def judge(found, looked, not_yet):
+    """(the differences that count, the units of not_yet that no longer need
+    to be there). Both are keyed by (scope, unit, lock)."""
+    lock = "ProtectSystem:/run"
+    new = {k: v for k, v in found.items() if not (k[1] in not_yet and k[2] == lock)}
+    stale = sorted({(scope, name) for scope, name in looked if name in not_yet and (scope, name, lock) not in found})
+    return new, stale
+
+
+def read_names(path):
+    with open(path) as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+
+
 def run(command):
     return subprocess.run(command, capture_output=True, text=True, timeout=60, check=True).stdout
 
@@ -432,6 +504,8 @@ def main():
     ap.add_argument("--user")
     ap.add_argument("--all", action="store_true", help="every service")
     ap.add_argument("--unit", action="append", default=[])
+    ap.add_argument("--not-yet", help="os/tools/run-not-yet")
+    ap.add_argument("--detail", action="store_true", help="print what was found; never in a public log")
     a = ap.parse_args()
 
     scopes = [("system", ["systemctl"], 1, "/sys/fs/cgroup", "/run")]
@@ -446,7 +520,8 @@ def main():
         scopes.append(("user", systemctl, int(manager),
                        f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service", f"/run/user/{uid}"))
 
-    checks, found, seen = {}, {}, {}
+    not_yet = read_names(a.not_yet) if a.not_yet else set()
+    checks, found, seen, looked_at = {}, {}, {}, set()
     for scope, systemctl, manager, top, runtime in scopes:
         looked, not_looked = look(scope, systemctl, manager, a.unit, a.all, runtime)
         running = set(chosen(services_with_processes(top), a.unit, a.all))
@@ -459,10 +534,11 @@ def main():
         counted = len(running & set(looked))
         print(f"{scope}: looked at {counted} of {len(running)} services with a process, {compared} locks compared")
         for name, why in sorted(not_looked.items()):
-            print(f"{scope}: not looked at: {name}: {why}")
+            print(f"{scope}: not looked at: {name}: {why if a.detail else why.split(':')[0]}")
         for name in sorted(running - set(looked) - set(not_looked)) if not a.unit else ():
             print(f"{scope}: not looked at: {name}: has a process, not listed as running")
         for name, (_, differences) in sorted(looked.items()):
+            looked_at.add((scope, name))
             for lock, text in differences.items():
                 found[(scope, name, lock)] = text
         if not a.unit:
@@ -471,12 +547,20 @@ def main():
         seen[scope] = {"looked at": counted, "with a process": len(running), "locks compared": compared,
                        "names": sorted(looked)}
 
+    found, stale = judge(found, looked_at, not_yet)
+    with open(os.open(DETAIL_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        for key, text in sorted(found.items()):
+            f.write(f"{' '.join(key)}: {text}\n")
     for key, text in sorted(found.items()):
-        print(f"DIFFERS: {' '.join(key)}: {text}")
+        print(f"DIFFERS: {' '.join(key)}" + (f": {text}" if a.detail else ""))
+    for scope, name in stale:
+        print(f"NO LONGER NEEDED in os/tools/run-not-yet: {name}")
     for text in NOT_COMPARED:
         print(f"not compared: {text}")
     checks["no difference"] = not found
-    seen["differences"] = [f"{' '.join(k)}: {v}" for k, v in sorted(found.items())]
+    checks["no line of the not-yet list that is no longer needed"] = not stale
+    seen["differences"] = [" ".join(k) for k in sorted(found)]
+    seen["no longer needed"] = [name for _, name in stale]
     print(json.dumps({"checks": checks, "seen": seen}))
     return 0 if all(checks.values()) else 1
 
