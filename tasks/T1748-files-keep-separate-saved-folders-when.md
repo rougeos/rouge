@@ -1,7 +1,7 @@
 ---
 id: T1748
 title: Files — Keep separate saved folders when the desktop offers two windows
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-26
@@ -34,3 +34,10 @@ The New Window design and starting folder stay with T1709. Work on the existing 
 - 2026-12-26T18:09Z checked: Check closing one placement during a read, then using the same placement again. The retired reader cannot replace the new folder. Keep the other window and transfers available. Describe what still requires the desktop.
 - 2026-12-26T18:11Z Coordinator replay on 4f3325d13 passed 10 of 10 cases. The initial publication contains both saved browsers before the first read. A delayed listing could not replace a newer visit to the same browser.
   - Reuse beside an open sibling needed a generated row. Ordinary reuse worked after the last close. No desktop window was drawn.
+- 2026-12-26T18:11Z done
+
+## Result
+
+The private launcher trial restored two browsers with independent folders, sizes, views and sidebar widths. Both orders and all ten cases passed twice. One browser could close during a delayed read without changing its replacement or stopping the shared queue.
+
+The transfer producer was simulated. T1750 checks requests between browsers. T1709 still needs a real desktop launch and design review.

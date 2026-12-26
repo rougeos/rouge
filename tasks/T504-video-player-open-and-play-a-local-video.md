@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T18:11Z
+updated: 2026-12-26T18:12Z
 blocked: Waiting for Kit to demonstrate local document playback with synchronized sound and picture in T1749.
 parent: T118
 ---
@@ -33,3 +33,4 @@ Start with a local file. Identify the required decoding, audio and video surface
   - T1740 covers the sound server. Hardware acceleration on one machine and server browsing are separate questions.
 - 2026-12-26T18:09Z blocked: Waiting for Kit to demonstrate local document playback with synchronized sound and picture in T1749.
 - 2026-12-26T18:11Z Kit accepted T1749 for its plan after the current builds. It will first set out the decoder, license, format choices and how to play sound from the package.
+- 2026-12-26T18:12Z OS confirmed that the sound permission in T1740 gives an app the sound server. Use the server for playback. It does not grant access to sound device files. Kit is checking packaged sound under T1749.
