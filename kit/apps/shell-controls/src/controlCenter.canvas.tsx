@@ -8,8 +8,9 @@ import { Column, Preview, Row } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
+import { pressedAids, type Aids } from "./aids.ts";
 import { ControlColumn } from "./controlColumn.tsx";
-import { useAccessibility, type Aids } from "./useAccessibility.ts";
+import { useAccessibility } from "./useAccessibility.ts";
 import { useBatteryTile, type TileBattery } from "./useBatteryTile.ts";
 import { useDarkMode } from "./useDarkMode.ts";
 import { useDisplayBrightness } from "./useDisplayBrightness.ts";
@@ -76,6 +77,14 @@ const Black = tiwi.view`
   rounded-xl
 `;
 
+const LowBlack = tiwi.view`
+  w-[392px]
+  h-[160px]
+  bg-black
+  rounded-xl
+  overflow-hidden
+`;
+
 const Caption = tiwi.text`
   w-[392px]
   text-xs
@@ -97,6 +106,7 @@ const fakesOf = (machine: Machine): readonly Fake[] => [
     const [aids, setAids] = useState(machine.aids);
     return {
       aids,
+      toggle: () => setAids(aids && pressedAids(aids)),
       setContrastHigh: (isContrastHigh) => setAids(was => was && { ...was, isContrastHigh }),
       setMotionReduced: (isMotionReduced) => setAids(was => was && { ...was, isMotionReduced }),
     };
@@ -138,8 +148,19 @@ const Menus: FC = () => (
   </Preview>
 );
 
+// A screen too low for the column: it scrolls, and fades at the edge it has more past.
+const Low: FC = () => (
+  <Fakes fakes={fakesOf(LAPTOP)}>
+    <LowBlack appearance="dark">
+      <ControlColumn isTakingFocus={false} testID="control-center-low" onClose={() => undefined} />
+    </LowBlack>
+  </Fakes>
+);
+
 const OPTIONS = { group: GROUP, padding: 24, background: "sunken" as const };
 
 export const ControlCenterCases = entry("Cases", () => <Machines />, { ...OPTIONS, size: [1256, 724] });
 
 export const ControlCenterMenu = entry("Accessibility's menu", () => <Menus />, { ...OPTIONS, size: [440, 360] });
+
+export const ControlCenterLow = entry("On a low screen", () => <Low />, { ...OPTIONS, size: [440, 208] });

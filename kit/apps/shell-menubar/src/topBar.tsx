@@ -7,7 +7,8 @@
 // Early: only what is true. Not yet, and absent rather than drawn: the app's menus (after its
 // name, once the command system publishes them, T094), what the system menu holds, and the status
 // items that need the base system (network, sound, Bluetooth; T197), before the battery at the end.
-// The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The two rows are laid out to take them.
+// The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
+// two rows are laid out to take them.
 import type { FC, ReactNode } from "react";
 import { Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";

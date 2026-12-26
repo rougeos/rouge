@@ -6,8 +6,11 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - the clock says what it opens and that it is closed; a press brings the column, the desktop's edge
   moves in over the maximized window (which the compositor neither moves nor tells), and the focus is
   on the first tile; the arrows go among the tiles and Tab on to the bars; Escape gives the column back, and the window that had the keyboard has it again;
-- a press on the window beside closes it, and the clock opens it again;
-- Dark Mode and Reduce Motion are written to the appearance file, one key each, and read back;
+- a press on the window beside closes it, and the clock opens it again; a press on the clock while it
+  is open closes it, and it stays closed;
+- Dark Mode, and Reduce Motion by the Accessibility tile's menu, are written to the appearance file,
+  one key each, and read back; Escape with the menu open closes the menu alone; the compositor is
+  told of the motion, and from then on the edge is in or away with nothing between;
 - the brightness bar sets the power service's display and follows it; the volume bar sets the sound
   server's output; with no power service and no sound server their bars are not there, and the
   battery's tile is not there with no UPower.
@@ -35,6 +38,13 @@ from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 WIDTH, SCREEN_WIDTH, BAR_HEIGHT = 392, 1200, 28
 ESC, TAB, ENTER, SPACE, LEFT, RIGHT, DOWN = 1, 15, 28, 57, 105, 106, 108
 TILES = ["control-center-accessibility", "control-center-dark"]
+
+
+def find_words(node, words):
+    """The node of the tree, at or under `node`, whose label is `words`."""
+    if node.get("label") == words:
+        return node
+    return next((found for child in node.get("children") or [] if (found := find_words(child, words))), None)
 
 
 class Column:
@@ -78,6 +88,17 @@ class Column:
             if wait_for(lambda: self.windows()[0]["maximized"], 1.5):
                 break
         return bool(wait_for(lambda: self.windows()[0]["maximized"] and self.windows()[0]["width"] == SCREEN_WIDTH and not near(self.beside(), (0, 0, 0), 3), 5))
+
+    def area_widths(self, act, seconds=1.2):
+        """The widths the compositor says the desktop's area has, read as fast as it answers, from
+        `act` on."""
+        read = lambda: ask(self.d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["area"]["width"]
+        seen = {read()}
+        act()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            seen.add(read())
+        return sorted(seen)
 
     def states(self, id):
         return (self.d.node(id) or {}).get("states") or []
@@ -197,6 +218,48 @@ def with_services():
         reopened = c.is_in()
         check("column.a-press-beside-closes-it-and-the-clock-opens-it-again", bool(again and closed and said_closed and reopened),
               {"again": again, "closed": closed, "said": c.states("menu-bar-clock"), "reopened": reopened})
+
+        # The press is in the bar, which the compositor passes on and does nothing of its own with.
+        c.press_clock()
+        closed = c.is_back()
+        time.sleep(1)
+        check("column.a-press-on-the-clock-closes-it-and-it-stays-closed",
+              reopened and closed and c.is_back() and "expanded" not in c.states("menu-bar-clock"),
+              {"closed": closed, "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
+
+        # With motion, the edge is seen on its way: the check below that it is not can see it.
+        widths = c.area_widths(c.press_clock)
+        between = [w for w in widths if SCREEN_WIDTH - WIDTH < w < SCREEN_WIDTH]
+        check("column.the-edge-moves-while-motion-is-not-reduced", c.is_in() and len(between) > 2, {"widths": widths[:40]})
+
+        wait_for(c.focused_in_column, 3, 0.05)
+        c.d.key(RIGHT)  # the tile's chevron
+        time.sleep(0.2)
+        c.d.key(ENTER)
+        opened = wait_for(lambda: find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
+        c.d.key(ESC)
+        gone = wait_for(lambda: not find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
+        time.sleep(0.5)
+        check("column.escape-closes-the-menu-alone", bool(opened and gone) and c.is_in() and "expanded" in c.states("menu-bar-clock"),
+              {"opened": bool(opened), "gone": bool(gone), "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
+
+        c.d.key(ENTER)
+        wait_for(lambda: find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
+        time.sleep(0.2)
+        for code in (DOWN, DOWN, ENTER):
+            c.d.key(code)
+            time.sleep(0.1)
+        written = wait_for(lambda: c.appearance() == {"colorScheme": "dark", "isMotionReduced": True}, 5)
+        read_back = wait_for(lambda: (c.d.node("control-center-accessibility") or {}).get("label") == "Accessibility, Reduce Motion", 5)
+        check("column.reduce-motion-is-written-and-read-back", bool(written and read_back),
+              {"file": c.appearance(), "tile": (c.d.node("control-center-accessibility") or {}).get("label")})
+
+        time.sleep(0.5)
+        away = c.area_widths(c.press_clock)
+        back = c.is_back()
+        here = c.area_widths(c.press_clock)
+        check("column.the-compositor-is-told-that-motion-is-reduced",
+              back and c.is_in() and set(away + here) <= {SCREEN_WIDTH - WIDTH, SCREEN_WIDTH}, {"away": away[:40], "in": here[:40]})
     finally:
         if failures:
             print(c.d.text()[-3000:], flush=True)

@@ -38,6 +38,8 @@ interface ControlColumnProps {
 
 const Scroller = tiwi.scroll`
   h-full
+  scroll-fade
+  bounce-always-y
 `;
 
 const Layout = tiwi(Column)`

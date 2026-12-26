@@ -1,6 +1,6 @@
 // The Accessibility tile: contrast and motion in its menu. A press turns off what is on, and the
-// next one turns the same back on (with nothing seen on before, contrast).
-import { useRef, type FC, type Ref } from "react";
+// next one turns the same back on (aids.ts).
+import type { FC, Ref } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { accessibility, circleDot, contrast } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
@@ -24,8 +24,7 @@ interface AccessibilityTileProps {
 
 export const AccessibilityTile: FC<AccessibilityTileProps> = props => {
   const { toggleRef, isMenuInitiallyOpen, testID } = props;
-  const { aids, setContrastHigh, setMotionReduced } = useAccessibility();
-  const before = useRef({ isContrastHigh: true, isMotionReduced: false });
+  const { aids, toggle, setContrastHigh, setMotionReduced } = useAccessibility();
   if (aids === undefined) {
     return null;
   }
@@ -35,25 +34,6 @@ export const AccessibilityTile: FC<AccessibilityTileProps> = props => {
     : isContrastHigh ? t`Increase Contrast`
     : isMotionReduced ? t`Reduce Motion`
     : t`Off`;
-  const toggle = () => {
-    if (isOn) {
-      before.current = aids;
-      if (isContrastHigh) {
-        setContrastHigh(false);
-      }
-      if (isMotionReduced) {
-        setMotionReduced(false);
-      }
-      return;
-    }
-    if (before.current.isContrastHigh) {
-      setContrastHigh(true);
-    }
-    if (before.current.isMotionReduced) {
-      setMotionReduced(true);
-    }
-  };
-
   return (
     <QuickTile
       label={t`Accessibility`}

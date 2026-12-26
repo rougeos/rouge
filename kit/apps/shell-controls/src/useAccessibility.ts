@@ -2,19 +2,17 @@
 import { useCallback } from "react";
 import { controller } from "@rouge-kit/react";
 import { appearance, useSystemValue, useSystemWrite } from "@rouge-kit/system";
+import { pressedAids, type Aids } from "./aids.ts";
 
 //
 // Types.
 //
 
-export interface Aids {
-  readonly isContrastHigh: boolean;
-  readonly isMotionReduced: boolean;
-}
-
 export interface AccessibilityController {
   /** Undefined with no settings to read. */
   readonly aids: Aids | undefined;
+  /** A press on the tile (aids.ts). */
+  readonly toggle: () => void;
   readonly setContrastHigh: (isHigh: boolean) => void;
   readonly setMotionReduced: (isReduced: boolean) => void;
 }
@@ -32,5 +30,18 @@ export const useAccessibility = controller(function useAccessibility(): Accessib
   const setContrastHigh = useCallback((isHigh: boolean) => set({ contrast: isHigh ? "high" : undefined }), [set]);
   const setMotionReduced = useCallback((isReduced: boolean) => set({ isMotionReduced: isReduced ? true : undefined }), [set]);
 
-  return { aids, setContrastHigh, setMotionReduced };
+  const toggle = () => {
+    if (aids === undefined) {
+      return;
+    }
+    const next = pressedAids(aids);
+    if (next.isContrastHigh !== aids.isContrastHigh) {
+      setContrastHigh(next.isContrastHigh);
+    }
+    if (next.isMotionReduced !== aids.isMotionReduced) {
+      setMotionReduced(next.isMotionReduced);
+    }
+  };
+
+  return { aids, toggle, setContrastHigh, setMotionReduced };
 });
