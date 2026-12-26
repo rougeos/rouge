@@ -10,9 +10,10 @@
 //! with its missing half instant. docs/backend.md, "Motion", gives the whole mapping and the
 //! renderer behaviour it relies on.
 
-use kit_core::motion::{Curve, Plan};
+use kit_core::motion::{Curve, Plan, Presence};
+use kit_core::style::Transition as Effect;
 use kit_core::theme;
-use rune::{Anim, Easing, El, Spring, Transition};
+use rune::{Anim, AnimExt, Easing, El, Spring, Transition};
 
 use crate::paint;
 
@@ -20,6 +21,23 @@ fn anim(c: Curve) -> Anim {
     match c {
         Curve::Spring { duration, bounce } => Spring::new(duration, bounce).into(),
         Curve::Ease { duration, bezier: [x1, y1, x2, y2] } => rune::Curve::tween(duration, Easing::cubic(x1, y1, x2, y2)).into(),
+    }
+}
+
+/// How near its end an entrance counts as ended, as a share of its way. The renderer runs it as one
+/// progress from 0 to 1 and, as that may carry any distance, ends its spring only within 1/100,000:
+/// one of 0.25 s went on asking for frames until 0.61 s, 16 of them with nothing new to see
+/// (T1696). This is half a step of an 8-bit colour, and 0.08 of a point at the edge of a panel
+/// 2,000 points wide that grows from 96%; the 0.25 s then end at 0.34.
+const ENTRANCE_REST: f32 = 1.0 / 512.0;
+
+/// The curve an element appears on. One that travels its own whole width or height goes on to the
+/// renderer's own end: [`ENTRANCE_REST`] of that way could be seen. An exit needs none of this: the
+/// renderer lets go of what leaves as soon as it is too faint to see.
+fn entrance(p: Presence) -> Anim {
+    match p.effect {
+        Effect::Push | Effect::RollUp | Effect::RollDown => anim(p.curve),
+        _ => anim(p.curve).rest_within(ENTRANCE_REST),
     }
 }
 
@@ -96,7 +114,7 @@ pub fn presence_timing(mut e: El, plan: &Plan) -> El {
         return e;
     }
     e = e.transition_motion(
-        plan.enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
+        plan.enter.map(entrance).unwrap_or(Anim::INSTANT),
         plan.exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
     );
     // Held on the renderer's clock, from the frame that adds the element: a timer of the app's
