@@ -60,6 +60,7 @@ const CASES: readonly Machine[] = [
 //
 
 const Layout = tiwi(Row)`
+  flex-wrap
   items-start
   gap-4
 `;
@@ -139,6 +140,6 @@ const Menus: FC = () => (
 
 const OPTIONS = { group: GROUP, padding: 24, background: "sunken" as const };
 
-export const ControlCenterCases = entry("Cases", () => <Machines />, { ...OPTIONS, size: [2072, 380] });
+export const ControlCenterCases = entry("Cases", () => <Machines />, { ...OPTIONS, size: [1256, 724] });
 
 export const ControlCenterMenu = entry("Accessibility's menu", () => <Menus />, { ...OPTIONS, size: [440, 360] });

@@ -25,6 +25,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown } from "@rouge-kit/icons";
+import type { Text } from "@rouge-kit/intl";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 
 //
@@ -38,16 +39,16 @@ export type QuickTileState = "on" | "off" | "unavailable" | "busy";
 //
 
 interface QuickTileProps {
-  readonly label: string;
+  readonly label: Text;
   /** The state line under the name; read with the name by assistive technology. */
-  readonly status: string;
+  readonly status: Text;
   readonly icon: IconData;
   /** A filled glyph drawn in place of `icon`: the menu bar's own Wi-Fi and battery (T430), so that
    *  the tiles and the bar show one family. */
   readonly filledIcon?: FilledIcon;
   readonly state: QuickTileState;
   /** The menu's name, when the tile has one ("Wi-Fi Options"): its chevron's accessible name. */
-  readonly menuLabel?: string;
+  readonly menuLabel?: Text;
   /** The setting's menu, opened by the chevron. */
   readonly menu?: MenuEntry[];
   /** Previews only: the menu open. */

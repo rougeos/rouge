@@ -6,6 +6,7 @@
 // accent, and the white part is black or something", then "The inverted overlays work."): the pill
 // in the accent where the overlay's is black, the icon and the level's thin line in black where the
 // overlay's are white, the line's rest black at 20%, as the overlay's is white at 20%.
+import type { Text } from "@rouge-kit/intl";
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
@@ -32,7 +33,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 interface LevelBarProps {
   /** The accessible name ("Volume", "Brightness"). */
-  readonly label: string;
+  readonly label: Text;
   readonly icon: IconData;
   /** From 0 to 1. */
   readonly value: number;

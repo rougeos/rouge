@@ -5,7 +5,7 @@
 // The keyboard: the focus goes to the first tile as the column opens; the tiles are one stop of Tab
 // and the arrows move among them; Escape gives the column back.
 import { useCallback, useEffect, useRef, type FC } from "react";
-import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Column, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -71,7 +71,9 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
   }, []);
   useEffect(() => {
     if (isTakingFocus) {
-      first.current?.focus();
+      if (first.current) {
+        native.focus(first.current);
+      }
     }
   }, []);
   const onKey = (e: KeyDownEvent) => {
