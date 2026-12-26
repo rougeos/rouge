@@ -47,6 +47,8 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
   same: a run of the branch, of `main`, or one of the hundred newest of other branches. The start
   says which run, or that none fits. When it found one, leave `crates/node-host/build-addon.sh` out
   of the command; `KIT_BUILT` is `yes` inside the job then.
+- **A job that runs behaviour parts ends red on any `UNJUDGED` line** of a part it was run for, by
+  a test of its own: a part that finds no compositor is skipped and `behaviour.sh` still exits 0.
 - **A command that compiles the framework** also gets the renderer's compiled build. The tool sees
   it when the command names that build (`build-addon`, `cargo ... -p kit-...`); `--rust` asks for it.
 - Files written in `$KIT_JOB_FILES` come back in `build/hosted-jobs/ID/files`, up to 500 MB. GitHub
