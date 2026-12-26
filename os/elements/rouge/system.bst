@@ -87,6 +87,9 @@ depends:
 - rouge/flatpak.bst
 - rouge/flatpak-config.bst
 - rouge/xdg-desktop-portal.bst
+# What lets one X11 app run on an X server of its own (D118, D196; task
+# T919), beside freedesktop-sdk's Xwayland above.
+- rouge/xwayland-satellite.bst
 # freedesktop-sdk's linux-firmware less the files that no driver of the
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
@@ -107,6 +110,8 @@ depends:
 - rouge/memory-guard.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
+# The sound server's settings of ours (T1740).
+- rouge/sound.bst
 # The graphics card for a container that asks (spec 37, T1562).
 - rouge/gpu-cdi.bst
 - rouge/presets.bst

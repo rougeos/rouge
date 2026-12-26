@@ -168,6 +168,11 @@ def filtered(fx, *filters):
                 SERVICE.replace("SystemCallFilter=~@aio\n", "".join(f"SystemCallFilter={f}\n" for f in filters)))
 
 
+def strict(fx, *lines):
+    """The skeleton's system unit with ProtectSystem=strict and these lines."""
+    return unit(fx, f"{UNIT}/rouge-example.service", SERVICE + "".join(f"{l}\n" for l in ("ProtectSystem=strict",) + lines))
+
+
 def link(fx, rel, target, listed=True):
     fx.link(rel, target)
     if listed:
@@ -369,6 +374,27 @@ CASES = [
      lambda fx: filtered(fx, "~@aio", ""), 1, "must refuse @aio"),
     ("units: a unit of the base in the image that does not refuse @aio", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", "[Service]\n"), fx.users())[1], 1, "must refuse @aio"),
+    # The run folder of a strict unit.
+    ("ok: a strict unit with the run folder read-only and a folder of its own in it", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadWritePaths=/run/rouge-example-run"), 0, ""),
+    ("ok: a strict unit whose run folder is an empty read-only one of its own", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/var/x /run:nodev,ro /srv:ro"), 0, ""),
+    ("units: a strict unit with a run folder of its own that it can write", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/run /srv:ro"), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a later line that takes the run folder of its own back", "",
+     lambda fx: strict(fx, "TemporaryFileSystem=/run:ro", "TemporaryFileSystem="), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit that does not say the run folder is read-only", "",
+     lambda fx: strict(fx), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a later line that takes the run folder's line back", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadOnlyPaths="), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit that keeps the whole run folder writable", "",
+     lambda fx: strict(fx, "ReadOnlyPaths=/run", "ReadWritePaths=/run"), 1, "needs ReadOnlyPaths=/run"),
+    ("units: a strict unit of the base in the image without the line", "",
+     lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "ProtectSystem=strict\n"), fx.users())[1],
+     1, "needs ReadOnlyPaths=/run"),
+    ("sources: a strict unit without the line, in a folder that no element list names", "",
+     lambda fx: (fx.write(fx.repo, "desktop/x/units/other.service", "[Service]\nProtectSystem=strict\n"), sources(fx))[1], 1,
+     "desktop/x/units/other.service: ProtectSystem=strict needs"),
     ("units: a unit of the base that writes to the console", "",
      lambda fx: (fx.write(fx.root, f"{UNIT}/rouge-machine-area.service", NO_AIO + "StandardOutput=journal+console\n"), fx.users())[1], 1,
      "no unit writes to the console"),
