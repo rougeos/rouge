@@ -1,6 +1,8 @@
 # Notifications and the notification center: research and candidates
 
-Status: **decided in part** (2026-12-21; section 13): banners at the top end under the status items, and the notifications kept in the column on black beside the cropped desktop (section 11), opened from the clock; a notice's controls show on hover and with the keyboard, never behind a menu. The rest of this document is the research and the candidates as they were put to the owner (task T203, first two items; written 2026-12-18). How other systems show a notification when it arrives (the banner) and where they keep the ones not yet acted on (the center); what each gets right and wrong; the candidates built in the canvas under Prototypes / Desktop; a recommendation and the questions proposed for the owner.
+Status: **decided** (2026-12-26). The design as the owner approved it is **section 15**: read that one to build on it. Banners at the top end under the status items; the notifications and the Control Center in one column on black beside the cropped desktop, opened by the clock; a notice's controls in its corners, under the pointer and with the keyboard; the standard motion, with a blur.
+
+The sections before it are the research, the candidates and the steps of the round, as they were written (task T203, from 2026-12-18); where they differ from section 15, section 15 holds. How other systems show a notification when it arrives (the banner) and where they keep the ones not yet acted on (the center); what each gets right and wrong; the candidates built in the canvas under Prototypes / Desktop; a recommendation and the questions proposed for the owner.
 
 The canvas entries (file `kit/apps/prototypes/desktop/notifications.canvas.tsx`):
 
@@ -9,6 +11,8 @@ The canvas entries (file `kit/apps/prototypes/desktop/notifications.canvas.tsx`)
 - **Desktop: notification banners, three at once in A, B and C (compare)**.
 - **Desktop: notification center A, every case (compare)**: a few notices with groups closed, a group open, many (the list scrolls), and empty with Do Not Disturb on.
 - **Desktop: notification center B and C (compare)**: B on the desktop's wallpaper, and C beside it on the canvas's own ground. (The picture checks read a slider's track against the entry's background, so C's sliders cannot be measured on the wallpaper.)
+
+The approved design's entries (`notificationsOnBlack.canvas.tsx`, `controlCenter.canvas.tsx`): **Desktop: notifications and controls on black**, live, and its cases in stills; **Desktop: Control Center**, live, with its tiles' states and its menus open.
 
 The components are `notificationCard.tsx` (one notice, as a banner or as a row of the center) and `notificationCenter.tsx`, with the made-up notices in `notifications.ts`. The behaviour check is `notification_checks` in `kit/apps/prototypes/test/behaviour.py`.
 
@@ -26,7 +30,7 @@ Two principles of this desktop decide more here than anywhere else:
 
 The owner's rules that apply:
 
-- **No entrance or exit animation** (D70): a banner appears complete and is gone in the next frame. No fade knob was built (a fade, if asked for, would be 100 ms in and out, as GNOME's).
+- **An entrance and an exit on the standard motion** (D229): Appear, with a blur (section 15). The first candidates had none (D70), and those entries still have none.
 - **Hover is a general principle, not an absolute rule** (owner, 2026-12-18, a refinement of D62 recorded in T203: "No-hover is not a 100% rule. More of a general design principle. Notifications are not "normal" UI anyway."). So hover is used where it is the better design, and named each time (section 5). Whatever hover reveals is also reachable by the keyboard and without a pointer.
 - A pressed state is not animated. Focus rings show only from the keyboard. Every control is the library's (`Button`, `IconButton`, `Switch`, `Slider`, `TextInput`, `SegmentedControl`).
 
@@ -380,6 +384,8 @@ While the column is open, the cropped desktop is covered by a layer that takes e
 
 ### The motion (proposed values)
 
+*Replaced on 2026-12-23 and 2026-12-26 by the standard motion with a blur: section 15.*
+
 - **The edge:** a critically damped spring (no bounce) of 0.45 s, the renderer's own on the area's layout, where it was 0.22 s. A critically damped spring leaves at once and approaches rest exponentially, so it has no last step to see: 95% of the way at 0.34 s, within half a point of rest at 0.68 s, and its steps shrink frame by frame to nothing. The framework turns any CSS curve that settles inside 0..1 into a spring of its duration, so a spring is the curve; a longer duration is what makes the end soft. **Provisional:** the system's standard curves are being worked out (T291); this one is one constant, `CROP_MOTION` in `desktop.tsx`, to replace by the standard curve when there is one.
 - **The content:** revealed by a zoom from 96% to 100%, about its top, and a fade from 0 to 1, starting 60 ms after the edge, on the same spring. Closing, the reverse: the content zooms back to 96% and fades at once while the edge returns, and is removed when the edge has covered it. The framework has no delay in a curve (`delay-*` is an error), so the 60 ms is a timer in the desktop prototype that sets the content's state.
 - **Sliders** in the live entry: the duration (0.2 to 1 s), the zoom's start (90 to 100%), the fade's delay (0 to 200 ms); **Motion: None** lands everything at once, and is what reduced motion would give.
@@ -417,6 +423,8 @@ The owner, 2026-12-21: "let's design better quick controls for action center. Le
 
 ### Three layouts (the owner's to choose)
 
+*A was built and approved (section 15); B and C are gone from the canvas.*
+
 - **A. Two columns of wide tiles (proposed).** Every tile reads its name and state at a glance, and a chevron is always in the same place. Ten tiles take five rows (312 pt with the gaps): the most room, which leaves the notices less on a short screen.
 - **B. Wide tiles over round toggles.** The four with a state worth reading (Wi-Fi, Bluetooth, Low Power, Accessibility) wide; the six plain switches as 48 pt circles named under them. 264 pt; a round toggle says only on or off.
 - **C. Tiles of two sizes.** A grid of four: wide tiles for what has a state line or a detail, 56 pt squares with the icon alone for the rest (named for assistive technology). 256 pt, the densest; a square must be learned by its icon.
@@ -429,6 +437,73 @@ I would pick **A**: it is the one where every control says what it is and what s
 - An edit mode, as Android's: proposed in Settings first (add, remove, order), not in the column; not built.
 - Whether a press and hold on a tile also opens its detail, as on Android, besides the chevron.
 - The battery's power modes need a power-profiles service, which the image does not have (T193's inventory); Low Power is a placeholder for it.
+
+## 15. The design as approved (2026-12-26)
+
+The design round of T203 ran from 2026-12-21 to 2026-12-26 in ten iterations. The owner closed it on 2026-12-26 at 08:30Z:
+
+> Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit. Rest of design is good. Let's ship that for not. We'll iterate for details later.
+
+The standard entrance and exit with and without a blur, for every app, is a task of its own (T1596).
+
+### The column
+
+- **One way in: the clock.** The bar has no Control Center icon (the owner, 2026-12-21: "Let's have a combined center + clock button."; 2026-12-23: "Let's try with just the time at the top, without the control center icon."). For assistive technology the clock is named with what it opens, "Controls and Notifications", and says when it is open.
+- **Width: 392 pt, fixed.** A notice is 360 pt wide, as a banner is, with 16 pt on either side. It cannot be resized (the owner, 2026-12-21: "The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.").
+- **One scroll, the panel's whole height**: the controls first, then the notices. Its content fades at the edges, and it bounces even when everything fits.
+- **No box around a section, a box around each notice** (the owner, 2026-12-21: "The notifications themselves should have their background and box around, not directly the black background. It's the sections that I didn't want to have their own box.").
+- **No header for an app's group** (the owner, 2026-12-23: "I don't understand the categories headers for notifications."). The newest notice of an app is shown, and a button under it shows the others ("2 more from Messages").
+- **The cropped desktop** keeps its place and size. The two corners at the crop have the radius of the others, and the dock stays where it is.
+- **The focus** goes to the first tile when the column opens, and back to the clock when it closes. A press on the desktop closes the column and reaches nothing under it.
+
+### A notice, in the column and as a banner
+
+One component, one layout; only the material differs: a surface on the black, the popup material over the desktop.
+
+- 12 pt of padding, a 32 pt tile with the app's icon, 12 pt to the text.
+- Three texts: the app's name and the time at 11 pt; 4 pt under them the title at 13 pt, semibold; 2 pt under it the body at 13 pt, two lines at most, the second fading out when there is more.
+- A notice not yet seen has a 6 pt dot in the accent before its time, in the column.
+- **The controls lie in the corners, 10 pt from the border** (the owner, 2026-12-23: "Buttons on hover should be placed relative to the notifications border."): the close control at the top end, in place of the time and the dot; the actions at the bottom end, over the last two lines of the text. They show under the pointer and while the keyboard's focus is in the notice, and nothing moves when they do.
+- **The text fades out under the actions over 72 pt** (the owner, 2026-12-23: "Can we have a softer blur for the notification hover state."), and under the close control over 48 pt.
+
+This replaces section 13's line of buttons that made the notice grow, and its two ways to show the app.
+
+### Banners
+
+At the top end, in the desktop's rounded area: 8 pt under the bar, 8 pt from the end, 8 pt between two, the newest first. Their place is as wide as a banner even when it is empty: a place that grew from nothing would carry the first banner in from the side.
+
+### The Control Center
+
+- **Layout A**: wide tiles in two columns, each with its icon, its name and its state, 56 pt tall. Every state has the same 1.5 pt edge, seen only while the tile is busy, so that nothing moves (the owner, 2026-12-22: "Adding the "in progress" ring above the control center items shifts their content. That shouldn't be the case.").
+- **A tile's chevron opens a menu under it**, the one its status item in the bar opens (the owner, 2026-12-21: "we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI."). There is no detail in the column any more.
+- **The bars are the system overlay turned over**: a 36 pt pill in the accent, the icon and a 4 pt line in black (the owner, 2026-12-21: "The inverted overlays work.").
+- The Wi-Fi and the battery tiles take the bar's own glyphs.
+
+### The motion
+
+The standard's (D229, [motion.md](../docs/motion.md)), with a blur on everything that fades.
+
+| What moves | Motion | In | Out |
+| --- | --- | --- | --- |
+| The desktop's edge | Move | 0.4 s | 0.3 s |
+| The column's content, 40 ms behind the edge | Appear: a fade, from 96% about its top, with a blur | 0.25 s | 0.2 s |
+| A banner | Appear, from its top end corner, with a blur | 0.25 s | 0.2 s |
+| A notice cleared from the column | Appear, with a blur | | 0.2 s |
+| What a notice or a banner pushes | Resize | 0.3 s | 0.3 s |
+
+- **The blur** is the set's: an eighth of the smaller side, from 2 to 12 pt, so 12 pt for the column's content.
+- **The 40 ms** are the owner's (2026-12-23: "Let's move the delay to 40ms."). They run on the renderer's clock (`enter-delay-40`), and closing has none.
+- **The blur stays with the standard motion.** On 2026-12-23 the owner's "The enter exit animations in the black panel are not the standard animations." was read as a word against the blur too, and it was taken out. That was a mistake; the owner, 2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur."
+
+### Checked
+
+`on_black_checks` and `control_center_checks` in `kit/apps/prototypes/test/behaviour.py`, on every drawn frame where it is about motion: the edge, the column's content and the 40 ms between them, a notice cleared and what follows it, and a banner both ways in its place. Also the controls under the pointer and with the keyboard moving nothing, the focus, the black, the crop, the tiles and a menu from its chevron.
+
+### Still open
+
+- **A banner's glass while it blurs**: its material keeps a fairly sharp edge at its end side for about 0.2 s, seen with software rendering (T1598).
+- The first set of tiles and their order, an edit mode, and whether a press and hold on a tile opens its menu too.
+- The older candidates' entries ("Desktop: notifications (compare)" and its cases) are kept as they were.
 
 ## Sources
 
