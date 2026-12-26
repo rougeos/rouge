@@ -26,16 +26,22 @@ UnsetEnvironment=DISPLAY XAUTHORITY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS
 # abstract socket. Never -enable-ei-portal: it turns X11's fake input into the
 # portal's.
 #
-# -ac: Xwayland does not check who connects. The one socket is the file, 0600
-# in a 0700 folder, so only the person's processes and the sandbox it is given
-# to reach it. Without -ac, Xwayland admits the person by their name, which it
-# would have to ask the account service for, over a socket that this unit
-# does not have.
+# -ac: Xwayland does not check who connects; the socket file (0600 in a 0700
+# folder) is the control. The simpler way, not the only one: a cookie would
+# also work without the account service, which this unit does not reach.
 ExecStart=/usr/libexec/rouge-x11/context-check /run/rouge-x11/wayland /usr/bin/xwayland-satellite :0 -listenfd 3 -ac -nolisten tcp -nolisten local
 Restart=no
-# The satellite gets the order to end and Xwayland is then killed: told both at
-# once, the satellite panics on the server it lost.
+# context-check has its own limit on the compositor; this one is on the setting
+# up of the unit before it.
+TimeoutStartSec=10s
+# The satellite is the first process of its own numbers and handles no signal,
+# so the kernel drops an order to end that comes from outside: it is killed,
+# and the kernel ends Xwayland with it. That is this unit's ordinary end, not a
+# failure. (Told both at once to end, the satellite panics on the server it
+# lost.)
 KillMode=mixed
+KillSignal=SIGKILL
+SuccessExitStatus=SIGKILL
 TimeoutStopSec=5s
 
 NoNewPrivileges=yes
@@ -45,9 +51,16 @@ ProtectSystem=strict
 TemporaryFileSystem=/run:ro /var:ro
 BindReadOnlyPaths="%t/rouge-x11/%i:/run/rouge-x11"
 ProtectHome=tmpfs
-PrivateTmp=yes
+# Not to be seen: the other apps' scopes in the control groups, and anything
+# mounted by hand.
+InaccessiblePaths=-/sys/fs/cgroup -/mnt -/media
+# A /tmp in memory of its own, no folder of the machine's.
+PrivateTmp=disconnected
 PrivateNetwork=yes
 PrivateIPC=yes
+# The person's kernel keyrings are by their user number, which the namespaces
+# keep: a keyring of its own, and no call that names another.
+KeyringMode=private
 # It runs as the person: without this a fault in Xwayland could end or look at
 # the person's other processes.
 PrivatePIDs=yes
@@ -63,7 +76,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources @aio
+SystemCallFilter=~@privileged @resources @aio @keyring
 # Xwayland sets its own user and group again before it runs xkbcomp.
 SystemCallFilter=setuid setgid
 SystemCallErrorNumber=EPERM

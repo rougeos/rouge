@@ -6,18 +6,20 @@ Each start of an X11 app has its own Xwayland and xwayland-satellite, which end 
 
 ## The contract
 
-The app's scope is `app-flatpak-<id>-<n>.scope` (every `-` of the id written `\x2d`), as Flatpak makes it. `K` is that name without `app-flatpak-` and `.scope`. For an app that may use X11, after its scope exists and before the app starts:
+The app's scope is `app-flatpak-<id>-<n>.scope` (every `-` of the id written `\x2d`), as Flatpak makes it. `K` is that name without `app-flatpak-` and `.scope`.
 
-1. Make `$XDG_RUNTIME_DIR/rouge-x11/` and `$XDG_RUNTIME_DIR/rouge-x11/K/`, mode 0700.
-2. Make a security context for this start and bind its listening socket at `.../K/wayland`: engine `org.flatpak`, the app id, the instance id; `close_fd` is the sandbox's sync descriptor. It must be the socket itself (or a hard link to it): the server's unit sees nothing else of the runtime folder, so a symbolic link leads nowhere. An app with X11 and no Wayland permission gets a context for this alone.
+X11 is offered only when Flatpak itself created this start's scope: on "exists already" or any failure there, no X11. Before anything is made, the path `$XDG_RUNTIME_DIR/rouge-x11/K/X0` must be at most 107 bytes (a socket's limit); longer, no X11. With a four-digit user id that leaves `K` 79 bytes, and each `-` of the app id takes 4 of them.
+
+Then, before the app starts:
+
+1. Make `$XDG_RUNTIME_DIR/rouge-x11/` (mode 0700; it may be there) and `.../K/` (mode 0700), **exclusively**. When `K/` is there already: no X11, and nothing is removed.
+2. Make a security context for this start and bind its listening socket as `wayland` in `K/`, relative to that folder, so that the path's length does not count: engine `org.flatpak`, the app id, the instance id; `close_fd` is the sandbox's sync descriptor. It must be the socket itself (or a hard link to it): the server's unit sees nothing else of the runtime folder, so a symbolic link leads nowhere. An app that also speaks Wayland keeps its own socket elsewhere: `K/wayland` is never its only one. An app with X11 and no Wayland permission gets a context for this alone.
 3. Start `rouge-x11@K.socket` in the person's service manager and wait for the job.
-4. Give the sandbox `.../K/X0` as `/tmp/.X11-unix/X0` and set `DISPLAY=:0`. No authority file (the server runs with `-ac`: the socket file's permissions are the control), no `XAUTHORITY`, nothing of the host's `/tmp/.X11-unix`.
+4. Give the sandbox a folder of its own at `/tmp/.X11-unix`, whatever it may otherwise see of `/tmp`, with `.../K/X0` in it, read-only, and set `DISPLAY=:0`. No authority file and no `XAUTHORITY` (the server runs with `-ac`).
 
-If a step fails, the app starts without X11, the log says why, and Flatpak removes `.../K/`. It never gets a shared server. There is nothing to clean up otherwise: the end of the scope stops the socket and the server and removes the folder.
+**Without X11** (a rule above, or a failed step): the app starts with `DISPLAY` and `XAUTHORITY` unset and nothing at `/tmp/.X11-unix`, and the log says why. It never gets a shared server. Only what this start made is removed, and once the socket unit was started, in this order: stop it, wait until it has stopped, then remove `K/`.
 
-**What follows.** The first connection to `X0` starts the server. One start gets one server: after it has ended, the socket closes at the next connection and stays closed. `context-check` refuses a connection that is offered `wp_security_context_manager_v1`, which ours offers to the person's programs and to no app.
-
-**A limit.** A socket's path holds 107 bytes, so with a four-digit user id `K` may be 79: an app id of about 70 characters. A longer one gets no X11.
+**What is promised at a start** is that the socket is there. The server itself starts at the first connection; when that fails, the app gets a refused connection and the unit's journal says why. One start gets one server: after it has ended, the socket closes at the next connection and stays closed. The end of the scope stops the socket and the server and removes the folder. `context-check` refuses a connection that is offered `wp_security_context_manager_` of any version, which ours offers to the person's programs and to no app.
 
 ## Drag and drop
 
@@ -25,6 +27,6 @@ Into an X11 app from a Wayland one: yes, by the patch, always as a copy. Out of 
 
 ## What the unit closes
 
-The two programs run as the person, in `app.slice`, with no network (so an abstract socket of theirs is out of an app's reach), their own `/tmp` and IPC, their own process numbers, empty `/run`, `/var` and homes but for the start's folder, a `/dev` with the graphics devices only, no new privileges and a system-call filter. `MemoryDenyWriteExecute=` is left out for Mesa. A program of the person's can reach the socket; it protects nothing against those (D183).
+The two programs run as the person, in `app.slice`, with no network (so an abstract socket of theirs is out of an app's reach), their own `/tmp` (in memory), IPC and kernel keyring, their own process numbers, no control groups, `/mnt` or `/media` to see, empty `/run`, `/var` and homes but for the start's folder, a `/dev` with the graphics devices only, no new privileges and a system-call filter. `MemoryDenyWriteExecute=` is left out for Mesa. A program of the person's can reach the socket; it protects nothing against those (D183).
 
 The test is X1 to X3 (`os/tests/x11-guest.py`), in which the guest plays Flatpak's part.

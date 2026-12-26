@@ -4542,14 +4542,19 @@ X11_TESTS = {
            "Two stand-ins for Flatpak each make a security context and a scope and start their socket. No server before "
            "the first connection; then each has its own Xwayland and satellite and its window is the app's to the "
            "compositor. A key on the machine's keyboard reaches the one in front only, neither server lists the other's "
-           "window, a key faked on one is not on the other; no abstract socket, no authority file."),
+           "window, a key faked on the one without the keyboard is not on the other; the two share no namespace, and "
+           "each program sees no file, process or control group but its own, under no-new-privileges and a filter, "
+           "with /run read-only; folders 0700, socket 0600; no abstract socket, no authority file."),
     "X2": ("Ending an app's scope leaves no X server behind",
-           "The app's scope ends: its satellite, Xwayland, socket, folder and units are gone within 10 s, and the other "
-           "app's server goes on; after the second, no X process is left."),
+           "The app's scope ends: its satellite, Xwayland, socket, folder and units are gone within 10 s, none of them "
+           "as failed, and the other app's server goes on; after the second, no X process is left. A server killed under "
+           "its app is not started again by a new connection, its socket goes and the other app's server is untouched. A "
+           "scope that ends before anything connected leaves nothing."),
     "X3": ("Without the app's security context no X server starts",
            "With no app asking there is no process and no socket, and no DISPLAY in the session. Without the context's "
            "socket, or with no scope, the socket does not start; with the session's own socket in its place the check "
-           "refuses and no server starts."),
+           "refuses and no server starts; a start's folder that is there already is left as it is. Each case on its own "
+           "instance, what it leaves looked at before the next."),
 }
 
 
@@ -7578,6 +7583,8 @@ def x11_apps(v, qsock, user, checks, ev):
     else:
         checks["X1"]["B's window was found to click"] = False
     guest("X2", "end", "A")
+    guest("X2", "killed")
+    guest("X2", "never")
     guest("X2", "end", "B")
 
 

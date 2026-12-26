@@ -16,15 +16,19 @@ use std::{
     io::{self, Read, Write},
     os::unix::{net::UnixStream, process::CommandExt},
     process::{Command, ExitCode},
-    time::{Duration, Instant},
+    sync::mpsc,
+    thread,
+    time::Duration,
 };
 
 const REGISTRY: u32 = 2;
 const CALLBACK: u32 = 3;
-/// The longest wait for the compositor's whole answer.
+/// One limit for the whole question: connecting, writing and reading.
 const WAIT: Duration = Duration::from_secs(5);
 /// More than any compositor says before it answers a sync.
 const MOST: usize = 256 * 1024;
+/// The globals that make a sandbox, of any version: an app is offered none.
+const MAKES_SANDBOXES: &str = "wp_security_context_manager_";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -32,7 +36,7 @@ fn main() -> ExitCode {
         eprintln!("usage: context-check SOCKET PROGRAM [ARG...]");
         return ExitCode::from(2);
     };
-    let why = match UnixStream::connect(&path).and_then(globals) {
+    let why = match within(WAIT, move || UnixStream::connect(&path).and_then(globals)) {
         Ok(names) => match judge(&names) {
             Ok(()) => format!("cannot run it: {}", Command::new(&program).args(args).exec()),
             Err(why) => why.to_owned(),
@@ -43,13 +47,24 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// What `question` answers, if it does within `limit`. A thread that is still
+/// waiting then ends with the program.
+fn within<T: Send + 'static>(
+    limit: Duration,
+    question: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || tell.send(question()));
+    told.recv_timeout(limit)
+        .map_err(|_| io::Error::other("no answer in time"))?
+}
+
 /// An app's connection is offered what a window is made of, and not the means
 /// to make a sandbox.
 fn judge(globals: &[String]) -> Result<(), &'static str> {
-    let has = |name| globals.iter().any(|g| g == name);
-    if has("wp_security_context_manager_v1") {
+    if globals.iter().any(|g| g.starts_with(MAKES_SANDBOXES)) {
         Err("the connection is no app's security context")
-    } else if !has("wl_compositor") {
+    } else if !globals.iter().any(|g| g == "wl_compositor") {
         Err("the compositor offers no wl_compositor")
     } else {
         Ok(())
@@ -59,7 +74,6 @@ fn judge(globals: &[String]) -> Result<(), &'static str> {
 /// The names of the globals on a new connection: `wl_display.get_registry`
 /// and `wl_display.sync`, then every event up to the sync's answer.
 fn globals(mut s: UnixStream) -> io::Result<Vec<String>> {
-    s.set_write_timeout(Some(WAIT))?;
     let mut hello = Vec::new();
     for (opcode, new_id) in [(1u32, REGISTRY), (0, CALLBACK)] {
         // To object 1, 12 bytes long.
@@ -68,16 +82,14 @@ fn globals(mut s: UnixStream) -> io::Result<Vec<String>> {
         }
     }
     s.write_all(&hello)?;
-    let end = Instant::now() + WAIT;
     let (mut buf, mut names, mut read) = (Vec::new(), Vec::new(), 0);
     loop {
-        let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() || read > MOST {
+        let mut chunk = [0; 4096];
+        let room = chunk.len().min(MOST - read);
+        if room == 0 {
             return Err(io::Error::other("no end to its answer"));
         }
-        s.set_read_timeout(Some(left))?;
-        let mut chunk = [0; 4096];
-        let n = s.read(&mut chunk)?;
+        let n = s.read(&mut chunk[..room])?;
         if n == 0 {
             return Err(io::Error::other("it closed the connection"));
         }
@@ -111,13 +123,24 @@ fn message(buf: &[u8]) -> io::Result<Option<(u32, u32, &[u8], usize)>> {
     Ok(buf.get(8..size).map(|body| (object, second & 0xffff, body, size)))
 }
 
-/// `wl_registry.global`: a number, a string (its length counts the NUL) and a
-/// version.
+/// `wl_registry.global`: a number, a string and a version. The string is its
+/// length, which counts the zero byte that ends it, then its bytes, filled up
+/// to four. The message is exactly that long: a program that reads the name as
+/// C does must read the name that was judged.
 fn interface(body: &[u8]) -> io::Result<String> {
-    word(body, 4)
-        .and_then(|len| body.get(8..8 + (len as usize).checked_sub(1)?))
-        .and_then(|name| String::from_utf8(name.to_vec()).ok())
-        .ok_or_else(|| io::Error::other("a global with no name"))
+    let name = || {
+        let len = usize::try_from(word(body, 4)?).ok()?;
+        let whole = len.checked_next_multiple_of(4)?.checked_add(12)?;
+        if body.len() != whole {
+            return None;
+        }
+        let (last, name) = body.get(8..8usize.checked_add(len)?)?.split_last()?;
+        if *last != 0 || name.contains(&0) {
+            return None;
+        }
+        String::from_utf8(name.to_vec()).ok()
+    };
+    name().ok_or_else(|| io::Error::other("a global with no proper name"))
 }
 
 #[cfg(test)]
@@ -165,5 +188,67 @@ mod tests {
         assert!(asked(global("wl_compositor")).is_err());
         assert!(asked(vec![0; 8]).is_err());
         assert!(asked(event(1, 0, &[0; 12])).is_err());
+    }
+
+    /// A global's message with this length word and these string bytes.
+    fn odd(len: u32, text: &[u8]) -> io::Result<String> {
+        let mut body = [7u32.to_ne_bytes(), len.to_ne_bytes()].concat();
+        body.extend_from_slice(text);
+        body.extend(1u32.to_ne_bytes());
+        interface(&body)
+    }
+
+    #[test]
+    fn a_name_is_exactly_as_long_as_it_says() {
+        assert_eq!(odd(3, b"wl\0\0").unwrap(), "wl");
+        // Shorter and longer than the message.
+        assert!(odd(3, b"wl\0\0\0\0\0\0").is_err());
+        assert!(odd(9, b"wl\0\0").is_err());
+        assert!(odd(0, b"").is_err());
+    }
+
+    #[test]
+    fn a_name_ends_in_a_zero_byte_and_holds_no_other() {
+        assert!(odd(4, b"wlxx").is_err());
+        assert!(odd(5, b"wl\0x\0\0\0\0").is_err());
+        assert!(odd(4, b"wl\0\0").is_err());
+    }
+
+    #[test]
+    fn a_length_that_overflows_is_refused() {
+        for len in [u32::MAX, u32::MAX - 3, u32::MAX - 11] {
+            assert!(odd(len, b"wl\0\0").is_err());
+        }
+        assert!(interface(&[]).is_err());
+    }
+
+    #[test]
+    fn a_later_version_of_the_sandbox_maker_is_refused_too() {
+        let names = ["wl_compositor".to_owned(), "wp_security_context_manager_v2".to_owned()];
+        assert!(judge(&names).is_err());
+    }
+
+    #[test]
+    fn no_more_than_the_limit_is_read() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let mut answer = Vec::new();
+        while answer.len() <= MOST {
+            answer.extend(event(9, 0, &[0; 1000]));
+        }
+        answer.extend(event(CALLBACK, 0, &1u32.to_ne_bytes()));
+        let writer = thread::spawn(move || {
+            let _ = theirs.write_all(&answer);
+            theirs
+        });
+        let e = globals(ours).unwrap_err();
+        assert_eq!(e.to_string(), "no end to its answer");
+        writer.join().unwrap();
+    }
+
+    #[test]
+    fn a_compositor_that_says_nothing_is_not_waited_for() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        let e = within(Duration::from_millis(100), move || globals(ours)).unwrap_err();
+        assert_eq!(e.to_string(), "no answer in time");
     }
 }

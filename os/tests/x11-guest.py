@@ -7,6 +7,8 @@ only.
     x11-guest.py start USER     as root: two apps, A and then B, each in a scope
     x11-guest.py look USER      as root: what each saw of the other, after a key press
     x11-guest.py end USER A|B   as root: that app's scope ends
+    x11-guest.py killed USER    as root: a third app's server is killed while the app runs
+    x11-guest.py never USER     as root: a fourth app ends before anything connected
     x11-guest.py app ...        as the user, inside a scope: the stand-in for Flatpak and its app
 
 Flatpak's part is played here by `app`: it makes the start's folder, gives the compositor a
@@ -15,10 +17,13 @@ itself, an X11 program that speaks the protocol by itself. Each root command pri
 object on its last line: {"checks": {name: true or false}, "seen": {...}}.
 """
 import array
+import errno
 import json
 import os
 import pwd
 import select
+import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -30,7 +35,24 @@ HERE = os.path.abspath(__file__)
 WORK = "/run/x11-test"
 # The second id holds a hyphen, which a scope's name writes as \x2d.
 APPS = {"A": ("com.rougeos.test.X11A", "101", "x11-window-a"),
-        "B": ("com.rougeos.test.X11-b", "102", "x11-window-b")}
+        "B": ("com.rougeos.test.X11-b", "102", "x11-window-b"),
+        "C": ("com.rougeos.test.X11C", "103", "x11-window-c"),
+        "D": ("com.rougeos.test.X11D", "104", "x11-window-d"),
+        # The starts that must give no server, each on an instance of its own.
+        "R1": ("com.rougeos.test.X11R", "111", ""), "R2": ("com.rougeos.test.X11R", "112", ""),
+        "R3": ("com.rougeos.test.X11R", "113", ""), "R4": ("com.rougeos.test.X11R", "114", "")}
+PROGRAMS = ["Xwayland", "xwayland-satell"]
+# What a server's program may see in each folder: what it must, and what it may at most. /home,
+# /root, /mnt, /media and the control groups hold nothing of the machine's; /var holds the empty
+# folders that stand for the homes.
+SEES = {
+    "/home": (set(), set()), "/root": (set(), set()), "/var": (set(), {"tmp", "home", "roothome"}), "/mnt": (set(), set()),
+    "/media": (set(), set()), "/sys/fs/cgroup": (set(), set()), "/run/user": (set(), set()),
+    "/run": ({"rouge-x11"}, {"rouge-x11", "user"}), "/run/rouge-x11": ({"X0", "wayland"}, {"X0", "wayland"}),
+    "/dev": ({"null", "shm"}, {"char", "core", "dri", "fd", "full", "hugepages", "log", "mqueue", "null", "nvidia0",
+                               "nvidia1", "nvidia2", "nvidia3", "nvidiactl", "nvidia-modeset", "ptmx", "pts", "random",
+                               "shm", "stderr", "stdin", "stdout", "tty", "urandom", "zero"}),
+}
 KEY_A = 38  # X's keycode for the key 'a' (evdev 30, and 8).
 CHECKS, SEEN = {}, {}
 
@@ -194,7 +216,15 @@ def app(which, how):
     folder = f"{runtime}/rouge-x11/{instance(app_id, n)}"
     unit = f"rouge-x11@{instance(app_id, n)}.socket"
     display = os.path.join(runtime, os.environ["WAYLAND_DISPLAY"])
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.makedirs(os.path.dirname(folder), mode=0o700, exist_ok=True)
+    os.chmod(os.path.dirname(folder), 0o700)
+    # Exclusively: a folder that is there is another start's.
+    try:
+        os.mkdir(folder, 0o700)
+    except FileExistsError:
+        print("no X11: the folder is there", flush=True)
+        while True:
+            time.sleep(60)
     os.chmod(folder, 0o700)
     # A socket's path has a limit of 107 bytes; from inside the folder the name is short.
     os.chdir(folder)
@@ -213,7 +243,14 @@ def app(which, how):
     r = subprocess.run(["systemctl", "--user", "start", unit], capture_output=True, text=True, timeout=30)
     print(f"socket {r.returncode} {r.stderr.strip()!r}", flush=True)
     if r.returncode:
-        return
+        # As the contract says: the unit stopped, then what this start made removed.
+        print(f"left {sorted(os.listdir(folder))}", flush=True)
+        subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True, timeout=30)
+        os.chdir("/")
+        shutil.rmtree(folder)
+        print("cleaned", flush=True)
+        while True:
+            time.sleep(60)
     print("listening", flush=True)
     # The app does not connect before it is told to: with nobody connected there is no server.
     while not os.path.exists(f"{WORK}/{which}.connect"):
@@ -312,6 +349,10 @@ def start_app(user, which, how="context"):
             pass
         os.unlink(f.name)
     out = open(f"{WORK}/{which}.log", "w")
+    # Where the journal ends now: what is read for this start begins here.
+    cursor = run(["journalctl", "-b", "-n", "0", "--show-cursor", "--no-pager"]).stdout.rpartition("-- cursor: ")[2].strip()
+    with open(f"{WORK}/{which}.cursor", "w") as f:
+        f.write(cursor)
     scope = f"app-flatpak-{instance(app_id, n)}.scope"
     subprocess.Popen(user.head + ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice",
                                   f"--unit={scope}", "--", "python3", "-I", HERE, "app", which, how],
@@ -325,14 +366,15 @@ def connect(which):
 
 def end_app(user, which):
     app_id, n, _ = APPS[which]
-    scope = f"app-flatpak-{instance(app_id, n)}.scope"
-    user.run("systemctl", "--user", "stop", scope)
-    user.run("systemctl", "--user", "reset-failed")
+    user.run("systemctl", "--user", "stop", f"app-flatpak-{instance(app_id, n)}.scope")
 
 
 def journal(which):
+    """What the units of this start wrote, from where its cursor stands."""
     app_id, n, _ = APPS[which]
-    r = run(["journalctl", "-b", "--no-pager", "-o", "cat", "-n", "30",
+    with open(f"{WORK}/{which}.cursor") as f:
+        cursor = f.read()
+    r = run(["journalctl", "-b", "--no-pager", "-o", "cat", f"--after-cursor={cursor}",
              f"_SYSTEMD_USER_UNIT=rouge-x11@{instance(app_id, n)}.service", "+",
              # A program that ends at once may be gone before the journal knows its unit.
              "SYSLOG_IDENTIFIER=context-check", "+",
@@ -341,47 +383,75 @@ def journal(which):
     return r.stdout[-2500:]
 
 
-def gone(user, which):
+def units_of(user, which):
+    """Its units that the manager still holds, one that failed among them."""
     app_id, n, _ = APPS[which]
-    return (not servers_of(which) and not os.path.exists(f"{user.runtime}/rouge-x11/{instance(app_id, n)}"))
+    listed = user.run("systemctl", "--user", "list-units", "--all", "--no-legend", "--plain", "rouge-x11@*").stdout
+    return [line for line in listed.splitlines() if line.startswith(f"rouge-x11@{instance(app_id, n)}.")]
+
+
+def folder_of(user, which):
+    app_id, n, _ = APPS[which]
+    return f"{user.runtime}/rouge-x11/{instance(app_id, n)}"
+
+
+def gone(user, which):
+    """No process, socket, folder or unit of this start."""
+    return not servers_of(which) and not os.path.exists(folder_of(user, which)) and not units_of(user, which)
+
+
+def logged(which, start):
+    return until(lambda: [line for line in log(which) if line.startswith(start)])
 
 
 def refused(user):
-    """X3: nothing starts without the app's security context, or without its scope."""
+    """X3: nothing starts without the app's security context, or without its scope; a folder that
+    is there is left alone. What each leaves is looked at before the next."""
     CHECKS["nothing runs and nothing listens with no app asking"] = (
         servers() == [] and not os.path.exists(f"{user.runtime}/rouge-x11")
         and "rouge-x11@" not in user.run("systemctl", "--user", "list-units", "--all", "--no-legend", "rouge-x11@*").stdout)
     CHECKS["no DISPLAY in the session"] = "DISPLAY" not in user.env and "XAUTHORITY" not in user.env
 
-    start_app(user, "A", "none")
-    until(lambda: any(line.startswith("socket ") for line in log("A")))
-    SEEN["no context"] = log("A")
-    CHECKS["no security context's socket: the socket does not start"] = (
-        any(line.startswith("socket ") and not line.startswith("socket 0") for line in log("A"))
-        and not os.path.exists(x_socket(user.runtime, *APPS["A"][:2])) and servers() == [])
-    end_app(user, "A")
+    start_app(user, "R1", "none")
+    logged("R1", "cleaned")
+    SEEN["no context"] = {"app": log("R1"), "journal": journal("R1")}
+    CHECKS["no security context's socket: the socket does not start, and no server"] = (
+        any(line.startswith("socket ") and not line.startswith("socket 0") for line in log("R1"))
+        and "left []" in log("R1") and servers() == [])
+    CHECKS["no security context's socket: nothing is left, with the scope still there"] = gone(user, "R1")
+    end_app(user, "R1")
 
-    start_app(user, "A", "session")
-    until(lambda: "listening" in log("A"))
-    connect("A")
-    until(lambda: any(line.startswith("no server") for line in log("A")))
+    start_app(user, "R2", "session")
+    logged("R2", "listening")
+    connect("R2")
+    logged("R2", "no server")
     time.sleep(1)
-    SEEN["the session's socket"] = {"app": log("A"), "journal": journal("A")}
+    SEEN["the session's socket"] = {"app": log("R2"), "journal": journal("R2")}
     CHECKS["the session's own socket: the check refuses, and no server starts"] = (
-        "listening" in log("A") and any(line.startswith("no server") for line in log("A"))
-        and "no app's security context" in journal("A") and servers() == [])
-    end_app(user, "A")
-    CHECKS["the refused starts leave nothing"] = bool(until(lambda: gone(user, "A"), 10))
+        "listening" in log("R2") and any(line.startswith("no server") for line in log("R2"))
+        and "no app's security context" in journal("R2") and servers() == [])
+    end_app(user, "R2")
+    CHECKS["the session's own socket: the end of the scope leaves nothing"] = bool(until(lambda: gone(user, "R2"), 10))
 
-    app_id, n, _ = APPS["A"]
-    unit = f"rouge-x11@{instance(app_id, n)}.socket"
-    folder = f"{user.runtime}/rouge-x11/{instance(app_id, n)}"
+    folder = folder_of(user, "R3")
+    app_id, n, _ = APPS["R3"]
     user.run("sh", "-c", 'mkdir -p -m 700 "$1" && : > "$1/wayland"', "sh", folder)
-    r = user.run("systemctl", "--user", "start", unit)
+    r = user.run("systemctl", "--user", "start", f"rouge-x11@{instance(app_id, n)}.socket")
     SEEN["no scope"] = r.stderr.strip()
-    CHECKS["no scope of the app's: the socket does not start"] = r.returncode != 0 and not os.path.exists(f"{folder}/X0")
+    CHECKS["no scope of the app's: the socket does not start"] = (
+        r.returncode != 0 and not os.path.exists(f"{folder}/X0") and servers() == [])
+    user.run("systemctl", "--user", "stop", f"rouge-x11@{instance(app_id, n)}.socket")
     user.run("rm", "-rf", "--", folder)
-    user.run("systemctl", "--user", "reset-failed")
+
+    folder = folder_of(user, "R4")
+    user.run("sh", "-c", 'mkdir -p -m 700 "$1" && : > "$1/another-start"', "sh", folder)
+    start_app(user, "R4")
+    logged("R4", "no X11")
+    CHECKS["a folder that is there: no X11, and nothing of it is removed"] = (
+        "no X11: the folder is there" in log("R4") and os.listdir(folder) == ["another-start"]
+        and not units_of(user, "R4") and servers() == [])
+    end_app(user, "R4")
+    user.run("rm", "-rf", "--", folder)
 
 
 def start(user):
@@ -422,38 +492,67 @@ def unix_sockets(pid="self"):
 def look(user):
     """X1, after a key was pressed on the machine's keyboard."""
     windows = {w["title"]: w for w in user.windows()}
-    front = [k for k, (_, _, title) in APPS.items() if windows.get(title, {}).get("focused")]
+    front = [k for k, (_, _, title) in APPS.items() if title and windows.get(title, {}).get("focused")]
     SEEN["the window with the keyboard"] = front
-    until(lambda: any(f"key {KEY_A}" in log(k) for k in APPS), 10)
+    until(lambda: any(f"key {KEY_A}" in log(k) for k in "AB"), 10)
     time.sleep(1)
-    got = {k: log(k).count(f"key {KEY_A}") for k in APPS}
+    got = {k: log(k).count(f"key {KEY_A}") for k in "AB"}
     SEEN["presses of the machine's key that each got"] = got
     CHECKS["a key press reaches the app in front, and no other"] = (
         len(front) == 1 and got[front[0]] == 1 and sum(got.values()) == 1)
 
-    x = {k: X(x_socket(user.runtime, *APPS[k][:2])) for k in APPS}
-    names = {k: x[k].names() for k in APPS}
+    x = {k: X(x_socket(user.runtime, *APPS[k][:2])) for k in "AB"}
+    names = {k: x[k].names() for k in x}
     SEEN["window names on each server"] = names
     for k, other in (("A", "B"), ("B", "A")):
         CHECKS[f"{k}: its server lists its window and not the other's"] = (
             APPS[k][2] in names[k] and APPS[other][2] not in names[k])
-    # Fake input, which any X client may make, stays on its own server.
-    before = {k: log(k).count(f"key {KEY_A}") for k in APPS}
-    x["A"].fake_key(True)
-    down = {k: x[k].keys_down() for k in APPS}
-    x["A"].fake_key(False)
+    # Fake input, which any X client may make, stays on its own server: made on the one whose
+    # window has not the keyboard.
+    faker, other = ("A", "B") if front == ["B"] else ("B", "A")
+    before = {k: log(k).count(f"key {KEY_A}") for k in APPS if k in x}
+    x[faker].fake_key(True)
+    down = {k: x[k].keys_down() for k in x}
+    x[faker].fake_key(False)
     time.sleep(1)
-    after = {k: log(k).count(f"key {KEY_A}") for k in APPS}
-    SEEN["a key faked on A's server"] = {"held, by server": down, "presses": {k: after[k] - before[k] for k in APPS}}
-    CHECKS["a key faked on one server is not held or seen on the other"] = (
-        KEY_A in down["A"] and KEY_A not in down["B"] and after["B"] == before["B"])
+    after = {k: log(k).count(f"key {KEY_A}") for k in x}
+    SEEN["a key faked on the server without the keyboard"] = {
+        "server": faker, "held, by server": down, "presses": {k: after[k] - before[k] for k in x}}
+    CHECKS["a key faked on the server without the keyboard is not held or seen on the other"] = (
+        KEY_A in down[faker] and KEY_A not in down[other] and after[other] == before[other])
 
-    host = {ns: os.readlink(f"/proc/self/ns/{ns}") for ns in ("net", "ipc", "pid")}
-    inside_ns = {f"{name} {p}": {ns: os.readlink(f"/proc/{p}/ns/{ns}") != host[ns] for ns in host}
-                 for p, name, _ in servers()}
-    SEEN["namespaces of their own"] = inside_ns
-    CHECKS["both servers' programs have a network, IPC and process numbers of their own"] = (
-        len(inside_ns) == 4 and all(all(v.values()) for v in inside_ns.values()))
+    kinds = ("net", "ipc", "pid", "mnt")
+    host = {ns: os.readlink(f"/proc/self/ns/{ns}") for ns in kinds}
+    spaces, sees = {}, {}
+    for which in x:
+        app_id, n, _ = APPS[which]
+        mine = [(p, name) for p, name, group in servers() if group.endswith(f"/rouge-x11@{instance(app_id, n)}.service")]
+        spaces[which] = [{ns: os.readlink(f"/proc/{p}/ns/{ns}") for ns in kinds} for p, _ in mine]
+        for p, name in mine:
+            sees[f"{which} {name}"] = inside(p)
+    SEEN["namespaces"] = spaces
+    CHECKS["each server's two programs share a network, IPC, process numbers and mounts of their own"] = all(
+        len(v) == 2 and v[0] == v[1] and all(v[0][ns] != host[ns] for ns in kinds) for v in spaces.values())
+    CHECKS["the two apps' servers share none of them"] = all(
+        spaces["A"] and spaces["B"] and spaces["A"][0][ns] != spaces["B"][0][ns] for ns in kinds)
+    SEEN["what each program sees"] = sees
+    for folder, expected in SEES.items():
+        CHECKS[f"a server's programs see in {folder} what they should and no more"] = len(sees) == 4 and all(
+            set(v[folder]) <= expected[1] and expected[0] <= set(v[folder]) for v in sees.values())
+    CHECKS["a server's programs see two processes, their own"] = len(sees) == 4 and all(
+        v["processes"] == 2 for v in sees.values())
+    CHECKS["/tmp is in memory, of the server's own"] = len(sees) == 4 and all(v["/tmp is"] == "tmpfs /" for v in sees.values())
+    CHECKS["no new privileges and a system-call filter, on each program"] = len(sees) == 4 and all(
+        v["NoNewPrivs"] == "1" and v["Seccomp"] == "2" for v in sees.values())
+    CHECKS["/run and the start's folder are read-only to them"] = len(sees) == 4 and all(
+        v["a file made in /run"] == "EROFS" and v["a file made in /run/rouge-x11"] == "EROFS" for v in sees.values())
+
+    modes = {}
+    for which in x:
+        folder = folder_of(user, which)
+        modes[which] = [oct(os.lstat(path).st_mode & 0o7777) for path in (os.path.dirname(folder), folder, f"{folder}/X0")]
+    SEEN["modes of rouge-x11, of the start's folder and of X0"] = modes
+    CHECKS["the folders are 0700 and the socket 0600"] = all(v == ["0o700", "0o700", "0o600"] for v in modes.values())
     abstract = [n for pid in ["self"] + [p for p, _, _ in servers()] for n in unix_sockets(pid)
                 if n.startswith("@") and "X11" in n]
     CHECKS["no abstract X socket, here or in a server's own network"] = servers() != [] and abstract == []
@@ -461,34 +560,106 @@ def look(user):
     CHECKS["no authority file"] = not any("Xauthority" in n or n.startswith(".Xauth")
                                           for d in (user.runtime, user.env.get("HOME", "/nonexistent"))
                                           if os.path.isdir(d) for n in os.listdir(d))
-    # What the server's processes can see of the person's.
-    pid = next((p for p, name, _ in servers() if name == "Xwayland"), 0)
-    inside = run(["nsenter", "-t", str(pid), "-m", "-p", "-n", "--", "sh", "-c",
-                  "ls /run /run/rouge-x11 /home /var 2>&1; ls /dev; ls /proc | grep -c '^[0-9]'"])
-    user_runtime = run(["nsenter", "-t", str(pid), "-m", "--", "find", "/run/user", "-mindepth", "1"]).stdout
-    SEEN["under /run/user, to an Xwayland"] = user_runtime.split()
-    SEEN["what an Xwayland sees: /run, /run/rouge-x11, /home, /var, /dev, processes"] = inside.stdout.split("\n")
-    lines = inside.stdout.split()
-    CHECKS["Xwayland sees no session or system socket and no home"] = (
-        pid != 0 and "X0" in lines and not {"bus", "dbus", "systemd", "dev:"} & set(lines)
-        and all(p.count("/") < 3 or "/rouge-x11" in p for p in user_runtime.split()))
+
+
+def inside(pid):
+    """What the process `pid` sees: each folder by itself, through its own root, and the kernel's
+    word on it."""
+    root = f"/proc/{pid}/root"
+    seen = {}
+    for folder in SEES:
+        try:
+            seen[folder] = sorted(os.listdir(root + folder))
+        except FileNotFoundError:
+            seen[folder] = []
+    seen["processes"] = sum(n.isdigit() for n in os.listdir(f"{root}/proc"))
+    with open(f"/proc/{pid}/status") as f:
+        status = dict(line.split(":", 1) for line in f.read().splitlines() if ":" in line)
+    seen["NoNewPrivs"] = status.get("NoNewPrivs", "").strip()
+    seen["Seccomp"] = status.get("Seccomp", "").strip()
+    with open(f"/proc/{pid}/mountinfo") as f:
+        # The kind of file system, and which folder of it is mounted: "/" is a whole one of
+        # its own, where PrivateTmp=yes would give a folder of the machine's /tmp.
+        seen["/tmp is"] = next((f"{line.split(' - ')[1].split()[0]} {line.split()[3]}" for line in f.read().splitlines()
+                                if line.split()[4] == "/tmp"), "no mount of its own")
+    for folder in ("/run", "/run/rouge-x11"):
+        try:
+            os.close(os.open(f"{root}{folder}/probe", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            os.unlink(f"{root}{folder}/probe")
+            seen[f"a file made in {folder}"] = "made"
+        except OSError as e:
+            seen[f"a file made in {folder}"] = errno.errorcode.get(e.errno, str(e.errno))
+    return seen
 
 
 def end(user, which):
     """X2: the app's scope ends."""
     other = "B" if which == "A" else "A"
     other_before = servers_of(other)
-    CHECKS[f"{which}: its server ran"] = servers_of(which) == ["Xwayland", "xwayland-satell"]
+    CHECKS[f"{which}: its server ran"] = servers_of(which) == PROGRAMS
     end_app(user, which)
     ended = bool(until(lambda: gone(user, which), 10))
-    SEEN[f"{which}: after its scope ended"] = {"processes": servers_of(which), "journal": journal(which)}
-    CHECKS[f"{which}: its scope ended, and no process, socket or folder is left"] = ended
+    words = journal(which)
+    SEEN[f"{which}: after its scope ended"] = {"processes": servers_of(which), "units": units_of(user, which), "journal": words}
+    CHECKS[f"{which}: its scope ended, and no process, socket, folder or unit is left"] = ended
+    CHECKS[f"{which}: its service did not end as failed"] = "Failed with result" not in words
     CHECKS[f"{which}: the other app's server goes on"] = servers_of(other) == other_before
-    units = user.run("systemctl", "--user", "list-units", "--all", "--no-legend", "--plain", "rouge-x11@*").stdout
-    app_id, n, _ = APPS[which]
-    CHECKS[f"{which}: no unit of it stays"] = f"rouge-x11@{instance(app_id, n)}." not in units
     if not servers_of(other):
         CHECKS["with no app left, no X process at all"] = servers() == []
+
+
+def pids_of(which):
+    app_id, n, _ = APPS[which]
+    return sorted(p for p, _, group in servers() if group.endswith(f"/rouge-x11@{instance(app_id, n)}.service"))
+
+
+def killed(user):
+    """X2: a server that dies under its app is not started again, and is nobody else's business."""
+    start_app(user, "C")
+    logged("C", "listening")
+    connect("C")
+    logged("C", "window")
+    others = pids_of("B")
+    victim = [p for p, name, group in servers() if name == "xwayland-satell" and p in pids_of("C")]
+    CHECKS["a server to be killed was there, and another app's beside it"] = len(victim) == 1 and len(others) == 2
+    if victim:
+        os.kill(victim[0], signal.SIGKILL)
+    CHECKS["the server's two programs are gone after the satellite is killed"] = bool(until(lambda: not servers_of("C"), 10))
+    path = x_socket(user.runtime, *APPS["C"][:2])
+    try:
+        X(path)
+        answer = "a server answered"
+    except OSError as e:
+        answer = str(e)
+    gone_socket = bool(until(lambda: not os.path.exists(path), 10))
+    time.sleep(1)
+    SEEN["a new connection after the server was killed"] = {
+        "answer": answer, "units": units_of(user, "C"), "journal": journal("C")}
+    CHECKS["a new connection gets no second server"] = answer != "a server answered" and servers_of("C") == []
+    CHECKS["the killed server's socket is gone"] = gone_socket
+    answers = False
+    try:
+        answers = APPS["B"][2] in X(x_socket(user.runtime, *APPS["B"][:2])).names()
+    except OSError as e:
+        SEEN["B's server after"] = str(e)
+    CHECKS["the other app's server is untouched"] = pids_of("B") == others and answers
+    end_app(user, "C")
+    CHECKS["the end of the killed server's scope leaves no process, socket or folder"] = bool(
+        until(lambda: not servers_of("C") and not os.path.exists(folder_of(user, "C")), 10))
+    user.run("systemctl", "--user", "reset-failed", "rouge-x11@*")
+
+
+def never(user):
+    """X2: an app's scope ends before anything connected."""
+    start_app(user, "D")
+    logged("D", "listening")
+    CHECKS["before the end: the socket, and no server"] = (
+        os.path.exists(x_socket(user.runtime, *APPS["D"][:2])) and servers_of("D") == [])
+    end_app(user, "D")
+    ended = bool(until(lambda: gone(user, "D"), 10))
+    SEEN["a scope ended before any connection"] = {"units": units_of(user, "D"), "journal": journal("D")}
+    CHECKS["a scope that ends before anything connected leaves no socket, folder or unit"] = ended
+    CHECKS["and no server was started for it"] = servers_of("D") == [] and "Failed" not in journal("D")
 
 
 def main():
@@ -499,7 +670,7 @@ def main():
         os.makedirs(WORK, exist_ok=True)
         os.chmod(WORK, 0o755)
         user = User(sys.argv[2])
-        {"refused": refused, "start": start, "look": look}.get(sys.argv[1], lambda u: end(u, sys.argv[3]))(user)
+        {"refused": refused, "start": start, "look": look, "killed": killed, "never": never}.get(sys.argv[1], lambda u: end(u, sys.argv[3]))(user)
     except Exception:  # noqa: BLE001
         CHECKS["the test ran"] = False
         SEEN["traceback"] = traceback.format_exc()[-3000:]
