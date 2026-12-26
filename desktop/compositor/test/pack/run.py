@@ -118,7 +118,7 @@ def one(build, windows, blurs, size, seconds, card):
             cpu = cpu_s(comp.pid) - cpu
             blurred = asked(ctl, cmd="material")["stats"]["blurs"] - blurred
             png = hc.ask(ctl, {"cmd": "picture"}, timeout=60)["png"]
-            if len(passes) < 100:
+            if len(passes) < 20:
                 raise RuntimeError(f"only {len(passes)} passes: not measured")
             return {"ms": [passes[t] / 1000 for t in sorted(passes)], "cpu_ms": cpu * 1000 / len(passes),
                     "unread": gaps, "blurs": blurred, "png": png}

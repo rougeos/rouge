@@ -10,8 +10,9 @@ what else is heavy, keep the machine on mains power, and leave it alone while it
 
 Send back the folder `out/`. It is not to be made public.
 
-- `report.txt`: for each scene (windows, blurs, screen width) and each build, the time of a pass
-  (middle, 99 of 100, longest), the passes over three times the middle one and how many passes
+- `report.txt`: for each scene (windows, blurs, screen width) and each build, the compositor's own
+  time of a pass, up to handing it to the card (middle, 99 of 100, longest; the card's work after it
+  is in the next line's "to the card's fence"), the passes over three times the middle one and how many passes
   apart they came, CPU a pass, and the card's own time where it tells it.
 - `*-old.png`, `*-new.png`: the last picture of each. The report says whether they are the same.
 - A scene that could not be measured is named as `NOT MEASURED`.

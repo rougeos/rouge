@@ -58,7 +58,7 @@ tar -czf "$KIT_JOB_FILES/fences-$(uname -m).tar.gz" -C "$P" fences; ls -l "$KIT_
 for f in "$S"/compositor/target/*/rouge-compositor; do echo "newest C library asked for: $(objdump -T "$f" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"; done
 echo "== the pack tried here, away from the checkout"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/fences-$(uname -m).tar.gz" -C /var/tmp/try
-(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/fences/run.sh --seconds 4) 2>&1 | cut -c1-220 || bad=1
+(unset XDG_RUNTIME_DIR; timeout 900 /var/tmp/try/fences/run.sh --seconds 8) 2>&1 | cut -c1-220 || bad=1
 cp -r /var/tmp/try/fences/out "$KIT_JOB_FILES/out" || bad=1
 if [ "${CHECKS:-}" = all ]; then
   echo "== the count tool"
