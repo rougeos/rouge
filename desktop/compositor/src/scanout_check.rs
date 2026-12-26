@@ -9,7 +9,7 @@
 use std::{path::Path, time::Duration};
 
 use smithay::{
-    backend::renderer::utils::with_renderer_surface_state,
+    backend::renderer::{element::{Element, Id}, utils::with_renderer_surface_state},
     desktop::{PopupManager, layer_map_for_output},
     wayland::shell::wlr_layer::Layer,
 };
@@ -29,15 +29,22 @@ pub struct Check {
     was_over: bool,
     /// Which of the app's commits is its picture now.
     commit: String,
+    /// The element of the advised window's own surface.
+    root: Option<Id>,
 }
 
 impl Check {
-    /// The fault: the topmost element left out of the first frame that has something over.
-    pub fn fault<E>(&mut self, elems: &mut Vec<E>) {
+    /// The fault: whatever is above the window left out of the first frame that has something
+    /// over it.
+    pub fn fault<E: Element>(&mut self, elems: &mut Vec<E>) {
         let first = !self.over.is_empty() && !self.was_over;
         self.was_over = !self.over.is_empty();
-        if first && is_set("FAULT") && elems.len() > 1 {
-            elems.remove(0);
+        if first
+            && is_set("FAULT")
+            && let Some(at) = elems.iter().position(|e| Some(e.id()) == self.root.as_ref())
+        {
+            eprintln!("the check's fault: {at} elements left out");
+            elems.drain(..at);
         }
     }
 
@@ -75,6 +82,7 @@ impl Comp {
             && let Some(tl) = window.toplevel()
         {
             let root = tl.wl_surface();
+            self.scanout.check.root = Some(Id::from_wayland_resource(root));
             if PopupManager::popups_for_surface(root).any(|(p, _)| with_renderer_surface_state(p.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)) {
                 over.push("popup".to_string());
             }
