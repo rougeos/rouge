@@ -1,0 +1,242 @@
+//! The keys a virtual list's rows go by in the renderer (T1581). The renderer asks for every row's
+//! key again each time it is told that keys changed, so a key must not change when the interface
+//! only mounts rows or takes them away, which is what a scroll does.
+//!
+//! A row not mounted has its place's plain key. A row that is mounted takes the key its place had
+//! and keeps it, wherever it goes. No two places have one key at any time.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::NodeId;
+
+/// The place a key was made for, and a number that sets it apart from earlier keys of that place:
+/// 0 for the plain one.
+pub type RowKey = (usize, u64);
+
+#[derive(Default)]
+pub struct RowKeys {
+    /// Each mounted row: where it is, and its key.
+    rows: HashMap<NodeId, (usize, RowKey)>,
+    /// Which mounted row is at a place.
+    at: HashMap<usize, NodeId>,
+    /// The places whose plain key is used up, and the number of the one they have instead.
+    places: HashMap<usize, u64>,
+    /// The last number given out. One for the whole list, so that none comes twice.
+    last: u64,
+    version: u64,
+}
+
+impl RowKeys {
+    /// The key of the row at place `i`.
+    pub fn key(&self, i: usize) -> RowKey {
+        self.at.get(&i).map_or_else(|| self.vacant(i), |c| self.rows[c].1)
+    }
+
+    /// Goes up when, and only when, some place's key has changed.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The child whose key is `key`, while it is mounted.
+    pub fn child(&self, key: RowKey) -> Option<NodeId> {
+        self.rows.iter().find(|(_, (_, k))| *k == key).map(|(c, _)| *c)
+    }
+
+    fn vacant(&self, i: usize) -> RowKey {
+        (i, self.places.get(&i).copied().unwrap_or(0))
+    }
+
+    fn use_up(&mut self, place: usize) {
+        self.last += 1;
+        self.places.insert(place, self.last);
+    }
+
+    /// The list's mounted rows are now `now`, as (place, child). `is_held` says of a child that
+    /// has gone whether something is kept by its key that must not pass to what comes to its place
+    /// later: its key is then given up with it.
+    pub fn set(&mut self, now: &[(usize, NodeId)], is_held: impl Fn(NodeId) -> bool) {
+        let now: HashMap<usize, NodeId> = now.iter().copied().collect();
+        let stay: HashSet<NodeId> = now.values().copied().collect();
+        // Every place whose key can differ afterwards, with its key as it is.
+        let places: HashSet<usize> = self.at.keys().chain(now.keys()).copied().chain(self.rows.values().map(|(_, key)| key.0)).collect();
+        let before: Vec<(usize, RowKey)> = places.into_iter().map(|i| (i, self.key(i))).collect();
+
+        let gone: Vec<NodeId> = self.rows.keys().filter(|c| !stay.contains(c)).copied().collect();
+        let mut replaced = HashSet::new();
+        for child in gone {
+            let (place, key) = self.rows[&child];
+            if now.contains_key(&place) {
+                replaced.insert(place);
+            }
+            if is_held(child) && self.vacant(key.0) == key {
+                self.use_up(key.0);
+            }
+            self.rows.remove(&child);
+        }
+        // The rows that moved first, so that no new row takes a key that one of them carries.
+        for (&i, child) in &now {
+            let Some(&(was, key)) = self.rows.get(child) else { continue };
+            if was != i && self.vacant(key.0) == key {
+                self.use_up(key.0);
+            }
+            self.rows.insert(*child, (i, key));
+        }
+        for (&i, child) in &now {
+            if self.rows.contains_key(child) {
+                continue;
+            }
+            // Another row in one step is another row: it gets a key of its own.
+            if replaced.contains(&i) {
+                self.use_up(i);
+            }
+            self.rows.insert(*child, (i, self.vacant(i)));
+        }
+        self.at = now;
+        if before.into_iter().any(|(i, key)| self.key(i) != key) {
+            self.version += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A list as the interface has it: its length and its mounted rows by place.
+    #[derive(Default)]
+    struct List {
+        count: usize,
+        rows: HashMap<usize, NodeId>,
+        next: NodeId,
+    }
+
+    impl List {
+        fn child(&mut self) -> NodeId {
+            self.next += 1;
+            self.next
+        }
+
+        /// Places move by `by` from `from` on: rows put in or taken away above them.
+        fn shift(&mut self, from: usize, by: isize) {
+            self.rows = self
+                .rows
+                .drain()
+                .filter(|(i, _)| by > 0 || *i < from || *i >= from + by.unsigned_abs())
+                .map(|(i, c)| (if i < from { i } else { i.saturating_add_signed(by) }, c))
+                .collect();
+            self.count = self.count.saturating_add_signed(by);
+        }
+
+        fn step(&mut self, roll: &mut impl FnMut(usize) -> usize) {
+            let at = roll(self.count.max(1));
+            match roll(9) {
+                0 if self.count < 60 => {
+                    let by = 1 + roll(5);
+                    self.shift(at.min(self.count), by as isize);
+                }
+                1 if self.count > 0 => {
+                    let by = (1 + roll(5)).min(self.count - at.min(self.count - 1));
+                    self.shift(at.min(self.count - 1), -(by as isize));
+                }
+                // Two swapped, mounted or not.
+                2 if self.count > 1 => {
+                    let other = roll(self.count);
+                    let (a, b) = (self.rows.remove(&at), self.rows.remove(&other));
+                    self.rows.extend(a.map(|c| (other, c)));
+                    self.rows.extend(b.map(|c| (at, c)));
+                }
+                // One replaced at its place.
+                3 if self.rows.contains_key(&at) => {
+                    let child = self.child();
+                    self.rows.insert(at, child);
+                }
+                // A band comes in, or goes.
+                4 | 5 => {
+                    for i in at..(at + 1 + roll(12)).min(self.count) {
+                        if !self.rows.contains_key(&i) {
+                            let child = self.child();
+                            self.rows.insert(i, child);
+                        }
+                    }
+                }
+                6 => {
+                    let end = at + 1 + roll(12);
+                    self.rows.retain(|i, _| *i < at || *i >= end);
+                }
+                7 if roll(6) == 0 => self.rows.clear(),
+                8 if roll(10) == 0 => {
+                    self.rows.clear();
+                    self.count = if roll(2) == 0 { 0 } else { roll(61) };
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn key_of(keys: &RowKeys, child: NodeId) -> RowKey {
+        keys.rows[&child].1
+    }
+
+    #[test]
+    fn random_steps() {
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut roll = move |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n.max(1) as u64) as usize
+        };
+        let (mut list, mut keys) = (List { count: 30, ..Default::default() }, RowKeys::default());
+        for step in 0..5000 {
+            let before: Vec<RowKey> = (0..list.count).map(|i| keys.key(i)).collect();
+            let (count, version) = (list.count, keys.version());
+            let was: HashSet<NodeId> = list.rows.values().copied().collect();
+            list.step(&mut roll);
+            let now: Vec<(usize, NodeId)> = list.rows.iter().map(|(&i, &c)| (i, c)).collect();
+            let kept: Vec<(NodeId, RowKey)> = now.iter().filter(|(_, c)| was.contains(c)).map(|&(_, c)| (c, key_of(&keys, c))).collect();
+            // Some rows that go hold something.
+            let held = roll(3);
+            keys.set(&now, |c| c % 3 == held as NodeId);
+            let after: Vec<RowKey> = (0..list.count).map(|i| keys.key(i)).collect();
+            assert_eq!(after.iter().collect::<HashSet<_>>().len(), after.len(), "two places with one key at step {step}");
+            for (child, key) in kept {
+                assert_eq!(key_of(&keys, child), key, "a row that stayed has another key at step {step}");
+            }
+            if keys.version() == version {
+                for i in 0..count.min(list.count) {
+                    assert_eq!(after[i], before[i], "place {i} has another key and the version did not say so, step {step}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mounting_and_taking_away_change_no_key() {
+        let mut keys = RowKeys::default();
+        keys.set(&[(0, 1), (1, 2)], |_| false);
+        keys.set(&[(1, 2), (2, 3)], |_| false);
+        keys.set(&[(40, 4)], |_| false);
+        keys.set(&[], |_| false);
+        assert_eq!(keys.version(), 0);
+        assert_eq!(keys.key(2), (2, 0));
+    }
+
+    #[test]
+    fn a_held_row_takes_its_key_with_it() {
+        let mut keys = RowKeys::default();
+        keys.set(&[(5, 1)], |_| false);
+        keys.set(&[], |c| c == 1);
+        assert_ne!(keys.key(5), (5, 0));
+        assert_eq!(keys.version(), 1);
+    }
+
+    #[test]
+    fn two_rows_put_above_twice() {
+        let mut keys = RowKeys::default();
+        keys.set(&[(50, 1)], |_| false);
+        keys.set(&[(51, 2), (52, 1)], |_| false);
+        keys.set(&[(50, 3), (52, 2), (54, 1)], |_| false);
+        let all: HashSet<RowKey> = (48..58).map(|i| keys.key(i)).collect();
+        assert_eq!(all.len(), 10);
+    }
+}

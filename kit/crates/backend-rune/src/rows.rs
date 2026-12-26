@@ -176,13 +176,55 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
     LATE.with(|l| l.borrow().as_ref().and_then(|x| x.rows.get(&(list, i)).copied()))
 }
 
-/// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
-/// rebuilt when its batch lands), or an empty slot's.
+/// The key of row `i` of `list` for the renderer (kit-core's `row_keys.rs`): the same whether the row
+/// is mounted or not, so that a scroll changes none.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    match h.tree().row(list, i).or_else(|| late_row(list, i)) {
-        Some(c) => format!("r{c}"),
-        None => format!("p{list}-{i}"),
+    match h.tree().row_key(list, i) {
+        (born, 0) => format!("p{list}-{born}"),
+        (born, n) => format!("p{list}-{born}.{n}"),
     }
+}
+
+/// What the renderer keeps by a row's key that must not pass to another row at its place, read
+/// before a batch is applied. Without it the renderer would go on asking for a row that has gone,
+/// and the list would ask the app for it and wait.
+pub(crate) struct Held {
+    /// There is a text selection, whose ends are kept by their rows' keys; or lists are drawn by
+    /// states whose focus and selection this one cannot see.
+    all: bool,
+    /// The rows around the element with the focus.
+    focused: Vec<NodeId>,
+}
+
+pub(crate) fn held(h: &Host, tx: &Tx) -> Held {
+    let mut all = crate::shell::active() || tx.text_selection().is_some();
+    #[cfg(feature = "overlay-surfaces")]
+    {
+        all |= crate::popups::enabled();
+    }
+    let mut focused = Vec::new();
+    if let Some(key) = tx.focused() {
+        let tree = h.tree();
+        // A row's own element goes by the row's key, what is inside it by its node's.
+        let row_key = key.strip_prefix('p').and_then(|k| k.split_once('-')).and_then(|(list, k)| {
+            let (born, n) = k.split_once('.').unwrap_or((k, "0"));
+            tree.row_with_key(list.parse().ok()?, (born.parse().ok()?, n.parse().ok()?))
+        });
+        let mut at = row_key.or_else(|| tree.find_key_in(h.root, key));
+        while let Some((id, n)) = at.and_then(|id| Some((id, tree.nodes.get(&id)?))) {
+            if tree.nodes.get(&n.parent).is_some_and(|p| p.kind == Kind::VList) {
+                focused.push(id);
+            }
+            at = Some(n.parent);
+        }
+    }
+    Held { all, focused }
+}
+
+/// A batch was applied: the lists' row keys are worked out again.
+pub(crate) fn settle(h: &Host, held: Held) {
+    let tree = h.tree();
+    tree.settle_row_keys(|list, child| held.all || held.focused.contains(&child) || !tree.root_of(list).is_some_and(|root| h.draws(root)));
 }
 
 /// The inspect key of row `i` of `list`: the real row's, or a row built ahead's (first_rows.rs).
