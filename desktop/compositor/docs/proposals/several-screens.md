@@ -323,16 +323,24 @@ the popups and moves the windows of that screen alone, and a popup whose screen 
 picture. A client has one factor for its points (app_scale.rs): one with windows on two screens takes
 that of one of them, which is step 4's question.
 
-**Still right only with one screen:**
+**Part B** is built: headless screens are added by the control socket, each right of the last
+(`test_screen_add`), and their size, rate and scale are changed with windows open (`test_screen_set`,
+`set_scale`): those to the right move with their windows. Each screen keeps its own of the lock's
+cover, and locked is said once every screen has it. A commit asks for a frame of the screens that show
+its surface, and of no other. The check's `screens` and `screens_own` steps hold it.
 
-- The backends' methods reach their one `head`. With more, each is told which.
-- `screen_at`, `window_screen`, `surface_screen`, `pointer_screen` and `main_screen` all answer with
-  the one screen. Each needs its real answer, `surface_screen` by looking through every screen's layer
-  surfaces.
-- `schedule_redraw()` asks every screen for a frame.
+**Not yet, with several screens:**
 
-The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
-is chosen in one function.
+- A screen cannot go: part C.
+- Every screen's pass still goes through every window (`windows_shown`), so a second screen costs
+  what all the windows cost: part D.
+- A window that changes screen is told the new scale at its next commit; the order of section 4 is
+  step 4's.
+- A client has one scale factor for its points (app_scale.rs): step 4.
+- Full screen does not use the screen an app names, and a new window does not look for the screen of
+  the press that started it (section 3).
+- The launcher and the shell's layer surfaces that name no output are on the main screen, until
+  step 6.
 
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the

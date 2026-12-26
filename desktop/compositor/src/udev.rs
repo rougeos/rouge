@@ -809,7 +809,7 @@ impl UdevOpen {
         }
 
         // The one screen there is: what the card says of it is said of this one.
-        let id = ScreenId::ONLY;
+        let id = ScreenId::FIRST;
         handle
             .insert_source(drm_notifier, move |event, meta, state| match event {
                 DrmEvent::VBlank(_) => state.on_vblank(id, meta),
@@ -1047,7 +1047,7 @@ impl Comp {
                 Ok(()) => {
                     u.head.flip.queued(Instant::now());
                     self.launcher.queued(&states);
-                    self.lock.queued();
+                    self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
                     // pace.rs goes on from the frames we composed.
                     if !direct {
@@ -1123,7 +1123,7 @@ impl Comp {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
                 }
                 self.launcher.on_screen(time.into());
-                self.lock.on_screen();
+                self.lock.on_screen(screen);
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
@@ -1393,8 +1393,8 @@ impl Comp {
         u.say_plain_layout();
         u.head.flip.set_up(Instant::now());
         if is_scene {
-            self.lock.queued();
-            self.lock.on_screen();
+            self.lock.queued(screen);
+            self.lock.on_screen(screen);
         }
         tracing::info!("the session is in front for the first time: the screen is set up on {}", u.head.connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
@@ -1428,11 +1428,8 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                let out = self.output_rect(self.pointer_screen());
                 let pointer = self.seat.get_pointer().unwrap();
-                let mut pos = pointer.current_location() + event.delta();
-                pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
-                pos.y = pos.y.clamp(0.0, (out.size.h - 1).max(0) as f64);
+                let pos = self.in_screens(pointer.current_location() + event.delta());
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
