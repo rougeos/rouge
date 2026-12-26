@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T17:27Z
+updated: 2026-12-26T18:12Z
 blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
@@ -124,3 +124,8 @@ Lean: 1
 - 2026-12-26T16:06Z blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 - 2026-12-26T17:22Z Idle sleep, the system's half: building on base/idle-sleep.
 - 2026-12-26T17:27Z Idle sleep: guard, units, settings and the record's why= written; building and trying them. The times call: coordinator chose Varlink on the guard's own socket, built after.
+- 2026-12-26T18:02Z Idle sleep, system half: committed on base/idle-sleep (signed, not pushed). The guest half of G23 passes in an aarch64 VM with the suspend and the desktop stood in for. Next: the times call (Varlink).
+- 2026-12-26T18:11Z Idle sleep and the times call (com.rougeos.Sleep) are on base/idle-sleep, signed, not pushed. G23 passes its guest half in an aarch64 VM (suspend and desktop stood in for), the call included. Untried: element and image build, x86, a charger change, the desktop's own hint, real hardware. The interface file waits for the coordinator's reading.
+- 2026-12-26T18:12Z The system's half is built, read by me and accepted (base/idle-sleep). In a machine all 23 checks pass: who keeps the computer awake, when it sleeps, what the record says, who may read and set the times.
+  - Next: both outside readers, since the service is reachable by every program; then the joint branch after the one now running.
+  - The desktop's half is in its thirtieth build, in the run that is under way.

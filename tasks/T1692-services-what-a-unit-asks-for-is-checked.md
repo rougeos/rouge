@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:04Z
+updated: 2026-12-26T18:11Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Our services are closed by lines in their units (no network, no file of a person
 - 2026-12-26T15:17Z Another round on the same branch: the last line of the known differences is closed in the unit and the list is gone; the build check also accepts a unit whose run folder is its own, empty and read-only. Self-tests pass; not run on the image.
 - 2026-12-26T15:19Z OS coordinator: finished and read; merged with the other finished pieces (T878, T919, T1620, T1698) into one branch for one full run, which starts when the joint branch before it has landed.
 - 2026-12-26T17:04Z The second joint branch's image was built; its check of the installed units then stopped at the desktop's two units, which do not have the new rule's line yet. They are left out by name, as the Mac's four are, and Kit is asked to add the line.
+- 2026-12-26T18:01Z The desktop's two units that say outright that the run folder is read-only are on main: 36e528526, in the desktop's thirtieth build. They can go from the list of exceptions with the pin that holds it.
+- 2026-12-26T18:07Z After the first run in an image: the check now judges what a process could write and prints only unit and lock names; two units changed. Committed on base/unit-locks, not pushed. Self-tests pass; not run on the image.
+- 2026-12-26T18:11Z The check's first run in an image was red in five lines. Three were the check's own: it now judges what the process could really write. One led to a small repair in two units, and one needs the desktop's new version, which is in the same run.
+  - With this no unit is an exception to the rule any more. Run 51987783958.

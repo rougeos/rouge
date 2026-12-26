@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:30Z
-blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
+updated: 2026-12-26T18:15Z
+blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 parent: T851
 ---
 
@@ -39,3 +39,14 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T13:25Z blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
 - 2026-12-26T17:26Z The new service fixtures add a default value for open_mark. I reproduced seven failures with those defaults both before and after adding T1727. Previously a test could omit the mark or start with a different one without causing a second local read. Keep the current service defaults and supply each intended starting observation explicitly when integrating T1728.
 - 2026-12-26T17:30Z Replayed the six fixture changes independently against both newer service test files. All 152 prior Store cases passed and all 155 passed with T1727 added. The seven failures came from mixed initial observations in the test data. No controller code or expectation changed for this fix.
+- 2026-12-26T17:39Z unblocked: OS merged the service and Kit’s published reader in 1b2ba2d48. Check the Store controller with the new Watch and List defaults on both architectures. The catalog reader in T1727 and T1728 can follow separately.
+- 2026-12-26T17:41Z With the published service reader, strict types, both controller checks and 152 Store tests passed on the Mac. The six adjustments supply the initial readings in the tests. The controller matches e472a4d29.
+  - Signed 6a2afeb7e on kit/t1652-live. Run 51984041238 started at 17:40 UTC. Check both architectures by 18:15 UTC.
+- 2026-12-26T17:41Z blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
+- 2026-12-26T17:58Z Read arm64 unit job 160728632450. All 152 Store tests passed, including the eight cases for T1652. The staged merge with 44a2a45c2 preserves the tested Store tree exactly.
+  - The three local TEST images predate the service change. T1745 prepares the installed comparison. The x86_64 jobs start after the arm64 run passes.
+- 2026-12-26T18:03Z All six arm64 window jobs are green. The x86_64 build started after them, about 23 minutes after the push. This run checks the two systems in sequence. Check the remaining jobs at 18:15 UTC.
+- 2026-12-26T18:06Z Replayed the merge with desktop 30 as a temporary tree. Its only changes are the same three Store files. All 152 Store checks, both controller structure checks and strict types passed with the new Kit packages. Waiting separately for x86_64 on the branch.
+- 2026-12-26T18:15Z The first wait ended at 18:15 UTC. The x86_64 build took 5m57s after arm64 and all nine test jobs are running. The longest arm64 suite took 18m28s.
+  - Asked Kit once about runner delays. Allow the second set until 18:39 UTC. No repeat run.
+- 2026-12-26T18:15Z Kit confirmed normal timing. The x86_64 jobs started at 18:09 UTC. Expect the last between 18:26 and 18:30 UTC. Running both architectures together would remove the 23 minute delay but use more workers on a failing branch.

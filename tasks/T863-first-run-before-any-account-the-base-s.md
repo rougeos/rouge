@@ -5,8 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T17:21Z
-blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
+updated: 2026-12-26T18:11Z
+blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
 ---
 
 ## Goal
@@ -185,3 +185,7 @@ The building starts the same way for both answers.
   - FA1 to FA4 pass 4 of 4 times on the private stand.
   - Not run: an image, x86_64, a real power cut, the full 30 minutes.
 - 2026-12-26T17:21Z blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
+- 2026-12-26T17:54Z blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
+- 2026-12-26T18:07Z started
+- 2026-12-26T18:07Z The watch of the computer's answers (stage 1): a change is not to be lost for good when it comes while the program ends. Branch base/computer-watch, from main.
+- 2026-12-26T18:11Z On main, test CA1 was red once (run 51980147880): of four settings changed one right after the other, three were kept but applied only at the next start. The cause is found, the repair is being made, with a test that brings the case about on purpose.
