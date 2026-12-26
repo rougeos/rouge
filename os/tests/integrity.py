@@ -2940,6 +2940,19 @@ except (ValueError, KeyError, TypeError):
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
         ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
+        # The threads that make a frame ask for short turns, so that they run
+        # at once when they wake on a busy computer (D419; T1577, T1578): the
+        # compositor's first thread, and of an app its first (it draws) and the
+        # one that runs its JavaScript. No other thread does.
+        _, turns = v.run(f"for w in \"ours $(pgrep -u {uid} -f '^{ours}' | head -1)\" \"bar {piece.get('bar_pid') or 0}\"; do "
+                         "set -- $w; for t in /proc/$2/task/*; do echo \"turn $1 $2 ${t##*/} "
+                         "$(chrt -p ${t##*/} | sed -n 's/.*runtime parameter: //p') $(cat $t/comm)\"; done; done", timeout=60)
+        rows = [l.split()[1:] for l in turns.splitlines() if l.startswith("turn ") and len(l.split()) >= 5]
+        short = {who: [tid == pid for w, pid, tid, ns, *_ in rows if w == who and ns == want]
+                 for who, want in (("ours", "300000"), ("bar", "500000"))}
+        checks["the threads that make a frame have their short turns, and no other"] = (
+            short["ours"] == [True] and sorted(short["bar"]) == [False, True])
+        ev.append(f"--- each thread's turn in nanoseconds: who, process, thread, turn, name\n{turns}")
 
         if checks["session starts"]:
             _, _, px = screendump(qsock, "G3-session")
@@ -7218,11 +7231,13 @@ def t_delivery():
                 "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
                 "JPEG and a PNG; started without that sandbox it refuses (T1017). Its command started "
-                "again while it is open ends with 0, and there is still one window of it (T661)"),
+                "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
+                "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
-                "version 1 published again (a rollback) is taken and gives version 1's files; os/tools/app-publish refuses a "
+                "version 1 published again (a rollback) is taken and gives version 1's files; the same build published again is "
+                "the same commit; os/tools/app-publish refuses a metainfo with another app's id (T669), a "
                 "second publication at the same time, a single signature, and a list of contents that carries a key or another "
                 "address"),
         "DL3": ("Our source is never left unchecked in an account",

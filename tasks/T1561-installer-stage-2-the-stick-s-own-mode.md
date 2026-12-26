@@ -5,8 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T03:35Z
-blocked: Both outside readings, and the pieces before it (T1521, T1559)
+updated: 2026-12-26T05:00Z
+blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.
 parent: T1558
 ---
 
@@ -84,3 +84,8 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - Stopping the service stops the installation cleanly.
   - A disk that hangs no longer holds up the others.
   - Left: the test run (51890560441), the second outside reading, and landing after the joint branch.
+- 2026-12-26T04:59Z Review points repaired; run 51895628189 on base/installer-stick is green.
+- 2026-12-26T05:00Z Read and accepted by the coordinator, with its run (51895628189 on 568a9fbb1: 51 checks, none failed). Every point of the first outside review is repaired.
+  - The finished disk starts by itself, 13 seconds to the sign-in. None of the three disks cut on the way starts.
+  - Before it lands with the first stage (T1559): the second outside review, a merge with what is on main by then, and one full run.
+- 2026-12-26T05:00Z blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.

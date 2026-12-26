@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T04:15Z
+updated: 2026-12-26T05:17Z
 parent: T1566
 ---
 
@@ -21,7 +21,7 @@ What a person may notice: the desktop and the apps go on drawing at their pace w
 
 ## Done when
 
-- [ ] The image is built from e5daecf6f on both architectures, and the full run is green
+- [x] The image is built from e5daecf6f on both architectures, and the full run is green
 - [ ] Seen on the test PC: the desktop starts, its apps come back in place, and the menu bar's edges have the right color
 - [ ] Read on the test PC: the drawing threads have their short turns, and frames hold their pace with the processors full
 
@@ -29,3 +29,6 @@ What a person may notice: the desktop and the apps go on drawing at their pace w
 
 - 2026-12-26T04:15Z started
 - 2026-12-26T04:15Z Branch base/desktop-22: the twelve pins at e5daecf6f, and test G3 now reads that the threads that make a frame have their short turns. The full run goes.
+- 2026-12-26T05:17Z checked: The image is built from e5daecf6f on both architectures, and the full run is green
+- 2026-12-26T05:17Z The full run is green on both architectures (51895474215, 261 checks passed, none failed). It lands on main now.
+  - In the started image the compositor's drawing thread has turns of 0.3 ms, the menu bar's drawing and JavaScript threads 0.5 ms, and every other thread the usual one.

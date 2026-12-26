@@ -1,11 +1,11 @@
 ---
 id: T669
 title: App delivery: the store's catalogue entry and icons, written when an app is published
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T04:16Z
+updated: 2026-12-26T05:17Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ So the publishing step (T245) composes the entry from the metainfo and the SVG. 
 
 ## Done when
 
-- [ ] The publishing step writes the catalogue entry and the 64 and 128 pixel icons from the app's metainfo and SVG, with the release's version and date
-- [ ] The tool that turns the SVG into PNG is an element at build time only, not in the image
-- [ ] The same input gives the same bytes
-- [ ] A test reads the catalogue of a test source with the image's own Flatpak and finds the name, the description and both icons
+- [x] The publishing step writes the catalogue entry and the 64 and 128 pixel icons from the app's metainfo and SVG, with the release's version and date
+- [x] The SVG is drawn to PNG only while the app is built, and this change adds no tool to an image
+- [x] The same input gives the same bytes
+- [x] A test reads the catalogue of a test source with the image's own Flatpak and finds the name, the description and both icons
 
 ## Log
 
@@ -43,3 +43,14 @@ So the publishing step (T245) composes the entry from the metainfo and the SVG. 
 - 2026-12-26T04:16Z The coordinator has read the change and accepts it. Its run is green (51888914047): the image's own Flatpak finds the app's name, summary, description, version and both icons in our source, and the same app published again changes nothing.
   - It is joined to the desktop's twenty-second build (T1579), so that both get one full run and land together.
   - For whoever writes the App Store: what it may rely on, and what it must refuse, is in os/docs/app-delivery.md, "What a store reads".
+- 2026-12-26T05:17Z reworded item 2 of 'Done when'; it was: The tool that turns the SVG into PNG is an element at build time only, not in the image
+- 2026-12-26T05:17Z checked: The publishing step writes the catalogue entry and the 64 and 128 pixel icons from the app's metainfo and SVG, with the release's version and date
+- 2026-12-26T05:17Z checked: The SVG is drawn to PNG only while the app is built, and this change adds no tool to an image
+- 2026-12-26T05:17Z checked: The same input gives the same bytes
+- 2026-12-26T05:17Z checked: A test reads the catalogue of a test source with the image's own Flatpak and finds the name, the description and both icons
+- 2026-12-26T05:17Z The full run is green on the head that lands (51895474215 on 63ef6424e, 261 checks passed, none failed), together with the desktop's twenty-second build.
+- 2026-12-26T05:17Z done
+
+## Result
+
+On main since 2026-12-26. Publishing an app writes its name, summary, description, version, date and both icons into our source's catalogue, and refuses an app that lacks them. A new app needs its version named at publishing. What a store may rely on is in os/docs/app-delivery.md.

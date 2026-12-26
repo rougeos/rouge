@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:48Z
+updated: 2026-12-26T05:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T054
@@ -73,3 +73,6 @@ Lean: 1
   - Not covered: a version that was good and now stops at every start before anything of ours runs. It goes on restarting until a person holds the power button.
   - To measure before building: how long a first start with the Nvidia driver needs until the sign-in screen is there.
   - Building waits for the owner's answer.
+- 2026-12-26T05:00Z One more case for these screens, found while testing the installer (T1561): an installation cut just before its very end.
+  - The computer starts our kernel, finds no system, restarts after 90 seconds, and does that again and again without a word.
+  - It should say that the installation did not finish, and that the USB stick starts it again. Nothing is lost: the stick takes such a disk as it is.
