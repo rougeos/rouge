@@ -315,7 +315,8 @@ pub struct Dialogs {
     entries_read: Arc<()>,
     /// What the person sees as Home: one folder in the account's own (D25).
     home: PathBuf,
-    said: HashMap<&'static str, Instant>,
+    /// What was said a moment ago, and of which app.
+    said: HashMap<(&'static str, String), Instant>,
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -480,7 +481,7 @@ impl Dialogs {
             Entry::Sandboxed => open.request.offer_access(),
             Entry::Unreadable => {
                 let app = open.request.app.clone();
-                self.say_once("neither its installed entry nor Flatpak says in time what it may do: it can only read what is chosen", &app, now);
+                self.say_once(("neither its installed entry nor Flatpak says in time what it may do: it can only read what is chosen", app.clone()), &app, now);
             }
             Entry::Shows | Entry::Free => {}
         }
@@ -853,7 +854,8 @@ impl Dialogs {
 
     /// A request that is never begun.
     fn turn_away(&mut self, call: &Message, app: &str, reason: &'static str, now: Instant) -> zbus::Result<()> {
-        self.say_once(reason, app, now);
+        // Whoever it is, it is one thing: a program can make up an id for each request.
+        self.say_once((reason, String::new()), app, now);
         self.out.push(answer(call, &(ENDED, HashMap::<&str, Value<'_>>::new()))?);
         Ok(())
     }
@@ -865,17 +867,19 @@ impl Dialogs {
 
     fn log(&mut self, id: u64, reason: &'static str, now: Instant) {
         let app = self.requests.get(&id).map(|open| open.request.app.clone()).unwrap_or_default();
-        self.say_once(reason, &app, now);
+        self.say_once((reason, app.clone()), &app, now);
     }
 
-    /// For the journal: which app got nothing, or less, and why. An app can bring some of it about as
-    /// often as it likes, so each reason is said once in a while. Its id may hold any letter: they are
+    /// For the journal: which app got nothing, or less, and why. Each thing is said once in a while, for
+    /// an app can bring some of it about as often as it likes. Its id may hold any letter: they are
     /// written so that they are one line.
-    fn say_once(&mut self, reason: &'static str, app: &str, now: Instant) {
-        if self.said.get(reason).is_none_or(|said| after(*said, SAID_ONCE_IN) <= now) {
-            self.said.insert(reason, now);
-            say(format_args!("a file dialog of the app {app:?}: {reason}"));
+    fn say_once(&mut self, what: (&'static str, String), app: &str, now: Instant) {
+        self.said.retain(|_, said| after(*said, SAID_ONCE_IN) > now);
+        if self.said.contains_key(&what) {
+            return;
         }
+        say(format_args!("a file dialog of the app {app:?}: {}", what.0));
+        self.said.insert(what, now);
     }
 
     fn ask_bus(&mut self, call: Call, member: &'static str, body: &(impl serde::Serialize + DynamicType)) -> zbus::Result<()> {

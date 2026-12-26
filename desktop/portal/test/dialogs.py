@@ -357,7 +357,8 @@ def rights(desk):
     check("an app outside a sandbox: no choice, for nothing would keep it", (seen := given("org.example.System")) == (None, DONE, True), seen)
     check("an app with no entry: the same", (seen := given("org.example.Unknown")) == (None, DONE, True), seen)
     check("an app whose entry is damaged: no choice, reading only", (seen := given("org.example.Damaged")) == (None, DONE, False), seen)
-    check("and the log names it", '"org.example.Damaged": neither its installed entry nor Flatpak says' in desk.log(), desk.log()[-300:])
+    named = [app for app in ("Odd", "Lost", "Damaged") if f'"org.example.{app}": neither its installed entry nor Flatpak says' in desk.log()]
+    check("the log names each app of which nothing was known", len(named) == 3, named)
     if os.geteuid() != 0:  # root writes it all the same
         (desk.folder / "one.txt").chmod(0o400)
         check("a file the person cannot write: reading only, whatever was chosen", (seen := given("org.example.Editor", "save")) == ("save", DONE, False), seen)
@@ -509,6 +510,10 @@ def refuses(desk):
     others = [Asked(desk) for _ in range(9)]
     desk.wait(0.5)
     check("sixteen in all", [one.response for one in others] == [None] * 7 + [ENDED] * 2, [one.response for one in others])
+    crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
+    desk.until(lambda: all(one.result for one in crowd))
+    said = desk.log().count("too many dialogs at the same time")
+    check("a hundred more, each under an id of its own: refused, and the log has a line or two", {one.response for one in crowd} == {ENDED} and 0 < said < 3, said)
     for dialog in desk.files.dialogs:
         dialog.end("canceled")
     everyone = [other, *quick, *others]
