@@ -83,6 +83,7 @@ const Field = tiwi.input`
   ${{
     invalid: `
       border-danger
+      ring-danger/50
       caret-danger
     `,
   }}
