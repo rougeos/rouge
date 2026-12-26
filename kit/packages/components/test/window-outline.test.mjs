@@ -3,7 +3,8 @@
 // it makes itself when it has no piece (desktop/compositor/src/frames.rs, MADE_OUTLINE), which
 // cannot read the theme. In dark the two states differ, and it has both (T812). The light line just
 // inside the edge is one too (T828): the window frame's ring, the painter's piece, the framework's
-// around an app's own window, and the compositor's own when it has no piece.
+// around an app's own window, and the compositor's own when it has no piece. And so are the colors
+// of a title bar, which the compositor draws as our own windows' material (T828).
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -39,6 +40,24 @@ test("the compositor's own shadow has the design's outline, in light and in dark
   assert.deepEqual(made("MADE_OUTLINE"), outline(TOKENS[0]));
   assert.deepEqual(made("MADE_OUTLINE_DARK"), outline(TOKENS[0], true));
   assert.deepEqual(made("MADE_OUTLINE_DARK_INACTIVE"), outline(TOKENS[1], true));
+});
+
+test("a title bar the compositor draws has our own windows' colors", () => {
+  const source = read("desktop/compositor/src/fill.rs");
+  const made = name => {
+    const found = source.match(new RegExp(`const ${name}: Tone = Tone \\{ rgb: \\[(\\d+), (\\d+), (\\d+)\\], a: (\\d+) \\};`));
+    assert.ok(found, `${name} in desktop/compositor/src/fill.rs`);
+    return found.slice(1).map(Number);
+  };
+  const frame = read("kit/packages/components/src/windowFrame.tsx");
+  for (const [utility, name] of [["bg-material", "MATERIAL"], ["bg-chrome", "CHROME"]]) {
+    assert.match(frame, new RegExp(`unified: \`[^\`]*\\b${utility}\\n`), `the window frame's own is ${utility}`);
+    const { style, issues } = design.resolveClasses([utility]);
+    assert.deepEqual(issues, []);
+    const bytes = hex => hex.slice(1).match(/../g).map(h => parseInt(h, 16));
+    assert.deepEqual(made(name), bytes(style.fill.l), `${utility} in light`);
+    assert.deepEqual(made(`${name}_DARK`), bytes(style.fill.d), `${utility} in dark`);
+  }
 });
 
 test("the light line inside the edge is the window frame's, whoever draws it", () => {

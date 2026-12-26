@@ -18,16 +18,10 @@ use crate::protocol::Batch;
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Piece {
-    /// The title bar's start (the leading corner), its middle (stretched across) and its end.
-    BarStart,
-    BarMiddle,
-    BarEnd,
     /// One of the window's three buttons, in one of its looks.
     Button,
     /// The window's shadow as a nine-slice picture, clear where the window is.
     Shadow,
-    /// The window's top-left corner as a mask, in its alpha.
-    CornerMask,
     /// A window's title.
     Title,
     /// One frame of a cursor.

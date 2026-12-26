@@ -4,8 +4,8 @@ process; pieces are shown with its control socket's `test_piece` and read back f
 at scale 1 and 2:
 
 - the painter names its set, and the compositor switches to it;
-- a bar's middle is the painter's: blue with a red top edge 1 point deep (one row of pixels at
-  scale 1, two at scale 2), navy in the dark;
+- a band is the painter's (a title "edge"): blue with a red top edge 1 point deep (one row of
+  pixels at scale 1, two at scale 2), navy in the dark;
 - each button is its own color, a pressed one grey; a title has ink on white;
 - a cursor is drawn (its hotspot within it);
 - a shadow answered with a corner the protocol forbids is refused on our side (`badNumbers`), a
@@ -15,10 +15,9 @@ at scale 1 and 2:
   refused on our side, with no protocol error.
 
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
-and 2: it names its set; its bar is the bar's tone up to its top row, with the line below it; the
-light line on the window's edge is one ring of its own, on every side and round every corner, clear
-inside and outside it (T828); the three controls are the accent, each a step darker, and grey when inactive; a title
-has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
+and 2: it names its set; the light line on the window's edge is one ring, on every side and round
+every corner, clear inside and outside it (T828); the three controls are the accent, each a step
+darker, and grey when inactive; a title has ink; none of its pieces is refused; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
 app's, with the line of the window's edge on the curve of its corner (T622), and with no "could not paint" (T329: the active one reached 104 points in light then, and a
@@ -59,13 +58,13 @@ BLUE, RED, NAVY = (0x20, 0x60, 0xC0), (0xE0, 0x30, 0x30), (0x10, 0x20, 0x40)
 CLOSE, MINIMIZE, GREY, BLACK = (0xE0, 0x30, 0x30), (0xE0, 0xA0, 0x20), (0x80, 0x80, 0x80), (0, 0, 0)
 
 # kind, state, width, height (points), text, x, y, dark
-BAR = (1, 0, 120, 24, "", 20, 20, False)
-BAR_DARK = (1, 0, 120, 24, "", 20, 60, True)
+BAND = (6, 0, 120, 24, "edge", 20, 20, False)
+BAND_DARK = (6, 0, 120, 24, "edge", 20, 60, True)
 BUTTONS = [(3, 0, 20, 20, "", 160, 20, False), (3, 4, 20, 20, "", 190, 20, False), (3, 2 * 4 + 2, 20, 20, "", 220, 20, False)]
 TITLE = (6, 0, 160, 24, "Documents", 260, 20, False)
 CURSOR = (7, 0, 24, 24, "default", 20, 120, False)
 SHADOW = (4, 10 * 2, 100, 100, "", 60, 120, False)
-MASK = (5, 8, 16, 16, "", 180, 120, False)
+RIM = (9, 8, 21, 21, "", 180, 120, False)
 
 
 def show(ctl, piece):
@@ -98,22 +97,22 @@ def run(scale, work):
         if not named:
             return
 
-        for p in [BAR, BAR_DARK, *BUTTONS, TITLE, CURSOR]:
+        for p in [BAND, BAND_DARK, *BUTTONS, TITLE, CURSOR]:
             r = show(ctl, p)
             if not r.get("ok"):
                 check(f"{tag}.shown", False, {"piece": p, "answer": r})
-        bx, by, bw = BAR[5], BAR[6], BAR[2]
+        bx, by, bw = BAND[5], BAND[6], BAND[2]
 
-        def bar_drawn():
+        def band_drawn():
             rows = picture()
             return rows if near(at(rows, bx + bw / 2, by + 12), BLUE) else None
-        rows = wait_for(bar_drawn, 10) or picture()
+        rows = wait_for(band_drawn, 10) or picture()
         mid = int((bx + bw / 2) * scale)
         top = int(by * scale)
         column = [pixel(rows, mid, top + i) for i in range(scale + 2)]
-        check(f"{tag}.bar", all(near(c, RED) for c in column[:scale]) and near(column[scale], BLUE),
-              {"top rows from the bar's edge": column, "middle": at(rows, bx + bw / 2, by + 12)})
-        check(f"{tag}.bar-dark", near(at(rows, BAR_DARK[5] + 60, BAR_DARK[6] + 12), NAVY), {"middle": at(rows, BAR_DARK[5] + 60, BAR_DARK[6] + 12)})
+        check(f"{tag}.band", all(near(c, RED) for c in column[:scale]) and near(column[scale], BLUE),
+              {"top rows from its edge": column, "middle": at(rows, bx + bw / 2, by + 12)})
+        check(f"{tag}.band-dark", near(at(rows, BAND_DARK[5] + 60, BAND_DARK[6] + 12), NAVY), {"middle": at(rows, BAND_DARK[5] + 60, BAND_DARK[6] + 12)})
         got = [at(rows, p[5] + 10, p[6] + 10) for p in BUTTONS]
         check(f"{tag}.buttons", near(got[0], CLOSE) and near(got[1], MINIMIZE) and near(got[2], GREY), {"close, minimize, zoom pressed": got})
         tx, ty, tw, th = TITLE[5], TITLE[6], TITLE[2], TITLE[3]
@@ -129,16 +128,16 @@ def run(scale, work):
 
         # Refused on our side, answered failed: the painter stays.
         show(ctl, SHADOW)
-        show(ctl, MASK)
+        show(ctl, RIM)
         refused = wait_for(lambda: lines("could not paint", "badNumbers"), 10)
-        thrown = wait_for(lambda: lines("could not paint", "no corner masks on purpose"), 10)
+        thrown = wait_for(lambda: lines("could not paint", "no rim on purpose"), 10)
         check(f"{tag}.refusals", bool(refused) and bool(thrown) and bool(lines("painter-check: not painted: badNumbers")),
               {"badNumbers": (refused or [""])[0][-200:], "thrown": (thrown or [""])[0][-200:]})
 
         # A set named while serving; then five at once. A coming set waits for every piece shown,
         # and one its painter cannot paint abandons it: the two refused pieces go first.
         ask(ctl, {"cmd": "test_piece_clear"})
-        for p in [BAR, *BUTTONS, TITLE]:
+        for p in [BAND, *BUTTONS, TITLE]:
             show(ctl, p)
         show(ctl, (6, 0, 160, 24, "switch", 260, 60, False))
         switched = wait_for(lambda: lines("switched to set `kit-check-2`"), 15)
@@ -155,12 +154,9 @@ def run(scale, work):
 
 
 # The desktop's painter: pieces at the compositor's geometry on main (decorations.rs).
-APP_BAR = (1, 0, 120, 28, "", 20, 20, False)
-APP_BAR_INACTIVE = (1, 1, 120, 28, "", 20, 60, False)
 APP_BUTTONS = [(3, b * 4 + look, 20, 20, "", 160 + 24 * i, y, False)
                for y, look in ((20, 0), (60, 3)) for i, b in enumerate(range(3))]
 APP_TITLE = (6, 0, 160, 28, "Documents", 240, 20, False)
-APP_MASK = (5, 18, 18, 18, "", 160, 100, False)
 APP_CURSOR = (7, 0, 24, 24, "default", 20, 180, False)
 # The window's light line at our frame's radius, as the compositor asks it (`rim_key`, frames.rs):
 # twice the corner's whole curve and a pixel; here a point, which gives it one or two of them.
@@ -217,11 +213,10 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
             seen = wait_for(lambda: (lambda r: r if r[0] else None)(arrow()), 10) or arrow()
             check(f"{t}.cursor-under-pointer", seen[0], seen[1])
             ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 1, "y": SIZE[1] - 1})
-        for p in [APP_BAR, APP_BAR_INACTIVE, *APP_BUTTONS, APP_TITLE, APP_MASK, APP_RIM]:
+        for p in [*APP_BUTTONS, APP_TITLE, APP_RIM]:
             r = show(ctl, p)
             if judge and not r.get("ok"):
                 check(f"{t}.shown", False, {"piece": p, "answer": r})
-        bx, by, bw, bh = APP_BAR[5], APP_BAR[6], APP_BAR[2], APP_BAR[3]
 
         def drawn():
             rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
@@ -234,12 +229,6 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         if not judge:
             return
 
-        mid = int((bx + bw / 2) * scale)
-        top, bottom = int(by * scale), int((by + bh) * scale) - 1
-        tone = pixel(rows, mid, top + bh * scale // 2)
-        edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
-        check(f"{t}.bar", edge == tone and sum(line) < sum(tone) and min(tone) > 200,
-              {"top edge": edge, "tone": tone, "line under": line})
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         sat = lambda c: max(c) - min(c)
         active = [at(rows, p[5] + 10, p[6] + 10) for p in APP_BUTTONS[:3]]
@@ -253,11 +242,8 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         region = [at(rows, tx + i * 0.5, ty + j) for i in range(int(tw * 2)) for j in range(6, th - 6)]
         inked = sum(1 for c in region if sum(c) < sum(ground) - 45)
         check(f"{t}.title", 20 < inked < len(region) // 3, {"inked": inked, "of": len(region), "ground": ground})
-        # The mask is drawn as its alpha over the output: clear at its outer corner, opaque inside.
-        mx, my, ms = APP_MASK[5], APP_MASK[6], APP_MASK[2]
-        corner, inside = at(rows, mx, my), at(rows, mx + ms - 1, my + ms - 1)
         unpainted = lines("could not paint")
-        check(f"{t}.corner-mask", corner != inside and not unpainted, {"outer corner": corner, "inside": inside, "not painted": unpainted[:3]})
+        check(f"{t}.all-painted", not unpainted, unpainted[:3])
 
         # The light line on the window's edge (T828): one ring, half a point wide. At the middle of
         # each side it is the first pixel in, whole at scale 2 (white at 90%), and not the second;

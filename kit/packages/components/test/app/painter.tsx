@@ -2,14 +2,13 @@
 // window, started by our compositor as a shell process, that serves the set `kit-check` with
 // pieces plain enough to read back from the compositor's picture:
 //
-// - a bar's middle: blue (#2060c0) with a 1 point red (#e03030) top edge; in the dark, navy
-//   (#102040);
 // - a button: its own color by button (close #e03030, minimize #e0a020, zoom #30a040), grey
 //   (#808080) when pressed;
-// - a title: the title in black on white;
+// - a title: the title in black on white; "edge" is a band instead, blue (#2060c0) with a 1 point
+//   red (#e03030) top edge, and in the dark navy (#102040);
 // - a shadow: answered with a corner larger than half the piece, which the compositor would take
 //   as a protocol error: refused here (`badNumbers`), and the painter goes on;
-// - a corner mask: `paint` throws, answered as failed;
+// - a rim: `paint` throws, answered as failed;
 // - a cursor: a black square with its hotspot at 3, 3 points.
 //
 // A title "switch" makes it name the set `kit-check-2`; a title "flood" makes it try to name five
@@ -36,7 +35,7 @@ const Fill = tiwi.view`
   h-full
 `;
 
-const BarLight = tiwi.view`
+const Band = tiwi.view`
   w-full
   h-full
   bg-[#2060c0]
@@ -64,7 +63,7 @@ const Pressed = tiwi(Fill)`
   bg-[#808080]
 `;
 
-const BarDark = tiwi.view`
+const BandDark = tiwi.view`
   w-full
   h-full
   bg-[#102040]
@@ -113,25 +112,20 @@ function switchSets(title: string): void {
 
 painter.serve("kit-check", request => {
   switch (request.piece) {
-    case "barStart":
-    case "barMiddle":
-    case "barEnd":
-      return request.appearance === "dark" ? <BarDark /> : <BarLight><Edge /></BarLight>;
     case "button":
       return <Button request={request} />;
     case "title":
+      if (request.title === "edge") return request.appearance === "dark" ? <BandDark /> : <Band><Edge /></Band>;
       switchSets(request.title ?? "");
       return <Paper><Words>{request.title}</Words></Paper>;
     case "shadow":
       return { element: <Fill />, corner: request.width, reach: 0 };
-    case "cornerMask":
-      throw new Error("no corner masks on purpose");
     case "cursor":
       return { element: <Arrow />, hotspot: { x: 3, y: 3 } };
     case "spinner":
       throw new Error("no spinner in this set: the desktop's painter has it");
     case "rim":
-      throw new Error("no rim in this set: the desktop's painter has it");
+      throw new Error("no rim on purpose");
   }
 }, {
   onFailed: f => process.stderr.write(`painter-check: not painted: ${f.kind}: ${f.detail}\n`),

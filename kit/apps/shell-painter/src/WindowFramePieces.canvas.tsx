@@ -2,16 +2,16 @@
 // docs/painter.md), each rendered off screen as the painter renders it, at 1x and 2x, in light and
 // dark, for an active and an inactive window, beside the frame assembled from those same pictures
 // the way the compositor puts them together: the shadow cut in nine and stretched around the
-// window, the bar's start and end with its middle stretched between them, the controls and the
-// title over the bar, the four corners cut by the corner mask, and the light line on the window's
-// edge cut in nine as the shadow is, over all of it. The frame is assembled at the
+// window, the controls and the title over the bar, and the light line on the window's edge cut in
+// nine as the shadow is, over all of it. The bar behind the controls is the compositor's own, our
+// windows' material; it is opaque here, as where nothing is blurred. The frame is assembled at the
 // design's geometry (a 38-point bar, the lights 12 points wide with the first one's center 19 in
 // from the corner, the corner radius 18); the compositor still asks for its older sizes (a
 // 28-point bar, 14-point buttons, radius 10) until its constants change. Two more rows: a long
 // title that must be cut, and a title in a right-to-left script. Last, the spinner's sheet (D202)
 // at 1x and 2x, as the compositor asks for it: 11 cells of 32 points a row, 116 phases.
 import { deflateSync } from "node:zlib";
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useState, type FC, type ReactElement } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Image, renderPicture, type Picture, type PieceAnswer, type PieceRequest } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -24,8 +24,6 @@ import { paint } from "./paint.tsx";
 /** The assembled window, in points, and the design's geometry. */
 const WINDOW = { width: 340, height: 150 };
 const BAR = 38;
-const CAP = 12;
-const MIDDLE = 32;
 const RADIUS = 18;
 const CONTROL = 20;
 const CONTROL_START = 9;
@@ -133,18 +131,9 @@ function nineSlice(dst: Picture, src: Picture, a: number, x: number, y: number, 
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) over(dst, x + i, y + j, src, col(i), row(j));
 }
 
-/** The window's four corners cut by the top-left corner's mask (its alpha), turned for each. */
-function cut(window: Picture, mask: Picture) {
-  const r = mask.width;
-  for (let j = 0; j < r; j++) {
-    for (let i = 0; i < r; i++) {
-      const alpha = mask.pixels[(j * r + i) * 4 + 3]!;
-      for (const [x, y] of [[i, j], [window.width - 1 - i, j], [i, window.height - 1 - j], [window.width - 1 - i, window.height - 1 - j]] as const) {
-        const d = (y * window.width + x) * 4;
-        for (let k = 0; k < 4; k++) window.pixels[d + k] = Math.round((window.pixels[d + k]! * alpha) / 255);
-      }
-    }
-  }
+/** The window cut by the alpha of its outline, a picture of the same size. */
+function cut(window: Picture, outline: Picture) {
+  for (let i = 0; i < window.pixels.length; i++) window.pixels[i] = Math.round((window.pixels[i]! * outline.pixels[i | 3]!) / 255);
 }
 
 /** Every piece of a frame, painted as the painter paints it, and the frame they assemble into. */
@@ -160,9 +149,6 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
     return { picture, answer };
   };
   const look = isActive ? "normal" : "inactive";
-  const start = await ask("Bar start", { piece: "barStart", width: CAP, height: BAR, isActive });
-  const middle = await ask("Bar middle", { piece: "barMiddle", width: MIDDLE, height: BAR, isActive });
-  const end = await ask("Bar end", { piece: "barEnd", width: CAP, height: BAR, isActive });
   const buttons = [];
   for (const button of ["close", "minimize", "zoom"] as const) {
     buttons.push(await ask(`${button[0]!.toUpperCase()}${button.slice(1)}`, { piece: "button", width: CONTROL, height: CONTROL, button, look }));
@@ -173,7 +159,6 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   }
   const titleWidth = WINDOW.width - 2 * TITLE_INSET;
   const titlePiece = await ask("Title", { piece: "title", width: titleWidth, height: BAR, isActive, title });
-  const mask = await ask("Corner mask", { piece: "cornerMask", width: RADIUS, height: RADIUS, radius: RADIUS });
   // The shadow at the size the compositor asks it at (`shadow_key`, desktop/compositor/src/frames.rs):
   // twice the largest reach and the corner's whole curve, plus one. A continuous corner runs 1.25
   // times its radius, here with the line one point outside the window. The active window's holds
@@ -189,15 +174,13 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
 
   const w = px(WINDOW.width);
   const h = px(WINDOW.height);
-  const content = await renderPicture(<Content />, { width: WINDOW.width, height: WINDOW.height, scale, appearance });
+  const own = (element: ReactElement, height: number) => renderPicture(element, { width: WINDOW.width, height, scale, appearance });
   const window = blank(w, h);
-  place(window, content, 0, 0);
-  place(window, start.picture, 0, 0);
-  place(window, middle.picture, px(CAP), 0, w - 2 * px(CAP), px(BAR));
-  place(window, end.picture, w - px(CAP), 0);
+  place(window, await own(<Content />, WINDOW.height), 0, 0);
+  place(window, await own(<Ground />, BAR), 0, 0);
   buttons.forEach((b, i) => place(window, b.picture, px(CONTROL_START + i * CONTROL), px(CONTROL_START)));
   place(window, titlePiece.picture, px(TITLE_INSET), 0);
-  cut(window, mask.picture);
+  cut(window, await own(<Outline />, WINDOW.height));
   nineSlice(window, rim.picture, px(curve), 0, 0, w, h);
   const b = px(shadow.answer.reach ?? 0);
   const a = px(shadow.answer.corner ?? 0);
@@ -253,6 +236,20 @@ const Content = tiwi.view`
   w-full
   h-full
   bg-surface-1
+`;
+
+const Ground = tiwi.view`
+  w-full
+  h-full
+  bg-chrome
+`;
+
+const Outline = tiwi.view`
+  w-full
+  h-full
+  rounded-window
+  corner-continuous
+  bg-black
 `;
 
 const Page = tiwi.view`
