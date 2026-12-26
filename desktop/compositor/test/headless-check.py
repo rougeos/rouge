@@ -5958,10 +5958,10 @@ def painter(renderer, target, work):
     # (T312), and these checks count the pieces shown.
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_POINTER": "off"}
     BLUE, RED, GREY, BACK = (0x33, 0x66, 0xcc), (0xcc, 0x33, 0x33), (0x80, 0x80, 0x80), (40, 46, 58)
-    # The fallback made in code: a plain bar, a disc, no title.
-    FALLBACK = [(0xd8, 0xd8, 0xd8), GREY, BACK]
+    # The fallback made in code: two discs, no title.
+    FALLBACK = [GREY, GREY, BACK]
     shown = [  # kind, state, w, h, x, y
-        (1, 0, 120, 24, 40, 40),   # bar_middle
+        (3, 8, 120, 24, 40, 40),   # button: zoom, wide
         (3, 0, 20, 20, 200, 42),   # button: close
         (6, 0, 160, 24, 260, 40),  # title
     ]
@@ -6106,7 +6106,7 @@ def painter(renderer, target, work):
         """A piece shown now, that nothing was asked for before: its color
         once it is painted, or what it is after 3 s."""
         at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 85, 132)
-        ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 1, "width": 90, "height": 24, "x": 40, "y": 120})
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 1, "width": 90, "height": 24, "x": 40, "y": 120})
         wait_for(lambda: close(at(), RED), 3)
         return at()
 
@@ -6237,7 +6237,7 @@ def painter(renderer, target, work):
         wait_for(lambda: lines(name, "switched to set `a`"), 3)
         forty = [(20 + i, 40 + (i % 10) * 70, 300 + (i // 10) * 40) for i in range(40)]
         for w, x, y in forty:
-            ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 0, "width": w, "height": 10, "x": x, "y": y})
+            ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 0, "width": w, "height": 10, "x": x, "y": y})
 
         def last8():
             _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
@@ -6508,8 +6508,9 @@ def server_frames(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
     BAR, BACK = 28, (40, 46, 58)
-    ACTIVE, INACTIVE, BUTTON, PRESSED, DIMMED, TITLE = (0x33, 0x66, 0xcc), (0xa0, 0xa8, 0xb0), (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22)
-    FB_BAR, FB_BAR_INACTIVE, FB_DISC_INACTIVE = (0xd8, 0xd8, 0xd8), (0xf0, 0xf0, 0xf0), (0xc0, 0xc0, 0xc0)
+    GROUND = bar_ground()
+    BUTTON, PRESSED, DIMMED, TITLE, TITLE_INACTIVE = (0xcc, 0x88, 0x00), (0x66, 0x44, 0x00), (0x99, 0x99, 0x99), (0x22, 0x22, 0x22), (0x55, 0x55, 0x55)
+    FB_DISC, FB_DISC_INACTIVE = (0x80, 0x80, 0x80), (0xc0, 0xc0, 0xc0)
     BLACK, GREY, C1 = (0, 0, 0), (0x60, 0x60, 0x60), (0x33, 0x55, 0xaa)
 
     def run_one(name, scale, body, painter=True, asked=""):
@@ -6568,13 +6569,13 @@ def server_frames(renderer, target, work):
               f"{name}: a window that asks server side gets a frame whose bar is above its content: {w1.get('decorated')} {fr} (frame)")
         check(w2.get("decorated") is False and not w2.get("frame"),
               f"{name}: one that asks client side gets none: {w2.get('decorated')} (frame)")
-        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["title"]), TITLE), 5)
         rows = pic(ctl)
         q = points(w1)
         got = {k: at(rows, scale, *v) for k, v in q.items()}
-        want = {"start": ACTIVE, "middle": ACTIVE, "end": ACTIVE, "close": BUTTON, "minimize": DIMMED, "zoom": BUTTON, "title": TITLE, "above": BACK}
-        check(all(close(got[k], want[k]) for k in want), f"{name}: the bar, its three buttons on the left and the title, from the painter's pieces, "
-              f"minimize drawn disabled (its inactive piece) on the active window: {got} (bar; D202 3)")
+        want = {"start": GROUND, "middle": GROUND, "end": GROUND, "close": BUTTON, "minimize": DIMMED, "zoom": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k], 3) for k in want), f"{name}: the bar is our own windows' material over the blur of the desktop, with the painter's three "
+              f"buttons on the left and its title, minimize drawn disabled (its inactive piece) on the active window: {got}, want {want} (bar; D202 3, T828)")
         x2, y2 = w2["x"], w2["y"]
         check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
 
@@ -6591,7 +6592,7 @@ def server_frames(renderer, target, work):
         cut = [at(rows, scale, fx + 1, fy + 1), at(rows, scale, fx + fw - 2, fy + 1), at(rows, scale, x + 1, y + ht - 2), at(rows, scale, x + wd - 2, y + ht - 2)]
         kept = [at(rows, scale, fx + 1, fy + 16), at(rows, scale, fx + fw - 2, fy + 16), at(rows, scale, x + 1, y + ht - 16), at(rows, scale, x + wd - 2, y + ht - 16)]
         # (What is outside the content's bottom corners may be the window below.)
-        check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k) for c, k in zip(kept, (ACTIVE, ACTIVE, C1, C1))),
+        check(all(close(c, BACK) for c in cut[:2]) and not any(close(c, C1) for c in cut[2:]) and all(close(c, k, 3) for c, k in zip(kept, (GROUND, GROUND, C1, C1))),
               f"{name}: the frame's four corners are rounded (the bar's top, the content's bottom): outside {cut}, inside {kept} (corners)")
         # At the design's window radius (`rounded-window`, 18 points,
         # kit/design/tokens.md), as a shaped window's, top and bottom alike
@@ -6599,8 +6600,7 @@ def server_frames(renderer, target, work):
         # the bottom ones read as square). In pixels from each corner, at
         # scale 1: (3, 3) and (1, 8) are outside the continuous corner at 18
         # and inside it at 10; (6, 6) is inside both; on the top row, (12, 0)
-        # is outside the curve's anti-aliased edge at 18 (the bar's start
-        # and end pieces must be as wide as the corner), (13, 1) inside.
+        # is outside the curve's anti-aliased edge at 18, (13, 1) inside.
         def corner(i, j, right, bottom):
             return at(rows, scale, (fx + fw - 1 - i) if right else (fx + i), (y + ht - 1 - j) if bottom else (fy + j))
         out_px, in_px = [(3, 3), (1, 8), (8, 1)], [(6, 6)]
@@ -6610,21 +6610,22 @@ def server_frames(renderer, target, work):
         edge = [corner(12, 0, rt, False) for rt in (False, True)]
         edge_in = [corner(13, 1, rt, False) for rt in (False, True)]
         check(all(close(c, BACK) for c in top) and not any(close(c, C1) for c in bottom)
-              and all(close(c, k) for c, k in zip(inside, (ACTIVE, ACTIVE, C1, C1)))
-              and not any(close(c, ACTIVE) for c in edge) and all(close(c, ACTIVE) for c in edge_in),
+              and all(close(c, k, 3) for c, k in zip(inside, (GROUND, GROUND, C1, C1)))
+              and not any(close(c, GROUND, 3) for c in edge) and all(close(c, GROUND, 3) for c in edge_in),
               f"{name}: the frame's corners are the design's window radius, 18 points, top and bottom: outside {top} {bottom}, "
               f"inside {inside}, the top row's edge {edge} {edge_in} (corners, T450)")
 
         # Active and inactive follow the focus.
         ask(ctl, {"cmd": "test_click", "x": x2 + 150, "y": y2 + 100})
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), INACTIVE) and close(at(pic(ctl), scale, *points(w1)["close"]), DIMMED), 3)
-        check(ok, f"{name}: with the focus elsewhere the bar and the buttons are the inactive pieces (active, inactive)")
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["title"]), TITLE_INACTIVE) and close(at(pic(ctl), scale, *points(w1)["close"]), DIMMED), 3)
+        same = at(pic(ctl), scale, *points(w1)["end"])
+        check(ok and close(same, GROUND, 3), f"{name}: with the focus elsewhere the title and the buttons are the inactive pieces, on the same bar: {same} (active, inactive)")
         got = wait_for(lambda: (lambda r: (at(r, scale, fx - 12, my), at(r, scale, fx - 13, my)))(pic(ctl)) if close(at(pic(ctl), scale, fx - 12, my), GREY) else None, 3) \
             or (at(pic(ctl), scale, fx - 12, my), None)
         check(close(got[0], GREY) and got[1] is not None and close(got[1], BACK),
               f"{name}: an inactive frame's shadow is the inactive piece, reaching 12 points: {got} (shadow, inactive)")
         ask(ctl, {"cmd": "test_click", "x": w1["x"] + 150, "y": w1["y"] + 100})
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["title"]), TITLE), 3)
         check(ok, f"{name}: and the active ones when it comes back (active, inactive)")
 
         # A drag on the bar moves the window; the app sees no press.
@@ -6636,7 +6637,7 @@ def server_frames(renderer, target, work):
         check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
               f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
         w1 = w1b
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["title"]), TITLE), 3)
         check(ok, f"{name}: and its frame stays active (move, T560)")
 
         # An edge outside the content resizes from it.
@@ -6668,10 +6669,10 @@ def server_frames(renderer, target, work):
         out = (int(SIZE[0] / scale), int(SIZE[1] / scale))
         check(m.get("maximized") and (m["x"], m["y"], m["width"], m["height"]) == (0, BAR, out[0], out[1] - BAR),
               f"{name}: a double press on the bar zooms, the bar inside the output: {m['x']},{m['y']} {m['width']}x{m['height']} (double press)")
-        wait_for(lambda: close(at(pic(ctl), scale, 1, 1), ACTIVE), 3)
+        wait_for(lambda: close(at(pic(ctl), scale, 1, 1), GROUND, 3), 3)
         rows = pic(ctl)
         sq = [at(rows, scale, 1, 1), at(rows, scale, out[0] - 2, 1), at(rows, scale, 1, out[1] - 2), at(rows, scale, out[0] - 2, out[1] - 2)]
-        check(all(close(c, k) for c, k in zip(sq, (ACTIVE, ACTIVE, C1, C1))), f"{name}: a maximized frame is square, with no shadow: {sq} (corners)")
+        check(all(close(c, k, 3) for c, k in zip(sq, (GROUND, GROUND, C1, C1))), f"{name}: a maximized frame is square, with no shadow: {sq} (corners)")
         sx, sy = points(m)["middle"]
         for _ in range(2):
             ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
@@ -6763,12 +6764,12 @@ def server_frames(renderer, target, work):
     def scale2(comp, ctl, cenv, probes, scale):
         p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
         w = byid(ctl, id1)
-        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["title"]), TITLE), 5)
         rows = pic(ctl)
         q = points(w)
         got = {k: at(rows, scale, *q[k]) for k in ("start", "end", "close", "title", "above")}
-        want = {"start": ACTIVE, "end": ACTIVE, "close": BUTTON, "title": TITLE, "above": BACK}
-        check(all(close(got[k], want[k]) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
+        want = {"start": GROUND, "end": GROUND, "close": BUTTON, "title": TITLE, "above": BACK}
+        check(all(close(got[k], want[k], 3) for k in want), f"{renderer}: at scale 2, the bar and its pieces where expected: {got} (scale 2)")
 
     run_one(renderer + "-scale2", 2, scale2)
 
@@ -6776,21 +6777,19 @@ def server_frames(renderer, target, work):
         p1, id1 = open_window(ctl, cenv, probes, "3355aa", "server")
         w = byid(ctl, id1)
         q = points(w)
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), FB_BAR), 5)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), GROUND, 3), 5)
         rows = pic(ctl)
         got = {k: at(rows, scale, *q[k]) for k in ("start", "middle", "end", "close", "title")}
-        want = {"start": FB_BAR, "middle": FB_BAR, "end": FB_BAR, "close": (0x80, 0x80, 0x80), "title": FB_BAR}
-        check(ok and all(close(got[k], want[k]) for k in want),
-              f"{renderer}: with no painter the frame is the fallback made in code, a plain bar and gray buttons, no title: {got} (fallback)")
-        # Another window takes the focus: the inactive fallback is paler.
+        want = {"start": GROUND, "middle": GROUND, "end": GROUND, "close": FB_DISC, "title": GROUND}
+        check(ok and all(close(got[k], want[k], 3) for k in want),
+              f"{renderer}: with no painter the bar is the same, with gray buttons made in code and no title: {got} (fallback)")
+        # Another window takes the focus: the inactive buttons are paler.
         p2 = Probe(target, cenv)
         probes.append(p2)
         p2("toplevel 200 100 aa5533")
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["end"]), FB_BAR_INACTIVE), 3)
-        rows = pic(ctl)
-        got = {k: at(rows, scale, *q[k]) for k in ("end", "close")}
-        check(ok and close(got["close"], FB_DISC_INACTIVE) and not byid(ctl, id1)["focused"],
-              f"{renderer}: the inactive fallback is visibly paler (bar f0, discs c0): {got} (fallback, inactive)")
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *q["close"]), FB_DISC_INACTIVE), 3)
+        check(ok and not byid(ctl, id1)["focused"],
+              f"{renderer}: the inactive buttons made in code are visibly paler: {at(pic(ctl), scale, *q['close'])} (fallback, inactive)")
 
     run_one(renderer + "-fallback", 1, fallback, painter=False)
 
@@ -6824,13 +6823,14 @@ def server_frames(renderer, target, work):
         at_corner = lambda right, bottom, i, j: pixel(rows, X + (W - 1 - i if right else i), Y + (H - 1 - j if bottom else j))
         for right, bottom in ((False, False), (True, False), (False, True), (True, True)):
             crossed = min(max(yellow(at_corner(right, bottom, i, j)) for i in range(run)) for j in range(run))
-            diagonal = [yellow(at_corner(right, bottom, i, i)) for i in range(9 * scale)]
+            # (As far as the first button, which is yellow too.)
+            diagonal = [yellow(at_corner(right, bottom, i, i)) for i in range(8 * scale)]
             first = next((i for i, v in enumerate(diagonal) if v > 40), None)
             check(crossed > 90 and first is not None and 4 * scale <= first <= 5 * scale and max(diagonal[7 * scale:]) <= 0,
                   f"{renderer}: at scale {scale} the line follows the {'bottom' if bottom else 'top'} {'right' if right else 'left'} corner: "
                   f"the least a row has {crossed}, on the diagonal from pixel {first} (rim)")
         # The same with the keyboard elsewhere; none on a window that has no bar of ours.
-        p2, id2 = open_window(ctl, cenv, probes, "aa5533", None)
+        p2, id2 = open_window(ctl, cenv, probes, "5533aa", None)
         ask(ctl, {"cmd": "test_radius", "id": id2, "radius": 18})
         wait_for(lambda: byid(ctl, id2)["framed"] and not byid(ctl, id1)["focused"], 3)
         time.sleep(0.2)
@@ -6857,12 +6857,12 @@ def server_frames(renderer, target, work):
         fr = byid(ctl, id1)["frame"]
         X, Y, W, H = (int(v * scale) for v in (fr["x"], fr["y"], fr["width"], fr["height"]))
         lit = lambda c: tuple(round(v + (255 - v) * 230 / 255) for v in c)
-        wait_for(lambda: close(pixel(pic(ctl), X + W // 2, Y), lit(FB_BAR)), 5)
+        wait_for(lambda: close(pixel(pic(ctl), X + W // 2, Y), lit(GROUND), 3), 5)
         rows = pic(ctl)
         got = {"top": [pixel(rows, X + W // 2, Y + d) for d in (0, 1)], "bar's side": [pixel(rows, X + d, Y + 25 * scale) for d in (0, 1)],
                "content's side": [pixel(rows, X + W - 1 - d, Y + H // 2) for d in (0, 1)], "bottom": [pixel(rows, X + W // 2, Y + H - 1 - d) for d in (0, 1)]}
-        want = {"top": FB_BAR, "bar's side": FB_BAR, "content's side": C1, "bottom": C1}
-        check(all(close(got[k][0], lit(c)) and close(got[k][1], c) for k, c in want.items()),
+        want = {"top": GROUND, "bar's side": GROUND, "content's side": C1, "bottom": C1}
+        check(all(close(got[k][0], lit(c), 3) and close(got[k][1], c, 3) for k, c in want.items()),
               f"{renderer}: at scale {scale} with no painter the light line is made in code, one pixel wide on every side: {got} (rim, fallback)")
 
     for scale in (1, 2):
@@ -6874,7 +6874,7 @@ def server_frames(renderer, target, work):
         r1 = p1("kde-decoration server")
         p1("frame 300")
         w = byid(ctl, id1)
-        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["end"]), ACTIVE), 5)
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(byid(ctl, id1))["title"]), TITLE), 5)
         check(w.get("decorated") is True and w.get("frame") and ok and r1.endswith("modes 1"),
               f"{renderer}: a window that asks server side through KDE's protocol gets the same frame: {r1}, {w.get('decorated')} (kde)")
         r2 = p1("kde-decoration client")
@@ -6904,7 +6904,7 @@ def shapes(renderer, target, work):
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "600"}
-    BACK, C1, BUTTON, ACTIVE, DIMMED = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x33, 0x66, 0xcc), (0x99, 0x99, 0x99)
+    BACK, C1, BUTTON, DIMMED = (40, 46, 58), (0x33, 0x55, 0xaa), (0xcc, 0x88, 0x00), (0x99, 0x99, 0x99)
     extra = ("--no-shell-folders", "--shell", f"{tp} --set s --styled")
     comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-shape", env, extra)
     logname = os.path.join(rt, renderer + "-shape.log")
@@ -7062,8 +7062,9 @@ def shapes(renderer, target, work):
         light_bar = bar_at()
         p1("shape appearance 1")
         p1("shape commit")
-        followed = wait_for(lambda: close(bar_at(), light_bar[::-1]) and not close(light_bar, light_bar[::-1]), 5)
-        check(followed, f"{name}: the bar of a server-framed window follows the appearance it says: {light_bar} then {bar_at()} (server frame; T812)")
+        followed = wait_for(lambda: close(bar_at(), bar_ground(dark=True), 3), 5)
+        check(followed and close(light_bar, bar_ground(), 3),
+              f"{name}: the bar of a server-framed window follows the appearance it says: {light_bar} then {bar_at()} (server frame; T812)")
         p1("shape appearance 0")
         p1("shape commit")
         p1("decoration")
@@ -7815,18 +7816,19 @@ def dark_fallback(renderer, target, work):
     def followed(p, i, place, light, dark):
         """What is drawn at a place, and what is reported, as the window says light, dark, light."""
         seen = []
+        as_color = lambda v: (v,) * 3 if isinstance(v, int) else v
         for said, want in ((None, light), (1, dark), (0, light)):
             if said is not None:
                 p(f"shape appearance {said}")
                 p("shape commit")
-            wait_for(lambda: close(pixel(pic(), *place), (want,) * 3), 3)
+            wait_for(lambda: close(pixel(pic(), *place), as_color(want), 3), 3)
             seen.append((pixel(pic(), *place), (byid(i).get("shape") or {}).get("dark")))
-        return seen, all(close(got, (want,) * 3) and told is (want == dark) for (got, told), want in zip(seen, (light, dark, light)))
+        return seen, all(close(got, as_color(want), 3) and told is (want == dark) for (got, told), want in zip(seen, (light, dark, light)))
 
     try:
         p1, i1 = new(300, 200, "decoration server")
         fr = byid(i1)["frame"]
-        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), 0xd8, 0x38)
+        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), bar_ground(), bar_ground(dark=True))
         check(ok, f"{name}: with no painter, our bar is dark on a window that says it is, and light again: {seen} (T812)")
         p2, i2 = new(300, 200, "shape radius 10", "shape controls 10 20", "shape commit")
         w = byid(i2)
@@ -9625,18 +9627,18 @@ def scales(renderer, target, work):
               f"{name}: a client that draws at 1 is enlarged to 300x200 pixels, each of its pixels a sharp 2x2 block: {miss} differ, edge {edge} (scale 2, at 1 enlarged)")
         pr.close()
         probes.remove(pr)
-        # A frame's pieces at 2: its 1 pt line is 2 device pixels.
+        # A frame's pieces at 2: the title's 1 pt line is 2 device pixels.
         pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa")
         pr("decoration server")
         pr("frame 500")
         w = next((v for v in q(ctl, {"cmd": "windows"}).get("windows", []) if w and v["id"] == w["id"]), w)
-        x, y = 2 * w["x"] + 100, 2 * w["y"]
+        x, y = 2 * w["x"] + 200, 2 * w["y"]
         rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x, y - 1) == GREEN and r, 5) or pic(ctl)
         n = 0
         while rows and n < 10 and pixel(rows, x, y - 1 - n) == GREEN:
             n += 1
         check(n == 2 and rows and close(pixel(rows, x, y), BLUE),
-              f"{name}: a frame's pieces are asked at 2: the bar's 1 pt line is {n} device pixels, then the window (scale 2, frame line)")
+              f"{name}: a frame's pieces are asked at 2: the title's 1 pt line is {n} device pixels, then the window (scale 2, frame line)")
         # The pointer lands where it is drawn. A painter runs here, so the
         # cursor is ours (T312): the test painter's stand-in for "default",
         # its hot spot one white pixel, its name's color below and right,
@@ -9689,7 +9691,7 @@ def scales(renderer, target, work):
 
     def settled(ctl, scale, want=None):
         """The picture once the frame's pieces at this scale have come (the
-        line under the first window's bar): equal to `want` if given."""
+        line under the first window's title): equal to `want` if given."""
         def ok():
             r = pic(ctl)
             if r is None:
@@ -9697,8 +9699,7 @@ def scales(renderer, target, work):
             ws = sorted(q(ctl, {"cmd": "windows"}).get("windows", []), key=lambda w: w["id"])
             if not ws:
                 return None
-            # The bar's start (the title is in its middle).
-            x, y = int((ws[0]["x"] + 4) * scale), int(ws[0]["y"] * scale)
+            x, y = int((ws[0]["x"] + ws[0]["width"] / 2) * scale), int(ws[0]["y"] * scale)
             if pixel(r, x, y - 1) != GREEN:
                 return None
             return r if want is None or r == want else None
@@ -9919,23 +9920,25 @@ def scale_ways(renderer, target, work):
             check(told.startswith("buffer 2 "), f"{name}: at {scale:.4f} exact, a whole-scale client is told 2 and shrunk: {told} (exact {step}, whole client)")
             pr.close(); pr2.close()
             probes.clear()
-            # A frame's 1 pt line: the nearest whole number of pixels (D205),
-            # unbroken across the bar's pieces, the content on the next row.
+            # A frame's 1 pt line (the title's): the nearest whole number of
+            # pixels (D205). The bar's last row is unbroken, the content on
+            # the next.
             pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+                mid = (x0 + x1) // 2
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
                 n = 0
-                while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+                while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1
-                broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+                broken = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 40, x1)) if not close(pixel(rows, x, y - 1), bar_ground(), 3)] if rows else ["no picture"]
                 # The content: the probe's pattern, whose blue is 0x33.
                 content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
                 check(n == round_half_up(scale) and not broken and content,
-                      f"{name}: at {scale:.4f} exact, a frame's 1 pt line is {n} pixels (want {round_half_up(scale)}), broken at {broken[:5]}, then the content on the next row: {content} (exact {step}, frame line)")
+                      f"{name}: at {scale:.4f} exact, a frame's 1 pt line is {n} pixels (want {round_half_up(scale)}), the bar's last row broken at {broken[:5]}, then the content on the next row: {content} (exact {step}, frame line)")
         finally:
             finish(comp, log, probes)
 
@@ -9973,24 +9976,24 @@ def scale_ways(renderer, target, work):
         check(ok, f"{name}: at 1.5, two fractional windows side by side meet at pixel {meet}: the first's last column and the second's first, unblended, no gap: {left and left[:3]} | {right and right[:3]} (neighbours 1.5, no gap or blur)")
         pa.close(); pb.close()
         probes.clear()
-        # A framed window: its bar's 1 pt line is 2 pixels (1.5 rounded,
-        # D205), unbroken across the bar's three pieces, and the content
-        # starts on the next row.
+        # A framed window: its title's 1 pt line is 2 pixels (1.5 rounded,
+        # D205), the bar's last row is unbroken, and the content starts on
+        # the next.
         pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
         if c:
             x0, x1, y = round_half_up(c["x"] * 1.5), round_half_up((c["x"] + c["width"]) * 1.5), round_half_up(c["y"] * 1.5)
-            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
+            mid = (x0 + x1) // 2
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
             n = 0
-            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+            while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                 n += 1
-            # The line's rows across the whole bar (the corners aside).
-            broken = [x for x in list(range(x0 + 2, x0 + 40)) + list(range(x1 - 40, x1 - 2)) if rows and pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            broken = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 40, x1)) if not close(pixel(rows, x, y - 1), bar_ground(), 3)] if rows else ["no picture"]
             content = pixel(rows, x0 + 20, y)[2] == 0x33 if rows else False
             check(n == 2 and not broken and content,
-                  f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
+                  f"{name}: at 1.5, a frame's 1 pt line is {n} pixels, the bar's last row broken at {broken[:5]}, then the content on the next row: {content} (neighbours 1.5, frame)")
         else:
             check(False, f"{name}: at 1.5, a framed window opens (neighbours 1.5, frame)")
     finally:
@@ -10208,10 +10211,10 @@ def scale_follow(renderer, target, work):
     # same wherever it sits: moved by 7 and 5 points at a time (a move of
     # a point is under the drag's threshold; 7 and 5 put its corner on
     # every fraction of a pixel these scales have), everything of it
-    # (bar, line, buttons, shadow, content) is the same picture shifted by
-    # whole pixels, its bar's line runs exactly over its content's columns,
-    # and its content starts on the row under the line. At 1 and 2 this
-    # held before; they are the control.
+    # (bar, buttons, shadow, content) is the same picture shifted by whole
+    # pixels, its bar's last row runs exactly over its content's columns,
+    # and its content starts on the row under it. At 1 and 2 this held
+    # before; they are the control.
     for scale in (1, 2, 1.25, 1.5, 1.75):
         comp, ctl, cenv, log = comp_at(("--scale", str(scale)))
         probes = []
@@ -10243,12 +10246,13 @@ def scale_follow(renderer, target, work):
                 seen.append(((w["x"], w["y"]), (x0, y0, x1, y1)))
                 if (r0, g0) != (0, 0):
                     faults.append(f"{(w['x'], w['y'])}: the content's first column or row is covered ({r0}, {g0})")
-                # The line at the bar's two ends (its middle is under the
-                # test painter's title, which has no line).
-                line = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 39, x1 + 1)) if pixel(rows, x, y0 - 1) != GREEN]
-                beyond = [x for x in (x0 - 1, x1 + 1) if pixel(rows, x, y0 - 1) == GREEN]
+                # The bar's last row at its two ends (the test painter's title
+                # is in its middle).
+                is_bar = lambda x: close(pixel(rows, x, y0 - 1), bar_ground(), 3)
+                line = [x for x in list(range(x0, x0 + 40)) + list(range(x1 - 39, x1 + 1)) if not is_bar(x)]
+                beyond = [x for x in (x0 - 1, x1 + 1) if is_bar(x)]
                 if line or beyond:
-                    faults.append(f"{(w['x'], w['y'])}: the line over the content's columns {x0}..{x1} is not green at {line[:4]}, green beyond at {beyond}")
+                    faults.append(f"{(w['x'], w['y'])}: the bar's last row over the content's columns {x0}..{x1} is not the bar at {line[:4]}, the bar beyond at {beyond}")
                 # The window's picture, from its content's first pixel.
                 patch = [pixel(rows, x0 + i, y0 + j) for j in range(-80, 0) for i in range(-30, x1 - x0 + 31)
                          if 0 <= x0 + i < PX[0] and 0 <= y0 + j < PX[1]]
@@ -10260,7 +10264,7 @@ def scale_follow(renderer, target, work):
             differ = [f for f in faults if "differ" in f]
             other = [f for f in faults if "differ" not in f]
             check(not faults and len(seen) == 4,
-                  f"{name}: at {scale}, a framed window moved 7 and 5 points at a time is drawn the same, its bar's line exactly over its content: {other[:2]} {differ[:3]} at {seen} (T352 C1, C2 b)")
+                  f"{name}: at {scale}, a framed window moved 7 and 5 points at a time is drawn the same, its bar exactly over its content: {other[:2]} {differ[:3]} at {seen} (T352 C1, C2 b)")
         finally:
             finish(comp, log, probes)
 
@@ -11679,7 +11683,7 @@ def scale_review(renderer, target, work):
         finish(comp, log, probes)
 
     # p2-a. After the shrink way fails when drawing, the frame's pieces are
-    # asked again at the exact scale: the bar's 1 pt line is 2 pixels of
+    # asked again at the exact scale: the title's 1 pt line is 2 pixels of
     # its colour at 1.5, sharp (in the shrink way it would be 1.5, blended).
     comp, ctl, cenv, log, _ = comp_at((1200, 900), ("--scale", "1.5", "--scale-way", "shrink"), painter=True)
     probes = []
@@ -11694,13 +11698,13 @@ def scale_review(renderer, target, work):
         c = byid(ctl, c["id"]) if c else None
         n, broken, way = 0, ["no window"], out(ctl).get("way")
         if c:
-            x0, y = round_half_up(c["x"] * 1.5), round_half_up(c["y"] * 1.5)
-            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, x0 + 3, y - 1) == GREEN and r, 5) or pic(ctl)
-            while rows and n < 10 and pixel(rows, x0 + 3, y - 1 - n) == GREEN:
+            mid, y = round_half_up((c["x"] + c["width"] / 2) * 1.5), round_half_up(c["y"] * 1.5)
+            rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+            while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                 n += 1
-            broken = [x for x in range(x0 + 2, x0 + 40) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
+            broken = [x for x in range(mid - 20, mid + 20) if pixel(rows, x, y - 1) != GREEN] if rows else ["no picture"]
         check(way == "exact" and n == 2 and not broken,
-              f"{name}: after the shrink way fails when drawing, the frame is asked again at 1.5: the bar's 1 pt line {n} pixels of its colour, broken at {broken[:5]} ({way}) (p2-a)")
+              f"{name}: after the shrink way fails when drawing, the frame is asked again at 1.5: the title's 1 pt line {n} pixels of its colour, broken at {broken[:5]} ({way}) (p2-a)")
     finally:
         finish(comp, log, probes)
 
@@ -13207,6 +13211,16 @@ def saturate(c):
     return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
 
 
+def bar_ground(behind=BG, dark=False):
+    """What the bar the compositor draws is behind its buttons, over one plain color: our own
+    windows' material (T828; fill.rs)."""
+    return over("c21e1e1e" if dark else "ccffffff", saturate(behind))
+
+
+# The same where nothing is blurred: the material's opaque tone.
+BAR_OPAQUE, BAR_OPAQUE_DARK = (0xe5,) * 3, (0x18,) * 3
+
+
 def over(tint, c):
     # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
     a = int(tint[:2], 16)
@@ -13859,7 +13873,7 @@ def stuck(renderer, target, work):
     run_cenv = [None]
     run_log = [None]
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    BAR, BACK, C1, ACTIVE = 28, (40, 46, 58), (0x33, 0x55, 0xaa), (0x33, 0x66, 0xcc)
+    BAR, BACK, C1 = 28, (40, 46, 58), (0x33, 0x55, 0xaa)
     DARK = tuple(round(c * 0.65) for c in C1)
 
     def run_one(name, body, painter=True, extra_env=None):
@@ -13965,7 +13979,7 @@ def stuck(renderer, target, work):
         ok = wait_for(lambda: near(pixel(pic(ctl), x + 20, y + 20), DARK), 2)
         rows = pic(ctl)
         bar = pixel(rows, x + w["width"] - 4, y - BAR // 2)
-        check(marked and ok and near(bar, ACTIVE), f"{name}: a server-framed window: its content darkened, its bar live ({bar}) (D202 2, look)")
+        check(marked and ok and near(bar, bar_ground()), f"{name}: a server-framed window: its content darkened, its bar live ({bar}) (D202 2, look)")
         # The bar still moves it, as before.
         ask(ctl, {"cmd": "test_drag", "x": x + 100, "y": y - 14, "to_x": x + 60, "to_y": y + 16})
         park(ctl)
@@ -24257,6 +24271,206 @@ def fill_wallpaper(renderer, target, work):
             stop(comp, log)
 
 
+def bar_grounds(renderer, target, work):
+    """T828: what the bar the compositor draws is behind its buttons: our own windows' material, by
+    the code that draws theirs (blur.rs, fill.rs). Over plain colors, so that each picture is known:
+    the fill of our windows over the blur, light and dark, tinted; the blur of what is behind the
+    window, with nothing of the window itself (its content, its shadow); the opaque tone in every
+    frame with no blur there (off, failing, past the caps, where an app's own material goes first);
+    the rounded corners, and square ones maximized; and one kept picture at rest."""
+    BG, CONTENT = (0x40, 0x70, 0xa0), "e02020"
+    BAR = 28
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    size0 = SIZE
+
+    def run_at(scale):
+        global SIZE
+        name = f"{renderer} s{scale}"
+        rt = os.path.join(work, f"{renderer}-bars-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-bars-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}"))
+        finally:
+            SIZE = size0
+        probes = []
+
+        def windows():
+            return ask(ctl, {"cmd": "windows"})["windows"]
+
+        def new(cmd, *then):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            wid = wait_for(lambda: next((w["id"] for w in windows() if w["id"] not in before and w["mapped"]), None), 5)
+            for c in then:
+                pr(c)
+            pr("frame 500")
+            return pr, wid
+
+        def gone(pr):
+            pr.close()
+            probes.remove(pr)
+
+        def byid(i):
+            return next(w for w in windows() if w["id"] == i)
+
+        def rows():
+            return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+
+        def at(r, x, y):
+            return pixel(r, round(x * scale), round(y * scale))
+
+        def becomes(x, y, want, timeout=3, tol=3):
+            got = [None]
+
+            def ok():
+                got[0] = at(rows(), x, y)
+                return close(got[0], want, tol)
+            wait_for(ok, timeout, 0.1)
+            return close(got[0], want, tol), got[0]
+
+        def stats():
+            return ask(ctl, {"cmd": "material"})["stats"]
+
+        def material(**how):
+            ask(ctl, dict({"cmd": "set_material", "on": True}, **how))
+
+        framed = "decoration server"
+        light, dark = bar_ground(BG), bar_ground(BG, dark=True)
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            p, wid = new(f"toplevel 300 200 {CONTENT}", framed)
+            w = byid(wid)
+            x, y, wd = w["x"], w["y"], w["width"]
+            # Past the buttons, and no title: there is no painter here.
+            mid = (x + 200, y - BAR // 2)
+            ok, got = becomes(*mid, light)
+            check(ok, f"{name}: the bar is our windows' material over the blur of the desktop: {got}, want {light} (ground)")
+            # Every pixel of its last row and of its sides under the curve, beside the content and
+            # the shadow: neither is in its blur. (The light line is on the outermost pixels.)
+            r = rows()
+            edge = math.ceil(scale)
+            last = round(y * scale) - 1
+            off = [i for i in range(round(x * scale) + edge, round((x + wd) * scale) - edge) if not close(pixel(r, i, last), light, 3)]
+            sides = [pixel(r, i, round((y - 4) * scale)) for i in (round(x * scale) + edge, round((x + wd) * scale) - 1 - edge)]
+            check(not off and all(close(c, light, 3) for c in sides),
+                  f"{name}: right over the content and beside the shadow it is the same, neither of them in its blur: {len(off)} pixels of its last row differ, first {off[:3]}, its sides {sides} (backdrop)")
+            corners = [at(r, x + 1, y - BAR + 1), at(r, x + wd - 2, y - BAR + 1)]
+            check(not any(close(c, light, 12) for c in corners), f"{name}: its top corners are cut by the window's outline: {corners} (corners)")
+            # In the appearance the window says.
+            p("shape appearance 1")
+            p("shape commit")
+            ok, got = becomes(*mid, dark)
+            check(ok, f"{name}: dark on a window that says it is dark: {got}, want {dark} (dark)")
+            material(on=False)
+            ok, got = becomes(*mid, BAR_OPAQUE_DARK)
+            check(ok, f"{name}: with the blur off, dark's opaque tone: {got} (off)")
+            p("shape appearance 0")
+            p("shape commit")
+            ok, got = becomes(*mid, BAR_OPAQUE)
+            check(ok, f"{name}: and light's: {got} (off)")
+            material()
+            ok, got = becomes(*mid, light)
+            check(ok, f"{name}: the blur on again, the material's: {got} (off)")
+            # Tinted as every window's fill is.
+            ask(ctl, {"cmd": "set_tint", "color": "#ba6047"})
+            want = over("ccfff7ee", saturate(BG))
+            ok, got = becomes(*mid, want)
+            check(ok, f"{name}: tinted by the wallpaper's color as our windows are: {got}, want {want} (tint)")
+            ask(ctl, {"cmd": "set_tint", "color": None})
+            becomes(*mid, light)
+
+            # At rest: frames that change nothing behind the bar make no blur, and draw none of it.
+            s0, f0 = stats(), frames(ctl)
+            for i in range(6):
+                ask(ctl, {"cmd": "test_motion", "x": 1 + 3 * i, "y": 1})
+                p("frame 500")
+            s1, drawn = stats(), frames(ctl) - f0
+            check(drawn >= 4 and s1["blurs"] == s0["blurs"] and s1["kept"] == 1,
+                  f"{name}: {drawn} frames that change nothing behind the bar: {s1['blurs'] - s0['blurs']} blurs, {s1['kept']} picture kept (rest)")
+
+            # What is behind the window is what shows: a window under it, and its own content not.
+            q, under = new("toplevel 700 400 2060c0", framed)
+            ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+            u = byid(under)
+            inside = u["x"] + 60 < x and u["x"] + u["width"] - 60 > x + wd and u["y"] + 60 < y - BAR and u["y"] + u["height"] - 60 > y
+            over_window = bar_ground((0x20, 0x60, 0xc0))
+            if not byid(wid)["focused"] or not inside:
+                check(False, f"{name}: the first window is in front, over the middle of the second: {byid(wid)} over {u} (behind)")
+            ok, got = becomes(*mid, over_window)
+            check(ok, f"{name}: over another window, the blur of that one: {got}, want {over_window} (behind)")
+            s0 = stats()
+            check(s0["materials"] == 2 and s0["admitted"] == 2, f"{name}: two bars, two blurs: {s0['materials']}, {s0['admitted']} (behind)")
+            gone(q)
+            becomes(*mid, light)
+
+            # Failing: never the material's color over a sharp desktop, in any frame.
+            seen = set()
+            material(fail=True, retry_ms=60000)
+            ask(ctl, {"cmd": "bench", "frames": 1, "reblur": True}, timeout=60)
+            for _ in range(4):
+                seen.add(at(rows(), *mid))
+                time.sleep(0.05)
+            bad = [c for c in seen if not (close(c, BAR_OPAQUE) or close(c, light, 3))]
+            ok, got = becomes(*mid, BAR_OPAQUE)
+            check(ok and not bad, f"{name}: every blur failing, the opaque tone: {got}, seen {sorted(seen)} (failing)")
+            material(fail=False, retry_ms=100)
+            ok, got = becomes(*mid, light, timeout=8)
+            check(ok, f"{name}: and the material's when it comes back: {got} (failing)")
+
+            # Past the caps: 32 apps' own materials, with this window in front of them all and with
+            # the keyboard. They have their blur, and the bar the opaque tone, frame after frame.
+            for k in range(32):
+                new("toplevel 40 30 03000000", "material win rects 0 0 40 30 0", "material win fill ffffffcc", "material win commit")
+                if k == 30:
+                    # One place is left: the bar has it.
+                    ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+                    ok, got = becomes(*mid, light, tol=60)
+                    st = stats()
+                    check(st["materials"] == 32 and st["admitted"] == 32, f"{name}: 31 apps' materials and a bar: {st['admitted']} blurs of {st['materials']} (caps)")
+            ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
+            wait_for(lambda: stats()["materials"] == 33, 5)
+            ok, got = becomes(*mid, BAR_OPAQUE)
+            s0, f0 = stats(), frames(ctl)
+            r = rows()
+            sharp = [w["id"] for w in windows() if w["width"] == 40 and not close(at(r, w["x"] + 20, w["y"] + 15), bar_ground(BG), 40)]
+            for i in range(4):
+                ask(ctl, {"cmd": "test_motion", "x": 1 + 3 * i, "y": 1})
+                p("frame 500")
+            s1 = stats()
+            check(ok and byid(wid)["focused"] and s1["materials"] == 33 and s1["admitted"] == 32 and s1["kept"] == 32,
+                  f"{name}: 32 apps' materials and a bar in front of them: {s1['admitted']} blurs of {s1['materials']}, the bar without: {got} (caps)")
+            check(frames(ctl) - f0 >= 3 and s1["blurs"] == s0["blurs"], f"{name}: and nothing is blurred again for it at rest: {s1['blurs'] - s0['blurs']} (caps)")
+            for pr in [v for v in probes if v is not p]:
+                gone(pr)
+            ok, got = becomes(*mid, light)
+            check(ok, f"{name}: the others gone, the material's again: {got} (caps)")
+
+            # Maximized: to the output's corners.
+            p("maximize")
+            p("frame 500")
+            wait_for(lambda: byid(wid)["maximized"], 3)
+            ok, got = becomes(size0[0] - 2, 1, light)
+            check(ok and close(at(rows(), 1, 1), light, 3), f"{name}: maximized, it is square: {got} (maximized)")
+        finally:
+            for pr in list(probes):
+                pr.close()
+            stop(comp, log)
+
+    for scale in (1, 1.5):
+        run_at(scale)
+
+
 def popup_exit(renderer, target, work):
     """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
     destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
@@ -26784,7 +26998,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, bar_grounds, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
