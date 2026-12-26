@@ -4444,8 +4444,9 @@ def windows_come_back(renderer, target, work):
         return tuple(next(k["place"]["rect"] for k in json.load(open(record))["places"] if k["app"] == FILM and k["name"] == name))
 
     def marks():
-        g = json.load(open(guard))
-        return g["is_restoring"], g["is_running"]
+        if os.path.exists(guard):
+            g = json.load(open(guard))
+            return g["is_restoring"], g["is_running"]
 
     def call(text=b'{"method":"com.rougeos.Session.Ending","parameters":{}}\0', within=3):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -4849,10 +4850,10 @@ def windows_come_back(renderer, target, work):
         last("s open l 200 100 aa5533 server")
         s = call()
         last("s close l")
-        r = answer(s), on_disk() == FIVE, os.path.exists(guard)
-        wait_for(lambda: os.path.exists(guard) and marks() == (False, False), 5)
+        r = answer(s), on_disk() == FIVE, marks()
+        wait_for(lambda: marks() == (False, False), 5)
         end()
-        says(r == (DONE, True, False) and [e[0] for e in on_disk()] == ["Last", *(e[0] for e in FIVE)], f"what was open as the end was told is in it, whatever went since, beside what the last session left: {r}, {on_disk()}")
+        says(r == (DONE, True, None) and [e[0] for e in on_disk()] == ["Last", *(e[0] for e in FIVE)], f"what was open as the end was told is in it, whatever went since, beside what the last session left: {r}, {on_disk()}")
 
         # An app that asks before it is decided what comes back.
         for what, shift, want in (("no Shift", False, ("two one done", (True, True), ([], []))), ("Shift held", True, ("done", (False, True), ([], ALL)))):
@@ -4867,6 +4868,17 @@ def windows_come_back(renderer, target, work):
             s = wait_for(lambda: film("s told"), 3), marks(), comes(want[2])
             says((r, s) == (("", ""), want), f"an app that asks while the session is behind another is answered once it is in front, and the guard's mark is on the disk if anything comes back ({what}): {r}, {s}")
             end()
+        # (A write that failed is known before anybody is answered or started: restore.rs, `record_wrote`.)
+        fills()
+        begin(permit=good(), behind=True)
+        film = app(FILM)
+        os.mkdir(guard + ".new")
+        r = film(f"s waiting {ids[FILM]}")
+        ask(now["ctl"], {"cmd": "test_front", "shift": False})
+        r = r, wait_for(lambda: film("s told"), 3), comes(([], ALL)), marks()
+        os.rmdir(guard + ".new")
+        says(r == ("", "done", ([], ALL), (False, True)), f"one that waits as the guard's mark cannot be written is told of none, and all are offered: {r}")
+        end()
         fills()
         begin(slow=700)
         film = app(FILM)
@@ -4915,12 +4927,12 @@ def windows_come_back(renderer, target, work):
         begin()
         film = starts(FILM)
         film(f"s get one {ids[FILM]} 3")
+        film("s open f2 " + OPEN + "two")
         film("s open f1 " + OPEN + "one waits")
         film("s rename f1 1")
         film("s draw f1")
-        r = at("f1") == was["f1"], coming(FILM)
-        film("s open f2 " + OPEN + "two")
-        says(r == (True, ["two"]) and shown() == (["f2", "f1"], "f2"), f"a window that its app calls by another name before it shows is the same: {r}, {shown()}")
+        r = at("f1") == was["f1"], coming(FILM), shown()
+        says(r == (True, [], (["f2", "f1"], "f2")), f"a window that its app calls by another name before it shows is the same, and goes where it was in the order: {r}")
         end()
 
         # What an app says that it brings, and what it has forgotten.
@@ -5193,6 +5205,19 @@ def windows_come_back(renderer, target, work):
         end()
 
         # What is said while an end is told that is then taken back.
+        fills()
+        begin(login=True)
+        bus = now["login"]
+        wait_for(lambda: bus.lines, 5)
+        comes(([FILM], []))
+        bus.stops(True)
+        wait_for(ends, 2)
+        say("started", id=FILM)
+        time.sleep(0.1)
+        bus.stops(False)
+        r = bool(wait_for(lambda: not ends() and marks() == (True, True), 3)), comes(([FILM], []), 1), coming(FILM)
+        says(r == (True, ([], []), ["two", "one"]), f"an app that the desktop's program started meanwhile is not to be started again: {r}")
+        end()
         fills()
         begin(login=True)
         bus = now["login"]

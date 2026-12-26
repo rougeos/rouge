@@ -27,9 +27,10 @@
 //!   that opens. No window that comes back asks for attention. What the person's own
 //!   press opened comes forward as ever.
 //! - **An app that asks which of its windows come back** (waiting.rs) is answered once
-//!   that is decided: the record is read, the session has been in front, and the guard is
-//!   on the disk or cannot be written. It waits for `LATE` at the most, and is told of
-//!   none then: the desktop's program starts it in its turn, and it can ask again.
+//!   that is decided: the record is read, and if anything is to come back the guard says
+//!   so on the disk, which it does not before the session has been in front. It waits for
+//!   `LATE` at the most, and is told of none then: the desktop's program starts it in its
+//!   turn, and it can ask again.
 //! - **An end that is told** (ending.rs, login.rs): what is open is written there and
 //!   then, and that the end was on purpose (guard.rs), and whoever told it is answered
 //!   once both are on the disk, or once they wait no longer. From then on nothing
@@ -238,7 +239,7 @@ impl Restore {
     fn decides(&mut self) -> bool {
         if !self.is_ending() {
             let is_guarded = !self.entries.is_under_way() || self.disk.may_start(&End::No);
-            self.is_decided = !self.is_kept() || (self.disk.is_read() && self.is_in_front && is_guarded);
+            self.is_decided = !self.is_kept() || (self.disk.is_read() && is_guarded);
         }
         self.is_decided
     }
