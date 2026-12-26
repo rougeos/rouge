@@ -176,6 +176,9 @@ interface LockScreenProps {
   readonly minutes?: number;
   /** Layout D: where "Signed in" goes (SessionPlace). */
   readonly sessionPlace?: SessionPlace;
+  /** Layout D (T1618): the person and the field stand at the bottom, the line under the field this
+   *  far above the screen's lower edge. Absent: centered in the space under the time. */
+  readonly promptBottom?: number;
   /** Set once signing in: the screen leaves (LockLeaving). */
   readonly leaving?: LockLeaving;
   readonly testID?: string;
@@ -255,7 +258,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onArrive, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onArrive, onChoose, sessionPlace = "name", promptBottom, minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -373,7 +376,11 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const personH = PERSON_H + (isSessionUnderName && (user.isSignedIn || !isOneBar) ? SESSION_H : 0);
   const blockH = personH + FIELD_GAP + FIELD_H + (isSessionUnderName ? 0 : MESSAGE_H);
   const clockBottom = Math.round(h * CLOCK_TOP) + CLOCK_H;
-  const bigTop = design === "b" ? Math.round(h * 0.24) : isOneBar ? Math.round(clockBottom + (h - clockBottom - blockH) / 2) : Math.round(h * 0.36);
+  // At the bottom, the message's line counts whether or not it is part of the block above.
+  const oneTop = promptBottom === undefined
+    ? Math.round(clockBottom + (h - clockBottom - blockH) / 2)
+    : Math.round(h - promptBottom - blockH - (isSessionUnderName ? MESSAGE_H : 0));
+  const bigTop = design === "b" ? Math.round(h * 0.24) : isOneBar ? oneTop : Math.round(h * 0.36);
   const fieldTop = isRow ? rowTop + AVATAR[rowAvatar].d + 8 + 16 + 64 : bigTop + personH + FIELD_GAP;
   const fieldLeft = isRow
     ? Math.min(Math.max(inset, slotX(slot, win.slots, rowAvatar, w) + TILE_W[rowAvatar] / 2 - FIELD_W / 2), w - inset - FIELD_W)

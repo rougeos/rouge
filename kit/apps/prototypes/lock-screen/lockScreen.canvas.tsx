@@ -7,7 +7,8 @@
 // people, the field's states and the people's tiles, the controls, and the rounded screen. The last
 // is the backgrounds alone, for measuring what they cost (tests/bench/lock_frames.mjs). The people
 // and the values are made up. Research and numbers: kit/design/lock-screen.md.
-import { useEffect, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { native, notifyOnNextCommit, type HostNode } from "@rouge-kit/react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl, Select } from "@rouge-kit/components";
@@ -58,6 +59,26 @@ interface FieldCase {
 const GROUP = "Prototypes/Desktop";
 const W = 1440;
 const H = 900;
+
+/** Displays, in the points the desktop would use them at (T1618). */
+const DISPLAYS = [
+  { value: "laptop", label: "Laptop 1440", w: 1440, h: 900 },
+  { value: "24", label: "24 inch", w: 1920, h: 1080 },
+  { value: "27", label: "27 inch", w: 2560, h: 1440 },
+  { value: "32", label: "32 inch", w: 3008, h: 1692 },
+  { value: "wide", label: "Ultrawide", w: 3440, h: 1440 },
+];
+/** Where the person and the field stand (T1618): the bottom place mirrors the time's at the top. */
+const PROMPTS = [
+  { value: "center", label: "Centered (today)" },
+  { value: "bottom", label: "At the bottom" },
+];
+const VIEWS = [
+  { value: "fitted", label: "Fitted" },
+  { value: "full", label: "Full size" },
+];
+/** The row of switches over the screen. */
+const BAR_H = 40;
 
 const DESIGNS: { value: LockDesign; label: string }[] = [
   { value: "a", label: "A: row" },
@@ -246,6 +267,17 @@ interface CropProps {
   readonly children: ReactNode;
 }
 
+interface LiveProps {
+  /** The screen's size. */
+  readonly w: number;
+  readonly h: number;
+  /** LockScreen's: where the person and the field stand. */
+  readonly promptBottom?: number;
+  /** What to draw around the screen instead of the switches beside it; `lockAgain` is there once
+   *  signed in. */
+  readonly frame?: (screen: ReactNode, lockAgain: ReactNode) => ReactNode;
+}
+
 //
 // Style.
 //
@@ -346,6 +378,30 @@ const CasesNote = tiwi.text`
   whitespace-normal
 `;
 
+const Window = tiwi(Column)`
+  w-full
+  h-full
+`;
+
+const Switches = tiwi(Row)`
+  h-10
+  items-center
+  justify-center
+  gap-4
+`;
+
+const Pan = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Page = tiwi.view`
+  relative
+  overflow-hidden
+  self-center
+  shrink-0
+`;
+
 //
 // Component.
 //
@@ -381,7 +437,8 @@ const Crop: FC<CropProps> = props => {
   );
 };
 
-const Live: FC = () => {
+const Live: FC<LiveProps> = props => {
+  const { w, h, promptBottom, frame } = props;
   const [design, setDesign] = useState<LockDesign>("d");
   const [liveBackground, setLiveBackground] = useState<LiveBackground>("gold");
   const [fadeName, setFadeName] = useState("600");
@@ -504,15 +561,16 @@ const Live: FC = () => {
   const isDesktopDrawnOnce = !isOwn && !!curve && holdAt === undefined && from !== 1 && isZoomable(from, desktopBlur);
   const [isDesktopLeft, setIsDesktopLeft] = useState(false);
   useEffect(() => { if (phase !== "locking") setIsDesktopLeft(false); }, [phase]);
-  const desktopPlace = { abs: [0, 0] as [number, number], w: W, h: H };
+  const desktopPlace = { abs: [0, 0] as [number, number], w, h };
   const desktopMotion = curve ? { motion: { d: length, e: [...curve] } } : {};
   const screen = (
     <LockScreen
       key={`${design}-${people}-${lockCount}`}
       design={design}
       users={users}
-      w={W}
-      h={H}
+      w={w}
+      h={h}
+      promptBottom={promptBottom}
       background={background}
       fadeLength={fadeName === "300" ? 300 : 600}
       color={COLORS[k.color]}
@@ -543,7 +601,7 @@ const Live: FC = () => {
   );
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
   const stage = (
-    <Stage style={{ w: W, h: H }}>
+    <Stage style={{ w, h }}>
       {phase === "locked" || isLockScreenIn || (isDesktopDrawnOnce && isDesktopLeft) ? null : (
         <Frost.Provider value={!isDesktopDrawnOnce || phase === "in"}>
           <Behind
@@ -552,7 +610,7 @@ const Live: FC = () => {
             style={isDesktopDrawnOnce ? { ...desktopPlace, enter: `zoom-${percent(from)}`, exit: `scale-${percent(from)}`, blur_fade: desktopBlur, ...desktopMotion } : { ...desktopPlace, scale: desktopScale, ...desktopMotion }}
             bind={desktopBlur > 0 && !isDesktopDrawnOnce ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}
           >
-            <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
+            <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={w} h={h} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
           </Behind>
         </Frost.Provider>
       )}
@@ -560,9 +618,13 @@ const Live: FC = () => {
     </Stage>
   );
 
+  const masked = k.corners === 0 ? stage : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={w} h={h}>{stage}</ScreenMask>;
+  const again = phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>;
+  if (frame) return <>{frame(masked, again)}</>;
+
   return (
     <Layout>
-      {k.corners === 0 ? stage : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={W} h={H}>{stage}</ScreenMask>}
+      {masked}
       <Side>
         <Control>
           <ControlLabel>Design</ControlLabel>
@@ -628,7 +690,7 @@ const Live: FC = () => {
           <ControlLabel>Flakes at the end of locking</ControlLabel>
           <SegmentedControl label="Flakes at the end of locking" options={Object.keys(LENS_FADES).map(t => ({ value: t, label: t }))} value={lensFadeName} size="small" testID="lock-lens-fade" onChange={setLensFadeName} />
         </Control>
-        {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
+        {again}
         <Note>{NOTE}</Note>
       </Side>
     </Layout>
@@ -641,7 +703,66 @@ const screenOf = (design: LockDesign, background: LockBackgroundKind, users: rea
   <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density={density} isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} testID={testID} />
 );
 
-export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
+/** The login screen at the sizes of real displays (T1618), whole in the window or at full size.
+ *  The screen keeps its state as the view changes; another display is another screen. */
+const LargerDisplays: FC = () => {
+  const [display, setDisplay] = useState("27");
+  const [prompt, setPrompt] = useState("center");
+  const [view, setView] = useState("fitted");
+  const root = useRef<HostNode>(null);
+  const [room, setRoom] = useState<readonly [number, number]>([1000, 700]);
+  // The window's room, read from the screen: it opens at any size and may be resized.
+  useEffect(() => {
+    const read = () => {
+      const r = root.current ? native.rect(root.current) : null;
+      if (r && r[2] > 0) setRoom(was => (was[0] === r[2] && was[1] === r[3] ? was : [r[2], r[3]]));
+    };
+    void notifyOnNextCommit().then(read);
+    const t = isSnapshot() ? undefined : setInterval(read, 300);
+    return () => clearInterval(t);
+  }, []);
+  const { w, h } = DISPLAYS.find(d => d.value === display)!;
+  const scale = view === "full" ? 1 : Math.min(1, room[0] / w, (room[1] - BAR_H) / h);
+  const size = { w: Math.floor(w * scale), h: Math.floor(h * scale) };
+  // At full size the window opens on the prompt: the middle across, and as far down as it stands.
+  const pan = useRef<HostNode>(null);
+  useEffect(() => {
+    if (view !== "full") return;
+    const y = Math.max(0, h - (room[1] - BAR_H));
+    void notifyOnNextCommit().then(() => { if (pan.current) native.scrollTo(pan.current, Math.max(0, (w - room[0]) / 2), prompt === "bottom" ? y : y / 2); });
+  }, [view, prompt, w, h]);
+
+  return (
+    <Window ref={root} measure>
+      <Live
+        key={display}
+        w={w}
+        h={h}
+        promptBottom={prompt === "bottom" ? Math.round(h * 0.1) : undefined}
+        frame={(screen, lockAgain) => (
+          <>
+            <Switches>
+              <SegmentedControl label="Display" options={DISPLAYS} value={display} size="small" testID="large-display" onChange={setDisplay} />
+              <SegmentedControl label="Prompt" options={PROMPTS} value={prompt} size="small" testID="large-prompt" onChange={setPrompt} />
+              <SegmentedControl label="View" options={VIEWS} value={view} size="small" testID="large-view" onChange={setView} />
+              {lockAgain}
+            </Switches>
+            <Pan ref={pan} horizontal vertical panning="free">
+              <Page style={size}>
+                <Inner role="none" style={{ abs: [(size.w - w) / 2, (size.h - h) / 2], w, h, ...(scale === 1 ? {} : { scale }) }}>{screen}</Inner>
+              </Page>
+            </Pan>
+          </>
+        )}
+      />
+    </Window>
+  );
+};
+
+export const LockScreenLargerDisplays = entry("Login screen: larger displays (compare)", () => <LargerDisplays />,
+  { group: GROUP, padding: 0, center: false, background: "sunken", moving: true, db: DESKTOP_DB, now: NOW });
+
+export const LockScreenCompare = entry("Lock screen (compare)", () => <Live w={W} h={H} />,
   { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", moving: true, db: DESKTOP_DB, now: NOW });
 
 export const LockScreenBackgrounds = entry("Lock screen: A, B and C over each background (compare)", () => (
