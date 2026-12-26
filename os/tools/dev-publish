@@ -233,8 +233,7 @@ def index(ref, commit):
 # -- the versions no computer may skip (task T1489) ------------------------------
 
 def listed_here():
-    with open(STEPS_FILE) as f:
-        return rouge_version.read_steps(f.read(64 << 10))
+    return rouge_version.read_steps_file(STEPS_FILE)
 
 
 def image_at(reg, ref):
@@ -330,6 +329,16 @@ def steps_faults(steps, new, latest, held):
                 faults.append(f"{v}: its {arch} image says it is {there[arch].get(VERSION_LABEL)}")
             elif arch in new and there[arch].get(VARIANT_LABEL) != new[arch].get(VARIANT_LABEL):
                 faults.append(f"{v}: its {arch} image is of another variant")
+    # A listed one is installed by its own number alone: what it lists itself
+    # must be listed here too.
+    for v in steps:
+        for arch, labels in sorted((held.get(v) or {}).items()):
+            try:
+                own = rouge_version.label_steps(labels.get(STEPS_LABEL), v)
+            except ValueError as e:
+                faults.append(f"{v}: its {arch} image's list is wrong ({e})")
+                continue
+            faults += [f"{v}: its {arch} image lists {w}, which this list does not" for w in own if w not in steps]
     for old in lists_of(latest or {}):
         for v in dropped(old, steps):
             faults.append(f"latest lists {v}, which was dropped (a listed version only goes when a later one, before "
@@ -778,6 +787,11 @@ def self_test():
                               {s1: img(s1), s2: img(s2), s3: img(s3)}), None),
             ("replaced before one that stays", ([s2, s3], img(now_v, f"{s2},{s3}"), img(s3, f"{s1},{s3}"),
                                                 {s2: img(s2), s3: img(s3)}), None),
+            ("a listed one lists one that is not", ([s2], img(now_v, s2), None, {s2: img(s2, s1)}), "lists " + s1),
+            ("... in the replacement of one", ([s2], img(now_v, s2), img(s3, s1), {s2: img(s2, s1)}), "lists " + s1),
+            ("a listed one lists one that is too", ([s1, s2], img(now_v, f"{s1},{s2}"), None,
+                                                    {s1: img(s1), s2: img(s2, s1)}), None),
+            ("a listed one's list is not one", ([s2], img(now_v, s2), None, {s2: img(s2, "x")}), f"{s2}: its"),
             ("an image of one architecture", ([], {"amd64": img(now_v)["amd64"]}, None, {}), "no arm64 image"),
             ("two versions in one image", ([], dict(img(now_v), arm64=img(s3)["arm64"]), None, {}), "one version"),
             ("two variants in one image", ([], dict(img(now_v), arm64=img(now_v, variant="x")["arm64"]), None, {}),

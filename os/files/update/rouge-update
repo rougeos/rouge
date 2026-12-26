@@ -226,6 +226,8 @@ TRIES = 3
 TRIAL_WAIT = 60
 # LoaderFeatures: the loader counts boots (systemd's efivars.h).
 LOADER_FEATURE_BOOT_COUNTING = 1 << 4
+IS_ACTIVE_LIMIT = 20
+BOOTCTL_LIMIT = 60
 # A boot entry's file name: NAME.conf, NAME+LEFT.conf or NAME+LEFT-DONE.conf.
 ENTRY = re.compile(r"([A-Za-z0-9_.-]+?)(?:\+(\d+)(?:-\d+)?)?\.conf", re.ASCII)
 ACCOUNTS = "/usr/bin/rouge-accounts"
@@ -862,15 +864,21 @@ def record_staged(rec, form, when):
     return rec
 
 
-def record_back(rec, dep, when, uid):
+def record_back(rec, dep, when, uid, trial=False):
     """After `back`: the version left is set aside. An earlier one still set
     aside is never the version kept (decide_back refuses), so a version ran
     since: when that one, left now, is not later than it by number (a name
     moved back by its publisher to a version between), it stays in force,
     in also_set_aside; otherwise (later, or neither has a number) it goes to
-    the history, as stage A had it."""
+    the history, as stage A had it. Left on its trial (`trial`), it has shown
+    nothing later to be good: the earlier one stays, whatever their numbers,
+    as after a version that did not start."""
     rec = with_then(rec, None)
     r, k = dep["running"], dep["kept"]
+    x = rec["set_aside"]
+    if trial and x is not None and x["digest"] != r["digest"]:
+        rec["also_set_aside"] = (rec.get("also_set_aside", []) + [x])[-HISTORY_MAX:]
+        rec["set_aside"] = None
     put_aside_before(rec, r, when)
     rec["set_aside"] = {"digest": r["digest"], "image": r["image"], "version": r["version"], "since": when,
                         "went_back_to": k["digest"], "how": "back", "reason": None, "login_uid": uid}
@@ -926,11 +934,18 @@ def efivar(name, efivars=None):
 
 
 def unit_active(unit):
-    return subprocess.run(["systemctl", "is-active", "--quiet", unit], stdin=subprocess.DEVNULL).returncode == 0
+    """Whether `unit` is active; None when systemd does not answer in time
+    (not known: each caller takes the side that changes nothing)."""
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", unit], stdin=subprocess.DEVNULL,
+                              timeout=IS_ACTIVE_LIMIT).returncode == 0
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def on_trial(efivars=None, complete=None):
-    """Whether this start is counted and its counter is not off yet."""
+    """Whether this start is counted and its counter is not off yet. When it
+    is not known whether it is off, it is on: nothing is installed."""
     if efivar("LoaderBootCountPath", efivars) is None:
         return False
     return not (complete or (lambda: unit_active("systemd-bless-boot.service")))()
@@ -1063,8 +1078,9 @@ def remove_default():
     try:
         if efivar("LoaderEntryDefault") is None:
             return
-        r = subprocess.run(["bootctl", "set-default", ""], stdin=subprocess.DEVNULL, check=False).returncode
-    except OSError:
+        r = subprocess.run(["bootctl", "set-default", ""], stdin=subprocess.DEVNULL, check=False,
+                           timeout=BOOTCTL_LIMIT).returncode
+    except (OSError, subprocess.TimeoutExpired):
         r = 1
     print("rouge-update: a default boot entry was set; it is removed" if r == 0 else
           "rouge-update: warning: a default boot entry is set and could not be removed; it overrides the trial",
@@ -1170,8 +1186,9 @@ def note_displays(records):
         print(f"rouge-update: the display drivers could not be noted ({str(e)[:TEXT_MAX]})", flush=True)
 
 
-def not_good_yet(noted):
-    """What a start on trial still lacks to be good, one text each."""
+def not_good_yet(records):
+    """What a start on trial still lacks to be good, one text each. The note
+    of the display devices is read once the storage it is on is there."""
     missing = []
     try:
         if signed_in():
@@ -1186,7 +1203,7 @@ def not_good_yet(noted):
             r = 1
         if r:
             missing.append("the account service does not answer")
-        for a in displays_missing(noted, displays()):
+        for a in displays_missing(records.read_displays(), displays()):
             missing.append(f"the display device {a} has no driver")
     except OSError as e:
         missing.append(f"it cannot be looked at yet ({str(e)[:TEXT_MAX]})")
@@ -1205,10 +1222,10 @@ def boot_check(records=None, limit=float("inf"), sleep=time.sleep):
     by itself (the deadline restarts the computer); --then, on a start that is
     not counted, asks the same for `limit` seconds: False."""
     end = time.monotonic() + limit
-    noted = (records or Records()).read_displays()
+    records = records or Records()
     said = None
     while True:
-        missing = not_good_yet(noted)
+        missing = not_good_yet(records)
         if not missing:
             # A person who has signed in has shown it at once.
             try:
@@ -1218,7 +1235,7 @@ def boot_check(records=None, limit=float("inf"), sleep=time.sleep):
             except OSError:
                 pass
             sleep(SETTLE)
-            missing = not_good_yet(noted)
+            missing = not_good_yet(records)
             if not missing:
                 say(5, "this start is good")
                 return True
@@ -1250,9 +1267,13 @@ def boot_fallback(records=None, folder=None):
     # entries as they are and does the rollback; after the rollback, there is
     # nothing left to find. A record that cannot be written does not stop the
     # rollback: notice() then sets the version aside, its reason unknown.
+    # The reason first, then notice(): with no rollback queued it would take
+    # this for a going back of unknown cause.
     try:
-        rec = up_to_date(records, load(records, "auto"), dep, queued)
-        new = record_failed(rec, dep, now_utc())
+        rec = load(records, "auto")
+        new, said = notice(record_failed(rec, dep, now_utc()), dep, queued, now_utc(), on_trial())
+        for line in said:
+            print(f"rouge-update: {line}", flush=True)
         if new != rec:
             records.write(new)
         elif (rec["set_aside"] or {}).get("digest") == k["digest"]:
@@ -1787,6 +1808,7 @@ def step_between(c):
         raise unknown
     transport, name = c["target"]
     then = {"version": new["version"], "digest": c["digest"]}
+    passed = []
     for version in first:
         missing = Stop(1, f"This update needs version {version} first, and {version} cannot be found. "
                           f"Nothing was changed.")
@@ -1806,7 +1828,16 @@ def step_between(c):
                   f"this computer needs {here}", flush=True)
             raise missing
         if got["files"] is not None and got["files"] == running.get("files"):
-            continue  # the version that runs has its files: it is passed
+            passed.append(version)  # the version that runs has its files
+            continue
+        # What it needs first itself: the newest's list should have named it.
+        try:
+            left = [v for v in versions_first(got, running) if v not in passed]
+        except ValueError as e:
+            left = [str(e)[:200]]
+        if left:
+            print(f"rouge-update: {s['target'][1][:512]} lists, before itself: {', '.join(left)}", flush=True)
+            raise unknown
         rec = c["record"]
         again = c["form"] == "again"
         said = decide("hand" if again else c["form"], s["names"], c["dep"], rec["set_aside"], True, got,
@@ -2172,7 +2203,8 @@ def end_then(lock, active=None, stop=None, wait=30):
     """For `back`, when the lock is taken: if --then runs, its unit is stopped
     (it ends a download within seconds) and the lock taken. False when it is
     not --then that runs."""
-    if not (active or unit_active)(THEN_UNIT):
+    # Not known: stopping a unit that does not run changes nothing.
+    if (active or unit_active)(THEN_UNIT) is False:
         return False
     print("The rest of an update is being downloaded; that is stopped first.", flush=True)
     (stop or (lambda unit: bounded(["systemctl", "stop", unit])))(THEN_UNIT)
@@ -2262,7 +2294,7 @@ def run_back(records=None):
     ready_bundle(k)
     if rec is not None:
         try:
-            records.write(record_back(rec, dep, now_utc(), login_uid()))
+            records.write(record_back(rec, dep, now_utc(), login_uid(), on_trial()))
         except OSError as e:
             unwritten = str(e)[:TEXT_MAX]
     try:
@@ -3114,7 +3146,7 @@ def self_test_deadline(check):
         fake, log, mounts, kmsg = (os.path.join(d, n) for n in ("systemctl", "log", "mountinfo", "kmsg"))
         with open(fake, "w") as f:
             f.write('#!/bin/sh\necho "$*" >> "$FAKE_LOG"\ncase "$1" in\n'
-                    'is-active) exit "$FAKE_ACTIVE" ;;\n*) [ "$3" = --force ] && exit 0; exit "$FAKE_REBOOT" ;;\nesac\n')
+                    'is-active) [ "$FAKE_ACTIVE" = hang ] && exec sleep 30; exit "$FAKE_ACTIVE" ;;\n*) [ "$3" = --force ] && exit 0; exit "$FAKE_REBOOT" ;;\nesac\n')
         os.chmod(fake, 0o755)
 
         def run(counted=True, points=("/", "/home"), active=3, reboot=0):
@@ -3128,7 +3160,7 @@ def self_test_deadline(check):
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, ROUGE_TEST_EFIVARS=d, ROUGE_TEST_MOUNTINFO=mounts, ROUGE_TEST_SYSTEMCTL=fake,
-                       ROUGE_TEST_KMSG=kmsg, FAKE_LOG=log, FAKE_ACTIVE=str(active), FAKE_REBOOT=str(reboot))
+                       ROUGE_TEST_KMSG=kmsg, ROUGE_TEST_LIMIT="1", FAKE_LOG=log, FAKE_ACTIVE=str(active), FAKE_REBOOT=str(reboot))
             subprocess.run(["/bin/sh", script], env=env, stdout=subprocess.DEVNULL, check=False)
             if not os.path.exists(log):
                 return []
@@ -3141,6 +3173,9 @@ def self_test_deadline(check):
         check("deadline: a mount deeper in a folder, or elsewhere, is no sign-in",
               lambda: run(points=("/home/a/b", "/homes/a", "/var/home")) == ["reboot --force"])
         check("deadline: after the check has passed it is not", lambda: run(active=0) == [])
+        t0 = time.monotonic()
+        check("deadline: systemctl not answering does not hold the restart",
+              lambda: run(active="hang") == ["reboot --force"] and time.monotonic() - t0 < 10)
         check("deadline: a restart that fails is forced harder",
               lambda: run(reboot=1) == ["reboot --force", "reboot --force --force"])
 
@@ -4372,6 +4407,17 @@ def self_test_between(check):
     check("T1489: of two listed, the older one first, and three restarts",
           lambda: s is None and taken(c) == V[10] and "takes 3 restarts" in c["said"])
     check("T1489: then the next", lambda: taken(run_it(V[10], two, {V[20]: stone})[0]) == V[20])
+    hidden = {V[20]: image(V[20], V[10])}
+    c, s = run_it(V[5], image(V[30], V[20]), hidden)
+    check("T1489: the one in between lists one that is not behind this computer: nothing is taken",
+          lambda: s is not None and s.code == 1 and "cannot be read" in str(s) and "then" not in c)
+    c, s = run_it(V[5], image(V[30], V[20]), {V[20]: image(V[20], "x")})
+    check("T1489: the one in between has a list that is not one: nothing is taken",
+          lambda: s is not None and s.code == 1 and "cannot be read" in str(s))
+    check("T1489: ... what it lists is behind this computer: it is taken",
+          lambda: taken(run_it(V[10], image(V[30], V[20]), hidden)[0]) == V[20])
+    c, s = run_it(V[5], two, {V[10]: image(V[10], files=FA), V[20]: image(V[20], V[10])})
+    check("T1489: ... or was passed for its files", lambda: s is None and taken(c) == V[20])
     c, s = run_it(V[10], two, {V[20]: image(V[20], files=FA)})
     check("T1489: one with the files of the version that runs is passed",
           lambda: s is None and taken(c) == V[40] and "then" not in c)
@@ -4698,7 +4744,7 @@ def self_test_points(check):
     seen = []
     was = {n: globals()[n] for n in ("not_good_yet", "signed_in")}
     try:
-        globals().update(not_good_yet=lambda noted: ["the account service does not answer"], signed_in=lambda: False)
+        globals().update(not_good_yet=lambda records: ["the account service does not answer"], signed_in=lambda: False)
 
         class NoDisplays:
             def read_displays(self):
@@ -4767,6 +4813,101 @@ def self_test_points(check):
     got, wrote, said = again(V[20])
     check("points: ... and on it, --again installs the version set aside",
           lambda: got["digest"] == left["digest"] and wrote["set_aside"] is None)
+
+
+    # -- back during a trial closes nothing as later --
+    aside_x = dict(left, digest=H, version=V[20])
+    held = dict(empty_record(), set_aside=aside_x)
+    on_b = dep(F, V[30], k=A)
+    for trial, kept, gone in ((True, [H], []), (False, [], [H])):
+        calls, wrote = [], Kept(held)
+        was = {n: globals()[n] for n in ("bootc_status", "deployments", "on_trial", "ready_bundle", "rollback")}
+        try:
+            globals().update(bootc_status=dict, deployments=lambda status: (on_b, False), on_trial=lambda: trial,
+                             ready_bundle=lambda x: None, rollback=lambda: calls.append("rollback"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                run_back(wrote)
+        finally:
+            globals().update(was)
+        check(f"points: back {'during a trial keeps' if trial else 'from a good version closes'} an earlier one set aside",
+              lambda: [x["digest"] for x in wrote.rec.get("also_set_aside", [])] == kept
+              and [x["digest"] for x in wrote.rec["history"]] == gone and calls == ["rollback"])
+
+    # -- the fallback keeps the reason, whatever bootc says is queued --
+    for queued in (True, False):
+        start = record_staging(empty_record(), dep(A, V[10]), F, "r/os:latest", "hand", when)
+        wrote, calls = Kept(start), []
+        ran = dep(A, V[10], k=F)
+        ran["running"]["files"], ran["kept"]["files"] = "c" * 128, files
+        was = {n: globals()[n] for n in ("bootc_status", "deployments", "on_trial", "ready_bundle", "rollback", "say")}
+        with tempfile.TemporaryDirectory() as d:
+            entry(os.path.join(d, "bootc_x-0+0-3.conf"), whole)
+            try:
+                globals().update(bootc_status=dict, deployments=lambda status: (ran, queued), on_trial=lambda: False,
+                                 ready_bundle=lambda x: None, rollback=lambda: calls.append("rollback"),
+                                 say=lambda level, message: None)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    boot_fallback(wrote, d)
+            finally:
+                globals().update(was)
+        check(f"points: the fallback says why, with a rollback {'queued' if queued else 'not queued'}",
+              lambda: wrote.rec["set_aside"]["digest"] == F and wrote.rec["set_aside"]["reason"] == "did not start"
+              and calls == ["rollback"] * queued)
+
+    # -- systemctl and bootctl are not waited for without an end --
+    asked = []
+
+    def hangs(cmd, **k):
+        asked.append(k.get("timeout"))
+        raise subprocess.TimeoutExpired(cmd, k.get("timeout"))
+    was_run, was_var = subprocess.run, globals()["efivar"]
+    try:
+        subprocess.run = hangs
+        globals()["efivar"] = lambda name, efivars=None: "x"
+        check("points: systemctl not answering is not known", lambda: unit_active("x.service") is None and asked[-1] > 0)
+        check("points: ... then a counted start is on trial", lambda: on_trial() is True)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            ended = _ok(remove_default)
+        check("points: bootctl not answering: said, and no wait without end",
+              lambda: ended and "could not be removed" in said.getvalue() and asked[-1] > 0)
+    finally:
+        subprocess.run = was_run
+        globals()["efivar"] = was_var
+    calls = []
+    with tempfile.TemporaryDirectory() as d:
+        lock = open_lock(os.path.join(d, "lock"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ended = end_then(lock, lambda u: None, calls.append)
+        os.close(lock)
+    check("points: back, not known whether --then runs: it is stopped", lambda: ended is True and calls == [THEN_UNIT])
+
+    # -- the note of the displays is read once the storage is there --
+    mounted = [False]
+
+    class Later:
+        def read_displays(self):
+            return {"0": {"id": "1", "driver": "d"}} if mounted[0] else {}
+
+    def later(seconds):
+        mounted[0] = True
+        waited_.append(seconds)
+        if len(waited_) > 5:
+            raise StopIteration
+    waited_ = []
+    was = {n: globals()[n] for n in ("machine_mounted", "MACHINE", "signed_in", "unit_active", "bounded", "displays", "say")}
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            globals().update(machine_mounted=lambda: mounted[0], MACHINE=d, signed_in=lambda: False,
+                             unit_active=lambda u: True, bounded=lambda *a, **k: (0, b"", ""),
+                             displays=lambda: {"0": {"id": "1", "driver": None}}, say=lambda level, message: None)
+            with contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    good = boot_check(Later(), 10 ** 6, later)
+                except StopIteration:
+                    good = False
+        finally:
+            globals().update(was)
+    check("points: a driver noted is asked for, when the storage comes late", lambda: good is False)
 
 
 def _ok(f):

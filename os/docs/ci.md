@@ -190,7 +190,7 @@ For whoever publishes a version. A computer that was off for months goes from an
 
 **The rules.**
 
-- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted.
+- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted. Every version that a listed one lists itself must be listed too: it is installed by its number alone, and the updater refuses one that needs more first. So the replacement has to be a version that does not list the one it replaces, which today means one published before that one was listed.
 - None is listed while a supported version does not know the list (one from before T1489 skips it), and `bootc upgrade` typed by hand never reads it.
 - Listed versions are kept in the registry for ever, with both images.
 - Only the newest version's list counts, never that of a version in between: it names everything an older computer needs.
