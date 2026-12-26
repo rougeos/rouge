@@ -1,9 +1,10 @@
 // Scroll areas whose content has padding, for the check that bringing the first or the last row
 // into view keeps that padding in sight (test/reveal_padding.py, T1628): 12 points around the rows,
 // given by a box that holds them inside the area (`held`), by the area itself (`own`), and by a box
-// in an area that scrolls sideways (`side`).
+// in an area that scrolls sideways (`side`). And a template list padded the same (`list`), an area
+// too short for a row and the padding twice (`tight`), and `held` taken to an offset it is given.
 import { useRef, type FC } from "react";
-import { native, render, type HostNode } from "@rouge-kit/react";
+import { native, render, TemplateList, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "../../src/index.ts";
 
@@ -13,6 +14,7 @@ import { Column, Row } from "../../src/index.ts";
 
 const ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const AREAS = ["held", "own", "side"] as const;
+const RECORDS = ROWS.map((n) => ({ id: String(n) }));
 
 //
 // Style.
@@ -56,6 +58,20 @@ const Side = tiwi.scroll`
   shrink-0
 `;
 
+const List = tiwi(TemplateList<{ id: string }>)`
+  w-[200px]
+  h-[96px]
+  shrink-0
+  py-3
+`;
+
+const Tight = tiwi.scroll`
+  w-[200px]
+  h-8
+  shrink-0
+  py-3
+`;
+
 const Down = tiwi(Column)`
   py-3
 `;
@@ -83,6 +99,8 @@ const Cell = tiwi.view`
 
 const App: FC = () => {
   const rows = useRef(new Map<string, HostNode>());
+  const held = useRef<HostNode>(null);
+  const list = useRef<HostNode>(null);
   const keep = (key: string) => (node: HostNode | null) => {
     if (node) rows.current.set(key, node); else rows.current.delete(key);
   };
@@ -95,8 +113,14 @@ const App: FC = () => {
           <Button key={`${area}-${n}`} testID={`show-${area}-${n}`} role="button" aria-label={`show ${area} ${n}`}
             onPress={() => native.reveal(rows.current.get(`${area}-${n}`)!)} />
         )))}
+        {[9, 0].map((n) => (
+          <Button key={`list-${n}`} testID={`show-list-${n}`} role="button" aria-label={`show list ${n}`}
+            onPress={() => native.show(list.current!, { visible: String(n) })} />
+        ))}
+        <Button testID="show-tight-5" role="button" aria-label="show tight 5" onPress={() => native.reveal(rows.current.get("tight-5")!)} />
+        <Button testID="offset-held" role="button" aria-label="offset held" onPress={() => native.show(held.current!, { offset: 30 })} />
       </Buttons>
-      <Held testID="held">
+      <Held testID="held" ref={held}>
         <Down>{lines("held")}</Down>
       </Held>
       <Own testID="own">{lines("own")}</Own>
@@ -105,6 +129,8 @@ const App: FC = () => {
           {ROWS.map((n) => <Cell key={n} testID={`side-${n}`} ref={keep(`side-${n}`)} />)}
         </Across>
       </Side>
+      <List testID="list" listRef={list} items={RECORDS} keyField="id" rowHeight={24} row={(r) => <Line testID={`list-${r.id}`} />} />
+      <Tight testID="tight">{lines("tight")}</Tight>
     </Layout>
   );
 };

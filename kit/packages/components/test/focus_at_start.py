@@ -15,6 +15,8 @@ TextInput has shouldAutoFocus, once the window is the active one:
 - replaced: a field that asks and has the focus is replaced by another that asks, in one change
   (Enter): the new one has the focus and what is typed next lands in it (T1629);
 - replaced-button: the same where a focused button, pressed, makes way for the field;
+- moved: the field that asks is replaced, and the app moves the focus elsewhere in the same change:
+  the focus is where the app put it;
 - kept: the field that asks is replaced while the focus is in another field: it stays there;
 
 each under the test session's compositor (sway) and under ours (desktop/compositor, headless, with
@@ -52,7 +54,7 @@ BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
 # evdev codes of the keys typed under our compositor.
 KEY_H, KEY_I, KEY_ENTER = 35, 23, 28
-MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "kept")
+MODES = ("first", "later", "taken", "scoped", "list", "list-scoped", "replaced", "replaced-button", "moved", "kept")
 
 
 def ask(path, req, timeout=10):
@@ -169,7 +171,7 @@ def case(host, mode):
         a.wait_first_frame(60)
         a.wait_sockets()
         is_active = wait(lambda: host.active(a), 10)
-        if mode in ("replaced", "replaced-button", "kept"):
+        if mode in ("replaced", "replaced-button", "moved", "kept"):
             replacing(host, a, mode, name, bool(is_active))
             return
         if mode == "list":
@@ -229,9 +231,10 @@ def replacing(host, a, mode, name, is_active):
     before, after, line = {
         "replaced": ("fs-turn-0", "fs-turn-1", "fs-turn-1-typed: "),
         "replaced-button": ("fs-button", "fs-asked", "fs-asked-typed: "),
+        "moved": ("fs-turn-0", "fs-turn-1", None),
         "kept": ("fs-other", "fs-turn-1", "fs-other-typed: "),
     }[mode]
-    if mode != "replaced":
+    if mode not in ("replaced", "moved"):
         a.inspect.act(before, "focus")
     had = has(before)
     # A button is pressed through the inspect interface: Return is not its key.
@@ -240,12 +243,14 @@ def replacing(host, a, mode, name, is_active):
     else:
         host.enter(a)
     came = comes(after)
-    want = before if mode == "kept" else after
+    want = {"kept": before, "moved": "fs-elsewhere"}.get(mode, after)
     has_focus = has(want)
-    host.type_hi(a)
-    got = wait(lambda: "hi" in typed(a, line), 3)
+    got = True
+    if line:
+        host.type_hi(a)
+        got = wait(lambda: "hi" in typed(a, line), 3)
     check(name, is_active and bool(had) and came and bool(has_focus) and bool(got),
-          {"window active": is_active, "focused first": bool(had), "field came": came, "focused": focused(a), "typed": typed(a, line)})
+          {"window active": is_active, "focused first": bool(had), "field came": came, "focused": focused(a), "typed": typed(a, line) if line else None})
 
 
 def ids(a):
