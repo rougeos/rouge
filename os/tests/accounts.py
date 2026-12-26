@@ -400,7 +400,7 @@ def std_counts(evs, crashes):
 # 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
 # The bounds are about eight times the fixed code's, for a loaded runner.
 LARGE_DISK = 1 << 40
-LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64, "closed_mib": 2048, "short_mib": 16}
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "leak_mib": 64, "closed_mib": 2048, "short_mib": 16}
 
 
 def large_ok(ld):
@@ -427,7 +427,7 @@ def large_ok(ld):
             return False
         if r.get("rebalances"):
             return False
-        if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
+        if not num(so, "seconds") < LARGE_BOUNDS["signout"]:
             return False
         # What the closed folder holds: what it used, plus a margin (spec 26
         # section 10, "What a closed folder holds"); not an eighth of the disk.
@@ -855,7 +855,7 @@ def part_o():
            f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
            f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
            f"the machine at most {LARGE_BOUNDS['short_mib']} MiB below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
-           f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
+           f"the sign-out under {LARGE_BOUNDS['signout']} s; "
            f"the closed image at most what the folder used before the sign-out plus {LARGE_BOUNDS['closed_mib']} MiB; "
            f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
            f"sign-out to the second (no leak)",
@@ -1884,6 +1884,15 @@ def gb_alone_ok(r):
             and "moved" not in s and s.get("to", 0) == s.get("cut") and s.get("to", 0) > 3 << 30 and s.get("seconds", 1e9) < 3)
 
 
+def gb_waits_ok(r):
+    """Every request within its limit (request_times.py), made during a
+    shrink; those that wait for the space lock ended it (a sign-out does not)."""
+    limits = {"signin": 5, "signout": 5, "create": 7, "first": 5}
+    return r.get("created") is True and all(
+        (r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] and r[k]["client_seconds"] <= limit
+        and (k == "signout" or r[k]["shrink_ended_for_it"]) for k, limit in limits.items())
+
+
 def gb_back_ok(r):
     s = r["signout"].get("shrink") or {}
     return (r.get("created") is True and gb_out(r["signout"]) and gb_in(r["again"]) and s.get("moved", 0) > 0 and s.get("to", 1 << 62) + (1 << 30) <= s.get("cut", 0)
@@ -2035,9 +2044,9 @@ def part_gb():
            gb_wipe_ok(r), json.dumps(r, indent=1))
     r = b.ag("gb-waits", "g1", "g3", "g4", timeout=900)["result"]
     record("GB9", "A sign-in, a sign-out and a creation do not wait for a resize that nobody waits for",
-           "the space manager's shrink of a signed-in person's folder made not to end, the partition under its reserve: another person signs in and out "
-           "and an account is created, each during such a shrink, each held to the ordinary limit of its request",
-           r.get("created") is True and all((r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] for k in ("signin", "signout", "create")),
+           "the space manager's shrink of a signed-in person's folder made not to end, the partition under its reserve: another person signs in and out, "
+           "an account is created and signs in for the first time, each during such a shrink, each held to the ordinary limit of its request",
+           gb_waits_ok(r),
            json.dumps(r, indent=1))
     space_checks(b)
     b.crashscan("0")

@@ -749,7 +749,7 @@ pub(crate) fn screen_signins(name: &str) -> Option<u64> {
 /// next try waits for this one, and the next sign-out does it. False where it
 /// stays open. The caller holds the account's lock.
 pub(crate) fn screen_signout(name: &str) -> bool {
-    let r = logged("signout", name, || with_user_locked(name, true, || signout_locked(name, Duration::ZERO, false, false)));
+    let r = logged("signout", name, || with_user_locked(name, true, || signout_locked(name, Duration::ZERO, false)));
     if let Err(e) = &r {
         eprintln!("greet: the sign-out of {name} after a sign-in that did not end: {e}");
     }
@@ -967,7 +967,7 @@ fn show_screen(name: &str) {
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
 /// `asked`: somebody asked for this sign-out and will look at the screen (not
 /// every account at once, and not on the way to a wipe).
-fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_rebalance: bool) -> R {
+fn signout_locked(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -1030,17 +1030,9 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
-    // What it gave back goes to the folders still open: now if the space
-    // lock is free within 15 s, otherwise at the space manager's next tick
-    // (the reply does not wait without limit on another user's resize; the
-    // key has left already).
-    let t2 = Instant::now();
-    // A try taken back leaves that to the tick: the next one waits for it.
-    let given = then_rebalance.then(|| space::rebalance_within(space::SIGNOUT_SHARE_WAIT)).flatten();
-    let rebalanced_in = t2.elapsed().as_secs_f64();
-    // The close's own time: the close without the shrink inside it (until
-    // T188 this field was the time after the close, which is the rebalance
-    // now reported on its own).
+    // What it gave back goes to the folders still open at the space manager's
+    // next pass.
+    // The close's own time: the close without the shrink inside it.
     let closing = ((t1 - ts).as_secs_f64() - shrink["seconds"].as_f64().unwrap_or(0.0)).max(0.0);
     if let Some(r) = &c.retired {
         eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
@@ -1056,9 +1048,9 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "told_seconds": told, "end_programs_seconds": ended, "processes_signalled": signalled,
-              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing, "rebalance_seconds": rebalanced_in,
+              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing,
               "seconds": t0.elapsed().as_secs_f64(),
-              "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
+              "shrink": shrink, "image_allocated": image_allocated,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
@@ -1143,7 +1135,7 @@ fn signout_hurried(name: &str, budget: std::time::Duration, asked: bool) -> R {
     // (crash re-check, finding 4).
     with_user_as(name, true, || {
         let told = record(name).is_ok_and(|r| answer::told(Path::new(answer::NOTICES), r.uid));
-        let v = signout_locked(name, budget, asked, true)?;
+        let v = signout_locked(name, budget, asked)?;
         // Signed out in order after a session that had it to read. Not so a
         // try of the sign-in screen taken back (`screen_signout`), which
         // showed nothing.
@@ -1306,7 +1298,7 @@ fn op_wipe(req: &Value) -> R {
         let uid = svc().area.read_record(name).ok().flatten().map(|r| r.uid);
         if folder::is_open(name)? {
             // No time to give anything back: the image goes next.
-            shrink = signout_locked(name, std::time::Duration::ZERO, false, true)?["shrink"].take();
+            shrink = signout_locked(name, std::time::Duration::ZERO, false)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
         tries::shared().forget(name);

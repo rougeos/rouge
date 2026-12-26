@@ -1539,17 +1539,21 @@ impl Images for Disk {
         // space to an open folder in between (review 2, finding 5).
         // Bounded (review 5, F9): the administrators' lock is held.
         let _space = crate::space::lock_within(crate::space::FOLDER_WAIT).ok_or("Busy: the space of the partition is being rearranged; try again")?;
-        let given = crate::space::make_room_locked(HEADER_BYTES as u64 + fs);
+        // The smallest folder: all a creation asks of anyone else.
+        let least = HEADER_BYTES as u64 + fs.min(crate::space::MIN_FS);
+        let given = crate::space::make_room_locked(least);
         if !given.is_empty() {
             eprintln!("{user}: room made for a new folder: {given:?}");
         }
         // No more than the free space above the reserve, nor less than the
-        // smallest folder (that much may come out of the reserve, as for a
-        // sign-in; the folder grows at its first sign-in when there is room).
-        if let Ok((psize, pfree)) = crate::space::partition() {
-            let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
-            fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
+        // smallest folder (that much may come out of half the reserve; the
+        // folder grows at its first sign-in).
+        let (psize, pfree) = crate::space::partition()?;
+        if pfree.saturating_sub(crate::space::creation_floor(psize)) < least {
+            return Err(format!("NoDiskSpace: no room for a new folder (the partition has {} MiB free)", pfree >> 20));
         }
+        let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
+        fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
         crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
         d.sync_all().map_err(|e| format!("fsync {}: {e}", self.home.display()))
     }
