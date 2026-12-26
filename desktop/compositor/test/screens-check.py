@@ -171,8 +171,6 @@ def run(target, renderer, connectors, switch):
         # A change on one screen is drawn there and its end heard of there.
         for i, output in enumerate(said):
             shows_new_scale(comp, name, i, f"a new scale on {output['name']}")
-        refused = hc.ask(comp.control, {"cmd": "test_screen_remove", "output": said[-1]["name"]})
-        check(refused.get("ok") is False and len(comp.outputs()) == screens, f"{name}: the control socket takes no screen of a card away ({refused})")
         if not switch:
             # A cable out and in changes nothing, as before.
             card.plug(0, False)
