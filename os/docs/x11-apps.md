@@ -21,7 +21,7 @@ If a step fails, the app starts without X11, the log says why, and Flatpak remov
 
 ## Drag and drop
 
-Into an X11 app from a Wayland one: yes, by the patch, always as a copy. Out of an X11 app: nothing yet (the owner's answer). 20 MB of text is refused while the source is told that it was copied; a source that never answers gives an empty drop after about 2 seconds. A dropped file arrives as a path on the host: it opens only if the app's sandbox has that path.
+Into an X11 app from a Wayland one: yes, by the patch, always as a copy. Out of an X11 app: nothing yet (the owner's answer). 20 MB of text is refused while the source is told that it was copied; a source that never answers gives an empty drop after about 2 seconds. The types the source offers reach the X app, the document portal's among them. Tried with GTK 3 outside a sandbox: a receiver with GTK's usual file targets takes `text/uri-list`, a path on the host, which a sandboxed app opens only if its sandbox has that path; one that takes only `application/vnd.portal.filetransfer` gets the files through the portal, which is what a sandbox needs. Which of the two a toolkit picks inside a Flatpak is not tried (item 3).
 
 ## What the unit closes
 
