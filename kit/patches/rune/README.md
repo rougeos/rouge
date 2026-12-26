@@ -200,6 +200,10 @@ the current base. Each move comes with a dated reading of upstream's direction i
 9. At once after any landing that moves the pin, a fix between moves included, start a kit run on
    `main`: `gh workflow run kit.yml --ref main`. Other branches take the compiled renderer only
    from `main`, so until that run has kept it, each of them builds it from nothing.
+10. In the commit that moves the pin, a fix between moves included, read the fork's `LICENSE`, its
+    `THIRD_PARTY_NOTICES.md` and the crates' own notice files at the new commit, and move the commit
+    on every `source` and `part` line of `os/files/license-texts/index`, changing what changed. The
+    check of the list of notices and the image's build both stop until it is done (T1738).
 
 Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
 fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
