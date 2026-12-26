@@ -244,8 +244,30 @@ def comes_and_goes(target, renderer):
             becomes(3 if ends_in else 2, 3 if ends_in else 2, f"a loose cable that ends {'in' if ends_in else 'out'}")
         for i in range(3):
             shows_new_scale(comp, name, i, f"a new scale on screen {i + 1} at the end")
-        time.sleep(1.2)
-        check("page flip lost" not in comp.log() and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
+        # A screen that goes while its frame is under way, with one left: the end of that frame
+        # is still the one that went's, and no other screen's. The cable is pulled and frames are
+        # asked for at once, until one of the pulls has found a frame under way.
+        card.plug(2, False)
+        becomes(2, 2, "two are left")
+        ended = "the last frame of a screen that went has ended"
+        since = len(comp.log())
+        for k in range(20):
+            if ended in comp.log()[since:]:
+                break
+            left, going = comp.names()
+            for output in (going, left) if k % 2 else ():
+                comp.set_scale(output, 1 + k // 2 % 2)
+            card.plug(1, False)
+            for output in () if k % 2 else (going, left):
+                comp.set_scale(output, 1 + k // 2 % 2)
+            becomes(1, 1, f"one of two goes, a frame under way or not ({k + 1})")
+            card.plug(1, True)
+            becomes(2, 2, f"it comes back ({k + 1})")
+        time.sleep(1.2)  # past the giving up of a frame not heard of
+        log = comp.log()
+        check(ended in log[since:], f"{name}: a screen went with its frame under way, and the end of it was heard as its own")
+        check("not heard of" not in log, f"{name}: the end of no frame was given up")
+        check("page flip lost" not in log and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
 
 
 def main():
