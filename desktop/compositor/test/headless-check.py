@@ -27,6 +27,7 @@ import argparse
 import contextlib
 import ctypes
 import gc
+import glob
 import io
 import itertools
 import select
@@ -25241,6 +25242,7 @@ STEP_SECONDS = {
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
+    "held_pictures": (6, 6),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25735,6 +25737,297 @@ def screens_own(renderer, target, work):
         if shell:
             shell.close()
         listener.close()
+
+
+def vgem_node():
+    """The node of the kernel's vgem, whose fences a program can hold; None without one."""
+    for card in sorted(glob.glob("/sys/class/drm/card*")):
+        if "/vgem/" in os.path.realpath(card):
+            return "/dev/dri/" + os.path.basename(card)
+    return None
+
+
+class Held(Probe):
+    """examples/fence-probe: the same, over pictures that are finished when it is told."""
+
+    def __init__(self, target, cenv, node):
+        self.p = subprocess.Popen([os.path.join(target, "examples", "fence-probe"), node], env=cenv,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def __call__(self, line, timeout=20):
+        # Longer than vgem's 10 seconds: a compositor that waits for a fence answers late, and
+        # the check is to say so, not to break off.
+        return super().__call__(line, timeout)
+
+    def frames(self):
+        """The frame callbacks answered; -1 when the client gives no such answer."""
+        r = self("sync")
+        return int(r.rsplit("=", 1)[1]) if r.startswith("ok") else -1
+
+
+def told_size(reply):
+    """The size in a client's answer `ok size=WxH ...`; none in any other answer."""
+    if not reply.startswith("ok"):
+        return 0, 0
+    width, height = reply.split()[1].split("=")[1].split("x")
+    return int(width), int(height)
+
+
+def held_pictures(renderer, target, work):
+    """T1573: a picture that is not finished is taken into no frame, and nothing else waits for
+    it (src/ready.rs). The pictures are vgem's, with fences that `fence-probe` holds, so what is
+    finished and when is the check's to say. On OpenGL ES an unfinished picture taken shows
+    as red; on pixman the whole desktop stands until it is finished."""
+    node = vgem_node()
+    if node is None:
+        print(f"UNJUDGED {renderer}: held pictures: no vgem here (T1573)", flush=True)
+        return
+    red, blue, green, yellow, cyan, magenta = (
+        (255, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 0), (0, 255, 255), (255, 0, 255))
+    rt = os.path.join(work, renderer + "-held")
+    os.mkdir(rt, 0o700)
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_DMABUF_NODE": node, "ROUGE_COMPOSITOR_TEST_FLIPS": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-held", extra_env=env)
+    probes, apps = [], []
+
+    def held():
+        return ask(ctl, {"cmd": "frames"}, timeout=15)["held"]
+
+    def held_window():
+        ws = ask(ctl, {"cmd": "windows"}, timeout=20)["windows"]
+        return next((w for w in ws if w["app_id"] == "org.rouge.Held"), None)
+
+    def seen(x, y):
+        """The composed picture's color at a point of the screen."""
+        w, _, rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=15)["png"])
+        return pixel(rows, int(x * w / SIZE[0]), int(y * w / SIZE[0]))
+
+    def is_seen(x, y, color, what, within=2.0):
+        got = wait_for(lambda: close(seen(x, y), color), within)
+        check(got, f"{renderer}: held: {what}" + ("" if got else f": {seen(x, y)} at {(x, y)}, not {color}"))
+
+    def stays(x, y, color, what):
+        """The same color in every picture composed for a while: a picture taken early shows."""
+        got = []
+        for _ in range(8):
+            got.append(seen(x, y))
+            time.sleep(0.03)
+        bad = [c for c in got if not close(c, color)]
+        check(not bad, f"{renderer}: held: {what}" + (f": {bad[0]} in {len(bad)} of {len(got)}, not {color}" if bad else ""))
+
+    def never_red(what):
+        """No point of a grid over the screen is red in a few pictures: red is unfinished."""
+        for _ in range(6):
+            w, h, rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=15)["png"])
+            bad = next(((x, y) for y in range(0, h, 16) for x in range(0, w, 16) if close(pixel(rows, x, y), red)), None)
+            if bad:
+                break
+            time.sleep(0.03)
+        check(not bad, f"{renderer}: held: {what}" + (f": red at {bad}" if bad else ""))
+
+    def fresh(frame=""):
+        p = Held(target, cenv, node)
+        probes.append(p)
+        # The pointer starts in the middle, where its arrow would be in what is read.
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        r = p(f"open 400 300 0000ff {frame}")
+        check(r.startswith("ok"), f"{renderer}: held: a window of the card's pictures opens: {r}")
+        w = wait_for(lambda: (v := held_window()) and v["mapped"] and v)
+        assert w, "the window did not map"
+        return p, w
+
+    try:
+        p, w = fresh()
+        mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        corner = (w["x"] + 30, w["y"] + 30)
+        is_seen(*mid, blue, "a finished picture is shown")
+        made = held()["made"]
+        p("commit 400 300 ffff00")
+        is_seen(*mid, yellow, "the next finished picture is shown")
+        check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
+
+        # Beside it, another app's animation and the pointer go on while the picture is awaited.
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+        had, drawn = p.frames(), frames(ctl)
+        p("commit 400 300 00ff00 held")
+        # The worst answer counts.
+        worst, began = 0.0, time.monotonic()
+        while time.monotonic() - began < 0.5:
+            t = time.monotonic()
+            ask(ctl, {"cmd": "test_motion", "x": 40 + int((t - began) * 100), "y": 40}, timeout=20)
+            worst = max(worst, time.monotonic() - t)
+            time.sleep(0.008)
+        passed = time.monotonic() - began
+        more = ask(ctl, {"cmd": "frames"}, timeout=20)["frames"]["drawn"] - drawn
+        check(worst < 0.1 and more >= 40 * passed,
+              f"{renderer}: held: the other app and the pointer keep their pace: the pointer's worst answer {worst * 1000:.0f} ms, "
+              f"{more} frames in {passed:.2f} s")
+        apps[-1].kill()
+        apps.pop().wait()
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest") is None), "the other app did not go"
+        stays(*mid, yellow, "the slow window never shows an unfinished picture: the last one stays")
+        check(held()["now"] == 1 and p.frames() == had,
+              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {had}")
+        p("finish")
+        is_seen(*mid, green, "finished, it is shown")
+        check(wait_for(lambda: p.frames() > had) and held()["now"] == 0,
+              f"{renderer}: held: and its frame callback is answered, and nothing is left held: {held()}, {p('sync')}")
+
+        # A synchronized subsurface's picture and its parent's next one go together.
+        p("child 100 100 00ffff held")
+        p("commit 400 300 ff00ff")
+        stays(*corner, green, "a subsurface's unfinished picture is not shown")
+        stays(*mid, green, "and its parent's next picture waits with it")
+        p("finish")
+        is_seen(*corner, cyan, "finished, the subsurface is shown")
+        is_seen(*mid, magenta, "with its parent's")
+
+        # A subsurface destroyed while its parent's commit waits for it: the parent goes on.
+        p("child 100 100 ffff00 held")
+        p("commit 400 300 00ff00")
+        p("destroy-child")
+        p("finish")
+        is_seen(*mid, green, "a subsurface gone while its parent's commit waits for it: the parent's picture comes")
+
+        # A popup's first picture.
+        at = (w["x"] + 120, w["y"] + 80)
+        p("popup ff00ff")
+        stays(*at, green, "a popup whose first picture is not finished is not shown")
+        p("finish")
+        is_seen(*at, magenta, "finished, the popup is shown")
+        p.close()
+
+        # A size given and the picture that answers it: maximized and back, and full screen.
+        wait_for(lambda: held_window() is None)
+        p, w = fresh()
+        for ask_, back in (("maximize", "unmaximize"), ("fullscreen", "unfullscreen")):
+            old = (w["width"], w["height"])
+            for request, color, name in ((ask_, "00ff00", ask_), (back, "ffff00", back)):
+                before = held_window()
+                r = p(request)
+                width, height = told_size(r)
+                width, height = (width or old[0]), (height or old[1])
+                p(f"commit {width} {height} {color} held")
+                v = held_window()
+                check((v["width"], v["height"]) == (before["width"], before["height"]),
+                      f"{renderer}: held: {name}: the window keeps its old picture's size until the new one is finished: {v['width']}x{v['height']}")
+                never_red(f"{name}: and nothing of the unfinished one is drawn")
+                p("finish")
+                got = wait_for(lambda: (u := held_window()) and (u["width"], u["height"]) == (width, height) and u)
+                check(got, f"{renderer}: held: {name}: finished, the window has the size it was given, {width}x{height}: {held_window()}")
+                got = got or held_window() or before
+                is_seen(got["x"] + width // 2, got["y"] + height // 2, green if color == "00ff00" else yellow, f"{name}: with its picture")
+
+        # A resize from the left, the pictures slower than the person's hand: the right edge stays
+        # where it is. The client has acknowledged the last size when the picture before it is taken.
+        p.close()
+        wait_for(lambda: held_window() is None)
+        p, v = fresh("framed")
+        check(v["decorated"], f"{renderer}: held: resize: the window has our frame, whose edges resize it")
+        right = v["x"] + v["width"]
+        height = v["height"]
+        grab = (v["x"] - 2, v["y"] + height // 2)
+
+        def button(x, state):
+            ask(ctl, {"cmd": "test_button", "x": x, "y": grab[1], "state": state})
+
+        def motion(x):
+            return ask(ctl, {"cmd": "test_motion", "x": x, "y": grab[1]})
+
+        p("acks off")
+        # (The way back from full screen may still be moving: the grip is there once it rests.)
+        hover = wait_for(lambda: (h := motion(grab[0])).get("edges") and h, 3) or motion(grab[0])
+        button(grab[0], "press")
+        motion(grab[0] - 40)
+        r = p("sync")
+        first = told_size(r)[0]
+        check(first == v["width"] + 40, f"{renderer}: held: resize: the grip takes the drag: {first} wide from {v['width']}: {hover}, at {grab} of {[v[k] for k in ('x', 'y', 'width', 'height')]}")
+        p("ack")
+        p(f"commit {first} {height} 00ff00 held")
+        motion(grab[0] - 80)
+        button(grab[0] - 80, "release")
+        p("sync")
+        p("ack")
+        p("finish")
+        got = wait_for(lambda: (u := held_window()) and u["width"] == first and u)
+        check(got and got["x"] + got["width"] == right,
+              f"{renderer}: held: resize: the held picture is taken with the right edge where it was, {right}: {held_window()}")
+        p(f"commit {first + 40} {height} ffff00")
+        got = wait_for(lambda: (u := held_window()) and u["width"] == first + 40 and u)
+        check(got and got["x"] + got["width"] == right,
+              f"{renderer}: held: resize: and the last size's picture keeps it there, {right}: {held_window()}")
+        p.close()
+        wait_for(lambda: held_window() is None)
+
+        # A client that goes while its commit waits leaves nothing behind.
+        p, w = fresh()
+        p("commit 400 300 00ff00 held")
+        check(held()["now"] == 1, f"{renderer}: held: a commit waits: {held()}")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone, nothing is held: {held()}")
+
+        # And on a desktop that stands still: its surface is shown nowhere.
+        p = Held(target, cenv, node)
+        probes.append(p)
+        p("loose 64 64 00ff00")
+        check(held()["now"] == 1, f"{renderer}: held: a commit of a surface shown nowhere waits: {held()}")
+        # Its picture stays unfinished after it: the work on it is another process's now.
+        p("keep")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone with nothing drawn, nothing is held: {held()}")
+
+        # One client with very many commits waiting: said at 64, ended past 1,024.
+        p, w = fresh()
+        p("commit 400 300 00ff00 held")
+        r = p("again 200", timeout=20)
+        text = lambda: open(os.path.join(rt, "wayland-held.log")).read()  # noqa: E731
+        check(r.startswith("ok") and held()["now"] == 201 and "64 commits wait" in text(),
+              f"{renderer}: held: 201 commits waiting are kept, and said: {r}, {held()}")
+        r = p("again 900", timeout=30)
+        check(r.startswith("error") and "more than 1024 commits wait" in text(), f"{renderer}: held: past 1,024 the client is ended: {r}")
+        check(wait_for(lambda: held()["now"] == 0, 15) and held_window() is None, f"{renderer}: held: and the compositor goes on: {held()}")
+    finally:
+        for a in apps:
+            a.kill()
+            a.wait()
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+        stop(comp, log)
+
+    # The start of a pass looks at what is held: with no wake at all (the check's), a picture
+    # that is finished is in the next pass, which the other app's animation brings.
+    rt = os.path.join(work, renderer + "-held-pass")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pass", extra_env={**env, "ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE": "1"})
+    probes, apps = [], []
+    try:
+        p, w = fresh()
+        mid = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "64", "64", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+        had = p.frames()
+        p("commit 400 300 00ff00 held")
+        check(held()["now"] == 1, f"{renderer}: held: no wake: the commit waits: {held()}")
+        p("finish")
+        got = wait_for(lambda: held()["now"] == 0 and p.frames() > had, 2)
+        h = held()
+        check(got and h["at_pass"] >= 1 and h["woken"] == 0,
+              f"{renderer}: held: a picture finished before a pass is in it though no wake has come: {h}")
+    finally:
+        for a in apps:
+            a.kill()
+            a.wait()
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+
+
         stop(comp, log)
 
 
@@ -25778,7 +26071,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
