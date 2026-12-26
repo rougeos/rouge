@@ -149,6 +149,19 @@ def switch_values(args):
     return out
 
 
+# What a product image's command line adds so that the picture of start-up
+# stays on the screen (T217, D424); the TEST image has none of them.
+QUIET_START = ["quiet", "loglevel=3", "vt.global_cursor_default=0"]
+
+
+def quiet_start(args):
+    """The words of ARGS that are about QUIET_START, in order, any value of
+    loglevel= and vt.global_cursor_default= included, so that a later word
+    that overrides one shows."""
+    keys = ("quiet", "loglevel", "vt.global_cursor_default")
+    return [a for a in args if a.split("=", 1)[0] in keys]
+
+
 def kargs_d(root, arch):
     """The arguments of ROOT/usr/lib/bootc/kargs.d as bootc 1.17.6 joins them
     (get_kargs_in_root, parse_kargs_toml): a file's kargs joined by spaces;
@@ -203,12 +216,13 @@ def main():
         args = kargs_d(a.root, a.arch)
         inst = install_kargs(a.root)
         out = {"kargs": args, "switch": switch_values(args), "import": verdict(args),
-               "install_kargs": inst,
+               "quiet_start": quiet_start(args), "install_kargs": inst,
                "install_switch": {p: switch_values(v) for p, v in inst.items() if switch_values(v)}}
     else:
         with open(a.file) as f:
             args = split(f.read())
-        out = {"kargs": args, "switch": switch_values(args), "import": verdict(args)}
+        out = {"kargs": args, "switch": switch_values(args), "import": verdict(args),
+               "quiet_start": quiet_start(args)}
     json.dump(out, sys.stdout)
     print()
 

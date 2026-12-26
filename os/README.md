@@ -27,6 +27,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `peer/` | The crate `rouge-peer`: who is on the other end of a service's socket ([docs/service.md](docs/service.md)). |
 | `patches/<name>/` | Changes we carry on someone else's source that no one element's `files/` folder holds (Flatpak's); listed in [docs/upstream.md](docs/upstream.md). |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
+| `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
 | `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |

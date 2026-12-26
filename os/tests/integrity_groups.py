@@ -99,7 +99,8 @@ GROUPS = {
     ],
     # The product images only, no TEST disk; 157 s, job 793 s (before PD).
     "product": [
-        # The product image; also records P1 and P2.
+        # The product image; also records P1, P2 and P3 (its own start, and
+        # one more for P2: about half a minute).
         "P0",
         # The image rouge-nvidia.
         "PN",
