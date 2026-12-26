@@ -29,4 +29,6 @@ fault no-look-at-the-pass src/render.rs 'self.take_finished_for_pass();' ''
 fault ack-read-from-role src/mode.rs 'let acked = drawn_serial(tl);' 'let acked = with_states(tl.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial))));'
 fault not-let-go-with-its-client src/clients.rs 'self.let_go_of_the_gone();' ''
 fault no-end src/ready.rs 'self.end_for_holding(&client);' ''
+echo "=== TURNS"
+cd ../.. && bash desktop/compositor/test/t1573-turns.sh || echo "turns failed"
 echo "job done"
