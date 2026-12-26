@@ -5,7 +5,7 @@ status: in-progress
 owner: Files placement agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:33Z
+updated: 2026-12-26T17:09Z
 blocked: Waiting for T1711 to repeat the single-window result on the installed app and T1709 for the two-window comparison.
 parent: T1490
 ---
@@ -39,3 +39,4 @@ Use the delivered Files launcher on a compatible installed image when available.
 - 2026-12-26T15:31Z blocked: The second close-order check requires a supported second browser in Files. The installed comparison for the new code also needs a TEST pin including T1490. The isolated desktop comparison for one window is complete.
 - 2026-12-26T15:32Z blocked: Waiting for T1711 to repeat the single-window result on the installed app and T1709 for the two-window comparison.
 - 2026-12-26T15:33Z The OS coordinator will include close and reopen after moving and resizing in the T1711 test PC check. Asked for the observed bounds and folder. A second window remains with T1709.
+- 2026-12-26T17:09Z OS merged build 28 in c58e166b8. T1711 will check the moved browser when the image finishes building. The inspection of two windows still needs T1709.

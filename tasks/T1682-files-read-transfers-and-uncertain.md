@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T16:06Z
+updated: 2026-12-26T17:09Z
 parent: T881
 ---
 
@@ -18,7 +18,7 @@ D529 keeps the source and destination for a transfer whose outcome needs checkin
 ## Done when
 
 - [x] Two windows read the same committed progress and result. A grouping change, rollback, failed status write or stale command cannot make either window report a false success or change the wrong attempt.
-- [ ] Restart after each state and preserve both exact locations. Do not replay a transfer or expose actions on an uncertain request. Keep existing speed, cancellation, conflict, Quit and multiple-reader checks. Verify both Linux architectures.
+- [x] Restart after each state and preserve both exact locations. Do not replay a transfer or expose actions on an uncertain request. Keep existing speed, cancellation, conflict, Quit and multiple-reader checks. Verify both Linux architectures.
 
 ## Log
 
@@ -50,3 +50,11 @@ D529 keeps the source and destination for a transfer whose outcome needs checkin
 - 2026-12-26T15:47Z At d80d6c263 run 51967195718 passed all 65 Files window checks and answering.two on arm64. All three racing opens showed the correct 22 rows. A Kit menu case missed the second click of five after Enter. It stopped the x86_64 app jobs before they started.
   - Reported the separate menu failure to Kit and restarted failed jobs at 15:44 UTC. Check the arm64 result by 16:07 UTC and both architectures by 16:39 UTC.
 - 2026-12-26T16:06Z The failed menu check passed on the retry of 51967195718. All arm64 parts passed. The x86_64 build has started.
+- 2026-12-26T16:23Z At d80d6c263 the x86_64 unit job passed all 923 app checks including 692 for Files. The two cases needing an absent decoder skipped. All 1,195 snapshots passed, then the log upload timed out.
+  - Full run 51974696766 at 51b1cafe4 on kit/t1720-joint covers Kit build 29 with T1682, T524, T1052, T1710 and T1720. Check arm64 by 16:56 UTC and x86_64 by 17:18 UTC.
+- 2026-12-26T16:27Z At d80d6c263 the final x86_64 result matched arm64. All 65 Files window cases and answering.two passed. Each of three racing opens showed all 22 intended rows with no stale or empty frame. The only failed job was the x86_64 picture log upload. GitHub reported success for 51967195718 overall.
+  - Waiting for the combined branch before landing to include both delayed-listing test fixes.
+- 2026-12-26T16:27Z checked: Restart after each state and preserve both exact locations. Do not replay a transfer or expose actions on an uncertain request. Keep existing speed, cancellation, conflict, Quit and multiple-reader checks. Verify both Linux architectures.
+- 2026-12-26T16:45Z Verified arm64 jobs 160698979367 and 160698979448 at 51b1cafe4. All 700 Files unit cases and 71 Files window cases passed. One absence-of-helper case was skipped on this host. The remaining Linux architecture and Kit’s final landing are pending.
+- 2026-12-26T17:08Z The x86_64 Files results on 51b1cafe4 match arm64. I read the 700 passing unit cases and one missing-helper skip in 160707890235 and all 71 window cases in 160707890337. Kit fixed the debug warning separately. The last two x86_64 jobs are still running.
+- 2026-12-26T17:09Z Run 51974696766 also missed a click after Return in the separate Kit menu test on x86_64. Both architectures are checking the same Files sources on the repaired Kit in 51980320205 at a3b50701b. Check by 17:44 UTC.

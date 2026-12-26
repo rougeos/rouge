@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:09Z
-blocked: Kit has the Files commit. Awaiting the combined T1509 build and installed restore check.
+updated: 2026-12-26T17:12Z
+blocked: Kit is checking the build 30 trial with the Files changes. Read the three files-restore checks in the full run and follow the installed desktop separately.
 parent: T1490
 ---
 
@@ -41,3 +41,9 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
 - 2026-12-26T15:05Z Combined this change with T1682, T524 and T1052 on the current packages and Kit’s two launch files from 7051073c9. The changes applied cleanly. Strict types passed. The 16 local suites passed 415 checks with 90 platform skips. The desktop and installed checks still depend on Kit.
 - 2026-12-26T15:09Z Sent Kit the signed Files-only commit ad101cd74 on kit/t1684-files. The parent is 022b60835 on main. All five changed paths match the reviewed Files tree on 70ee73461.
 - 2026-12-26T15:09Z blocked: Kit has the Files commit. Awaiting the combined T1509 build and installed restore check.
+- 2026-12-26T16:16Z Kit plans T1509 with build 30 after the remaining desktop repairs. Reapply the Files restore change to the landed T1682 and T1710 sources when Kit asks. Build 29 does not yet include it.
+- 2026-12-26T17:11Z unblocked
+- 2026-12-26T17:11Z Kit requested the Files restore change on kit/joint-hh-1. Apply the Files tree from a3b50701b first, then adapt the restore patch and run the check of the first frame in the Files shard. The launcher still shows one window.
+- 2026-12-26T17:12Z Handed Kit the signed changes 02ca84ec4 and 1fd02d4ae over cf4eadb00. The first matches the pending Files tree byte for byte. The second restores by placement, preserves the Show check on the same root after Open and runs back.py in the Files shard.
+  - Strict types and 610 local Files cases passed. The 96 skips need other platforms. Both scripts passed syntax checks. The native restart, installed desktop and joint runs remain.
+- 2026-12-26T17:12Z blocked: Kit is checking the build 30 trial with the Files changes. Read the three files-restore checks in the full run and follow the installed desktop separately.

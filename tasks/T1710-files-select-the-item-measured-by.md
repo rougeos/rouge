@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T16:06Z
+updated: 2026-12-26T17:10Z
 parent: T802
 ---
 
@@ -45,3 +45,21 @@ The request identifies the folder and item that Settings measured. Never rebuild
   - The native Linux checks on both architectures, installed launcher and foreground selection remain unverified.
 - 2026-12-26T16:05Z Joining the reviewed single-window change to Kit 70991828d in a separate worktree. The next check must tie the reveal to the correct browser and release the pending Kit waiter on cancellation.
 - 2026-12-26T16:06Z Kit has supplied the proposed presentedIn call on 70991828d. Switching the Files trial to ask for the selected browser’s own frame, with cancellation when the request ends. The Linux checks use the real Files bundle with Kit’s existing requester.
+- 2026-12-26T16:09Z Replaced the batch notification with presentedIn on the public browser ID in the layout that reveals the row. The visit and request share the same cancellation signal.
+  - Strict Files types and focused Files and Kit tests passed, 179 passed and 21 skipped. The recording host saw the matching root and row together. A batch notification, unmatched reply, expiry, Back, no frame or a retired browser could not confirm success. Checking retained waits separately.
+- 2026-12-26T16:12Z The held-frame replay saw one pending Kit wait fall to zero on either request expiry or close. After four more visits the old callback and listing were collectible before delivering the late answer. The cold replay opened no browser on a missing item, then confirmed the nested item in the first browser.
+  - The final focused replay passed 179 cases with 21 skipped. A separate sidebar return test failed once on an earlier repeat. A controlled Home refresh showed the selection returning when the snapshot became current. The exact timing of that failure was not captured.
+  - Handed over the three-file presentation delta and reproduction notes. Both Linux architectures and installed foreground checks remain open.
+- 2026-12-26T16:13Z The updated Files handler passed 179 local checks with 21 skips on Kit 70991828d. A frame for another window did not confirm the request. Closing or expiry released the Kit wait even if the browser never drew.
+  - Hosted arm64 trial 51973464306 on kit/t1710-trial at b12cc365e builds the matching native module and runs files-home. Check by 16:32 UTC. The full suites, integration with restart and the installed launcher remain separate.
+- 2026-12-26T16:16Z Read all 71 Files results in hosted arm64 trial 51973464306 on b12cc365e. The 18 second files-home part passed its six new cases. No window appeared for a missing item. A same-name replacement left the filter and selection alone. Both lookalikes were selected separately and inside the viewport. Back restored the filtered row.
+  - The command built its own Kit module on 70991828d. This private sway session used the real Files process and requester. It does not measure desktop focus or installed startup. The full suites and x86_64 are pending.
+- 2026-12-26T16:23Z Integrated the requester, browser and six window checks with Kit T1713 and T1715 at 424208fcb. This covers presentation in the right window. Desktop activation remains separate.
+  - Full run 51974696766 at 51b1cafe4 on kit/t1720-joint covers Kit build 29 with T1682, T524, T1052, T1710 and T1720. Check arm64 by 16:56 UTC and x86_64 by 17:18 UTC.
+- 2026-12-26T16:27Z Kit identified a debug compiler warning in its T1713 host. I compared 424208fcb with the revised 9d181916b. Across Kit and Apps only storage of the shown flag in the host changed. Verify both functional jobs on 51974696766 and the repaired Kit run before combining.
+- 2026-12-26T16:45Z On arm64 in 51974696766 I verified the commit, test package and 71 Files cases in behaviour-1 job 160698979448, including the six new Show cases and the two-request check. All three races displayed the 22 expected files with no stale or blank first result. This is a hosted window check. The installed desktop and x86_64 remain open.
+- 2026-12-26T17:08Z Verified the same six Show checks in job 160707890337 on x86_64. Both builds refuse changed items on a windowless and a running browser, open the first window, distinguish the two lookalike rows and restore the filter on Back.
+  - The installed desktops at build 28 or 29 lack the Files change. Asked OS to check the front window and selected row when the pin includes it. Settings still has no live action.
+- 2026-12-26T17:09Z OS confirmed the installed test will run on the first image containing Files after build 29. Prepare a requester for a generated item, initiated by a real press on the test PC. Image build 28 is on main in c58e166b8.
+  - The x86_64 Kit menu check also failed after the Files checks passed. The same Files sources are running against the corrected Kit on a3b50701b in 51980320205.
+- 2026-12-26T17:10Z Preparing an offline requester and installation handoff at a3b50701b. Checking what an actual press, the installed launcher and compositor can prove independently of the hosted browser trial.
