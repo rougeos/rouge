@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T20:01Z
+updated: 2026-12-26T20:07Z
 parent: T1117
 ---
 
@@ -32,3 +32,5 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T19:36Z started
 - 2026-12-26T19:49Z Measured on the build machine (root test, a shrink that does not end): sign-in 10.08 s, sign-out 10.06 s, creation 10.35 s against limits of 5, 5, 7 s. A real shrink with data to move took up to 6.6 s. With the change: 0.07 s, 0.10 s, 0.38 s. Running the other root tests.
 - 2026-12-26T20:01Z Pushed on base/account-waits for the workflow ([image] [accounts]). Four older root tests needed a look after the change: two asserted the sharing at sign-in itself (now the pass's), one found that a full folder needs the higher threshold, one is a known device race of the build machine.
+- 2026-12-26T20:07Z Read by the coordinator: accepted in its form (735c3fc50). A request no longer waits for a resize that nobody waits for.
+  - Two outside readers have it now. Asked for one more step in the test: the first sign-in of an account that was made small on a nearly full disk.

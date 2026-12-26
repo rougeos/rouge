@@ -1,12 +1,11 @@
 ---
 id: T1634
 title: Accounts: a password change needs its slow step fewer times
-status: in-progress
+status: done
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:04Z
-blocked: Two slow steps cannot be had with the proof of the new password kept; the coordinator decides (keep three, or change what the task asks).
+updated: 2026-12-26T20:07Z
 parent: T1117
 ---
 
@@ -32,3 +31,11 @@ It touches the same files as the joint branch, so it starts after that has lande
 - 2026-12-26T20:01Z started
 - 2026-12-26T20:01Z Read the code and the library's interface: the three slow steps are a strict chain. The check of the old password gives the key that the new slot is written from, and the proof of the new password needs the slot written. libcryptsetup offers no way to reuse a derivation, and each one already uses 4 threads. So two is only possible without the proof of the new password, which this task keeps. No code changed; asking the coordinator.
 - 2026-12-26T20:04Z blocked: Two slow steps cannot be had with the proof of the new password kept; the coordinator decides (keep three, or change what the task asks).
+- 2026-12-26T20:07Z unblocked
+- 2026-12-26T20:07Z done
+
+## Result
+
+Looked at, and nothing is built. The three slow steps of a password change hang on each other: the old password gives what the new one is stored with, and the proof that the new one works needs it stored. The library offers no way around it, and each step already uses four threads.
+
+Doing it in two would mean giving up the proof that the new password opens the folder before the old one goes. That is not worth a second or two. The limit of 8 s and its test stay.
