@@ -137,6 +137,68 @@ jobs:
           echo "compositor jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
         fi | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # An app's picture shown as it is on the screen's own plane (desktop/compositor/src/scanout.rs,
+  # T1567), on a virtual card: the headless check has no card. It builds with the feature
+  # `scanout-check`, which no other build has. No container: what it asks of the runner (a
+  # throwaway machine) is by `sudo`, step by step, and the workflow's token stays read-only. With
+  # no virtual card it says UNJUDGED, not PASS.
+  scanout-arm64:
+    name: scanout (arm64, virtual card)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install the development packages
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+          pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+          libxkbcommon-dev libpixman-1-dev libwayland-dev \
+          libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri seatd
+    - name: Install the toolchain (rust-toolchain.toml)
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+        rustc --version
+        cargo clippy --version
+    - name: Build, with the check's orders
+      run: cargo build --locked --profile checked --features scanout-check --bins --examples
+    - name: Clippy, with the check's orders
+      run: cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings
+    - name: A virtual card (a kernel module), a seat, and the record of a session
+      # Three things, each needed by the compositor on a card with no one signed in: the module
+      # vkms; seatd, as root, which hands the card to this user; and a file that says, in logind's
+      # place, that session 1 is in front. A card that cannot be made leaves the check UNJUDGED.
+      run: |
+        sudo modprobe vkms enable_overlay=1 enable_cursor=1 || { sudo dmesg | tail -5; echo "::warning::no vkms: scanout is UNJUDGED"; }
+        sleep 1
+        if ls /dev/dri/card* >/dev/null 2>&1; then sudo chmod a+rw /dev/dri/card*; fi
+        sudo systemctl stop seatd.service 2>/dev/null || true
+        sudo rm -f /run/seatd.sock
+        sudo sh -c "SEATD_VTBOUND=0 nohup seatd -u '$USER' > /tmp/seatd.log 2>&1 &"
+        sudo mkdir -p /run/systemd/sessions
+        printf 'ACTIVE=1\nSTATE=active\n' | sudo tee /run/systemd/sessions/1 >/dev/null
+        for _ in $(seq 50); do [ -S /run/seatd.sock ] && exit 0; sleep 0.1; done
+        echo "seatd did not start"; cat /tmp/seatd.log; exit 1
+    - name: The app's picture on the screen's plane, and what comes over it
+      run: |
+        mkdir -p ../../build
+        python3 -I test/scanout-check.py --target target/checked 2>&1 | tee ../../build/scanout-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/scanout-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/scanout-check.log; then echo "::warning::scanout: UNJUDGED"; fi
+        exit "$rc"
+
   compositor-arm64:
     name: compositor (arm64, part ${{ matrix.part }})
     needs: plan

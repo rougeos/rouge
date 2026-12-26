@@ -70,6 +70,22 @@ impl Backend {
         }
     }
 
+    pub fn render_node(&self) -> Option<DrmNode> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => u.render_node,
+        }
+    }
+
+    /// The formats and layouts of `renderer`'s that the screen's own plane takes too
+    /// (scanout.rs); none without a screen set up.
+    pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => u.scanout_formats(renderer),
+        }
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         match self {
             Backend::Headless(h) => match &mut h.gfx {

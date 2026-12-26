@@ -55,6 +55,9 @@ mod lock;
 mod align;
 mod material;
 mod shape;
+mod scanout;
+#[cfg(feature = "scanout-check")]
+mod scanout_check;
 mod shell;
 mod state;
 mod toolkit;

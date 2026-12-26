@@ -1,6 +1,7 @@
 # What a frame costs without blur
 
-T1567, step 1: read, count, rank. Nothing that is drawn changes.
+T1567. Step 1: read, count, rank. Step 2: the first cut, built and off by a switch (below). The
+counts and "why the card does none of it" are step 1's, taken before the cut.
 
 **The counts are of test windows, and they say nothing of a card's time.** The times that a runner
 with no graphics card takes to draw are not to be quoted as anything.
@@ -113,6 +114,59 @@ screen take. A compressed one is used only if both name it. `frame_cost` says un
 was shared, what only one side has and how many planes there are, and names the layout drawn into.
 The log now warns once, at screen set-up, when only the plain layout is shared. No check reaches
 either: they need a real screen.
+
+## Cut 1, built: an app over the whole screen shown from its own picture
+
+Off unless `ROUGE_COMPOSITOR_SCANOUT` is set. It stays off:
+
+1. until the compositor waits for an app's picture to be finished (T1573). Nothing waits today:
+   shown directly, an unfinished picture waits in the kernel's commit and holds the whole screen, or
+   with some drivers is shown unfinished;
+2. until the code has had its outside readings.
+
+Seen on a virtual card (`test/scanout-check.py`, the workflow `desktop`'s job `scanout`), on no real
+one. It is one screen's: the advice, the window that has it and how often the screen was set up
+move to each screen's own when there are two.
+
+**The app is told** what the screen takes, when its window is in front and fullscreen, in 8 bits a
+color only. It keeps that advice while something lies over it, so a passing thing makes it remake
+nothing. Another app's window that nobody asked for opens under it and changes nothing.
+
+**The library shows an app's picture only if it knows the device that made it.** An app need not
+say (only linux-dmabuf version 6 can), so we say ours once our renderer has taken the picture. Read
+in the library at our pin (`backend/drm/exporter/gbm.rs`, `can_add_framebuffer`, and
+`wayland/dmabuf/dispatch.rs`, `SetSamplingDevice`), and seen: without it, never shown.
+
+**What may be shown as it is** is what would look as our own drawing of it: 8 bits a color, as our
+buffers have. A float, wide-color or 10-bit picture is always composed (colors: T531). Only the
+screen's own plane takes an app's picture.
+
+**The app's way is open for one window alone:** the one that has the advice, while it is the front
+fullscreen one. Every other picture is composed.
+
+**The card is not asked about every picture.** The library's test is skipped when the new picture
+equals the shown one in format, layout, crop, place, turn and opacity, whatever else differs. The
+kernel checks every commit in full all the same, so what it would refuse is refused there.
+
+**A commit refused:** composed at once, and that window is composed from then on, for as long as it
+lives or until the screen is set up anew. Counted (`refused_pictures` in `frame_cost`). The refused
+frame's presentation answer is "discarded" although the composed frame then shows that picture.
+
+**After a frame that was not composed.** Read in the code, not checked unless said:
+
+- The app gets its buffer back when the next frame has replaced it on the screen.
+- `pace.rs` is told nothing: our drawing took no time. It goes on from the composed frames.
+- Frame callbacks and the presentation answer go as for any frame. No app is told its picture was
+  shown as it is ("zero-copy"): it would learn from that when something came over its window.
+- A screenshot or a check's `picture` composes from the list of elements, as ever.
+- The first composed frame draws what the buffer's age says it lacks. No picture compared.
+
+**What lies over the window** is composed from its first frame on: a notification, a menu, a second
+window of the app's, the lock's cover (all checked). Not tried: the volume overlay, a popup that is
+leaving, the desktop's rounded corners, the pointer.
+
+**What no check sees:** which formats and layouts a real card takes, tearing or a stall when changing
+between the two ways, frame times, a pointer, more than one screen.
 
 ## What is done again each frame though nothing changed
 
