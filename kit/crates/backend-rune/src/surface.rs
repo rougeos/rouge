@@ -10,8 +10,12 @@
 //!   finished reading it; a producer that recycles buffers by that count (Chromium's frame pools
 //!   do) leaves it alone meanwhile. `KIT_SURFACE_COPY=1` copies each frame into a buffer of the
 //!   renderer's own instead (one GPU blit), for producers that don't.
-//! - Linux: the renderer imports the dmabuf on its Vulkan device and copies it into a pool of
-//!   its own (Rune's contract for dmabufs).
+//! - Linux: the renderer imports the dmabuf on its Vulkan device. A frame of one plane in a
+//!   format and modifier it can sample is drawn straight from the producer's buffer, with no
+//!   copy, and it holds the buffer until the next frame replaces it; others are copied into a
+//!   pool of its own when first drawn. Either way the buffer is read after `present` has
+//!   returned, so a producer that lends it for the call only (the Embedded Framework) may write
+//!   into it while we still read (docs/proposals/web-view-frames.md).
 //! - Anywhere: pixels in memory are uploaded.
 //!
 //! Resizing: the element draws the frame at one texel per device pixel from its top-left
@@ -66,6 +70,9 @@ pub struct RuneSurface {
     main: NativeSurface,
     popup: NativeSurface,
     state: Mutex<State>,
+    /// The producer's buffers already known, one list a layer.
+    #[cfg(target_os = "linux")]
+    imports: [Mutex<linux::Imports>; 2],
 }
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<RuneSurface>>> {
@@ -81,7 +88,14 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
         .unwrap()
         .entry(name.to_string())
         .or_insert_with(|| {
-            let s = RuneSurface { name: name.to_string(), main: NativeSurface::new(), popup: NativeSurface::new(), state: Mutex::default() };
+            let s = RuneSurface {
+                name: name.to_string(),
+                main: NativeSurface::new(),
+                popup: NativeSurface::new(),
+                state: Mutex::default(),
+                #[cfg(target_os = "linux")]
+                imports: Default::default(),
+            };
             // A browser engine's output, like any compositor's, is premultiplied.
             s.main.set_premultiplied(true);
             s.popup.set_premultiplied(true);
@@ -207,7 +221,10 @@ impl SurfaceHost for RuneSurface {
             FrameHandle::IoSurface(ptr) => macos::push(target, ptr, id),
             FrameHandle::Bgra { data, stride } => push_bytes(target, data, stride, frame.width, frame.height, id),
             #[cfg(target_os = "linux")]
-            FrameHandle::Dmabuf { fourcc, modifier, planes } => linux::push(target, fourcc, modifier, planes, frame.width, frame.height, id),
+            FrameHandle::Dmabuf { fourcc, modifier, planes } => {
+                let mut imports = self.imports[(layer == Layer::Popup) as usize].lock().unwrap();
+                linux::push(target, &mut imports, fourcc, modifier, planes, [frame.width, frame.height], id)
+            }
             #[allow(unreachable_patterns)]
             _ => Err("this platform cannot show that kind of frame".to_string()),
         };
@@ -457,9 +474,105 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
-    pub(super) fn push(_t: &NativeSurface, _fourcc: u32, _modifier: u64, _planes: &[ks::DmabufPlane], _w: u32, _h: u32, _id: u64) -> Result<(), String> {
-        // Not wired yet: see docs/web-view.md, "Linux".
-        Err("dmabuf frames are not wired on Linux yet".into())
+    use rune::native_surface::linux::{Dmabuf, DmabufBuffer, DmabufPlane};
+    use std::fs::File;
+    use std::os::fd::{BorrowedFd, OwnedFd};
+    use std::os::unix::fs::MetadataExt;
+
+    /// How many of a producer's buffers we keep imported for one layer. A browser engine draws
+    /// into a small pool in turn; this is above its size, and bounds what we keep alive.
+    const KEPT: usize = 8;
+
+    /// What tells one buffer from another: the file behind each plane (the descriptors are new at
+    /// every frame, the files are not) and its layout.
+    #[derive(PartialEq, Eq)]
+    struct Key {
+        planes: Vec<(u64, u64, u32, u32)>,
+        size: [u32; 2],
+        fourcc: u32,
+        modifier: u64,
+    }
+
+    #[derive(Default)]
+    pub(super) struct Imports(Vec<(Key, Arc<DmabufBuffer>)>);
+
+    impl Imports {
+        /// The renderer's buffer for these planes: the one made before for the same files, so
+        /// that it is imported on the graphics card once and not at every frame.
+        fn buffer(&mut self, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2]) -> Result<Arc<DmabufBuffer>, String> {
+            let mut fds = Vec::with_capacity(planes.len());
+            let mut key = Key { planes: Vec::with_capacity(planes.len()), size, fourcc, modifier };
+            for p in planes {
+                // SAFETY: the producer's descriptor, open for the whole call it lends it in.
+                let lent = unsafe { BorrowedFd::borrow_raw(p.fd) };
+                let file = File::from(lent.try_clone_to_owned().map_err(|e| format!("dmabuf descriptor: {e}"))?);
+                let m = file.metadata().map_err(|e| format!("dmabuf descriptor: {e}"))?;
+                key.planes.push((m.dev(), m.ino(), p.offset, p.stride));
+                fds.push(OwnedFd::from(file));
+            }
+            // Another size is another pool: the old one's buffers are the producer's to free.
+            self.0.retain(|(k, _)| k.size == size);
+            if let Some(i) = self.0.iter().position(|(k, _)| *k == key) {
+                let hit = self.0.remove(i);
+                let buffer = hit.1.clone();
+                self.0.push(hit);
+                return Ok(buffer);
+            }
+            let planes = fds.into_iter().zip(planes).map(|(fd, p)| DmabufPlane { fd, offset: p.offset, stride: p.stride, modifier }).collect();
+            let buffer = Arc::new(DmabufBuffer::from_planes(planes, size, fourcc)?);
+            if self.0.len() == KEPT {
+                self.0.remove(0);
+            }
+            self.0.push((key, buffer.clone()));
+            Ok(buffer)
+        }
+    }
+
+    pub(super) fn push(target: &NativeSurface, imports: &mut Imports, fourcc: u32, modifier: u64, planes: &[ks::DmabufPlane], size: [u32; 2], id: u64) -> Result<(), String> {
+        let buffer = imports.buffer(fourcc, modifier, planes, size)?;
+        // No fence: the engine hands a frame over once its own drawing into it has finished.
+        let frame = Dmabuf::new(buffer).on_read(|read| {
+            if let Err(e) = read {
+                eprintln!("kit: surface frame not read: {e}");
+            }
+        });
+        // Said once: what the pack and a first trial on a card need to know.
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("kit: surface dmabuf {fourcc:#010x} modifier {modifier:#018x}, {} plane(s), {}x{}", planes.len(), size[0], size[1]));
+        target.push_dmabuf(frame, id)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::os::fd::{AsRawFd, FromRawFd};
+
+        fn memory(bytes: u64) -> File {
+            // SAFETY: a new anonymous file.
+            let fd = unsafe { libc::memfd_create(c"frame".as_ptr(), libc::MFD_CLOEXEC) };
+            assert!(fd >= 0);
+            // SAFETY: just made, ours.
+            let f = unsafe { File::from_raw_fd(fd) };
+            f.set_len(bytes).unwrap();
+            f
+        }
+
+        #[test]
+        fn a_buffer_is_known_again_by_its_file() {
+            let (a, b) = (memory(64 * 64 * 4), memory(64 * 64 * 4));
+            let mut imports = Imports::default();
+            let mut get = |f: &File, size: [u32; 2]| {
+                let lent = f.try_clone().unwrap();
+                let plane = [ks::DmabufPlane { fd: lent.as_raw_fd(), offset: 0, stride: 64 * 4 }];
+                // DRM_FORMAT_ARGB8888, linear.
+                imports.buffer(0x3432_5241, 0, &plane, size).unwrap()
+            };
+            let first = get(&a, [64, 64]);
+            assert!(Arc::ptr_eq(&first, &get(&a, [64, 64])), "the same file under a new descriptor");
+            assert!(!Arc::ptr_eq(&first, &get(&b, [64, 64])), "another file");
+            get(&a, [64, 32]);
+            assert_eq!(imports.0.len(), 1, "another size drops the buffers of the old one");
+        }
     }
 }
 
