@@ -5,7 +5,8 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T17:04Z
+updated: 2026-12-26T18:27Z
+blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1186
 ---
 
@@ -68,3 +69,5 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T15:17Z unblocked
 - 2026-12-26T15:17Z OS coordinator: the repairs of both outside readings are read whole and accepted, with one comment reworded by me. Not pushed yet: it goes into the full run after the joint branch, together with the other finished pieces.
 - 2026-12-26T17:04Z Waits in the second joint branch: its full run comes once the first joint branch is on main.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T18:27Z The service listens for a sleep on a connection of its own; in the joint branch, whose full run began again at 18:21Z.

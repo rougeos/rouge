@@ -5,8 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:02Z
-blocked: Waiting for a sealed arm64 TEST image with OS T1448 from 1b2ba2d48 or later. No compatible local disk. No VM started. The generated replay cannot establish live signal delivery or latency.
+updated: 2026-12-26T18:30Z
 parent: T1652
 ---
 
@@ -30,3 +29,8 @@ Use only a disposable TEST account and generated local material. Prepare the che
 - 2026-12-26T18:00Z The second offline replay reproduced all four branches byte for byte. It used five recorded snapshots of the T1443 generated app, with only the marks simulated in the main run. Both pages changed from false to true at update and back to false at exit. Two additional build 2 transitions preserved false. All five points used one Watch and twelve each of List and Access, including the initial historical job. The report and replay are ready for review.
 - 2026-12-26T18:00Z blocked: Waiting for a sealed arm64 TEST image with OS T1448 from 1b2ba2d48 or later. No compatible local disk. No VM started. The generated replay cannot establish live signal delivery or latency.
 - 2026-12-26T18:02Z My replay matched all four cases byte for byte. The service tree in 4b00596c4 matches T1448. Its main run 51983637430 is pending behind the earlier image. An offline result cannot establish live notification delivery.
+- 2026-12-26T18:26Z unblocked: The current arm64 disk still needs publishing. Prepare the two-reader observer and a reproducible comparison for the installed trial while it builds. Keep all endpoints generated and local during preparation.
+- 2026-12-26T18:26Z Preparing a separate read-only observer for two mounted readers. Comparing it with the earlier generated service frames, with independent observations and time bounds for the installed trial.
+- 2026-12-26T18:28Z The observer records one shared Watch, local List and Access for each reader and each changed committed answer. Mark and job values are compared by equality, with no paths, account details or raw readings in the trace.
+  - The comparison will keep fixture observations separate, including each change’s time interval and the moment both Store readers agree.
+- 2026-12-26T18:30Z T1652 is on main as 4995895dc. The controller in the offline fixture is the same one that landed. The installed observer still needs the first compatible image.
