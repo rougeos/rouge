@@ -48,8 +48,8 @@
 //!                       measure a blur; no picture changes
 //!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
 //!                       the old way, by one more step, to hold it against the new
-//!   {"cmd":"set_material","on":true,"each_time":true}  each blur asks the driver
-//!                       for everything anew, to hold it against what is kept
+//!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
+//!                       half of each side, not a quarter, to hold the two together
 //!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
 //!                       step (card_times.rs); "one": one query round the whole
 //!                       pass; "off" as at the start; no mode: the readings.
@@ -178,8 +178,8 @@ enum Request {
     /// off, until told otherwise or the compositor ends; no picture changes (blur.rs).
     /// `last_step`: OpenGL ES, the blur drawn the way before T1563, by one more step into a
     /// picture of the box (false from the start: the material's own draw does it).
-    /// `each_time`: OpenGL ES, each blur asks the driver for everything anew, as before
-    /// T1563 (false from the start: what can be kept is).
+    /// `stops_at_two`: OpenGL ES, the blur's picture a quarter of each side (true from the
+    /// start; false: half, enlarged by the same draw).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
@@ -187,7 +187,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, each_time: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -1049,7 +1049,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, each_time } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1084,10 +1084,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     }
                     let reblur = state.backend.material_reblur(reblur);
                     let last_step = state.backend.material_last_step(last_step);
-                    let each_time = state.backend.material_each_time(each_time);
+                    let stops_at_two = state.backend.material_stops_at_two(stops_at_two);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "each_time": each_time})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two})
                 }
             }
         }

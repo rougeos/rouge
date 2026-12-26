@@ -6,8 +6,8 @@ A small window that draws in every refresh behind one large translucent window
 
   kept    the desktop as it is: a blur is made again when what is behind changed
   every   the kept picture off: every blur made again in every frame drawn
-  asks    as `every`, the driver asked for everything anew at each blur, as before T1563
-  old     as `asks`, the blur made with the last step it had before T1563 too
+  half    as `every`, the blur's picture half of each side, not a quarter
+  old     as `every`, the blur made with the last step it had before T1563
   none    the material off: the floor to subtract
 
 and one table of what the compositor measured (`card_times`): for each step the
@@ -49,9 +49,8 @@ hc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hc)
 
 STEPS = ("behind", "halve", "double", "last", "picture", "frame")
-# (name, the material drawn, the kept picture off, the old last step)
-# Name, materials drawn, blurred in every frame, the old last step, the driver asked anew.
-SETTINGS = (("kept", True, False, False, False), ("every", True, True, False, False), ("asks", True, True, False, True), ("old", True, True, True, True), ("none", False, False, False, False))
+# Name, materials drawn, blurred in every frame, the old last step, the picture at the second level.
+SETTINGS = (("kept", True, False, False, True), ("every", True, True, False, True), ("half", True, True, False, False), ("old", True, True, True, True), ("none", False, False, False, True))
 
 
 class Trial:
@@ -147,8 +146,8 @@ class Trial:
         behind, probe = self.open_windows()
         try:
             rows = {}
-            for name, drawn, reblur, last_step, each_time in SETTINGS:
-                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step, each_time=each_time)
+            for name, drawn, reblur, last_step, stops_at_two in SETTINGS:
+                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step, stops_at_two=stops_at_two)
                 time.sleep(1.0)
                 steps, frames, blurs = self.measure("steps", seconds, fast)
                 one = self.measure("one", seconds, fast)[0]
@@ -156,7 +155,7 @@ class Trial:
             return rows
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False, each_time=False)
+            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False, stops_at_two=True)
             self.close(behind, probe)
 
 
