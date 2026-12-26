@@ -640,8 +640,13 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
         #[cfg(feature = "scanout-check")]
-        let software = software && !crate::scanout_check::is_set("CARD_NODE");
-        let node = if software {
+        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        #[cfg(not(feature = "scanout-check"))]
+        let stand_in = false;
+        // The check's build alone: the card's own node where a software device has none.
+        let node = if stand_in {
+            DrmNode::from_path(&path).ok()
+        } else if software {
             None
         } else {
             device
