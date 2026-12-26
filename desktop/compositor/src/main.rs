@@ -44,6 +44,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod schedule;
+mod speed;
 mod screens;
 mod scroll;
 mod session;
@@ -287,10 +288,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Ok(()) => tracing::info!("the thread that draws asks for short turns"),
         Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
     }
-    match session::ask_for_speed() {
-        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
-        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
-    }
+    // The whole speed is asked for only where this is taken (speed.rs).
+    let is_speed_taken = match session::ask_for_speed(session::SPEED_MIN) {
+        Ok(()) => {
+            tracing::info!("the thread that draws asks for a fast core while it runs");
+            true
+        }
+        Err(e) => {
+            tracing::info!("the kernel takes no request for a core's speed: {e}");
+            false
+        }
+    };
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
@@ -421,6 +429,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
