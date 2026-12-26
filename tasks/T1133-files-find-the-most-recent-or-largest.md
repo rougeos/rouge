@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T13:55Z
-blocked: Awaiting Kit T1671 for the first header alignment. The otherwise approved layout is preserved on the isolated 24 pt sample.
+updated: 2026-12-26T15:28Z
+blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.
 waiting: the owner
 parent: T775
 preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
@@ -66,3 +66,5 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-26T13:55Z Applied the Table revision from Kit 4823e72d8 to the isolated sample at 3b096eba4. The folder and document boxes start directly below Name. The visible folder begins 0.5 pt left of the heading ink and the document 1 pt right.
   - Focused types and all three examples at 1× and 2× in light and dark passed. The six 2× images match Kit’s comparisons exactly. No change to selection or the approved widths. This is a local preview.
 - 2026-12-26T13:55Z preview: canvas kit/t1133-name: List by name; List by modified date; List by size at minimum width
+- 2026-12-26T15:28Z Kit T1671 landed in 4d1679ffb. Compared Table in the current design with main. They match byte for byte, so switching to the shared Table needs no change to the sample. The owner’s alignment comparison in iteration 2 is still open.
+- 2026-12-26T15:28Z blocked: Waiting for the owner to compare the aligned Name heading and icons in iteration 2.

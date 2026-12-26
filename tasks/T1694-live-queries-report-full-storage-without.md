@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:12Z
+updated: 2026-12-26T15:19Z
 parent: T1207
 ---
 
@@ -45,3 +45,5 @@ Keep the second connection used by watchExternal. Exclusive locking allowed a cl
   - The opening waits up to five seconds for the app's last start, which may still be ending: without it a quick restart was refused (seen).
   - A database that several processes open says so (isShared); only the demo does. Files' own check read the running app's database from outside and now reads a copy.
   - 58 tests of the package pass; five faults put back, each caught. Next: the real Files on Linux, then the twenty-ninth build.
+- 2026-12-26T15:19Z The real Files on Linux with the new opening (gh-51966320001, arm64, a trial): 77 passed, 0 failed, 1 not judged (it needs our own compositor). It covers Files' windows that close, end and start again, and the demo, which another process writes to.
+  - Ready for the twenty-ninth build, with its whole runs on both processor types.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:09Z
+updated: 2026-12-26T15:19Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ Our services are closed by lines in their units (no network, no file of a person
 - 2026-12-26T15:04Z A unit's locks compared with its process: further work on base/unit-locks, committed locally, not pushed.
 - 2026-12-26T15:09Z OS coordinator: our own units' lines and the check are read and accepted. The check looks at our services only.
   - One more pass on the branch, then a full run right after the joint branch has landed.
+- 2026-12-26T15:12Z A unit's locks compared with its process: the check now judges our own services, as one commit (1415b2db1) on base/unit-locks, not pushed. Self-tests and service-check pass; G22 has not run on the image.
+- 2026-12-26T15:17Z Another round on the same branch: the last line of the known differences is closed in the unit and the list is gone; the build check also accepts a unit whose run folder is its own, empty and read-only. Self-tests pass; not run on the image.
+- 2026-12-26T15:19Z OS coordinator: finished and read; merged with the other finished pieces (T878, T919, T1620, T1698) into one branch for one full run, which starts when the joint branch before it has landed.

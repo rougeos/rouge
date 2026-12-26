@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:09Z
+updated: 2026-12-26T15:24Z
 parent: T1482
 ---
 
@@ -39,3 +39,7 @@ The way: when a folder does not open for this reason and for no other, the recor
 - 2026-12-26T15:03Z Way of telling changed as the coordinator ruled: a file for the session (/run/rouge/notices/<uid>.json), not a field in the sign-in's answers. Committed on base/log-replay, not pushed. Unit tests 231 pass, the two root tests of the log pass. The image test O33 is written and not yet run.
 - 2026-12-26T15:09Z OS coordinator: the way the person is told is written and read (4c95cca42, not pushed): a small file for the session, made before it starts, gone at an ordinary sign-out; kept over a crash until then. The desktop's part is T1702.
   - Both outside readings are running from that commit. It lands after the joint branch, with a full run; the test on the image (O33) has not run yet.
+- 2026-12-26T15:24Z OS coordinator: both outside readings are done. One list of repairs is with the author.
+  - The log is set aside only when the kernel itself names it as what cannot be read.
+  - The session's file is written at every sign-in and says yes or no.
+  - More tests: an undamaged log is played back as ever, and a disk with read errors is left alone.

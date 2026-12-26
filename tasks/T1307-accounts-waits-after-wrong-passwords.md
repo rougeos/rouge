@@ -1,11 +1,11 @@
 ---
 id: T1307
 title: Accounts: waits after wrong passwords
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:46Z
+updated: 2026-12-26T15:47Z
 parent: T1276
 ---
 
@@ -39,3 +39,8 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
 - 2026-12-26T12:46Z checked: The owner has chosen the numbers
 - 2026-12-26T12:46Z One count instead of two, on the desktop's proposal: the owner was told "Restarting gives no new tries", and with two counts a restart would give three.
   - The recovery key is tried also during a wait, on its proposal. Both outside readers look at that part.
+- 2026-12-26T15:27Z OS coordinator: one measurement more for this piece: how long the lock screen waits for its connection while another program connects to the same socket again and again.
+- 2026-12-26T15:36Z started
+- 2026-12-26T15:36Z Started on a work branch: the count, its waits and unit tests first, then the image tests and the measurement.
+- 2026-12-26T15:36Z assigned: t1317-leader
+- 2026-12-26T15:47Z The count, its waits and their unit tests are written. Image tests for the lock screen and the sign-in screen are running in a local VM.

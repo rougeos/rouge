@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T14:11Z
+updated: 2026-12-26T15:26Z
 ---
 
 ## Goal
@@ -158,3 +158,6 @@ Lean: 1
   - So Writer's button from behind is not the new rule's doing. What to do about it is with the coordinator; nothing is built for it. In the owner's second round it is a known failure.
   - Runs: gh-51955980383, gh-51957247420, gh-51958286526.
   - A correction to the entry of 13:42Z: nine steps ran on the head e73bfc569b, not ten.
+- 2026-12-26T15:26Z On main in 4d1679ffb (D247): an app gets what was copied only right after a press in it; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: the owner's second round on the real system, with the eight apps of the entry of 2026-12-26T13:42Z. LibreOffice Writer's Paste button from behind pastes nothing, before this rule and after it (T1683).
+  - Our own clipboard history (T743) and an app that the person allows come with their own tasks.

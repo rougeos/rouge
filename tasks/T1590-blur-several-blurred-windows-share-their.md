@@ -5,7 +5,7 @@ status: in-progress
 owner: t1587-blur-chains
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:49Z
+updated: 2026-12-26T15:26Z
 parent: T1566
 ---
 
@@ -21,9 +21,9 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
 
 ## Done when
 
-- [ ] Blurs of one pass that do not depend on each other are worked out in the same steps; one that lies over another still sees it blurred, as today
-- [ ] The picture is the same as before in every kind the blur's own check draws, still and moving, at each screen edge
-- [ ] Counted: the steps a frame takes with one, two and three blurred windows, before and after; memory at rest and at the most
+- [x] Blurs of one pass that do not depend on each other are worked out in the same steps; one that lies over another still sees it blurred, as today
+- [x] The picture is the same as before in every kind the blur's own check draws, still and moving, at each screen edge
+- [x] Counted: the steps a frame takes with one, two and three blurred windows, before and after; memory at rest and at the most
 - [ ] Read on both real machines, by turns with the old way, before it is called a gain
 
 ## Log
@@ -48,3 +48,8 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
 - 2026-12-26T14:49Z The desktop's run 51960922565 is green on both processor types but for one line of this task's check, on x86_64: under a small limit.
   - The check took its limit from the regions of the frame before the windows had moved: 655,200 is one and a half times a region at the screen's edge.
   - It draws at the new places first now. The compositor itself is unchanged.
+- 2026-12-26T15:26Z checked: Blurs of one pass that do not depend on each other are worked out in the same steps; one that lies over another still sees it blurred, as today
+- 2026-12-26T15:26Z checked: The picture is the same as before in every kind the blur's own check draws, still and moving, at each screen edge
+- 2026-12-26T15:26Z checked: Counted: the steps a frame takes with one, two and three blurred windows, before and after; memory at rest and at the most
+- 2026-12-26T15:26Z On main in 4d1679ffb: blurs that read none of each other's pictures share the filter's steps; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+  - Left: the final form read on both real machines, by turns with the build before it, once an image has it.
