@@ -14,7 +14,7 @@
 - `section.marked`: a marked row's texts and its neighbors stand where they stood, on a tint.
 
 Linux, in the headless session: python3 section.py. Exit status: the number of failures."""
-import os, sys, time
+import os, subprocess, sys, time
 
 from PIL import Image
 
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, RUN, find, pointer, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
-from description import linux_reader  # noqa: E402
+from description import linux_reader, until  # noqa: E402
 from driving import key, wait_for  # noqa: E402
 from reading import focused, out  # noqa: E402
 
@@ -51,7 +51,13 @@ def picture(a, rect, name):
     return im.crop([int(v * scale) for v in (x, y, x + w, y + h)]).tobytes()
 
 
+def reading(is_on):
+    """Whether apps started from now on keep a tree for assistive technology."""
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
 def main():
+    reading(True)
     a = App(bundle=os.path.join(HERE, "app", "dist", "section.mjs"), size="600x900")
     try:
         a.wait_first_frame()
@@ -64,9 +70,12 @@ def main():
 
         # Three rows of one component: a line where one is above, and the tint of each marked row
         # reaches its own corners but the panel's.
+        # A corner of a marked row has the row's own tint where it is square, and not where the
+        # panel rounds it.
         def corners(row):
             x, y, w, h = drawn(a, row)
-            return [picture(a, (x, at, 1, 1), "corner") != picture(a, (x - 4, at, 1, 1), "outside") for at in (y, y + h - 1)]
+            tint = picture(a, (x + 4, y + h / 2, 1, 1), "tint")
+            return [picture(a, (x, at, 1, 1), "corner") == tint for at in (y, y + h - 1)]
 
         for where, first in (("alone", 0), ("between", 1)):
             rows = [f"{where}-{i}" for i in (1, 2, 3)]
@@ -77,7 +86,7 @@ def main():
                                                     "between-1": [True, True], "between-3": [True, True]}, tinted)
 
         # Read from outside, before anything moves.
-        seen = linux_reader(a.p.pid)()
+        seen = until(linux_reader(a.p.pid), lambda s: any(e.name == "Gamma" for e in s))
         by_name = {}
         for e in seen:
             by_name.setdefault(e.name, []).append(e)
@@ -156,6 +165,7 @@ def main():
         check("section.lines.after-removal", got == {"alpha": 0, "beta": 1, "gamma": 1, "all": 1}, got)
     finally:
         a.stop()
+        reading(False)
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     return len(failures)
 
