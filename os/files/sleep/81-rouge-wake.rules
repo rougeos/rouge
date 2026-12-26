@@ -1,0 +1,23 @@
+# What may wake the computer (D166, spec 22 section 12.6). This is a list of
+# what is SWITCHED OFF, of what the kernel switches on by itself; the full
+# list of what may keep the right is in os/tools/wake-holders, which prints
+# what holds it on a machine.
+#
+# A hardware variant or profile adds a later-numbered file in its image
+# (ATTR{power/wakeup}="enabled" or "disabled"), or replaces this one by its name.
+
+# Network cards. After 80-net-setup-link.rules, which names the card's .link
+# file: WakeOnLan= in it, or in a drop-in of it, is how a card is asked to
+# wake. Decided anew at every event, so systemd need not change the card for
+# the right to be there: it leaves alone a card that is already set as asked.
+ACTION!="remove", SUBSYSTEM=="net", ATTR{device/power/wakeup}=="?*", PROGRAM="/usr/libexec/rouge/wake-asked", ATTR{device/power/wakeup}="%c"
+
+# Touchpads and touchscreens on i2c. The device that wakes is the i2c client:
+# the input device's own parent, or one above its HID device.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="input*", SUBSYSTEMS=="i2c", ENV{ID_INPUT_TOUCHPAD}=="1", GOTO="rouge_wake_touch"
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="input*", SUBSYSTEMS=="i2c", ENV{ID_INPUT_TOUCHSCREEN}=="1", GOTO="rouge_wake_touch"
+GOTO="rouge_wake_end"
+LABEL="rouge_wake_touch"
+ATTR{device/power/wakeup}=="?*", ATTR{device/power/wakeup}="disabled"
+ATTR{device/../power/wakeup}=="?*", ATTR{device/../power/wakeup}="disabled"
+LABEL="rouge_wake_end"

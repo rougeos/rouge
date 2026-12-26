@@ -1,11 +1,11 @@
 ---
 id: T945
 title: Emoji: fonts of colored layers draw with dark edges
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:54Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The renderer hands the layers' pixels on already multiplied by their opacity, to
 ## Done when
 
 - [x] A made font of two layers with soft edges is drawn right over white and over black, and the check fails without the change
-- [ ] The renderer's pin holds the change
+- [x] The renderer's pin holds the change
 
 ## Log
 
@@ -34,3 +34,14 @@ The renderer hands the layers' pixels on already multiplied by their opacity, to
   - Not covered: x86_64 and macOS. Fonts with version 1 layers (gradients) end in the same few lines, but the made font has version 0 layers.
   - Branch kit/t945-emoji-layers is at 81479c253. Its part emoji-layers fails until the renderer's pin has the patch, so the two land together.
 - 2026-12-23T17:54Z checked: A made font of two layers with soft edges is drawn right over white and over black, and the check fails without the change
+- 2026-12-23T19:34Z The patch is in the renderer's next version (ebdc7cf0, commit f847c17c), and I compared that commit with the patch as tried: the same.
+  - The base of the next joint tree (kit/base-d) has that version as its pin and the check emoji-layers.
+  - No work is left on my side. What remains is that tree's full run, where I read the lines of emoji-layers, and its landing by the coordinator.
+- 2026-12-23T20:08Z checked: The renderer's pin holds the change
+- 2026-12-23T20:08Z done
+- 2026-12-23T20:09Z In the joint tree's full run (51420238207, arm64), with the renderer's pin that has the patch, the check emoji-layers passes: 2 of 2 lines, 1 second. The worst pixel is 1.1 of 255 from its color, 4 allowed.
+  - No x86_64 result read. The last Done when item is ticked when the tree is on main.
+
+## Result
+
+On main in d84f1af5c, with the renderer's new pin: a font of colored layers keeps its colors at soft edges, on white and on black; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

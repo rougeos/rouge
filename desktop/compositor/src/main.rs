@@ -3,16 +3,24 @@
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
 mod activation;
+mod app_scale;
+mod apps;
 mod awake;
 mod backend;
+mod behind;
 mod clients;
 mod control;
+mod copied;
 mod corners;
+mod cost;
 mod cursor;
 mod damage;
 mod decorations;
+mod dialogs;
 mod display_props;
+mod drag;
 mod feed;
+mod foreign;
 mod frames;
 mod glide;
 mod globals;
@@ -20,23 +28,37 @@ mod grips;
 mod grips_show;
 mod idle;
 mod launched;
+mod launcher;
 mod mode;
 mod grabs;
 mod painter;
+mod opening;
 mod pieces;
+mod placed;
+mod places;
+mod ready;
 mod recognize;
+mod record;
 mod render;
 mod sandbox;
 mod scale;
+mod pace;
 mod schedule;
+mod screens;
 mod scroll;
 mod session;
+mod sessions;
 mod blur;
+mod card_times;
 mod fill;
 mod leaving;
+mod lock;
 mod align;
 mod material;
 mod shape;
+mod scanout;
+#[cfg(feature = "scanout-check")]
+mod scanout_check;
 mod shell;
 mod state;
 mod toolkit;
@@ -86,6 +108,8 @@ struct Args {
     /// told so and draw their opaque form.
     material: bool,
     wallpaper: wallpaper::Source,
+    /// None: locked on a screen, open without one (lock.rs).
+    start: Option<lock::Start>,
 }
 
 fn usage() -> ! {
@@ -96,14 +120,18 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
-         \x20                       [--wallpaper gradient|none]\n\
+         \x20                       [--wallpaper gradient|none] [--start locked|open]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
-         (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
-         user manager's environment and READY=1 is sent once each shell process is in\n\
+         (XDG_SESSION_ID); behind another session it gets ready and waits for its turn.\n\
+         Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY (and on a screen XDG_SESSION_ID) is\n\
+         put in the user manager's environment and READY=1 is sent once each shell process is in\n\
          (its first layer surface, or the painter's global; for one that reserves space,\n\
          a layer surface holding its exclusive zone), at most 2 s from the start.\n\
          Each --shell command is started as one of the shell's processes, on a\n\
          connection of its own; --shell-reserving, one that keeps space from windows.\n\
+         --start: on a screen, locked is the default: it opens by the permission of the\n\
+         session's first start alone (the file `permit` in $CREDENTIALS_DIRECTORY); open: it\n\
+         is locked by the control socket's order alone, and opened by it. Headless: open.\n\
          --cursor-theme: our cursor theme's folder; a client's cursor that is one of its\n\
          pictures is drawn as our cursor of that kind ({}=off: never).",
         recognize::SWITCH
@@ -135,6 +163,7 @@ fn parse_args() -> Args {
         cursor_theme: None,
         material: true,
         wallpaper: wallpaper::Source::Gradient,
+        start: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -192,6 +221,7 @@ fn parse_args() -> Args {
                 }
             }
             "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
+            "--start" => a.start = Some(lock::Start::parse(&val()).unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -203,6 +233,7 @@ fn main() {
     // Before any thread exists: the notify socket is ours alone, and the
     // seat comes from logind only (there is no seatd; spec 34, T140).
     let notify = session::take_notify_socket();
+    let credentials = session::take_credentials();
     if std::env::var_os("LIBSEAT_BACKEND").is_none() {
         // SAFETY: still single-threaded.
         unsafe { std::env::set_var("LIBSEAT_BACKEND", "logind") };
@@ -210,7 +241,7 @@ fn main() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("ROUGE_COMPOSITOR_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,rouge_compositor=info"));
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(false).init();
-    if let Err(Failure { code, msg }) = run(parse_args(), start, notify) {
+    if let Err(Failure { code, msg }) = run(parse_args(), start, notify, credentials) {
         tracing::error!("{msg}");
         std::process::exit(code);
     }
@@ -238,7 +269,7 @@ impl From<&str> for Failure {
     }
 }
 
-fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure> {
+fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<PathBuf>) -> Result<(), Failure> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).ok_or("XDG_RUNTIME_DIR is not set")?;
     // A refusal first, before anything that can take time or block (the
     // renderer's start, the seat, the socket): a control path outside
@@ -250,21 +281,40 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
+    // Both before the first thread, so that every other one starts without them; and each by itself,
+    // since a kernel that refuses the one may take the other.
+    match session::ask_for_short_turns() {
+        Ok(()) => tracing::info!("the thread that draws asks for short turns"),
+        Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
+    }
+    match session::ask_for_speed() {
+        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
+        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
+    }
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
-    session::quit_on_signals(&handle, |state: &mut Comp, sig| {
+    session::on_signals(&handle, !args.headless, |state: &mut Comp, sig| {
+        if sig == libc::SIGHUP {
+            // In a session only: its end sends SIGTERM too, which is what
+            // ends us, and with exit 0. Without a session (a check run from
+            // a terminal), a terminal that goes still ends us.
+            tracing::info!("signal {sig} (hangup): dropped");
+            return;
+        }
         tracing::info!("signal {sig}: leaving");
         state.loop_signal.stop();
     })
     .map_err(|e| format!("signals: {e}"))?;
 
     // The screen first (its mode is the output's), or a headless output.
-    let (backend_open, mode, name, panel) = if args.headless {
-        let mode = Mode { size: args.size.into(), refresh: 60_000 };
+    let (backend_open, mode, name, panel, screen, session) = if args.headless {
+        // ROUGE_COMPOSITOR_TEST_REFRESH=HZ: a headless screen of another rate (the blur's trial).
+        let hz: i32 = std::env::var("ROUGE_COMPOSITOR_TEST_REFRESH").ok().and_then(|v| v.parse().ok()).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
+        let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
-        (None, mode, "HEADLESS-1".to_string(), panel)
+        (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -276,14 +326,17 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             state.loop_signal.stop();
         })
         .map_err(|e| Failure { code: EXIT_NO_SEAT, msg: format!("logind session {id}: {e}") })?;
-        let open = udev::open(args.renderer, args.device.as_deref())?;
-        let (mode, name) = (open.mode, open.connector_name.clone());
+        let Some(open) = udev::open(args.renderer, args.device.as_deref())? else {
+            tracing::info!("ordered to end while waiting for a graphics card: leaving");
+            return Ok(());
+        };
+        let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
         let mut panel = open.panel;
         if args.physical.is_some() {
             panel.mm = args.physical;
             panel.internal = args.internal;
         }
-        (Some(open), mode, name, panel)
+        (Some(open), mode, name, panel, screen, Some(id))
     };
     // The scale: as asked, or the default from the panel's density.
     let (default, why) = scale::default_for(&panel);
@@ -299,6 +352,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         Some(s) => format!("{s} asked"),
         None => "taken".into(),
     });
+    let screen = places::Screen { connector: name.clone(), ..screen };
     let output = Output::new(
         name,
         PhysicalProperties {
@@ -349,7 +403,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
                 tracing::warn!("dispatching clients: {e}");
             }
-            state.awake_left();
+            state.clients_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;
@@ -374,14 +428,21 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.max_texture = state.backend.max_texture();
     state.backend.round_program();
     state.material_global.set_drawn(args.material);
+    state.scale_switch = Some(runtime.join("rouge-gtk-style"));
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
-    if let Some(why) = state.logical_refusal(state.scale()) {
+    if let Some(why) = state.logical_refusal(state.main_screen(), state.scale(state.main_screen())) {
         tracing::warn!("{why}: 1 instead");
-        let _ = state.set_scale(1.0, None);
+        let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
-    state.start_way(args.way);
+    state.start_way(state.main_screen(), args.way);
+    // Where each window was: in the folder that whoever starts us names, or, in a
+    // session, in our own (record.rs).
+    match record::folder(|name| std::env::var_os(name), notify.is_some()) {
+        Some(dir) => state.sessions.start(screen, record::open(dir)),
+        None => state.sessions.start(screen, Default::default()),
+    }
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     // The shell's pieces: the folders' first (in their order), then --shell.
     state.shell = match &args.shell_folders {
@@ -393,8 +454,13 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
+        state.held.no_wake = std::env::var("ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE").as_deref() == Ok("1");
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
+        }
+        // How long an app may be opening before it takes long (apps.rs, LATE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LATE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.apps.late = std::time::Duration::from_millis(ms);
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TOOLKIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
@@ -414,12 +480,39 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TAKEN_MS").ok().and_then(|v| v.parse().ok()) {
             state.feed.taken_within = Some(std::time::Duration::from_millis(ms));
         }
+        // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
+            state.launcher.patience = std::time::Duration::from_millis(ms);
+            state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {
+            state.opening.life = std::time::Duration::from_millis(ms);
+            state.launcher.picture = std::time::Duration::from_millis(ms / 5);
+        }
+        // The time between two writes of the windows' places (sessions.rs, EVERY), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PLACES_MS").ok().and_then(|v| v.parse().ok()) {
+            state.sessions.every = std::time::Duration::from_millis(ms);
+        }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
         }
     }
-    let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
+    // Locked from here on, or open: before any client is let in, and before the
+    // first frame. Behind another session, its turn settles it (udev.rs).
+    let start_as = args.start.unwrap_or(if args.headless { lock::Start::Open } else { lock::Start::Locked });
+    let permit = credentials.as_deref().filter(|_| start_as == lock::Start::Locked).and_then(lock::permit_in);
+    tracing::info!("the lock: starts {}", match (start_as, permit) {
+        (lock::Start::Open, _) => "open, and locks by an order alone",
+        (lock::Start::Locked, Some(_)) => "locked, with a permission to open once",
+        (lock::Start::Locked, None) => "locked",
+    });
+    state.lock = lock::Lock::new(start_as, permit);
+    if state.is_in_front() {
+        state.lock_on(lock::Event::Front, "the session is in front");
+    }
+    let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
     // is drawn or asked (the painter's checks count the pieces shown).
@@ -430,10 +523,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // manager's environment, then READY=1. READY=1 waits for the shell's
     // processes (their exclusive zones), at most to a bound (T351).
     if let Some(ns) = notify {
-        session::export_wayland_display(&socket_name)?;
+        session::export_environment(&socket_name, session.as_deref())?;
         shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
-    state.frames.ready_ms = Some(state.ms_since_start());
+    let screen = state.main_screen();
+    state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
     println!(
         "rouge-compositor: ready on {socket_name} (control {}; {}; {}x{} at scale {}) in {:.0} ms",
         control_path.as_ref().map_or("off".to_string(), |p| p.display().to_string()),
@@ -456,7 +550,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         event_loop
             .run(None, &mut state, |state| {
                 state.activation_follow();
+                state.drag_follow();
+                state.menu_takes_pointer_back();
                 state.pointer_follow();
+                state.sessions_follow();
+                state.behind_look();
                 let _ = state.dh.flush_clients();
             })
             .map_err(|e| e.to_string())
@@ -465,6 +563,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // Leaving: clients are disconnected when the display goes, the seat is
     // released when the session goes, the sockets are removed.
     tracing::info!("stopping");
+    // Before the shell's pieces go, and the room they keep with them.
+    state.sessions_end();
     shell::stop_all(&mut state);
     let failure = state.failure.take();
     drop(state);

@@ -22,7 +22,9 @@ TEST image, which must carry its file.
 Beyond the form: a product image may not list the session or system bus
 socket (the raw socket passes every name and portal rule); fallback-x11
 is X11 (an app that does not ask for Wayland gets X11 through it even in
-a Wayland session), so it may only be listed with x11. "folders ROOT"
+a Wayland session), so it may only be listed with x11. No ceiling may give
+inherit-wayland-socket, by name or by socket OPEN-ANY: this socket is never
+given. "folders ROOT"
 checks, in an image unpacked at ROOT, that the folders holding the
 ceiling are root's and not writable by others, and that tmpfiles makes
 the grants' folders root's, 0755.
@@ -138,6 +140,9 @@ def lint(image, data):
     listed = {tuple(l.split(" ", 1)) for l in data.decode("ascii", "replace").split("\n")[1:] if " " in l and not l.startswith("#")}
     if ("socket", "fallback-x11") in listed and ("socket", "x11") not in listed:
         errors.append("socket fallback-x11 gives X11 to an app that does not ask for Wayland: list x11 too, or neither")
+    for value in ("inherit-wayland-socket", OPEN):
+        if ("socket", value) in listed:
+            errors.append(f"socket {value}: inherit-wayland-socket is never given")
     if image == "product":
         for bus in ("session-bus", "system-bus"):
             if ("socket", bus) in listed:
@@ -145,7 +150,8 @@ def lint(image, data):
     for e in errors:
         print(f"flatpak-ceiling: {e}", file=sys.stderr)
     if errors:
-        print("flatpak-ceiling: our Flatpak would grant nothing with this file", file=sys.stderr)
+        print("flatpak-ceiling: refused: our Flatpak would grant nothing with such a file, or grant what none may",
+              file=sys.stderr)
         return 1
     for n, line, why in opens:
         print(f"flatpak-ceiling: line {n}: {line}: {why}", file=sys.stderr if image == "product" else sys.stdout)
@@ -221,6 +227,10 @@ def self_test():
         ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
         ("fallback-x11 alone refused", "test", good + b"socket fallback-x11\n", 1),
         ("fallback-x11 with x11", "product", good + b"socket x11\nsocket fallback-x11\n", 0),
+        ("test, inherit-wayland-socket refused", "test", good + b"socket inherit-wayland-socket\n", 1),
+        ("product, inherit-wayland-socket refused", "product", good + b"socket inherit-wayland-socket\n", 1),
+        ("test, inherit-wayland-socket in a block refused", "test", good + b"#open\nsocket inherit-wayland-socket\n#end\n", 1),
+        ("test, every socket refused", "test", good + b"socket OPEN-ANY\n", 1),
         ("product, explicit lists", "product", good, 0),
         ("test, explicit lists", "test", good, 0),
         ("test, OPEN-ANY reported", "test", opened, 0),

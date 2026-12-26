@@ -720,6 +720,132 @@ class TaskToolTest(unittest.TestCase):
         self.assertIn(new, text)
         self.assertEqual(len(re.findall(r" line \d$", text, re.M)), 8)
 
+    # ---- reword
+
+    def reworded(self, path):
+        """The log entries that a reword wrote, without their times."""
+        text = self.read(path).split("## Log\n", 1)[1]
+        entries = re.split(r"^- \S+ ", text, flags=re.M)[1:]
+        return [e.rstrip("\n") for e in entries if e.startswith(("reworded", "wrote"))]
+
+    def refused(self, path, *args, says="", **kw):
+        before = self.read(path)
+        r = self.fails(*args, **kw)
+        self.assertIn(says, r.stderr)
+        self.assertEqual(self.read(path), before, args)
+
+    def test_reword_writes_the_new_words_and_logs_the_old(self):
+        tid, path = self.new("Old title", "--goal", "One line.\n\nTo do:\n- a tool\n- the texts",
+                             "--done-when", "Measured.", "--done-when", "On main.")
+        self.ok("check", tid, "2")
+        with open(path) as f:
+            before = f.read()
+        with open(path, "w") as f:  # an item that goes on under its first line
+            f.write(before.replace("- [ ] Measured.\n", "- [ ] Measured.\n  - On the Mac.\n"))
+
+        self.assertEqual(self.ok("reword", tid, "--title", "  A new   title ").stdout.strip(), f"{tid} title reworded")
+        self.assertIn(("title", "A new title"), self.fields(self.read(path)))
+        self.assertTrue(os.path.basename(path).endswith("-old-title.md"))  # the file keeps its name
+        self.assertEqual(self.ok("path", tid).stdout.strip(), path)
+
+        goal = "Another line.\n\nTo do:\n- the texts\n"
+        self.assertEqual(self.ok("reword", tid, "--goal", "-", stdin=goal).stdout.strip(), f"{tid} goal reworded")
+        self.assertIn("---\n\n## Goal\n\n" + goal + "\n## Done when\n", self.read(path))
+
+        self.ok("reword", tid, "--item", "1", "Measured twice.\nOn the Mac.\n- On Linux.")
+        self.assertIn("## Done when\n\n- [ ] Measured twice.\n  - On the Mac.\n  - On Linux.\n- [x] On main.\n\n## Log\n",
+                      self.read(path))
+        self.assertEqual(self.reworded(path), [
+            "reworded the title; it was: Old title",
+            "reworded the goal; it was:\n  - One line.\n  - To do:\n  - a tool\n  - the texts",
+            "reworded item 1 of 'Done when'; it was:\n  - Measured.\n  - On the Mac.",
+        ])
+        self.ok("validate")
+        # the same words again change nothing, not even the time or the log
+        after = self.read(path)
+        for same in (["--title", "A new title"], ["--goal", goal], ["--item", "1", "Measured twice.\nOn the Mac.\nOn Linux."]):
+            self.assertIn("unchanged", self.ok("reword", tid, *same).stdout)
+        self.assertEqual(self.read(path), after)
+        # `check` counts the items as before
+        self.ok("check", tid, "1")
+        self.assertIn("- [x] Measured twice.\n  - On the Mac.\n", self.read(path))
+
+    def test_reword_writes_a_goal_that_was_left_empty(self):
+        r = self.ok("new", "From the app", "--owner", "unassigned", "--area", "kit", "--done-when", "One.")
+        tid, path = r.stdout.split()
+        self.ok("reword", tid, "--goal", "What is wanted.")
+        self.assertIn("## Goal\n\nWhat is wanted.\n\n## Done when\n\n- [ ] One.\n", self.read(path))
+        self.assertEqual(self.reworded(path), ["wrote the goal; there was none"])
+        self.ok("validate")
+
+    def test_reword_refuses_what_is_settled_and_what_would_break_the_file(self):
+        tid, path = self.new("Settled", "--done-when", "One.", "--done-when", "Two.")
+        self.ok("check", tid, "1")
+        self.refused(path, "reword", tid, "--item", "1", "Another.", says="ticked")
+        self.refused(path, "reword", tid, "--item", "3", "Another.", says="has 2 item(s), not 3")
+        for bad in ("0", "two", "1.5"):
+            self.refused(path, "reword", tid, "--item", bad, "Another.", says="counted from 1")
+        self.refused(path, "reword", tid, "--item", "2", "Another.\n- [ ] And one more.", says="an item of its own")
+        self.refused(path, "reword", tid, "--item", "2", "  ", says="empty")
+        self.refused(path, "reword", tid, "--goal", " \n ", says="empty")
+        self.refused(path, "reword", tid, "--goal", "New.\n\n## Log\n\nx", says="heading")
+        self.refused(path, "reword", tid, "--goal", "New.\n```\nopen", says="does not close")
+        self.refused(path, "reword", tid, "--title", " ", says="empty")
+        self.fails("reword", "T999", "--title", "x")
+        before = self.read(path)
+        for args in ([], ["--title", "a", "--goal", "b"], ["--item", "2"]):  # one part at a time, and all of it
+            self.assertEqual(run(self.tasks, "reword", tid, *args).returncode, 2, args)
+        self.assertEqual(self.read(path), before)
+        self.ok("done", tid, "Built.", "--by", "coordinator")
+        for args in (["--title", "a"], ["--goal", "b"], ["--item", "2", "c"]):
+            self.refused(path, "reword", tid, *args, says="is done")
+
+    def test_reword_keeps_the_owners_words(self):
+        said = '"Make it bigger.\n\nAnd keep the edge, don\'t lose it."'
+        goal = f"It is small.\n\nThe owner, 2026-12-21: {said}\n\nThe button is named \"Open\"."
+        tid, path = self.new("Owner", "--goal", goal)
+        for bad in [
+            "It is small.",                                                          # the quote dropped
+            goal.replace("bigger", "larger"),                                       # a word of it changed
+            goal.replace(" don't lose it.", ""),                                    # cut short
+            goal.replace("lose it.", "lose it. Ship it."),                          # words put into it
+            goal.replace("bigger.\n\nAnd", 'bigger." Then: "And'),                   # cut in two
+            goal.replace("The owner, 2026-12-21: ", "Somewhere it says: "),         # no longer said to be the owner's
+            goal.replace(said, said.strip('"')),                                    # no longer a quote
+        ]:
+            self.refused(path, "reword", tid, "--goal", bad, says="words of the owner's")
+        # everything around it may change, the other quote too; and the quote may be laid out again
+        new = "All of it is small now.\n\nThe owner, on 2026-12-21:\n\n" + said.replace("\n\n", " ") + '\n\nThe button says "Go".'
+        self.ok("reword", tid, "--goal", new)
+        self.assertIn("## Goal\n\n" + new + "\n\n## Log\n", self.read(path))
+        self.ok("validate")
+
+    def test_reword_reads_the_quotes_people_write(self):
+        cases = [
+            # single marks, with apostrophes inside, over list items
+            ("Owner, 2026-12-21 (T1):\n- yes, with 'the apps' look, and don't\n- stop there. Same for \"it\".'", "stop there", "go on"),
+            # curly marks, and who said it after the quote
+            ("Smaller. \u201cIt isn\u2019t right.\u201d (the owner)", "isn\u2019t", "is"),
+            # the quote in a paragraph of its own, and a second one after it
+            ('The owner said:\n\n"First."\n\n"Second."', "First", "Third"),
+            # a mark that never closes keeps all that follows
+            ('The owner, 2026-12-21: "First. Then more.', "more", "less"),
+        ]
+        for i, (goal, a, b) in enumerate(cases):
+            tid, path = self.new(f"Case {i}", "--goal", goal)
+            self.assertIn(a, goal)
+            self.refused(path, "reword", tid, "--goal", goal.replace(a, b), says="words of the owner's")
+            self.ok("reword", tid, "--goal", "New.\n\n" + goal)
+        # not the owner's words: a name in quotes with nobody beside it, marks inside code, an apostrophe
+        goal = "Press \"Open\" in the apps' list, and it's done.\n\nThe owner's wish of 2026-12-21: no `echo \"` in the apps' logs."
+        tid, path = self.new("Not quotes", "--goal", goal)
+        self.ok("reword", tid, "--goal", "Press \"Go\".")
+        # a title and an item are held to the same rule
+        tid, path = self.new("The owner: \"bigger\"", "--done-when", "As the owner said on 2026-12-21, \"no line\".")
+        self.refused(path, "reword", tid, "--title", "The owner: \"smaller\"", says="words of the owner's")
+        self.refused(path, "reword", tid, "--item", "1", "No line.", says="words of the owner's")
+        self.ok("reword", tid, "--item", "1", "Shown to the owner, who said on 2026-12-21: \"no line\".")
+
     def test_a_log_entry_of_several_lines(self):
         self.areas()
         r = self.ok("new", "Entries", "--owner", "an agent", "--area", "kit", "--goal", "g")

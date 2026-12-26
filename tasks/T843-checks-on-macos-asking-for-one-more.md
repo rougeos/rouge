@@ -1,11 +1,11 @@
 ---
 id: T843
 title: Checks: on macOS, asking for one more frame sometimes gets none
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:43Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -28,9 +28,9 @@ To be taken after T779.
 
 ## Done when
 
-- [ ] It is known why the request got no frame, from a macOS run that shows it
-- [ ] On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
-- [ ] A check in the workflow's macOS job holds it
+- [x] It is known why the request got no frame, from a macOS run that shows it
+- [x] On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
+- [x] A check in the workflow's macOS job holds it
 
 ## Log
 
@@ -61,3 +61,14 @@ To be taken after T779.
 - 2026-12-23T17:43Z The macOS job of the joint tree showed a fault of the patch: a frame in which nothing changed hands nothing to the layer, so what waited on it was not answered until the next change, and the window never came to rest.
   - The follow-up is kit/patches/rune/proposed/macos-cpu-after-presented-unchanged.patch on kit/t843-unchanged-frame: such a frame is sent whole, as on Wayland.
   - Not compiled yet: it is macOS code and needs a commit on the fork and a pin.
+- 2026-12-23T18:18Z checked: It is known why the request got no frame, from a macOS run that shows it
+- 2026-12-23T18:18Z checked: On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
+- 2026-12-23T18:18Z checked: A check in the workflow's macOS job holds it
+- 2026-12-23T18:18Z The macOS job with the follow-up in the pin is green and read (run 51398035679, kit/joint-k2, d6579deaa).
+  - Software painter: 48 of 48 requests answered in 1 to 21 ms, nothing left to the 3 s limit, 0 frames in 3 s at rest.
+  - The renderer's own choice: 48 of 48 answered, 45 'discarded' and 3 'sent' after 3 s, as this runner's display confirms no frame; backend.md says what the request promises there.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (1b0777649 and the renderer's pin): on macOS a frame asked for once more is always answered, in 1 to 21 ms, 48 of 48. Read in run 51398035679 on arm64 and macOS.

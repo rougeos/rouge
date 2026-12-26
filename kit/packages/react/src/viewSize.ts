@@ -33,6 +33,8 @@ const isSame = (a: ViewSize | undefined, b: ViewSize | undefined) => a?.width ==
  *
  * - `undefined` means one thing: not laid out yet. So it is in the first render, and the real size
  *   follows in one more. An off-screen picture is rendered once, before its layout: always there.
+ * - In a `<Window isLoading>` that is not shown yet, the size comes before the first frame, the one
+ *   the window opens at: what is made for it within the window's wait is in that frame.
  * - It is the size the layout gives, borders included: not where a motion is on its way there, and
  *   not in pixels, so another display's scale alone changes nothing. A move or a scroll is no
  *   change.

@@ -1,11 +1,11 @@
 ---
 id: T857
 title: Fonts: the first Korean line reads a 38 MB font it does not draw
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:28Z
+updated: 2026-12-24T05:05Z
 ---
 
 ## Goal
@@ -42,3 +42,9 @@ Find which step opens the font, and open it only when a character needs it.
 - 2026-12-23T15:48Z checked: The first Korean line reads our file alone, or the reason why it cannot is written down
 - 2026-12-23T15:48Z checked: Memory of an app with Korean on screen, measured on Linux before and after
 - 2026-12-23T17:28Z Coordinator: ready since 15:48Z at 8497f89e3. It lands with T251, which waits for the owner's answer on the Thai letters. Nothing to do here until then.
+- 2026-12-23T19:08Z blocked: Ready; it lands with T251, which waits for the owner's answer on the Thai letters.
+- 2026-12-24T05:05Z done
+
+## Result
+
+On main in dedf563d5: the first Korean line reads our own file, 6.5 MB instead of 14.3; kit run 51506102329 and desktop run 51506106486, read job by job (Linux on both processors, macOS).

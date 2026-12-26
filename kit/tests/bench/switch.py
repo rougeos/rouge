@@ -72,7 +72,7 @@ class Canvas:
         try:
             self.call({"op": "idle", "timeout": s})
         except Exception:
-            pass  # an entry that animates for ever never rests
+            pass  # an entry that animates for ever never rests: this wait may run out, and is not counted
 
     def press(self, id):
         for _ in range(50):

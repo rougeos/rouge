@@ -2,8 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check
-# unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -22,20 +21,33 @@ setup() {
 suite() {
 case "$1" in
 build)
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
+  # Its output is in its log and comes after theirs.
+  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
+    && install -m 755 target/release/kit-system ../target/addon/kit-system && ls -la ../target/addon/kit-system" >/dev/null 2>&1 &
+  helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
   # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
   # never names. Overlays in a surface of their own (overlay-surfaces, T535) are built in by
   # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
+  # The scrolling tool is linked with the optimizer off for our crate: 22 s and not 93, and the same
+  # bytes out (T959, docs/ci.md). Never the module: it is what the checks time.
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
+      --config profile.release.package.kit-backend-rune.opt-level=0 \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
-  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
-  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
-  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
-  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
-    && ls -la ../target/addon/kit-system" || failed=1
+  # The backend crate's own tests (T542), here because the renderer they link with is here. This crate
+  # alone is not optimized for them: the link takes 17 s and not 77 (arm64), and what the stage above built is
+  # left as it is. The renderer's own tests are never built.
+  stage backend-tests "cargo test --release --locked -p kit-backend-rune --lib \
+    --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
+  wait "$helper" || failed=1
+  cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
@@ -48,7 +60,7 @@ unit)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect" || failed=1
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1
@@ -63,6 +75,12 @@ unit)
   stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
   # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
+  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
+  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
+  stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
+  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
+  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
@@ -114,16 +132,23 @@ debug-check)
   # whatever else is compiled only with debug assertions, which every other job builds without.
   # Needs no npm.
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
+  # with its reason. Here because the dependencies have just been checked with the same profile.
+  # Not the web engine's two crates (a prototype): they download the engine and compile a TLS
+  # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
+  # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --exclude web-probe --all-targets --keep-going -- -D warnings 2>&1 \
+    | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
+  # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
+  stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
+    | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
   ;;
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
-case "${1:-}" in
-unit-pictures) suite unit; suite pictures ;;
-*) suite "${1:-}" ;;
-esac
+suite "${1:-}"
 exit "$failed"

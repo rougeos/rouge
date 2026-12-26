@@ -1,8 +1,9 @@
 // Dialogs in a window too low for them (test/dialog_height.py, T860): real ones, over the window. A
-// button opens each. Two fit; three ask which app opens a file, with six choices, nine, and nine in
-// long German words; one has a field that asks for the focus below a long description, one a checkbox
-// there that does not ask, and one is only a long text; two hold a red block, one that fits and one
-// that does not, for the pictures. A list that scrolls is behind them all, at the bottom left.
+// button opens each. Two fit; five ask which app opens a file, with six choices, nine, nine in long
+// German words, and nine with the last one chosen, or the third; one has a field that asks for the
+// focus below a long description, one a checkbox there that does not ask, one a checkbox below a long
+// text of the app's own, and one is only a long text; two hold a red block, one that fits and one that
+// does not, for the pictures. A list that scrolls is behind them all, at the bottom left.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -19,7 +20,7 @@ const GERMAN = [
   "Donaudampfschifffahrtsgesellschaftskapitänsmützenverwaltungsprogramm",
   "Bildbearbeitung", "Dateiverwaltung", "Webbrowser", "Terminal", "Notizen", "Kalender",
 ];
-const KINDS = ["bare", "short", "six", "nine", "german", "field", "agree", "text", "block", "blockFits"] as const;
+const KINDS = ["bare", "short", "six", "nine", "german", "chosen", "chosenNear", "field", "agree", "ownText", "text", "block", "blockFits"] as const;
 const LONG_DESCRIPTION = Array.from({ length: 40 }, () => "This sentence is one of many, and all of them have to be read.").join(" ");
 
 type Kind = (typeof KINDS)[number];
@@ -36,6 +37,7 @@ interface OneProps {
 interface OpenWithProps {
   readonly names: readonly string[];
   readonly remember: string;
+  readonly initialApp?: number;
   readonly onClose: () => void;
 }
 
@@ -70,6 +72,10 @@ const BehindContent = tiwi.view`
   bg-fill-2
 `;
 
+const OwnText = tiwi(Text)`
+  whitespace-normal
+`;
+
 const Block = tiwi.view`
   w-full
   bg-[#e02020]
@@ -87,11 +93,11 @@ const Block = tiwi.view`
 //
 
 const OpenWith: FC<OpenWithProps> = props => {
-  const { names, remember, onClose } = props;
+  const { names, remember, initialApp = 0, onClose } = props;
   return (
     <Dialog title="Open With" description="Choose an app for “Quarterly Report.txt”." confirmLabel="Open Once" onConfirm={onClose} onCancel={onClose} testID="dialog">
       <Text $tone="secondary" testID="first">Plain text document</Text>
-      <RadioGroup label="App" options={names.map((label, i) => ({ value: String(i), label }))} defaultValue="0" testID="app" />
+      <RadioGroup label="App" options={names.map((label, i) => ({ value: String(i), label }))} defaultValue={String(initialApp)} testID="app" />
       <Checkbox testID="last">{remember}</Checkbox>
     </Dialog>
   );
@@ -105,10 +111,21 @@ const One: FC<OneProps> = props => {
   if (kind === "german") {
     return <OpenWith names={GERMAN} remember="Diese Anwendung künftig für alle Textdokumente dieser Art verwenden" onClose={onClose} />;
   }
+  if (kind === "chosen" || kind === "chosenNear") {
+    return <OpenWith names={APPS} remember="Always use this app" initialApp={kind === "chosen" ? 8 : 2} onClose={onClose} />;
+  }
   if (kind === "bare") return <Dialog title="Empty the Trash?" onConfirm={onClose} onCancel={onClose} testID="dialog" />;
   if (kind === "agree") {
     return (
       <Dialog title="Terms" description={LONG_DESCRIPTION} onConfirm={onClose} onCancel={onClose} testID="dialog">
+        <Checkbox testID="first">I have read this</Checkbox>
+      </Dialog>
+    );
+  }
+  if (kind === "ownText") {
+    return (
+      <Dialog title="Terms" onConfirm={onClose} onCancel={onClose} testID="dialog">
+        <OwnText>{LONG_DESCRIPTION}</OwnText>
         <Checkbox testID="first">I have read this</Checkbox>
       </Dialog>
     );

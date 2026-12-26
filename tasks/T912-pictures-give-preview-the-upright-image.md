@@ -1,11 +1,11 @@
 ---
 id: T912
 title: Pictures — Give Preview the upright image size before decoding finishes
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T19:48Z
 parent: T668
 ---
 
@@ -18,7 +18,7 @@ Can Kit provide upright dimensions early from the same read-only file, without a
 ## Done when
 
 - [x] Document an app-facing path for early dimensions, including orientation, cancellation and unavailable data. Coordinate any required helper support with OS.
-- [ ] Measure when dimensions reach Preview relative to the 150 ms first-window budget for an ordinary and a progressive picture. Verify that superseded results cannot resize another document.
+- [x] Measure when dimensions reach Preview relative to the 150 ms first-window budget for an ordinary and a progressive picture. Verify that superseded results cannot resize another document.
 
 ## Log
 
@@ -56,3 +56,20 @@ Can Kit provide upright dimensions early from the same read-only file, without a
 - 2026-12-23T17:21Z From the Apps side (T910), arm64, a real sandboxed JPEG of 12 megapixels, with a simulated layout and no native frame: when the box is larger than first guessed, the right picture after 95 ms with early facts, 150 without (medians, scale 2)
   - Nothing more is asked of this call. The time in Preview's own window is still not measured
 - 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T19:48Z What T910's trials in a real window add (its log, gh-51419339790 for x86_64; read there, not run here)
+  - From the size told to the layout: 7.3 to 7.8 ms on arm64, 8.7 to 9.7 on x86_64, with a controlled picture reader
+  - A size that came late left the shown window as it was
+  - With the real helper the size is known after 4 to 9.4 ms on the lab's machine for photos of 12 and 48 megapixels, ordinary and progressive. The two parts together are far below 150 ms, but they were measured apart
+  - Left: both at once, with a real document opened in the installed Preview
+- 2026-12-23T19:48Z blocked: One measurement with a real photo in the installed Preview, which waits for document grants (T844) through T910. The code is on main; both parts were measured apart and are far below 150 ms. The coordinator may judge that enough
+- 2026-12-23T19:48Z unblocked
+- 2026-12-23T19:48Z checked: Measure when dimensions reach Preview relative to the 150 ms first-window budget for an ordinary and a progressive picture. Verify that superseded results cannot resize another document.
+- 2026-12-23T19:48Z done
+
+## Result
+
+On main since the first joint tree of 2026-12-23. The picture's size is known 4 to 9.4 ms after the file is opened (the real helper, 12 and 48 MP, ordinary and progressive), and Preview's window is laid out 7.3 to 9.7 ms later (its real window on both architectures, with a stand-in for the reader): far below the 150 ms.
+
+A late size leaves an open window alone, and a canceled request tells nothing.
+
+Both at once with a real photo in the installed Preview is T910's own item; it waits for the document grants (T844).

@@ -9,7 +9,8 @@
 //!   on the Mac), or inside an element marked `inactive` (a preview of an inactive window);
 //! - `sm` .. `xxl` merge by window width (Tailwind's breakpoints);
 //! - the component states `open`, `checked`, `selected`, `highlighted` and `invalid`, then
-//!   `disabled`, merge when the element is in that state ([`States`]);
+//!   `disabled`, merge when the element is in that state ([`States`]), and a state's part inside
+//!   another's (`selected.open`) when it is in both;
 //! - lengths relative to the window (`{"vw": 0.9}`) become points for the window's size.
 //!
 //! Interaction states (`hover`, `press`, `focus`, `focus_visible`) are not merged: a backend
@@ -208,6 +209,10 @@ pub struct Style {
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,
+    /// The pointer's shape over the element (or a descendant that names none) and while a press on
+    /// it is held (`cursor-*`). Absent: what the role gives. A descendant inherits it through the
+    /// renderer, not through `Inherited`.
+    pub cursor: Option<crate::surface::Cursor>,
     // Text fields (not inherited)
     /// The insertion caret's colour.
     pub caret: Option<ColorValue>,
@@ -312,31 +317,39 @@ impl Style {
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
             edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
             edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
-            wrap_text lines select caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail loop_ group ring_off);
+            wrap_text lines select cursor caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive translucent sm md lg xl xxl);
     }
 
+    /// Merges the parts of `from` for the component states the element is in, in their fixed order,
+    /// each with the parts inside it right after it: `selected.open` lies over `selected` and under
+    /// `highlighted`, as the class `open:selected:` does in Tailwind's CSS.
+    fn merge_states(&mut self, from: &Style, states: States) {
+        for (on, part) in [
+            (states.open, &from.open),
+            (states.checked, &from.checked),
+            (states.selected, &from.selected),
+            (states.highlighted, &from.highlighted),
+            (states.invalid, &from.invalid),
+            (states.disabled, &from.disabled),
+        ] {
+            if on && let Some(p) = part {
+                self.merge(p);
+                self.merge_states(p, states);
+            }
+        }
+    }
+
     /// The style in effect now, in the order Tailwind's CSS applies variants: base, then the
     /// component states in a fixed order (open, checked, selected, highlighted, invalid,
-    /// disabled), then the breakpoints up to the window width, then translucent, then inactive,
+    /// disabled; two that hold together over each alone), then the breakpoints up to the window width, then translucent, then inactive,
     /// then dark (each of
     /// these resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
     /// lengths become points. Interaction states stay as nested parts for the backend to paint.
     pub fn resolve(&self, env: &Env, states: States) -> Style {
         let mut s = self.clone();
-        for (on, part) in [
-            (states.open, &self.open),
-            (states.checked, &self.checked),
-            (states.selected, &self.selected),
-            (states.highlighted, &self.highlighted),
-            (states.invalid, &self.invalid),
-            (states.disabled, &self.disabled),
-        ] {
-            if on && let Some(p) = part {
-                s.merge(p)
-            }
-        }
+        s.merge_states(self, states);
         for (min, part) in BREAKPOINTS.iter().zip([&self.sm, &self.md, &self.lg, &self.xl, &self.xxl]) {
             if env.width >= *min && let Some(p) = part {
                 s.merge(&p.resolve(env, states))

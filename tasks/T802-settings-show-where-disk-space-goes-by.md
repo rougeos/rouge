@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:03Z
+updated: 2026-12-24T12:07Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -92,3 +92,29 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T14:25Z The overview puts 512 GB disk next to a bar whose segments add up to 314 GB for this account, with another 72 GB of possible growth. Label what the bar represents and separate disk capacity. Preserve the distinctions between retained data, estimates, missing measurements and occupied bytes.
 - 2026-12-23T14:29Z Correction to the preceding entry. That drawing was from a superseded pass. The registered a8348a58c iteration already labels Your account · 314 GB and Disk capacity · 512 GB separately. Confirmed in storageCapacity and the current overview and partial render. Keep the distinction.
 - 2026-12-23T15:03Z The independent storage calculation landed in 75adced0b. Both Linux architectures passed 14 checks. Real totals depend on T803. Visibility of other accounts remains open in T805.
+- 2026-12-23T19:45Z Storage’s Back button is simulated in the preview. On integration, let Settings handle its navigation and command availability.
+- 2026-12-23T21:02Z T1040 found two lookalike folder labels that led to different directories. A normal folder launch can leave a previous selection in place. Keep Show in Files in the preview only for now.
+  - OS T803 covers referring to the measured item. Kit T1041 covers returning the outcome to Settings. Apps T1042 tries selection with filters and history.
+- 2026-12-23T21:09Z T1042 showed how to reveal a file hidden by the current search and return to the search with Back. The visit can store the proof it matched once. Kit T1041 proposes waiting for the frame that shows the selection. OS T803 still needs a comparable identity.
+  - Forward could select a later replacement by name. T1049 checks whether ordinary history has the same problem.
+- 2026-12-23T23:07Z In T1097 a reinstall during measurement could make Settings mislabel active data as retained. Withhold obsolete program lists entirely and treat the corresponding bytes as unmatched until measured together. T803 has the request for consistent readings. This used generated answers only.
+- 2026-12-24T00:03Z Owner, 2026-12-24 UTC, answering T805
+  - Only administrators see individual account totals. Everyone else sees a combined total for other users.
+  - The existing Storage with account totals sample is the administrator view. Storage shows the combined amount. Neither presentation opens another account.
+- 2026-12-24T00:34Z The trial in T1129 shows why both the group total and each administrator row need to distinguish a complete number, a lower bound and a missing reading. Do not present a partial zero as a complete zero. Keep the current design round unchanged until feedback.
+- 2026-12-24T02:16Z T1082 is considering a separate private Home for each app. Its contents can include user documents and app settings. If adopted, measure it once within the app’s account storage and include it in retained data. Do not infer a document count from directory names.
+- 2026-12-24T03:32Z T617 can temporarily refuse a write while free space is still visible. Keep measured usage and available space separate from whether a save will succeed. A genuine full disk can also continue to refuse.
+- 2026-12-24T05:19Z T1243 measured 16 MiB plus 8 KiB of distinct file data. Adding the sizes shown against each name counted 32 MiB plus 8 KiB. Even grouping hard links left an extra 8 MiB from a clone. Use a separate total, with coverage from T803.
+  - Deleting one of two names for a 5 MiB file returned nothing. A snapshot also kept all 8 MiB of another deleted file. The ranking describes file allocations and cannot predict savings. The trial used a generated uncompressed Linux volume.
+- 2026-12-24T05:21Z OS accepted the T1243 requirements in T803. It will measure the files total separately, distinguish logical and allocated sizes, and separate row IDs from file identities. Rows must not promise how much space deletion will free.
+  - The first service step after T617 is account totals. The large-file listing follows.
+- 2026-12-24T06:10Z T1270 measured why the storage bar needs a separate figure. On the first test disk, five names represent four files holding 120 MiB, taking 16 MiB plus 8 KiB in distinct live data. Counting the allocation once per file still adds 8 MiB twice.
+  - The private model preserved file details and app data independently and cleared details on account changes. What people see and which number sorts the files still await the design.
+- 2026-12-24T06:11Z OS confirmed in T803 that only figures known to be separate belong in the account bar. A change of account or access replaces the complete reading. OS starts that work once T617 lands.
+- 2026-12-24T06:17Z The sign-out change in T617 is on main at 3a5c63823. No current app code branches on the old account states. A closing account can still be releasing space. Wait for the storage reading before changing a total.
+  - OS next integrates private Trash in T783, then the account figures in T803.
+- 2026-12-24T07:26Z T1303 found that three matches and four can return the same first three rows. Show All needs a separate indication of further rows. Missing measurements can still leave the reading partial even when there are no further ranked rows.
+  - With generated entries a short initial answer kept the independent totals and cut 13.2 MB to 906 bytes. A new account, access change or replacement listing invalidates older pages. OS T803 has the measurements. Ranking and the design remain open.
+- 2026-12-24T09:13Z T1350 found that the current collection example expects a complete list. Keep unmatched usage separate while either source is incomplete. A missing app row alone does not prove the remaining data belongs to a removed app.
+- 2026-12-24T10:05Z OS accepted the T1378 review. T1379 covers the Kit reader and T1380 checks the new quantities. Free is writable now. Shared is an upper bound. A missing or stale report clears previous details.
+- 2026-12-24T12:07Z On T1430 I confirmed six persistent samples after Remove App Only, even with the same empty app list as before installation. Program and data rows need their own common reading. A disk reading can arrive separately. Sent the findings to OS and Kit.

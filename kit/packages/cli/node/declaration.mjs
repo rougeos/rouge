@@ -19,6 +19,10 @@
 //   the system keys (volume, the lights, the media keys) and of Caps Lock, which no app then gets
 //   (T555; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
 //   `keys = system`. Only the menu bar.
+// - `launcherSurface`: with `readsShellFeed`, the name of the piece's shell surface that is the
+//   launcher's panel, which the compositor itself shows at the launcher's key (T972;
+//   docs/shell-surfaces.md, "The launcher's panel"): `kit-react shell-piece` writes
+//   `launcher = <id>.<name>`. One piece only.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
 // - `size`: `[width, height]` in points, the window's first size, at least `minSize` on each side;
@@ -52,6 +56,10 @@
 //   an Open dialog (D239, T920): its desktop entry says so (service-files.mjs, `opensReadOnly`),
 //   and an app in a sandbox then gets each file for reading alone. For the whole app, with or
 //   without `opens`. Only for an app with a window. Default false: reading and saving.
+// - `links`: the schemes of the links the app is opened with (T646,
+//   docs/app-structure.md, "Links"): `["rouge-settings"]`. Only a scheme of LINK_SCHEMES, by the app
+//   it belongs to: today Settings, for the links to its pages. An open with such a link reaches the
+//   app as a launch of its own kind, and the desktop entry lists the scheme. Default none.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
 //   the line under its name in a store (`kit-react package`, T656).
 // - `description`: a few sentences, in English, on one line: the text of its page in a store.
@@ -65,12 +73,16 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "opensReadOnly"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "launcherSurface", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
  *  side reads the other's. */
 export const MAX_OPENS = 256;
+
+/** The schemes an app may declare in kit.links, each with the one app that may. A web page can hold a
+ *  link of any scheme: which other apps may be opened by one is not decided, so no other is taken. */
+export const LINK_SCHEMES = { "rouge-settings": `${APP_ID_NAMESPACE}.Settings` };
 
 /** The places an app may declare in kit.opensWithin, by their words: those the native side knows
  *  (crates/core/src/opens.rs, Within::parse), which opens nothing for another. */
@@ -162,7 +174,6 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.id !== undefined) {
     const problem = appIdProblem(kit.id);
     if (problem) throw new Error(`${file}: kit.id ${JSON.stringify(kit.id)} is not an application id: ${problem}`);
-    if (!kit.id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit: ${file}: kit.id ${kit.id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
   if (kit.summary !== undefined && typeof kit.summary !== "string") throw new Error(`${file}: kit.summary must be a string`);
@@ -177,6 +188,11 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.takesSystemKeys !== undefined && typeof kit.takesSystemKeys !== "boolean") throw new Error(`${file}: kit.takesSystemKeys must be true or false`);
   if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.launcherSurface !== undefined) {
+    if (typeof kit.launcherSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.launcherSurface)) throw new Error(`${file}: kit.launcherSurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.launcherSurface is told on the compositor's feed what became of it, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.launcherSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
   if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
   if (kit.actions !== undefined) {
@@ -200,6 +216,7 @@ export function readDeclaration(dir = process.cwd()) {
     for (const k of kit.opens) {
       const problem = kindProblem(k);
       if (problem) throw new Error(`${file}: kit.opens: ${JSON.stringify(k)} is not a MIME type: ${problem}`);
+      if (/^x-scheme-handler\//i.test(k)) throw new Error(`${file}: kit.opens: ${k} is a scheme of links, not a kind of file: kit.links names those`);
       // Kinds are named in any case (RFC 6838): kept as written, compared without it.
       if (seen.has(k.toLowerCase())) throw new Error(`${file}: kit.opens: ${k} is named twice`);
       seen.add(k.toLowerCase());
@@ -211,6 +228,17 @@ export function readDeclaration(dir = process.cwd()) {
   }
   if (kit.opensReadOnly !== undefined && typeof kit.opensReadOnly !== "boolean") throw new Error(`${file}: kit.opensReadOnly must be true or false`);
   if (kit.opensReadOnly === true && kit.hasWindow === false) throw new Error(`${file}: kit.opensReadOnly is for an app with a window (kit.hasWindow is false)`);
+  if (kit.links !== undefined) {
+    if (!Array.isArray(kit.links)) throw new Error(`${file}: kit.links must be a list of schemes ("rouge-settings")`);
+    if (!kit.links.length) throw new Error(`${file}: kit.links names no scheme: leave it out`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.links is for an app with a window (kit.hasWindow is false)`);
+    for (const [i, scheme] of kit.links.entries()) {
+      const owner = typeof scheme === "string" && Object.hasOwn(LINK_SCHEMES, scheme) ? LINK_SCHEMES[scheme] : undefined;
+      if (!owner) throw new Error(`${file}: kit.links: ${JSON.stringify(scheme)} is not a scheme an app may take: ${Object.keys(LINK_SCHEMES).join(", ")}`);
+      if (kit.id !== owner) throw new Error(`${file}: kit.links: ${scheme} belongs to ${owner}`);
+      if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
+    }
+  }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
     if (v === undefined) continue;
@@ -229,6 +257,7 @@ export function readDeclaration(dir = process.cwd()) {
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
+    ...(kit.launcherSurface ? { launcherSurface: kit.launcherSurface } : {}),
     ...(kit.summary ? { summary: kit.summary } : {}),
     ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),
@@ -238,6 +267,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
     ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
+    ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
@@ -274,8 +304,9 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
  * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
  * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
- * KIT_OPENS_WITHIN, the place it opens them in (the launcher's own channel to the native module:
- * the declaration is the only place an app states them).
+ * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
+ * (the launcher's own channel to the native module: the declaration is the only place an app states
+ * them).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -289,4 +320,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_OPENS;
   if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;
   else delete process.env.KIT_OPENS_WITHIN;
+  if (decl.links?.length) process.env.KIT_LINKS = decl.links.join(",");
+  else delete process.env.KIT_LINKS;
 }

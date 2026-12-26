@@ -8,6 +8,7 @@ import type { Key, ReactNode, Ref } from "react";
 import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
+import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
  *  reconciler makes a string where it is sent. */
@@ -25,12 +26,6 @@ export type Role =
   | "textbox" | "status" | "dialog" | "window" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
   | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip"
   | "tree" | "treeitem" | "grid" | "row" | "columnheader" | "gridcell";
-
-/** A pointer shape, by CSS's name (crates/core/src/surface.rs, `Cursor`). */
-export type Cursor =
-  | "default" | "pointer" | "text" | "vertical-text" | "wait" | "progress" | "help" | "crosshair" | "move" | "grab"
-  | "grabbing" | "not-allowed" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize"
-  | "zoom-in" | "zoom-out" | "copy" | "alias" | "context-menu" | "cell" | "none";
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
@@ -57,7 +52,10 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
+  /** The accessible name: short, what the element is. */
   "aria-label"?: HostText;
+  /** The accessible description: a longer text that assistive technology offers after the name. */
+  "aria-description"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -90,6 +88,13 @@ export interface BaseProps {
   reveal?: "hover" | "rest";
   /** The kind of popup this element opens. */
   "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
+  /** The `testID` of the element inside that is the active one while this one has the focus: the
+   *  highlighted row of a menu whose rows take no focus. A screen reader follows it. */
+  "aria-activedescendant"?: string;
+  /** A screen reader is told that this element has the focus, wherever the keyboard's is: the
+   *  highlighted row of a submenu, whose keys come through the menu it opened from. One element of a
+   *  window at a time. */
+  readerFocus?: boolean;
   /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */
   highlighted?: boolean;
   /** Arrow keys move focus among the focusable elements inside; Tab enters at the selected one. */
@@ -128,9 +133,6 @@ export interface BaseProps {
   onDrag?: (e: DragEvent) => void;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
-  /** The pointer's shape over the element and while a press on it is held (CSS's names): a
-   *  column's resize handle. Absent: what the role gives. */
-  cursor?: Cursor;
   /** Row index inside a <vlist> (set by <VirtualList>). */
   index?: number;
   /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a
@@ -138,6 +140,20 @@ export interface BaseProps {
    *  second press of a double press by the pointer, 1 otherwise. */
   onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
+  /** Never called by a key or assistive technology: give the same action a shortcut, a button or a
+   *  menu item too. The pointer was held still on the element for half a second and is still
+   *  down; the press ends there, so `onPress` is not called when it lifts. A scroll or a move off
+   *  the element calls neither, and a move of more than 4 pt inside it leaves an ordinary press.
+   *  Of nested elements that listen, the innermost is called. */
+  onLongPress?: (e: PressEvent) => void;
+  /** What a person using assistive technology can do with the element beside pressing it: opening a
+   *  list's row, which a press only selects. VoiceOver lists them under Actions. The pointer and the
+   *  keyboard do not reach them, so give each another way too. None while the element is disabled. */
+  accessibleActions?: readonly AccessibleAction[];
+  /** A press only selects the element: a list's row. Assistive technology then hears whether it is
+   *  selected (`aria-selected`), and is offered the press only while it is not, because the
+   *  platforms ask to take an element out of a selection by pressing it. */
+  pressSelects?: boolean;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
@@ -153,7 +169,8 @@ export interface BaseProps {
   /** Drawn in the window's overlay layer, above the content, placed against an anchor
    *  (docs/overlays.md). */
   overlay?: OverlaySpec;
-  /** A modal overlay asks to close (a press outside it, or Escape); remove it to close it. */
+  /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
+   *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
   onContextMenu?: (at: { x: number; y: number }) => void;
@@ -198,9 +215,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
-  /** This element's background is the window's material: where the platform blurs what is
-   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
-   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  /** This element's background is the material of its window or shell surface: where the platform
+   *  blurs what is behind it, it is asked to do so behind this element, and `translucent:` styles
+   *  apply (so a translucent tint is painted only where the blur is). In a shell surface it has
+   *  continuous corners of one radius, at most 32. Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
   /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
    *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
@@ -276,7 +294,17 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
-/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+/** An action of an element for assistive technology (`accessibleActions`). */
+export interface AccessibleAction {
+  /** What it does, as it is read out: "Open". */
+  readonly name: HostText;
+  /** It is not to be had now, and is not offered. In a list's row this may depend on a field. */
+  readonly isDisabled?: boolean;
+  readonly onInvoke: () => void;
+}
+
+/** A press: by the pointer, a key (Space, Return) or assistive technology; or a press the pointer
+ *  holds (`onLongPress`). */
 export interface PressEvent {
   type: "press";
   target: HostNode;
@@ -379,10 +407,19 @@ export interface InputProps extends BaseProps {
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection), that row
  *  as the first in view (`top`: a section's header), clear of the list's whole `scroll-fade`, or
  *  with its top `inset` points below the list's edge, or so many points from its start (`offset`:
- *  a document shown where the person left it). Near its end, a list goes as far as it scrolls. A
- *  key that no item has moves nothing. */
+ *  a document shown where the person left it): a number along the way it scrolls, or the
+ *  `{ x, y }` that `onScroll` gave. Near its end, a list goes as far as it scrolls. A key that no
+ *  item has moves nothing. */
 export type ScrollPlace =
-  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number } | { offset: number };
+  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number }
+  | { offset: number | { x: number; y: number } };
+
+/** Where what has the keyboard's focus is (`native.focusPlace`): `[x, y, width, height]` in window
+ *  points of all of it, and of what the areas it scrolls in leave in view. */
+export interface FocusPlace {
+  readonly rect: readonly [number, number, number, number];
+  readonly visible: readonly [number, number, number, number];
+}
 
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
@@ -401,6 +438,8 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
+   *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
 }
 
@@ -420,6 +459,7 @@ export interface VListProps extends BaseProps {
 export interface TListProps extends BaseProps {
   template: object;
   keyField?: string;
+  countedField?: string;
   items: readonly unknown[];
   estimate: number;
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
@@ -467,6 +507,12 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
+/** A window of the app (window.tsx): at the top of the tree. `window` is what the app says of it, as
+ *  `<Window>` has it. */
+export interface WindowElementProps extends BaseProps {
+  window?: Partial<Pick<WindowProps, "id" | "title" | "isClosable" | "isMinimizable" | "isLoading" | "initialSize" | "initialContentSize" | "minSize" | "parent" | "isModal" | "isRestorable">>;
+}
+
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
  *  its bytes already replaced by their number. */
 /** Why a picture cannot be drawn (docs/images.md). */
@@ -494,6 +540,7 @@ export interface Intrinsics {
   surface: SurfaceProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
+  window: WindowElementProps;
   image: ImageElementProps;
   view: BaseProps;
   text: TextProps;

@@ -35,14 +35,20 @@
 //!   it was in (a maximized or fullscreen window's: its saved place). At
 //!   each change it is fitted from its home, not from what the last change
 //!   left: each side on its own keeps the home's length if that fits the
-//!   place area, else the area's less `FIT_MARGIN` at each end (a new
-//!   window's rule, T299), and the compositor asks the window for that size
-//!   when it is not the one it has (one configure, with the bounds). Its
-//!   place: the cascade's, from the home's size, if nobody moved it (its
-//!   step is kept while it does not fit, so it goes back to it); else the
-//!   home's place at the same proportion of the room around it; kept in
-//!   reach. So a window fitted at 1.5 is back at its place and size at 1,
-//!   and one of which only a side fits gets that side back. A window is
+//!   place area, else the area's less `FIT_MARGIN` at each end, but never
+//!   less than the smallest size its client said it takes (a new window's
+//!   rule, T299, T956), and the compositor asks the window for that size
+//!   when it is not the one it has (one configure, with the bounds, which
+//!   are then never less than that size). Its place: the cascade's, from
+//!   the home's size, if nobody moved it (its step is kept while it does
+//!   not fit, so it goes back to it); else the home's place at the same
+//!   proportion of the room around it; and then whole inside the area, its
+//!   bar included, or from the area's start on a side too long for it, so
+//!   that its title bar is in reach (T956). A window the person had hung
+//!   over an edge is brought inside too, and is back over it when it is
+//!   back home: at the area it was in, its home's place is not touched. So
+//!   a window fitted at 1.5 is back at its place and size at 1, and one of
+//!   which only a side fits gets that side back. A window is
 //!   taken out of a mode the same way, from its home. The home goes when
 //!   the person moves or resizes the window (where they put it is its place
 //!   from then), when it is unmapped, and when its client takes a size of
@@ -102,15 +108,16 @@ use std::cell::{Cell, RefCell};
 use smithay::{
     desktop::{PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, layer_map_for_output},
     input::pointer::CursorImageStatus,
-    output::{Output, Scale},
+    output::{Mode, Output, Scale},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{IsAlive, Logical, Point, Rectangle, Size},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{SurfaceData, get_parent, send_surface_state, with_states},
         fractional_scale::with_fractional_scale,
     },
 };
 
+use crate::screens::ScreenId;
 use crate::state::{Comp, WinData};
 
 /// Where a window goes back to after a change of scale fitted it (the
@@ -144,31 +151,76 @@ fn followed(now: Size<i32, Logical>, asked: Size<i32, Logical>, was: Size<i32, L
 }
 
 /// A window's home at a change: the one it has while it follows it (or
-/// while the size asked is not yet acknowledged), else where and how large
+/// while the size asked is not drawn yet), else where and how large
 /// it is now, in the usable area before the change.
-fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
+pub(crate) fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
     let fresh = Home::at(now, area);
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return fresh };
     let d = d.borrow();
     match d.home {
-        Some(h) if d.fit.is_some() || followed(now.size, h.asked, h.was) => h,
+        Some(h) if d.asked().is_some() || followed(now.size, h.asked, h.was) => h,
         _ => fresh,
     }
+}
+
+/// The home of a window that is maximized or fullscreen: where it goes back to.
+pub(crate) fn home_in_mode(w: &Window) -> Option<Home> {
+    with_home(w, |h| *h).flatten().or_else(|| crate::mode::saved_of(w).map(|(r, area)| Home::at(r, area)))
+}
+
+/// The size that a window was asked for and has not drawn yet.
+fn asked_of(w: &Window) -> Option<Size<i32, Logical>> {
+    w.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().asked())
+}
+
+/// `size` in the bounds that the window's client set.
+fn in_bounds(w: &Window, size: Size<i32, Logical>) -> Size<i32, Logical> {
+    let (min, max) = (Comp::smallest_of(w), Comp::largest_of(w));
+    let within = |v: i32, min: i32, max: i32| if max > 0 { v.min(max) } else { v }.max(min).max(1);
+    (within(size.w, min.w, max.w), within(size.h, min.h, max.h)).into()
+}
+
+/// The size of a window at its home, before it is fitted: in its client's
+/// bounds, unless it has it now and so is of that size by its client's choice.
+fn size_at_home(w: &Window, home: &Home, now: Size<i32, Logical>) -> Size<i32, Logical> {
+    if home.rect.size == now { now } else { in_bounds(w, home.rect.size) }
+}
+
+/// A window of size `now` leaves `Normal`: a home that it does not follow any
+/// more is not where it goes back to.
+pub(crate) fn home_left(w: &Window, now: Size<i32, Logical>) {
+    if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+        let mut d = d.borrow_mut();
+        if d.asked().is_none() && d.home.is_some_and(|h| !followed(now, h.asked, h.was)) {
+            d.home = None;
+        }
+    }
+}
+
+/// `at` moved as little as it takes for a window of `size`, with a bar of
+/// `bar` points above it, to lie whole in `area`; on a side too long for it,
+/// from the area's start, so that what is past the area is the far end and
+/// never the title bar.
+fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, area: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+    let along = |p: i32, start: i32, end: i32, s: i32| p.min(end.saturating_sub(s)).max(start);
+    let (x, y, right, bottom) = (area.loc.x, area.loc.y, area.loc.x + area.size.w, area.loc.y + area.size.h);
+    (along(at.x, x, right, size.w), along(at.y, y + bar, bottom, size.h)).into()
 }
 
 /// The window asked to take `size` (it has `now`), unless it has it and
 /// nothing else is asked, or it is already asked: the pending size until a
 /// configure carrying it is acknowledged, then the client's choice again
 /// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
-fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
+pub(crate) fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();
-    let asked = d.fit.map(|(f, _)| f);
+    let asked = d.asked();
     if asked == Some(size) || (asked.is_none() && size == now) {
         return;
     }
     crate::mode::crop_clear(w);
-    tl.with_pending_state(|s| s.size = Some(size));
+    let own = crate::app_scale::ask(tl, size);
+    tl.with_pending_state(|s| s.size = Some(own));
     d.fit = Some((size, None));
     d.placed_size = Some(size);
 }
@@ -397,51 +449,60 @@ pub fn whole(scale: f64) -> i32 {
 }
 
 /// Every surface the compositor knows of, with its data and the scale it
-/// is drawn at (`Comp::scale_for`): windows (shown or waiting for their
-/// first buffer, their subsurfaces and popups), layer surfaces and their
-/// popups, the cursor's surface, a drag's icon (those two to
-/// `CURSOR_NODES` surfaces).
+/// is drawn at (`Comp::scale_for`), which is its own screen's: windows (shown
+/// or waiting for their first buffer, their subsurfaces and popups), layer
+/// surfaces and their popups, the cursor's surface, a drag's icon (those two
+/// to `CURSOR_NODES` surfaces).
 fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
-    let drawn = c.draw_scale();
     for w in c.space.elements().chain(c.unmapped.iter()) {
+        let drawn = c.draw_scale(c.window_screen(w)) * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
-    for l in layer_map_for_output(&c.output).layers() {
+    for screen in c.screens.ids() {
+        let drawn = c.draw_scale(screen);
+        for l in layer_map_for_output(&c.screens[screen].output).layers() {
+            l.with_surfaces(|s, d| f(s, d, drawn));
+        }
+    }
+    // The launcher's, while it is kept off the screen (launcher.rs).
+    if let Some(l) = c.launcher.kept() {
+        let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
-        let own = c.scale();
+        let own = c.scale(c.pointer_screen());
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
-    if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
+    if let Some(icon) = c.drag_icon() {
+        let drawn = c.draw_scale(c.pointer_screen()) * crate::app_scale::of(icon);
         crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
     }
 }
 
 impl Comp {
     /// The output's scale now.
-    pub fn scale(&self) -> f64 {
-        self.output.current_scale().fractional_scale()
+    pub fn scale(&self, screen: ScreenId) -> f64 {
+        self.screens[screen].output.current_scale().fractional_scale()
     }
 
     /// The way scales between whole numbers are drawn now.
-    pub fn scale_way(&self) -> Way {
-        self.output.user_data().get::<WayCell>().map(|w| w.get()).unwrap_or_default()
+    pub fn scale_way(&self, screen: ScreenId) -> Way {
+        self.screens[screen].output.user_data().get::<WayCell>().map(|w| w.get()).unwrap_or_default()
     }
 
     /// Why the way in force is not the one asked, if it is not.
-    pub fn scale_way_note(&self) -> Option<String> {
-        self.output.user_data().get::<WayCell>().and_then(|w| w.note())
+    pub fn scale_way_note(&self, screen: ScreenId) -> Option<String> {
+        self.screens[screen].output.user_data().get::<WayCell>().and_then(|w| w.note())
     }
 
     /// The scale the scene is composed at, and that clients and the painter
     /// are told: the output's in the exact way, its next whole number in the
     /// shrink way (the composed picture is then shrunk to the screen).
-    pub fn draw_scale(&self) -> f64 {
-        let s = self.scale();
-        match self.scale_way() {
+    pub fn draw_scale(&self, screen: ScreenId) -> f64 {
+        let s = self.scale(screen);
+        match self.scale_way(screen) {
             Way::Shrink if s > 1.0 && s.fract() != 0.0 => s.ceil(),
             _ => s,
         }
@@ -450,11 +511,11 @@ impl Comp {
     /// Why the shrink way cannot draw `scale` on this output, if it cannot
     /// (and is asked to: at a whole scale or below 1 there is nothing to
     /// refuse).
-    pub fn shrink_refusal(&self, scale: f64, way: Way) -> Option<String> {
+    pub fn shrink_refusal(&self, screen: ScreenId, scale: f64, way: Way) -> Option<String> {
         if way != Way::Shrink || scale <= 1.0 || scale.fract() == 0.0 {
             return None;
         }
-        let Some(px) = mode_px(&self.output) else {
+        let Some(px) = mode_px(&self.screens[screen].output) else {
             return Some("the shrink way needs the output's size, and it has none".into());
         };
         let max = (self.max_texture as i64).min(SHRINK_MAX_SIDE);
@@ -468,19 +529,19 @@ impl Comp {
     /// Why `scale` cannot be the output's, if it cannot: below 1, one that
     /// makes the output larger in points than `LOGICAL_MAX_SIDE` (or the
     /// renderer's limit, if lower) a side.
-    pub fn logical_refusal(&self, scale: f64) -> Option<String> {
-        logical_refused(mode_px(&self.output)?, scale, self.max_texture as i64)
+    pub fn logical_refusal(&self, screen: ScreenId, scale: f64) -> Option<String> {
+        logical_refused(mode_px(&self.screens[screen].output)?, scale, self.max_texture as i64)
     }
 
     /// The way at the start: the one asked, if the shrink way can draw the
     /// scale; else exact, and why (in the log and the control socket's
     /// `scale`).
-    pub fn start_way(&mut self, way: Way) {
-        let note = self.shrink_refusal(self.scale(), way);
+    pub fn start_way(&mut self, screen: ScreenId, way: Way) {
+        let note = self.shrink_refusal(screen, self.scale(screen), way);
         if let Some(n) = &note {
             tracing::warn!("{n}: drawn the exact way");
         }
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(if note.is_some() { Way::Exact } else { way }, note);
         }
     }
@@ -490,11 +551,12 @@ impl Comp {
     /// the control socket's `scale`. Nothing is tried again at each frame.
     /// The caller schedules the next frame (unless its own frame failed:
     /// frame_failed's retry keeps its backoff).
-    pub fn shrink_failed(&mut self, why: String) {
+    pub fn shrink_failed(&mut self, screen: ScreenId, why: String) {
         tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
+        self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
         self.backend.redraw_all();
@@ -503,7 +565,7 @@ impl Comp {
     /// What the clients were told of a change is sent before the first
     /// picture of it is drawn. Else it goes at the end of the loop's turn,
     /// after that picture, and each client starts its own that much later.
-    fn send_now(&mut self) {
+    pub(crate) fn send_now(&mut self) {
         let _ = self.dh.flush_clients();
     }
 
@@ -519,15 +581,16 @@ impl Comp {
     /// The scale a surface is drawn at: the cursor's (its surface and its
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
-    /// composed at). 9 of the outside reading of T352. The surface's
+    /// composed at), times its app's factor (app_scale.rs). 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
+        let screen = self.surface_screen(surface);
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
                 if &s == c {
-                    return self.scale();
+                    return self.scale(screen);
                 }
                 match get_parent(&s) {
                     Some(p) => s = p,
@@ -535,7 +598,7 @@ impl Comp {
                 }
             }
         }
-        self.draw_scale()
+        self.draw_scale(screen) * crate::app_scale::of(surface)
     }
 
     /// `tell_scale` for one surface, at its scale.
@@ -554,124 +617,63 @@ impl Comp {
     /// `set_scale`). Everything follows before the next frame, in the
     /// order of this module's documentation. `way`: the way to draw it in
     /// (None: as now).
-    pub fn set_scale(&mut self, scale: f64, way: Option<Way>) -> Result<f64, String> {
+    pub fn set_scale(&mut self, screen: ScreenId, scale: f64, way: Option<Way>) -> Result<f64, String> {
+        self.change_screen(screen, scale, way, None)
+    }
+
+    /// `set_scale`, or with `mode` a screen of another size in pixels as well (a headless one's,
+    /// `set_headless`): either changes its size in points, and the same follows.
+    pub(crate) fn change_screen(&mut self, screen: ScreenId, scale: f64, way: Option<Way>, mode: Option<Mode>) -> Result<f64, String> {
         let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
         let new = s120 as f64 / 120.0;
-        let old = self.scale();
-        let old_way = self.scale_way();
+        let old = self.scale(screen);
+        let old_way = self.scale_way(screen);
         let asked = way;
         let way = way.unwrap_or(old_way);
-        if let Some(why) = self.shrink_refusal(new, way).or_else(|| self.logical_refusal(new)) {
+        if let Some(why) = self.shrink_refusal(screen, new, way).or_else(|| self.logical_refusal(screen, new)) {
             return Err(why);
         }
-        if (new - old).abs() < f64::EPSILON {
+        if (new - old).abs() < f64::EPSILON && mode.is_none() {
             // The same scale: the way changes only when one is asked (the
             // way in force and why are kept otherwise).
             if let Some(way) = asked
-                && (way != old_way || self.scale_way_note().is_some())
+                && (way != old_way || self.scale_way_note(screen).is_some())
             {
-                self.set_way(way);
+                self.set_way(screen, way);
             }
             return Ok(new);
         }
         let now = smithay::backend::input::InputTime::now();
-        // A move or resize held by the pointer ends before anything moves:
-        // it counts from where the pointer and the window were in points.
+        self.end_under_way(screen, "the scale changed", now);
         let pointer = self.seat.get_pointer().unwrap();
-        let held = pointer
-            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
-            .unwrap_or(false);
-        if held {
-            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
-        }
-        // Popups are dismissed: their place was chosen at the old size. A
-        // popup grab ends here, not when the client answers popup_done
-        // (B2): the keyboard goes back to the popup's window.
-        self.dismiss_popups();
-        let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
-            keyboard.unset_grab(self);
-            // Back to the popup's window if it is one on screen, else on
-            // (T441).
-            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone());
-            match root.filter(|r| r.alive() && self.window_of(r).is_some()) {
-                Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
-                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                }
-                Some(_) => {}
-                None => self.keyboard_to_top(),
-            }
-        }
-        if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
-            self.client_grab = None;
-        }
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
         // The pointer stays on the same device pixel.
         let at = pointer.current_location();
-        let before = self.usable_rect();
+        let under = self.screen_at(at);
+        let corner = self.output_rect(under).loc;
+        // Whose each window is, while every screen is where it was.
+        let windows_on: Vec<(Window, ScreenId)> = self.space.elements().map(|w| (w.clone(), self.window_screen(w))).collect();
+        let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
-        let placed: Vec<(Window, bool)> = self.space.elements().map(|w| (w.clone(), crate::state::untouched(w))).collect();
+        let placed: Vec<(Window, bool)> = self.space.elements().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
-        self.output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
-        self.cursor_arrow = crate::cursor::arrow(whole(new));
+        self.screens[screen].output.change_current_state(mode, None, Some(Scale::Fractional(new)), None);
+        self.line_up_screens(&windows_on);
+        self.screens[screen].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
-        // Every surface told its scale before any configure.
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
-
-        // The shell's layer surfaces laid out on the new size (each told its
-        // new size); every toplevel's bounds; then the usable area, and
-        // maximized and fullscreen windows fitted to it (one configure each,
-        // bounds included).
-        layer_map_for_output(&self.output).arrange();
-        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
-        for w in &windows {
-            if let Some(tl) = w.toplevel() {
-                let bounds = self.room_told(tl);
-                tl.with_pending_state(|s| s.bounds = Some(bounds));
-            }
-        }
-        self.layers_changed_with(false);
-
-        // The other windows, from their homes (the module's notes); a
-        // maximized or fullscreen window's saved place is its home.
-        for (w, untouched) in placed {
-            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
-                if let Some(r) = crate::mode::saved_of(&w) {
-                    with_home(&w, |h| {
-                        h.get_or_insert(Home::at(r, before));
-                    });
-                }
-                continue;
-            }
-            let Some(loc) = self.space.element_location(&w) else { continue };
-            let now = crate::shape::geometry(&w).size;
-            let home = home_of(&w, Rectangle::new(loc, now), before);
-            let size = self.fit_size(home.rect.size, Comp::bar_of(&w)).unwrap_or(home.rect.size);
-            let want = if untouched { self.place_home(&w, home.rect.size) } else { self.keep_proportion(home.rect.loc, home.rect.size, home.area, size) };
-            let at = self.mode_reach_sized(&w, want, size);
-            if at != loc {
-                self.space.relocate_element(&w, at);
-            }
-            ask_size(&w, size, now);
-            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
-        }
-        // The configures of what changed (bounds): sent once.
-        for w in &windows {
-            if let Some(tl) = w.toplevel()
-                && tl.is_initial_configure_sent()
-            {
-                crate::mode::configure(tl, true);
-            }
-        }
+        self.lay_out_again(screen, placed, before);
 
         // The pointer on the same device pixel, in the new points (inside
         // the output: its far edges keep their pixel); what is under it is
         // told where it is now.
-        let out = self.output_rect();
+        // (One on a screen that only moved goes with it.)
+        let out = self.output_rect(under);
         let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
-        let p: Point<f64, Logical> = (inside(at.x * old / new, out.size.w), inside(at.y * old / new, out.size.h)).into();
+        let k = if under == screen { old / new } else { 1.0 };
+        let on = at - corner.to_f64();
+        let p: Point<f64, Logical> = out.loc.to_f64() + Point::from((inside(on.x * k, out.size.w), inside(on.y * k, out.size.h)));
         self.pointer_to(p, now);
         self.send_now();
 
@@ -683,28 +685,170 @@ impl Comp {
         Ok(new)
     }
 
+    /// What follows a change of the screens, before the next frame: `screen`, which the change
+    /// is to, is laid out again, and `windows`, which were in the usable area `before`, put into
+    /// the room there is now.
+    pub(crate) fn lay_out_again(&mut self, screen: ScreenId, placed: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
+        // Every surface told its scale before any configure.
+        self.refresh_factors();
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+
+        // The shell's layer surfaces laid out on the new size (each told its
+        // new size); every toplevel's bounds; then the usable area, and
+        // maximized and fullscreen windows fitted to it (one configure each,
+        // bounds included).
+        self.launcher_lay();
+        layer_map_for_output(&self.screens[screen].output).arrange();
+        let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
+        for w in &windows {
+            self.tell_room(w, Size::default());
+        }
+        self.layers_changed_with(false);
+
+        self.refit(placed, before);
+        // The configures of what changed (bounds): sent once.
+        for w in &windows {
+            if let Some(tl) = w.toplevel()
+                && tl.is_initial_configure_sent()
+            {
+                crate::mode::configure(tl, true);
+            }
+        }
+    }
+
+    /// Before the windows of `screen` move: a move or a resize held by the pointer ends (the app
+    /// is told it resizes no more), and the menus on it close. A drag of something goes on.
+    pub(crate) fn end_under_way(&mut self, screen: ScreenId, why: &str, now: smithay::backend::input::InputTime) {
+        // A move or resize counts from where the pointer and the window were in points.
+        let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let menu = keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
+        let held = pointer
+            .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
+            .unwrap_or(false);
+        if held {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), now);
+        }
+        // Popups are dismissed: their place was chosen at the old size. A
+        // popup grab ends here, not when the client answers popup_done
+        // (B2): the keyboard goes back to the popup's window. (The pointer
+        // grab's end may have put it on the root already, also on a bar that
+        // never takes it.)
+        self.dismiss_popups(Some(screen), why);
+        // A menu on another screen stays, and so does its grab.
+        let is_menu_elsewhere = self.client_grab.as_ref().and_then(|g| g.popup_root.as_ref()).is_some_and(|r| self.surface_screen(r) != screen);
+        if menu && !is_menu_elsewhere {
+            keyboard.unset_grab(self);
+            let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
+            self.keyboard_after_menu(root, had);
+        }
+        if !is_menu_elsewhere && self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
+            self.client_grab = None;
+        }
+    }
+
+    /// Windows of a screen whose usable area was `before`, put into the room there is now, from
+    /// their homes (the module's notes); a maximized or fullscreen window's saved place is its home.
+    pub(crate) fn refit(&mut self, windows: Vec<(Window, bool)>, before: Rectangle<i32, Logical>) {
+        for (w, untouched) in windows {
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal {
+                if let Some((r, area)) = crate::mode::saved_of(&w) {
+                    with_home(&w, |h| {
+                        h.get_or_insert(Home::at(r, area));
+                    });
+                }
+                continue;
+            }
+            let Some(loc) = self.space.element_location(&w) else { continue };
+            let now = crate::shape::geometry(&w).size;
+            let home = home_of(&w, Rectangle::new(loc, now), before);
+            let own = size_at_home(&w, &home, now);
+            let size = self.fit_size(&w, own).unwrap_or(own);
+            let want = if untouched { self.place_home(&w, own) } else { self.keep_proportion(&w, &home, size) };
+            let at = self.mode_reach_sized(&w, want, size);
+            if at != loc {
+                self.space.relocate_element(&w, at);
+            }
+            ask_size(&w, size, now);
+            with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+            self.tell_room(&w, size);
+        }
+    }
+
+    /// Keeps a window's place in the usable area `area` it is in, before it is moved out of it.
+    pub(crate) fn keep_home(&self, w: &Window, area: Rectangle<i32, Logical>) {
+        if crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+            return; // Its saved place is its home (`refit`).
+        }
+        let Some(loc) = self.space.element_location(w) else { return };
+        let home = home_of(w, Rectangle::new(loc, crate::shape::geometry(w).size), area);
+        with_home(w, |h| *h = Some(home));
+    }
+
+    /// A window moved `by` points to the right, and the places kept for it with it.
+    pub(crate) fn shift_window(&mut self, w: &Window, by: i32) {
+        if let Some(loc) = self.space.element_location(w) {
+            self.space.relocate_element(w, (loc.x + by, loc.y));
+        }
+        crate::mode::shift_saved(w, by);
+        with_home(w, |h| {
+            if let Some(h) = h {
+                h.rect.loc.x += by;
+                h.area.loc.x += by;
+            }
+        });
+    }
+
+    /// After a screen changed its size in points: those right of it move, with their windows and
+    /// the places kept for them, so that nothing changes on them.
+    pub(crate) fn line_up_screens(&mut self, windows: &[(Window, ScreenId)]) {
+        let mut ids: Vec<ScreenId> = self.screens.ids().collect();
+        ids.sort_by_key(|&s| self.output_rect(s).loc.x);
+        let mut right = 0;
+        for screen in ids {
+            let at = self.output_rect(screen);
+            let by = right - at.loc.x;
+            right += at.size.w;
+            if by == 0 {
+                continue;
+            }
+            let output = self.screens[screen].output.clone();
+            let to = (at.loc.x + by, at.loc.y);
+            output.change_current_state(None, None, None, Some(to.into()));
+            self.space.map_output(&output, to);
+            for (w, _) in windows.iter().filter(|(_, on)| *on == screen) {
+                self.shift_window(w, by);
+            }
+        }
+    }
+
     /// The way changed, the scale not: the layout in points is the same;
     /// every surface is told the scale it is to draw at now, the frames'
     /// pieces are asked again at it, and the output is drawn again.
-    pub fn set_way(&mut self, way: Way) {
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+    pub fn set_way(&mut self, screen: ScreenId, way: Way) {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
+        self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
-        tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
+        tracing::info!("the output's scale {} drawn the {} way", self.scale(screen), way.name());
         self.backend.redraw_all();
         self.schedule_redraw();
     }
 
-    /// Every popup dismissed (a change of scale).
-    fn dismiss_popups(&mut self) {
-        let mut roots: Vec<WlSurface> = self.space.elements().chain(self.unmapped.iter()).filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
-        roots.extend(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()));
+    /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
+    pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
+        let is_meant = |screen| only.is_none_or(|o| o == screen);
+        let windows = self.space.elements().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
+        let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
+        for screen in self.screens.ids().filter(|s| is_meant(*s)) {
+            roots.extend(layer_map_for_output(&self.screens[screen].output).layers().map(|l| l.wl_surface().clone()));
+        }
         for root in roots {
             let popups: Vec<PopupKind> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
             for p in popups {
-                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: the scale changed");
+                tracing::debug!(target: "rouge_compositor::popup_grab", "popup dismissed: {by}");
                 let _ = PopupManager::dismiss_popup(&root, &p);
             }
         }
@@ -718,25 +862,49 @@ impl Comp {
     /// home, as at a change of scale, once: the cascade from the home's size
     /// if that fits (moved in, its size kept, nothing asked), else the
     /// fitted size at the area's top left (one configure). One the person
-    /// moved stays where they put it; one still inside is not touched.
-    pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
-        let u = self.usable_rect();
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+    /// moved stays where they put it; one still inside is not touched, unless
+    /// it is a modal dialog of a window that took another place or size: that
+    /// goes over its middle again (dialogs.rs), after it. One that stands where
+    /// it was kept (sessions.rs) is placed again from there, and one that was
+    /// asked for another size and has not drawn it yet is asked anew: the room
+    /// may be what it was before.
+    pub(crate) fn refit_to_usable(&mut self, screen: ScreenId, before: Rectangle<i32, Logical>) {
+        let u = self.usable_rect(screen);
+        // One that comes back, on its way: offered its size for this room.
+        for w in self.unmapped.iter().filter(|w| self.window_screen(w) == screen && crate::state::is_returned(w) && crate::mode::mode_of(w) == crate::mode::Mode::Normal) {
+            let Some(tl) = w.toplevel().filter(|t| t.is_initial_configure_sent()) else { continue };
+            let Some(home) = with_home(w, |h| *h).flatten() else { continue };
+            let own = size_at_home(w, &home, Size::default());
+            let size = self.fit_size(w, own).unwrap_or(own);
+            ask_size(w, size, home.asked);
+            with_home(w, |h| *h = Some(Home { asked: size, was: size, ..home }));
+            crate::mode::configure(tl, true);
+        }
+        // (A window is under its dialogs, so its turn comes before theirs.)
+        let windows: Vec<Window> = self.space.elements().filter(|w| self.window_screen(w) == screen).cloned().collect();
+        let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
-            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
+            let is_returned = crate::state::is_returned(&w);
+            if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !(is_returned || crate::state::untouched(&w)) {
                 continue;
             }
             let Some(loc) = self.space.element_location(&w) else { continue };
             let now = crate::shape::geometry(&w).size;
             let bar = Comp::bar_of(&w);
             let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
-            if u.contains_rect(frame) {
+            let follows = crate::dialogs::is_modal(&w) && crate::dialogs::parent_of(&w).is_some_and(|p| changed.contains(&p));
+            let is_asked = asked_of(&w).is_some();
+            if !follows && !is_returned && !is_asked && u.contains_rect(frame) {
                 continue;
             }
             let home = home_of(&w, Rectangle::new(loc, now), before);
-            let size = self.fit_size(home.rect.size, bar).unwrap_or(home.rect.size);
-            let want = self.place_home(&w, home.rect.size);
+            let own = size_at_home(&w, &home, now);
+            let size = self.fit_size(&w, own).unwrap_or(own);
+            let want = if is_returned { self.keep_proportion(&w, &home, size) } else { self.place_home(&w, own) };
             let at = self.mode_reach_sized(&w, want, size);
+            if is_returned && !is_asked && at == loc && size == now {
+                continue;
+            }
             tracing::info!(
                 "window {} placed again in the usable area: {},{} {}x{} to {},{} {}x{}",
                 crate::state::win_id(&w),
@@ -752,6 +920,9 @@ impl Comp {
             if at != loc {
                 self.space.relocate_element(&w, at);
             }
+            if at != loc || size != now {
+                changed.push(w.clone());
+            }
             ask_size(&w, size, now);
             with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
             if let Some(tl) = w.toplevel()
@@ -764,21 +935,66 @@ impl Comp {
 
     /// A window taken out of a mode with a home (kept at a change of scale
     /// while it was in the mode): the home fitted to the area as it is now,
-    /// at its proportion of the room; None without one.
+    /// at its proportion of the room; None without one. (Its caller,
+    /// `mode_restore`, brings it onto the usable area, whatever a kept place says.)
     pub(crate) fn home_restore(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let h = with_home(w, |h| *h).flatten()?;
-        let size = self.fit_size(h.rect.size, Comp::bar_of(w)).unwrap_or(h.rect.size);
-        let at = self.keep_proportion(h.rect.loc, h.rect.size, h.area, size);
+        let own = in_bounds(w, h.rect.size);
+        let size = self.fit_size(w, own).unwrap_or(own);
+        let at = self.keep_proportion(w, &h, size);
         with_home(w, |slot| *slot = Some(Home { asked: size, was: size, ..h }));
+        self.tell_room(w, size);
         Some(Rectangle::new(at, size))
     }
 
+    /// A window comes back that was kept as `rect` in the room `area`
+    /// (sessions.rs): that is its home. The size it is offered: that one in the
+    /// bounds that its client set, fitted to the area as it is now.
+    pub(crate) fn returns_home(&self, w: &Window, rect: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Size<i32, Logical> {
+        let own = in_bounds(w, rect.size);
+        let size = self.fit_size(w, own).unwrap_or(own);
+        if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+            let mut d = d.borrow_mut();
+            d.touched = true;
+            d.home = Some(Home { rect, area, asked: size, was: size });
+        }
+        size
+    }
+
+    /// Where such a window goes with the first picture of its client; None for any
+    /// other. Asked for another size if this one does not fit.
+    ///
+    /// A picture of another size than the one offered is its client's choice (a
+    /// terminal's is a whole number of cells). It is then of that size at its
+    /// home, unless it was offered less than that for want of room: what was kept
+    /// of a larger screen stays. Its place at home is the same in either case.
+    pub(crate) fn place_returned(&self, w: &Window) -> Option<Point<i32, Logical>> {
+        if !crate::state::is_returned(w) || crate::dialogs::parent_of(w).is_some() {
+            return None;
+        }
+        let mut home = with_home(w, |h| *h).flatten()?;
+        let now = crate::shape::geometry(w).size;
+        let asked = asked_of(w);
+        if asked.is_none() && now != home.asked && home.asked == in_bounds(w, home.rect.size) {
+            home.rect.size = now;
+        }
+        // (Asked again since, it has not drawn that yet: it stands as if it had.)
+        let size = asked.or_else(|| self.fit_size(w, now)).unwrap_or(now);
+        ask_size(w, size, now);
+        with_home(w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+        Some(self.mode_reach_sized(w, self.keep_proportion(w, &home, size), size))
+    }
+
     /// A moved window's place when the usable area's size in points
-    /// changes: at the same fraction (0 to 1) of the room around it, its
-    /// size `s0` in `before` and `s1` now; a window that overhung an edge
-    /// keeps its offset (`mode_reach` keeps it in reach).
-    fn keep_proportion(&self, loc: Point<i32, Logical>, s0: Size<i32, Logical>, before: Rectangle<i32, Logical>, s1: Size<i32, Logical>) -> Point<i32, Logical> {
-        let now = self.usable_rect();
+    /// changes: its home's, at the same fraction (0 to 1) of the room around
+    /// it, its size `s1` now; then whole inside the area (`whole_inside`).
+    /// Its home's own place when the area is the home's again, even over an
+    /// edge: the person put it there.
+    fn keep_proportion(&self, w: &Window, home: &Home, s1: Size<i32, Logical>) -> Point<i32, Logical> {
+        let (loc, s0, before, now) = (home.rect.loc, home.rect.size, home.area, self.usable_rect(self.window_screen(w)));
+        if now == before && s1 == s0 {
+            return loc;
+        }
         let along = |p: i32, o0: i32, l0: i32, o1: i32, l1: i32, s0: i32, s1: i32| -> i32 {
             let (room0, room1, off) = (l0 as i64 - s0 as i64, l1 as i64 - s1 as i64, p as i64 - o0 as i64);
             let at = if room0 <= 0 || room1 <= 0 || off < 0 || off > room0 {
@@ -788,10 +1004,11 @@ impl Comp {
             };
             at.clamp(i32::MIN as i64, i32::MAX as i64) as i32
         };
-        Point::from((
+        let at = Point::from((
             along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
             along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
-        ))
+        ));
+        whole_inside(at, s1, Comp::bar_of(w), self.place_area(self.window_screen(w)))
     }
 }
 
@@ -816,6 +1033,26 @@ mod tests {
         assert_eq!(default_for(&panel(1920, 1080, (531, 299), false)).0, 1.0);
         // A 14-inch 3024x1964 panel (254): 2.
         assert_eq!(default_for(&panel(3024, 1964, (302, 196), true)).0, 2.0);
+    }
+
+    #[test]
+    fn whole_inside_or_from_the_start() {
+        // The room under the shell's bar on a 640x400 screen, for a window
+        // with a bar of its own (T956).
+        let area = Rectangle::new((0, 28).into(), (640, 372).into());
+        let at = |x: i32, y: i32, w: i32, h: i32| {
+            let p = whole_inside((x, y).into(), (w, h).into(), 28, area);
+            (p.x, p.y)
+        };
+        // Inside: not moved. Over an edge: as little as it takes.
+        assert_eq!(at(100, 80, 300, 200), (100, 80));
+        assert_eq!(at(500, 300, 300, 200), (340, 200));
+        assert_eq!(at(-50, 0, 300, 200), (0, 56));
+        // As long as the room, or longer: from its start.
+        assert_eq!(at(500, 300, 640, 344), (0, 56));
+        assert_eq!(at(500, 300, 900, 400), (0, 56));
+        // The largest numbers there are.
+        assert_eq!(at(i32::MAX, i32::MIN, i32::MAX, i32::MAX), (0, 56));
     }
 
     #[test]

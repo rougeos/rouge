@@ -44,6 +44,7 @@ use smithay::{
 
 use crate::{
     painter::{Appearance, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
+    screens::ScreenId,
     state::{Comp, WinData},
 };
 
@@ -206,7 +207,7 @@ impl Frame {
 /// one buffer of one cell for the whole compositor (the phase is the
 /// clock's, the same for every window), what it holds (the sheet's number
 /// and the phase; None: the still ring drawn in code), and whether its
-/// timer is armed.
+/// timers are armed.
 #[derive(Default)]
 pub struct Spin {
     copy: Option<SpinCopy>,
@@ -215,7 +216,8 @@ pub struct Spin {
     cursor_copy: Option<SpinCopy>,
     /// The phase of the frame being prepared (read once a frame).
     phase: u32,
-    pub timer: bool,
+    /// The screens whose next frame a timer asks for, a bit each.
+    pub timers: u8,
 }
 
 /// The shared cell: its buffer, its side in pixels, and the sheet and
@@ -248,6 +250,10 @@ pub struct Shape {
     pub bottom_only: bool,
 }
 
+/// How a window is cut: its corners' radius, whether only the bottom ones, and the rectangle
+/// relative to the window.
+pub type Cut = (u32, bool, Rectangle<i32, Logical>);
+
 /// A window's own copies, kept between frames.
 #[derive(Default)]
 pub struct WinFrame {
@@ -266,15 +272,11 @@ pub struct WinFrame {
     dim: Option<SolidColorBuffer>,
     /// A rounded window's dark layer: one black pixel, stretched.
     dim_px: Option<MemoryRenderBuffer>,
-    /// How it was cut in the last frame (its radius and corners), so that
-    /// a change is drawn in full.
-    /// How it was cut in the last frame drawn on the output, and in the
-    /// one being prepared (radius, bottom only, the rectangle relative to
-    /// the window): a picture or a timing pass prepares a frame that the
-    /// output's damage tracker never sees, so the first is moved on only
-    /// after the output's frame (`frames_shown`).
-    round_shown: Option<(u32, bool, Rectangle<i32, Logical>)>,
-    round_now: Option<(u32, bool, Rectangle<i32, Logical>)>,
+    /// How it is cut in the frame being prepared: a change against what a screen last showed is
+    /// drawn in full. A picture or a timing pass prepares a frame that no screen's damage tracker
+    /// ever sees, so what a screen last showed is moved on only after that screen's frame
+    /// (`frames_shown`).
+    round_now: Option<Cut>,
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
@@ -289,28 +291,34 @@ impl WinFrame {
 }
 
 impl Comp {
-    /// Build each framed window's frame for the next picture (before each
-    /// frame; asks the painter for what is missing).
-    pub fn frames_prepare(&mut self) {
+    /// Build each framed window's frame for the next picture of `screen`, at
+    /// `scale` (before each frame; asks the painter for what is missing).
+    pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
+        // (A picture made here of a popup that just went is the screen's already: its window was
+        // in the last frame.)
         self.leaving_prepare();
+        if !std::mem::take(&mut self.screens[screen].is_marked) {
+            self.mark_windows(screen);
+        }
         self.frame_draws.clear();
-        let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of
         // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
         // furthest behind go without (T867). What is drawn over what is not
         // decided here (render.rs).
-        let windows: Vec<Window> = self.space.elements().rev().cloned().collect();
+        let windows: Vec<Window> = self.windows_shown(screen).rev().cloned().collect();
+        self.screens[screen].frames.windows = windows.len();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
         // The pointer's cursor: its piece, and a spinner cursor's cell.
-        let mut spinning = self.cursor_prepare(scale, s120);
+        let mut spinning = self.cursor_prepare(screen, scale, s120);
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
             self.bar_prepare(w, data, &mut frame);
-            let stuck = !self.answering(w);
+            // One that shows it by itself is not shown stuck twice (T662).
+            let stuck = !self.answering(w) && !self.shows_not_answering(w);
             // A server frame: our radius, the shadow around the whole frame,
             // the content's bottom corners (the bar rounds its own top).
             // Otherwise the radius the window declared, around its content.
@@ -339,7 +347,7 @@ impl Comp {
             if let Some(loc) = self.space.element_location(w) {
                 let rel = |rect: Rectangle<i32, Logical>, d: Point<i32, Logical>| Rectangle::new(rect.loc + d, rect.size);
                 let round_now = frame.round.map(|r| (r.radius, r.bottom_only, rel(r.rect, Point::default() - loc)));
-                let shown = data.borrow().frame.round_shown;
+                let shown = self.screens[screen].round_shown.get(&crate::state::win_id(w)).copied();
                 if shown != round_now {
                     match (&mut frame.round, shown) {
                         (Some(round), Some((radius, bottom_only, rect))) => round.was = Some((rel(rect, loc), radius, bottom_only)),
@@ -352,7 +360,7 @@ impl Comp {
             frame.backdrop = self.mode_backdrop_draw(w);
             frame.offset = self.mode_offset(w);
             if stuck {
-                spinning |= self.stuck_prepare(w, data, scale, s120, &mut frame);
+                spinning |= self.stuck_prepare(w, data, screen, scale, s120, &mut frame);
             } else if data.borrow().frame.dim.is_some() || data.borrow().frame.dim_px.is_some() {
                 data.borrow_mut().frame.stuck_ended();
             }
@@ -363,17 +371,17 @@ impl Comp {
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
-        if spinning && !self.spin.timer {
-            let wait = self.frame_duration();
+        if spinning && self.spin.timers & screen.bit() == 0 {
+            let wait = self.frame_duration(screen);
             let timer = smithay::reexports::calloop::timer::Timer::from_duration(wait);
-            self.spin.timer = self
-                .handle
-                .insert_source(timer, |_, _, state| {
-                    state.spin.timer = false;
-                    state.schedule_redraw();
-                    smithay::reexports::calloop::timer::TimeoutAction::Drop
-                })
-                .is_ok();
+            let set = self.handle.insert_source(timer, move |_, _, state| {
+                state.spin.timers &= !screen.bit();
+                state.schedule_redraw_on(screen.bit());
+                smithay::reexports::calloop::timer::TimeoutAction::Drop
+            });
+            if set.is_ok() {
+                self.spin.timers |= screen.bit();
+            }
         }
     }
 
@@ -385,8 +393,8 @@ impl Comp {
     /// frame whatever the number of windows; the still ring drawn in code
     /// when there is no sheet. Nothing here waits on the painter, and
     /// nothing looks at other windows (S5). True if this window's spinner
-    /// turns: a sheet, motion not reduced, and the spinner on the output.
-    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, scale: f64, s120: u32, frame: &mut Frame) -> bool {
+    /// turns: a sheet, motion not reduced, and the spinner on `screen`.
+    fn stuck_prepare(&mut self, w: &Window, data: &RefCell<WinData>, screen: ScreenId, scale: f64, s120: u32, frame: &mut Frame) -> bool {
         let Some(loc) = self.space.element_location(w) else { return false };
         let content = Rectangle::new(loc + frame.offset, crate::shape::geometry(w).size);
         let content = match frame.clip {
@@ -424,8 +432,8 @@ impl Comp {
         );
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
-        let turning = !self.reduced_motion && self.output_rect().overlaps(shown);
-        let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
+        let turning = !self.reduced_motion && self.space.output_geometry(&self.screens[screen].output).is_some_and(|area| area.overlaps(shown));
+        let Some((buf, sheet)) = self.spinner_cell(screen, false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
         let src = Rectangle::<f64, Logical>::new(
@@ -441,7 +449,7 @@ impl Comp {
     /// frame at most; the still ring when there is no sheet. True with it:
     /// whether a sheet is drawn.
     /// `pointer`: the pointer's own cell, not the windows'.
-    pub(crate) fn spinner_cell(&mut self, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
+    pub(crate) fn spinner_cell(&mut self, screen: ScreenId, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
         let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
@@ -468,7 +476,7 @@ impl Comp {
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
             *holds = Some((want, copied));
-            self.frames.spinner_copies += 1;
+            self.screens[screen].frames.spinner_copies += 1;
         }
         let drawn = holds.is_some_and(|(_, copied)| copied);
         Some((buf.clone(), drawn))
@@ -512,7 +520,9 @@ impl Comp {
                     if wf.shadow_from.as_ref().is_none_or(|(k, num)| k != key || *num != p.number) {
                         let a = p.a.clamp(1, (n - 1) / 2);
                         let b = p.b.clamp(0, a);
-                        wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
+                        let mut picture = p.px().unwrap_or_default().to_vec();
+                        clear_under(&mut picture, n, f64::from(r) * scale, b);
+                        wf.shadow = nine_slices(&picture, n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_from = Some((key.clone(), p.number));
@@ -550,13 +560,48 @@ impl Comp {
 }
 
 impl Comp {
-    /// After a frame drawn on the output: how each window was cut in it is
-    /// what the next frame's change is measured from.
-    pub fn frames_shown(&mut self) {
-        for w in self.space.elements() {
+    /// After a frame drawn on a screen: how each window was cut in it is
+    /// what the screen's next change is measured from.
+    pub fn frames_shown(&mut self, screen: ScreenId) {
+        let mut shown = std::mem::take(&mut self.screens[screen].round_shown);
+        shown.clear();
+        for w in self.windows_shown(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                let mut d = d.borrow_mut();
-                d.frame.round_shown = d.frame.round_now;
+                let d = d.borrow();
+                if let Some(cut) = d.frame.round_now {
+                    shown.insert(d.id, cut);
+                }
+            }
+        }
+        self.screens[screen].round_shown = shown;
+    }
+}
+
+/// How far a pixel of a shadow's picture is from the edge of the window it
+/// goes around, less than 0 inside: a picture of `n` pixels a side, the
+/// window's edges `b` in from its own, its continuous corners of radius `r`.
+fn from_window(n: i32, r: f64, b: i32) -> impl Fn(i32, i32) -> f32 {
+    // The window's rounded rectangle, centered: half its side.
+    let half = f64::from(n) / 2.0;
+    let side = half - f64::from(b);
+    move |x, y| crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, r) as f32
+}
+
+/// Up to this far from its edge, the window covers the whole pixel. No shadow
+/// is drawn there: a see-through window would show it, in a band as wide as the
+/// corners' curves (T1021). A pixel it covers in part, on a curve, keeps the
+/// shadow that is seen beside the window there.
+const COVERED: f32 = -0.5;
+
+/// The painter's shadow, cleared where the window covers the whole pixel: it
+/// is cast by a box with no fill, and is painted under it too.
+fn clear_under(px: &mut [u8], n: i32, r: f64, b: i32) {
+    let from_edge = from_window(n, r, b);
+    for y in b..n - b {
+        for x in b..n - b {
+            if from_edge(x, y) <= COVERED {
+                let i = ((y * n + x) * 4) as usize;
+                px[i..i + 4].fill(0);
             }
         }
     }
@@ -566,16 +611,18 @@ impl Comp {
 /// window whose continuous corners have radius `r` and whose edges are `b` in
 /// from the picture's: darkest at the window's edge and fading to nothing `b`
 /// pixels out, with a line `line` pixels wide over it just outside the edge.
+/// Clear where the window covers the whole pixel ([`COVERED`]).
 /// `look`: how dark it is at the edge, and the line's color ([`made_look`]).
 fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
     let (alpha, [red, green, blue, opacity]) = look;
-    // The window's rounded rectangle, centered: half its side.
-    let half = f64::from(n) / 2.0;
-    let side = half - f64::from(b);
+    let from_edge = from_window(n, f64::from(r), b);
     for y in 0..n {
         for x in 0..n {
-            let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r)) as f32;
+            let d = from_edge(x, y);
+            if d <= COVERED {
+                continue;
+            }
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
             // How much of the pixel the line covers: whole, or in part on a
             // corner and at a fractional scale.
@@ -713,7 +760,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
+    use super::{COVERED, SHADOW_REACH_MAX, Shadow, clear_under, corner_run, from_window, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
@@ -750,6 +797,56 @@ mod tests {
             for out in line..b {
                 assert!((at(out) - shadow(out)).abs() < 0.01, "{line} px: {out} out: {} for {}", at(out), shadow(out));
             }
+        }
+    }
+
+    /// Nothing of the shadow made in code is where the window covers the whole
+    /// pixel, so that a see-through window does not show it, and nothing is
+    /// missing where it covers part of one or none (T1021).
+    #[test]
+    fn made_shadow_is_clear_under_the_window() {
+        for (r, b) in [(12, 16), (18, 16), (27, 24), (36, 32)] {
+            let n = 2 * (b + 2 * r) + 1;
+            let px = made_shadow(n, r, b, made_look(true, false), 1.0);
+            let (half, mut clear) = (f64::from(n) / 2.0, 0);
+            for y in 0..n {
+                for x in 0..n {
+                    let side = half - f64::from(b);
+                    let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r));
+                    let i = ((y * n + x) * 4) as usize;
+                    if d as f32 <= -0.5 {
+                        assert_eq!(px[i..i + 4], [0; 4], "radius {r}: {x},{y}, {d} from the edge");
+                        clear += 1;
+                    } else if d < 1.0 {
+                        assert!(f32::from(px[i + 3]) / 255.0 > made_look(true, false).0 * 0.8, "radius {r}: {x},{y}, {d} from the edge: {}", px[i + 3]);
+                    }
+                }
+            }
+            // The first row inside a straight edge is clear, the last outside it is not.
+            let at = |y: i32| px[((y * n + n / 2) * 4 + 3) as usize];
+            assert!(at(b) == 0 && at(b - 1) > 0 && clear > 0, "radius {r}: {} inside, {} outside", at(b), at(b - 1));
+        }
+    }
+
+    /// The painter's shadow is cleared in the same pixels, also at a radius
+    /// between two pixels, and every other is as it was painted.
+    #[test]
+    fn a_painted_shadow_is_cleared_under_the_window_only() {
+        for (r, b) in [(12.0, 59), (16.5, 81), (18.0, 89), (54.0, 177)] {
+            let n = 2 * (b + 2 * r as i32) + 1;
+            let mut px = vec![200u8; (n * n * 4) as usize];
+            clear_under(&mut px, n, r, b);
+            let (from_edge, mut cleared) = (from_window(n, r, b), 0);
+            for y in 0..n {
+                for x in 0..n {
+                    let (i, under) = (((y * n + x) * 4) as usize, from_edge(x, y) <= COVERED);
+                    assert_eq!(px[i..i + 4], if under { [0; 4] } else { [200; 4] }, "radius {r}: {x},{y}, {} from the edge", from_edge(x, y));
+                    cleared += i32::from(under);
+                }
+            }
+            // All of the window but what its corners cut away.
+            let side = n - 2 * b;
+            assert!(cleared < side * side && cleared > side * side * 9 / 10, "radius {r}: {cleared} of {}", side * side);
         }
     }
 

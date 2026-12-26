@@ -56,7 +56,8 @@
 // On a selected row: on the accent (with the focus) the icon takes the selection's ink, as the
 // text; on the tint the primary ink, as the text; on a gray fill (the fill look, the accent
 // without the focus, any look in an inactive window) it keeps its own tone, as a gray selection
-// changes no ink (test/table-icon-ink.mjs holds the three).
+// changes no ink (test/row-icon-ink.mjs holds the three). A disabled row's icon is dimmed with its
+// text, whatever its tone (T1150).
 //
 // Every cell's text is in the primary ink (owner, 2026-12-22, T484, T523: "Let's have the table
 // content text be white, not grey (change base component)."), which ends the lighter columns the
@@ -138,7 +139,8 @@ export interface TableColumn<T> {
   readonly isIconFilled?: boolean;
   /** The ink of a row's icon at rest: `secondary` (the default), `primary`, or `accent` (a
    *  folder beside documents). Selected: on the accent the selection's ink, on the tint the
-   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. */
+   *  primary ink, on a gray fill (no focus, or the fill look) its own tone. Disabled: dimmed with
+   *  the row's text. */
   readonly iconTone?: (row: T) => "primary" | "secondary" | "accent";
   /** A picture in the place of a row's icon, for a row that has one (the first column only, and
    *  beside `icon`, which every other row keeps). It is fitted whole in the icon's 16 pt box, so 32
@@ -193,8 +195,10 @@ export interface TableEdit {
 
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
-// a selection in the accent, primary over it on the tint (its tone again in an inactive window).
+// a selection in the accent, primary over it on the tint (its tone again in an inactive window). A
+// disabled row's is its text's (`row`).
 const GLYPH_INKS = [
+  "row",
   "secondary", "primary", "accent",
   "contrast-secondary", "contrast-primary", "contrast-accent",
   "tint-secondary", "tint-primary", "tint-accent",
@@ -217,6 +221,8 @@ interface Rec {
   gi: GlyphInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
+  /** The row opens nothing (`isOpenable`). Left out of a row that opens, which is most of them. */
+  cannotOpen: true | undefined;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -228,6 +234,7 @@ interface RowValues {
   readonly band: Rec["band"];
   readonly gi: GlyphInk;
   readonly hasNoPicture: boolean;
+  readonly isDisabled: boolean;
 }
 
 //
@@ -337,11 +344,17 @@ export interface TableProps<T> {
    *  on every move, in whole points. The app stores it and gives it back as the column's
    *  `width`; a width it does not give back is not drawn. */
   readonly onColumnResize?: (column: string, width: number) => void;
-  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  /** Rows that `onOpen` can do something with; every row, when left out. A double press on another row
+   *  only selects it, and assistive technology is not offered the action Open there. */
+  readonly isOpenable?: (row: T) => boolean;
+  /** The selected rows were opened: a double press on a row (AppKit's double action), or a row's
+   *  action Open, which assistive technology is offered when this is given as the table appears.
+   *  Neither opens while a cell is edited, and `isOpenable` says which rows have it. Return is the
+   *  window's (its default button, or a command), as is a key with the shortcut modifier. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the table takes while it has the focus, before the table acts on it; return true to
-   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
-   *  folder). */
+   *  say the app used it. A key with the shortcut modifier does not come here, but for Select All:
+   *  it goes to the window's commands. */
   readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
   /** The rows in view changed: their keys, in the order shown, for an app that does work only
    *  for them (a thumbnail). Every row at least partly in view is there, and at most two more
@@ -448,6 +461,7 @@ const ResizeHandle = tiwi.view`
   bottom-0
   -start-1
   w-[7px]
+  cursor-col-resize
 `;
 
 // What a drag of a resizable column's separator moves: its place is the column's width. A point in
@@ -548,6 +562,13 @@ const EmptyLayout = tiwi.view`
 
 const Empty = tiwi.text`
   text-tertiary
+`;
+
+// Around the rows, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
 `;
 
 // The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header. The
@@ -722,6 +743,7 @@ const CellIcon = tiwi.view`
 
   ${{
     ink: {
+      row: "",
       secondary: "text-secondary",
       primary: "text-primary",
       accent: "text-accent",
@@ -774,7 +796,7 @@ const CellNumber = tiwi.text`
 
 export function Table<T>(props: TableProps<T>) {
   const {
-    label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
+    label, rows, rowKey, columns, isDisabled, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
@@ -792,6 +814,7 @@ export function Table<T>(props: TableProps<T>) {
   const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
+  const shut = useMemo(() => new Set(isOpenable ? rows.filter((r) => !isOpenable(r)).map(rowKey) : []), [rows, rowKey, isOpenable]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
   const first = cols[0];
   const s = useSelectable({
@@ -823,8 +846,12 @@ export function Table<T>(props: TableProps<T>) {
   const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
-  const open = useRef(onOpen);
-  open.current = onOpen;
+  const open = useRef((_: string) => {});
+  open.current = (key) => {
+    if (!shut.has(key)) {
+      onOpen?.([key]);
+    }
+  };
   const onKey = (e: KeyDownEvent) => {
     if (onKeyDown?.(e) === true) {
       return;
@@ -906,8 +933,9 @@ export function Table<T>(props: TableProps<T>) {
     reportInView();
   }, [order, reportInView, !onRowsInView]);
 
-  // A record keeps its identity while its row, its picture and its selection are unchanged, so a
-  // change of selection, or a picture that arrives, sends only the records that changed.
+  // A record keeps its identity while what it holds is unchanged, so a change of selection, a picture
+  // that arrives, or rows made anew by the app at each render send only the records that changed. It
+  // is not even made again while its row, its picture and its selection are the same.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
@@ -918,7 +946,8 @@ export function Table<T>(props: TableProps<T>) {
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
-      const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      const cannotOpen = shut.has(key) || undefined;
+      const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}`;
       const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
@@ -926,17 +955,18 @@ export function Table<T>(props: TableProps<T>) {
         return old.rec;
       }
       const c = cols.map((col) => col.value(row));
-      const rec: Rec = {
-        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
-        p0: picture,
+      const made: Rec = {
+        key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: sel === "off" ? "row" : glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
+        p0: picture, cannotOpen,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(key, { row, sig, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols, pictures]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, shut, family, look, isAlternating, cols, pictures]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
@@ -1040,10 +1070,12 @@ export function Table<T>(props: TableProps<T>) {
               role="row"
               testID={`${testID}-${r.key}`}
               aria-selected={r.isSelected}
+              aria-disabled={v.isDisabled}
               // A row is named by the texts in it; the one with a field keeps the name it had.
               aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
               style={text}
+              pressSelects
               onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                 // The press that left the field, where the app kept the edit.
                 if (isEditing.current) {
@@ -1052,9 +1084,17 @@ export function Table<T>(props: TableProps<T>) {
                 s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
                 // The second press of a double press opens what the first selected.
                 if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
-                  open.current?.([String(r.key)]);
+                  open.current(String(r.key));
                 }
               }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
+                // Asked while a cell is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
+                open.current(String(r.key));
+              } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {cols.map((c, i) => {
@@ -1081,7 +1121,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off" }, {
       column: editing.column,
       content: (
         <CellField
@@ -1160,7 +1200,6 @@ export function Table<T>(props: TableProps<T>) {
                   role="separator"
                   aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
-                  cursor="col-resize"
                   focusable={false}
                   range={rangeOf(before)}
                   onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
@@ -1209,7 +1248,7 @@ export function Table<T>(props: TableProps<T>) {
         ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <CutTextTooltip isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+          <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
             <Scroller
               items={records}
               keyField="key"
@@ -1222,10 +1261,10 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"),
               })}
             />
-          </CutTextTooltip>
+          </CutNames>
         )}
       </Body>
     </Rows>

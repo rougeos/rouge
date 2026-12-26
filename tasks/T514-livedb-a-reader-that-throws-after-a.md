@@ -1,11 +1,11 @@
 ---
 id: T514
 title: LiveDb: a reader that throws after a commit makes a saved write look failed
-status: in-progress
+status: done
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:05Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ After a rollback the readers are already told inside a guard (T509): a reader th
 - 2026-12-23T17:56Z New head 3b14db8db: the exception is stated in the documentation of the functions that write, and one line in the code says why the read after a commit is left unguarded, as the coordinator asked. Comments only; 51 tests and the types pass.
 - 2026-12-23T18:05Z New head ccbe1f4d7: the guard is one exported function, tellReaders(readers), on the coordinator's word, so that no app matches React's error text (Files needs it, T950). LiveDb uses the same function.
   - Its test covers a reader that throws, one that throws no error object, and the error that ends a loop. 52 live-query tests, 6 of the canvas and the types pass on the Mac; no workflow run.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 2330f2f56; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

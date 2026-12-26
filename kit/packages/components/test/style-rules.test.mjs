@@ -129,7 +129,7 @@ test("every element that takes the focus says how it shows it", () => {
       if (!exempt.has(id) && !/(focus|focus-visible):ring-2|outline-none/.test(text)) bad.push(id);
     }
   }
-  for (const id of ["menuList.tsx: Rows", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
+  for (const id of ["menuList.tsx: Surface", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
   assert.deepEqual(bad, [], `elements that take the focus with no ring and no \`outline-none\`:\n${bad.join("\n")}`);
 });
 

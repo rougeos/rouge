@@ -258,6 +258,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-system-fake-helper"
+version = "0.0.1"
+dependencies = [
+ "kit-system",
+ "kit-system-fake-artwork",
+]
+
+[[package]]
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [
@@ -271,6 +279,16 @@ dependencies = [
 name = "kit-system-fake-power"
 version = "0.0.1"
 dependencies = [
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "kit-system-fake-units"
+version = "0.0.1"
+dependencies = [
+ "futures-lite",
  "serde_json",
  "tokio",
  "zbus",

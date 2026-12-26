@@ -5,8 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
-waiting: the owner
+updated: 2026-12-26T08:37Z
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
 ---
@@ -23,6 +22,13 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - Try New Note: you should be able to type the title at once, and Return should go to the text. I have checked pictures only. Typing and clicking are still waiting for a test, so tell me if something feels wrong.
   - your turn: which title size, text size and line, and is the caret alone enough?
 - 2026-12-23T15:54Z agent: Typing and clicking are tested now, on Linux: New Note, Return, undo, scrolling and the save warning all work. One thing changed since the first version: a note opens with its caret at the start of the text, so Return in the title no longer jumps to the end of a long note. Nothing changed in the look, and the three questions above are the same.
+- 2026-12-26T08:34Z owner: 1. I'm not really sure when a "couldn't save" would be needed. The design of the app will be local first. It's saved locally, with some CRDT sync behind the scenes, so "failed to save": isn't really a failure mode.
+  - 2. Title 24 is good.
+  - 3. Text 14 with our standard (macOS) line height is good.
+  - 4. Let's make sure to have robust auto-lists on dash and on numbers. It's frustrating when these don't work well. Also a button to start a task list.
+  - Also, new note can just be an icon. We'll need a search bar.
+- 2026-12-26T08:34Z agent, state: seen
+- 2026-12-26T08:37Z agent, state: Read. The page becomes one editor whose first paragraph is the title. Working on it, with lists on dash and on numbers
 
 ## Done when
 
@@ -134,3 +140,37 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - With my line that turns the focus ring on taken out, all still pass: the renderer's own Tab move already shows the ring. The line is gone from the patch (149faaf70), which is smaller for it.
   - A third trial builds the final patch, then takes the ring out of that move, to see that the ring's check can fail.
 - 2026-12-23T18:02Z The second step's part in the framework is on main (171946f81): a field tells where its caret and its scrolling are, and takes both back when it is built. DocumentText does not pass them on yet: that joins once the owner has answered on the look.
+- 2026-12-23T18:10Z Tab in the text of a document is done in its branch and waits for a renderer version that carries its patch: kit/t791-tab, 6fcedcd89.
+  - The third trial (gh-51400670493, Linux arm64, 149faaf70, renderer f17fb003 with the final patch): document-tab 11 of 11 in 8 s, the program 19 of 19.
+  - With the ring taken out of the renderer's Tab move, the ring's check fails and no other does. So both ways of breaking the change are seen.
+  - Not tried: macOS (whether the system hands Control-Tab to the window) and x86_64. On macOS nobody is stuck meanwhile: Shift-Tab goes back, and Escape then Tab leaves the text.
+  - The owner sees it in the round once their preview can be built with it. The preview's branch is unchanged.
+- 2026-12-23T18:17Z A check for macOS is written (54511b259): os.mac.document-tab asks whether a window hears Control-Tab, or the system keeps it.
+  - It posts real keys. It fails with "the system keeps Control-Tab" if the text hears Control with another key and not with Tab. It is UNJUDGED, with why, where no press or key arrives.
+  - Its verdicts were tried against a stand-in for the app, nine cases. The script itself and the new command of the input helper have never run on a Mac: nothing is compiled on the owner's.
+  - The coordinator puts its step into the workflow with the renderer version that carries the patch.
+- 2026-12-23T18:43Z Tab's macOS check: a trial branch on tree D's base, `kit/d-tab-trial` at 26b2bcd46.
+  - It is for one run of the check and does not land: it holds the title and the text whose look waits for the owner.
+  - The base already has `aria-description` (T544), so that part of my change is gone. What is left is `insertsTab`, its two checks and the held key of the input helper.
+  - The input helper's new mouse commands (T548) and `heldkey` stand side by side.
+  - Type check and the style rules pass. A hosted Linux job is running: gh-51409958495. Nothing has run on a Mac yet.
+- 2026-12-23T18:53Z Tab on tree D's base: the hosted Linux job is green, gh-51409958495 (arm64, the renderer as pinned).
+  - `document-tab`, `field-caret`, `text-foot` and the core tests pass at 26b2bcd46.
+  - Not tried: x86_64, and the check on macOS. The head and the workflow step for it are with the coordinator.
+- 2026-12-23T19:24Z Tab on macOS, from the trial run 51412095684, and the change it asked for (e4428d95a on `kit/d-tab-trial`, still not for landing).
+  - On a Mac Tab types a tab, Shift-Tab goes back, and Escape, then Tab, leaves the text. Control-Tab does not reach the text.
+  - So the description there now says "Press Escape, then Tab, to leave the text." On Linux it still says Control-Tab. The macOS check judges that sentence and that way out, and no longer asks about Control-Tab.
+  - A correction: the check said "the system keeps Control-Tab". That was my guess at the reason. AppKit gives the key to a view that asks for it, and the renderer asks only with a feature for private Apple interfaces, which our build leaves off.
+  - Checked: types, style rules, and the check's verdicts against a stand-in. The new sentence has not run on a Mac.
+  - For the time after the owner's answer, from the same run's pictures: the field "Note text" draws below its box in two entries, and in dark the label of "New Note" is 0.84 pt off the middle in five.
+- 2026-12-26T08:37Z The owner answered the design round. Settled, in the owner's words (2026-12-26T08:34Z, this task's thread):
+  - "Title 24 is good."
+  - "Text 14 with our standard (macOS) line height is good."
+  - "Let's make sure to have robust auto-lists on dash and on numbers. It's frustrating when these don't work well. Also a button to start a task list."
+  - "Also, new note can just be an icon. We'll need a search bar."
+  - On the save warning: "The design of the app will be local first. It's saved locally, with some CRDT sync behind the scenes, so \"failed to save\": isn't really a failure mode."
+  - And in T496's thread (2026-12-26T08:25Z): "For the content of a note itself, I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph."
+- 2026-12-26T08:37Z So the two fields of the first version (a title and a text) become one editor. Its first paragraph is the title, at 24; the rest is at 14.
+  - Read in the renderer's source, not tried: its editor already holds a kind for each line (heading, bullet, number), goes on with a list on Return, ends it on a second Return, nests with Tab and renumbers.
+  - Missing there: a list that starts when a dash or a number is typed, a task list, and a heading of exactly 24 (its largest is 1.5 times the text, 21).
+  - Not answered yet: whether the caret alone may show the focus.

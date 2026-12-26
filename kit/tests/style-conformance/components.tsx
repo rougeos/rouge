@@ -46,6 +46,11 @@ const Label = tiwi.text`text-sm font-medium text-primary truncate ${{ code: "fon
 
 const BarPill = tiwi.view`rounded-full corner-continuous corner-smoothing-bar-pill bg-black overflow-hidden`;
 
+// A part of what the base draws, in a variant (T700, T679, T614).
+const Bar = tiwi.view`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 ${{ at: { from: "from-10%", via: "dark:via-45%", to: "to-90%" } }}`;
+
+const Marked = tiwi.view`focus:ring-2 ring-sky-500 transition ${{ wrong: "ring-red-500 dark:ring-red-300 spring-bouncy" }}`;
+
 function styleOf(el: ReactNode): unknown {
   let r: any;
   act(() => { r = create(el); });
@@ -72,6 +77,11 @@ const cases: Record<string, ReactNode> = {
   label: <Label />,
   label_code: <Label $code />,
   bar_pill: <BarPill />,
+  bar_from: <Bar $at="from" />,
+  bar_via: <Bar $at="via" />,
+  bar_to: <Bar $at="to" />,
+  marked: <Marked />,
+  marked_wrong: <Marked $wrong />,
   ...exampleCases,
 };
 const out: Record<string, unknown> = {};

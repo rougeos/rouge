@@ -20,7 +20,7 @@ pub const NAMESPACES: [&str; 3] = [APPEARANCE, INTERFACE, WINDOWS];
 /// They are served because the appearance is: once the portal answers a single value, GTK 4 takes
 /// all of its settings from the portal, and what is missing there is a value of GTK's own (another
 /// font, a size larger, no smoothing, a close button alone).
-const FIXED: [Setting; 9] = [
+const FIXED: [Setting; 10] = [
     // 13 and 12 px, in the points of 96 to the inch that GTK counts in. A family is named as its
     // font's file names it: an app in a sandbox has its runtime's aliases, not ours.
     fixed(INTERFACE, "font-name", Value::Text("Inter Variable 9.75")),
@@ -28,7 +28,11 @@ const FIXED: [Setting; 9] = [
     fixed(INTERFACE, "monospace-font-name", Value::Text("Fira Code 9")),
     fixed(INTERFACE, "text-scaling-factor", Value::Fraction(1.0)),
     fixed(INTERFACE, "font-antialiasing", Value::Text("grayscale")),
-    fixed(INTERFACE, "font-hinting", Value::Text("slight")),
+    // Letters as the font has them, as our own apps draw them. By itself GTK 4 stretches them to
+    // whole rows of pixels but keeps the box of the unstretched ones, and a button's word lost its
+    // top row (T761; test/letters.py). It goes by "font-hinting" only when told "manual".
+    fixed(INTERFACE, "font-rendering", Value::Text("manual")),
+    fixed(INTERFACE, "font-hinting", Value::Text("none")),
     // The icons every GTK runtime has. We have no theme of our own (T482).
     fixed(INTERFACE, "icon-theme", Value::Text("Adwaita")),
     // As the session's XCURSOR_THEME; its size, 24, is GTK's own.

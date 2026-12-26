@@ -540,6 +540,74 @@ def check_layout(old, new):
                 raise TaskError(f"a paragraph or an item splits a {mark} pair: {b[0]!r}")
 
 
+# What says that a quote is the owner's: the word, or a date (the owner's words are written with who
+# said them and when).
+OWNER_MARK_RE = re.compile(r"\bowner\b|\b\d{4}-\d{2}-\d{2}\b", re.IGNORECASE)
+QUOTE_MARKS = {'"': '"', "\u201c": "\u201d", "'": "'", "\u2018": "\u2019"}  # what opens a quote: what closes it
+
+
+def quote_spans(text):
+    """[(start, end)] of the quoted passages of a text, their marks included. A quote may run over
+    paragraphs and list items. Marks inside inline code are not read, nor is an apostrophe. A
+    double quote that never closes runs to the end of the text."""
+    scan = re.sub(r"`[^`\n]*`", lambda m: "x" * len(m.group(0)), text)
+
+    def opens(i):
+        return (i == 0 or not (scan[i - 1].isalnum() or scan[i - 1] in ".,;:!?")) and i + 1 < len(scan) and not scan[i + 1].isspace()
+
+    def closing(i):
+        mark, first = QUOTE_MARKS[scan[i]], None
+        is_single = mark in "'\u2019"
+        for j in range(i + 1, len(scan)):
+            if scan[j] == mark and not scan[j - 1].isspace() and not scan[j + 1:j + 2].isalnum():
+                first = j if first is None else first
+                # "the apps' look": a plural's apostrophe, if another mark closes the quote after it
+                if not (is_single and scan[j - 1] == "s" and re.match(r"\s+[a-z]", scan[j + 1:])):
+                    return j
+            elif is_single and first is not None and scan[j] in "'\u2018" and opens(j):
+                break
+        return first if is_single else len(scan) - 1
+
+    out, i = [], 0
+    while i < len(scan):
+        end = closing(i) if scan[i] in QUOTE_MARKS and opens(i) else None
+        if end is not None:
+            out.append((i, end + 1))
+            i = end
+        i += 1
+    return out
+
+
+def owner_quotes(text):
+    """The quotes that are the owner's words, each as its words: those with a date or the word
+    'owner' beside them in their paragraph, or, for a quote that starts its paragraph, in the
+    paragraph before."""
+    breaks = [0] + [m.end() for m in re.finditer(r"\n[ \t]*\n\s*", text)] + [len(text)]
+    out = []
+    for start, end in quote_spans(text):
+        n = max(k for k, b in enumerate(breaks[:-1]) if b <= start)
+        before = text[breaks[n]:start]
+        if n and not before.strip(" \t-*"):
+            before = text[breaks[n - 1]:start]
+        after = text[end:next(b for b in breaks if b >= end)]
+        if OWNER_MARK_RE.search(before) or OWNER_MARK_RE.search(after):
+            out.append(words(text[start:end].splitlines(), True))
+    return out
+
+
+def keep_owner_words(name, old, new, what):
+    """Refuses a new text that lacks one of the old text's quotes of the owner, word for word and
+    still said to be the owner's."""
+    left = owner_quotes(new)
+    for quote in owner_quotes(old):
+        if quote not in left:
+            said = " ".join(quote)
+            if len(said) > 160:
+                said = said[:157] + "..."
+            raise TaskError(f"{name}: the new {what} changes words of the owner's, or no longer says whose they are: {said}")
+        left.remove(quote)
+
+
 def question_span(lines, start, end):
     """(first, last + 1) of the question's lines in a Choice section: its non-blank lines before the
     first option or 'Lean:' line."""
@@ -670,7 +738,8 @@ def update(folder, raw_id, change):
     path = find_task(folder, raw_id)
     with FolderLock(folder):
         task = read_task(path)
-        change(task)
+        if change(task) is False:  # nothing to change
+            return task
         task.set("updated", now_stamp())
         write_atomic(path, task.text())
     return task
@@ -988,6 +1057,84 @@ def cmd_reflow(folder, args):
         t.body = "".join(lines)
         write_atomic(path, t.text())
     print(f"{t.get('id')} {title} laid out")
+    return 0
+
+
+def reword_goal(t, new):
+    """Puts a new goal in the place of the old one; returns the old one's lines."""
+    lines, start, end = t.section("Goal")
+    if start is None:
+        raise TaskError(f"{t.name}: has no '## Goal' section")
+    old = "".join(lines[start + 1:end]).strip().splitlines()
+    lines[start] = lines[start].rstrip("\r\n") + t.nl
+    lines[start + 1:end] = [l + t.nl for l in [""] + new + ([""] if end < len(lines) else [])]
+    t.body = "".join(lines)
+    return old
+
+
+def reword_item(t, number, new):
+    """Puts new words in the place of an open item of 'Done when' and of the '  - ' lines under it;
+    returns the old ones."""
+    lines, start, end = t.section("Done when")
+    if start is None:
+        raise TaskError(f"{t.name}: has no '## Done when' section")
+    heads = [i for i in range(start + 1, end) if CHECK_RE.match(lines[i].rstrip("\r\n"))]
+    if number > len(heads):
+        raise TaskError(f"{t.name}: 'Done when' has {len(heads)} item(s), not {number}")
+    first = heads[number - 1]
+    m = CHECK_RE.match(lines[first].rstrip("\r\n"))
+    if m.group(2) != " ":
+        raise TaskError(f"{t.name}: item {number} is ticked; its words are what was checked")
+    old, stop = [m.group(4)], first + 1
+    for i in range(first + 1, heads[number] if number < len(heads) else end):
+        line = lines[i].rstrip("\r\n")
+        if not line.strip():
+            continue
+        if not SUB_RE.match(line):
+            raise TaskError(f"{t.name}: the line {line!r} under item {number} is not a '  - ' line; lay it out first")
+        old.append(line)
+        stop = i + 1
+    lines[first:stop] = [l + t.nl for l in [f"{m.group(1)}{m.group(2)}{m.group(3)}{new[0]}"] + new[1:]]
+    t.body = "".join(lines)
+    return old
+
+
+def cmd_reword(folder, args):
+    """Writes a task's title, its goal or one open item of 'Done when' in new words, and the old ones
+    in the Log. The file keeps its name. Refused on a closed task, on a ticked item, and when a
+    quote of the owner's in the old text is not in the new one, word for word (owner_quotes)."""
+    if args.title is not None:
+        part, new = "title", [one_line(args.title, "the new title")]
+    elif args.goal is not None:
+        part, new = "goal", text_lines(sys.stdin.read() if args.goal == "-" else args.goal, "the new goal")
+    else:
+        number, text = args.item
+        if not re.fullmatch(r"[1-9]\d*", number):
+            raise TaskError(f"--item takes an item's number, counted from 1, and its new words, not {number!r}")
+        part, new = f"item {number}", entry_lines(text, "the new item")
+        if any(CHECK_RE.match(l) for l in new[1:]):
+            raise TaskError("a further line of the new item reads as an item of its own")
+    outcome = "unchanged"
+
+    def change(t):
+        nonlocal outcome
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done; its words are the record")
+        if part == "title":
+            old = [t.get("title") or ""]
+            t.set("title", new[0])
+        else:
+            old = reword_goal(t, new) if part == "goal" else reword_item(t, int(number), new)
+        if old == new:
+            return False
+        keep_owner_words(t.name, "\n".join(old), "\n".join(new), part)
+        head = f"reworded the {part}" if part in ("title", "goal") else f"reworded {part} of 'Done when'"
+        entry = entry_lines(f"{head}; it was" + (": " if len(old) == 1 else ":\n") + "\n".join(old) if old
+                            else "wrote the goal; there was none", "the old text")
+        t.append_to_section("Log", [log_line(entry[0])] + entry[1:])
+        outcome = "reworded"
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} {part} {outcome}")
     return 0
 
 
@@ -2615,6 +2762,17 @@ def main(argv=None):
     s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))
     s.add_argument("--dry-run", action="store_true", help="check the new text and write nothing")
 
+    s = sub.add_parser("reword", help="write the title, the goal or one open item again in new words; the old ones go into the log",
+                       description="Writes one part of an open task in new words and puts the old ones into its Log. The file "
+                                   "keeps its name. Refused on a task that is done, on a ticked item, and when it would change "
+                                   "or drop a quote of the owner's (one with a date or the word 'owner' beside it).")
+    s.add_argument("id")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--title", metavar="TEXT")
+    g.add_argument("--goal", metavar="TEXT", help="the whole new goal, Markdown; '-' reads standard input")
+    g.add_argument("--item", nargs=2, metavar=("N", "TEXT"),
+                   help="an open item of 'Done when', counted from 1 as `check` counts; further lines become items under it")
+
     s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
@@ -2700,7 +2858,7 @@ def main(argv=None):
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
-        "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
+        "reflow": cmd_reflow, "reword": cmd_reword, "preview": cmd_preview, "thread": cmd_thread,
         "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status, "day": cmd_day,
     }
     try:

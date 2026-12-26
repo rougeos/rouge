@@ -11,11 +11,14 @@ nothing in the program. A call that is held ends when the program does.
 """
 import ctypes, fcntl, os, platform, select, socket, struct, threading
 
-# The machine's number for its kind, the call that sets the filter, and the calls that name a file
-# in their second argument.
+# The machine's number for its kind, the call that sets the filter, and the calls that name a file,
+# each with which of its arguments is the path. An open's flags are the argument after it.
+# x86_64 has the older calls too, which take no folder: `open`, by which the helper's own library
+# (rustix) opens a file there, `stat` and `lstat` (T937: without them nothing was held or seen).
 KIND, SECCOMP, CALLS = {
-    "x86_64": (0xC000003E, 317, {257: "open", 262: "stat", 332: "stat", 254: "watch"}),
-    "aarch64": (0xC00000B7, 277, {56: "open", 79: "stat", 291: "stat", 27: "watch"}),
+    "x86_64": (0xC000003E, 317, {2: ("open", 0), 4: ("stat", 0), 6: ("stat", 0),
+                                 257: ("open", 1), 262: ("stat", 1), 332: ("stat", 1), 254: ("watch", 1)}),
+    "aarch64": (0xC00000B7, 277, {56: ("open", 1), 79: ("stat", 1), 291: ("stat", 1), 27: ("watch", 1)}),
 }[platform.machine()]
 RECEIVE, SEND = 0xC0502100, 0xC0182101
 ALLOW, ASK = 0x7FFF0000, 0x7FC00000
@@ -68,9 +71,10 @@ class Calls:
                 fcntl.ioctl(fds[0], RECEIVE, call)
             except OSError:
                 continue  # its thread ended meanwhile
-            ident, pid, _, number, _, _, _, path, flags = struct.unpack_from("=QIIiIQQQQ", call)
-            path = self.real(pid, self.text(pid, path))
-            self.seen.append((CALLS[number], path, flags))
+            ident, pid, _, number, _, _, *arguments = struct.unpack_from("=QIIiIQQQQ", call)
+            name, at = CALLS[number]
+            path = self.real(pid, self.text(pid, arguments[at]))
+            self.seen.append((name, path, arguments[at + 1]))
             if self.holds(path):
                 self.held.append(path)
                 continue

@@ -7,7 +7,7 @@
 
 use std::{
     cell::Cell,
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -30,16 +30,22 @@ use smithay::{
             },
         },
     },
+    reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
-        LayerSurface, PopupKind, PopupManager, Space, Window, layer_map_for_output,
+        LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
-            surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
+            surface_primary_scanout_output, take_presentation_feedback_surface_tree, update_surface_primary_scanout_output,
+            with_surfaces_surface_tree,
         },
     },
     input::pointer::{CursorImageStatus, CursorImageSurfaceData},
     output::Output,
-    reexports::calloop::timer::{TimeoutAction, Timer},
+    reexports::calloop::{
+        Interest, Mode, PostAction,
+        generic::Generic,
+        timer::{TimeoutAction, Timer},
+    },
     utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::shell::wlr_layer::Layer,
     wayland::compositor::{SurfaceAttributes, SurfaceData, with_states},
@@ -48,16 +54,57 @@ use smithay::{
 
 use smithay::reexports::pixman;
 
+use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
+use crate::screens::ScreenId;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
-const FRAME_THROTTLE: Duration = Duration::from_secs(1);
+pub(crate) const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
 /// When a surface's frame callbacks were last sent (time since start).
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
+
+/// The screens whose last pass showed a surface through a material's blur alone
+/// (`seen_through`), a bit for each (`ScreenId::bit`): one screen's pass says nothing of another's.
+#[derive(Default)]
+struct SeenThrough(Cell<u8>);
+
+/// The output a surface is told of the frames of: where the last pass showed it, or `output`,
+/// which is `screen`'s, where only a material's blur of its last pass did. What keeps the screen on (awake.rs) and which popups can
+/// leave (leaving.rs) ask where it is itself shown, not this.
+fn frame_output(surface: &WlSurface, states: &SurfaceData, screen: ScreenId, output: &Output) -> Option<Output> {
+    surface_primary_scanout_output(surface, states)
+        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get() & screen.bit() != 0).then(|| output.clone()))
+}
+
+/// The elements no part of a pass shows, though the blur of a material that it does show reads
+/// them: their surfaces are told of each frame like those on the screen. `elems` front to back,
+/// as composed, the materials with their pictures; `states` what the pass showed of them. Where
+/// everything a blur reads is itself shown, this costs a look at each element and no more.
+fn seen_through<R>(elems: &[OutElem<R>], states: &RenderElementStates, size: Size<i32, Physical>, scale: f64) -> HashSet<Id>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut through = HashSet::new();
+    let shown = |e: &OutElem<R>| states.element_was_presented(e.id().clone());
+    // Front to back: a material that another's blur shows is behind it, so what its own blur
+    // shows is looked at too.
+    for (i, e) in elems.iter().enumerate() {
+        if !matches!(e, OutElems::Material(_)) || !(shown(e) || through.contains(e.id())) {
+            continue;
+        }
+        // Only a surface, or another material, is of any use to find.
+        let read = crate::blur::read_by(elems, i, size, scale, |b| {
+            matches!(b, OutElems::Surface(_) | OutElems::Crop(_) | OutElems::Rounded(_) | OutElems::Material(_)) && !shown(b) && !through.contains(b.id())
+        });
+        through.extend(read.into_iter().filter(|id| !states.element_was_presented(id.clone())));
+    }
+    through
+}
 
 /// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
@@ -67,9 +114,9 @@ smithay::backend::renderer::element::render_elements! {
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
-    Surface=Counted<WaylandSurfaceRenderElement<R>>,
+    Surface=Counted<AppSurface<R>>,
     /// A framed window's surfaces, cut to its body (frames.rs).
-    Crop=Counted<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
+    Crop=Counted<CropRenderElement<AppSurface<R>>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
     /// A framed window's parts, on the pixels its one rule gives them
@@ -79,7 +126,7 @@ smithay::backend::renderer::element::render_elements! {
     SnappedSolid=Snapped<SolidColorRenderElement>,
     /// A framed window's surfaces cut to its rounded rectangle on OpenGL
     /// ES (frames.rs, `Round`; T377).
-    Rounded=Counted<Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>>,
+    Rounded=Counted<Rounded<CropRenderElement<AppSurface<R>>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// A picture over the whole of a pass: the shrink way's, composed at the
@@ -99,7 +146,9 @@ pub type OutElem<R> = OutElems<R>;
 /// What a scene is built from (fields of `Comp`, borrowed apart from the
 /// backend that holds the renderer).
 pub struct SceneInput<'a> {
-    pub space: &'a Space<Window>,
+    pub space: &'a crate::placed::PlacedWindows,
+    /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
+    pub of_screen: Option<ScreenId>,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.
@@ -108,6 +157,9 @@ pub struct SceneInput<'a> {
     /// renderer's own limit, within scale.rs's bound.
     pub max_side: i32,
     pub pointer: Option<Point<f64, Logical>>,
+    /// The picture of the drag in progress, and its top left from the
+    /// pointer in its app's points (drag.rs).
+    pub drag: Option<(&'a WlSurface, Point<i32, Logical>)>,
     pub cursor: &'a CursorImageStatus,
     pub arrow: &'a MemoryRenderBuffer,
     /// Our cursor this frame, when the painter has drawn it (cursor.rs).
@@ -138,33 +190,61 @@ pub struct SceneInput<'a> {
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
+    /// The front window is fullscreen, or a dialog over one (mode.rs).
+    pub front_full: bool,
+    /// The lock's cover, while any of it is seen (lock.rs).
+    pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// Looking at what this frame is made of (cost.rs): none, mostly.
+    pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
+}
+
+/// Says what `elems` are, when the frame's cost is looked at (cost.rs).
+fn tag<R>(s: &SceneInput<'_>, elems: &[OutElem<R>], kind: &str)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(cost) = s.cost.filter(|c| crate::cost::counts(c)) {
+        cost.borrow_mut().labels.extend(elems.iter().map(|e| (e.id().clone(), kind.to_string())));
+    }
+}
+
+impl SceneInput<'_> {
+    /// The windows of the pass, back to front.
+    fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
+        self.space.elements().filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+    }
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
 macro_rules! scene_input {
-    ($c:expr, $pointer:expr) => {{
-        $c.painter_frame();
-        $c.redrawn.clear();
+    ($c:expr, $screen:expr, $pointer:expr) => {{
+        let screen = $screen;
+        $c.painter_frame(screen);
+        $c.screens[screen].redrawn.clear();
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
-            output: &$c.output,
-            scale: $c.draw_scale(),
+            of_screen: $c.pass_of(screen),
+            output: &$c.screens[screen].output,
+            scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
+            drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
-            arrow: &$c.cursor_arrow,
+            arrow: &$c.screens[screen].cursor_arrow,
             ours: &$c.cursor_draw,
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
             wallpaper: &$c.wallpaper,
-            corners: &$c.desktop_corners,
-            corners_top: $c.corners_top(),
-            grip_tints: &$c.grip_tints,
+            corners: &$c.screens[screen].desktop_corners,
+            corners_top: $c.corners_top(screen),
+            grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
@@ -172,6 +252,9 @@ macro_rules! scene_input {
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
+            front_full: $c.mode_front_fullscreen(screen),
+            cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
+            cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
 }
@@ -197,27 +280,35 @@ const CURSOR_REACH: i64 = 4 * CURSOR_MAX as i64;
 /// the whole tree within `CURSOR_MAX` a side. Summed in i64, sizes through `sane_rect`, so that
 /// nothing a client sends overflows (Smithay's bounding box sums in i32).
 pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
-    use smithay::{
-        backend::renderer::utils::RendererSurfaceStateUserData,
-        utils::IsAlive,
-        wayland::compositor::{TraversalAction, with_surface_tree_downward},
-    };
+    use smithay::utils::IsAlive;
     if !surface.alive() {
         return false;
     }
     let hotspot = with_states(surface, |st| {
         st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
     });
-    let near = |v: i64| (-CURSOR_REACH..=CURSOR_REACH).contains(&v);
     if !near(hotspot.x as i64) || !near(hotspot.y as i64) {
         return false;
     }
-    let mut ok = true;
+    tree_box(surface, (0, 0)).is_some_and(|(w, h)| w <= CURSOR_MAX as i64 && h <= CURSOR_MAX as i64)
+}
+
+fn near(v: i64) -> bool {
+    (-CURSOR_REACH..=CURSOR_REACH).contains(&v)
+}
+
+/// The size of the box of a cursor's or a drag icon's tree, drawn `from` the
+/// pointer: none for more than `CURSOR_NODES` surfaces, or one of them
+/// farther than `CURSOR_REACH`. Summed in i64, sizes through `sane_rect`, so
+/// that nothing a client sends overflows (Smithay's bounding box sums in i32).
+fn tree_box(surface: &WlSurface, from: (i64, i64)) -> Option<(i64, i64)> {
+    use smithay::wayland::compositor::{TraversalAction, with_surface_tree_downward};
+    let mut ok = near(from.0) && near(from.1);
     let mut nodes = 0usize;
-    let (mut x0, mut y0, mut x1, mut y1) = (0i64, 0i64, 0i64, 0i64);
+    let (mut x0, mut y0, mut x1, mut y1) = (from.0, from.1, from.0, from.1);
     with_surface_tree_downward(
         surface,
-        (0i64, 0i64),
+        from,
         |_, states, &(x, y)| {
             nodes += 1;
             if nodes > CURSOR_NODES {
@@ -239,7 +330,22 @@ pub fn cursor_surface_ok(surface: &smithay::reexports::wayland_server::protocol:
         |_, _, _| {},
         |_, _, _| true,
     );
-    ok && x1 - x0 <= CURSOR_MAX as i64 && y1 - y0 <= CURSOR_MAX as i64
+    ok.then_some((x1 - x0, y1 - y0))
+}
+
+/// The drag's picture, when it is drawn: with the pointer on the output, and
+/// within the cursor's two bounds (`tree_box`). How large it is needs no
+/// bound of its own: it is there only while the person holds the button.
+/// With it, the pointer and its top left from there, in our points, and its
+/// app's factor (app_scale.rs).
+fn drag_shown<'a>(s: &SceneInput<'a>) -> Option<(&'a WlSurface, Point<f64, Logical>, f64)> {
+    let pointer = s.pointer?;
+    let (icon, offset) = s.drag?;
+    let k = crate::app_scale::of(icon);
+    if !smithay::utils::IsAlive::alive(icon) || tree_box(icon, (offset.x as i64, offset.y as i64)).is_none() {
+        return None;
+    }
+    Some((icon, pointer + offset.to_f64().upscale(k), k))
 }
 
 /// `f` for a cursor's or a drag icon's surface and its subsurfaces, the
@@ -265,6 +371,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
+    tag(s, &out, "pointer");
     out.extend(content(r, s, s.scale));
     out
 }
@@ -283,6 +390,7 @@ where
 /// refused it.
 fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
     let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
+    SHARP.set(sharp);
     match r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         Ok(()) => true,
         Err(e) => {
@@ -298,8 +406,8 @@ fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
 /// frame, a filter the renderer refused). The caller then draws with no
 /// damage history (`Filters`). A pass that is not the screen's (a picture,
 /// the check's timing) sets the filter and leaves the record alone.
-fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
-    let sh = sharp(s, scale, cursor);
+fn outer_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, scale: f64, cursor: bool, screen: bool) -> bool {
+    let sh = sharp(s, scale, cursor, R::ONE_FILTER);
     let ok = filters(r, sh);
     if !screen {
         return false;
@@ -311,9 +419,9 @@ fn outer_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 
 /// The shrink way's picture's filter set, drawn whole when it is not the
 /// one the picture was last drawn with (or that is not known).
-fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
+fn inner_filter<R: RoundDraw>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache) {
     // The client's cursor is drawn in the output's pass, never here.
-    let sh = sharp(s, s.scale, false);
+    let sh = sharp(s, s.scale, false, R::ONE_FILTER);
     let ok = filters(r, sh);
     if cache.filters.inner != Some(sh) {
         cache.age = 0;
@@ -324,8 +432,8 @@ fn inner_filter<R: Renderer>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCa
 /// Whether a pass drawn at `scale` is enlarged sharp: a whole scale, and
 /// every surface of the pass enlarged by a whole number
 /// (`whole_enlargements`; `cursor`: the pass draws the pointer).
-fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
-    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor)
+fn sharp(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
+    scale.fract() == 0.0 && whole_enlargements(s, scale, cursor, one_filter)
 }
 
 /// The client's cursor surface, when the pointer shows it (as `cursor`
@@ -352,9 +460,12 @@ fn client_cursor<'a>(s: &SceneInput<'a>) -> Option<&'a WlSurface> {
 /// another (the safe side: a frame smoothed for nothing, never a surface
 /// enlarged by a fraction left sharp); the client's cursor only when the
 /// pass draws it and the pointer shows it (`client_cursor`).
-fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
+/// With a renderer that shrinks with this filter too (`one_filter`), an app
+/// drawn smaller (app_scale.rs) that knows whole scales only is not shrunk
+/// sharp: every fourth of its pixels would be dropped.
+fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: bool) -> bool {
     let mut whole = true;
-    let mut look = |_: &WlSurface, d: &SurfaceData| {
+    let mut look = |s: &WlSurface, d: &SurfaceData| {
         if !whole {
             return;
         }
@@ -362,6 +473,8 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         let Ok(st) = st.lock() else { return };
         let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
         let bs = st.buffer_scale().max(1) as f64;
+        let factor = crate::app_scale::of(s);
+        let scale = scale * factor;
         let all = view.src.loc == Point::from((0.0, 0.0)) && view.src.size == size.to_f64();
         let (sw, sh) = (view.src.size.w * bs, view.src.size.h * bs);
         let (dw, dh) = (view.dst.w as f64 * scale, view.dst.h as f64 * scale);
@@ -376,8 +489,12 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         } else {
             kx <= 1.0 && ky <= 1.0
         };
+        // Less than a pixel over is rounding: drawn one for one.
+        if one_filter && factor < 1.0 && (sw - dw >= 1.0 || sh - dh >= 1.0) {
+            whole = false;
+        }
     };
-    for w in s.space.elements() {
+    for w in s.windows() {
         w.with_surfaces(&mut look);
     }
     for l in layer_map_for_output(s.output).layers() {
@@ -385,6 +502,9 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
     }
     if cursor && let Some(c) = client_cursor(s) {
         each_in_cursor_tree(c, &mut look);
+    }
+    if let Some((icon, ..)) = drag_shown(s) {
+        each_in_cursor_tree(icon, &mut look);
     }
     whole
 }
@@ -417,6 +537,8 @@ pub struct ShrinkCache {
     /// that every compose is given them.
     pub blur_gles: crate::blur::Cache<GlesTexture>,
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
+    /// What the last pass composed showed through a material's blur alone (`seen_through`).
+    pub seen_through: HashSet<Id>,
     /// The wallpaper's (wallpaper.rs), the same way.
     pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
     pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
@@ -454,6 +576,7 @@ impl Default for ShrinkCache {
             filters: Filters::default(),
             blur_gles: Default::default(),
             blur_pixman: Default::default(),
+            seen_through: HashSet::new(),
             wall_gles: Default::default(),
             wall_pixman: Default::default(),
         }
@@ -785,6 +908,12 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
         .collect()
 }
 
+impl<E> Rounded<E> {
+    pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
+        self.clip.squares()
+    }
+}
+
 impl<E: Element> Element for Rounded<E> {
     fn id(&self) -> &Id {
         self.inner.id()
@@ -866,8 +995,26 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
     }
 }
 
-/// How a renderer draws an element cut to a rounded rectangle.
+/// How a renderer draws a client's element: cut to a rounded rectangle, and
+/// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// Whether it shrinks with the filter set for enlarging: Smithay's pixman
+    /// renderer at our pin never reads the other one.
+    const ONE_FILTER: bool;
+    /// `e` drawn as it is, each of its outermost pixels wholly the
+    /// picture's own (T904).
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        e.draw(frame, src, dst, damage, opaque_regions, cache)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -896,6 +1043,18 @@ fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, P
     (inside, outside)
 }
 
+/// What of an element of `size` drawn from `from` pixels of its buffer is
+/// further in than its ends: where a pixel, smoothed, is read half a buffer's
+/// pixel or more inside the picture on every side. All of it when it is not
+/// enlarged.
+fn inside_ends(from: Size<i32, BufferCoords>, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
+    // How many of the output's pixels are read nearer than that to one end.
+    let end = |from: i32, to: i32| if from <= 0 || to <= from { 0 } else { (f64::from(to) / f64::from(from) / 2.0) as i32 + 1 };
+    let (x, y) = (end(from.w, size.w), end(from.h, size.h));
+    let left = |to: i32, n: i32| to.saturating_sub(n.saturating_mul(2)).max(0);
+    Rectangle::new((x, y).into(), (left(size.w, x), left(size.h, y)).into())
+}
+
 /// How many corners' coverages are kept (`corner_mask`): one a radius in
 /// pixels, and a few more while a window smaller than its corners need is
 /// resized.
@@ -905,7 +1064,16 @@ const CORNER_MASKS_MAX: usize = 8;
 /// where the curve reaches it (0 where it does not), and the square's side.
 type CornerKey = (u64, u64, i32);
 
+/// Whether the pass now drawn enlarges by repeating pixels.
+pub(crate) fn is_sharp() -> bool {
+    SHARP.get()
+}
+
 thread_local! {
+    /// Whether the pass enlarges by repeating pixels (`filters`): a frame
+    /// does not say which filter its renderer has.
+    static SHARP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// The coverages last computed, the oldest first.
     static CORNER_MASKS: std::cell::RefCell<Vec<(CornerKey, std::rc::Rc<[u8]>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1041,6 +1209,36 @@ fn draw_corners<F: Frame>(
 /// pixman has no program to cut with, and Smithay's frame takes no mask but
 /// an opacity: each corner is cut on its own small picture (`draw_corners`).
 impl RoundDraw for PixmanRenderer {
+    const ONE_FILTER: bool = true;
+    /// Smithay's pixman reads clear outside a buffer, so the outermost pixels
+    /// of an enlarged one, read partly there, came out too dark. They are
+    /// drawn apart, from the nearest of the buffer's.
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        let inside = inside_ends(e.transform().transform_size(src.to_i32_up::<i32>().size), dst.size);
+        if SHARP.get() || inside.size == dst.size {
+            return e.draw(frame, src, dst, damage, opaque_regions, cache);
+        }
+        let (inside, ends) = split_damage(damage, &[inside], Vec::new());
+        if !inside.is_empty() {
+            e.draw(frame, src, dst, &inside, opaque_regions, cache)?;
+        }
+        if ends.is_empty() {
+            return Ok(());
+        }
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
+        let drawn = e.draw(frame, src, dst, &ends, opaque_regions, cache);
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+        drawn
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1227,6 +1425,8 @@ pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::G
 /// (`draw_corners`): the same picture, slower, since what is drawn at a
 /// corner is read back.
 impl RoundDraw for GlesRenderer {
+    const ONE_FILTER: bool = false;
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1290,12 +1490,90 @@ pub struct Composed<R: Renderer> {
     pub whole: bool,
 }
 
-/// The output's pass's states with the inner pass's (the shrink way).
-pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>) -> RenderElementStates {
+/// The output's pass's states with the inner pass's (the shrink way). And what the output's
+/// own pass, of `elems`, showed through a material's blur alone is noted in `cache`.
+pub fn merged<R>(
+    mut outer: RenderElementStates,
+    inner: Option<RenderElementStates>,
+    elems: &[OutElem<R>],
+    s: &SceneInput<'_>,
+    cache: &mut ShrinkCache,
+) -> RenderElementStates
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(px) = pass_px(s) {
+        cache.seen_through.extend(seen_through(elems, &outer, px, s.output.current_scale().fractional_scale()));
+    }
     if let Some(inner) = inner {
         outer.states.extend(inner.states);
     }
     outer
+}
+
+/// The lock's cover over a pass, front to back (lock.rs): a padlock in the
+/// middle of a plain color, in the output's own pixels.
+fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let mut out = Vec::new();
+    let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
+    if let Some(buf) = c.padlock {
+        let at = c.padlock_at(px);
+        let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
+        let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
+        match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
+            Err(e) => tracing::warn!("the lock's padlock: {e:?}"),
+        }
+    }
+    let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;
+    out.push(OutElems::Solid(SolidColorRenderElement::new(c.id.clone(), Rectangle::from_size(px), c.commit, color, Kind::Unspecified)));
+    out
+}
+
+/// **A pass while the whole cover is up: the cover, and nothing else.** No
+/// window, layer, cursor or wallpaper is even looked at, so that none can be
+/// seen through it, or fail it. None: it is not up.
+fn covered<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    s.cover.as_ref().filter(|c| c.is_whole())?;
+    Some(Composed { elems: cover(r, s), inner: None, failed: None, whole: false })
+}
+
+/// What the output shows: the desktop (`desktop_gles`), what is up of the
+/// lock's cover over it, or the cover alone.
+pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
+    cache.seen_through.clear();
+    if let Some(c) = covered(r, s) {
+        return c;
+    }
+    let mut c = desktop_gles(r, s, cache, screen);
+    c.elems.splice(0..0, cover(r, s));
+    c
+}
+
+/// `compose_gles` for pixman.
+///
+/// # Safety
+///
+/// As `desktop_pixman`: the caller drops what is returned before it uses
+/// `cache` again or drops it.
+pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
+    cache.seen_through.clear();
+    if let Some(c) = covered(r, s) {
+        return c;
+    }
+    // SAFETY: the caller's, passed on.
+    let mut c = unsafe { desktop_pixman(r, s, cache, screen) };
+    c.elems.splice(0..0, cover(r, s));
+    c
 }
 
 /// The scene for a renderer, composed as the output's way says: at the
@@ -1305,15 +1583,19 @@ pub fn merged(mut outer: RenderElementStates, inner: Option<RenderElementStates>
 /// `screen`: the pass is the screen's own frame, which honours
 /// `Composed::whole` (else a picture or the check's timing, drawn whole
 /// anyway).
-pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
+fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1329,24 +1611,45 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         let mut tex = cache.gles.clone().ok_or("no picture")?;
         let mut inner = content(r, s, s.scale);
         let px = (inner_size.w, inner_size.h).into();
-        inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, crate::card_times::Step::Picture);
+        }
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
             let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
             (res.damage.cloned(), res.states)
         };
+        if let Some(t) = &times {
+            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
+            t.pixels(crate::card_times::Step::Picture, wrote, 0);
+        }
         cache.drawn(damage);
+        cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((tex, states))
     })();
+    // Open only where the picture was being drawn, and closed whether or not that worked.
+    if let Some(t) = crate::card_times::of(r) {
+        t.end_on(r, crate::card_times::Step::Picture);
+    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
@@ -1383,7 +1686,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     c
 }
 
-/// `compose_gles` for pixman.
+/// `desktop_gles` for pixman.
 ///
 /// # Safety
 ///
@@ -1392,15 +1695,19 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
 /// returned `Composed`, and every element and texture taken from it,
 /// before it uses `cache` again (another compose, `reset`, a move) or
 /// drops it.
-pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
+unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     let (outer, plan) = match shrink_sizes(s) {
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1437,8 +1744,12 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         let mut inner = content(r, s, s.scale);
         let px = (w as i32, h as i32).into();
-        inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1448,14 +1759,19 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
             (res.damage.cloned(), res.states)
         };
         cache.drawn(damage);
+        cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((PixmanTexture::from(image()?), states))
     })();
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_pixman(r, s, cache, e, screen),
@@ -1473,6 +1789,7 @@ where
     let outer = s.output.current_scale().fractional_scale();
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
+    tag(s, &elems, "pointer");
     elems.extend(content(r, s, outer));
     Composed { elems, inner: None, failed: Some(why), whole }
 }
@@ -1503,15 +1820,18 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    // The pointer's place is in the plane; what is drawn is from the screen's corner.
+    let corner = s.space.output_geometry(s.output).map(|g| g.loc.to_f64()).unwrap_or_default();
+    let pointer = s.pointer.map(|p| p - corner);
     let mut out = Vec::new();
     // The debug mark, in front of everything: below and right of the hot
     // spot, in the colour of where the picture comes from.
-    if let (Some(pos), Some(buf)) = (s.pointer, s.mark) {
+    if let (Some(pos), Some(buf)) = (pointer, s.mark) {
         let gap = crate::cursor::MARK_GAP as f64;
         let at = (pos + Point::from((gap, gap))).to_physical(scale).to_i32_round();
         out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, at, scale, 1.0, Kind::Cursor)));
     }
-    if let Some(pos) = s.pointer
+    if let Some(pos) = pointer
         && (s.ours.piece.is_some() || s.ours.cell.is_some())
     {
         // Ours, front to back: a spinner cursor's turning cell, then the
@@ -1524,7 +1844,7 @@ where
                 Err(e) => tracing::warn!("cursor: {e:?}"),
             }
         }
-    } else if let Some(pos) = s.pointer {
+    } else if let Some(pos) = pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
@@ -1565,6 +1885,21 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
+    // What is dragged, over everything else (the pointer is drawn before it).
+    // It takes no input: nothing looks for it under the pointer.
+    if let Some((icon, at, k)) = drag_shown(s)
+        && let Some(out_geo) = s.space.output_geometry(s.output)
+    {
+        let loc = (at - out_geo.loc.to_f64()).to_physical(scale).to_i32_round();
+        let app = App::of(icon);
+        out.extend(
+            render_elements_from_surface_tree(r, icon, loc, scale * k, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
+        );
+        tag(s, &out, "drag picture");
+    }
+    let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -1574,6 +1909,7 @@ where
             Err(e) => tracing::warn!("piece: {e:?}"),
         }
     }
+    tag(s, &out[before..], "shell piece");
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
     let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
@@ -1583,15 +1919,16 @@ where
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it.
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper.into_iter().partition(|l| l.layer() == Layer::Overlay);
-    let front_full = s.space.elements().last().and_then(|w| s.frames.get(&crate::state::win_id(w))).is_some_and(|f| f.backdrop.is_some());
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            let before = out.len();
+            out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
-            out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, s.tint).map(OutElems::Fill));
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
@@ -1602,7 +1939,7 @@ where
     for l in &overlay {
         layer(r, &mut out, l);
     }
-    if !front_full {
+    if !s.front_full {
         // The desktop's corners (corners.rs) under the top layer's surfaces
         // that reserve the top edge (the bar), above its others and the
         // windows; none under a full-screen window.
@@ -1610,6 +1947,7 @@ where
         for l in bar {
             layer(r, &mut out, l);
         }
+        let before = out.len();
         for p in desktop_corners(s, scale) {
             let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
             // The whole picture as the source (its own pixels), drawn one for one on its square.
@@ -1619,13 +1957,15 @@ where
                 Err(e) => tracing::warn!("desktop corner: {e:?}"),
             }
         }
+        tag(s, &out[before..], "desktop corner");
         for l in rest {
             layer(r, &mut out, l);
         }
     }
-    for w in s.space.elements().rev() {
+    for w in s.windows().rev() {
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
+        let before = out.len();
         for (geo, buf) in s.grip_tints.get(&crate::state::win_id(w)).filter(|t| t.at(scale)).map_or(&[][..], |t| &t.pieces[..]) {
             let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
             let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
@@ -1634,14 +1974,18 @@ where
                 Err(e) => tracing::warn!("grips' tint: {e:?}"),
             }
         }
+        tag(s, &out[before..], "grip tint");
         let Some(loc) = s.space.element_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
         // A fullscreen window's smaller buffer is drawn centered (mode.rs).
-        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
+        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::bbox(w));
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
+        // (A popup may reach a screen that nothing else of its window does.)
+        let popups = crate::app_scale::rect_holding(crate::shape::sane_rect(w.bbox_with_popups()), crate::shape::sane_rect(w.geometry()).loc, crate::app_scale::of_window(w));
+        let bbox = bbox.merge(Rectangle::new(origin + popups.loc, popups.size));
         let reach = frame
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
@@ -1650,7 +1994,9 @@ where
         if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
-        let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
+        // Its surfaces at its app's factor (app_scale.rs).
+        let corner = crate::shape::sane_rect(w.geometry()).loc;
+        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
         // A window with a material and no frame of ours is drawn the framed
         // way, with nothing of a frame, so that its material has its place;
         // so is one that a popup is leaving from.
@@ -1662,12 +2008,18 @@ where
         match frame {
             None => {
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
-                out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+                let before = out.len();
+                out.extend(
+                    w.render_elements::<WaylandSurfaceRenderElement<R>>(r, at.surfaces, Scale::from(at.scale), 1.0)
+                        .into_iter()
+                        .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
+                );
+                tag(s, &out[before..], "window");
             }
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
+            Some(f) => window_framed(r, &mut out, w, f, &at, scale, s),
         }
     }
-    if front_full {
+    if s.front_full {
         for l in &top {
             layer(r, &mut out, l);
         }
@@ -1698,9 +2050,10 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
 }
 
 /// A popup's surface from its window's surface, in points: `offset` is its
-/// place from the window's geometry (Smithay's `popups_for_surface`).
+/// place from the window's geometry (Smithay's `popups_for_surface`). In its
+/// app's points (app_scale.rs).
 pub fn popup_from(w: &Window, popup: &PopupKind, offset: Point<i32, Logical>) -> Point<i32, Logical> {
-    crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
+    crate::shape::sane_rect(w.geometry()).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
 }
 
 /// Where that is in pixels, from `base`, the window's surface: by the
@@ -1722,8 +2075,7 @@ fn window_framed<R>(
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
-    rel: Point<i32, Logical>,
-    origin: Point<i32, Logical>,
+    at: &Placed,
     scale: f64,
     s: &SceneInput<'_>,
 ) where
@@ -1737,19 +2089,23 @@ fn window_framed<R>(
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
-    // pixels.
-    let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
+    // pixels, and the scale they are drawn at (app_scale.rs).
+    let (render_loc, drawn) = (at.surfaces, at.scale);
     let popups: Vec<(PopupKind, Point<i32, Logical>)> = PopupManager::popups_for_surface(surface).collect();
     for (popup, offset) in &popups {
-        crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| from == popup.wl_surface());
-        let at = popup_px(render_loc, popup_from(w, popup, *offset), scale);
+        crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| from == popup.wl_surface());
+        let place = popup_px(render_loc, popup_from(w, popup, *offset), drawn);
+        let before = out.len();
         out.extend(
-            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))),
+            render_elements_from_surface_tree(r, popup.wl_surface(), place, drawn, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
+        tag(s, &out[before..], "popup");
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
-        let parts = crate::blur::parts_px(popup.wl_surface(), at, scale);
-        out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
+        let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), crate::material::fill_of(popup.wl_surface()), parts.clone(), None, tint).map(OutElems::Fill));
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
@@ -1758,11 +2114,12 @@ fn window_framed<R>(
             out.push(OutElems::Material(m));
         }
     }
-    crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
+    crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
     // Every part of the window on the pixels the one rule gives it, from
-    // its surfaces' origin (frames.rs, `snap`; T352).
-    let anchor = rel + origin;
-    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(render_loc, anchor, at, scale);
+    // its surfaces' origin (frames.rs, `snap`; T352), or an app's drawn
+    // smaller from its geometry's corner (app_scale.rs).
+    let (anchor, anchor_px) = (at.anchor, at.anchor_px);
+    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(anchor_px, anchor, at, scale);
     // The window's own material, behind its shadow (which is then not in
     // its backdrop), cut by its rounded outline; none when fullscreen (no
     // outline, and nothing of the desktop behind it to show).
@@ -1773,13 +2130,13 @@ fn window_framed<R>(
     // Its parts, cut straight to what the mode lets be seen, as its surfaces are; the outline
     // stays whole, as theirs does.
     let parts = || -> Vec<crate::blur::PxPart> {
-        let parts = crate::blur::parts_px(surface, render_loc, scale);
+        let parts = crate::blur::parts_px(surface, render_loc, drawn);
         match f.clip.map(placed) {
             Some(c) => parts.iter().filter_map(|p| p.cut(c)).collect(),
             None => parts,
         }
     };
-    let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
+    let behind = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
@@ -1806,7 +2163,7 @@ fn window_framed<R>(
     // client painted nothing there; fill.rs), its material, then its shadow
     // behind it, which its backdrop leaves out (blur.rs, `skip`).
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
-        out.extend(crate::fill::FillElement::new(surface, parts(), outline, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
@@ -1822,16 +2179,19 @@ fn window_framed<R>(
             }
         }
         let n = out.len() - before;
+        tag(s, &out[before..], "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
     };
+    let before = out.len();
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
-    let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
-        render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
+    tag(s, &out[before..], "title bar");
+    let tree = |r: &mut R| -> Vec<AppSurface<R>> {
+        render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
     // Cut to its rounded rectangle (T377, T563): every
     // surface of its tree (subsurfaces too, not its popups) cut to the
@@ -1846,6 +2206,7 @@ fn window_framed<R>(
         };
         let clip = clip_of(round.rect, round.radius, round.bottom_only);
         let was = round.was.map(|(rect, radius, bottom_only)| clip_of(rect, radius, bottom_only));
+        let before = out.len();
         let cut = match f.clip {
             Some(c) => round.rect.intersection(c).map(placed).unwrap_or_default(),
             None => clip.rect,
@@ -1893,7 +2254,8 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
-        shadow_behind(r, out, own());
+        tag(s, &out[before..], "window");
+        shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -1905,11 +2267,13 @@ fn window_framed<R>(
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
     // Cut to what the mode lets be seen.
+    let before = out.len();
     match f.clip.map(placed) {
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
-    shadow_behind(r, out, own());
+    tag(s, &out[before..], "window");
+    shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -2060,6 +2424,8 @@ pub struct FrameLog {
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
+    /// The windows that the last pass went through (screens.rs, `windows_shown`).
+    pub windows: usize,
     /// The enlarging filter of the last frame drawn, sharp (true) or
     /// smoothed: the output's pass's, and the shrink way's picture's
     /// (null when not drawn or not known). For the checks (T352).
@@ -2067,6 +2433,18 @@ pub struct FrameLog {
     /// Frames whose draw failed on one element and that were drawn again at
     /// once without it (`draw_sparing`, T588).
     pub spared: u64,
+    /// Pictures shown whose pass had waited for what the clients draw in answer to the refresh
+    /// before, and those of them that came a refresh too late (pace.rs, T1390).
+    pub waited: u64,
+    pub late: u64,
+    /// Wake-ups for a pass that waited.
+    pub pace_wakes: u64,
+    /// The longest pass remembered, and how long after a refresh a pass draws by it (null: at
+    /// once), in µs, as of the last picture shown.
+    pub worst_us: f64,
+    pub wait_us: Option<f64>,
+    /// The last passes that drew, the card's work included: [ms since start, µs].
+    pub whole: VecDeque<[f64; 2]>,
 }
 
 impl FrameLog {
@@ -2084,76 +2462,155 @@ impl FrameLog {
 }
 
 impl Comp {
-    /// Where the pointer is drawn, if it is on the output.
-    pub fn scene_pointer(&self) -> Option<Point<f64, Logical>> {
+    /// Where the pointer is drawn, if it is on the output. Nowhere while the
+    /// screen is locked: the cover has nothing to point at.
+    pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
+        if self.lock.is_shut() {
+            return None;
+        }
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        self.output_rect().to_f64().contains(pointer).then_some(pointer)
+        self.output_rect(screen).to_f64().contains(pointer).then_some(pointer)
     }
 
-    pub fn frame_duration(&self) -> Duration {
-        let mhz = self.output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
+    pub fn frame_duration(&self, screen: ScreenId) -> Duration {
+        let mhz = self.screens[screen].output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
         Duration::from_secs_f64(1000.0 / mhz as f64)
     }
 
     /// Ask for a frame. Nothing is drawn until something asks.
+    ///
+    /// It asks every screen for one: for what is not one screen's. A caller that knows the screens
+    /// says which (`schedule_redraw_on`), for a pass that finds nothing to draw on one screen still
+    /// takes time from the others', all of them on this thread.
     pub fn schedule_redraw(&mut self) {
-        self.dirty = true;
-        if self.render_queued {
-            return;
+        let mut queued = false;
+        for screen in self.screens.ids() {
+            queued |= self.queue_render(screen);
         }
-        self.render_queued = true;
-        self.handle.insert_idle(|state| {
-            state.render_queued = false;
-            if state.dirty {
-                state.render();
-            }
-        });
         // An idle callback runs only once the loop wakes: wake it, or the
         // frame waits for an unrelated event.
-        self.loop_signal.wakeup();
+        if queued {
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// The same for the screens that want it, a bit each (`ScreenId::bit`).
+    pub fn schedule_redraw_on(&mut self, screens: u8) {
+        let mut queued = false;
+        for screen in self.screens.ids().filter(|s| screens & s.bit() != 0) {
+            queued |= self.queue_render(screen);
+        }
+        if queued {
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// Whether a pass was queued now.
+    fn queue_render(&mut self, screen: ScreenId) -> bool {
+        self.screens[screen].dirty = true;
+        if self.screens[screen].render_queued {
+            return false;
+        }
+        self.screens[screen].render_queued = true;
+        self.queue_due(screen);
+        true
+    }
+
+    /// `screen`'s pass is drawn once the loop has heard of everything else that is due.
+    fn queue_due(&mut self, screen: ScreenId) {
+        self.screens[screen].is_due = true;
+        if !std::mem::replace(&mut self.due_queued, true) {
+            self.handle.insert_idle(|state| state.draw_due());
+        }
+    }
+
+    /// A screen's time to draw has come. With one screen it draws at once. With more, all that
+    /// came due together are drawn one after another by `draw_due`: one thread draws for all.
+    pub fn pass_due(&mut self, screen: ScreenId) {
+        if self.screens.is_one() {
+            self.render(screen);
+        } else {
+            self.queue_due(screen);
+        }
+    }
+
+    /// The passes that are due, the one whose refresh is nearest first
+    /// (docs/proposals/several-screens.md, section 5).
+    fn draw_due(&mut self) {
+        self.due_queued = false;
+        let now = Instant::now();
+        let mut due = Vec::new();
+        for screen in self.screens.ids() {
+            if std::mem::take(&mut self.screens[screen].is_due) {
+                let frame = self.frame_duration(screen);
+                // A screen with no clock of its own shows a pass a frame after it may begin.
+                let next = self.screens[screen].pace.next(now, frame).unwrap_or_else(|| self.backend.may_begin(screen).map_or(now, |at| at.max(now)) + frame);
+                due.push((next, screen));
+            }
+        }
+        due.sort_by_key(|(next, _)| *next);
+        for (_, screen) in due {
+            if !self.screens.has(screen) {
+                continue;
+            }
+            self.screens[screen].render_queued = false;
+            if self.screens[screen].dirty {
+                self.render(screen);
+            }
+        }
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
-    /// could not be made.
-    pub fn render_after(&mut self, delay: Duration) -> bool {
-        if self.render_queued {
+    /// could not be made. No frame asked for meanwhile is drawn sooner: for a refresh, or for
+    /// the wait after a frame that failed.
+    pub fn render_after(&mut self, screen: ScreenId, delay: Duration) -> bool {
+        if self.screens[screen].render_queued {
             return true;
         }
         let ok = self
             .handle
-            .insert_source(Timer::from_duration(delay), |_, _, state| {
-                state.render_queued = false;
-                if state.dirty {
-                    state.render();
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if !state.screens.has(screen) {
+                    return TimeoutAction::Drop;
+                }
+                state.screens[screen].render_queued = false;
+                if state.screens[screen].dirty {
+                    state.pass_due(screen);
                 }
                 TimeoutAction::Drop
             })
             .is_ok();
-        self.render_queued = ok;
+        self.screens[screen].render_queued = ok;
         ok
     }
 
-    pub fn render(&mut self) {
-        // Passes that draw nothing (commits without damage) at most one a
-        // refresh interval.
-        let frame = self.frame_duration();
-        if let Some(t) = self.last_empty_pass
-            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
-        {
-            self.dirty = true;
-            self.render_after(wait);
+    pub fn render(&mut self, screen: ScreenId) {
+        if self.screens[screen].is_dark {
             return;
         }
-        self.backend.set_material_held(self.grab_window.is_some());
+        // Passes that draw nothing (commits without damage) at most one a
+        // refresh interval.
+        let frame = self.frame_duration(screen);
+        if let Some(t) = self.screens[screen].last_empty_pass
+            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+        {
+            self.screens[screen].dirty = true;
+            self.render_after(screen, wait);
+            return;
+        }
+        self.take_finished_for_pass();
+        // A move or a resize holds the materials of the screens its window is on.
+        let is_grab_here = self.grab_window.as_ref().is_some_and(|w| self.screens.is_one() || self.window_screens(w) & screen.bit() != 0);
+        self.backend.set_material_held(is_grab_here);
         match &self.backend {
-            crate::backend::Backend::Headless(_) => self.render_headless(),
-            crate::backend::Backend::Udev(_) => self.render_udev(),
+            crate::backend::Backend::Headless(_) => self.render_headless(screen),
+            crate::backend::Backend::Udev(_) => self.render_udev(screen),
         }
         // The materials want another frame (blur.rs: a blur owed, a picture
         // behind one that changed, a grab's end): the next refresh.
-        if self.backend.material_refresh() {
-            self.dirty = true;
-            self.render_after(frame);
+        if self.backend.material_refresh(screen) {
+            self.screens[screen].dirty = true;
+            self.render_after(screen, frame);
         }
         // The blur's programs could not be made, or it failed: the clients are told; and told
         // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
@@ -2166,18 +2623,34 @@ impl Comp {
             self.material_global.off_for_failure = false;
             self.material_global.set_drawn(true);
         }
-        if let Some(wait) = self.backend.material_retry_in() {
-            self.dirty = true;
-            self.render_after(wait.max(frame));
+        // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
+        // (None while the session is away or locked, which draws no material: the desktop's return
+        // draws, and comes here again.)
+        if !self.screens[screen].material_timer
+            && self.is_in_front()
+            && !self.lock.is_shut()
+            && let Some(wait) = self.backend.material_wakes_in(screen)
+        {
+            self.screens[screen].material_timer = self
+                .handle
+                .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
+                    state.screens[screen].material_timer = false;
+                    state.schedule_redraw_on(screen.bit());
+                    TimeoutAction::Drop
+                })
+                .is_ok();
         }
     }
 
     /// A frame was drawn again at once without the one element whose draw
     /// failed (`draw_sparing`): counted, and said in the log at first and
     /// then at each power of two, since a client can cause it at will.
-    pub fn frame_spared(&mut self, why: &str) {
-        self.frames.spared += 1;
-        let n = self.frames.spared;
+    pub fn frame_spared(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].frames.spared += 1;
+        let n = self.screens[screen].frames.spared;
         if n <= 3 || n.is_power_of_two() {
             tracing::warn!("a frame's draw failed on one element ({why}): drawn again at once without it ({n} since start)");
         }
@@ -2185,17 +2658,18 @@ impl Comp {
 
     /// A frame could not be drawn: draw again later (sooner at first). No
     /// client waits on it: the frame callbacks went out at its start.
-    pub fn frame_failed(&mut self, why: &str) {
-        self.render_failures = self.render_failures.saturating_add(1);
-        if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
-            tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
+    pub fn frame_failed(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].render_failures = self.screens[screen].render_failures.saturating_add(1);
+        if self.screens[screen].render_failures <= 3 || self.screens[screen].render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.screens[screen].render_failures);
         }
-        self.dirty = true;
-        let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
-        if !self.render_after(delay) {
+        self.screens[screen].pace.drew_nothing();
+        self.screens[screen].dirty = true;
+        let delay = (self.frame_duration(screen) * (1u32 << self.screens[screen].render_failures.min(6))).min(Duration::from_secs(1));
+        if !self.render_after(screen, delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.after_pass();
+        self.after_pass(screen, false);
     }
 
     pub fn has_window(&self) -> bool {
@@ -2205,9 +2679,15 @@ impl Comp {
     /// Which output each surface is shown on, from this frame's states:
     /// before the presentation feedback is taken, so that a surface shown
     /// for the first time gets its feedback for this frame.
-    pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
-        let output = self.output.clone();
-        let update = |surface: &_, data: &_| {
+    pub fn update_primary_outputs(&mut self, screen: ScreenId, states: &RenderElementStates) {
+        let output = self.screens[screen].output.clone();
+        let through = self.backend.seen_through(screen);
+        let update = |surface: &WlSurface, data: &SurfaceData| {
+            data.data_map.insert_if_missing(SeenThrough::default);
+            if let Some(s) = data.data_map.get::<SeenThrough>() {
+                let is_through = through.contains(&Id::from(surface));
+                s.0.set((s.0.get() & !screen.bit()) | if is_through { screen.bit() } else { 0 });
+            }
             update_surface_primary_scanout_output(
                 surface,
                 &output,
@@ -2217,7 +2697,7 @@ impl Comp {
                 smithay::backend::renderer::element::default_primary_scanout_output_compare,
             );
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(update);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2226,78 +2706,231 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
-        self.popups_shown();
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, update);
+        }
+        self.popups_shown(screen);
     }
 
-    /// A pass begins, before anything of it is composed: now the clients may
-    /// draw their next frame, while we draw this one. So no client waits for
-    /// our drawing, and none is told by its callback how long that took (a
-    /// blur behind another's window). A client that commits without damage
-    /// cannot make us spin by it: passes that draw nothing are at most one a
-    /// refresh (`render`).
-    pub fn before_frame(&mut self) {
-        self.pass_began = self.clock.now();
+    /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
+    /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
+    pub fn pass_draws(&mut self, screen: ScreenId) -> bool {
+        // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
+        // new set, taken up as the pieces shown change) is not undone (T867).
+        self.screens[screen].dirty = false;
+        let frame = self.frame_duration(screen);
+        let turn = self.screens[screen].pace.turn(Instant::now(), frame);
+        // (Found once a pass: the callbacks of a pass that draws now find them for its frames.)
+        self.screens[screen].is_marked = turn.wait_until.is_none() && (turn.tell || turn.answer);
+        if turn.tell {
+            self.before_frame(screen);
+        } else if turn.answer {
+            self.send_frame_callbacks(screen);
+        }
+        let Some(at) = turn.wait_until else { return true };
+        if !self.screens[screen].pace_timer {
+            // Its own timer: one for a later time (`render_after`) does not stand in its way.
+            self.screens[screen].pace_timer = self
+                .handle
+                .insert_source(Timer::from_deadline(at), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
+                    state.screens[screen].pace_timer = false;
+                    state.screens[screen].frames.pace_wakes += 1;
+                    if state.screens[screen].dirty {
+                        state.pass_due(screen);
+                    }
+                    TimeoutAction::Drop
+                })
+                .is_ok();
+        }
+        // (Without a timer it draws at once.)
+        if self.screens[screen].pace_timer {
+            self.screens[screen].dirty = true;
+        }
+        !self.screens[screen].pace_timer
+    }
+
+    /// Before a screen goes: no surface is told of frames by it any longer. No pass of it will
+    /// say that it shows one no more, and a surface still counted as its would hear of the others'
+    /// frames only at the slow pace.
+    pub fn forget_shown(&mut self, screen: ScreenId) {
+        let output = self.screens[screen].output.clone();
+        let none = RenderElementStates::default();
+        let forget = |surface: &WlSurface, states: &SurfaceData| {
+            if let Some(s) = states.data_map.get::<SeenThrough>() {
+                s.0.set(s.0.get() & !screen.bit());
+            }
+            update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
+        };
+        for w in self.space.elements().chain(self.unmapped.iter()) {
+            w.with_surfaces(forget);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(forget);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, forget);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, forget);
+        }
+    }
+
+    /// With no screen: every frame a surface asked for is answered, so that none waits for ever.
+    pub fn answer_frames(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed().as_millis() as u32;
+        let answer = |_: &WlSurface, states: &SurfaceData| {
+            for cb in states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.drain(..) {
+                cb.done(time);
+            }
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(answer);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(answer);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, answer);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, answer);
+        }
+    }
+
+    /// How long the pass that began at `began` took, the card's work included: known as the card
+    /// signals its fence, or now without one.
+    pub fn pass_took(&mut self, screen: ScreenId, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
+        let is_told = fence.is_some_and(|fd| {
+            let done = Generic::new(fd, Interest::READ, Mode::OneShot);
+            let added = self.handle.insert_source(done, move |_, _, state| {
+                if state.screens.has(screen) {
+                    state.pass_done(screen, began);
+                }
+                Ok(PostAction::Remove)
+            });
+            added.is_ok()
+        });
+        if !is_told {
+            self.pass_done(screen, began);
+        }
+    }
+
+    fn pass_done(&mut self, screen: ScreenId, began: Instant) {
+        let took = began.elapsed();
+        self.screens[screen].pace.took(took);
+        self.backend.card_whole(took.as_secs_f64() * 1000.0);
+        if self.screens[screen].frames.whole.len() == 64 {
+            self.screens[screen].frames.whole.pop_front();
+        }
+        let at = self.ms_since_start();
+        self.screens[screen].frames.whole.push_back([at, took.as_micros() as f64]);
+    }
+
+    /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
+    /// the clients are told that they may draw, and the next pass is asked for.
+    pub fn refreshed(&mut self, screen: ScreenId, at: Instant, is_by_clock: bool) {
+        let frame = self.frame_duration(screen);
+        if self.screens[screen].pace.shown(at, is_by_clock, frame) && self.screens[screen].pace.late.is_power_of_two() {
+            tracing::info!(
+                "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
+                self.screens[screen].pace.late,
+                self.screens[screen].pace.waited
+            );
+        }
+        (self.screens[screen].frames.waited, self.screens[screen].frames.late) = (self.screens[screen].pace.waited, self.screens[screen].pace.late);
+        let (worst, wait) = self.screens[screen].pace.report(Instant::now(), frame);
+        (self.screens[screen].frames.worst_us, self.screens[screen].frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
+        let is_dirty = self.screens[screen].dirty;
+        if self.screens[screen].pace.tells(Instant::now(), frame, is_dirty) {
+            self.before_frame(screen);
+        }
+        if self.screens[screen].dirty {
+            self.pass_due(screen);
+        }
+    }
+
+    /// Before anything of a pass is composed, and at the refresh where the pass waits (pace.rs):
+    /// now the clients may draw their next frame, while we draw this one. So no client waits for
+    /// our drawing, and none is told by its callback how long that took (a blur behind another's
+    /// window). A client that commits without damage cannot make us spin by it: passes that draw
+    /// nothing are at most one a refresh (`render`).
+    pub fn before_frame(&mut self, screen: ScreenId) {
+        self.screens[screen].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
-        self.glide_frame();
-        self.send_frame_callbacks();
+        self.glide_frame(screen);
+        self.send_frame_callbacks(screen);
     }
 
     /// After a frame, drawn or with nothing to draw.
-    pub fn after_frame(&mut self, drawn: bool) {
-        self.glide_next(drawn);
-        self.render_failures = 0;
-        self.keep_awake_look();
-        self.frames_shown();
-        self.last_empty_pass = (!drawn).then(Instant::now);
-        // A popup that leaves (leaving.rs): the next frame, at the next
-        // refresh (on the screen, once this one's page flip is done).
-        if self.leaving.runs() {
-            self.schedule_redraw();
+    pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
+        if !drawn {
+            self.screens[screen].pace.drew_nothing();
         }
-        self.after_pass();
+        self.glide_next(screen, drawn);
+        self.screens[screen].render_failures = 0;
+        self.keep_awake_look();
+        self.frames_shown(screen);
+        self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
+        // A popup that leaves (leaving.rs), the cover that comes or goes
+        // (lock.rs): the next frame, at the next refresh (on the screen, once
+        // this one's page flip is done).
+        if self.lock.moves() {
+            self.schedule_redraw();
+        } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
+            self.schedule_redraw_on(screen.bit());
+        }
+        self.after_pass(screen, drawn);
+        self.windows_passed(screen);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
-    /// pass sends them before.
-    fn after_pass(&mut self) {
-        let output = self.output.clone();
+    /// pass sends them before. (Not where the frame just queued sends them as it is shown:
+    /// pace.rs.)
+    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+        let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
-            owed |= surface_primary_scanout_output(surface, states).is_some_and(|o| o == output)
+            owed |= frame_output(surface, states, screen, &output).is_some_and(|o| o == output)
                 && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut look);
         }
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed {
-            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
-            self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
+        if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
+            self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
         }
+        self.scanout_advise(screen);
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
         let _ = self.dh.flush_clients();
     }
 
-    /// Frame callbacks: every surface the last frame showed on the output
-    /// gets its own at each pass (Smithay's, without its throttle), and so
-    /// does one that never had any. A surface shown nowhere (covered) gets
-    /// its pending ones once a second (`FRAME_THROTTLE`) after its last,
-    /// here, even when nothing is drawn: a client waiting on one would
-    /// otherwise wait for ever on an idle screen. The wake-up is at the
-    /// earliest such deadline.
-    pub fn send_frame_callbacks(&mut self) {
+    /// Frame callbacks: every surface the last frame showed on the output,
+    /// on the screen or through a material's blur, gets its own at each pass
+    /// (Smithay's, without its throttle), and so does one that never had any.
+    /// A surface shown nowhere (covered) gets its pending ones once a second
+    /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
+    /// client waiting on one would otherwise wait for ever on an idle screen.
+    /// The wake-up is at the earliest such deadline.
+    pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
+        self.mark_windows(screen);
         let time = self.start.elapsed();
-        let output = self.output.clone();
-        for w in self.space.elements() {
-            w.send_frame(&output, time, None, surface_primary_scanout_output);
+        let output = self.screens[screen].output.clone();
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &output);
+        for w in self.windows_shown(screen) {
+            w.send_frame(&output, time, None, told);
         }
         for l in layer_map_for_output(&output).layers() {
-            l.send_frame(&output, time, None, surface_primary_scanout_output);
+            l.send_frame(&output, time, None, told);
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             // A cursor surface we draw ours in place of (recognized: it is
@@ -2306,18 +2939,21 @@ impl Comp {
             // so that a client driving its cursor from them is not slowed,
             // nor told by their timing that its picture was recognized
             // (T106, outside reading 6).
-            let stood_in = self.scene_pointer().is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
+            let stood_in = self.scene_pointer(screen).is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
             let o = output.clone();
             smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), move |surface, states| {
                 if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
             });
+        }
+        if let Some(i) = self.drag_icon() {
+            smithay::desktop::utils::send_frames_surface_tree(i, &output, time, Some(FRAME_THROTTLE), surface_primary_scanout_output);
         }
         // The covered ones.
         let mut next: Option<Duration> = None;
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
             states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
             let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
-            if surface_primary_scanout_output(surface, states).is_some_and(|o| o == output) {
+            if frame_output(surface, states, screen, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
                 last.set(Some(LastFrame(time)));
                 return;
@@ -2339,7 +2975,7 @@ impl Comp {
                 next = Some(next.map_or(due, |n| n.min(due)));
             }
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut covered);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2347,7 +2983,7 @@ impl Comp {
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
-            self.arm_overdue(at);
+            self.arm_overdue(screen, at);
         }
     }
 
@@ -2358,35 +2994,44 @@ impl Comp {
     /// The loop warns of an event whose source is gone (T683). It has none in
     /// hand of a wake-up removed here: that one is later than `at`, and `at`
     /// is later than the beginning of the pass, or than now.
-    fn arm_overdue(&mut self, at: Duration) {
-        if let Some((token, when)) = self.overdue_timer {
+    fn arm_overdue(&mut self, screen: ScreenId, at: Duration) {
+        if let Some((token, when)) = self.screens[screen].overdue_timer {
             if when <= at {
                 return;
             }
             self.handle.remove(token);
-            self.overdue_timer = None;
+            self.screens[screen].overdue_timer = None;
         }
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
-        match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-            state.overdue_timer = None;
-            state.frames.overdue_wakes += 1;
-            state.send_frame_callbacks();
+        match self.handle.insert_source(Timer::from_duration(wait), move |_, _, state| {
+            if !state.screens.has(screen) {
+                return TimeoutAction::Drop;
+            }
+            state.screens[screen].overdue_timer = None;
+            state.screens[screen].frames.overdue_wakes += 1;
+            state.send_frame_callbacks(screen);
             TimeoutAction::Drop
         }) {
-            Ok(token) => self.overdue_timer = Some((token, at)),
+            Ok(token) => self.screens[screen].overdue_timer = Some((token, at)),
             Err(e) => tracing::warn!("frame callbacks: the wake-up for covered surfaces could not be set ({e}); tried again at the next frame"),
         }
     }
 
     /// The presentation-time feedback of everything shown in this frame.
-    pub fn take_feedback(&self, states: &RenderElementStates) -> OutputPresentationFeedback {
-        let mut fb = OutputPresentationFeedback::new(&self.output);
-        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
-        for w in self.space.elements() {
-            w.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+    pub fn take_feedback(&self, screen: ScreenId, states: &RenderElementStates) -> OutputPresentationFeedback {
+        let mut fb = OutputPresentationFeedback::new(&self.screens[screen].output);
+        // No app is told its picture was shown as it is: it would learn from that when something
+        // came over its window.
+        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &self.screens[screen].output);
+        for w in self.windows_shown(screen) {
+            w.take_presentation_feedback(&mut fb, told, flags);
         }
-        for l in layer_map_for_output(&self.output).layers() {
-            l.take_presentation_feedback(&mut fb, surface_primary_scanout_output, flags);
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.take_presentation_feedback(&mut fb, told, flags);
+        }
+        if let Some(i) = self.drag_icon() {
+            take_presentation_feedback_surface_tree(i, &mut fb, surface_primary_scanout_output, flags);
         }
         fb
     }
@@ -2433,6 +3078,28 @@ pub fn encode_png(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Further in than an element's ends, no pixel is read nearer than half
+    /// a buffer's pixel to one, and the ends are no wider than they need
+    /// be; nothing is apart when it is not enlarged (T904).
+    #[test]
+    fn the_ends_of_an_enlarged_element() {
+        for (from, to) in [(301, 376), (301, 452), (301, 527), (100, 200), (100, 290), (100, 300), (7, 100), (1, 40), (1000, 1001)] {
+            let r = inside_ends((from, from).into(), (to, to).into());
+            assert_eq!((r.loc.x, r.size.w), (r.loc.y, r.size.h));
+            let read = |x: i32| (f64::from(x) + 0.5) * f64::from(from) / f64::from(to);
+            if !r.is_empty() {
+                assert!(read(r.loc.x) > 0.5 && read(r.loc.x + r.size.w - 1) < f64::from(from) - 0.5, "{from} to {to}: {r:?}");
+            }
+            assert!(read(r.loc.x - 1) < 1.0, "{from} to {to}: the nearest pixel is not the outermost: {r:?}");
+        }
+        let whole = |w: i32, h: i32| Rectangle::from_size((w, h).into());
+        assert_eq!(inside_ends((300, 200).into(), (300, 200).into()), whole(300, 200), "one for one");
+        assert_eq!(inside_ends((300, 200).into(), (150, 199).into()), whole(150, 199), "shrunk");
+        assert_eq!(inside_ends((300, 100).into(), (300, 150).into()), Rectangle::new((0, 1).into(), (300, 148).into()), "enlarged one way");
+        assert_eq!(inside_ends((0, 0).into(), (9, 9).into()), whole(9, 9), "nothing to read");
+        assert!(inside_ends((1, 1).into(), (i32::MAX, i32::MAX).into()).size.w <= 1);
+    }
 
     /// A clip at the far ends of the coordinates (`place` saturates there):
     /// its squares are computed without overflow, and stay inside it.

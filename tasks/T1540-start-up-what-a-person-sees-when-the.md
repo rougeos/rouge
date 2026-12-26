@@ -1,0 +1,78 @@
+---
+id: T1540
+title: Start-up: what a person sees when the computer cannot start
+status: in-progress
+owner: t054-fallback
+area: os
+created: 2026-12-25
+updated: 2026-12-26T05:00Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T054
+---
+
+## Goal
+
+When a computer cannot start, or its sign-in screen cannot come up, a person sees what happened in plain words and what to do next. Today they would see a loop of restarts, a black screen, or a login prompt for an account that nobody can use.
+
+Three moments are looked at together, since a person cannot tell them apart:
+- every version on the disk fails to start;
+- the system starts, but something it needs is broken, so that it stops in systemd's emergency mode;
+- the system runs, but the sign-in screen never comes up.
+
+It is settled before the sign-in screen goes into the product image (T1306).
+
+## Choice
+
+When a computer cannot start, may it show this screen?
+
+Rouge first tries by itself: three starts of the newest version, then three of the version before. That takes a few minutes. Only when nothing starts does it stop and show:
+
+This computer could not start.
+
+It tried several times and then stopped to wait for you.
+Nothing has been deleted.
+
+> Try again
+Try the earlier version
+Turn off
+
+Choose with the arrow keys, then press Enter.
+This computer turns itself off in 5 minutes.
+
+Code A-1.20261224.2900
+
+It is the same screen when the system starts but the sign-in screen never appears, for instance with a broken graphics driver. Nobody is offered a text login or a command line there.
+
+It draws without the system or the graphics driver, so it is plain white text on black.
+
+I recommend the first. The code at the bottom is what a person can read to someone who helps.
+
+1. Yes, this screen with these words (Recommended)
+2. Yes, but shorter: the first line, the three choices, and when it turns off
+3. Yes, and offer a text sign-in when only the sign-in screen is broken
+
+Lean: 1
+
+## Done when
+
+- [ ] A design with the words on each screen, short enough for the owner to judge in a minute
+- [ ] For each moment: what draws the screen, what it depends on, and how it is reached on purpose in a test
+- [ ] The owner's answer on the words and the choices is recorded
+
+## Log
+
+- 2026-12-25T09:30Z started
+- 2026-12-25T09:32Z design written: every failed start counted and restarted, one signed screen when no version has a try left; read systemd's loader, emergency and bsod paths; no code. Three questions for the owner drafted
+- 2026-12-25T09:33Z The design is read. One screen for all three moments is accepted, with its words as the proposal to the owner.
+  - One part is changed: a healthy start writes nothing. A version is counted only after a start of it has failed.
+  - A slow start is not a failed one: the sign-in screen gets several attempts and two minutes before a restart.
+- 2026-12-25T09:48Z design corrected: a good version keeps no counter, a failure the system sees puts it on trial; the initrd can do it too (dracut hook, read in the test image's initramfs); table of two versions added
+- 2026-12-25T09:48Z asked: When a computer cannot start, may it show this screen? Rouge first tries by itself: three starts of the newest version, then three of the version before. That takes a few minutes. Only when nothing starts does it stop and show: This computer could not start. It tried several times and then stopped to wait for you. Nothing has been deleted. > Try again Try the earlier version Turn off Choose with the arrow keys, then press Enter. This computer turns itself off in 5 minutes. Code A-1.20261224.2900 It is the same screen when the system starts but the sign-in screen never appears, for instance with a broken graphics driver. Nobody is offered a text login or a command line there. It draws without the system or the graphics driver, so it is plain white text on black. I recommend the first. The code at the bottom is what a person can read to someone who helps. (1: Yes, this screen with these words (Recommended); 2: Yes, but shorter: the first line, the three choices, and when it turns off; 3: Yes, and offer a text sign-in when only the sign-in screen is broken)
+- 2026-12-25T09:48Z The corrected design is accepted. A version is counted only after a start of it has failed, and is set aside only once the other one has started well, so that a fault of the computer itself sets nothing aside.
+  - Not covered: a version that was good and now stops at every start before anything of ours runs. It goes on restarting until a person holds the power button.
+  - To measure before building: how long a first start with the Nvidia driver needs until the sign-in screen is there.
+  - Building waits for the owner's answer.
+- 2026-12-26T05:00Z One more case for these screens, found while testing the installer (T1561): an installation cut just before its very end.
+  - The computer starts our kernel, finds no system, restarts after 90 seconds, and does that again and again without a word.
+  - It should say that the installation did not finish, and that the USB stick starts it again. Nothing is lost: the stick takes such a disk as it is.

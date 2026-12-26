@@ -5,8 +5,7 @@ status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
-preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
+updated: 2026-12-23T18:10Z
 ---
 
 ## Goal
@@ -200,6 +199,7 @@ Clean room: public documentation and behavior observed from outside only; no cod
 - 2026-12-23T17:04Z The coordinator has d4cf328c4 in the next landing. The scratch folders of this round are removed; nothing is open on the agent's side.
 - 2026-12-23T18:08Z checked: Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
 - 2026-12-23T18:08Z done
+- 2026-12-23T18:10Z preview cleared
 
 ## Result
 

@@ -401,9 +401,50 @@ dark:hover:bg-neutral-800
 md:w-1/2
 sm:flex-row
 dark:md:p-4
-# --- not drawable: errors in both
-cursor-pointer
+# --- the pointer's shape: every kind, under the conditions a class takes
 cursor-default
+cursor-none
+cursor-context-menu
+cursor-help
+cursor-pointer
+cursor-progress
+cursor-wait
+cursor-cell
+cursor-crosshair
+cursor-text
+cursor-vertical-text
+cursor-alias
+cursor-copy
+cursor-move
+cursor-not-allowed
+cursor-grab
+cursor-grabbing
+cursor-col-resize
+cursor-row-resize
+cursor-ew-resize
+cursor-ns-resize
+cursor-nesw-resize
+cursor-nwse-resize
+cursor-zoom-in
+cursor-zoom-out
+cursor-[grab]
+cursor-pointer cursor-text
+disabled:cursor-not-allowed
+dark:cursor-crosshair
+cursor-grab checked:cursor-grabbing
+md:cursor-help
+open:selected:cursor-copy
+cursor-grab dark:disabled:cursor-default
+# --- not drawable: errors in both
+cursor-hand
+cursor-auto
+cursor-all-scroll
+cursor-n-resize
+cursor-no-drop
+cursor-[url(a.png),_pointer]
+hover:cursor-grab
+active:cursor-grabbing
+focus:cursor-text
 outline-none
 outline-2
 z-10
@@ -427,7 +468,21 @@ mx-auto
 pointer-events-none
 scale-x-110
 border-s
+border-e
+border-s-2
+border-e-[3px]
+border-s-hairline
+border-s border-line-0 border-dashed
+border-s-red-500
+rounded-s
 rounded-s-lg
+rounded-e-md
+rounded-ss-xl
+rounded-se-[5px]
+rounded-ee-full
+rounded-es-none
+rounded-lg rounded-e-none
+border-e-2 dark:border-s-4
 ps-2
 px-
 bg-nope-500
@@ -437,3 +492,46 @@ transition duration-120 ease-in exit-fade
 transition ease-linear enter-fade
 transition duration-150 ease-in enter-scale exit-fade
 transition ease-in hover:bg-red-500
+# --- classes that make one thing together, under different variants (T679, T700, T614)
+ring-2 ring-red-500 dark:ring-blue-500
+focus-visible:ring-2 ring-red-500 dark:ring-blue-500
+ring-2 ring-red-500 dark:ring-blue-500 focus:ring-4
+ring-red-500 dark:ring-blue-500 dark:focus:ring-2
+ring-2 ring-red-500 dark:ring-inset
+ring-2 ring-red-500 dark:ring-0
+ring-2 ring-red-500 ring-0
+ring-2 ring-red-500 dark:ring-1 dark:ring-blue-500
+ring-2 ring-red-500 inactive:ring-green-500 dark:ring-blue-500 invalid:ring-white
+ring-2 ring-red-500 hover:ring-blue-500
+ring-red-500 open:ring-2 selected:ring-blue-500
+ring-red-500 focus:ring-2 focus-visible:ring-blue-500
+open:selected:bg-black
+selected:open:bg-black dark:open:selected:bg-white
+bg-white open:checked:bg-black disabled:invalid:opacity-40
+bg-linear-to-b from-red-500 open:from-10% selected:to-black highlighted:via-white
+shadow-sm shadow-black/20 dark:shadow-red-500 md:shadow-lg
+shadow-sm ring-2 ring-red-500 dark:shadow-none dark:ring-blue-500
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:from-10%
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:via-45%
+bg-linear-to-b from-red-500 via-green-500 to-blue-500 dark:to-90%
+bg-linear-to-b from-red-500 to-blue-500 dark:bg-linear-to-t md:from-10%
+bg-linear-to-br from-red-500 to-blue-500 dark:bg-linear-to-b
+bg-linear-to-b from-red-500 to-blue-500 dark:from-white selected:to-black
+bg-linear-to-b from-red-500 to-blue-500 bg-none
+bg-linear-to-b from-red-500 to-blue-500 dark:bg-none md:from-10%
+from-50% dark:bg-linear-to-b dark:from-red-500 dark:to-blue-500
+translate-x-2 dark:translate-x-4 active:translate-y-1
+inactive:dark:bg-black dark:bg-white
+transition spring-smooth
+spring-smooth transition-all
+transition motion-move
+spring-smooth transition-none
+transition-none spring-smooth
+spring-smooth dark:transition
+transition dark:spring-smooth
+spring-smooth duration-300
+spring-smooth ease-out
+spring-smooth md:duration-300
+spring-smooth enter-fade exit-fade duration-200 ease-in
+transition ease-overshoot md:duration-300
+transition duration-300 md:ease-overshoot

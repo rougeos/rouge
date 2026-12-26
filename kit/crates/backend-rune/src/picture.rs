@@ -88,15 +88,17 @@ fn paint(spec: Spec, pixels: Option<(u32, u32)>, batch: Batch) -> Result<Picture
         Some(p) => p,
         None => spec.pixels()?,
     };
-    let mut host = Host { dark_override: Some(spec.is_dark()), ..Host::default() };
+    let host = Host::default();
+    host.program.dark_override.set(Some(spec.is_dark()));
     for op in batch.ops {
-        host.tree.apply(op).map_err(|e| Failure::new(FailKind::Failed, e))?;
+        host.tree_mut().apply(op).map_err(|e| Failure::new(FailKind::Failed, e))?;
     }
-    for message in host.tree.take_warnings() {
+    let warnings = host.tree_mut().take_warnings();
+    for message in warnings {
         eprintln!("kit: picture: {message}");
     }
     // Focus and the like mean nothing in a picture.
-    let _ = host.tree.take_effects();
+    host.tree_mut().take_effects();
     trace("start");
     let panics = panic_at();
     // One windowless runtime and one painter for the thread, made with the first picture and

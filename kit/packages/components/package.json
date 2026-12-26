@@ -15,9 +15,11 @@
     "@rouge-kit/intl": "*",
     "@rouge-kit/pictures": "*",
     "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
   },
   "devDependencies": {
+    "@rouge-kit/apps": "*",
     "@rouge-kit/canvas": "*",
     "@rouge-kit/cli": "*"
   },

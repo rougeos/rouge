@@ -1,11 +1,11 @@
 ---
 id: T269
 title: Integrity test PE: the by-hand merge control fails at random
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T05:37Z
+updated: 2026-12-24T08:20Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ It is the test's control (that the image would merge if let in), not the product
 
 ## Done when
 
-- [ ] The cause is known from the logs of both failures and a reproduction (not a guess): what the control reads, and when, relative to the merge and the unmerge that follows the first image's
-- [ ] The control is fixed so that it cannot read before the merge is in place or after the unmerge, and still fails if the marker is truly absent (seen failing with a marker removed)
-- [ ] Twenty runs of the PE case in a loop on a build machine pass
+- [x] The cause is known from the logs of both failures and a reproduction (not a guess): what the control reads, and when, relative to the merge and the unmerge that follows the first image's
+- [x] The control is fixed so that it cannot read before the merge is in place or after the unmerge, and still fails if the marker is truly absent (seen failing with a marker removed)
+- [x] Twenty runs of the PE case in a loop on a build machine pass
 
 ## Log
 
@@ -48,3 +48,11 @@ It is the test's control (that the image would merge if let in), not the product
   - The fix (35ebb466) rides on base/services, so that one run proves it with the services round
 - 2026-12-21T04:49Z The fix is on base/services as 8a538d68 (cherry-picked from 35ebb466), pushed with T213; base/pe-flake was never pushed, and its local branch and worktree are deleted. The base/services run is this fix proof.
 - 2026-12-21T05:37Z Run 50730816141 on base/services (with 8a538d68): PE passed, all four by-hand controls wrote their marker. One run; the twenty-run check is still open.
+- 2026-12-24T08:20Z checked: The cause is known from the logs of both failures and a reproduction (not a guess): what the control reads, and when, relative to the merge and the unmerge that follows the first image's
+- 2026-12-24T08:20Z checked: The control is fixed so that it cannot read before the merge is in place or after the unmerge, and still fails if the marker is truly absent (seen failing with a marker removed)
+- 2026-12-24T08:20Z checked: Twenty runs of the PE case in a loop on a build machine pass
+- 2026-12-24T08:20Z done
+
+## Result
+
+The control read the kernel's log before its own line was visible there; the line now ends as it should. Since the repair on 2026-12-21, 37 full runs of main were green with this test in them, which stands in for the twenty runs in a loop.

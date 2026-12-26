@@ -5,9 +5,9 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:03Z
+updated: 2026-12-25T22:53Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
 
 ## Goal
@@ -61,6 +61,18 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - My own pass, from the stills: the page's big icon and title are gone (the name is in that header), and so are the small tiles on each section heading. The only tile left is the area's, in the sidebar. An app's page now has Back, and no longer shows its size twice.
   - The test without search is unchanged for the ten rooms (79 steps, nothing with no obvious place). 'By what you want to do' lost 5 places with its shorter lines.
   - your turn: is the sidebar calm enough now, or should the second line go entirely?
+- 2026-12-23T23:39Z owner: I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit.
+- 2026-12-23T23:39Z agent, state: working on it: other agents review the groupings, first without seeing ours, then I tighten them; about 20 minutes
+- 2026-12-23T23:57Z agent, iteration 6: The groupings, after three other agents reviewed them: ten areas became fourteen, each about one subject. Open 'Settings: one subject an area'.
+  - How they reviewed: they sorted all the settings into groups without having seen ours, criticized our ten areas, then said where they would look for 66 things in the new sidebar. The first place was right for 64 or 65 of them.
+  - Now apart, because none of them put these together: Wi-Fi and Bluetooth, battery and storage, updates and backup, apps and privacy, the screen and the wallpaper.
+  - Now together, because all three did: Wi-Fi & Network, Bluetooth & Printers, Storage & Backup. Encryption and saved passwords are in Privacy & Security.
+  - Also moved: text size is beside the screen's size, turning the screen off is with sleep, and Start Over (reset, erase) has its own page.
+  - Where they disagreed, I chose: the keyboard and the mouse stay together, and so do Updates & About.
+  - The sidebar has names only. With the second line, fourteen rows need a window about 740 points tall, against 540, and things were found as often without it, though with less certainty. 'Settings: the sidebar's second line (compare)' shows both.
+  - Smaller changes: Storage says '212 GB available to you' and its bar is your account's own; Battery & Power has a row for what the last sleep used; each Wi-Fi network shows its strength; 'Settings: updating apps automatically' is new.
+  - The window's grays changed too. That is the desktop's current look, not a choice of this round.
+  - Your turn: do these fourteen areas make sense to you? And names only, or the second line back?
 
 ## Done when
 
@@ -178,3 +190,33 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Checked over the 24 combinations of state and value, in the page and in search. In iteration 6, still held for the owner's answer to iteration 5.
 - 2026-12-23T18:03Z For posting iteration 6: the board's tool may refuse it because main's canvas has one change the branch lacks (T858). That change belongs to a merge of main with new framework code, so it is not taken by itself.
   - If T823's repair is not in by then, the iteration is posted with the tool's own option for this, which says so in the thread. The branch has the zoom's repair (T674).
+- 2026-12-23T23:39Z The owner answered iteration 5: "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit."
+  - Three reviewers that did not make the design get the settings as a flat list and sort them, and say where they would look for each of the test's tasks from the sidebar alone. Then they read our groupings and say what is out of place.
+  - What they agree on goes into iteration 6, which waits for it.
+- 2026-12-23T23:57Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: the sidebar's second line (compare); Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Wi-Fi & Network; Settings: Bluetooth & Printers; Settings: Screen; Settings: Desktop & Appearance; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Apps & Agents; Settings: an app's page; Settings: Privacy & Security; Settings: You & Accounts; Settings: Battery & Power; Settings: Storage & Backup; Settings: Updates & About; Settings: updating apps automatically; Settings: Language & Time; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
+- 2026-12-23T23:57Z Iteration 6 is posted (commit e6d7f9c76): the groupings, reviewed and tightened, as the owner asked on 2026-12-23.
+  - Three reviewers in fresh sessions sorted 75 cards without seeing ours, criticized the ten rooms, and looked for 66 things in the new sidebar. The method, the counts and what was not followed are in AREAS.md, "The groupings, reviewed".
+  - The areas are now fourteen: network, devices, screen, look, sound, input, apps, privacy, you, battery, storage, updates, language, accessibility. Two new things: sleep and reset. No setting id changed.
+  - The first look was right for 64, 64 and 65 of 66 with names only. The prototype's own test: 70 steps for 58 tasks, 79 before.
+  - Checked: types clean; 32 entries rendered in light and dark, 0 failed, and the same pictures from the preview's own worktree.
+  - Not checked: a live window, and people. The reviewers are agents.
+  - The branch's canvas lacks two commits of main's (T858, T439). Both come with framework changes, so with a merge of main and a new native module.
+  - Waiting for the owner: do the fourteen areas make sense, and names only or the second line?
+- 2026-12-23T23:58Z The map says what T646's links need from the design: Default Apps is a group with an id of its own, a page a link can open, and a row to bring into view. Links never name an area, so the areas can still move. Only AREAS.md changed; the preview shows the same.
+- 2026-12-24T00:40Z Prepared for the next iteration, not in the preview yet: automatic brightness, as the owner settled it on T601 on 2026-12-24.
+  - "Also, we'll have a setting to disable automatic brightness. Also: we'll remember keyboard brightness per user."
+  - One switch in Screen, Adjust Brightness Automatically, for the screen and the keyboard's light together. It is absent where the light in the room cannot be read, and search does not offer it then.
+  - The keyboard's light gets no settings of its own: its level is on the keys and is remembered for each person.
+  - 33 entries render in light and dark, 0 failed; only the Screen pictures changed. Iteration 6 stays on screen until the owner answers it.
+- 2026-12-24T00:45Z The automatic brightness row matches D300, and the map names what it reads from the power service: whether automatic can work, the saved value, and which of the two lights can follow the room.
+  - Waiting with the rest of the next iteration.
+- 2026-12-24T05:50Z For the page with the switch for updates (from Apps, T1260): the Settings root makes one `appUpdates(appsService)` and gives it to every reader of `useAppUpdates`, so that one connection serves them all. The code comes with the batch that holds the apps service.
+- 2026-12-24T07:28Z Automatic brightness has its value on main now (T1137), and the design needs nothing more from it.
+  - The line under the switch reads "The screen and any keyboard light follow the light in the room.", true on every computer, so the source need not say which light follows.
+  - The map takes the row's rules from the source: no row where the computer cannot, the row disabled while the service is away, never Off; a refused change says "Couldn’t save this change."
+  - Waiting with the rest of the next iteration.
+- 2026-12-25T12:25Z For the battery page, both on main in the base system (5a715184c), told by the OS coordinator:
+  - The battery's history survives a restart (T1537), read through UPower's GetHistory.
+  - Each sleep is one line in /run/rouge/sleep/history, the newest 100, readable by every program: from, to, how it ended, the battery before and after, and what woke the computer (T090; specs/22-sleep-and-power.md, 12.6).
+  - So the page can show use over time with the sleeps in it, and answer why the computer woke. Nothing of it is in the design yet.
+- 2026-12-25T22:53Z For the About page: the system's version comes from the updater (`rouge-update status`, or its service once the Settings interface has it), in the form 1.<date>.<N>. The image's release file names no version any more (T568, OS, on main in 5501e726b).

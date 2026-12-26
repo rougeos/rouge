@@ -10,7 +10,7 @@ same words to start, list, read and stop it.
 | Repeats of a check, a fault put in on purpose, a small build (a helper, a crate, the compositor) | a hosted runner, `--hosted` | many at once, no line |
 | A check of the framework as a kit run built it | a hosted runner, `--hosted` | the built modules are fetched |
 | Figures from pinned processors, or compared with each other (`taskset`, `tests/bench`, an A/B) | the build machine | always the same processors; hosted runners differ from each other |
-| A build that needs the warm folders: the framework's Rust changed again and again | the build machine | about half a minute warm, 3 minutes on a hosted runner (183 s measured) |
+| A build that needs the warm folders: the framework's Rust changed again and again | the build machine | about half a minute warm, under 2 minutes on a hosted runner (102 s measured), more than 4 when it finds no renderer build (267 s) |
 | Anything that may not be public (below) | the build machine | a hosted run is public |
 | The full check a branch lands on | a `kit` run ([ci.md](ci.md)) | neither place's result is a check |
 
@@ -65,7 +65,10 @@ Measured on 2026-12-23, three jobs started together (runs 51370442503, 513704427
 the answers were in hand 2 min 7 s after the command was typed. Each spent 34 to 37 s preparing; the
 commands took 10 s (five repeats of a package's tests), 5 s (a fault in TypeScript, caught) and 32 s
 (the system helper compiled from nothing). Later ones the same day: a behaviour part with the
-built modules 40 s, and the native module compiled again after a change in Rust 183 s.
+built modules 40 s, and the native module compiled again after a change in Rust 102 s with the
+renderer that an earlier run built, 267 s where there was none to take ([ci.md](ci.md), "What is
+carried, and where"). The command runs with `CI=true`, as in a kit run: the renderer's build script
+watches it, and without it cargo compiled the renderer's main crate again.
 
 Why it exists: over the two days before, 1,329 jobs ran on the build machine. Since midnight of the
 second they had waited 10 minutes at the median, and one in ten more than 37, to run for 3. Of all

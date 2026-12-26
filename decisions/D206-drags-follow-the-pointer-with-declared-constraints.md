@@ -1,6 +1,6 @@
 ---
 id: D206
-title: A dragged element may follow the pointer on the interface thread, within constraints the app declares
+title: A dragged element may follow the pointer on the interface thread, within constraints the app declares; code on that thread to be studied first
 status: decided
 date: 2026-12-21
 decided_by: owner
@@ -15,7 +15,7 @@ specs:
   - kit/docs/proposals/interface-thread-code.md
 ---
 
-# D206: A dragged element may follow the pointer on the interface thread, within constraints the app declares
+# D206: A dragged element may follow the pointer on the interface thread, within constraints the app declares; code on that thread to be studied first
 
 **Decision.** An element that the user drags (a window in an app, a slider's knob, a divider) may
 be drawn at the pointer by the interface thread, in the frame of each pointer input, before the

@@ -5,8 +5,9 @@
 //! and then at each move too (a scroll, a parent that moved) and at a change of the display's
 //! scale: what is told is compared with what was told last, and no call runs the view again.
 //!
-//! A window that takes its size from its content is laid out at more than one before its first
-//! frame (first_content.rs): only the last is told.
+//! A window that says it is loading is laid out while it is held, before its first frame
+//! (first_content.rs), so that what the app makes at the size can be in that frame. It may take
+//! its size from its content then, and is laid out at more than one: only the last is told.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -16,7 +17,7 @@ use kit_core::protocol::{Event, Kind};
 use kit_core::tree::Node;
 use rune::{El, Tx};
 
-use crate::host::Host;
+use crate::host::{Host, Slot};
 use crate::live::shared;
 
 /// The choices of the window's size under way, and the sizes laid out meanwhile.
@@ -57,8 +58,8 @@ impl Drop for Choosing {
     }
 }
 
-/// `e`, the element of the followed node `id`.
-pub(crate) fn followed(e: El, n: &Node, id: NodeId) -> El {
+/// `e`, the element of the followed node `id`, drawn by the state `slot`.
+pub(crate) fn followed(e: El, n: &Node, id: NodeId, slot: Slot) -> El {
     // These two observe their layout themselves, and an element has one observer: it is called
     // after theirs, and like theirs only for a change of more than half a point.
     if matches!(n.kind, Kind::Image | Kind::ShellSurface) {
@@ -71,7 +72,7 @@ pub(crate) fn followed(e: El, n: &Node, id: NodeId) -> El {
     let is_content = n.props.is_window_content && crate::shape::on_window_thread();
     e.on_layout_any_exact(move |[_, _, w, h]: [f32; 4], tx: &mut Tx| {
         if is_content {
-            crate::content_size::laid_out(id, (w, h));
+            crate::content_size::laid_out(slot, id, (w, h));
         }
         laid_out(id, [w, h]);
         tx.live_only();
@@ -95,6 +96,7 @@ fn laid_out(id: NodeId, size: [f32; 2]) {
 
 fn tell(id: NodeId, size: [f32; 2]) {
     if shared().sizes.insert(id, size) != Some(size) {
+        crate::launches::trace_first("size-told");
         crate::emit(Event::Size { id, w: size[0], h: size[1] });
     }
 }

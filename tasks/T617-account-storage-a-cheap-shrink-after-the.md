@@ -1,11 +1,11 @@
 ---
 id: T617
 title: Account storage: a cheap shrink, after the sign-out has answered
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-24T10:08Z
 ---
 
 ## Goal
@@ -26,10 +26,10 @@ To settle in the design before any code, and to bring back to the coordinator: w
 ## Done when
 
 - [x] A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
-- [ ] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
-- [ ] Sign-out answers without waiting for the giving back, measured; a sign-in during it works and loses nothing, in the VM tests
-- [ ] A restart, a shutdown, an update and a power cut during it are each tested
-- [ ] Both outside harnesses have read the change to the account service before it merges
+- [x] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
+- [x] The person does not wait for the giving back: the desktop can go on as soon as their programs have ended (state "closing"), measured; a sign-in during it works and loses nothing, in the VM tests
+- [x] A restart, a shutdown, an update and a power cut during it are each tested
+- [x] Both outside harnesses have read the change to the account service before it merges
 
 ## Log
 
@@ -296,3 +296,122 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
   - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
 - 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried
+- 2026-12-23T16:58Z Base run 51377534304 on 50563eb95 is green: the image with 121 unit tests, and the five accounts jobs
+  - Pushed base/full-mark again: 3d0e80932, with main merged in (nothing of the service changed by it), the test in up to three attempts, the hosted job in three parts, the comparison with main taken out. Runs: accounts-root 51388073962 and base 51388074141 ([accounts])
+- 2026-12-23T17:12Z accounts-root 51388073962 on 3d0e80932 is green, and it did run them: 33 of 33 root tests of the space manager passed (31 in 576 s, two_folders_share_and_hand_back 805 s, a_full_partition_cannot_reach_an_open_folder 426 s), 14 min in all. The first whole pass of the suite
+  - The held sign-out: 19.4 s this time (12.0 in the run before, 30 allowed), all but 0.5 s of it again in the close
+  - The taken-back sign-out needed its second attempt: the pass had a plan of its own in the first, 831 MiB as before (T922)
+  - Waiting for base 51388074141
+- 2026-12-23T17:51Z Base run 51388074141 on 3d0e80932 is red: accounts short-1, part F4. P-power and A in it passed, and the four other accounts jobs
+  - Not Flathub: the service refused to create the second account, "Busy: the space of the partition is being rearranged", after waiting its full 30 s for the space lock. Nobody was signed in then, so this branch's code had nothing to do (its list was empty). T216 logged the same refusal on 2026-12-18, before this branch existed
+  - Who held the lock for 30 s is not known. In that state main's 5 s pass still commits the partition under the lock; whether such a commit can stall is being tried on a scratch disk. First try: no stall in 12453 commits, with other writers beside it
+- 2026-12-23T17:55Z Found, and it is main's: the service's commit (space::commit, BTRFS_IOC_START_SYNC, there since 2026-12-16) can stall for 30 s. It only asks btrfs's own thread to commit; when another commit comes at the same moment the request can be lost, and the caller waits for that thread's next regular round
+  - Seen on a scratch disk made to race: 2 of 81 commits took 30.2 and 30.3 s, both waiting inside START_SYNC. With other writers going on all the time: none of 12453, since the next commit frees it
+  - The service holds the space lock meanwhile, and a creation or a sign-in gives up on that lock after 30 s with Busy. That this is what refused the account in F4 is inferred from the 30 s and the quiet machine; it was not recorded there
+  - Asked the coordinator what is to be done with the red run, and where the repair goes
+- 2026-12-23T23:38Z Both outside readings of the refusal repair are done and judged against the code. No fault that loses a file in ordinary use. Ten points went to the agent: seven to repair, three to check first. The first: after a restart, a folder that stays marked and cannot grow is never named in the journal.
+- 2026-12-23T23:40Z Both outside readings of the refusal repair read whole, and each point checked against the code of base/full-mark at 3d0e80932. T1107 stays first; nothing changed yet
+  - All of points 1 to 7 hold in the code as it is
+  - Point 8 is true: when the start-up cannot watch an open folder again because an operation is under way on it, nobody tries again before the person's next sign-in
+  - Point 9 is true: the sign-out's shrink does not look at the mark of a failed image sync
+  - Point 10 is not real at the start-up: the unit ends every process of its group (KillMode=control-group), and the start-up watches no open folder while its group holds another process. A comment will say so
+  - Left out by the coordinator's word, and harmless as I read them: a growth whose size cannot be read afterwards is made again (bounded by the floor), and the order of the repairs can be unfair while the list of open folders changes at every pass
+- 2026-12-23T23:57Z The repairs for the outside readings' points 1 to 9 and the comment for 10 are written on base/full-mark, not committed yet: 127 of 127 unit tests pass, six of them new; the root tests are next. T534's rename is committed there on its own (a1e2f9a7f). Nothing is pushed until T1107 has landed
+- 2026-12-24T00:22Z The review's repairs are committed locally on base/full-mark (9fe37d63e). 127 of 127 unit tests pass, and six root tests: the two new ones and four that go through the repair
+  - One root test failed at its own guard, a_sign_out_taken_back: its first attempt met the short reading of T922, and in the second the sign-out's shrink, refused six times, ran out of its 60 s on the busy Mac, which the guard did not take for a refusal. A shrink cut short leaves the same mark, so the guard now looks at the folder: asked, and its size as it was. It runs again
+- 2026-12-24T01:17Z base/full-mark, local: the corrected guard of the taken-back sign-out's test (5463f91af; it passes), and the sign-out's commit is off its shrink's time (1b878c8a3, not compiled yet). Waits for T1107's landing
+- 2026-12-24T01:37Z base/full-mark and base/commit-stall joined locally: compiled; 127 unit tests pass, and 6 root tests of both branches (50 of 50 commits asked for again, 0.6 s at most; signed in after 2.5 s beside such commits)
+- 2026-12-24T01:51Z base/signout-cut, local: merged by three-way with the sources of base/full-mark and base/commit-stall, and compiled; 131 unit tests and its 6 root tests pass. It is not on a branch yet and waits for both landings
+  - A test of it showed something about base/full-mark's repair: after a shrink the image keeps up to 63 MiB set aside beyond the folder's end, and the repair uses that first. So a folder can mostly be repaired on a full partition too, without new space
+- 2026-12-24T02:07Z base/full-mark, local at 190013715: joined with base/commit-stall it compiles; 127 unit tests and 9 root tests pass. After T1107's landing: merge main, one full run, and the hosted root tests beside it
+- 2026-12-24T02:11Z Pushed for the full run: base/full-mark at 9da02af67 (main at 553c2c044 merged in; the service's source is the one tested locally), base run 51489069716, no job named, and the hosted root tests 51489069485
+  - Correction to the last entry: the space set aside beyond a folder's end is there only when its last resize was a shrink. A folder that last grew has none: four repairs of one took 4 MiB of new space. So the wait for room on a nearly full partition stays possible, and the texts for the landing and for spec 26 say both
+- 2026-12-24T02:24Z Hosted root tests 51489069485 on 9da02af67: green, 37 of 37 in the three parts (471 s for 35 tests, 692 s, 560 s)
+  - T1107's two, started in CI for the first time: a_commit_that_was_not_heard_is_asked_for_again 2.6 s (50 of 50 asked for again, the longest commit 0.20 s; on the Mac 0.6 to 0.7 s); a_creation_and_a_sign_in_beside_a_commit_that_was_not_heard 7.1 s (signed in after 1.6 s, 8 further requests by the passes; on the Mac 2.2 to 2.5 s, 14.1 s once)
+- 2026-12-24T03:17Z Full run 51489069716 on 9da02af67: green, every job. 171 entries: 165 pass, 6 only recorded (O27, F8, T10, G4, D2, V1), as on main. F4, which was red on the last run of this branch, passes
+  - In part C, with 0 bytes free on the partition, a folder's shrink was refused; it had last grown and had no piece set aside, so its repair waited, said so once, and the sign-in 1 s later cleared it
+  - Part C took 173 s for 127 s in T1107's run: 33 s of it are the test's own 20,000 synced files in a full folder, on a slower disk. That stretch takes 38 to 85 s in main's runs
+  - Ready for the coordinator's reading. The text for spec 26 and ci.md, and the text for the landing, are with the branch's other local files
+- 2026-12-24T03:24Z OS coordinator: the repair of a folder that wrongly says it is full is on main (193803689). Read whole after the outside readings' repairs; full run 51489069716 and the hosted root tests 51489069485 are green.
+  - Next here: giving room back at sign-out without the person waiting (base/signout-cut), with main merged in.
+- 2026-12-24T03:38Z OS coordinator: the hosted root tests on main (run 51500090631) are green too.
+- 2026-12-24T03:48Z base/signout-cut starts anew from main at ebc2a0dcc, in three local commits (nothing pushed): the sign-out's cut and giving back, Busy in place of NoRoom while a folder comes or goes, and the machine tests (part GB)
+  - 243 lines of code without tests and comments
+  - The script for the lab PC's 10 and 100 GiB folders is written; its 10 GiB form ran to its end twice on the build machine, and five interrupted runs led to a fix of its cleaning (an open file of its own kept the folder mounted; the work is in a child process now)
+  - Removed: the run folders, the test packages and the old test builds on the build machine
+- 2026-12-24T03:57Z base/signout-cut at 3509250fc, ready to be read (nothing pushed): unit suite 131 passed, the eight root tests that touch the change passed; part GB has not run yet
+  - Open: where the last blocks are moved, a sign-out still answers after them, up to about 10 s; the owner's addition to D404 asks for no wait. With the coordinator
+- 2026-12-24T04:02Z OS coordinator: the change to the sign-out is read whole and accepted; it is pushed once for a full run, and both outside reviews run now.
+  - On the first trial folder of 10 GiB the new sign-out took 0.5 s and wrote 0.5 MiB. The old way took 11 s, wrote 3.4 GiB and gave back nothing more.
+  - Settled: the service says "signed out" only when the folder is closed and its key is gone. The desktop does not wait for that: it shows the sign-in screen at once, with that person as "Signing out". The service gets a state of its own for this.
+- 2026-12-24T04:08Z base/signout-cut pushed at ed45fcec3 for its full run, with T1135 merged. New: an account whose folder is on its way out reads "closing" in list and status, from the sign-out's first step
+  - The check was seen to fail without it (the word was "active"); 135 unit tests and the three root tests that touch it pass
+  - No client on main compares the state with fixed words
+  - For the spec: the journal, core dumps and root's containers do not write to the folders' partition, /var is in memory
+- 2026-12-24T04:11Z both outside reviews of base/signout-cut are in: nine points to correct, the first one serious (after a failed sync the sign-out's last cut could grow the file system into space just given back). The run under way ends first, then one push
+- 2026-12-24T04:11Z OS coordinator: both outside reviews of the sign-out change are in and checked against the code. One serious fault, found by both: when giving back stops halfway on a disk error, a later step could make the folder larger again over space already returned. It is on the branch only, never on main.
+  - It is repaired with a test that shows it, together with four small timing gaps (an update that hears "no room" at the moment room comes back). One more full run after that.
+- 2026-12-24T04:19Z the serious finding is shown and corrected: on the old code, one failed sync after a resize left 540 MiB of the live file system without space behind them; the new root test fails there and passes on the corrected code. The other eight points are in the same local commit; not pushed, the run under way ends first
+- 2026-12-24T04:27Z OS coordinator: the repairs after the outside reviews are read and accepted. A new test makes the disk's sync fail once: on the old code the folder grew over space already returned, on the new code nothing more is asked.
+  - One root test failed on the older version of the branch: a figure was missing from the report when the first step ran out of time. The new version writes it. It gets its own full run.
+- 2026-12-24T04:28Z Red test of ed45fcec3 (a_slow_shrink_at_sign_out_ends_in_a_plain_unmount, 38 of 39) run by name on the new head 76d245ca7
+  - passes: the report has `to` = `from` after the first cut was killed at 10 s
+  - the lab script's --check on the build machine: could run; its 10 GiB form is going
+  - waiting for the old run's job with part GB, then the push
+- 2026-12-24T04:36Z Lab script run whole on the build machine after its change: the numbers are as designed, but it left a loop device
+  - cause: another program there copied all mounts into a namespace of its own (`unshare -m --propagation private`, as the root tests start), so the unmount succeeded and the device stayed until that program ended
+  - shown in a small trial (54 s of failed cleaning), then repaired: the script has its own mount namespace, one-way, so nobody copies its mounts and it never holds a person's folder; cleaned in 0.6 s with the same program beside it
+  - a whole run of the final script is going
+- 2026-12-24T04:39Z The final lab script run whole in its 10 GiB form, with a program that copies the mounts beside it: as designed, nothing left
+  - aged: the cut 0.03 s and 0.2 MiB written; main's form after it 9.8 s and 4,252 MiB for 64 MiB more
+  - emptied: 6 moves in 6.8 s, 10.2 GiB held before, 2.0 GiB after
+- 2026-12-24T04:57Z Part GB read for the first time (run 51506429826): GB1, GB2, GB3 pass, GB4 and GB5 red by a fault of the test
+  - GB1: alone on the machine, the cut takes 0.02 s, the sign-out 0.12 s; GB2: with a second account 11.1 GiB held before, 1.3 GiB after, 4 moves, 2.6 s
+  - GB4: the host keeps the record of the files and takes it only at a command's end; the power cut ended the command that wrote them, so the files were compared with the round before. It could only fail, and has shown nothing about the files yet
+  - the scrub after each of the three cuts found no error, and the kernel reported none
+  - repaired in 9c161068c: the folder is filled and recorded by a command of its own before the cut; the measured times are in the two rows that had none
+  - main merged with the desktop's new pin, pushed as f4e1df6dd; base 51513410559 and accounts-root 51513410426 are going
+- 2026-12-24T05:59Z accounts-root on f4e1df6dd is green, all three parts (13.7 min); part GB is green, 24 of 24 in its job
+  - GB4: three power cuts, each while a resize ran: the sign-in worked, every file had its checksum, the scrub and the kernel found nothing
+  - its limit: by the folder's size after each cut, the power went during the first move each time, never after a finished one
+  - sign-outs that give back: 3.0, 3.1 and 3.6 s; alone on the machine 0.12 s
+  - the rest of base 51513410559 is going, nothing red so far
+- 2026-12-24T06:12Z The evidence of GB1 to GB5 is read by the coordinator (run 51513410559). In each of the three power cuts a resize was under way; every file had its checksum and the scrub found nothing.
+  - One account alone: 0.12 s. With a second account: 2.95 s, and the folder goes from 11.1 GB to 1.3 GB.
+  - The merge is prepared and its local checks pass; it lands when the run's last job (accounts O) has ended.
+- 2026-12-24T06:16Z Full run base 51513410559 on f4e1df6dd is green, every job (78 min); accounts-root 51513410426 too
+  - no accounts check missing against the earlier full run 51489069716; sign-outs there: middle 0.09 s, slowest 0.47 s without a give-back
+  - the branch merges cleanly with main at 1291708fd (O29's 16 MiB and rouge-power, nothing in the account service)
+  - ready for the merge, for the lab PC's numbers and for the texts of specs 26, 31 and D404; no item ticked: the lab numbers, the wording of the third item and a whole shutdown are the coordinator's to settle
+- 2026-12-24T06:16Z Correction of two units in my entries of today: GB2's folder went from 11.1 to 1.3 GB (10.4 to 1.2 GiB), not GiB; the lab script's emptied folder from 10,193 to 1,984 MiB
+- 2026-12-24T06:17Z reworded item 3 of 'Done when'; it was: Sign-out answers without waiting for the giving back, measured; a sign-in during it works and loses nothing, in the VM tests
+- 2026-12-24T06:17Z checked: The person does not wait for the giving back: the desktop can go on as soon as their programs have ended (state "closing"), measured; a sign-in during it works and loses nothing, in the VM tests
+- 2026-12-24T06:17Z checked: Both outside harnesses have read the change to the account service before it merges
+- 2026-12-24T06:17Z Run 51513410559 is read: 193 pass, none fails. Merged to main.
+  - Item 3 is reworded by the coordinator, to what was built and is written in D404: the service's answer still comes at the end, and the desktop does not wait for it.
+  - Left: the lab PC's numbers on aged folders, and the whole machine switched off while a folder gives back (only the service's restart is tested). The second goes into the accounts tests with the next change there.
+- 2026-12-24T06:56Z Found while reading T1117: when a computer with several accounts shuts down, each open folder may move data for up to 10 s before it closes.
+  - To decide with the lab PC's figures on worn folders: whether a shut-down makes only the first cut, which moves nothing.
+- 2026-12-24T06:58Z On the lab PC, with the script's own scratch folder of 10 GB, worn as after many sessions, another account waiting for the room:
+  - worn: 530 MB given back in 0.02 seconds, nothing moved; the old form tried for 2.2 seconds more, wrote 2.1 GB and gave back nothing;
+  - emptied to a tenth: 7.9 GB given back in 0.9 seconds, 586 MB written.
+  - Every file whole. The same with a folder of 100 GB is running.
+  - The real test account, still with the old form: signed out in 0.5 seconds, its folder from 1,011 GB to 6 GB.
+- 2026-12-24T07:02Z On the lab PC, the script's own folders of 10 and 100 GB, another account waiting for the room (kernel 7.4.0):
+  - 100 GB, worn (48 GB used): 37 GB given back in 0.11 seconds, nothing moved. The old form then tried for 8.9 seconds, wrote 11 GB and gave back nothing more.
+  - 100 GB, emptied to a tenth: 66 GB given back in 8.5 seconds in 65 moves, 6.5 GB written.
+  - 10 GB: 0.01 and 1.0 seconds.
+  - Every file whole, and nothing left behind on the machine.
+  - Decided from it: a shut-down or a restart, which signs everyone out at once, gets 2 seconds for the moves, not 10. What it does not reach is given back at the next sign-out. It goes with T1117's branch.
+- 2026-12-24T07:08Z checked: The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
+- 2026-12-24T08:16Z Main's full run with it is green (51525138749, 193 of 193). The branch and its worktree are removed. Left: the fifth item, which comes with the Trash's own test (T783).
+- 2026-12-24T10:08Z checked: A restart, a shutdown, an update and a power cut during it are each tested
+- 2026-12-24T10:08Z done
+
+## Result
+
+A sign-out answers at once and gives room back beside it, on main.
+  - Read on main's full run 51550102608: GB1 to GB6 pass, 231 tests pass and none fails.
+  - During the giving back: another person's sign-in, a restart and a kill of the service (GB3), three power cuts (GB4), the computer switched off in the ordinary way (GB6). Every file was whole each time.
+  - Not tried by itself: an update during it. An update is a download beside it and then a restart, and the restart is what GB6 tests.
+  - The figures on the test PC, with folders of 10 and 100 GB, are in the log.

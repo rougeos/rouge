@@ -1,25 +1,29 @@
 #!/usr/bin/env node
 // The framework's side of the picture helper against the real one, with real files (T681):
 //
-//   node packages/pictures/test/realHelper.mjs HELPER WORK
+//   node packages/pictures/test/realHelper.mjs HELPER WORK [--in-flatpak]
 //
 // HELPER is the helper's path, WORK an empty folder this may write in. It needs this file, and
 // src/helper.ts beside it as in the package; nothing else of the framework's, no network and no
 // display. It runs as an ordinary user, on Linux. One line a check, PASS or FAIL; the exit status is
 // 1 if one failed. The base's image tests run it: the helper is only on that image. What a broken
 // or hostile answer does is checked with a stand-in, everywhere (readPicture.test.mjs).
+//
+// With `--in-flatpak` it runs inside a Flatpak whose framework extension has the helper at HELPER, and
+// each file goes through Flatpak's portal. There is no PDF there yet.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import { readPixels } from "../src/helper.ts";
+import { askHelper, helperInFlatpak } from "../src/helper.ts";
 
-const [helper, work] = process.argv.slice(2);
-if (!helper || !work) {
-  console.error("usage: realHelper.mjs HELPER WORK");
+const [path, work, where] = process.argv.slice(2);
+if (!path || !work || (where && where !== "--in-flatpak")) {
+  console.error("usage: realHelper.mjs HELPER WORK [--in-flatpak]");
   process.exit(2);
 }
+const helper = where ? helperInFlatpak(path) : { command: [path], isInFlatpak: false };
 
 //
 // The files. 60 by 40, in quarters: red and green above, blue and gray below.
@@ -120,9 +124,9 @@ for (const [name, bytes] of Object.entries(FILES)) {
 }
 
 const why = [];
-const read = (file, more = {}) => readPixels(helper, {
+const read = (file, more = {}) => askHelper(helper, {
   file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "svg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
-}, (reason) => why.push(reason));
+}, (reason, aside) => why.push([reason, aside]));
 
 /** The result without its pixels, and whether its quarters have the colors they should. */
 function told(result) {
@@ -162,11 +166,16 @@ seen = told(await read(files.jpeg, { fit: "cover", size: { width: 24, height: 24
 check("jpeg-covers-a-square", isIn(seen, "jpeg", [24, 24]), seen);
 seen = told(await read(files.svg, { size: { width: 120, height: 120 } }));
 check("svg-fills-the-box", isIn(seen, "svg", [120, 80]), seen);
-seen = told(await read(files.pdf, { page: 2, size: { width: 240, height: 240 } }));
-check("pdf-second-page", isIn(seen, "pdf", [240, 160], { original: { width: 120, height: 80, unit: "points" }, page: 2, pages: 2 }), seen);
+if (helper.isInFlatpak) {
+  seen = await read(files.pdf);
+  check("no-pdf-in-a-flatpak", same(seen, { kind: "unsupported" }), seen);
+} else {
+  seen = told(await read(files.pdf, { page: 2, size: { width: 240, height: 240 } }));
+  check("pdf-second-page", isIn(seen, "pdf", [240, 160], { original: { width: 120, height: 80, unit: "points" }, page: 2, pages: 2 }), seen);
 
-seen = await read(files.pdf, { page: 3 });
-check("no-such-page", same(seen, { kind: "noSuchPage", pages: 2 }), seen);
+  seen = await read(files.pdf, { page: 3 });
+  check("no-such-page", same(seen, { kind: "noSuchPage", pages: 2 }), seen);
+}
 seen = await read(files.pdf, { formats: ["jpeg", "png"] });
 check("a-format-not-asked-for", same(seen, { kind: "unsupported" }), seen);
 seen = await read(files.text);
@@ -191,7 +200,7 @@ check("a-large-picture", isIn(seen, "png", [4000, 3000], { original: { width: 80
 for (const [name, file, want, more] of [
   ["png", files.large, { format: "png", original: { width: 8000, height: 6000, unit: "pixels" }, page: 1, pages: 1 }, {}],
   ["pdf", files.pdf, { format: "pdf", original: { width: 120, height: 80, unit: "points" }, page: 2, pages: 2 }, { page: 2 }],
-]) {
+].filter(([name]) => name !== "pdf" || !helper.isInFlatpak)) {
   const facts = [];
   const start = performance.now();
   const result = await read(file, {
@@ -227,9 +236,11 @@ for (let i = 0; i < 20; i++) {
   last.abort();
   last = new AbortController();
 }
+// In a Flatpak one that is ended goes once its sandbox has started, and four run at once at most (T1016).
+const atMost = helper.isInFlatpak ? 4 : 1;
 seen = told(await read(files.small, { signal: last.signal }));
 const kinds = (await Promise.all(canceled)).map(({ kind }) => kind);
-check("twenty-quick-changes", isIn(seen, "png", [30, 20]) && kinds.every((kind) => kind === "canceled") && most === 1 && children().length === 0, {
+check("twenty-quick-changes", isIn(seen, "png", [30, 20]) && kinds.every((kind) => kind === "canceled") && most <= atMost && children().length === 0, {
   last: seen.kind, canceled: kinds.filter((kind) => kind === "canceled").length, most, left: children().length,
 });
 

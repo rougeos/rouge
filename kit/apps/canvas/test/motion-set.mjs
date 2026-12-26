@@ -144,9 +144,10 @@ try {
   {
     const m = MOTIONS[0];
     const t90 = async (slow) => {
-      await c.knobs({ set: "a", slow, reduce: false, ...ALL_IN, panel: false });
-      await sleep(slow ? 4000 : 1000);
-      const r = await c.drawn("#ms-panel", { for: slow ? 3500 : 900, during: { op: "knobs", set: { panel: true } } });
+      const rest = slow ? 10 : undefined; // the slow panel takes about 3 s each way
+      await c.knobs({ set: "a", slow, reduce: false, ...ALL_IN, panel: false }, { rest });
+      await sleep(1000);
+      const r = await c.drawn("#ms-panel", { for: slow ? 3500 : 900, rest, during: { op: "knobs", set: { panel: true } } });
       const xs = r.samples.filter((s) => s.bounds);
       const goal = r.end?.target?.[0] ?? xs.at(-1).bounds[0];
       const at90 = xs.find((s) => Math.abs(s.bounds[0] - goal) <= 0.1 * (PLACES.panel.hidden - PLACES.panel.shown));

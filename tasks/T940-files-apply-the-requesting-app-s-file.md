@@ -1,12 +1,11 @@
 ---
 id: T940
 title: Files — Apply the requesting app’s file type filters in Open and Save
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:58Z
-blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.
+updated: 2026-12-23T19:35Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 
 - [x] Agree with Kit T935 how filter identity, an initial filter, MIME types and name patterns are represented. Document the behavior for unsupported options and an absent or mismatched initial choice.
 - [x] Exercise common requests in a generated Home. Keep folder navigation and the Save draft when switching types. Verify file choices, byte names, cancellation and the filter sent back without a real grant.
-- [ ] Review against the Kit contract. Keep the dialog design in T659 and verify any production change on both Linux targets before landing.
+- [x] Review against the Kit contract. Keep the dialog design in T659 and verify any production change on both Linux targets before landing.
 
 ## Log
 
@@ -59,3 +58,23 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 - 2026-12-23T17:52Z Verified the signed diff and sent 888e126eb to Kit for checks after T936 and T942. Reviewed the switch while matching, byte-name batches and Save conflict check. The public matcher still needs the real native binding in the combined build.
 - 2026-12-23T17:58Z Kit confirmed it will include this change after T942. The first matcher run found three test fixture problems. Kit corrected the tests and is checking a3a7eb578, including the 255-byte filter entry limit.
 - 2026-12-23T17:58Z blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.
+- 2026-12-23T18:08Z Kit’s revised matcher at a3a7eb578 passed the targeted arm64 checks. Its public exports are unchanged. Each entry can use up to 255 bytes. Ordinary filters took about 10 ms for 12,000 names in Kit’s trial.
+  - Files supplies a cancellation signal and discards the batch on a new listing, visit or close. The same batch covers every filter in the request. T954 will rerun the chooser with this matcher.
+- 2026-12-23T18:08Z blocked: Waiting for the combined Kit and Files run with T942 on both Linux architectures.
+- 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+- 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:31Z At 19:31 UTC the last shared answer still showed the x86_64 unit job in progress after about 22 minutes. The two previous full x86_64 unit jobs ran 21 min 51 s and 22 min 27 s. Asked Kit once about that job. Check the result again by 19:41 UTC.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Review against the Kit contract. Keep the dialog design in T659 and verify any production change on both Linux targets before landing.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:34Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+Open and Save apply the app’s chosen file types and report the selected filter. The visible dialogs remain in T659.
+
+Landed in 48a5164ec. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.
