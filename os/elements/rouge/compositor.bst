@@ -67,7 +67,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 49a01ff0abefb51e3b805ee147672a0def5aa335
+  ref: 4d1679ffb8afc6a3700867f1f83efdd9f825114c
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4
@@ -110,7 +110,9 @@ config:
   - rm -f desktop/compositor/rust-toolchain.toml
   - cargo build --release --frozen --offline --manifest-path desktop/compositor/Cargo.toml --bin rouge-compositor --jobs "${MAXJOBS}"
   install-commands:
-  - install -Dm755 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
+  # Run by everyone and read by root alone: it holds the lock (T1516), and a
+  # program that cannot be read leaves no memory of its own in a core file.
+  - install -Dm711 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   # Our cursors as an Xcursor theme (T106, D218), from the same commit: for
   # programs that send their cursor as pixels (X11 programs, older

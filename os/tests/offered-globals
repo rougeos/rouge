@@ -44,9 +44,9 @@ xdg_session_manager_v1                  | all      | D242              | always 
 xdg_wm_dialog_v1                        | all      | open (T1541)      | always   | 1
 zxdg_exporter_v2                        | all      | open (T1541)      | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
+rouge_popup_exit_manager_v1             | all      | D244              | always   | 1
 
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
-rouge_popup_exit_manager_v1             | programs | not ruled (T769)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
 # one Flatpak gives an app the ordinary socket and says nothing.
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
