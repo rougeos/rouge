@@ -64,6 +64,7 @@ type App (
   # The system carries a copy, whichever copy runs. While image_apps is
   # not-known, false means only that none was seen.
   in_image: bool,
+  # With List's open_mark_missing, false means only that none was seen.
   running: bool,
   # The source has something to fetch for the app, as of the last time it was
   # asked: another build (for an app with in_image, a newer one), or a language
@@ -242,10 +243,12 @@ method List() -> (
   # not-measured
   shared_disk_missing: ?string,
   sources: []Source,
-  # As Watch's: a mark of the builds that are open, here the ones in `apps`.
+  # As Watch's: a mark of all the builds that are open, also of an app that was
+  # removed meanwhile and is not in `apps`.
   # Compare it with Watch's, never read it: its form is not promised.
   open_mark: ?string,
-  # not-known
+  # not-known: what is open cannot be told. Then each app's `running: false`
+  # and empty `open` mean only that none was seen, and its `restart` is missing.
   open_mark_missing: ?string
 )
 
