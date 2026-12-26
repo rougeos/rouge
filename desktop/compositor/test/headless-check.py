@@ -24045,6 +24045,15 @@ def lock_password(renderer, target, work):
             greeter(stage_is(c.ctl, "open") and accounts.asked == [right.encode()], f"and it opens as any lock: {c.stage()}, asked {len(accounts.asked)} times")
         finally:
             accounts.stop()
+    # A service that has taken the connection and says nothing: neither a check nor a lost one.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as quiet:
+        quiet.bind(os.path.join(rt, "wayland-lock-quiet.accounts"))
+        quiet.listen(1)
+        quiet.settimeout(5)
+        with lock_with(renderer, target, rt, "wayland-lock-quiet", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
+            first = picture(c)
+            with quiet.accept()[0]:
+                greeter(field_seen(first) is None and padlock_seen(first), f"a service that says nothing: no field from the first picture on: {field_seen(first)}")
     with lock_with(renderer, target, rt, "wayland-lock-person", right, {"XDG_SESSION_CLASS": "user"}, permit=None, service=False) as c:
         greeter(c.shows((0, "cannot")), f"a person's own lock with nobody to ask: the field with its sign: {c.seen()}")
 
