@@ -44,6 +44,13 @@ const Tall = tiwi(VirtualList<string>)`
   w-full
 `;
 
+const Item = tiwi.view`
+  flex
+  items-center
+  gap-3
+  px-3
+`;
+
 const Line = tiwi.text`
   text-xs
 `;
@@ -55,7 +62,12 @@ const Line = tiwi.text`
 const TallRow: FC<{ readonly name: string }> = props => {
   const { name } = props;
   useEffect(() => count("mounted"), []);
-  return <Line>{name}</Line>;
+  return (
+    <Item role="listitem" onPress={() => count("rendered")}>
+      <Line>{name}</Line>
+      <Line>{name.length}</Line>
+    </Item>
+  );
 };
 
 const renderRow = (name: string) => {
