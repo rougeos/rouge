@@ -32,9 +32,10 @@ export type WriteResult =
   /** Of what the computer remembers only: the service answered, and what is on the disk still says
    *  something else. */
   | { readonly kind: "notKept" }
-  /** Of what the computer remembers only: it may or may not have been kept. Nothing is tried again
-   *  by itself. */
-  | { readonly kind: "unknown" };
+  /** It may or may not have happened: it was handed on and its end was not heard. Nothing is tried
+   *  again by itself; the value read back says what is so. `unavailable`, in contrast, says that
+   *  nothing was sent. */
+  | { readonly kind: "unknown"; readonly detail?: string };
 
 const PROTOCOL = 1;
 /** The longest line taken from a helper. */
@@ -69,25 +70,19 @@ interface Family {
   /** There is no helper program to start. */
   isMissing: boolean;
   /** Writes sent and not answered, by id. */
-  readonly pending: Map<number, PendingWrite>;
+  readonly pending: Map<number, (result: WriteResult) => void>;
 }
 
 let nextWrite = 1;
 const UNAVAILABLE: WriteResult = { kind: "unavailable" };
 const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded", "notKept", "unknown"]);
 
-interface PendingWrite {
-  readonly resolve: (result: WriteResult) => void;
-  /** Its source's `isLostWriteUnknown`. */
-  readonly isLostUnknown: boolean;
-}
-
-/** Ends every write that the helper has not answered and will not: it is going, or gone. One that
- *  never ran was handed nothing. */
+/** Ends every write that the helper has not answered and will not: it is going, or gone. It may
+ *  have handed each on, unless it never ran. */
 function answerAll(family: Family, hasRun: boolean): void {
   const all = [...family.pending.values()];
   family.pending.clear();
-  for (const { resolve, isLostUnknown } of all) resolve(hasRun && isLostUnknown ? { kind: "unknown" } : UNAVAILABLE);
+  for (const resolve of all) resolve(hasRun ? { kind: "unknown" } : UNAVAILABLE);
 }
 
 const families = new Map<string, Family>();
@@ -140,13 +135,13 @@ function onLine(family: Family, line: string): void {
     return;
   }
   if (typeof o.write === "number") {
-    const resolve = family.pending.get(o.write)?.resolve;
+    const resolve = family.pending.get(o.write);
     if (resolve === undefined) return;
     family.pending.delete(o.write);
-    const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unavailable";
+    const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unknown";
     const detail = typeof o.detail === "string" ? o.detail.slice(0, 400) : undefined;
     resolve(kind === "refused" ? { kind, detail: detail ?? "" }
-      : kind === "unavailable" && detail !== undefined ? { kind, detail }
+      : (kind === "unavailable" || kind === "unknown") && detail !== undefined ? { kind, detail }
       : { kind } as WriteResult);
     return;
   }
@@ -351,7 +346,7 @@ export function write<T, W>(source: WritableSource<T, W>, value: W): Promise<Wri
   if ("request" in source) return source.request(value);
   const id = nextWrite++;
   return new Promise((resolve) => {
-    family.pending.set(id, { resolve, isLostUnknown: source.isLostWriteUnknown === true });
+    family.pending.set(id, resolve);
     helper.send(`${JSON.stringify({ write: source.name, id, value: source.write(value) })}\n`);
   });
 }

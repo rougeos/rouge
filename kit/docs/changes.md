@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. A change whose end nobody heard is `unknown` in every family, never `unavailable`** (T1809). From
+  `useSystemWrite`, `forceQuit` and `write`, `unavailable` now proves that nothing was sent. `unknown` comes when
+  a helper goes with a write under way, when the sound's tool or a player does not answer, when the service
+  manager goes after it was asked to end an app, and when brightness is sent and its answer is lost. A `switch`
+  over every kind of `refusal` or result needs the case; an app that offers "try again" on `unavailable` alone
+  is now right to.
 - **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
   `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
   [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
