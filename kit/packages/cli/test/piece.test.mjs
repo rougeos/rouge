@@ -67,10 +67,11 @@ test("the piece whose menu locks the screen says so after its feed (T1516)", () 
 });
 
 test("the piece with the launcher names its panel as the compositor knows it (T972)", () => {
-  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher" };
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher", areaSurface: "column" };
   const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
   const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
-  assert.deepEqual(keys, ["command", "order", "reserves", "feed", "keys", "launcher"]);
+  assert.deepEqual(keys, ["command", "order", "reserves", "feed", "keys", "launcher", "area"]);
+  assert.match(text, /^area = com\.rougeos\.Shell\.column$/m);
   assert.match(text, /^launcher = com\.rougeos\.Shell\.launcher$/m);
   assert.doesNotMatch(shellPiece({ ...decl, launcherSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^launcher/m);
 });

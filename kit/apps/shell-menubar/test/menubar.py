@@ -282,7 +282,9 @@ class FakePower:
             target = asked["target"]
             if self.there[target] and not self.refusal:
                 floor = 500 if target == "display" else 0
-                self.level[target] = max(floor, min(10000, self.level[target] + asked["delta_bps"]))
+                # SetBrightness names the level, StepBrightness how far from the one there is.
+                level = asked["level_bps"] if "level_bps" in asked else self.level[target] + asked["delta_bps"]
+                self.level[target] = max(floor, min(10000, level))
             answer = self.state()[target]["effective_bps"] if self.answer is None else self.answer
             with self.lock:
                 self.open -= 1
