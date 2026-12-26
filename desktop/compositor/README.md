@@ -31,6 +31,16 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
+    person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
+    system writes it, 4 KiB at most), read at the start and at each change. The computer's is
+    `X11Layout` and `X11Variant` of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
+    alone, and followed as it changes. Model and options stay. Until the service has answered, and
+    when what it says cannot be used, the keymap of `XKB_DEFAULT_*` or the last one holds, with one
+    line in the log for each kind of trouble. **It is asked only in a session's start**, which is
+    `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
+    the first-start setup or a session has to be one. The service's address is the system bus's
+    (`DBUS_SYSTEM_BUS_ADDRESS` if set).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     the screen back, draws a whole frame at once, and then opens the input devices, which can take
@@ -3199,6 +3209,13 @@ no answer; a film; and what the unit is told meanwhile. The signs of life come m
 often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
 input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
 with a program of a few lines under a real one.
+
+Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
+at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
+the lock's password field is there; a window opened after it; what cannot be used; a service that goes and comes; a
+flood of signals; a bus that goes; a service that never answers, and none; and the person's own file, over the
+computer's while it is there, in a folder made after the start. What a client types is what the probe makes
+of the keys by the keymap it was given (`typed`).
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over
