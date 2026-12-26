@@ -1,6 +1,7 @@
 import type { FC } from 'react'
 import { createLink } from '@tanstack/react-router'
 import tiwi from 'tiwi'
+import { useTranslations } from '../i18n'
 import type { RfdMeta } from '../lib/rfds'
 import { RfdStatusBadge } from './rfdStatusBadge'
 
@@ -56,7 +57,7 @@ const MobileMetaBar = tiwi.div`
 const IdCluster = tiwi.div`
   flex
   items-center
-  gap-2.5
+  gap-2
 `
 
 const DesktopIdColumn = tiwi.span`
@@ -88,7 +89,7 @@ const MainColumn = tiwi.div`
   space-y-1.5
 `
 
-const Title = tiwi.h2`
+const Title = tiwi.h3`
   text-sm
   leading-snug
   font-medium
@@ -118,6 +119,25 @@ const CategoryLabel = tiwi.span`
   text-secondary-solid
 `
 
+const ReadingTime = tiwi.span`
+  font-mono
+  text-code-xs
+  tabular-nums
+  text-secondary-solid
+`
+
+const FeaturedTag = tiwi.span`
+  inline-flex
+  items-center
+  rounded-full
+  bg-accent-tint
+  px-2
+  py-0.5
+  text-xs
+  font-medium
+  text-primary
+`
+
 const DesktopEndColumn = tiwi.div`
   hidden
   shrink-0
@@ -141,6 +161,7 @@ const DateText = tiwi.time`
 
 export const RfdRow: FC<RfdRowProps> = props => {
   const { rfd } = props
+  const t = useTranslations()
 
   return (
     <RowItem>
@@ -157,9 +178,11 @@ export const RfdRow: FC<RfdRowProps> = props => {
 
         <MainColumn>
           <Title>{rfd.title}</Title>
-          {rfd.summary.length > 0 ? <Summary>{rfd.summary}</Summary> : undefined}
+          {rfd.tldr.length > 0 ? <Summary>{rfd.tldr}</Summary> : undefined}
           <SubMeta>
             <CategoryLabel>{rfd.category}</CategoryLabel>
+            <ReadingTime>{t('rfds.readingMinutes', { minutes: rfd.readingMinutes })}</ReadingTime>
+            {rfd.isFeatured ? <FeaturedTag>{t('rfds.featured.badge')}</FeaturedTag> : undefined}
           </SubMeta>
         </MainColumn>
 

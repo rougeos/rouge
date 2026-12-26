@@ -91,10 +91,9 @@ export const RfdStatusFilter: FC<RfdStatusFilterProps> = props => {
   const { value, counts, onChange } = props
   const t = useTranslations()
 
-  const options: readonly RfdStatusFilterValue[] =
-    counts.reversed > 0
-      ? ['all', 'decided', 'refined', 'superseded', 'reversed']
-      : ['all', 'decided', 'refined', 'superseded']
+  const options: readonly RfdStatusFilterValue[] = (
+    ['all', 'decided', 'refined', 'superseded', 'reversed'] as const
+  ).filter(option => option === 'all' || option === value || getCountForOption(option, counts) > 0)
 
   const handleValueChange = (nextValues: readonly string[]): void => {
     const selected = nextValues[0]

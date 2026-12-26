@@ -1,14 +1,17 @@
 import { BRAND } from '../brand'
 import {
+  RFD_BRAND_NAME_PLACEHOLDER,
   RFD_CATEGORIES,
   RFD_COUNTS,
-  RFD_INDEX,
+  RFD_INDEX as RAW_RFD_INDEX,
+  RFD_RAW_TOTAL,
   RFD_REPO_URL_PLACEHOLDER,
+  RFD_UNPUBLISHED_FILES,
 } from '../generated/rfdIndex'
-import type { RfdMeta, RfdStatus, RfdStatusCounts } from '../generated/rfdIndex'
+import type { RfdMeta, RfdStatus, RfdStatusCounts, RfdVisibility } from '../generated/rfdIndex'
 
-export type { RfdMeta, RfdStatus, RfdStatusCounts }
-export { RFD_CATEGORIES, RFD_COUNTS, RFD_INDEX }
+export type { RfdMeta, RfdStatus, RfdStatusCounts, RfdVisibility }
+export { RFD_CATEGORIES, RFD_COUNTS, RFD_RAW_TOTAL }
 
 export type RfdStatusFilterValue = 'all' | RfdStatus
 
@@ -22,6 +25,29 @@ export interface RfdAdjacent {
   readonly previous: RfdMeta | undefined
   readonly next: RfdMeta | undefined
 }
+
+function resolveBrandText(text: string): string {
+  return text.replaceAll(RFD_BRAND_NAME_PLACEHOLDER, BRAND.name)
+}
+
+function resolveRepoText(text: string): string {
+  return text.replaceAll(RFD_REPO_URL_PLACEHOLDER, BRAND.repoUrl)
+}
+
+export const RFD_INDEX: readonly RfdMeta[] = RAW_RFD_INDEX.map(rfd => {
+  const tldr = resolveBrandText(rfd.tldr)
+  return {
+    ...rfd,
+    title: resolveBrandText(rfd.title),
+    tldr,
+    whyItMatters: resolveBrandText(rfd.whyItMatters),
+    keyTradeoff: resolveBrandText(rfd.keyTradeoff),
+    summary: tldr,
+    rawSourceUrl: resolveRepoText(rfd.rawSourceUrl),
+  }
+})
+
+export const RFD_FEATURED: readonly RfdMeta[] = RFD_INDEX.filter(rfd => rfd.isFeatured)
 
 const RFD_BY_ID = new Map<string, RfdMeta>(RFD_INDEX.map(rfd => [rfd.id, rfd]))
 const RFD_INDEX_BY_ID = new Map<string, number>(RFD_INDEX.map((rfd, index) => [rfd.id, index]))
@@ -51,6 +77,14 @@ export function findRfdByParam(param: string): RfdMeta | undefined {
     return undefined
   }
   return RFD_BY_ID.get(normalized)
+}
+
+export function getUnpublishedRfdSourceUrl(id: string): string | undefined {
+  const fileName = RFD_UNPUBLISHED_FILES[id]
+  if (fileName === undefined) {
+    return undefined
+  }
+  return getRfdSourceUrl(fileName)
 }
 
 export function getAdjacentRfds(id: string): RfdAdjacent {
@@ -99,9 +133,10 @@ export function filterRfds(
       rfd.id,
       rfd.slug,
       rfd.title,
-      rfd.summary,
+      rfd.tldr,
+      rfd.whyItMatters,
+      rfd.keyTradeoff,
       rfd.category,
-      rfd.decidedBy,
       ...rfd.specs,
     ]
       .join(' ')
@@ -124,7 +159,7 @@ export async function loadRfdBodyHtml(id: string): Promise<string | undefined> {
     return undefined
   }
   const mod = await loader()
-  return mod.html.replaceAll(RFD_REPO_URL_PLACEHOLDER, BRAND.repoUrl)
+  return resolveBrandText(resolveRepoText(mod.html))
 }
 
 export function getRfdSourceUrl(fileName: string): string {

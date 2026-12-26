@@ -38,6 +38,8 @@ jobs:
       run: npm run check:shots
     - name: Test help
       run: npm run test:help
+    - name: Check RFDs
+      run: npm run check:rfds
     - name: Typecheck
       run: npm run typecheck
     - name: Build

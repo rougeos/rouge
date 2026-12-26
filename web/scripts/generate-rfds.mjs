@@ -1,19 +1,24 @@
-// Build-time RFD generator: reads ../decisions/D*.md and ../decisions/README.md (strictly read-only)
-// and writes compact TypeScript index + per-RFD rendered HTML modules into web/src/generated/.
+// Build-time RFD generator: reads ../decisions/ (strictly read-only) for canonical
+// metadata and SHA-256 hashes, layered with curated external-audience editions in
+// web/src/content/rfds/D*.md, and writes compact TypeScript modules into web/src/generated/.
 // Run from web/: `npm run generate:rfds`
-import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, posix, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
-const webDir = resolve(scriptDir, '..')
-const decisionsDir = resolve(webDir, '../decisions')
+export const webDir = resolve(scriptDir, '..')
+export const decisionsDir = resolve(webDir, '../decisions')
+export const curatedRfdsDir = resolve(webDir, 'src/content/rfds')
 const generatedDir = resolve(webDir, 'src/generated')
 const generatedRfdsDir = resolve(generatedDir, 'rfds')
 
 const VALID_STATUSES = new Set(['decided', 'refined', 'superseded', 'reversed'])
+const VALID_VISIBILITIES = new Set(['featured', 'public', 'internal'])
 const FALLBACK_CATEGORY = 'Uncategorized'
 export const REPO_URL_PLACEHOLDER = '__BRAND_REPO_URL__'
+export const BRAND_NAME_PLACEHOLDER = '__BRAND_NAME__'
 
 function escapeHtml(text) {
   return text
@@ -24,7 +29,7 @@ function escapeHtml(text) {
     .replaceAll("'", '&#39;')
 }
 
-function normalizeDecisionId(raw) {
+export function normalizeDecisionId(raw) {
   const trimmed = raw.trim()
   const match = trimmed.match(/^[dD]0*(\d+)$/)
   if (!match) {
@@ -39,6 +44,10 @@ function decisionNumber(id) {
     throw new Error(`generate-rfds: invalid decision id "${id}"`)
   }
   return Number.parseInt(match[1], 10)
+}
+
+export function computeSourceHash(filePath) {
+  return createHash('sha256').update(readFileSync(filePath)).digest('hex').slice(0, 12)
 }
 
 function parseYamlScalar(raw) {
@@ -73,7 +82,7 @@ function parseInlineArray(raw) {
     .filter(item => item.length > 0)
 }
 
-function parseFrontMatter(text, fileName) {
+export function parseFrontMatter(text, fileName, listFields = new Set()) {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
   if (!match) {
     throw new Error(`generate-rfds: ${fileName} is missing YAML front matter`)
@@ -82,12 +91,12 @@ function parseFrontMatter(text, fileName) {
   const rawFrontMatter = match[1]
   const body = match[2]
   const fields = {}
-  const listFields = new Set(['supersedes', 'superseded_by', 'refines', 'refined_by', 'specs'])
 
   let activeListKey = undefined
 
   for (const line of rawFrontMatter.split(/\r?\n/)) {
-    if (line.trim().length === 0) {
+    const trimmedLine = line.trim()
+    if (trimmedLine.length === 0 || trimmedLine.startsWith('#')) {
       continue
     }
 
@@ -203,44 +212,14 @@ function stripMarkdownToPlainText(text) {
     .trim()
 }
 
-function extractSummary(bodyWithoutH1) {
-  const lines = bodyWithoutH1.split(/\r?\n/)
-  const paragraphLines = []
+function estimateReadingMinutes(parts) {
+  const combined = stripMarkdownToPlainText(parts.join(' '))
+  const words = combined.split(/\s+/).filter(token => token.length > 0).length
+  return Math.max(1, Math.round(words / 220))
+}
 
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed.length === 0) {
-      if (paragraphLines.length > 0) {
-        break
-      }
-      continue
-    }
-    if (
-      paragraphLines.length === 0 &&
-      (/^(#{1,6})\s/.test(trimmed) ||
-        /^```/.test(trimmed) ||
-        /^>\s?/.test(trimmed) ||
-        /^[-*+]\s/.test(trimmed) ||
-        /^\d+\.\s/.test(trimmed) ||
-        /^\|/.test(trimmed))
-    ) {
-      continue
-    }
-    if (paragraphLines.length > 0 && (/^(#{1,6})\s/.test(trimmed) || /^```/.test(trimmed))) {
-      break
-    }
-    paragraphLines.push(trimmed)
-  }
-
-  const fullSummary = stripMarkdownToPlainText(paragraphLines.join(' '))
-  const maxLength = 220
-  if (fullSummary.length <= maxLength) {
-    return fullSummary
-  }
-  const clipped = fullSummary.slice(0, maxLength)
-  const lastSpace = clipped.lastIndexOf(' ')
-  const clean = lastSpace > 120 ? clipped.slice(0, lastSpace) : clipped
-  return `${clean.replace(/[.,;:\s]+$/, '')}…`
+function replaceBrandPlaceholder(text) {
+  return text.replaceAll('{brand}', BRAND_NAME_PLACEHOLDER)
 }
 
 function slugifyHeading(text, seenSlugs) {
@@ -256,7 +235,7 @@ function slugifyHeading(text, seenSlugs) {
   return count === 0 ? clean : `${clean}-${count + 1}`
 }
 
-function rewriteHref(rawHref, fileToId) {
+function rewriteHref(rawHref, fileToId, publishedIds) {
   const href = rawHref.trim()
   if (href.length === 0) {
     return undefined
@@ -270,7 +249,6 @@ function rewriteHref(rawHref, fileToId) {
     return { href, isExternal: true, isInternalRfd: false }
   }
 
-  // Disallow any other scheme (javascript:, data:, mailto:, etc. unless explicitly safe).
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
     return undefined
   }
@@ -279,28 +257,36 @@ function rewriteHref(rawHref, fileToId) {
   const pathPart = hashIndex >= 0 ? href.slice(0, hashIndex) : href
   const fragment = hashIndex >= 0 ? href.slice(hashIndex) : ''
 
-  // Sibling decision record link: D018-from-source-base.md or ./D018-from-source-base.md
-  const decisionMatch = pathPart.match(/^(?:\.\/)?(D\d+[^/]*\.md)$/)
+  // Direct internal RFD link: /rfds/D18
+  const internalRfdMatch = pathPart.match(/^\/rfds\/([dD]0*\d+)$/)
+  if (internalRfdMatch) {
+    const normalized = normalizeDecisionId(internalRfdMatch[1])
+    if (publishedIds.has(normalized)) {
+      return { href: `/rfds/${normalized}${fragment}`, isExternal: false, isInternalRfd: true }
+    }
+    return undefined
+  }
+
+  // Raw decision file link: D116-backup-design.md, decisions/D116-backup-design.md, ../decisions/D116-backup-design.md
+  const decisionMatch = pathPart.match(/^(?:(?:\.\.\/)*decisions\/|\.\/)?(D\d+[^/]*\.md)$/)
   if (decisionMatch) {
     const targetFile = decisionMatch[1]
     const resolvedId = fileToId.get(targetFile)
-    if (resolvedId !== undefined) {
+    if (resolvedId !== undefined && publishedIds.has(resolvedId)) {
       return { href: `/rfds/${resolvedId}${fragment}`, isExternal: false, isInternalRfd: true }
     }
-    const idPrefix = targetFile.match(/^D0*(\d+)/)
-    if (idPrefix) {
-      return {
-        href: `/rfds/D${Number.parseInt(idPrefix[1], 10)}${fragment}`,
-        isExternal: false,
-        isInternalRfd: true,
-      }
+    return {
+      href: `${REPO_URL_PLACEHOLDER}/blob/main/decisions/${targetFile}${fragment}`,
+      isExternal: true,
+      isInternalRfd: false,
     }
   }
 
-  // Repo-relative path from decisions/ (e.g. ../specs/07-from-source-base.md, ../AGENTS.md)
-  const resolvedFromRepo = posix.normalize(posix.join('decisions', pathPart))
-  if (!resolvedFromRepo.startsWith('..') && resolvedFromRepo !== '.') {
-    const cleanPath = resolvedFromRepo.replace(/^\/+/, '')
+  // Repo-relative paths (e.g. specs/07-from-source-base.md, ../specs/07-from-source-base.md)
+  const cleanedRelative = pathPart.replace(/^(?:\.\.\/)+/, '').replace(/^\.\//, '')
+  const normalizedRepoPath = posix.normalize(cleanedRelative)
+  if (!normalizedRepoPath.startsWith('..') && normalizedRepoPath !== '.') {
+    const cleanPath = normalizedRepoPath.replace(/^\/+/, '')
     const isDirectory = pathPart.endsWith('/')
     const gitMode = isDirectory ? 'tree' : 'blob'
     return {
@@ -313,8 +299,7 @@ function rewriteHref(rawHref, fileToId) {
   return undefined
 }
 
-function renderInline(text, fileToId) {
-  // 1. Extract code spans first so nothing inside backticks is transformed.
+function renderInline(text, fileToId, publishedIds) {
   const tokens = []
   const placeholder = index => `\u0000T${index}\u0000`
 
@@ -325,7 +310,6 @@ function renderInline(text, fileToId) {
     return placeholder(tokenIndex)
   })
 
-  // 2. Parse markdown links [label](href) while preserving placeholders inside label.
   let linkResult = ''
   let cursor = 0
   while (cursor < working.length) {
@@ -335,7 +319,6 @@ function renderInline(text, fileToId) {
       break
     }
 
-    // Find matching ]
     let closeBracket = -1
     let depth = 0
     for (let i = openBracket; i < working.length; i += 1) {
@@ -356,7 +339,6 @@ function renderInline(text, fileToId) {
       continue
     }
 
-    // Find matching ) with balanced parentheses inside URL
     let closeParen = -1
     let parenDepth = 0
     for (let i = closeBracket + 1; i < working.length; i += 1) {
@@ -381,7 +363,7 @@ function renderInline(text, fileToId) {
     const rawLabel = working.slice(openBracket + 1, closeBracket)
     const rawHref = working.slice(closeBracket + 2, closeParen)
     const renderedLabel = formatTextRuns(escapeHtml(rawLabel), tokens)
-    const rewritten = rewriteHref(rawHref, fileToId)
+    const rewritten = rewriteHref(rawHref, fileToId, publishedIds)
 
     const tokenIndex = tokens.length
     if (rewritten === undefined) {
@@ -401,23 +383,17 @@ function renderInline(text, fileToId) {
     cursor = closeParen + 1
   }
 
-  // 3. Escape all remaining raw HTML and apply bold / italic / strikethrough.
   const escaped = escapeHtml(linkResult)
   return formatTextRuns(escaped, tokens)
 }
 
 function formatTextRuns(escapedText, tokens) {
   let out = escapedText
-  // Bold: **text**
   out = out.replace(/\*\*([^\n*](?:[\s\S]*?[^\n*])?)\*\*/g, '<strong>$1</strong>')
-  // Strikethrough: ~~text~~
   out = out.replace(/~~([^\n~](?:[\s\S]*?[^\n~])?)~~/g, '<del>$1</del>')
-  // Italic: *text* (avoid matching stray spaces)
   out = out.replace(/\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g, '<em>$1</em>')
-  // Italic with underscores only on word boundaries (never inside snake_case)
   out = out.replace(/(^|[\s([{"'])_([^\s_](?:[^_\n]*?[^\s_])?)_(?=$|[\s.,;:!?)}\]"'])/g, '$1<em>$2</em>')
 
-  // Restore tokens (may be nested if links contained code spans)
   let previous = ''
   while (out !== previous) {
     previous = out
@@ -503,7 +479,7 @@ function isBlockStart(lines, index) {
   return false
 }
 
-function parseListBlock(lines, startIndex, baseIndent, fileToId) {
+function parseListBlock(lines, startIndex, baseIndent, fileToId, publishedIds) {
   const firstMatch = lines[startIndex].match(/^(\s*)([-*+]|(\d+)\.)\s+(.*)$/)
   if (!firstMatch) {
     return { html: '', nextIndex: startIndex }
@@ -518,7 +494,6 @@ function parseListBlock(lines, startIndex, baseIndent, fileToId) {
   while (i < lines.length) {
     const line = lines[i]
     if (line.trim().length === 0) {
-      // Blank line ends list unless followed by another item at same indent
       let peek = i + 1
       while (peek < lines.length && lines[peek].trim().length === 0) {
         peek += 1
@@ -547,8 +522,7 @@ function parseListBlock(lines, startIndex, baseIndent, fileToId) {
     }
 
     if (indent > baseIndent) {
-      // Nested list attached to previous item
-      const nested = parseListBlock(lines, i, indent, fileToId)
+      const nested = parseListBlock(lines, i, indent, fileToId, publishedIds)
       if (items.length > 0) {
         items[items.length - 1].nestedHtml.push(nested.html)
       }
@@ -568,7 +542,7 @@ function parseListBlock(lines, startIndex, baseIndent, fileToId) {
       const nextListMatch = nextLine.match(/^(\s*)([-*+]|(\d+)\.)\s+/)
       if (nextListMatch) {
         if (nextListMatch[1].length > baseIndent) {
-          const nested = parseListBlock(lines, i, nextListMatch[1].length, fileToId)
+          const nested = parseListBlock(lines, i, nextListMatch[1].length, fileToId, publishedIds)
           nestedHtml.push(nested.html)
           i = nested.nextIndex
           continue
@@ -588,13 +562,13 @@ function parseListBlock(lines, startIndex, baseIndent, fileToId) {
   }
 
   const renderedItems = items
-    .map(item => `<li>${renderInline(item.text, fileToId)}${item.nestedHtml.join('')}</li>`)
+    .map(item => `<li>${renderInline(item.text, fileToId, publishedIds)}${item.nestedHtml.join('')}</li>`)
     .join('')
 
   return { html: `<${tag}${startAttr}>${renderedItems}</${tag}>`, nextIndex: i }
 }
 
-function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
+function renderMarkdownBlocks(markdown, fileToId, publishedIds, seenSlugs) {
   const lines = markdown.split(/\r?\n/)
   const htmlParts = []
   let i = 0
@@ -608,7 +582,6 @@ function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
       continue
     }
 
-    // Fenced code block
     const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_-]*)\s*$/)
     if (fenceMatch) {
       const lang = fenceMatch[1]
@@ -626,25 +599,22 @@ function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
       continue
     }
 
-    // Heading
     const headingMatch = trimmed.match(/^(#{1,6})\s+(.+?)\s*$/)
     if (headingMatch) {
       const level = Math.min(Math.max(headingMatch[1].length, 2), 6)
       const content = headingMatch[2]
       const slug = slugifyHeading(content, seenSlugs)
-      htmlParts.push(`<h${level} id="${escapeHtml(slug)}">${renderInline(content, fileToId)}</h${level}>`)
+      htmlParts.push(`<h${level} id="${escapeHtml(slug)}">${renderInline(content, fileToId, publishedIds)}</h${level}>`)
       i += 1
       continue
     }
 
-    // Horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       htmlParts.push('<hr />')
       i += 1
       continue
     }
 
-    // Table
     if (trimmed.startsWith('|') && i + 1 < lines.length) {
       const alignments = parseTableSeparator(lines[i + 1])
       if (alignments !== undefined) {
@@ -659,7 +629,7 @@ function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
           .map((cell, colIndex) => {
             const align = alignments[colIndex]
             const alignAttr = align && align !== 'left' ? ` data-align="${align}"` : ''
-            return `<th${alignAttr}>${renderInline(cell, fileToId)}</th>`
+            return `<th${alignAttr}>${renderInline(cell, fileToId, publishedIds)}</th>`
           })
           .join('')
         const tbodyRows = rows
@@ -668,7 +638,7 @@ function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
               .map((_, colIndex) => {
                 const align = alignments[colIndex]
                 const alignAttr = align && align !== 'left' ? ` data-align="${align}"` : ''
-                return `<td${alignAttr}>${renderInline(row[colIndex] ?? '', fileToId)}</td>`
+                return `<td${alignAttr}>${renderInline(row[colIndex] ?? '', fileToId, publishedIds)}</td>`
               })
               .join('')
             return `<tr>${cells}</tr>`
@@ -681,38 +651,138 @@ function renderMarkdownBlocks(markdown, fileToId, seenSlugs) {
       }
     }
 
-    // Blockquote
     if (/^>\s?/.test(trimmed)) {
       const quoteLines = []
       while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
         quoteLines.push(lines[i].trim().replace(/^>\s?/, ''))
         i += 1
       }
-      const innerHtml = renderMarkdownBlocks(quoteLines.join('\n'), fileToId, seenSlugs)
+      const innerHtml = renderMarkdownBlocks(quoteLines.join('\n'), fileToId, publishedIds, seenSlugs)
       htmlParts.push(`<blockquote>${innerHtml}</blockquote>`)
       continue
     }
 
-    // List
     const listMatch = line.match(/^(\s*)([-*+]|(\d+)\.)\s+/)
     if (listMatch) {
-      const parsed = parseListBlock(lines, i, listMatch[1].length, fileToId)
+      const parsed = parseListBlock(lines, i, listMatch[1].length, fileToId, publishedIds)
       htmlParts.push(parsed.html)
       i = parsed.nextIndex
       continue
     }
 
-    // Paragraph
     const paraLines = [trimmed]
     i += 1
     while (i < lines.length && !isBlockStart(lines, i)) {
       paraLines.push(lines[i].trim())
       i += 1
     }
-    htmlParts.push(`<p>${renderInline(paraLines.join(' '), fileToId)}</p>`)
+    htmlParts.push(`<p>${renderInline(paraLines.join(' '), fileToId, publishedIds)}</p>`)
   }
 
   return htmlParts.join('\n')
+}
+
+export function loadRawDecisions() {
+  const readmeText = readFileSync(resolve(decisionsDir, 'README.md'), 'utf8')
+  const { categoryOrder, categoryByFile } = parseReadmeCategories(readmeText)
+
+  const fileNames = readdirSync(decisionsDir)
+    .filter(name => /^D\d+.*\.md$/.test(name))
+    .sort()
+
+  const decisionsById = new Map()
+  const fileToId = new Map()
+  const rawListFields = new Set(['supersedes', 'superseded_by', 'refines', 'refined_by', 'specs'])
+
+  for (const fileName of fileNames) {
+    const filePath = resolve(decisionsDir, fileName)
+    const raw = readFileSync(filePath, 'utf8')
+    const { fields } = parseFrontMatter(raw, fileName, rawListFields)
+
+    if (!fields.id || !fields.title || !fields.status || !fields.date) {
+      throw new Error(`generate-rfds: ${fileName} is missing required front matter (id, title, status, date)`)
+    }
+
+    const id = normalizeDecisionId(fields.id)
+    if (decisionsById.has(id)) {
+      throw new Error(`generate-rfds: duplicate decision id "${id}" in ${fileName}`)
+    }
+
+    const number = decisionNumber(id)
+    const rawStatus = fields.status.toLowerCase()
+    const status = VALID_STATUSES.has(rawStatus) ? rawStatus : 'decided'
+    const slug = fileName.replace(/\.md$/, '')
+    const category = categoryByFile.get(fileName) ?? FALLBACK_CATEGORY
+    const sourceHash = computeSourceHash(filePath)
+
+    fileToId.set(fileName, id)
+    decisionsById.set(id, {
+      id,
+      number,
+      slug,
+      fileName,
+      rawTitle: fields.title,
+      status,
+      date: fields.date,
+      category,
+      sourceHash,
+      supersedes: deduplicateIds(fields.supersedes ?? []),
+      supersededBy: deduplicateIds(fields.superseded_by ?? []),
+      refines: deduplicateIds(fields.refines ?? []),
+      refinedBy: deduplicateIds(fields.refined_by ?? []),
+      specs: (fields.specs ?? []).map(spec => spec.replace(/^\.?\//, '')),
+    })
+  }
+
+  return {
+    decisionsById,
+    fileToId,
+    categoryOrder,
+    rawTotal: decisionsById.size,
+  }
+}
+
+export function loadCuratedRfds() {
+  if (!existsSync(curatedRfdsDir)) {
+    return []
+  }
+
+  const fileNames = readdirSync(curatedRfdsDir)
+    .filter(name => /^D\d+.*\.md$/.test(name))
+    .sort()
+
+  const curated = []
+  for (const fileName of fileNames) {
+    const filePath = resolve(curatedRfdsDir, fileName)
+    const raw = readFileSync(filePath, 'utf8')
+    const { fields, body } = parseFrontMatter(raw, fileName)
+
+    const id = fields.id ? normalizeDecisionId(fields.id) : ''
+    const visibility = (fields.visibility ?? '').toLowerCase()
+    const parsedReadingMinutes =
+      fields.readingMinutes !== undefined && fields.readingMinutes.length > 0
+        ? Number.parseInt(fields.readingMinutes, 10)
+        : undefined
+
+    curated.push({
+      fileName,
+      filePath,
+      id,
+      visibility,
+      sourceHash: fields.sourceHash ?? '',
+      title: fields.title ?? '',
+      tldr: fields.tldr ?? '',
+      whyItMatters: fields.whyItMatters ?? '',
+      keyTradeoff: fields.keyTradeoff ?? '',
+      readingMinutes:
+        parsedReadingMinutes !== undefined && Number.isFinite(parsedReadingMinutes) && parsedReadingMinutes > 0
+          ? parsedReadingMinutes
+          : undefined,
+      body,
+    })
+  }
+
+  return curated
 }
 
 function writeIfChanged(filePath, nextContent) {
@@ -729,60 +799,50 @@ function writeIfChanged(filePath, nextContent) {
 }
 
 export function generateRfds() {
-  const readmeText = readFileSync(resolve(decisionsDir, 'README.md'), 'utf8')
-  const { categoryOrder, categoryByFile } = parseReadmeCategories(readmeText)
+  const { decisionsById, fileToId, categoryOrder, rawTotal } = loadRawDecisions()
+  const curatedEntries = loadCuratedRfds()
 
-  const fileNames = readdirSync(decisionsDir)
-    .filter(name => /^D\d+.*\.md$/.test(name))
-    .sort()
+  const publishedCurated = []
+  const seenCuratedIds = new Set()
 
-  const parsedEntries = []
-  const fileToId = new Map()
-  const seenIds = new Set()
+  for (const curated of curatedEntries) {
+    if (!curated.id) {
+      throw new Error(`generate-rfds: ${curated.fileName} is missing required front matter field "id"`)
+    }
+    if (!VALID_VISIBILITIES.has(curated.visibility)) {
+      throw new Error(
+        `generate-rfds: ${curated.fileName} has invalid visibility "${curated.visibility}" (expected featured, public, or internal)`,
+      )
+    }
+    if (seenCuratedIds.has(curated.id)) {
+      throw new Error(`generate-rfds: duplicate curated RFD id "${curated.id}" in ${curated.fileName}`)
+    }
+    seenCuratedIds.add(curated.id)
 
-  for (const fileName of fileNames) {
-    const raw = readFileSync(resolve(decisionsDir, fileName), 'utf8')
-    const { fields, body } = parseFrontMatter(raw, fileName)
-
-    if (!fields.id || !fields.title || !fields.status || !fields.date) {
-      throw new Error(`generate-rfds: ${fileName} is missing required front matter (id, title, status, date)`)
+    if (curated.visibility === 'internal') {
+      continue
     }
 
-    const id = normalizeDecisionId(fields.id)
-    if (seenIds.has(id)) {
-      throw new Error(`generate-rfds: duplicate decision id "${id}" in ${fileName}`)
+    const rawDecision = decisionsById.get(curated.id)
+    if (rawDecision === undefined) {
+      throw new Error(
+        `generate-rfds: curated file ${curated.fileName} references "${curated.id}", which does not exist in decisions/`,
+      )
     }
-    seenIds.add(id)
 
-    const number = decisionNumber(id)
-    const rawStatus = fields.status.toLowerCase()
-    const status = VALID_STATUSES.has(rawStatus) ? rawStatus : 'decided'
-    const slug = fileName.replace(/\.md$/, '')
-    const category = categoryByFile.get(fileName) ?? FALLBACK_CATEGORY
+    if (!curated.title || !curated.tldr || !curated.whyItMatters || !curated.keyTradeoff) {
+      throw new Error(
+        `generate-rfds: ${curated.fileName} must define title, tldr, whyItMatters, and keyTradeoff`,
+      )
+    }
 
-    fileToId.set(fileName, id)
-    parsedEntries.push({
-      id,
-      number,
-      slug,
-      fileName,
-      title: fields.title,
-      status,
-      date: fields.date,
-      decidedBy: fields.decided_by || '',
-      category,
-      supersedes: deduplicateIds(fields.supersedes ?? []),
-      supersededBy: deduplicateIds(fields.superseded_by ?? []),
-      refines: deduplicateIds(fields.refines ?? []),
-      refinedBy: deduplicateIds(fields.refined_by ?? []),
-      specs: (fields.specs ?? []).map(spec => spec.replace(/^\.?\//, '')),
-      body,
-    })
+    publishedCurated.push({ curated, raw: rawDecision })
   }
 
-  parsedEntries.sort((a, b) => a.number - b.number)
+  publishedCurated.sort((a, b) => a.raw.number - b.raw.number)
 
-  const usedCategories = new Set(parsedEntries.map(entry => entry.category))
+  const publishedIds = new Set(publishedCurated.map(item => item.raw.id))
+  const usedCategories = new Set(publishedCurated.map(item => item.raw.category))
   const categories = categoryOrder.filter(cat => usedCategories.has(cat))
   if (usedCategories.has(FALLBACK_CATEGORY) && !categories.includes(FALLBACK_CATEGORY)) {
     categories.push(FALLBACK_CATEGORY)
@@ -791,35 +851,77 @@ export function generateRfds() {
   mkdirSync(generatedRfdsDir, { recursive: true })
 
   const indexEntries = []
-  const counts = { total: parsedEntries.length, decided: 0, refined: 0, superseded: 0, reversed: 0 }
+  const unpublishedFiles = {}
+  const counts = {
+    total: publishedCurated.length,
+    featured: 0,
+    decided: 0,
+    refined: 0,
+    superseded: 0,
+    reversed: 0,
+  }
   const expectedFiles = new Set()
   let writtenFiles = 0
 
-  for (const entry of parsedEntries) {
-    counts[entry.status] += 1
-    const bodyWithoutH1 = stripLeadingH1(entry.body)
-    const summary = extractSummary(bodyWithoutH1)
-    const html = renderMarkdownBlocks(bodyWithoutH1, fileToId, new Map())
+  for (const { curated, raw } of publishedCurated) {
+    counts[raw.status] += 1
+    const isFeatured = curated.visibility === 'featured'
+    if (isFeatured) {
+      counts.featured += 1
+    }
+
+    for (const relatedId of [
+      ...raw.supersedes,
+      ...raw.supersededBy,
+      ...raw.refines,
+      ...raw.refinedBy,
+    ]) {
+      if (!publishedIds.has(relatedId)) {
+        const targetRaw = decisionsById.get(relatedId)
+        if (targetRaw !== undefined) {
+          unpublishedFiles[relatedId] = targetRaw.fileName
+        }
+      }
+    }
+
+    const bodyWithoutH1 = stripLeadingH1(curated.body)
+    const readingMinutes =
+      curated.readingMinutes ??
+      estimateReadingMinutes([curated.tldr, curated.whyItMatters, curated.keyTradeoff, bodyWithoutH1])
+    const html = replaceBrandPlaceholder(
+      renderMarkdownBlocks(bodyWithoutH1, fileToId, publishedIds, new Map()),
+    )
+
+    const title = replaceBrandPlaceholder(curated.title)
+    const tldr = replaceBrandPlaceholder(curated.tldr)
+    const whyItMatters = replaceBrandPlaceholder(curated.whyItMatters)
+    const keyTradeoff = replaceBrandPlaceholder(curated.keyTradeoff)
 
     indexEntries.push({
-      id: entry.id,
-      number: entry.number,
-      slug: entry.slug,
-      fileName: entry.fileName,
-      title: entry.title,
-      status: entry.status,
-      date: entry.date,
-      decidedBy: entry.decidedBy,
-      category: entry.category,
-      summary,
-      supersedes: entry.supersedes,
-      supersededBy: entry.supersededBy,
-      refines: entry.refines,
-      refinedBy: entry.refinedBy,
-      specs: entry.specs,
+      id: raw.id,
+      number: raw.number,
+      slug: raw.slug,
+      fileName: raw.fileName,
+      visibility: curated.visibility,
+      isFeatured,
+      title,
+      tldr,
+      whyItMatters,
+      keyTradeoff,
+      readingMinutes,
+      status: raw.status,
+      date: raw.date,
+      category: raw.category,
+      summary: tldr,
+      rawSourceUrl: `${REPO_URL_PLACEHOLDER}/blob/main/decisions/${raw.fileName}`,
+      supersedes: raw.supersedes,
+      supersededBy: raw.supersededBy,
+      refines: raw.refines,
+      refinedBy: raw.refinedBy,
+      specs: raw.specs,
     })
 
-    const detailFileName = `${entry.id}.ts`
+    const detailFileName = `${raw.id}.ts`
     expectedFiles.add(detailFileName)
     const detailSource = [
       '// Generated by web/scripts/generate-rfds.mjs — do not edit.',
@@ -832,28 +934,35 @@ export function generateRfds() {
     }
   }
 
-  // Prune stale generated RFD detail modules if a decision file was removed.
   for (const existing of readdirSync(generatedRfdsDir)) {
     if (existing.endsWith('.ts') && !expectedFiles.has(existing)) {
       unlinkSync(resolve(generatedRfdsDir, existing))
+      writtenFiles += 1
     }
   }
 
   const indexSource = [
     '// Generated by web/scripts/generate-rfds.mjs — do not edit.',
     "export type RfdStatus = 'decided' | 'refined' | 'superseded' | 'reversed'",
+    "export type RfdVisibility = 'featured' | 'public'",
     '',
     'export interface RfdMeta {',
     '  readonly id: string',
     '  readonly number: number',
     '  readonly slug: string',
     '  readonly fileName: string',
+    '  readonly visibility: RfdVisibility',
+    '  readonly isFeatured: boolean',
     '  readonly title: string',
+    '  readonly tldr: string',
+    '  readonly whyItMatters: string',
+    '  readonly keyTradeoff: string',
+    '  readonly readingMinutes: number',
     '  readonly status: RfdStatus',
     '  readonly date: string',
-    '  readonly decidedBy: string',
     '  readonly category: string',
     '  readonly summary: string',
+    '  readonly rawSourceUrl: string',
     '  readonly supersedes: readonly string[]',
     '  readonly supersededBy: readonly string[]',
     '  readonly refines: readonly string[]',
@@ -863,6 +972,7 @@ export function generateRfds() {
     '',
     'export interface RfdStatusCounts {',
     '  readonly total: number',
+    '  readonly featured: number',
     '  readonly decided: number',
     '  readonly refined: number',
     '  readonly superseded: number',
@@ -870,10 +980,14 @@ export function generateRfds() {
     '}',
     '',
     `export const RFD_REPO_URL_PLACEHOLDER = ${JSON.stringify(REPO_URL_PLACEHOLDER)}`,
+    `export const RFD_BRAND_NAME_PLACEHOLDER = ${JSON.stringify(BRAND_NAME_PLACEHOLDER)}`,
+    `export const RFD_RAW_TOTAL = ${rawTotal}`,
     '',
     `export const RFD_CATEGORIES: readonly string[] = ${JSON.stringify(categories)}`,
     '',
     `export const RFD_COUNTS: RfdStatusCounts = ${JSON.stringify(counts)}`,
+    '',
+    `export const RFD_UNPUBLISHED_FILES: Readonly<Record<string, string>> = ${JSON.stringify(unpublishedFiles)}`,
     '',
     `export const RFD_INDEX: readonly RfdMeta[] = ${JSON.stringify(indexEntries)}`,
     '',
@@ -884,7 +998,9 @@ export function generateRfds() {
   }
 
   return {
-    total: parsedEntries.length,
+    total: publishedCurated.length,
+    featured: counts.featured,
+    rawTotal,
     categories: categories.length,
     counts,
     writtenFiles,
@@ -897,8 +1013,8 @@ const isDirectRun =
 if (isDirectRun) {
   const result = generateRfds()
   console.log(
-    `generate-rfds: ${result.total} records across ${result.categories} categories ` +
-      `(decided: ${result.counts.decided}, refined: ${result.counts.refined}, ` +
+    `generate-rfds: ${result.total} curated public RFDs (${result.featured} featured, from ${result.rawTotal} raw records) ` +
+      `across ${result.categories} categories (decided: ${result.counts.decided}, refined: ${result.counts.refined}, ` +
       `superseded: ${result.counts.superseded}, reversed: ${result.counts.reversed}; ` +
       `updated ${result.writtenFiles} file(s))`,
   )
