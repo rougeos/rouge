@@ -1,5 +1,6 @@
 // How the menu bar sits with a camera housing (T606), for the owner's design round: the bar beside
-// the housing, as tall as the strip it cuts into, or the bar below that strip, which stays black.
+// the housing and exactly as tall (the owner, 2026-12-26: "Let's align the height of the menu bar
+// exactly to the notch height."), or the bar below it, with black on both sides of the housing.
 // The switch changes one desktop in place. The menus, the now playing item and the overlays of a
 // system change are the prototypes' own (Desktop, BarCenter), so what is tried here is where they
 // go. The screen, the housing, the app with many menus and the tracks are made up.
@@ -34,10 +35,8 @@ type MenuList = "short" | "long";
 const TITLE = "Menu bar: with a camera housing (try)";
 const FIXTURE = `${FILES}\n${MESSAGES}`;
 
-/** The made-up screen, how much of it is shown from its top, the strip its housing cuts into, and
- *  the housing. */
+/** The made-up screen, how much of it is shown from its top, and its housing. */
 const SCREEN = { w: 1480, h: 920, shownH: 520 } as const;
-const STRIP_H = 36;
 const HOUSING = { w: 220, h: 34 } as const;
 
 /** What the now playing item takes on each side of the housing (NowPlayingNotch). It is kept free
@@ -76,7 +75,7 @@ const LONG_APP: { name: string; menus: AppMenu[] } = {
 };
 
 const NOTES: readonly string[] = [
-  "Beside the housing (my pick): the bar is as tall as the strip, its text the same size, and windows get the whole screen under it. Below it: the strip stays black, the bar comes under it, and windows lose the bar's height.",
+  "Beside the housing (my pick): the bar is exactly as tall as the housing, its text the same size, and windows get the whole screen under it. Below it: the screen stays black beside the housing, the bar comes under it, and windows lose the bar's height.",
   "Many menus: those that do not fit go on after the housing. If they need more room, Wi-Fi gives way first, then sound, then the battery; the clock stays.",
   "The volume and Caps Lock come out from under the housing. The now playing item sits around it, as you settled; with many menus and the bar below, it gives way to them.",
 ];
@@ -179,8 +178,8 @@ const BarWithHousing: FC = () => {
 
   const isBeside = k.place === "beside";
   const isLong = k.menus === "long";
-  const barHeight = isBeside ? STRIP_H : DESKTOP_BAR.h;
-  const top = isBeside ? 0 : STRIP_H;
+  const barHeight = isBeside ? HOUSING.h : DESKTOP_BAR.h;
+  const top = isBeside ? 0 : HOUSING.h;
   const isItemShown = isBeside || !isLong;
 
   const send = (change: SystemChange) => setReport(r => ({ serial: (r?.serial ?? 0) + 1, change }));
