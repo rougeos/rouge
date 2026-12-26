@@ -203,9 +203,11 @@ pub struct Frame {
     /// The dark layer of a stuck window, cut the same (with `round`):
     /// where, and its one black pixel.
     pub dim_round: Option<(Rectangle<i32, Logical>, MemoryRenderBuffer)>,
-    /// A server frame's bar, its buttons and its title (decorations.rs),
-    /// over the window.
+    /// A server frame's buttons and its title (decorations.rs), or a shaped
+    /// window's controls, over the window.
     pub bar: Vec<Slice>,
+    /// What a server frame's bar is behind them.
+    pub ground: Option<Ground>,
     /// What the window's mode lets be seen of its surfaces (mode.rs;
     /// logical, absolute): a too-large buffer cropped.
     pub clip: Option<Rectangle<i32, Logical>>,
@@ -227,6 +229,19 @@ pub struct Frame {
     pub outline: Option<(Rectangle<i32, Logical>, u32, bool)>,
 }
 
+/// The ground of a server frame's bar: our own windows' (T828), so the
+/// renderer draws it as it draws their material, by the same code (blur.rs,
+/// fill.rs).
+#[derive(Clone, Copy, Debug)]
+pub struct Ground {
+    /// The bar (logical, absolute).
+    pub bar: Rectangle<i32, Logical>,
+    /// The whole frame's rounded outline, which cuts it: its rectangle and
+    /// its radius in points. None: square.
+    pub outline: Option<(Rectangle<i32, Logical>, u32)>,
+    pub is_dark: bool,
+}
+
 /// How dark the layer over a window that is not answering is.
 pub const STUCK_DIM: f32 = 0.35;
 /// The spinner's side, in points.
@@ -240,6 +255,7 @@ impl Frame {
         self.shadow.is_some()
             || self.round.is_some()
             || !self.bar.is_empty()
+            || self.ground.is_some()
             || self.clip.is_some()
             || self.backdrop.is_some()
             || self.dim.is_some()
@@ -274,7 +290,7 @@ pub const SPINNER_MIN: i32 = 16;
 
 /// A window cut to its rounded rectangle (render.rs, `RoundClip`): its
 /// geometry (logical, absolute), its radius in points, and whether only its
-/// bottom corners are round (a server frame's bar rounds its own top).
+/// bottom corners are round (a server frame's top ones are its bar's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Round {
     pub rect: Rectangle<i32, Logical>,
@@ -287,7 +303,7 @@ pub struct Round {
 
 /// What a window is rounded and shadowed by: its radius, the rectangle the
 /// shadow goes around, and whether only the bottom corners are cut (a
-/// server frame's bar rounds its own top).
+/// server frame's top ones are its bar's).
 pub struct Shape {
     pub radius: u32,
     pub shadow: Rectangle<i32, Logical>,
@@ -399,9 +415,9 @@ impl Comp {
             // One that shows it by itself is not shown stuck twice (T662).
             let stuck = !self.answering(w) && !self.shows_not_answering(w);
             // A server frame: our radius, the shadow around the whole frame,
-            // the content's bottom corners (the bar rounds its own top).
-            // Otherwise the radius the window declared, around its content.
-            let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
+            // the content's bottom corners (the bar's ground is cut at the
+            // top). Otherwise the radius the window declared, around its content.
+            let shape = match self.frame_rect(w).filter(|_| frame.ground.is_some()) {
                 Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
                 // A shape object's radius (0: square, no shadow), else the
                 // check's test radius.
@@ -603,6 +619,9 @@ impl Comp {
             }
         }));
 
+        if let Some(ground) = &mut frame.ground {
+            ground.outline = Some((around, r));
+        }
         // The rim, the same with the keyboard and without it: around the
         // same rectangle, its picture's edges on the window's own.
         if bottom_only {

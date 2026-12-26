@@ -7,7 +7,8 @@
 //! its place, scale and what was behind it), and `Health`.
 //!
 //! - **Admission** (`admit`): materials in order, the shell's first, then the focused window's
-//!   (and its popups'), then the rest front to back; admitted while there are at most
+//!   (and its popups'), then the rest front to back, and the bars the compositor draws last (so
+//!   that one never takes the blur from an app's own window); admitted while there are at most
 //!   `ADMIT_MAX` of them and the sum of their pictures' bytes stays within the memory cap. From
 //!   the first that does not fit on, every one is drawn without. A material not on the output
 //!   or wholly covered (blur.rs) takes no part and takes no room; at most `LOOKED_MAX` are
@@ -53,12 +54,12 @@ pub const REST: Duration = Duration::from_millis(500);
 pub const LOOKED_MAX: usize = 4 * ADMIT_MAX;
 
 /// Which materials are admitted (the module's rule). `ranks`: each material's, front to back
-/// (0 the shell's, 1 the focused window's and its popups', 2 any other). `look(k)`: the bytes
+/// (0 the shell's, 1 the focused window's and its popups', 2 any other, 3 a bar's). `look(k)`: the bytes
 /// of the picture of the material at `k`, or None when it takes no part (not on the output, or
 /// wholly covered); called in admission order, at most `LOOKED_MAX` times.
 pub fn admit(ranks: &[u8], max: usize, kept_max: usize, mut look: impl FnMut(usize) -> Option<usize>) -> Vec<bool> {
     let mut order: Vec<usize> = (0..ranks.len()).collect();
-    order.sort_by_key(|&k| (ranks[k].min(2), k));
+    order.sort_by_key(|&k| (ranks[k].min(3), k));
     let mut out = vec![false; ranks.len()];
     let (mut n, mut bytes) = (0usize, 0usize);
     for k in order.into_iter().take(LOOKED_MAX) {
@@ -291,6 +292,17 @@ mod tests {
         assert_eq!(run(&mats, 3 * OUT / 2), vec![false, true, false, true, true]);
         // Room for four: the first of the others, front to back.
         assert_eq!(run(&mats, 2 * OUT), vec![true, true, false, true, true]);
+    }
+
+    /// A bar's comes after every app's own, wherever it is in the scene.
+    #[test]
+    fn a_bar_takes_no_apps_place() {
+        let mut mats = vec![(3u8, Some(0.0)); 3];
+        mats.extend([(2, Some(0.0)); ADMIT_MAX - 1]);
+        let a = run(&mats, usize::MAX);
+        assert!(a[3..].iter().all(|x| *x), "every app's own");
+        assert_eq!(a[..3], [true, false, false], "then the bars, front to back");
+        assert_eq!(run(&[(3, Some(1.0)), (2, Some(1.5))], 2 * OUT), vec![false, true], "nor its memory");
     }
 
     /// The count cap: past `ADMIT_MAX`, drawn without, whatever the room.

@@ -472,10 +472,29 @@ pub fn parts_px(surface: &WlSurface, origin: Point<i32, Physical>, scale: f64) -
     out
 }
 
+/// Whose material (and fill, fill.rs) it is, from frame to frame: a surface's own, or that of the
+/// bar the compositor draws above it.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Key {
+    surface: ObjectId,
+    is_bar: bool,
+}
+
+impl Key {
+    pub fn of(surface: &WlSurface) -> Key {
+        Key { surface: surface.id(), is_bar: false }
+    }
+
+    /// That of the bar above it.
+    pub fn bar(self) -> Key {
+        Key { is_bar: true, ..self }
+    }
+}
+
 /// A surface's material in the scene: drawn behind the surface, from the
 /// picture its prepass gives it.
 pub struct MaterialElement<T> {
-    key: ObjectId,
+    key: Key,
     parts: Vec<PxPart>,
     /// The window's rounded outline, which cuts the parts (coverage rule).
     outline: Option<PxPart>,
@@ -493,15 +512,16 @@ pub struct MaterialElement<T> {
     /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
     pub claims: Claims,
-    /// How many elements right behind it are its window's own shadow: not
-    /// in its backdrop (it is drawn in front of them: the blur reads the
-    /// pixels beside the window too, where the shadow would darken it).
+    /// How many elements right behind it are its window's own: not in its
+    /// backdrop. Its shadow (it is drawn in front of it: the blur reads the
+    /// pixels beside the window too, where the shadow would darken it), and
+    /// for a bar's material the window's surfaces before that.
     pub skip: usize,
     /// Its window is being moved or resized by the compositor's own grab
     /// (pixman's move rule): set where the scene is built, never by a client.
     pub grabbed: bool,
-    /// Which go first to take part (schedule.rs, `taking_part`): 0 the
-    /// shell's, 1 the focused window's and its popups', 2 any other. Set
+    /// Which go first to take part (schedule.rs, `admit`): 0 the shell's,
+    /// 1 the focused window's and its popups', 2 any other, 3 a bar's. Set
     /// where the scene is built, never by a client.
     pub rank: u8,
 }
@@ -522,7 +542,7 @@ impl<T> MaterialElement<T> {
             None => geo,
         };
         Some(MaterialElement {
-            key: surface.id(),
+            key: Key::of(surface),
             parts,
             outline,
             geo,
@@ -538,6 +558,12 @@ impl<T> MaterialElement<T> {
             grabbed: false,
             rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
         })
+    }
+
+    /// The material of the bar above that surface, not the surface's own: it takes part after
+    /// every app's own.
+    pub fn of_bar(self) -> MaterialElement<T> {
+        MaterialElement { key: self.key.bar(), rank: 3, ..self }
     }
 
     /// Its parts and outline cut to `guard` (the output, grown by more than a corner's curve and
@@ -1152,7 +1178,7 @@ impl<P> Sets<P> {
 
 /// The materials' pictures and the blur's health across frames, and what the check reads.
 pub struct Cache<T> {
-    entries: HashMap<ObjectId, Entry<T>>,
+    entries: HashMap<Key, Entry<T>>,
     scratch: Scratch,
     /// Every admitted material blurred again at the next prepass (the check's timing of a frame
     /// where everything behind moved).
@@ -1566,7 +1592,7 @@ fn changed_in<'a>(
 }
 
 /// Where the backdrop of the material at `i` starts in the frame's list:
-/// past its own window's shadow.
+/// past what is its own window's (`skip`).
 fn start<R>(elems: &[OutElem<R>], i: usize) -> usize
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
@@ -1650,24 +1676,23 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     }
-    // First: a blur reads the fills of the windows behind it.
     share(elems, scale);
-    crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
-    prepass(r, elems, scale, out, cache, false, |r, scratch, old, stats, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, stats));
+    let fill = |r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], fills: &mut _| crate::fill::prepass_gles(r, elems, scale, out, fills, made);
+    prepass(r, elems, scale, out, cache, false, fill, |r, scratch, old, stats, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, stats));
     share(elems, scale);
 }
 
 /// Gives every admitted material of `elems` its picture (pixman), as `prepass_gles`.
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
-    crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats));
+    let fill = |r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], fills: &mut _| crate::fill::prepass_pixman(r, elems, scale, out, fills);
+    prepass(r, elems, scale, out, cache, true, fill, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats));
     share(elems, scale);
 }
 
 /// A material's own geometry, as the prepass reads it after `enter`.
 struct Own {
-    key: ObjectId,
+    key: Key,
     parts: Vec<PxPart>,
     outline: Option<PxPart>,
     geo: Rect,
@@ -1680,14 +1705,29 @@ struct Own {
 /// back to front, kept or blurred (schedule.rs, `decide`). Back to front, a material sees the
 /// new pictures of those behind it in the same frame. `masked`: the picture holds the coverage
 /// (pixman: reused only with the same mask, and the move rule).
-fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, mut blur: F)
-where
+///
+/// `fill` is the fills' own prepass (fill.rs), which comes first: a blur reads the fills of the
+/// windows behind it. A bar's fill is of another color where nothing is blurred behind it
+/// (`Cache::settle` there), which the admission says: the few frames in which that changes for
+/// one run it again.
+#[allow(clippy::too_many_arguments)]
+fn prepass<R, F>(
+    r: &mut R,
+    elems: &mut [OutElem<R>],
+    scale: f64,
+    out: Size<i32, Physical>,
+    cache: &mut Cache<R::TextureId>,
+    masked: bool,
+    fill: impl Fn(&mut R, &mut [OutElem<R>], &mut crate::fill::Cache<R::TextureId>),
+    mut blur: F,
+) where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
     // Given the picture kept before (to be written again) and the counts to add to.
     // Gives the texture and the pass's pixels it covers.
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
+    fill(r, elems, &mut cache.fills);
     let t0 = Instant::now();
     cache.again |= cache.reblur;
     let out_rect = Rectangle::from_size(out);
@@ -1713,6 +1753,9 @@ where
                 m.take_no_part();
             }
         }
+        if cache.fills.settle(elems, |_| false) {
+            fill(r, elems, &mut cache.fills);
+        }
         cache.entries.clear();
         cache.scratch = Scratch::default();
         cache.stats.materials = idx.len();
@@ -1735,12 +1778,15 @@ where
     let mats: Vec<(usize, Option<Rect>)> = idx.iter().zip(&places).map(|(&i, p)| (i, p.as_ref().map(|(_, at)| *at))).collect();
     let wanted = wanted(&mats, |at| region_of(at, out_rect, scale), |i, at| covered(elems, i, at, scale));
     let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| mats[k].1.filter(|_| wanted[k]).map(charged));
-    let keys: HashSet<ObjectId> =
+    let keys: HashSet<Key> =
         idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
+    if cache.fills.settle(elems, |k| keys.contains(k)) {
+        fill(r, elems, &mut cache.fills);
+    }
     cache.entries.retain(|k, _| keys.contains(k));
     // An admitted one's old picture that no longer fits (another size or scale) goes now, not at
     // its turn: the pictures held never pass what admission summed.
-    let fits: Vec<(ObjectId, Rect)> = (0..idx.len())
+    let fits: Vec<(Key, Rect)> = (0..idx.len())
         .filter(|&k| admitted[k])
         .filter_map(|k| match (&elems[idx[k]], &places[k]) {
             (OutElems::Material(m), Some((_, at))) => Some((m.key.clone(), *at)),
@@ -1917,6 +1963,9 @@ where
             el.inside = inside_px;
             el.edges = edges_px;
         }
+    }
+    if failed && cache.fills.settle(elems, |k| cache.entries.get(k).is_some_and(|e| e.tex.is_some())) {
+        fill(r, elems, &mut cache.fills);
     }
     cache.finish(t0, Some(failed));
 }
@@ -3246,7 +3295,7 @@ mod tests {
         let white = vec![255u8; (n * n * 4) as usize];
         let tex = r.import_memory(&white, Fourcc::Abgr8888, (n, n).into(), false).unwrap();
         let m = MaterialElement {
-            key: ObjectId::null(),
+            key: Key { surface: ObjectId::null(), is_bar: false },
             parts: vec![PxPart::new(whole, [0.0; 4])],
             outline: None,
             geo: whole,
@@ -3419,7 +3468,7 @@ mod tests {
         e.made = Made { scale: 1.0, at: at(0, 0, 500, 400), region: at(0, 0, 640, 512), mask: None };
         (e.last, e.moved_at) = (Some(at(10, 10, 100, 100)), Some(t0));
         let mut c = Cache::<()>::default();
-        c.entries.insert(ObjectId::null(), e);
+        c.entries.insert(Key { surface: ObjectId::null(), is_bar: false }, e);
         let ms = Duration::from_millis;
         assert_eq!((c.wakes_in(t0), c.wakes_in(t0 + ms(200)), c.wakes_in(t0 + REST + ms(9))), (Some(REST), Some(REST - ms(200)), Some(ms(0))));
         c.finish(t0, Some(false));

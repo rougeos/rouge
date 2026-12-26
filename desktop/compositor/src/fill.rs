@@ -25,9 +25,15 @@
 //! - **What a frame does for a fill** depends on what its client set, on what is in front of it
 //!   and on when the tint changed, never on the color it comes to (`Look`): the client is not
 //!   told that color, nor can it count it out.
+//! - **A bar's** (decorations.rs; T828) is the compositor's own, in our windows' colors
+//!   (`bar_tones`): the material's over its blur, and the opaque one in every frame that draws no
+//!   blur there (`Cache::settle`), so that the desktop never shows through it sharp.
 //! - **At rest** nothing is drawn: a fill is damage only when its color or its shape changes.
 
-use std::{cmp::Reverse, collections::HashMap};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+};
 
 use smithay::{
     backend::{
@@ -40,11 +46,11 @@ use smithay::{
             utils::{CommitCounter, DamageSet, OpaqueRegions},
         },
     },
-    reexports::wayland_server::{Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size},
 };
 
-use crate::blur::{MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, once, pieces, rects, rows, usual};
+use crate::blur::{Key, MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, once, pieces, rects, rows, usual};
 use crate::damage::{App, Claims};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
@@ -92,6 +98,19 @@ impl Tone {
         let [r, g, b] = self.rgb;
         [m(r), m(g), m(b), self.a]
     }
+}
+
+/// The window's material and its opaque form, in light and in dark: the design's
+/// `--color-material` and `--color-chrome` (kit/design/theme.css), which our own windows are filled
+/// with. A plain test holds them equal (kit/packages/components/test/window-outline.test.mjs).
+const MATERIAL: Tone = Tone { rgb: [255, 255, 255], a: 204 };
+const MATERIAL_DARK: Tone = Tone { rgb: [30, 30, 30], a: 194 };
+const CHROME: Tone = Tone { rgb: [229, 229, 229], a: 255 };
+const CHROME_DARK: Tone = Tone { rgb: [24, 24, 24], a: 255 };
+
+/// What a bar is filled with, over its blur and where nothing is blurred.
+pub fn bar_tones(is_dark: bool) -> (Tone, Tone) {
+    if is_dark { (MATERIAL_DARK, CHROME_DARK) } else { (MATERIAL, CHROME) }
 }
 
 /// Oklab from sRGB (Björn Ottosson's published matrices).
@@ -175,11 +194,14 @@ impl Look {
 
 /// A surface's fill in the scene, drawn once its prepass has given it its pieces.
 pub struct FillElement<T> {
-    key: ObjectId,
+    key: Key,
     /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
     pub claims: Claims,
     fill: Tone,
+    /// A bar's: its tone while nothing is blurred behind it, and whether that is so.
+    unblurred: Option<Tone>,
+    is_unblurred: bool,
     tint: Tint,
     parts: Vec<PxPart>,
     outline: Option<PxPart>,
@@ -201,10 +223,12 @@ impl<T> FillElement<T> {
     pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
         let fill = fill?;
         (!parts.is_empty()).then(|| FillElement {
-            key: surface.id(),
+            key: Key::of(surface),
             app: App::of(surface),
             claims: Claims::default(),
             fill,
+            unblurred: None,
+            is_unblurred: false,
             tint,
             parts,
             outline,
@@ -217,6 +241,17 @@ impl<T> FillElement<T> {
         })
     }
 
+    /// The fill of the bar above that surface, not the surface's own. `unblurred`: its tone in a
+    /// frame that draws no blur behind it, where its material is in the scene (blur.rs).
+    pub fn of_bar(self, unblurred: Option<Tone>) -> FillElement<T> {
+        FillElement { key: self.key.bar(), unblurred, ..self }
+    }
+
+    /// The color asked for, before the tint.
+    fn asked(&self) -> Tone {
+        self.unblurred.filter(|_| self.is_unblurred).unwrap_or(self.fill)
+    }
+
     /// Cut to `guard`, where it enters the prepass (blur.rs, `cut_to`); false: none of it left.
     fn enter(&mut self, guard: Rect) -> bool {
         let (parts, outline, geo) = cut_to(&self.parts, self.outline, guard);
@@ -226,20 +261,21 @@ impl<T> FillElement<T> {
     }
 
     /// Where it is opaque, relative to its place. (In steps it may be many rows: nothing claimed
-    /// of them, only more drawn behind.)
+    /// of them, only more drawn behind. Nor of a bar that has two tones: which one it has comes
+    /// from which materials are given a blur, and what is claimed here decides on that.)
     pub fn claimed(&self) -> &[Rect] {
-        if self.fill.a == 255 && self.inside.len() <= PIECES_MAX { &self.inside } else { &[] }
+        if self.fill.a == 255 && self.unblurred.is_none() && self.inside.len() <= PIECES_MAX { &self.inside } else { &[] }
     }
 
     /// The color it comes to, premultiplied.
     fn tone(&self) -> [u8; 4] {
-        self.fill.tinted(self.tint.by).premultiplied()
+        self.asked().tinted(self.tint.by).premultiplied()
     }
 
     fn look(&self, cuts: bool) -> Look {
         let back = Point::from((self.geo.loc.x.saturating_neg(), self.geo.loc.y.saturating_neg()));
         Look {
-            fill: self.fill,
+            fill: self.asked(),
             turn: self.tint.turn,
             size: self.geo.size,
             parts: self.parts.iter().map(|p| p.shifted(back)).collect(),
@@ -354,7 +390,9 @@ fn work(edges: &[Rect], shapes: usize) -> u64 {
 
 /// The fills across frames, by surface; one that is not in the scene is dropped.
 pub struct Cache<T> {
-    entries: HashMap<ObjectId, Entry<T>>,
+    entries: HashMap<Key, Entry<T>>,
+    /// The bars that nothing was blurred behind when last settled.
+    unblurred: HashSet<Key>,
     /// Another frame is wanted: a fill's corners wait.
     refresh: bool,
     /// OpenGL ES: the one white pixel every fill's edges are drawn from.
@@ -371,7 +409,7 @@ pub struct Cache<T> {
 
 impl<T> Default for Cache<T> {
     fn default() -> Self {
-        Cache { entries: HashMap::new(), refresh: false, white: None, renewed: 0, said: false, pictures: false, in_steps: false }
+        Cache { entries: HashMap::new(), unblurred: HashSet::new(), refresh: false, white: None, renewed: 0, said: false, pictures: false, in_steps: false }
     }
 }
 
@@ -387,6 +425,18 @@ pub struct Stats {
 }
 
 impl<T> Cache<T> {
+    /// Which bars have a blur behind them in this frame (`has`). True: some are to be filled with
+    /// the other tone than their prepass gave them, which is to be run again.
+    pub fn settle<R>(&mut self, elems: &[OutElem<R>], has: impl Fn(&Key) -> bool) -> bool
+    where
+        R: Renderer<TextureId = T> + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+        T: Clone + Texture + Send + 'static,
+    {
+        let bars = || elems.iter().filter_map(|e| if let OutElems::Fill(f) = e { Some(f) } else { None }).filter(|f| f.unblurred.is_some());
+        self.unblurred = bars().filter(|f| !has(&f.key)).map(|f| f.key.clone()).collect();
+        bars().any(|f| f.is_unblurred != self.unblurred.contains(&f.key))
+    }
+
     /// Whether another frame is wanted since last asked.
     pub fn take_refresh(&mut self) -> bool {
         std::mem::take(&mut self.refresh)
@@ -544,9 +594,11 @@ fn prepass<R>(
     let out = Rectangle::from_size(out);
     // 1. What each is now; the entries of those gone from the scene are dropped.
     let mut was = std::mem::take(&mut cache.entries);
-    let mut here: Vec<(usize, ObjectId)> = Vec::new();
+    let mut here: Vec<(usize, Key)> = Vec::new();
     for (i, e) in elems.iter_mut().enumerate() {
         let OutElems::Fill(f) = e else { continue };
+        // As it was last settled: the same again but in a frame that changes it.
+        f.is_unblurred = f.unblurred.is_some() && cache.unblurred.contains(&f.key);
         if !f.enter(guard) || cache.entries.contains_key(&f.key) {
             continue;
         }

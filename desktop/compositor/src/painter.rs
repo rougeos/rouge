@@ -124,7 +124,7 @@ const SPINNER_MAX: usize = 1012 * 1012 * 4;
 /// The store, both sets together. Its worst case: a shown set and a coming
 /// one, each of `WANTED_MAX` pieces of `PIECE_MAX` bytes and a spinner's
 /// sheet (about 104 MiB); what a desktop uses is a few MiB (a shadow and a
-/// mask a radius, a title a window, a sheet while a window is stuck).
+/// rim a radius, a title a window, a sheet while a window is stuck).
 const STORE_MAX: usize = 2 * (WANTED_MAX * PIECE_MAX + SPINNER_MAX);
 /// Pieces stored, both sets together.
 const STORED_MAX: usize = 4 * WANTED_MAX;
@@ -136,12 +136,8 @@ const FALLBACK_MAX: usize = 4 * 1024 * 1024;
 pub const RADIUS_MAX: u32 = 32;
 
 /// The kinds, as on the wire.
-pub const BAR_START: u32 = Kind::BarStart as u32;
-pub const BAR_MIDDLE: u32 = Kind::BarMiddle as u32;
-pub const BAR_END: u32 = Kind::BarEnd as u32;
 pub const BUTTON: u32 = Kind::Button as u32;
 pub const SHADOW: u32 = Kind::Shadow as u32;
-pub const CORNER_MASK: u32 = Kind::CornerMask as u32;
 pub const TITLE: u32 = Kind::Title as u32;
 pub const CURSOR: u32 = Kind::Cursor as u32;
 pub const SPINNER: u32 = Kind::Spinner as u32;
@@ -157,9 +153,7 @@ pub const SPINNER_CELL_MAX: u32 = 92;
 /// The largest piece of a kind, in pixels; None: no such kind.
 fn bound(kind: u32) -> Option<(u32, u32)> {
     Some(match kind {
-        BAR_START | BAR_END => (256, 128),
-        BAR_MIDDLE => (1024, 128),
-        BUTTON | CORNER_MASK => (128, 128),
+        BUTTON => (128, 128),
         CURSOR => (256, 256),
         SHADOW => (SHADOW_SIDE_MAX, SHADOW_SIDE_MAX),
         TITLE => (2048, 128),
@@ -172,10 +166,10 @@ fn bound(kind: u32) -> Option<(u32, u32)> {
 /// Whether a state is one of its kind's.
 fn state_ok(kind: u32, state: u32) -> bool {
     match kind {
-        BAR_START | BAR_MIDDLE | BAR_END | TITLE => state <= 1,
+        TITLE => state <= 1,
         BUTTON => state < 12,
         SHADOW => (1..=RADIUS_MAX).contains(&(state >> 1)),
-        CORNER_MASK | RIM => (1..=RADIUS_MAX).contains(&state),
+        RIM => (1..=RADIUS_MAX).contains(&state),
         CURSOR => state < 256,
         SPINNER => state == 0,
         _ => false,
@@ -283,7 +277,7 @@ fn name_ok(s: &str) -> bool {
 pub struct Piece {
     /// For the kinds drawn as they are.
     buf: Option<MemoryRenderBuffer>,
-    /// For the kinds frames.rs cuts or multiplies (shadow, rim, corner mask):
+    /// For the kinds frames.rs cuts (shadow, rim):
     /// premultiplied ARGB, as in memory.
     px: Option<Vec<u8>>,
     /// The kind's two numbers (a shadow's corner and reach, a cursor's hotspot).
@@ -643,44 +637,35 @@ fn fallback(key: &Key) -> Option<MemoryRenderBuffer> {
 }
 
 /// Fallback pictures, made in code (premultiplied ARGB, as in memory): a
-/// plain light bar (paler when inactive), a gray disc for a button
-/// (lighter when inactive, darker when pressed); nothing for a title or a
-/// corner (square), for a shadow or a rim (frames.rs makes its own), and
-/// nothing for a cursor (the built-in arrow is drawn instead).
+/// gray disc for a button (lighter when inactive, darker when pressed);
+/// nothing for a title, for a shadow or a rim (frames.rs makes its own),
+/// and nothing for a cursor (the built-in arrow is drawn instead).
 pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
-    if !matches!(key.kind, BAR_START | BAR_MIDDLE | BAR_END | BUTTON) {
+    if key.kind != BUTTON {
         return None;
     }
     let (w, h) = (key.width as usize, key.height as usize);
     // Inactive is closer to the ground (paler in light, darker in dark), so
     // that with no painter a person can still tell which window has the
     // keyboard; a pressed button is darker. In the window's own appearance:
-    // a dark window never has a white bar or button (T812).
-    let (light, dark): (u8, u8) = match (key.kind, key.state) {
-        (BUTTON, s) if s % 4 == 2 => (0x50, 0x60),
-        (BUTTON, s) if s % 4 == 3 => (0xc0, 0x48),
-        (BUTTON, _) => (0x80, 0x90),
-        (_, 0) => (0xd8, 0x38),
-        _ => (0xf0, 0x26),
+    // a dark window never has a white button (T812).
+    let (light, dark): (u8, u8) = match key.state % 4 {
+        2 => (0x50, 0x60),
+        3 => (0xc0, 0x48),
+        _ => (0x80, 0x90),
     };
     let v = if key.appearance == Appearance::Dark { dark } else { light };
     let grey = [v, v, v, 0xff];
     let mut px = vec![0u8; w * h * 4];
-    if key.kind == BUTTON {
-        let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);
-        for y in 0..h {
-            for x in 0..w {
-                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-                let a = (r - d + 0.5).clamp(0.0, 1.0);
-                let i = (y * w + x) * 4;
-                for (j, g) in grey.iter().enumerate() {
-                    px[i + j] = (*g as f32 * a).round() as u8;
-                }
+    let (cx, cy, r) = (w as f32 / 2.0, h as f32 / 2.0, w.min(h) as f32 / 2.0);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let a = (r - d + 0.5).clamp(0.0, 1.0);
+            let i = (y * w + x) * 4;
+            for (j, g) in grey.iter().enumerate() {
+                px[i + j] = (*g as f32 * a).round() as u8;
             }
-        }
-    } else {
-        for c in px.as_chunks_mut::<4>().0 {
-            c.copy_from_slice(&grey);
         }
     }
     Some(px)
@@ -1164,13 +1149,13 @@ mod tests {
         assert!(s.numbers_ok(50, 50) && s.numbers_ok(0, 0) && !s.numbers_ok(51, 0) && !s.numbers_ok(10, 11) && !s.numbers_ok(-1, 0));
         let c = Key::new(CURSOR, 0, 32, 32, 120, l, "default").unwrap();
         assert!(c.numbers_ok(31, 0) && !c.numbers_ok(32, 0));
-        let b = Key::new(BAR_MIDDLE, 0, 10, 10, 120, l, "").unwrap();
+        let b = Key::new(BUTTON, 0, 10, 10, 120, l, "").unwrap();
         assert!(b.numbers_ok(0, 0) && !b.numbers_ok(1, 0));
     }
 
     #[test]
     fn set_keeps_its_total() {
-        let k = |w| Key::new(BAR_MIDDLE, 0, w, 1, 120, Appearance::Light, "").unwrap();
+        let k = |w| Key::new(BUTTON, 0, w, 1, 120, Appearance::Light, "").unwrap();
         let piece = |bytes| Piece { buf: None, px: None, a: 0, b: 0, number: 0, bytes, used: 0 };
         let mut s = Set::new("a".into());
         s.insert(k(1), piece(4));
@@ -1235,7 +1220,7 @@ mod tests {
         // They stay open while others are wanted: no more titles, the rest goes on.
         let open: Vec<&Key> = ask.iter().collect();
         assert_eq!(to_ask(vec![title("new"), button(0), button(4)], &open), [button(4)]);
-        let full: Vec<Key> = (0..OUTSTANDING_MAX as u32).map(|w| Key::new(BAR_MIDDLE, 0, w + 1, 1, 120, Appearance::Light, "").unwrap()).collect();
+        let full: Vec<Key> = (0..OUTSTANDING_MAX as u32).map(|w| Key::new(BUTTON, 0, w + 1, 1, 120, Appearance::Light, "").unwrap()).collect();
         assert!(to_ask(vec![button(4)], &full.iter().collect::<Vec<_>>()).is_empty());
 
         // A title that changes goes behind one that was there already.
