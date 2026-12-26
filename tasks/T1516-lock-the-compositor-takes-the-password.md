@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T08:47Z
+updated: 2026-12-26T05:57Z
 parent: T1276
 ---
 
@@ -84,3 +84,9 @@ The lock screen's approved look comes later, with a program of its own (step 5).
   - An earlier job (gh-51753232211) ended green and had measured main alone: the branch's build had failed in it. It counts for nothing.
   - The framework run on the merged branch (51750801193) is green on arm64, x86_64 and both macOS versions, 0 FAIL. One check was not judged, the canvas's switch on a slow x86_64 runner; arm64 judged it.
   - The desktop run is not repeated now. The tree that lands gets both whole runs again, after the second outside reading, and lands only on green ones.
+- 2026-12-26T05:44Z Merged with main after the twenty-third build (e7e263ddd on kit/lock-password).
+  - The password's field is kept for each screen's scale now, as the padlock is.
+  - It is being compiled, with the lock's steps, before the second outside reading.
+- 2026-12-26T05:57Z The merged branch compiles, and the lock's steps pass on both painters (733 checks, gh-51904438257).
+  - A new check sees the field on two screens at two scales, each in its own size (43719b33e). A planted fault turns its four lines red (gh-51905438725).
+  - Next: the second outside reading, on this head.

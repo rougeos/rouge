@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T19:04Z
+updated: 2026-12-26T06:12Z
 parent: T535
 ---
 
@@ -59,3 +59,5 @@ Menus cannot leave their window by default (T535) before this is repaired.
 - 2026-12-25T18:37Z Built and proven; it waits for the whole run of the branch it shares with T1543 (51828046857), and lands with it. The coordinator holds it until then.
 - 2026-12-25T19:04Z checked: The check is red on the code before the repair, and the whole kit run is read
 - 2026-12-25T19:04Z The whole kit run of the branch it shares with T1543 is read (51828046857 on 30b150b4f): green on arm64, x86_64 and both macOS jobs, nothing of main's list missing. Red on the code before the repair: gh-51808805872, 10 of 10. It lands with T1543.
+- 2026-12-26T06:12Z Seen once on main without a slow app: `os.surface.outside` red on x86_64 in run 51902852378 (the menu closed, and the button under the press was pressed), for the first time in the 493 logs kept. It fits this fault, whose repair is on the branch that waits with T1543; not shown by a trace of that run.
+  - Only a window's menu in a surface of its own has it, which is off by default.
