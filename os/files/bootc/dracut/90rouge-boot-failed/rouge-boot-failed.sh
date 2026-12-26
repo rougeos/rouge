@@ -80,9 +80,9 @@ rouge_boot_failed() {
     [ "$n" -le 9 ] || n=9
     if write RougeStartRetries "$ours" "$n"; then
         [ "$n" -lt 3 ] && return 0
-        # "rouge-cannot-start.conf" in UTF-16.
+        # "rouge-cannot-start.efi" in UTF-16.
         name=
-        rest=rouge-cannot-start.conf
+        rest=rouge-cannot-start.efi
         while [ -n "$rest" ]; do
             after=${rest#?}
             name="$name${rest%"$after"}\\000"

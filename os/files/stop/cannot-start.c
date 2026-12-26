@@ -578,6 +578,14 @@ static void read_entries(handle device)
 
 /* ---- The screen ----------------------------------------------------------- */
 
+/* What systemd-boot reads to list this program by itself from EFI/Linux: its
+ * sort key puts it after bootc's entries ("bootc-..."), and before them only
+ * once they are all out of tries. */
+__attribute__((section(".osrel"), used)) static const char osrel[] =
+    "PRETTY_NAME=\"This computer cannot start\"\n"
+    "IMAGE_ID=rouge-cannot-start\n"
+    "ID=rouge-cannot-start\n";
+
 static int word_in(const c16 *options, u32 bytes, const char *word, int *number)
 {
     u32 n = bytes / 2;
@@ -598,6 +606,32 @@ static int word_in(const c16 *options, u32 bytes, const char *word, int *number)
         return 1;
     }
     return 0;
+}
+
+/* The words of \EFI\rouge\cannot-start.words, read as the load options are:
+ * the loader passes none to a program it lists by itself. The installer
+ * writes "installation" there. */
+static u32 read_words(handle device, c16 *words, u32 size)
+{
+    static char text[64];
+    struct file_system *fs = 0;
+    struct file *root = 0, *file = 0;
+    uintn n = sizeof(text);
+    if (ERROR(st->bs->handle_protocol(device, &file_system_protocol, (void **)&fs))
+        || ERROR(fs->open_volume(fs, &root)))
+        return 0;
+    if (ERROR(root->open(root, &file, u"\\EFI\\rouge\\cannot-start.words", 1, 0)))
+        n = 0;
+    else {
+        if (ERROR(file->read(file, &n, text)))
+            n = 0;
+        file->close(file);
+    }
+    root->close(root);
+    u32 i = 0;
+    for (; i < n && i < size; i++)
+        words[i] = text[i] == '\n' || text[i] == '\r' ? ' ' : (c16)(u8)text[i];
+    return i * 2;
 }
 
 /* "B-1.20261224.2900" */
@@ -828,8 +862,12 @@ status efi_main(handle image, struct system_table *system)
     /* The firmware restarts a boot program after 5 minutes unless told not to. */
     st->bs->set_watchdog(0, 0, 0, 0);
     if (!ERROR(st->bs->handle_protocol(image, &loaded_image_protocol, (void **)&self))) {
-        installation = word_in(self->options, self->options_size, "installation", 0);
-        if (word_in(self->options, self->options_size, "wait=", &asked)
+        static c16 words_file[64];
+        u32 file_size = read_words(self->device, words_file, 64);
+        installation = word_in(self->options, self->options_size, "installation", 0)
+            || word_in(words_file, file_size, "installation", 0);
+        if ((word_in(self->options, self->options_size, "wait=", &asked)
+             || word_in(words_file, file_size, "wait=", &asked))
             && asked > 0 && asked < WAIT_SECONDS)
             wait = asked;
         read_entries(self->device);

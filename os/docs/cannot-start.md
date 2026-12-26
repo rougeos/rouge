@@ -2,7 +2,15 @@
 
 What the screen says and why is decided in D425 (task T1540). This is the program that shows it: `os/files/stop/`, built by `rouge/cannot-start.bst`.
 
-**Not used yet.** The image holds it and sealing signs it, but nothing puts it on the EFI partition. Counting failed starts and adding its boot entry is part 2 of T1540.
+## Where it is
+
+The signed program is `EFI/Linux/rouge-cannot-start.efi` on the EFI partition. systemd-boot lists what lies there by itself: the program's `.osrel` section gives it the sort key `rouge-cannot-start`, so it comes after bootc's entries, and first only once they are all out of tries.
+
+It is not an entry in `loader/entries`, because bootc takes that folder as its own: it replaces it whole at every update and going back, and its rollback asserts that there are exactly two entries.
+
+- `/usr/libexec/rouge/keep-screen` copies it there at every start, where the loader is kept current (`systemd-boot-update.service`), and writes only what differs. It comes with the first start that runs the unit.
+- The installer writes it before anything else, with `installation` in `EFI/rouge/cannot-start.words`. The installed system's first start removes that file. A disk cut before bootc has written the loader still holds nothing the firmware starts.
+- `rouge-esp-pieces` takes a one-shot that names it as the start that follows it.
 
 ## What it is
 
@@ -25,13 +33,13 @@ Without graphics, or where not even the smallest letters fit, the screen is the 
 
 | How | What |
 | --- | --- |
-| The entry's `options` line: `installation` | Show the words for an installation cut before its end |
-| The entry's `options` line: `wait=SECONDS` | Turn off sooner than after 5 minutes (tests) |
+| `installation`, in `EFI/rouge/cannot-start.words` or the load options | Show the words for an installation cut before its end |
+| `wait=SECONDS`, the same way | Turn off sooner than after 5 minutes (tests) |
 | Variable `RougeStartFailed`, vendor `4466e527-f888-45c4-be44-918f1fb07fb6` | One letter, where the last start failed, then optionally a space and the version |
 
 It writes `RougeStartScreen` (same vendor): the screen, the code and what was chosen.
 
-The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`, `C` and `D` are for part 2 (design of T1540: emergency mode or a failed unit, no sign-in screen, the initial file system).
+The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`: emergency mode or a failed unit. `D`: the initramfs. `C`, no sign-in screen, is not written yet.
 
 ## A start that fails in the running system
 
@@ -65,6 +73,7 @@ The QR code is made when the screen is shown, since the code differs: about 150 
 | C4 | "Try again" starts the newest |
 | C5 | One version: no earlier one offered; turns off unless a key is pressed |
 | C6 | The installation's words, as text and drawn; "Turn off" |
+| C7 | A version with a try left: the loader takes it, not the screen |
 
 ## Limits
 

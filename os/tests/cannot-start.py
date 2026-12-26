@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The screen of a computer that cannot start (tests C1 to C6, os/docs/cannot-start.md).
+"""The screen of a computer that cannot start (tests C1 to C7, os/docs/cannot-start.md).
 
 Boots systemd-boot and the screen's program in QEMU, from a small disk made
 here whose boot entries stand in for installed versions. No system is needed:
@@ -89,13 +89,19 @@ class Machine:
         with open(self.disk, "wb") as f:
             f.truncate(64 << 20)
         subprocess.run(["mkfs.vfat", "-F", "32", self.disk], check=True, stdout=subprocess.DEVNULL)
-        self.mtools("mmd", "::EFI", "::EFI/BOOT", "::EFI/rouge", "::loader", "::loader/entries")
+        self.mtools("mmd", "::EFI", "::EFI/BOOT", "::EFI/rouge", "::EFI/Linux", "::loader", "::loader/entries")
         boot = {"x86_64": "BOOTX64.EFI", "aarch64": "BOOTAA64.EFI"}[self.args.arch]
         self.mtools("mcopy", self.args.loader, "::EFI/BOOT/" + boot)
+        # As the computer has it, listed by the loader from EFI/Linux; and
+        # where the versions' stand-in entries start it from.
+        self.mtools("mcopy", self.args.program, "::EFI/Linux/rouge-cannot-start.efi")
         self.mtools("mcopy", self.args.program, "::EFI/rouge/cannot-start.efi")
         files = {"loader/loader.conf": "timeout 0\n"}
         for name, fields in entries.items():
-            files["loader/entries/" + name] = "".join("%s %s\n" % f for f in fields)
+            if name == WORDS:
+                files[name] = fields
+            else:
+                files["loader/entries/" + name] = "".join("%s %s\n" % f for f in fields)
         for path, text in files.items():
             here = os.path.join(self.dir, os.path.basename(path))
             with open(here, "w") as f:
@@ -282,23 +288,24 @@ def margins(screen):
     return left, width - right, rows[0], height - rows[-1] - 1
 
 
+WORDS = "EFI/rouge/cannot-start.words"
+
+
 def screen_entry(*options):
-    fields = [("title", "Rouge cannot start"), ("sort-key", "rouge-cannot-start"),
-              ("efi", "/EFI/rouge/cannot-start.efi")]
-    if options:
-        fields.append(("options", " ".join(options)))
-    return {"rouge-cannot-start.conf": fields}
+    """What the screen is told (the loader lists it by itself): the words
+    file, as the installer writes it."""
+    return {WORDS: " ".join(options) + "\n"} if options else {}
 
 
-def version_entry(number, version, *options):
-    """A version with no try left, as bootc names it. It starts our program,
+def version_entry(number, version, *options, spent=True):
+    """A version with no try left (spent), or a good one, as bootc names it. It starts our program,
     so that the console says which one the loader took: the words of an
     installation for the one marked so."""
     fields = [("title", "Rouge " + version), ("version", version),
               ("sort-key", "bootc-rouge-%d" % number), ("efi", "/EFI/rouge/cannot-start.efi")]
     if options:
         fields.append(("options", " ".join(options)))
-    return {"bootc_rouge-%s-%d+0-3.conf" % (version, 1 - number): fields}
+    return {"bootc_rouge-%s-%d%s.conf" % (version, 1 - number, "+0-3" if spent else ""): fields}
 
 
 def two_versions(newest=(), earlier=()):
@@ -346,6 +353,16 @@ def c2(args):
         read = subprocess.run(["zbarimg", "-q", "--raw", png], capture_output=True, text=True).stdout
         want = "https://%s?code=A-%s\n" % (address(), NEWEST)
         check("a decoder reads exactly %r, got %r" % (want, read), read == want)
+
+
+def c7(args):
+    """A version with a try left: the loader takes it, not the screen."""
+    m = Machine(args, "C7", version_entry(0, NEWEST, "installation", spent=False), graphics=False)
+    try:
+        m.wait_for(INSTALLATION)
+        check("the loader took the version", True)
+    finally:
+        m.stop()
 
 
 def refused(args):
@@ -424,7 +441,7 @@ def c6(args):
 
 
 def main():
-    tests = {"C1": c1, "C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6}
+    tests = {"C1": c1, "C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6, "C7": c7}
     p = argparse.ArgumentParser()
     p.add_argument("--arch", required=True, choices=("x86_64", "aarch64"))
     for name in ("program", "loader", "code", "vars", "out"):

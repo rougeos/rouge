@@ -281,7 +281,7 @@ jobs:
           echo "$v: quiet start words on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
           [ "$got" = "$want" ] || { echo "the $v image's signed command line does not start as expected" | tee -a out/credentials-switch.txt; exit 1; }
         done
-    # The screen of a computer that cannot start (tests C1 to C6,
+    # The screen of a computer that cannot start (tests C1 to C7,
     # os/docs/cannot-start.md), with the program and the boot loader as the
     # sealed TEST image holds them, under Secure Boot with this job's keys.
     # Once a run, about a minute.

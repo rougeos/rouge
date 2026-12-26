@@ -948,12 +948,24 @@ def parse_entry(text):
     return (v.group(1) if v else None, k.group(1) if k else None)
 
 
+# The screen of a computer that cannot start (os/docs/cannot-start.md), which
+# systemd-boot lists from EFI/Linux: it is not in loader/entries, and no
+# version of ours.
+SCREEN_ENTRY = "rouge-cannot-start.efi"
+
+
 def choose_next(entries, conf, oneshot, default):
     """(verity, why) of the entry systemd-boot starts next, given ENTRIES
     {file name: (verity, sort key)}, loader.conf's text and the two
     variables; raises Refused when that cannot be told for certain."""
     if re.search(r"^\s*default\s", conf, re.M):
         raise Refused("loader.conf names a default entry: not read by this tool")
+    # A one-shot for the screen: the next start runs no version. It runs on
+    # whatever boot pieces are there, and what a person picks there starts
+    # after it; so the answer is the start that follows the screen, as the
+    # order and the default give it.
+    if oneshot == SCREEN_ENTRY:
+        oneshot = None
     for var, want in (("LoaderEntryOneShot", oneshot), ("LoaderEntryDefault", default)):
         if want:
             if want not in entries or entries[want][0] is None:

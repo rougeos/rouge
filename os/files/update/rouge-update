@@ -1267,7 +1267,7 @@ FAILED = "RougeStartFailed"      # "B <version> <unit>"
 RETRIES = "RougeStartRetries"    # restarts while no entry could be counted
 SCREEN_RECORD = "RougeStartScreen"
 ROUGE_GUID = "4466e527-f888-45c4-be44-918f1fb07fb6"
-SCREEN_ENTRY = "rouge-cannot-start.conf"
+SCREEN_ENTRY = "rouge-cannot-start.efi"
 FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL = 0x80086601, 0x40086602, 0x10
 
 
@@ -3442,6 +3442,7 @@ def self_test_failed(check):
         check("failed: and after the wait where this start never is", lambda: fallback(True, False) == ["waited", "acted"])
     self_test_failed_script(check)
     self_test_failed_counter(check)
+    self_test_keep_screen(check)
 
 
 def self_test_failed_script(check):
@@ -3540,6 +3541,40 @@ def self_test_failed_counter(check):
         os.mkdir(os.path.join(d, "ro", f"{RETRIES}-{ROUGE_GUID}"))
         run(efivars=os.path.join(d, "ro"))
         check("initrd: with no variable to count in either, off", lambda: os.path.exists(off))
+
+
+def self_test_keep_screen(check):
+    """The script that keeps the screen on the EFI partition (T1540), on
+    folders. Its file is only in the source tree."""
+    import tempfile
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../stop/keep-screen")
+    if not os.path.exists(script):
+        script = "/usr/libexec/rouge/keep-screen"
+    if not os.path.exists(script):
+        return
+    with tempfile.TemporaryDirectory() as d:
+        signed, esp = os.path.join(d, "signed"), os.path.join(d, "esp")
+        os.makedirs(os.path.join(esp, "EFI", "rouge"))
+        kept = os.path.join(esp, "EFI", "Linux", SCREEN_ENTRY)
+        marker = os.path.join(esp, "EFI", "rouge", "cannot-start.words")
+
+        def run():
+            env = dict(os.environ, ROUGE_TEST_SCREEN=signed, ROUGE_TEST_ESP=esp)
+            return subprocess.run(["/bin/sh", script], env=env, check=False).returncode
+
+        def holds(text):
+            with open(kept, "rb") as f:
+                return f.read() == text
+        check("screen: nothing to keep in an image nothing sealed", lambda: run() == 0 and not os.path.exists(kept))
+        for text in (b"one", b"two"):
+            with open(signed, "wb") as f:
+                f.write(text)
+            open(marker, "w").close()
+            check(f"screen: kept as the image has it ({text.decode()}), and the installer's marker goes",
+                  lambda: run() == 0 and holds(text) and not os.path.exists(marker))
+        before = os.stat(kept).st_mtime_ns, os.stat(kept).st_ino
+        check("screen: what is the same is not written again",
+              lambda: run() == 0 and (os.stat(kept).st_mtime_ns, os.stat(kept).st_ino) == before)
 
 
 def self_test_refusal(check):

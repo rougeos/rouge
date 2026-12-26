@@ -3,7 +3,8 @@
 # lld-link, no EFI library and no font engine. Its letters are those of the
 # desktop's font, Inter (SIL Open Font License 1.1, installed beside it),
 # rasterised at build time with FreeType by glyphs.c. os/tools/seal-image
-# signs it. Nothing puts it on the EFI partition yet (T1540, part 2).
+# signs it. keep-screen puts the signed copy on the EFI partition, where
+# systemd-boot lists it by itself (EFI/Linux).
 kind: manual
 
 sources:
@@ -28,4 +29,6 @@ config:
   - ./build.sh out %{arch} %{datadir}/fonts/rouge/InterVariable.ttf
   install-commands:
   - install -Dm644 out/cannot-start.efi "%{install-root}%{indep-libdir}/rouge/stop/cannot-start.efi"
+  - install -Dm755 keep-screen "%{install-root}%{libexecdir}/rouge/keep-screen"
+  - install -Dm644 50-rouge-keep-screen.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-keep-screen.conf"
   - install -Dm644 -t "%{install-root}%{datadir}/licenses/rouge-cannot-start" %{datadir}/licenses/rouge-desktop-fonts/Inter-LICENSE.txt

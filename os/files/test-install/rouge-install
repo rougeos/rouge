@@ -1611,6 +1611,11 @@ class Install:
         for d in (top, target, esp):
             os.mkdir(d, 0o700)
         self.same()
+        self.mount(p1, esp)
+        write_screen(esp)
+        sh("umount", esp)
+        self.mounts.remove(esp)
+        self.same()
         self.mount(p2, top)
         for s in ("@os", "@homes", "@machine", "@install-tmp"):
             sh("btrfs", "-q", "subvolume", "create", f"{top}/{s}")
@@ -1920,6 +1925,33 @@ def write_answers(esp, answers):
             os.fsync(f.fileno())
     except OSError as e:
         journal(f"the setup's suggestions could not be written: {e}")
+
+
+SCREEN = "/usr/lib/rouge/stop/cannot-start.efi.signed"
+
+
+def write_screen(esp, source=SCREEN):
+    """The screen of a computer that cannot start (os/docs/cannot-start.md),
+    with the words of an installation that did not finish: written before
+    anything else, so that a disk cut short says what happened once it has a
+    loader. The installed system's first start removes the words. Left out
+    where it cannot be written, and the installation goes on."""
+    if not os.path.isfile(source):
+        return
+    try:
+        os.makedirs(f"{esp}/EFI/Linux", exist_ok=True)
+        os.makedirs(f"{esp}/EFI/rouge", exist_ok=True)
+        # The words first: the program is not to be there without them.
+        with open(f"{esp}/EFI/rouge/cannot-start.words", "w", encoding="ascii") as f:
+            f.write("installation\n")
+            f.flush()
+            os.fsync(f.fileno())
+        with open(source, "rb") as s, open(f"{esp}/EFI/Linux/rouge-cannot-start.efi", "wb") as f:
+            shutil.copyfileobj(s, f)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        journal(f"the screen for a computer that cannot start could not be written: {e}")
 
 
 def execute(t, o, keys, arch, image):
