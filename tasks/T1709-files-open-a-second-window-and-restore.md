@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:28Z
+updated: 2026-12-26T15:35Z
 parent: T1490
 ---
 
@@ -24,3 +24,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 ## Log
 
 - 2026-12-26T15:28Z Confirmed the active session has one browser and no New Window command. T820 supports several windows per app. Keep T1684 with Kit’s T1509 integration and review the additional browser against that handoff.
+- 2026-12-26T15:35Z Kit T1713 tracks how to tell which window presented a change. The ordinary commit notification can be supplied by the other browser. Keep this distinct from opening a second browser.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:30Z
+updated: 2026-12-26T15:35Z
 parent: T508
 ---
 
@@ -49,3 +49,4 @@ I suggest showing progress. Update Now would give the existing job priority as a
 - 2026-12-26T13:59Z Landed the Store controller in c2ec25a2f. All 144 Store cases passed on each architecture in 51952901489, including eight Update Now cases. The controller checks the current group and only exposes cancellation for a matching manual request.
   - T508 still needs a design showing the running automatic group itself. Testing against the live updater remains open.
 - 2026-12-26T15:30Z T1708 is preparing the real Store request in a disposable test account. OS T1642 covers when an automatic update may start. The current trial leaves that policy alone.
+- 2026-12-26T15:35Z T1708 verified adoption in place with the installed arm64 service. Both readers followed one group and a stale Cancel could not cancel a later one. No setting changed. The active automatic group still needs its own example in the T508 design review.
