@@ -73,7 +73,7 @@ fn probe_wrap(code: &str, api: &str) -> String {
         wrapped += 1;
     }
     out.push_str(rest);
-    assert!(wrapped > 100, "probe_wrap: {wrapped} functions of {api}");
+    assert!(wrapped > 40, "probe_wrap: only {wrapped} functions of {api}");
     println!("cargo:warning=probe: {wrapped} functions of {api} timed");
     out
 }

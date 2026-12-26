@@ -23,7 +23,8 @@ C=$T/desktop/compositor; W=$T/build/t1582; cd "$C"
 CARGO_TARGET_DIR=$W/plain cargo build --locked --release --bins --examples 2>&1 | grep -E '^(warning|error)|Finished'
 src=$(cargo metadata --format-version 1 --locked | python3 -c 'import json,os,sys; print(next(os.path.dirname(p["manifest_path"]) for p in json.load(sys.stdin)["packages"] if p["name"]=="smithay"))')
 python3 -I test/calls/patch.py "$src" "$T"
-CARGO_TARGET_DIR=$W/probed cargo build --release --bins --examples 2>&1 | grep -E '^(warning|error)|probe:|Finished|^ *-->' 
+CARGO_TARGET_DIR=$W/probed cargo build --release --bins --examples >"$W/probed.log" 2>&1 || { grep -vE '^ *(Compiling|Downloaded)' "$W/probed.log" | tail -60; exit 1; }
+grep -E '^(warning|error)|probe:|Finished|^ *-->' "$W/probed.log"
 P=$W/pack; S=$P/calls; rm -rf "${P:?}"; mkdir -p "$S/compositor/test/calls" "$S/compositor/target/release/examples"
 cp test/{blur-trial,headless-check}.py "$S/compositor/test/"
 cp test/calls/run.py "$S/compositor/test/calls/"
