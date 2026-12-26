@@ -202,7 +202,7 @@ const AppCommands: FC = () => {
     <Layout>
       <Main>
         <Controls>
-          <Button label="Open Launcher" size="small" testID="commands-open" onPress={() => setKnobs({ shown: "launcher" })} />
+          <Button size="small" testID="commands-open" onPress={() => setKnobs({ shown: "launcher" })}>Open Launcher</Button>
         </Controls>
         <Screen role="none">
           <Desktop initialFocus="files" showsFocusedOnly filesCommands={registry} testID="commands-desktop" />
