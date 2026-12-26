@@ -1,12 +1,11 @@
 ---
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T19:00Z
-blocked: On main. Left is one start on the test PC with its Nvidia card, with the first image that has the picture (main's run 51980147880 is testing it now). The owner's own picture replaces the placeholder whenever there is one.
+updated: 2026-12-26T19:03Z
 ---
 
 ## Goal
@@ -135,3 +134,10 @@ Lean: 1
 - 2026-12-26T16:15Z assigned: os-coordinator
 - 2026-12-26T17:55Z blocked: On main. Left is one start on the test PC with its Nvidia card, with the first image that has the picture (main's run 51980147880 is testing it now). The owner's own picture replaces the placeholder whenever there is one.
 - 2026-12-26T19:00Z The start as a product image makes it, on the test PC with the Nvidia driver: maker's logo, our placeholder, a very short black, then the sign-in screen. No text in any picture. The trial's boot entry is removed again.
+- 2026-12-26T19:03Z unblocked
+- 2026-12-26T19:03Z done
+
+## Result
+
+A picture of ours stands from before the kernel until the first screen of the system, on both architectures, and on the test PC with its Nvidia card there is no text in between.
+The picture is a placeholder until the owner gives one; the desktop's own first frame is T1631.

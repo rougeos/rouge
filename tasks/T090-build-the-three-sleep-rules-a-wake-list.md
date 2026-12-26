@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T19:02Z
+updated: 2026-12-26T19:10Z
 blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
@@ -138,3 +138,4 @@ Lean: 1
   - The interface for the times is with Apps and Kit.
 - 2026-12-26T18:56Z Three corrections committed on base/idle-sleep (signed, not pushed): two minutes after an unfollowed wake also with never; TEST images off by the login service's own wait; the wait counts from when everything allows. G23's guest half passes in the VM.
 - 2026-12-26T19:02Z The coordinator has read 3009500f0 and accepts it: two minutes always after a wake that nobody follows, also where the time is never; test images are turned off in one place; one moment from which the two minutes count. A second reading of the changed service is running.
+- 2026-12-26T19:10Z The second reading of the changed service is in, from both outside readers. Its points go back in one last round; then the coordinator reads the difference and it joins a joint branch.
