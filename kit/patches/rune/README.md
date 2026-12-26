@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-26t   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26u   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -392,6 +392,8 @@ Patches added after this base, with the checks their authors named (not reverted
 | A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`, in the pin from `463df184`) | pictures of the entry "Text: inline runs", and its checks in `packages/components/test/inline-text.mjs`: one outline around a wrapped link, with round outer corners | T284 |
 | A window's button or key waits for what a popup was sent before it (`popup-input-before-window-input.patch`, `f1882176`, in the pin from `ed9fbb93`) | behaviour `slow-press.surface-escape`, `.surface-chosen` and `.surface-clicked`: a press right after a menu closes arrives, also on a busy machine | T1617 |
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`, in the pin from `ed9fbb93`) | pictures: `small-blurs.*` (`apps/canvas/test/small-blurs.mjs`, on the canvas entry "Small blurs, at rest"): text blurred by 0.1, 0.25 and 0.5 points against 1 point and none, which fails without the patch | T1714, T1791 |
+| Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`, in the pin from `918b033e`) | behaviour `command-key.*.a-letter-with-the-logo-key-types-nothing` | T1796 |
+| A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`, in the pin from `918b033e`) | behaviour `command-key.ours.*`: copy, paste, undo, a command and a click that adds a row by the logo key, Control doing none of it, Alt typing nothing and AltGr typing | T1796 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -499,6 +501,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`) | yes | opt-in, and nothing changes without the call; a wrapped link's rings cross each other where its line boxes overlap |
 | A window's button or key waits for what a popup was sent before it (`popup-input-before-window-input.patch`, `f1882176`) | with the input hold | the hold is ours, and this is part of it |
 | The software painter's layer blurs narrower than its pyramid's first step are drawn narrow (`cpu-small-layer-blurs.patch`, `ed9fbb93`) | yes | a plain fault: an entrance with a blur snaps sharp at its end |
+| Off macOS a character pressed with the logo key is never typed (`logo-never-types.patch`, `9b4d3aa8`) | yes | a plain fault: such a press replaces the selected text with its letter |
+| A program can make the logo key its Command key (`command-is-logo.patch`, `918b033e`) | perhaps | opt-in, but only a desktop with a Command key of its own has a use for it |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3179,3 +3183,23 @@ size.
   `463df184`, the pin before the patch.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-26: `ed9fbb93` (tag `pin-2026-12-26t`), on `f1882176`.
+
+### Keys: the logo key, and a desktop that has Command (T1796)
+
+- **What**: two patches. `logo-never-types.patch`: off macOS a character pressed with the logo key is a
+  chord, as one with Control is, and is never typed. `command-is-logo.patch`: a program that calls
+  `keys::set_command_is_logo` before its first window has the logo key as Command. `Mods::cmd` follows
+  it, Control is a key of its own, `KeyPlatform::current` is `Mac`, and shortcuts are read and written
+  as a Mac's. `keys::mac_keys` answers every place that asks about keys; what asks about the system
+  goes on asking for the target.
+- **Why**: our desktop follows the Mac's keys (D63). Before, an app took Control there, and Command-C
+  over selected text put a "c" in its place.
+- **Option and AltGr**: a Mac's layouts give Option characters of its own, and ours do not. So off macOS
+  Alt with a key types nothing once the logo key is Command. AltGr is another modifier and types.
+- **Unchanged**: macOS, and every program that does not make the call, but for the first patch.
+- **Left as it is**: Control-click makes no secondary click off macOS. The renderer's own menu bar has
+  no Alt mnemonics where the logo key is Command, as on a Mac; ours does not use it.
+- **Tests**: none in the renderer. Behaviour `command-key.*`, on both kinds of desktop and with a
+  German layout; the Option lines are red without the second patch's rule for Alt.
+- **Upstream**: the first is a candidate; the second has no other user today.
+- **In the pin** since 2026-12-26: `9b4d3aa8` on `ed9fbb93`, and `918b033e` (tag `pin-2026-12-26u`) on it.

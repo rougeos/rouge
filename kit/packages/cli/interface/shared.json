@@ -102,6 +102,7 @@
     "apply": "apply(batch: string): number",
     "request": "request(json: string): string",
     "quit": "quit(): void",
+    "isCommandLogo": "isCommandLogo?(): boolean",
     "closingDone": "closingDone?(): void",
     "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
     "closeOnExec": "closeOnExec?(fd: number): boolean",
