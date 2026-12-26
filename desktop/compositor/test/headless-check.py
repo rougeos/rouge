@@ -24900,6 +24900,282 @@ def blur_look(renderer, target, work):
             stop(comp, log)
 
 
+def material_shared(renderer, target, work):
+    """T1590: materials whose blurs read none of each other's pictures share the filter's steps,
+    in one picture. OpenGL ES: what is seen is, to the byte, what each blur on its own gives
+    (still, at the screen's edges, one over another, moved, on two screens at two scales); the
+    pieces handed to the card, the pictures made, what is held at rest, the limit, and the
+    failures."""
+    if renderer != "gles":
+        return
+    global SIZE
+    CLEAR, HALVINGS = "10ffffff", 5
+    rt = os.path.join(work, renderer + "-material-shared")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(2)
+    size0, SIZE = SIZE, (1280, 800)
+    screen = SIZE
+    try:
+        comp, ctl, cenv, log = start(renderer, target, rt, "material-shared", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--shell", f"{os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {sock}"))
+    finally:
+        SIZE = size0
+    logname = os.path.join(rt, "material-shared.log")
+    probes, shell, outputs = [], None, [None]
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (material shared)")
+
+    def told(cmd, **words):
+        r = ask(ctl, {"cmd": cmd, **words}, timeout=120)
+        assert r["ok"], (cmd, words, r)
+        return r
+
+    def stats():
+        return told("material")["stats"]
+
+    def windows():
+        return told("windows")["windows"]
+
+    def opened(w, h, material=(200, 160)):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        before = {n["id"] for n in windows()}
+        pr(f"toplevel {w} {h} {CLEAR}")
+        wid = wait_for(lambda: next((n["id"] for n in windows() if n["id"] not in before and n["mapped"]), None), 5)
+        pr("material win rects 0 0 %d %d 0" % material)
+        pr("material win commit")
+        return pr, wid
+
+    def place(wid, x, y):
+        """The window taken by its top left part to (x, y)."""
+        n = next(n for n in windows() if n["id"] == wid)
+        for code in (125, 29):
+            told("test_key", code=code, state="press")
+        told("test_button", x=n["x"] + 20, y=n["y"] + 20, state="press")
+        told("test_motion", x=x + 20, y=y + 20)
+        told("test_button", x=x + 20, y=y + 20, state="release")
+        for code in (29, 125):
+            told("test_key", code=code, state="release")
+        got = next(n for n in windows() if n["id"] == wid)
+        say((got["x"], got["y"]) == (x, y), f"a window placed at {x}, {y}: {got['x']}, {got['y']}")
+
+    def frames_of(n):
+        """`n` frames of every screen, each material blurred in each."""
+        for o in outputs:
+            told("bench", frames=n, reblur=True, **({"output": o} if o else {}))
+
+    def shot(alone):
+        told("set_material", on=True, reblur=True, alone=alone)
+        frames_of(2)
+        return [told("picture", **({"output": o} if o else {}))["png"] for o in outputs]
+
+    def same(what):
+        a, b = shot(True), shot(False)
+        differ = []
+        for x, y in zip(a, b):
+            differ.append(0 if x == y else sum(p != q for r, t in zip(png_rgba(x)[2], png_rgba(y)[2]) for p, q in zip(r, t)))
+        say(not any(differ), f"{what}: shared or each on its own, the same picture to the byte (bytes that differ: {differ})")
+
+    def counted(alone, n=6):
+        told("set_material", on=True, reblur=True, alone=alone)
+        frames_of(2)
+        s0 = stats()
+        frames_of(n)
+        s1 = stats()
+        return {k: s1[k] - s0[k] for k in ("blurs", "pieces", "working_made", "failed")}, s1
+
+    def set_bytes(region):
+        return sum(-(-region[0] // (1 << k)) * -(-region[1] // (1 << k)) * 4 for k in range(HALVINGS + 1))
+
+    def closed(prs):
+        for pr in prs:
+            pr.p.kill()
+            pr.close()
+            probes.remove(pr)
+
+    def lines(word):
+        return sum(word in line for line in open(logname, errors="replace"))
+
+    try:
+        shell = ShellProbe(listener)
+        # Things of colors of their own behind, so that a neighbor's pixels would show.
+        for i, (x, y, rgb) in enumerate(((40, 60, "ff0000"), (300, 100, "00ff00"), (520, 40, "0000ff"), (760, 130, "ffff00"),
+                                         (1000, 70, "00ffff"), (180, 420, "ff00ff"), (640, 460, "ff8000"), (980, 520, "008040"))):
+            r = shell(f"layer t{i} bottom 190 170 {rgb} anchor=tl margin={y},0,0,{x}")
+            assert r.startswith("configured "), r
+        told("set_alignment", hold=0)
+
+        # 1. Still: one, two, three apart.
+        wins = []
+        for k, at in enumerate(((60, 90), (540, 90), (1010, 90)), 1):
+            # (The second is larger than its material, which grows in step 2.)
+            wins.append(opened(328, 256) if k == 2 else opened(200, 160))
+            place(wins[-1][1], *at)
+            assert wait_for(lambda: stats()["kept"] == k, 5), stats()
+            same(f"{k} still")
+            made, st = counted(False)
+            say(st["shared"][0] == (k if k > 1 else 0) and made["blurs"] >= 6 * k and made["pieces"] * k == made["blurs"] and made["working_made"] == 0,
+                f"{k} still: {made}, {st['shared'][0]} in the shared steps: one piece a frame, no working picture made anew")
+            made, st = counted(True)
+            say(st["shared"][0] == 0 and made["pieces"] == made["blurs"], f"{k} still, each on its own: {made}")
+        counted(False)
+        told("set_material", on=True, reblur=False)
+        most = max(set_bytes(r) for r in stats()["regions"])
+        held = stats()["working_bytes"]
+        rested = wait_for(lambda: stats()["working_bytes"] <= most, 4)
+        say(held > most and bool(rested), f"at rest the shared picture is given back: {held} bytes of working pictures, then {stats()['working_bytes']}, one set is {most}")
+        f0 = frames(ctl)
+        time.sleep(1.0)
+        say(frames(ctl) == f0, f"and then a second with no frame: {frames(ctl) - f0}")
+
+        # 2. A window resized again and again makes no shared picture at each size.
+        pr = wins[1][0]
+        counted(False)
+        s0, sizes, shared = stats(), set(), []
+        for step in range(1, 9):
+            pr(f"material win rects 0 0 {200 + 16 * step} {160 + 12 * step} 0")
+            pr("material win commit")
+            time.sleep(0.05)
+            frames_of(2)
+            st = stats()
+            sizes.add(tuple(map(tuple, st["regions"])))
+            shared.append(st["shared"][0])
+        made = stats()["working_made"] - s0["working_made"]
+        say(len(sizes) >= 4 and shared == [3] * 8 and made <= 2 * (HALVINGS + 1),
+            f"one of three resized 8 times, {len(sizes)} sizes read: {made} working pictures made, at most two shared pictures; shared {shared}")
+        same("resized")
+        pr("material win rects 0 0 200 160 0")
+        pr("material win commit")
+
+        # 3. One over another: it is made after the one it reads, which is written first.
+        place(wins[2][1], 160, 160)
+        same("one over another")
+        made, st = counted(False)
+        say(st["shared"][0] == 2 and made["blurs"] >= 18 and made["pieces"] * 3 == made["blurs"] * 2,
+            f"one over another and a third apart: {made}, {st['shared'][0]} in the last shared steps: two pieces for three blurs")
+
+        # 4. Moved, step by step, toward and over another.
+        for step in range(1, 7):
+            place(wins[1][1], 540 - 55 * step, 90 + 20 * step)
+            same(f"moved, step {step}")
+
+        # 5. At the screen's edges, and partly past them.
+        for (_, wid), at in zip(wins, ((0, 0), (screen[0] - 200, screen[1] - 160), (screen[0] - 90, 250))):
+            place(wid, *at)
+        same("at the edges")
+        st = counted(False)[1]
+        say(st["shared"][0] == 3, f"at the edges the three share their steps: {st['shared']}")
+
+        # 6. The limit: the shared picture does not fit, and each is on its own, within it.
+        for (_, wid), at in zip(wins, ((60, 90), (540, 90), (1010, 90))):
+            place(wid, *at)
+        # The regions are the last frame's, so one is drawn at the new places first.
+        frames_of(2)
+        limit = max(set_bytes(r) for r in stats()["regions"]) * 3 // 2
+        told("set_material", on=True, scratch_limit=limit)
+        same("under a small limit")
+        made, st = counted(False)
+        say(st["shared"][0] == 0 and made["pieces"] == made["blurs"] and not st["sharing_off"] and st["working_bytes"] <= limit,
+            f"a limit of {limit} bytes: {made}, {st['working_bytes']} held, each on its own")
+        told("set_material", on=True, scratch_limit=0)
+        st = counted(False)[1]
+        say(st["shared"][0] == 3, f"and with the limit as it was they share again: {st['shared']}")
+
+        # 7. The shared steps fail: each on its own in the same frame, told once.
+        clean = shot(True)
+        counted(False)
+        s0 = stats()
+        told("set_material", on=True, alone=False, fail_share=True)
+        frames_of(3)
+        st = stats()
+        made = {k: st[k] - s0[k] for k in ("blurs", "pieces", "failed")}
+        # One piece past the blurs: the try that failed, and in that same pass each on its own.
+        say(st["sharing_off"] and made["pieces"] == made["blurs"] + 1 and made["blurs"] >= 9 and made["failed"] == 0 and shot(False) == clean
+            and lines("the shared steps could not be drawn") == 1,
+            f"the shared steps made to fail: {made}, sharing off {st['sharing_off']}, the same picture, "
+            f"said {lines('the shared steps could not be drawn')} time")
+        told("set_material", on=True, fail_share=False)
+        st = counted(False)[1]
+        say(st["sharing_off"] and st["shared"][0] == 0, f"and there is no sharing while the pictures are held: {st['sharing_off']}, {st['shared']}")
+        closed([pr for pr, _ in wins])
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        wins = [opened(200, 160), opened(200, 160)]
+        for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
+            place(wid, *at)
+        st = counted(False)[1]
+        say(not st["sharing_off"] and st["shared"][0] == 2, f"with the pictures freed it is tried again: {st['sharing_off']}, {st['shared']}")
+
+        # 8. Every blur fails: none is counted as made, the clients are told, and it comes back.
+        clean = shot(False)
+        told("set_material", on=True, reblur=False)
+        s0 = stats()
+        told("set_material", on=True, reblur=True, retry_ms=300, fail=True)
+        is_off = bool(wait_for(lambda: not told("material")["drawn"], 5))
+        s1 = stats()
+        say(is_off and s1["failed"] - s0["failed"] >= 4 and s1["blurs"] == s0["blurs"],
+            f"every blur made to fail, two waiting together: {s1['failed'] - s0['failed']} failed, {s1['blurs'] - s0['blurs']} made, told off {is_off}")
+        told("set_material", on=True, fail=False)
+        back = bool(wait_for(lambda: told("material")["drawn"], 8))
+        say(back and shot(False) == clean, f"and drawn again as before: {back}")
+
+        # A blur that reads one that waited and got no picture: it reads it without, in that
+        # very frame. Two apart and one over the first, against the two with no material.
+        over = opened(200, 160)
+        place(over[1], 160, 160)
+        for pr, _ in wins:
+            pr("material win destroy")
+            pr("material win commit")
+        assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
+        want = shot(True)
+        for pr, _ in wins:
+            pr("material win rects 0 0 200 160 0")
+            pr("material win commit")
+        assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
+        same("one over one of two that wait")
+        s0, f0 = stats(), frames(ctl)
+        told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
+        # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
+        assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
+        got = told("picture")["png"]
+        drawn, st = frames(ctl) - f0, stats()
+        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1,
+            f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
+            f"{drawn} frame, the same picture {[got] == want}")
+        told("set_material", on=True, fail_share=False, fail_waiting=False)
+        closed([over[0]] + [pr for pr, _ in wins])
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        wins = [opened(200, 160), opened(200, 160)]
+        for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
+            place(wid, *at)
+
+        # 9. Two screens at two scales, each with its own.
+        told("test_screen_add", width=1600, height=1200, scale=2)
+        far = [opened(200, 160), opened(200, 160)]
+        for (_, wid), x in zip(far, (20, 420)):
+            place(wid, screen[0] + x, 80)
+        outputs[:] = [None, "HEADLESS-2"]
+        same("two screens at two scales")
+        closed([pr for pr, _ in wins])
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        was = lines("the shared steps could not be drawn")
+        clean = shot(True)
+        told("set_material", on=True, alone=False, fail_share=True)
+        broken = shot(False)
+        now = lines("the shared steps could not be drawn")
+        say(now == was + 1 and broken == clean, f"the second screen's blurs share their steps: made to fail there, said {now - was} time, the same picture")
+        told("set_material", on=True, fail_share=False)
+    finally:
+        for pr in probes:
+            pr.p.kill()
+            pr.close()
+        if shell:
+            shell.close()
+        listener.close()
+        stop(comp, log)
+
+
 def material_move(renderer, target, work):
     """T1512: a window with a material is dragged, over a translucent window as
     large as the screen with a material and a shadow of its own. OpenGL ES: over
@@ -26557,6 +26833,8 @@ STEP_SECONDS = {
     "materials": (38, 38),
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
+    # T1590: gles alone; not yet measured on a runner.
+    "material_shared": (0, 30),
     "card_times": (5, 60),
     "blur_look": (0, 55),
     # T812: about 2 s on either renderer on the remote build machine but for
@@ -27886,7 +28164,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
