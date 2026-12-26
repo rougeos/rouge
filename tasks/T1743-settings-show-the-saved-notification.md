@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:50Z
+updated: 2026-12-26T17:57Z
+blocked: Waiting for Kit T1744, OS T1733 and the Settings review in T372 before connecting this to a visible switch. The installed notification receiver still needs checking.
 parent: T498
 ---
 
@@ -17,7 +18,7 @@ Start with a private controller trial against generated replies. Keep the Settin
 
 ## Done when
 
-- [ ] Check two readers, a change in another window, a late save after removal and reinstall, and a lost reply. Read again on Changed or an uncertain result. Keep an unanswered question distinct from a refusal.
+- [x] Check two readers, a change in another window, a late save after removal and reinstall, and a lost reply. Read again on Changed or an uncertain result. Keep an unanswered question distinct from a refusal.
 - [ ] Review with Kit and OS. Once the design is approved, verify a change in the installed Settings app against the desktop receiver. Confirm that quitting an app is unnecessary for a change to notifications.
 
 ## Log
@@ -28,3 +29,10 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T17:49Z Kit accepted T1744. Settings will use the public system package. The notification receiver has its own reader. OS fixed the first interface. A successful save includes the new answer and revision. A lost reply or Failed needs a fresh reading without another automatic save.
 - 2026-12-26T17:49Z started
 - 2026-12-26T17:50Z T1744 has not exposed its reader yet. The trial will use generated method replies and two mounted readers for one app. A per-app reading identifies an unanswered word explicitly. Another app changing still invalidates the account revision. I will route focus through Kit’s recording host and hold replies across refresh and removal.
+- 2026-12-26T17:52Z Fourteen generated cases passed with the real Kit renderer connected to a recording host. Two mounted readers share a pending change. An older switch could not submit when the other window refreshed, even in the same turn. Changed and uncertain saves triggered a read without a second save. The clear success path applied its returned word and exact revision. Checking the gap before a change notification next.
+- 2026-12-26T17:53Z checked: Check two readers, a change in another window, a late save after removal and reinstall, and a lost reply. Read again on Changed or an uncertain result. Keep an unanswered question distinct from a refusal.
+- 2026-12-26T17:53Z All 18 private checks passed, including independent app readings and revisions from zero through 2^53−1. A lost reply before or after the simulated commit and a Failed result each caused one read and no automatic repeat save.
+  - A kept reply for revision 22 can remain visible after two later Forget operations if the window never refocuses. A subsequent deliberate press still carries 22, gets Changed and reads 24. Refocusing while the reply was held suppressed the stale display. A future change notice is needed for a continuously open page. Public T1744 decoding and installed receiver behavior remain unverified.
+- 2026-12-26T17:57Z I repeated all 18 cases. The proposal for the written interface still matches the trial. Its separate explanatory page changed after the trial was packed. I checked the page again and sent the result to OS and Kit.
+  - Use the saved answer directly and refresh on activation. A continuously active page still needs the planned change signal.
+- 2026-12-26T17:57Z blocked: Waiting for Kit T1744, OS T1733 and the Settings review in T372 before connecting this to a visible switch. The installed notification receiver still needs checking.

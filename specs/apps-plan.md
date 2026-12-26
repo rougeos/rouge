@@ -16,7 +16,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 
 ## Order of work
 
-1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Show a choice of read or save access only when the caller offers it (Kit T1718). Check the entire selection while the request stays open (T1741). Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. Accept a matching current document on the first grant (D532, T929). T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
+1. **Make Open and Save work across apps.** Files already browses Home. Connect its chooser (T659) to the system route (T935) after design review. Show a choice of read or save access only when the caller offers it (Kit T1718). A selection can outlive an earlier reading of its files (T1741). Check whether Files can read writability from the same open files on Linux (T1746). Check links (T943), confirmation while a window is appearing (T948) and Quick Look for the selection (T650). Test with a second installed app. Accept a matching current document on the first grant (D532, T929). T1082 covers documents at risk when an app saves to a temporary Home through its own dialog.
    - Keep the draft if another window moves its folder. Follow a newly created folder only if its identity still matches (T1412, T1414).
    - T1431 and T1432 check the whole selection against the current folder. T1434 covers a save after dispatch.
    - In T1458 the chosen viewer received both documents in order, in one launch. Check sandboxed access separately.
@@ -29,7 +29,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
    - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
    - T1443 confirmed that an update can leave the old build open. Check the current installed list to see whether the old build has exited.
-   - The Store page rereads installed versions on return (T1375). T1652 covers an exit while the page stays open (T1445). OS T1448 and Kit T1527 landed in 1b2ba2d48. T1652 now checks the open builds on both architectures. A missing reading cannot confirm that an app closed.
+   - The Store page rereads installed versions on return (T1375). T1652 covers an exit while the page stays open (T1445). OS T1448 and Kit T1527 landed in 1b2ba2d48. T1652 now checks the open builds on both architectures. A missing reading cannot confirm that an app closed. T1745 compares both Store readers with the installed service through an update and an exit.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
