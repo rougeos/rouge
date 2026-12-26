@@ -1187,3 +1187,25 @@ impl Comp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_are_told_a_monitors_maker_and_model_and_never_its_serial_number() {
+        let mut edid = vec![0u8; 128];
+        edid[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
+        // "ABC", five bits a letter; a serial number and a name of its own.
+        edid[8..10].copy_from_slice(&0x0443u16.to_be_bytes());
+        edid[12..16].copy_from_slice(&123456u32.to_le_bytes());
+        edid[54..59].copy_from_slice(&[0, 0, 0, 0xfc, 0]);
+        edid[59..66].copy_from_slice(b"Screen\n");
+        let screen = crate::display_props::screen(&edid);
+        assert_eq!(screen.serial, "123456");
+        let panel = crate::scale::Panel { px: (1920, 1080), mm: None, internal: false };
+        let mode = Mode { size: (1920, 1080).into(), refresh: 60_000 };
+        let said = new_output("DP-1".into(), panel, mode, 1.0, (1.0, String::new()), &screen).physical_properties();
+        assert_eq!([said.make, said.model, said.serial_number], ["ABC", "Screen", "Unknown"]);
+    }
+}

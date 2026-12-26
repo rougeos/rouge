@@ -1119,7 +1119,7 @@ impl Comp {
                 tracing::warn!("{why}: 1 instead");
                 let _ = self.set_scale(id, 1.0, None);
             }
-            self.start_way(id, self.way(self.main_screen()));
+            self.start_way(id, self.scale_way(self.main_screen()));
         }
     }
 
