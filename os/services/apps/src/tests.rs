@@ -3,9 +3,11 @@
 //! the `flatpak`, `ostree` and `gpg` commands, and no network.
 
 use crate::apps::Apps;
+use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
 use crate::framework::TooOld;
+use crate::sources;
 use crate::halves::{self, Halves, Part, Task, Word};
 use crate::jobs::Jobs;
 use crate::open::{self, Marks, Running};
@@ -563,7 +565,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
@@ -1887,7 +1889,7 @@ fn a_watch_hears_of_a_change() {
         reader.read_until(0, &mut piece).unwrap();
         serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()
     };
-    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates, "open_mark": "m"}, "continues": true});
+    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates, "open_mark": "m", "sources_mark": "s"}, "continues": true});
     assert_eq!(next(), state("on"));
     let off = call(&service, r#"{"method":"com.rougeos.Apps.SetUpdates","parameters":{"on":false}}"#);
     assert_eq!(off[0].0, json!({"parameters": {"updates": "off"}}));
@@ -1898,7 +1900,7 @@ fn a_watch_hears_of_a_change() {
     drop((ours, reader));
     ended.join().unwrap();
     assert_eq!(service.watches.load(Ordering::SeqCst), 0);
-    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off", "open_mark": "m"}}));
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off", "open_mark": "m", "sources_mark": "s"}}));
     assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Cancel","parameters":{"job":"1-1"}}"#)[0].0, json!({"error": "com.rougeos.Apps.UnknownJob", "parameters": {}}));
 }
 
@@ -2149,5 +2151,156 @@ fn an_app_that_says_too_much_of_itself_is_not_installed() {
     assert!(pull(&apps, &asked(&apps, "org.example.Says")).is_ok());
     halves::clean(&apps, false).unwrap();
     assert_eq!(pull(&apps, &asked(&apps, "org.example.SaysMore")), Err((Reason::Failed, None)));
+}
+
+/// A source's own mark and its catalogue's.
+type Marked = (Or<String>, Or<String>);
+
+/// What List says of the marks: of each source its own and its catalogue's,
+/// and the one over all.
+fn source_marks(apps: &Apps) -> (Vec<Marked>, Or<String>) {
+    let list = apps.list().unwrap();
+    let each = list.sources.into_iter().map(|s| (s.mark, s.catalogue.and_then(|c| c.mark))).collect();
+    // The service's own look, for Watch, says the same.
+    assert_eq!(changed::look(&apps.account, &sources::of_image(&apps.folders)).all, list.sources_mark);
+    (each, list.sources_mark)
+}
+
+/// Writes one line of a source in the account's configuration, as `flatpak
+/// remote-modify` does.
+fn set_source(apps: &Apps, name: &str, key: &str, value: &str) {
+    sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{name}\"' {key} '{value}'"));
+}
+
+// A reader that kept a list, over restarts, tells by these whether a source
+// is still the one that supplied it and its catalogue still the same.
+#[test]
+fn a_source_and_its_catalogue_have_marks_of_their_own() {
+    let (one, two) = (copied(), copied());
+    let server = serve(one.join("repo"));
+    let other = serve(two.join("repo"));
+    let apps = account(&format!("{server}/ok"));
+    add_source(&apps, "second", &format!("{other}/ok"));
+    for name in [SOURCE, "second"] {
+        apps.refresh(name, &|_| {}).unwrap();
+    }
+    let (first, all) = source_marks(&apps);
+    // Ours of the image come first, then the others by name.
+    let [(second, second_catalogue), (shop, catalogue)] = &first[..] else { panic!("{first:?}") };
+    assert!(shop.is_ok() && catalogue.is_ok() && all.is_ok() && second.is_ok() && second_catalogue.is_ok(), "{first:?} {all:?}");
+    assert_ne!(shop, second);
+    // Nothing that was not there the last time: also after a refresh, which
+    // only says again when the source answered.
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    assert_eq!(source_marks(&apps), (first.clone(), all.clone()));
+
+    // Another catalogue of the same source.
+    publish(&one.join("repo"), "app org.example.Newer org.example.Platform 1; flatpak build-export repo org.example.Newer stable");
+    apps.refresh(SOURCE, &|_| {}).unwrap();
+    let (newer, newer_all) = source_marks(&apps);
+    assert_eq!((&newer[0], &newer[1].0), (&first[0], shop));
+    assert!(newer[1].1.is_ok() && newer[1].1 != *catalogue && newer_all != all, "{newer:?}");
+
+    // Off, and on again: the same source, and said to have changed.
+    set_source(&apps, SOURCE, "xa.disable", "true");
+    let (off, off_all) = source_marks(&apps);
+    assert_eq!((&off[0], &off[1].0), (&first[0], shop));
+    assert_ne!(off_all, newer_all);
+    set_source(&apps, SOURCE, "xa.disable", "false");
+    assert_eq!(source_marks(&apps), (newer.clone(), newer_all.clone()));
+
+    // Another source under the same name, with the catalogue that was fetched
+    // still there, under the same path and time.
+    let before = apps.list().unwrap().sources.remove(1).catalogue.unwrap();
+    set_source(&apps, SOURCE, "url", &format!("{other}/ok"));
+    let replaced = apps.list().unwrap().sources.remove(1);
+    let kept = replaced.catalogue.unwrap();
+    assert_eq!((kept.path, kept.asked, kept.mark), (before.path, before.asked, before.mark));
+    assert_ne!(replaced.mark, *shop);
+    let (marks, marks_all) = source_marks(&apps);
+    assert_eq!(marks[0], first[0]);
+    assert_ne!(marks_all, newer_all);
+    set_source(&apps, SOURCE, "url", &format!("{server}/ok"));
+    assert_eq!(source_marks(&apps), (newer.clone(), newer_all.clone()));
+
+    // What an address holds of the person is no part of the mark.
+    let private = |who: &str| format!("{}/ok?token={who}", server.replace("://", &format!("://{who}:{who}-secret@")));
+    for who in ["ana", "bob"] {
+        set_source(&apps, SOURCE, "url", &private(who));
+        assert_eq!(source_marks(&apps).0[1].0, *shop, "{who}");
+    }
+    set_source(&apps, SOURCE, "url", &format!("{server}/ok"));
+
+    // Unchecked, or checked by another key, it is not the same.
+    set_source(&apps, SOURCE, "gpg-verify", "false");
+    assert_ne!(source_marks(&apps).0[1].0, *shop);
+    let again = |key: &str| {
+        sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}; ostree --repo=repo remote add --set=gpg-verify=true --set=gpg-verify-summary=true --gpg-import={} {SOURCE} {server}/ok", base().join(key).display()));
+        source_marks(&apps).0[1].0.clone()
+    };
+    assert_eq!(again("good.gpg"), *shop, "removed and added again as it was");
+    assert_ne!(again("other.gpg"), *shop);
+
+    // Removed: nothing to say of it, and the other stays as it is.
+    let had = source_marks(&apps).1;
+    sh(&apps.account, &format!("ostree --repo=repo remote delete {SOURCE}"));
+    let (gone, gone_all) = source_marks(&apps);
+    assert_eq!((&gone[0], &gone[1].0), (&first[0], &Err("not-known")));
+    assert!(gone_all.is_ok() && gone_all != had);
+}
+
+#[test]
+fn a_change_while_the_list_is_read_is_still_told() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let before = source_marks(&apps).1;
+    let list = apps.list_and(&|| set_source(&apps, SOURCE, "xa.disable", "true")).unwrap();
+    // The answer may hold what came after; its mark is from before.
+    assert_eq!((list.sources_mark, list.sources[0].is_on), (before.clone(), false));
+    assert_ne!(source_marks(&apps).1, before);
+}
+
+#[test]
+fn what_cannot_be_told_of_the_sources_is_not_known() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let known = sources::of_image(&apps.folders);
+    let config = apps.account.join("repo/config");
+    std::fs::remove_file(&config).unwrap();
+    assert!(Command::new("mkfifo").arg(&config).status().unwrap().success());
+    let look = changed::look(&apps.account, &known);
+    assert_eq!((look.all, look.sources[0].mark.clone()), (Err("not-known"), Err("not-known")));
+}
+
+// A Watch gives the mark that a List of its own process would, hears of a
+// change, and one that comes after nobody was there hears what was missed.
+#[test]
+fn a_watch_tells_of_the_sources() {
+    let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+    let mut service = service(apps.clone(), 20_000, 20_000);
+    Arc::get_mut(&mut service).unwrap().sources = Marks::of_sources(apps.clone());
+    let watched = |service: &Arc<Service>| call(service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0["parameters"]["sources_mark"].clone();
+    let listed = call(&service, r#"{"method":"com.rougeos.Apps.List"}"#)[0].0["parameters"].take();
+    assert_eq!(watched(&service), listed["sources_mark"], "{listed}");
+
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let ended = std::thread::spawn({
+        let service = service.clone();
+        move || service.answer(&mut theirs)
+    });
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()["parameters"]["sources_mark"].take()
+    };
+    assert_eq!(next(), listed["sources_mark"]);
+    set_source(&apps, SOURCE, "xa.disable", "true");
+    let off = std::iter::repeat_with(&mut next).find(|m| *m != listed["sources_mark"]).unwrap();
+    drop((ours, reader));
+    ended.join().unwrap();
+    set_source(&apps, SOURCE, "xa.disable", "false");
+    assert_ne!(listed["sources_mark"], off);
+    assert_eq!(watched(&service), listed["sources_mark"]);
 }
 

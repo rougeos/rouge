@@ -138,7 +138,12 @@ type Catalogue (
   # AppStream's folder: appstream.xml.gz and icons/.
   path: string,
   # When the source last answered.
-  asked: int
+  asked: int,
+  # Which catalogue it is: another one for another catalogue, the same after
+  # a restart or a new image. Compare it, never read it.
+  mark: ?string,
+  # not-known
+  mark_missing: ?string
 )
 
 type Source (
@@ -156,7 +161,14 @@ type Source (
   branch_missing: ?string,
   catalogue: ?Catalogue,
   # never-fetched
-  catalogue_missing: ?string
+  catalogue_missing: ?string,
+  # Which source this is, under this name: another one for another address,
+  # collection, key of the account's or check of it. It stays while the source
+  # is off, and the same after a restart or a new image. Compare it, never
+  # read it.
+  mark: ?string,
+  # not-known: it cannot be told, or the account does not have the source
+  mark_missing: ?string
 )
 
 # Something an app brings because the machine lacks it.
@@ -249,7 +261,13 @@ method List() -> (
   open_mark: ?string,
   # not-known: what is open cannot be told. Then each app's `running: false`
   # and empty `open` mean only that none was seen, and its `restart` is missing.
-  open_mark_missing: ?string
+  open_mark_missing: ?string,
+  # One mark of all the sources: of each, whether it is on, its mark, its
+  # catalogue's, its default branch and its title. As Watch's, to compare with
+  # it. Not of when a source last answered.
+  sources_mark: ?string,
+  # not-known
+  sources_mark_missing: ?string
 )
 
 # Asks the source.
@@ -351,7 +369,12 @@ method Watch() -> (
   # the two saw, gone again since, is not missed.
   open_mark: ?string,
   # not-known: what is open cannot be told. Not "nothing is open".
-  open_mark_missing: ?string
+  open_mark_missing: ?string,
+  # Another one than List's means that a new List says something else of the
+  # sources.
+  sources_mark: ?string,
+  # not-known
+  sources_mark_missing: ?string
 )
 
 method Settings() -> (

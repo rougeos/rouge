@@ -13,6 +13,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
 | `src/apps.rs` | List, Look, Access and Refresh |
 | `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
+| `src/changed.rs` | the marks of the sources and their catalogues |
 | `src/flatpak.rs` | the thirty or so functions of Flatpak's library it uses, and all the `unsafe` code that goes with them |
 | `src/sources.rs` | the sources the image names, and whether the account still checks them |
 | `src/refresh.rs` | one refresh at a time, shared by its callers |
@@ -50,6 +51,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **What it can do that its caller cannot.** Nothing. An install, too, is what `flatpak install` does for the same person. It runs as the person, and any unsandboxed program of theirs can write the same Flatpak folder and ask the same sources. That is why only those programs may call. A sandboxed App Store gets its own line later, with its own reading (T516).
 - **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given. A build is 64 digits, a job and an installation are 64 characters at the most.
 - **What the service itself reads of an open app.** While someone watches, it reads Flatpak's notes of each start once a second, with its own code and not the library's (`src/open.rs`): `pid`, and `info`, which holds what the app says of itself (its metadata, the maker's text). Both must be plain files, of at most 64 bytes and 256 KiB, opened without waiting, and of at most 512 starts; else, or where the note of an open app cannot be understood, what is open is said as not known. `info` is parsed by GLib's key file reader. An install or update of an app that says more than 64 KiB of itself is refused.
+- **What the service itself reads of the sources.** While someone watches, once a second: the account's `config` and each image source's keys, plain files of at most 256 KiB and 1 MiB, and where its catalogue's `active` link leads (`src/changed.rs`). What leaves is SHA-256 of them, and of an address without its sign-in and its query.
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.

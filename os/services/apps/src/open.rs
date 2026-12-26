@@ -7,7 +7,10 @@
 //! opens and reads whatever it finds: the service stays for as long as the
 //! session, and `info` holds text of an app's maker.
 
+use crate::apps::Apps;
+use crate::changed;
 use crate::flatpak::KeyFile;
+use crate::sources;
 use crate::wire::Or;
 use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -87,7 +90,7 @@ fn start(folder: &Path) -> Or<Option<Running>> {
 
 /// A plain file of at most `max` bytes, read without waiting for anyone. None:
 /// it is not there.
-fn note(file: &Path, max: u64) -> Or<Option<Vec<u8>>> {
+pub fn note(file: &Path, max: u64) -> Or<Option<Vec<u8>>> {
     // Without waiting: what stands there may be a pipe that nobody writes to.
     let opened = File::options().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(file);
     let file = match opened {
@@ -134,6 +137,11 @@ impl Marks {
 
     pub fn of_session() -> Marks {
         Marks::new(Box::new(|| now().map(|open| mark(&open))), EVERY)
+    }
+
+    /// Of the sources of an account, read as often.
+    pub fn of_sources(apps: Apps) -> Marks {
+        Marks::new(Box::new(move || changed::look(&apps.account, &sources::of_image(&apps.folders)).all), EVERY)
     }
 
     /// How long until the last look is old, and the next `get` looks again.
