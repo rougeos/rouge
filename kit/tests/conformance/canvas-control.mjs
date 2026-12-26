@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, copyF
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { Canvas, canvas, startHeadless, stopHeadless, runDir } from "@rouge-kit/canvas/control";
+import { Canvas, canvas, startHeadless, stopHeadless, runDir, waits } from "@rouge-kit/canvas/control";
 import { readPng } from "@rouge-kit/inspect/png";
 import { inspectClient } from "@rouge-kit/inspect";
 
@@ -31,7 +31,13 @@ async function attempt(name, f) {
 }
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
 const pngSize = (p) => { const i = readPng(p); return [i.width, i.height]; };
-const kit = (...args) => spawnSync(process.execPath, [CLI, ...args, "--folder", join(KIT, "apps", "canvas"), "--folder", SCRATCH], { cwd: KIT, encoding: "utf8" });
+// The command line's own stderr is read by the checks; its waits that ran out are passed on.
+const kit = (...args) => {
+  const p = spawnSync(process.execPath, [CLI, ...args, "--folder", join(KIT, "apps", "canvas"), "--folder", SCRATCH], { cwd: KIT, encoding: "utf8" });
+  for (const line of (p.stderr ?? "").split("\n")) if (line.startsWith("WAIT ")) console.error(line);
+  return p;
+};
+const { atRest } = waits();
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -336,7 +342,9 @@ try {
       times.push(Date.now() - t);
       if (r.size[1] !== h) throw new Error(`after saving ${cls}, the probe is ${r.size[1]} high, not ${h}`);
     }
-    check("hot-update", true, { saveToPictureMs: times });
+    // The second save comes within 50 ms of the first's report, and the watcher drops it: told to
+    // Vite by the server, not waited for (3 s once, unseen: T419).
+    check("hot-update", times.every((t) => t < 1500), { saveToPictureMs: times });
     writeFileSync(PROBE, src.replace(/h-8 w-32/, "h-banana w-32"));
     const e = await c.shot("#probe").then(() => null, (x) => x);
     check("hot-update.class-error", e?.kind === "build" && /h-banana/.test(e.message) && /probe\.canvas\.tsx:\d+/.test(e.message), { error: e?.message?.slice(0, 160) });
@@ -500,7 +508,7 @@ try {
     const ins = inspectClient(lrec.inspect);
     try {
       await live.open("Control/Overflow");
-      await ins.call({ op: "idle", timeout: 3 }).catch(() => {});
+      await atRest("canvas-control.stage-clips-idle", ins);
       const find = (n, id) => n.id === id ? n : (n.children ?? []).reduce((f, k) => f ?? find(k, id), null);
       const tree = await ins.call({ op: "tree" });
       const stage = find(tree, "canvas-stage");

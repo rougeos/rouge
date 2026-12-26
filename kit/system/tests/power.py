@@ -12,6 +12,9 @@ threads in 10 seconds.
 """
 import json, os, select, signal, socket, subprocess, sys, tempfile, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import of_threads, threads_of  # noqa: E402
+
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system")
 FAKE = os.path.join(target, "kit-system-fake-power")
@@ -46,24 +49,6 @@ class Lines:
     def json(self, timeout=5.0):
         line = self.next(timeout)
         return None if line is None else json.loads(line)
-
-
-def wakeups(pid):
-    """Each thread's count of switches (voluntary and not), by thread id."""
-    return {tid: v + n for tid, (_, v, n) in threads_of(pid).items()}
-
-
-def threads_of(pid):
-    """Each thread's name and its voluntary and other switches, by thread id."""
-    out = {}
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        try:
-            with open(f"/proc/{pid}/task/{tid}/status") as f:
-                fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = (fields["Name"].strip(), int(fields["voluntary_ctxt_switches"]), int(fields["nonvoluntary_ctxt_switches"]))
-        except FileNotFoundError:
-            pass
-    return out
 
 
 # The JavaScript engine's own threads in an app: its platform's scheduler of delayed tasks and its
@@ -173,14 +158,7 @@ try:
     app_env = dict(env, KIT_SYSTEM_HELPER=HELPER)
 
     def children(pid):
-        kids = []
-        for tid in os.listdir(f"/proc/{pid}/task"):
-            try:
-                with open(f"/proc/{pid}/task/{tid}/children") as f:
-                    kids += [int(k) for k in f.read().split()]
-            except FileNotFoundError:
-                pass
-        return kids
+        return [int(kid) for said in of_threads(pid, "children").values() for kid in said.split()]
 
     def at_rest(pids):
         before = {p: threads_of(p) for p in pids}

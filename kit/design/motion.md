@@ -11,7 +11,7 @@ The rules this note works within: classic macOS behavior where a rule is needed 
 - **Six purposes**, each with a curve in and a curve out: **Appear**, **Move**, **Resize**, **State**, **Follow**, **Dismiss**. A developer names the purpose; the numbers come from the set.
 - **Three candidates:** (A) springs for everything, no bounce, as Apple's current system; (B) cubic curves on a duration scale, as Material's easing tokens and Fluent; (C) springs for what moves in space, curves for fades and colors, as Material 3's newer split.
 - **My recommendation: A**, no bounce anywhere by default, with the switch's overshoot kept as the one named exception. It is the only candidate our framework runs fully today, it never jumps when interrupted, and a spring with no bounce has the long, soft end the owner keeps asking for.
-- **Blur fade** (opacity and a blur together, the radius an eighth of the element's smaller side, 2 to 12 pt) is the fade wherever something appears, leaves or is replaced in place, in all three sets (the owner's request of 2026-12-21).
+- **Blur fade** (opacity and a blur together, the radius an eighth of the element's smaller side, 2 to 12 pt) can be the fade wherever something appears, leaves or is replaced in place, in all three sets (the owner's request of 2026-12-21).
 - **What the framework lacks** for any of them: a way to hand a gesture's speed to a spring from app code, a delay, a different curve for an element's exit than for its changes, a way for apps to know that reduced motion is on, and named purpose classes. B and C also need the core to play a cubic curve exactly on a change.
 
 ## 2. What the references publish

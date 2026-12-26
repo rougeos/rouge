@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:27Z
+updated: 2026-12-24T12:18Z
 blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -225,3 +225,11 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T13:40Z T675 is now in the TEST and dev image definitions on main. Continue using the shared Kit picture reader. The TEST and dev results cannot establish availability in a product image.
 - 2026-12-23T14:14Z OS confirmed T756 part 1 in 4a40ef4fd. The separate cache and temporary folders are available to Flatpaks. Files ships in the image, so keep its real thumbnails in memory until part 2 and Kit T757. A temporary file for atomic replacement must be beside its destination.
 - 2026-12-23T14:27Z T854 checked the small image sample. Keep the compact row and readable fallback. Check the very thin panorama and selection edge with real images when T642 supplies the control.
+- 2026-12-23T17:25Z T934 measured 60 thumbnails of a generated 12 MP JPEG with the actual decoder. With T768 the first visit took 1.4 to 2.5 seconds and a repeat in a fresh process took 46 to 74 ms. Temporary storage and simulated native bindings limit these figures.
+  - The 2× grid used 36 times the pixels per row of the 2× list. T938 will compare retention options. No persistent cache enabled.
+- 2026-12-23T20:47Z T1030 tested 2,000 entries with 20 on screen and a separate Quick Look selection. Three natural runs accepted 36,420 thumbnails and 192 foreground images. Live pixel samples peaked at 21.584 MiB before drawing.
+  - Leave a published thumbnail available to Quick Look after its row scrolls away. The controlled trial measured native image handles with generated pixels. Integrated renderer and GPU retention are still unknown.
+- 2026-12-24T08:21Z The app folder mapping in T756 and T757 has landed. T1336 checks the two launch environments against it with generated accounts. T939 still controls retention. Real thumbnail storage remains in memory.
+- 2026-12-24T08:28Z In T1336 I replayed 32 generated visits using Kit’s current folder mapping. The trial used each app’s cache alone, stayed in memory if it could not use that cache and discarded a hit after a concurrent replacement. T939 still covers retention and size. No persistent writes in the app.
+- 2026-12-24T12:01Z In T1425 the arm64 image read a generated JPEG and PNG as thumbnails while Quick Look held the original picture. At 2× the two grid images arrived in 10 to 16 ms and the rapid return to List in 7.5 to 8.4 ms. The selected column picture used inferred bounds. The window and persistent cache are separate.
+- 2026-12-24T12:18Z I checked T1433 across all 132 processes. The 32 MiB trial included the index. Both approaches retained 31 column pictures after rereading both lists. The priority matters when returning straight to Columns or Large Icons. See T939 and spec 16.

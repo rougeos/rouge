@@ -13,16 +13,20 @@
 //! never an approximation. A class this crate does not know is an error too.
 
 pub mod css;
+mod compose;
 mod ease;
 mod utility;
 mod variants;
 
+use std::collections::BTreeMap;
+
+use compose::{COMPOSED, Composed, name_of};
 use css::{Col, Theme, eval_linear, eval_num, parse_color, round3, split_space, split_top};
 use serde_json::{Map, Value, json};
 
 pub use ease::{bezier_for_ease, bounce_for_overshoot, spring_for_ease, timed_ease};
 pub use variants::split_variants;
-use variants::{VARIANTS, pseudo, rank, state_props, variant_error};
+use variants::{VARIANTS, has_part, layers_of, path_of, pseudo, rank, state_props, variant_error};
 
 pub const TAILWIND_THEME: &str = include_str!("../assets/tailwind-theme.css");
 pub const OUR_UTILITIES: &str = include_str!("../../../packages/style/utilities.css");
@@ -50,7 +54,29 @@ enum D {
     Width(&'static [usize], f64),
 }
 
+impl D {
+    /// The style properties it gives, or may once every class of its set is read.
+    fn becomes(&self) -> &[&'static str] {
+        match self {
+            D::Set(k, _) => std::slice::from_ref(k),
+            D::Corners(..) => &["radius", "corners"],
+            D::Width(..) => &["bw", "bws"],
+            D::Inset(..) | D::Trigger("abs" | "flow") => &["abs"],
+            D::Trigger("transition" | "duration" | "ease" | "transition_none") => &["motion", "presence"],
+            D::Trigger("text") => &["lh", "lhr"],
+            _ => &[],
+        }
+    }
+}
+
 type R = Result<Vec<D>, String>;
+
+/// A class of the list being resolved: its place in the list and what it does.
+struct Item {
+    cls: String,
+    at: usize,
+    ds: Vec<D>,
+}
 
 fn unknown<T>() -> Result<T, String> {
     Err("unknown class: Tailwind has no such utility, or this resolver does not know it".into())
@@ -85,13 +111,14 @@ impl Resolver {
 
     // ------------------------------------------------------------ class lists
 
-    /// Resolves a list of classes into one style object, as resolve.mjs does: classes are
-    /// grouped by variant path, cross-class variables are combined per group (base variables are
-    /// inherited by the other groups), later classes win within a group.
+    /// Resolves a list of classes into one style object, as resolve.mjs does: classes are grouped
+    /// by the variants they are under, later classes win within a group, and cross-class variables
+    /// are combined as in CSS: a class under some variants is drawn with the variables of every
+    /// class that applies when it does (`ring-2 dark:ring-accent`).
     pub fn resolve(&self, classes: &[&str]) -> (Value, Vec<Issue>) {
         let mut issues = Vec::new();
-        let mut groups: Vec<(String, Vec<(String, Vec<D>)>)> = Vec::new();
-        'cls: for raw in classes {
+        let mut groups: BTreeMap<u32, Vec<Item>> = BTreeMap::new(); // by layers_of, the lowest first
+        'cls: for (at, raw) in classes.iter().enumerate() {
             let cls = raw.trim_matches('!');
             if cls.is_empty() { continue }
             let (vars, utility) = split_variants(cls);
@@ -122,12 +149,7 @@ impl Resolver {
                 issues.push(Issue { cls: cls.into(), message: "two states at once".into() });
                 continue;
             }
-            path.sort_by_key(|p| rank(p));
-            let key = path.join(".");
-            match groups.iter_mut().find(|g| g.0 == key) {
-                Some(g) => g.1.push((cls.into(), ds)),
-                None => groups.push((key, vec![(cls.into(), ds)])),
-            }
+            groups.entry(layers_of(&path)).or_default().push(Item { cls: cls.into(), at, ds });
             // An opacity token with a dark value: the same class under `dark:` with that value,
             // first in its group so a `dark:` class the author wrote still wins.
             let dark = (!path.contains(&"dark") && utility.starts_with("opacity-"))
@@ -136,41 +158,54 @@ impl Resolver {
                 .and_then(|v| eval_num(v))
                 .map(|t| if t.unit == "%" { t.n / 100.0 } else { t.n });
             if let Some(o) = dark {
-                let dkey = std::iter::once("dark").chain(path.iter().copied()).collect::<Vec<_>>().join(".");
-                let item = (cls.to_string(), vec![D::Set("opacity", n(o))]);
-                match groups.iter_mut().find(|g| g.0 == dkey) {
-                    Some(g) => g.1.insert(0, item),
-                    None => groups.push((dkey, vec![item])),
-                }
+                path.push("dark");
+                groups.entry(layers_of(&path)).or_default().insert(0, Item { cls: cls.into(), at, ds: vec![D::Set("opacity", n(o))] });
             }
         }
-        groups.sort_by_key(|g| if g.0.is_empty() { 0 } else { g.0.split('.').count() });
-        let mut style = Map::new();
-        let mut base_vars: Map<String, Value> = Map::new();
-        let mut base_place: (bool, [Option<Value>; 4]) = (false, Default::default());
-        for (key, items) in &groups {
-            let mut vars = base_vars.clone();
-            let mut own: Vec<&str> = Vec::new();
-            let mut triggers: Vec<&str> = Vec::new();
-            for (_, ds) in items {
-                for d in ds {
-                    match d {
-                        D::Var(k, v) => { vars.insert(k.to_string(), v.clone()); own.push(k); }
-                        D::Trigger(t) => triggers.push(t),
-                        _ => {}
-                    }
+        // The sets of variants to work out: those written and, where classes that make one property
+        // together are under different ones, those in which they meet (`focus:ring-2
+        // dark:ring-accent` meet in dark, focused).
+        let mut meets: BTreeMap<u32, Vec<&Composed>> = groups.keys().map(|k| (*k, vec![])).collect();
+        for c in COMPOSED {
+            let mut sets: Vec<u32> = Vec::new();
+            for (k, items) in &groups {
+                if !items.iter().any(|i| i.ds.iter().any(|d| c.touches(d))) { continue }
+                for m in sets.iter().map(|m| m | k).chain([*k]).collect::<Vec<_>>() {
+                    if !sets.contains(&m) { sets.push(m) }
                 }
             }
-            if key.is_empty() { base_vars = vars.clone() }
+            for m in sets { meets.entry(m).or_default().push(c) }
+        }
+        let mut style = Map::new();
+        let mut base_place: (bool, [Option<Value>; 4]) = (false, Default::default());
+        // What each set gave, the lowest first: its layers, its part, and whether a spring moves it.
+        let mut parts: Vec<(u32, Map<String, Value>, bool)> = Vec::new();
+        for (layers, composed) in &meets {
+            let items: &[Item] = groups.get(layers).map_or(&[], Vec::as_slice);
+            // The classes that apply when these variants do, the ones on top last, and their variables.
+            let under: Vec<&Item> = groups.iter().filter(|(k, _)| *k & layers == **k).flat_map(|(_, v)| v).collect();
+            let mut vars: Map<String, Value> = Map::new();
+            for i in &under { for d in &i.ds { if let D::Var(k, v) = d { vars.insert(k.to_string(), v.clone()); } } }
+            let ds: Vec<&D> = items.iter().flat_map(|i| &i.ds).collect();
+            let sets = |v: &str| ds.iter().any(|d| matches!(d, D::Var(k, _) if *k == v));
+            let triggers: Vec<&str> = ds.iter().filter_map(|d| match d { D::Trigger(t) => Some(*t), _ => None }).collect();
+            let below: Vec<&(u32, Map<String, Value>, bool)> = parts.iter().filter(|(k, ..)| k & layers == *k).collect();
             let mut part = Map::new();
+            let mut from: BTreeMap<&str, &str> = BTreeMap::new(); // style property -> the class to name when it cannot stand here
+            let mut still = false; // transition-none, with no spring after it
             let mut ins: [Option<Value>; 4] = Default::default();
             let mut ins_set = false;
             let mut widths: Option<[f64; 4]> = None;
             let mut inset_cls = String::new();
-            for (cls, ds) in items {
+            for Item { cls, ds, .. } in items {
                 for d in ds {
+                    for k in d.becomes() { from.insert(k, cls); }
                     match d {
-                        D::Set(k, v) => { part.insert(k.to_string(), v.clone()); }
+                        D::Set(k, v) => {
+                            part.insert(k.to_string(), v.clone());
+                            if *k == "motion" { still = false }
+                        }
+                        D::Trigger("transition_none") => { part.remove("motion"); still = true; }
                         D::Corners(keys, px) => {
                             let mut c = match (part.get("corners"), part.get("radius")) {
                                 (Some(Value::Array(a)), _) => a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect::<Vec<_>>(),
@@ -197,89 +232,44 @@ impl Resolver {
             if let Some(w) = widths {
                 if w.iter().all(|x| *x == w[0]) { part.insert("bw".into(), n(w[0])); } else { part.insert("bws".into(), json!(w.iter().map(|x| round3(*x)).collect::<Vec<_>>())); }
             }
-            let first = items[0].0.clone();
             if triggers.contains(&"text") {
                 // The text size's own line height, unless a leading-* class set one.
-                let l = vars.get("leading").filter(|v| !v.is_null()).or_else(|| if own.contains(&"text_lh") { vars.get("text_lh") } else { None });
+                let l = vars.get("leading").filter(|v| !v.is_null()).or_else(|| if sets("text_lh") { vars.get("text_lh") } else { None });
                 if let Some(Value::Object(l)) = l {
                     for (k, v) in l { part.insert(k.clone(), n(v.as_f64().unwrap())); }
                 }
             }
-            let touched = |k: &str| own.contains(&k);
-            // As CSS: a class that declares box-shadow (shadow-*, inset-shadow-*, ring-N) composes
-            // the shadow variables of its group; colour classes only set variables. Only what this
-            // group's own classes touch is emitted.
-            let boxed = triggers.contains(&"box");
-            if boxed {
-                let outer = vars.get("shadow").cloned().unwrap_or(json!([]));
-                let inner = vars.get("inset_shadow").cloned().unwrap_or(json!([]));
-                let recolor = |list: &Value, c: Option<&Value>| -> Vec<Value> {
-                    list.as_array().map(|a| a.iter().map(|s| {
-                        let mut s = s.as_array().unwrap().clone();
-                        if let Some(c) = c.filter(|c| !c.is_null()) { s[4] = c.clone() }
-                        Value::Array(s)
-                    }).collect()).unwrap_or_default()
-                };
-                let outer = recolor(&outer, vars.get("shadow_color"));
-                let inner = recolor(&inner, vars.get("inset_shadow_color"));
-                // The inset shadows first, as CSS composes them (a theme shadow keeps its order).
-                if touched("shadow") || touched("inset_shadow") || touched("shadow_color") || touched("inset_shadow_color") {
-                    part.insert("shadow".into(), Value::Array(inner.into_iter().chain(outer).collect()));
-                }
-            }
-            if boxed && (touched("ring_w") || touched("ring_color")) {
-                let w = vars.get("ring_w").and_then(|v| v.as_f64());
-                if let Some(w) = w && w > 0.0 {
-                    // An inset ring is drawn inside the edge: offset by minus its width.
-                    let inset = vars.get("ring_inset").is_some();
-                    if vars.get("ring_offset").and_then(|v| v.as_f64()).is_some_and(|o| o > 0.0) {
-                        issues.push(Issue { cls: first.clone(), message: "not supported: ring offsets".into() });
-                    } else { match vars.get("ring_color") {
-                        Some(c) => { part.insert("ring".into(), json!([w, if inset { -w } else { 0.0 }, c])); }
-                        None => issues.push(Issue { cls: first.clone(), message: "not supported: a shadow or ring in currentColor (give it a colour)".into() }),
-                    } }
-                }
-            }
-            if triggers.contains(&"translate") {
-                let g = |k: &str| vars.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                part.insert("off".into(), json!([g("tx"), g("ty")]));
-            }
-            if triggers.contains(&"grad") && !["from", "via", "to"].iter().any(|k| vars.contains_key(*k)) {
-                // No stops: CSS draws nothing.
-                part.insert("grad".into(), json!({"a": 180, "s": []}));
-            } else if triggers.contains(&"grad") {
-                let t = json!("#00000000");
-                let pos = |k: &str, d: f64| vars.get(k).cloned().unwrap_or(json!(d));
-                if ["from", "via", "to"].iter().any(|k| vars.get(*k) == Some(&json!("current"))) {
-                    issues.push(Issue { cls: first.clone(), message: "not supported: gradient stop in currentColor".into() });
-                }
-                let mut stops = vec![json!([pos("from_pos", 0.0), vars.get("from").cloned().unwrap_or(t.clone())])];
-                if let Some(v) = vars.get("via").filter(|v| !v.is_null()) { stops.push(json!([pos("via_pos", 0.5), v])) }
-                stops.push(json!([pos("to_pos", 1.0), vars.get("to").cloned().unwrap_or(t)]));
-                let mut g = json!({"a": vars.get("grad_a").cloned().unwrap_or(json!(180.0)), "s": stops});
-                if let Some(c) = vars.get("grad_c") { g["c"] = c.clone() }
-                part.insert("grad".into(), g);
-            }
-            if triggers.contains(&"transition_none") {
+            // A spring wins over a transition beside it, or at rest under a variant's.
+            let is_sprung = part.contains_key("motion") || (!still && below.iter().rev().find(|(_, p, _)| p.contains_key("motion")).is_some_and(|x| x.2));
+            if still {
                 part.insert("motion".into(), json!({"d": 0, "b": 0}));
             } else if triggers.iter().any(|t| ["transition", "duration", "ease"].contains(t)) {
                 let d = vars.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.15);
-                let ease = vars.get("ease").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| "cubic-bezier(0.4, 0, 0.2, 1)".into());
-                let ease_cls = items.iter().find(|(_, ds)| ds.iter().any(|d| matches!(d, D::Var("ease", _)))).map(|(c, _)| c.clone()).unwrap_or(first.clone());
+                let own_ease = vars.get("ease").and_then(|v| v.as_str());
+                let ease = own_ease.unwrap_or("cubic-bezier(0.4, 0, 0.2, 1)");
+                // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration.
+                let timed = own_ease.and_then(timed_ease);
+                let curve = spring_for_ease(ease);
                 // A curve no spring draws (ease-in, linear) is drawn exactly on an entrance or an
                 // exit, which are tweens: on an element with enter-* or exit-*, it times those alone.
                 let presence = part.contains_key("enter") || part.contains_key("exit");
-                // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration.
-                let timed = vars.get("ease").and_then(|v| v.as_str()).and_then(timed_ease);
-                match spring_for_ease(&ease) {
-                    _ if timed.is_some() => { part.insert("motion".into(), json!({"d": d, "e": timed.unwrap()})); }
-                    Ok(b) => { part.insert("motion".into(), json!({"d": d, "b": b})); }
-                    Err(_) if presence && bezier_for_ease(&ease).is_some() => {
-                        part.insert("presence".into(), json!({"d": d, "e": bezier_for_ease(&ease).unwrap()}));
+                let tween = if timed.is_none() && curve.is_err() && presence { bezier_for_ease(ease) } else { None };
+                if let Some(e) = tween {
+                    part.insert("presence".into(), json!({"d": d, "e": e}));
+                } else if is_sprung {
+                    for i in items.iter().filter(|i| i.ds.iter().any(|d| matches!(d, D::Var("duration" | "ease", _)))) {
+                        issues.push(Issue { cls: i.cls.clone(), message: "does nothing beside a spring, which has a time and a curve of its own (use another spring-* or motion-* class, or none)".into() });
                     }
-                    Err(e) => {
-                        let hint = if presence { "" } else { " (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly)" };
-                        issues.push(Issue { cls: ease_cls, message: format!("not supported: {e}{hint}") })
+                } else if let Some(e) = timed {
+                    part.insert("motion".into(), json!({"d": d, "e": e}));
+                } else {
+                    match curve {
+                        Ok(b) => { part.insert("motion".into(), json!({"d": d, "b": b})); }
+                        Err(e) => {
+                            let hint = if presence { "" } else { " (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly)" };
+                            let by = items.iter().find(|i| i.ds.iter().any(|d| matches!(d, D::Var("ease", _)))).unwrap_or(&items[items.len() - 1]);
+                            issues.push(Issue { cls: by.cls.clone(), message: format!("not supported: {e}{hint}") })
+                        }
                     }
                 }
             }
@@ -292,37 +282,63 @@ impl Resolver {
             } else if triggers.contains(&"flow") {
                 part.insert("abs".into(), json!(false));
                 if ins_set { issues.push(Issue { cls: inset_cls.clone(), message: "not supported: insets on an element in the flow do nothing".into() }) }
-            } else if ins_set && base_place.0 && !key.is_empty() {
+            } else if ins_set && base_place.0 && *layers != 0 {
                 let mut all = base_place.1.clone();
                 for i in 0..4 { if ins[i].is_some() { all[i] = ins[i].clone() } }
                 part.insert("abs".into(), place(&all));
             } else if ins_set {
                 issues.push(Issue { cls: inset_cls.clone(), message: "not supported: insets without `absolute` do nothing".into() });
             }
-            if key.is_empty() { base_place = (triggers.contains(&"abs"), ins.clone()) }
-            let path: Vec<&str> = if key.is_empty() { vec![] } else { key.split('.').collect() };
+            if *layers == 0 { base_place = (triggers.contains(&"abs"), ins.clone()) }
+            let mut path = path_of(*layers);
+            // A property several classes make together: worked out from all of them, and said here
+            // where this set's own classes draw it, or where what lies below says something else.
+            for c in composed {
+                let made: Vec<&&Item> = under.iter().filter(|i| i.ds.iter().any(|d| c.touches(d))).collect();
+                let Some(decl) = made.iter().flat_map(|i| &i.ds).rfind(|d| c.declares(d)) else { continue }; // a color with nothing to color
+                // The last one written: in a variant's string, one of its own.
+                let cls = made.iter().max_by_key(|i| i.at).map_or("", |i| i.cls.as_str());
+                let drawn = match c.draw(decl, &vars) {
+                    Ok(d) => d,
+                    Err(message) => { issues.push(Issue { cls: cls.into(), message }); continue }
+                };
+                for (k, v) in drawn {
+                    if !c.says(k, &ds) {
+                        if below.iter().rev().find_map(|(_, p, _)| p.get(k)) == Some(&v) { continue }
+                        if !has_part(&path) {
+                            let what = name_of(k);
+                            issues.push(Issue { cls: cls.into(), message: format!("{} at once would draw a {what} made of classes under each, which is not a part of a style (write all of the {what}'s classes under each)", path.join(" and ")) });
+                            continue;
+                        }
+                    }
+                    part.insert(k.to_string(), v);
+                    from.insert(k, cls);
+                }
+            }
+            let named = |k: &str| from.get(k).copied().or(items.last().map(|i| i.cls.as_str())).unwrap_or_default().to_string();
             if let Some(state) = path.iter().find(|p| state_props(p).is_some()) {
                 let allowed = state_props(state).unwrap();
                 for k in part.keys().cloned().collect::<Vec<_>>() {
                     if !allowed.contains(&k.as_str()) {
-                        issues.push(Issue { cls: first.clone(), message: format!("\"{k}\" cannot change on {state} (supported: {})", allowed.join(", ")) });
+                        issues.push(Issue { cls: named(&k), message: format!("\"{k}\" cannot change on {state} (supported: {})", allowed.join(", ")) });
                         part.remove(&k);
                     }
                 }
             }
+            parts.push((*layers, part.clone(), is_sprung));
             // A text field's pseudo-elements: their one property moves onto the field.
-            let mut path = path;
-            if let Some((from, to)) = path.last().and_then(|p| pseudo(p)) {
+            if let Some((only, to)) = path.last().and_then(|p| pseudo(p)) {
                 let which = path.pop().unwrap_or_default();
                 for k in part.keys().cloned().collect::<Vec<_>>() {
                     let v = part.remove(&k).unwrap();
-                    if k == from {
+                    if k == only {
                         part.insert(to.to_string(), v);
                     } else {
-                        issues.push(Issue { cls: first.clone(), message: format!("\"{k}\" cannot be set on {which}: (only {})", if from == "fill" { "a background colour" } else { "a text colour" }) });
+                        issues.push(Issue { cls: named(&k), message: format!("\"{k}\" cannot be set on {which}: (only {})", if only == "fill" { "a background colour" } else { "a text colour" }) });
                     }
                 }
             }
+            if part.is_empty() { continue }
             let mut target = &mut style;
             for p in &path {
                 target = target.entry(p.to_string()).or_insert_with(|| Value::Object(Map::new())).as_object_mut().unwrap();
@@ -336,8 +352,10 @@ impl Resolver {
     /// (`ctx`): style(ctx ++ part), restricted to the keys the part's classes set on their own
     /// plus the keys whose value differs from style(ctx), recursively (tiwi-transform.mjs's
     /// `pickInContext`). Issues are those of the part's own classes, in context. A class that
-    /// sets nothing alone or with `all` (every class of the component) is reported.
-    pub fn resolve_in_context(&self, ctx: &[&str], part: &[&str], all: &[&str]) -> (Value, Vec<Issue>) {
+    /// sets nothing alone and changes nothing in any of `lists` is reported (its `isIdle`):
+    /// for a base string, every list its classes are resolved in (the whole base, and each
+    /// variant after it); for a variant, none, which stands for its own.
+    pub fn resolve_in_context(&self, ctx: &[&str], part: &[&str], lists: &[Vec<&str>]) -> (Value, Vec<Issue>) {
         let (b, _) = self.resolve(ctx);
         let both_list: Vec<&str> = ctx.iter().chain(part.iter()).copied().collect();
         let (both, both_issues) = self.resolve(&both_list);
@@ -350,16 +368,18 @@ impl Resolver {
                 issues.push(i)
             }
         }
+        let own_list = [both_list];
+        let lists = if lists.is_empty() { &own_list[..] } else { lists };
         for c in &mine {
             if issues.iter().any(|i| i.cls == *c) { continue }
             let (alone, ai) = self.resolve(&[c]);
             if !is_empty(&alone) || !ai.is_empty() { continue }
-            let rest: Vec<&str> = all.iter().copied().filter(|x| x.trim_matches('!') != *c).collect();
-            let with: Vec<&str> = rest.iter().copied().chain(std::iter::once(*c)).collect();
-            let (r0, _) = self.resolve(&rest);
-            let (r1, _) = self.resolve(&with);
-            if is_empty(&pick(&r1, &json!({}), &r0)) {
-                issues.push(Issue { cls: c.to_string(), message: "has no effect: alone and with this component's other classes it sets nothing (a colour without its shadow, ring or gradient, or the reverse)".into() });
+            let is_idle = lists.iter().all(|l| {
+                let without: Vec<&str> = l.iter().copied().filter(|x| x.trim_matches('!') != *c).collect();
+                self.resolve(l).0 == self.resolve(&without).0
+            });
+            if is_idle {
+                issues.push(Issue { cls: c.to_string(), message: "has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together)".into() });
             }
         }
         (pick(&both, &own, &b), issues)

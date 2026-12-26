@@ -4,7 +4,7 @@
 // here, so a shortcut and its menu item cannot disagree. The behaviour is in files.tsx, where the
 // window registers a handler for each command it can do.
 import {
-  command, defineShortcuts, input, item, role, separator, submenu, STANDARD_ALTERNATES, STANDARD_COMMANDS, STANDARD_SHORTCUTS,
+  Back, command, defineShortcuts, Forward, input, item, role, separator, submenu, STANDARD_ALTERNATES, STANDARD_COMMANDS, STANDARD_SHORTCUTS,
   type MenuBarMenu, type MenuItem,
 } from "@rouge-kit/commands";
 
@@ -28,8 +28,6 @@ export const AsColumns = command("view.asColumns", { title: "As Columns" });
 export const AsGallery = command("view.asGallery", { title: "As Gallery" });
 export const ShowPathBar = command("view.pathBar", { title: "Show Path Bar" });
 export const ShowStatusBar = command("view.statusBar", { title: "Show Status Bar" });
-export const Back = command("go.back", { title: "Back" });
-export const Forward = command("go.forward", { title: "Forward" });
 export const EnclosingFolder = command("go.enclosingFolder", { title: "Enclosing Folder" });
 export const GoToPlace = command("go.place", { title: "Go to Place", input: input<{ readonly place: FilesPlace }>() });
 export const BringAllToFront = command("window.bringAllToFront", { title: "Bring All to Front" });
@@ -37,7 +35,7 @@ export const FilesHelp = command("help.files", { title: "Files Help" });
 
 export const FILES_COMMANDS = [
   ...STANDARD_COMMANDS, NewWindow, NewFolder, Open, AsIcons, AsList, AsColumns, AsGallery, ShowPathBar, ShowStatusBar,
-  Back, Forward, EnclosingFolder, GoToPlace, BringAllToFront, FilesHelp,
+  EnclosingFolder, GoToPlace, BringAllToFront, FilesHelp,
 ] as const;
 
 /** Every command has an entry: the types say which one is missing. */
@@ -52,8 +50,6 @@ export const FILES_KEYMAP = defineShortcuts(FILES_COMMANDS, {
   "view.asGallery": "Mod+4",
   "view.pathBar": "none",
   "view.statusBar": "none",
-  "go.back": "Mod+[",
-  "go.forward": "Mod+]",
   "go.enclosingFolder": "Mod+Up",
   "go.place": "none",
   "window.bringAllToFront": "none",

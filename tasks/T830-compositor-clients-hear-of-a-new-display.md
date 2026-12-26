@@ -1,11 +1,11 @@
 ---
 id: T830
 title: Compositor: clients hear of a new display scale before the first picture at it is drawn
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:16Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -27,5 +27,25 @@ The check that met this (`scale_ways`, which read the scale once after 50 ms) is
 
 ## Done when
 
-- [ ] A client's preferred scale is on its way before the first frame at the new scale is drawn: a check reads the time of both and fails without the change
-- [ ] The switch's own checks (`scales`, `scale_ways`, `scale_follow`) pass on both renderers
+- [x] A client's preferred scale is on its way before the first frame at the new scale is drawn: a check reads the time of both and fails without the change
+- [x] The switch's own checks (`scales`, `scale_ways`, `scale_follow`) pass on both renderers
+
+## Log
+
+- 2026-12-23T15:28Z started
+- 2026-12-23T15:28Z Written on kit/t830-scale-told, on top of T511's step 2 (it uses that branch's way to wait for a client's scale). Its first compile is the desktop run started now.
+  - What the clients were told is sent once every surface has been told, before the first picture: at a change of the scale, at a change of the way alone, and where the way changes by itself.
+  - The check in `scale_ways` holds the loop for 1.5 s where it goes on to that first picture. The client must have the new scale before the command is answered. Not yet seen to fail without the change.
+- 2026-12-23T15:40Z The desktop run 51368943376 on 313b32828 is green on both renderers, with no FAIL and no UNJUDGED. `scales`, `scale_ways` and `scale_follow` pass.
+  - With the loop held for 1.5 s where it goes on to the first picture, a client has the new scale at its first look, 50 ms after the switch: for a change of the way and of the scale.
+  - Not done yet: the same check seen to fail without the change. That is one short job on the build machine, after T511's.
+  - On this branch too, as a commit of its own: `launches.from-bus.across-the-quiet-end` waits for the deliveries, 10 s at most, before it counts them. It read them after a fixed half second. It needs a kit run.
+- 2026-12-23T16:03Z The check fails without the change (hosted job gh-51375107068, on 1d0dd2e39): the client is told after 1,555 and 1,506 ms, only once the held loop goes on. With the change it is told at its first look, after 50 ms.
+  - An earlier try said the fault went unnoticed. That job's script ran the wrong step, so it proved nothing.
+- 2026-12-23T16:03Z checked: A client's preferred scale is on its way before the first frame at the new scale is drawn: a check reads the time of both and fails without the change
+- 2026-12-23T16:03Z checked: The switch's own checks (`scales`, `scale_ways`, `scale_follow`) pass on both renderers
+- 2026-12-23T16:54Z done
+
+## Result
+
+On main with 829a6291c. Read by the coordinator: kit run 51380399829 (arm64 and macOS), desktop run 51382890128; the landed tree is the tested one.

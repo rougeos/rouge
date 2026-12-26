@@ -1,6 +1,6 @@
 ---
 id: D159
-title: DRM: the launch bar and the first steps
+title: "DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now"
 status: decided
 date: 2026-12-17
 decided_by: owner
@@ -11,7 +11,7 @@ specs:
   - specs/30-drm-media.md
 ---
 
-# D159: DRM: the launch bar and the first steps
+# D159: DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now
 
 At launch, every major streaming service plays in a browser at the best quality any Linux browser gets, and we say openly that Netflix in 4K and HDR is not available. Our own browser gets Widevine under our own agreement with Google; hardware-level DRM is not pursued for now.
 

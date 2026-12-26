@@ -2,7 +2,7 @@
 // the control API (kit/apps/canvas/AGENTS.md). No sidebar or toolbar: the window holds the frame
 // with a margin around it, and the control server fits the window to it.
 import { useCallback, useEffect, useMemo, useState, type FC } from "react";
-import { request } from "@rouge-kit/react";
+import { request, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useControl } from "./control.ts";
 import type { EntryFile } from "./entries.ts";
@@ -18,6 +18,10 @@ import { useEntries } from "./use-entries.ts";
 /** Free-size entries get this frame here, as in snapshots. */
 const FREE: [number, number] = [800, 600];
 const MARGIN = 24;
+/** The window is fitted to its stage, whatever the stage's size: it has no smallest of its own. */
+const MIN_SIZE = { width: 1, height: 1 };
+/** Closing the window ends the canvas (it is its process's). */
+const onClose = () => {};
 
 //
 // Props.
@@ -66,15 +70,17 @@ export const AgentCanvas: FC<AgentCanvasProps> = props => {
   const z = settings.scale;
   const frameSettings = useMemo(() => ({ ...settings, size: isFitted || frameSize(current ?? ({ entry: {} } as any), settings) ? settings.size : ([...FREE] as any) }), [settings, current, isFitted]);
   return (
-    <Shell>
-      {current ? (
-        // An entry is a preview: its fields do not take the focus at start (T353).
-        <view ignoresAutoFocus style={isFitted ? { abs: [MARGIN, MARGIN] } : { abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
-          <Frame key={current.id} item={current} settings={frameSettings} version={version} />
-        </view>
-      ) : (
-        <Message>{version === 0 ? "Loading entries…" : loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</Message>
-      )}
-    </Shell>
+    <Window minSize={MIN_SIZE} onClose={onClose}>
+      <Shell>
+        {current ? (
+          // An entry is a preview: its fields do not take the focus at start (T353).
+          <view ignoresAutoFocus style={isFitted ? { abs: [MARGIN, MARGIN] } : { abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
+            <Frame key={current.id} item={current} settings={frameSettings} version={version} />
+          </view>
+        ) : (
+          <Message>{version === 0 ? "Loading entries…" : loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</Message>
+        )}
+      </Shell>
+    </Window>
   );
 };

@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-23c   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26q   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -25,8 +25,8 @@ git -C $R clean -fdq
 git -C $R apply $PWD/patches/rune/proposed/NAME.patch
 C=$PWD/../build/rune-proposed.toml
 { echo '[patch."https://github.com/rougeos/rune"]'
-  for c in rune rune-core rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
-           rune-present rune-render-core rune-render-fx rune-text rune-transfer; do
+  for c in rune rune-core rune-dbus rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
+           rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
 CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
   || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
@@ -87,6 +87,18 @@ the current base. Each move comes with a dated reading of upstream's direction i
    reworked or dropped, its check is what says the behaviour survived. Changed pictures are
    sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
    any reference moves.
+   Build the Metal libraries, and check the first start on macOS (T465). The renderer's precompiled
+   shaders are older than their sources since the port of 2026-12-21, so a first start after an
+   update compiles them: 540 to 756 ms to the first frame on a hosted runner, 226 to 262 with
+   libraries built again. The coordinator left them for the next move (2026-12-23), whose shaders
+   they are then built from, as its last commit on the fork. T465 names the command, the check for
+   stale libraries and the branch that holds both.
+   What a key costs is measured too, on the old pin and the new one, one after the other on one
+   machine: `tests/bench/key_cost.sh` types in a field beside nothing, 400 rows and 1,600 rows, and
+   prints each phase of a key's frame. The renderer's commit walks every node that a key leaves as it
+   was, so the cost grows with the window. On 2026-12-23, at `f17fb003` on a hosted arm64 runner: 0.6 ms
+   beside nothing, 1.1 to 1.5 beside 400 rows, 2.5 to 2.9 beside 1,600. A port that no longer grows
+   closes T297; macOS has not been measured, and is at the next port, by a macOS job.
 4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
    an assistive client reads over AT-SPI from the demo's basics tab with
    `tests/data/a11y/basics.txt` (one line an object: its AT-SPI role number, name, state bits
@@ -120,10 +132,11 @@ the current base. Each move comes with a dated reading of upstream's direction i
      page of translucent colour swatches; passes when each swatch matches the browser's own
      drawing of the page within one level in 255. Needs the GPU painter and the Embedded
      Framework's prebuilt binaries (`crates/web-cef/fetch.sh`); no script does it yet.
-   - **Backdrop blur through fading layers** (`752c5e70`): `node
-     apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
-     (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
-     checks pass. Needs the GPU painter: on the software painter they are known gaps.
+   - **Backdrop blur behind fading layers** (`backdrop-blur-behind-layers.patch`): `blur-layers`
+     on the workflow's macOS job, on that runner's own GPU. The same check runs on Linux, on the
+     GPU painter over the software driver. By hand, on a card: `node
+     apps/prototypes/test/window-motion.mjs` with `RUNE_CPU_FIRST=off` passes its `blurred-*`
+     checks; on the software painter they are known gaps.
    - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
      compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
      `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
@@ -167,7 +180,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
    some point." It says what the range did (by commits, files and the people who wrote them),
    what it changed in what we use, its licences, its security posture, what a fork would cost,
    and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
-   range crossed each.
+   range crossed each. The owner expects a fork of our own at some point (2026-12-24, D215), so
+   it also says what following cost this time, and what we would do differently in the renderer
+   if it were ours alone.
 7. Update "Upstream base today" below.
 8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
    that keeps the new line's tree, and the pinned commit gets its tag:
@@ -182,6 +197,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
 
    So `patched` keeps meaning what kit pins, a fix between moves is still a commit on `patched`
    and a `pin-` tag, and the old line stays reachable from the merge and by its tags.
+9. At once after any landing that moves the pin, a fix between moves included, start a kit run on
+   `main`: `gh workflow run kit.yml --ref main`. Other branches take the compiled renderer only
+   from `main`, so until that run has kept it, each of them builds it from nothing.
 
 Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
 fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
@@ -203,8 +221,8 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
 - **Held:**
   - the Metal libraries (`5c1ddd2d`): they cannot be regenerated without Xcode's Metal compiler,
     and a stale library is compiled at run time, so nothing draws wrong;
-  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
-    hand on macOS (step 5).
+  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked, and written anew in
+    T1123 (`backdrop-blur-behind-layers.patch`; its note is below).
 - **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
   spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words; and `ceb4dedd`, a fallback
   font loaded before drawing (T356).
@@ -313,7 +331,7 @@ Two things to know when reading a probe:
 | Crisp shadow on continuous corners (`da7da3d4`) | an even outline round a window's corner | pictures: `window-edge.s1`, `.s2`, `.s3`, light and dark `.outline` | revert, F |
 | CPU painter reports presentation (`950b7f0a`) | `present` answers once the compositor has shown the frame | behaviour `patches`: `patches.present-confirmed` (written in T042) | revert, A |
 | Selection as tall as the caret (`30d8d9a9`) | nothing: kit never sets `selection_follows` | none | unused; probe D. Dropped at the next rebase |
-| Backdrop blur through fading layers, GPU (`752c5e70`) | a window's chrome keeps its blur while it opens and closes | none on Linux (GPU only) | argued; macOS step 5 |
+| Backdrop blur behind fading layers, GPU (`backdrop-blur-behind-layers.patch`; `752c5e70` before the move) | a window's chrome keeps its blur while it opens and closes | behaviour `blur-layers`, on Linux (the GPU painter over the software driver) and on the macOS job | the pin without it: `blur-layers.*` but `.painter` and `.rest`, and `window-motion.blurred-*` with `RUNE_CPU_FIRST=off` |
 | Free panning at the edges (`ecae9f02`) | a two-way view stretches at its edges and glides on | conformance `pan-both`: `pan.edge.*`, `pan.corner.*`, `pan.fits.wide`, `scroll.same.drag-past-top`, `.edge-pull`, `.edge-reverse`, `.regrab-bounce` | revert, B (with `65f15ce8`; these are the failures A did not have) |
 | A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | revert of kit's use, G: the background stays up as a window ("still running after 30 s", its first frame drawn) |
 | A view tree painted off screen on the CPU (`e997ebc3`) | the canvas's snapshots and the picture suites | every picture check | build (`picture.rs`) |
@@ -352,6 +370,63 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
+| The caret's line stays in view as its field gets shorter (`caret-in-view-when-shorter.patch`, `da108480`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) | behaviour `shorter-field`: `shorter-field.*.at-the-end.its-line-stays`, `.in-the-middle.its-line-stays`, `.a-notice-above.its-line-stays`, `.a-smaller-window.its-line-stays`, `.a-form.its-field-stays`, on both painters | T900 |
+| A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`, tag `pin-2026-12-23d`): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
+| A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`, in the pin from `432b3e09`, tag `pin-2026-12-23d`): `App::on_activated`, sent when the compositor's word changes, whatever the keyboard does | behaviour `active-look`: `active.sway.*` and `active.ours.*` (`front`, `behind`, `behind-comes-forward`, `menu-held`, `menu-taken`). Without the patch kit does not build (`lib.rs`) | T593 |
+| A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`, in the pin from `432b3e09`): `PopupItem::icon`, `PopupMenu::icon`, `min_width` and `gap`, and a destructive item in red | macOS job: `os.system.place` (the gap and the least width). The icons and the red are in that check's pictures, which a person compares: nothing fails without them. Without the patch kit does not build (`system_menus.rs`) | T624 |
+| A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
+| A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
+| A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
+| A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`, in the pin from `378b346e`): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.window.asked`, `presented.gpu.window.chain` | T1377 |
+| A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`, in the pin from `707e8c59`): the menu bar, the launcher and the dock draw one frame for each that somebody waits on | behaviour `presented`: `presented.strip.asked`, `presented.strip.chain` |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`, in the pin from `a49ff3f1`): a menu that leaves its window is whole in its first frame, a list in a popup glides, and on macOS its letters are the window's | behaviour `popup-blur`: `blur.*.first`, `flick.glides`; the letters by hand on a macOS runner | T1529 |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`, in the pin from `a49ff3f1`) | behaviour `cursor-shapes`, those two kinds | T100 |
+| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`, in the pin from `d851b8a4`): a click of a person's length leaves a menu in a surface of its own open | shown in a trial with a press held for 0.2 s; its checks come with the last part of T1550 | T1550 |
+| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows`, with T1543 | T1543 |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`, in the pin from `320e3eb8`) | behaviour `told`: every step's picture is the one of a window that tells all of it, and typing tells a few hundredths of it | T1568 |
+| A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
+| A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
+| A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
+| A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
+| Popups from a layer-shell overlay (`popup-of-layer.patch`, `f809ec8b`, in the pin from `f17fb003`, tag `pin-2026-12-23e`): `PopupHost::bind_overlay`, so that the menu bar's menus are surfaces of their own | behaviour `shell-menus`, once the bar opens its menus that way | T879 |
+| The margin of a popup's shadow takes no input on Wayland (`popup-shadow-takes-no-input.patch`, `dd3a534f`, in the pin from `f17fb003`): what lies beside a menu hears the pointer | behaviour `shell-menus`: the pointer slides from one title of the bar to the next | T879 |
+| Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
+| The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
+| Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
+| A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
+| A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
+| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
+| Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
+| Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
+| A window is held to its suggested room once, as it is told (`wayland-bounds-held-to-once.patch`, `743055d7`, in the pin from `24870d5b`, tag `pin-2026-12-23g`): not again at each later configure without a size | behaviour `window-size` (`ours.room-held-once`), which fails without it | T980 |
+| A client follows the focus into a popup without a grab (`popup-submenu-focus.patch`, `1ce1ecc7`, in the pin from `24870d5b`): a screen reader hears the submenu's item, not the menu's | behaviour `assistive` and `shell-menus` | T535 |
+| An application says its name to assistive clients on Linux (`linux-app-name.patch`, `df9f0069`, in the pin from `24870d5b`): `rune_a11y::linux::set_app_name` | behaviour `description` (`description.window-name`) and `assistive`; conformance `a11y.tree-unchanged` | T981 |
+| A password field tells its dots to assistive clients (`password-dots.patch`, `48320a4a`, in the pin from `24870d5b`): one a character, never a letter | behaviour `description` (`password`, `password-typed`) and `lock-screen` (`lock-told`) | T996 |
+| The content view hears Control-Tab on macOS (`control-tab-reaches-the-view-macos.patch`, `d81113d7`, in the pin from `24870d5b`) | `os.mac.control-tab`, in the macOS job | T991 |
+| A line that ends at a soft hyphen draws a hyphen (`soft-hyphen-drawn.patch`, `121f0ad1`, in the pin from `24870d5b`): of its text's face, and only where it has room | behaviour `soft-hyphens`, and `description` for the reader | T958 |
+| No graphics driver is loaded on a Linux machine with no graphics card (`no-driver-without-a-graphics-card.patch`, `923ba6f9`, in the pin from `24870d5b`): some 30 MB, read from the device files before Vulkan is asked | behaviour `drawn-on` (`drawn-on.no-card`) | T420 |
+| Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`, in the pin from `24870d5b`): an adapter for a popup's view, and its window's view names the popup's element as the focus | `os.mac.reader.menu`, in the macOS job; heard with VoiceOver | T535 |
+| A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`, in the pin from `24870d5b`) | behaviour `list-ends` | T307 |
+| A window that is there can be given a parent, another program's included, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`, tag `pin-2026-12-23h`): `AppHandle::set_transient_for`, before its first frame or later | behaviour `window-parent`: `window-parent.first-frame`, `.modal-changes`, `.another-parent`, `.next-window`. Without the patch kit does not build (`window.rs`) | T1070 |
+| VoiceOver says and presses the rows of lists, tables and outlines (`voiceover-list-rows-macos.patch`, `9afc7e95`, in the pin from `44833b14`) | `os.mac.reader-rows`, in the macOS job; heard with VoiceOver | T1084 |
+| An overlay shown in a layer surface gives its Wayland surface, with a number that tells it from a later one (`overlay-wayland-surface.patch`, `5e470ddd`, in the pin from `44833b14`) | behaviour `surface-material`. Without the patch kit does not build | T1068 |
+| An app answers the compositor's ping itself, from any thread (`wayland-ping-hook.patch`, `06c272d1`, in the pin from `44833b14`) | behaviour `answering`. Without the patch kit does not build (`ping.rs`) | T662 |
+| A runtime icon can bring a drawing of its own for a display at scale 1 (`icons-fitted-at-scale-1.patch`, `54211f34`, in the pin from `44833b14`) | `icon-fit.mjs`, in the pictures' part. Without the patch kit does not build (`icons.rs`) | T041 |
+| A Wayland dialog leaves the screen while it has its parent (`dialog-unmapped-with-its-parent.patch`, `666801ef`, in the pin from `44833b14`) | behaviour `window-parent` (`leaves-as-a-dialog`), which fails without it | T1070 |
+| A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`, in the pin from `44833b14`) | `os.mac.reader-rows`, in lists and tables of 12,000 rows | T1121 |
+| VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`, in the pin from `44833b14`) | `os.mac.reader-rows`; heard with VoiceOver | T1121 |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`, in the pin from `44833b14`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear` and `.inside` fail when it lets too much stay; `.early` has a second rule under it, in the scene, and fails only without both | T442 |
+| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`, in the pin from `44833b14`) | behaviour `launch-token` (`launch-token.app-opening`). Without the patch kit does not build (`launches.rs`) | T662 |
+| A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca | T1122 |
+| A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`, in the pin from `44833b14`) | behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca | T1122 |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`, in the pin from `be2f9afa`) | behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`. Without the patch kit does not build once T1191 is in | T1191 |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca | T1213 |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`, in the pin from `be2f9afa`) | behaviour `main` (`caret.frames-a-cycle`), which fails without it | T520 |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`, in the pin from `be2f9afa`) | `os.mac.reader-rows` (`.table.rows`), which fails without it | T1213 |
+| A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca | T1226 |
+| What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`, in the pin from `be2f9afa`) | behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it | T1226 |
+| A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`, in the pin from `32f6fcd0`) | behaviour `window-names` (`names.first-commit`). Without the patch kit does not build (`window_names.rs`) | T426 |
+| One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`, in the pin from `451f0b41`) | behaviour `text-edge` and the backend's `text_edge_tests`, which fail without it | T1363 |
 
 ## Worth offering upstream
 
@@ -377,7 +452,7 @@ This is the renderer's part of the running list of patches that their own projec
 | CPU painter draws a layer's blur; keeps a backdrop blur (`e969bf63`, `4ea55727`) | yes | a gap and a speed fix of the software painter |
 | Gradient toward a corner (`f3484354`) | yes | CSS conformance |
 | CPU painter reports presentation (`950b7f0a`) | yes | any app that paces its frames wants it |
-| Backdrop blur through fading layers, GPU (`752c5e70`) | yes | a general fault: the blur is lost while a layer fades |
+| Backdrop blur behind fading layers, GPU (`backdrop-blur-behind-layers.patch`) | yes | a general fault: the blur is lost while a layer fades |
 | A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
 | A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
 | The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
@@ -399,6 +474,63 @@ This is the renderer's part of the running list of patches that their own projec
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`) | yes, once Windows has it | an option, off by default: any app that would rather open a moment later than open blank needs it |
+| A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`) | yes, with the hold it follows | opt-in: any viewer that opens at its document's size needs the room of the screen and what surrounds the content before its first frame |
+| A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`) | yes | a general gap: the state is read and dropped, and an app that draws its active look from the keyboard is wrong while a popup holds it |
+| A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`) | yes | options for any app with a native menu; a menu that uses none opens as before |
+| A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`) | yes | the same pixels for less work, no change of interface |
+| A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`) | yes | any see-through window opens earlier; the setting that turns the painter off still holds |
+| A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`, with `macos-cpu-after-presented-unchanged.patch`, `f17fb003`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
+| A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`) | yes | a plain slip: a method that asks, called where the one that acts was meant |
+| A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`) | yes | an overlay with an effect compositor attached never rests; the rule is the one a window has |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`) | yes | an option an app sets for its windows is lost in its popups; nothing changes without the call |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`) | yes | two of CSS's kinds that the window layer already has |
+| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`) | yes | with a popup that takes a grab, every click longer than its round trip ends as canceled; nothing changes without the call |
+| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`) | yes | a window can be asked from outside its handlers and a popup could not |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`) | yes | upstream does it for layer-shell surfaces only (its head of 2026-12-23); without it a caret makes the compositor redraw the whole window wherever no kept picture is used |
+| A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
+| A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
+| The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
+| A press under the last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`) | yes, with the rule stated | a choice of behaviour, as most text areas do |
+| A centered caret at a line's start hangs into the padding (`caret-into-padding.patch`, `6ae5ec77`) | yes | the default caret is untouched |
+| Popups from a layer-shell overlay (`popup-of-layer.patch`, `f809ec8b`) | yes | any bar or panel needs it |
+| The margin of a popup's shadow takes no input (`popup-shadow-takes-no-input.patch`, `dd3a534f`) | yes | a plain fault: the margin takes presses meant for what lies under it |
+| Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`) | yes | a plain fault at 1.25, 1.5 and 1.75; nothing changes at whole scales |
+| The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`) | no | upstream will move its tables to 18.0 as a whole |
+| Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`) | yes | a plain fault: the alpha is applied twice |
+| A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`) | yes, with the popups of an overlay | a plain fault, reached only through them |
+| A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`) | yes, with the hold it follows | opt-in |
+| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
+| Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`) | yes | off by default; any document editor needs it |
+| Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`) | yes | a popup is in no tree a client can reach today |
+| A window is held to its suggested room once, as it is told (`wayland-bounds-held-to-once.patch`, `743055d7`) | yes | a plain fault; sway gives a size with every configure, so it is not seen there |
+| A client follows the focus into a popup without a grab (`popup-submenu-focus.patch`, `1ce1ecc7`) | yes | with the popups' adapter it stands on |
+| An application says its name to assistive clients on Linux (`linux-app-name.patch`, `df9f0069`) | yes | every app started by one shared program needs it |
+| A password field tells its dots to assistive clients (`password-dots.patch`, `48320a4a`) | yes | other systems tell a dot a character |
+| The content view hears Control-Tab on macOS (`control-tab-reaches-the-view-macos.patch`, `d81113d7`) | yes | no private interface is used |
+| A line that ends at a soft hyphen draws a hyphen (`soft-hyphen-drawn.patch`, `121f0ad1`) | yes | CSS text asks for it, and nothing is drawn there today |
+| No graphics driver is loaded on a Linux machine with no graphics card (`no-driver-without-a-graphics-card.patch`, `923ba6f9`) | yes | only for a host whose windows may start on the CPU painter |
+| Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`) | yes | with the popups' adapter it stands on; no private interface is used |
+| A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`) | yes | a plain fault of `keep_end_in_view` with a virtual list |
+| A window that is there can be given a parent, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`) | yes | the builders say it only before the app runs; any program of file dialogs needs it later |
+| VoiceOver says and presses the rows of lists, tables and outlines (`voiceover-list-rows-macos.patch`, `9afc7e95`) | yes | plain faults of the macOS bridge |
+| An overlay shown in a layer surface gives its Wayland surface, with a number that tells it from a later one (`overlay-wayland-surface.patch`, `5e470ddd`) | yes | a window and a popup give theirs already |
+| An app answers the compositor's ping itself, from any thread (`wayland-ping-hook.patch`, `06c272d1`) | yes | only for an app whose own code runs off the thread that draws |
+| A runtime icon can bring a drawing of its own for a display at scale 1 (`icons-fitted-at-scale-1.patch`, `54211f34`) | yes | as an option: an icon made any other way is drawn as before |
+| A Wayland dialog leaves the screen while it has its parent (`dialog-unmapped-with-its-parent.patch`, `666801ef`) | yes | with the parent that can be given at run time |
+| A virtual row inside boxes of its own keeps its place, and macOS goes by it (`virtual-row-places-in-slots.patch`, `83eae7fa`) | yes | an app that wraps its rows gets no numbers there today |
+| VoiceOver says a row with nothing inside by its name alone (`voiceover-bare-rows.patch`, `01210810`) | yes | small, and only for a row that keeps its contents from readers |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, `79ce3dba`) | yes | a plain fault: an element that was nearly whole vanishes after a late frame |
+| A launch from an overlay can name the app it starts (`overlay-token-app-id.patch`, `54b0b517`) | yes | a window's token names its app already |
+| A table on Linux tells its reader when another row is selected (`linux-table-row-selection.patch`, `f0b62a69`) | yes | a plain fault: nothing was said as the arrows moved |
+| A table on Linux whose rows state their place is counted without its header (`linux-table-header-apart.patch`, `44833b14`) | yes | with the row places it stands on |
+| A window can launch another app with a token that names it (`window-launch-token.patch`, `bb6af1ef`) | yes | an overlay has the call already |
+| A list box on Linux says the size of its set, also with few rows built (`linux-list-box-size.patch`, `be3eb972`) | yes | a plain fault: a long list was said to have one item |
+| The caret's blink wakes only for a change that shows (`caret-blink-unchanged-wakes.patch`, `b034f397`) | yes | fewer wakes, nothing to see |
+| VoiceOver says a column header that takes a press as a sort button (`voiceover-sort-button-macos.patch`, `39db39f1`) | yes | the system's own tables tell theirs so |
+| A table on Linux says when its row count changes, so a screen reader asks for it again (`linux-table-row-count.patch`, `657d2fc3`) | yes | a plain fault: a screen reader goes on saying the count it first read |
+| What is inside a list's row says its place and the size of the list as they are now, also when only other rows changed (`a11y-row-insides-follow-the-list.patch`, `be2f9afa`) | yes | a plain fault: a row keeps the old size of its table until it is drawn anew |
+| A Wayland window's first commit can be left to the app (`first-commit-hold.patch`, `32f6fcd0`) | yes | any app that names its windows for `xdg-session-management` needs it |
+| One line of right-to-left text that fits its box stands by the interface and not by its first letter (`one-line-starts-by-the-interface.patch`, `451f0b41`) | yes | a list of names in several scripts has every name beside its picture, as `text-align: start` has it on the web |
 
 ## The patches
 
@@ -776,6 +908,26 @@ This is the renderer's part of the running list of patches that their own projec
   `messages.scrolled-up-rows-stay-as-field-changes`, `messages.end-in-view-as-window-resizes`.
 - **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016).
 
+### Scrolling: a list keeps its end when its width and height change in one step (T307)
+
+- **What**: `kept-end-before-layout-shift.patch` (the fork's commit `24870d5b`). The rule of
+  `El::keep_end_in_view` reads where the viewport was before the layout moved its offset with a
+  virtual list's rows (`ScrollState::shift_anchor`). An offset that something else moved since is read
+  as it is, as before. When the rule moves a viewport to its end, the rows there are built in the same
+  frame (`build_kept_end_cold`), and the rule is applied again to what measuring them changed.
+- **Why**: rows that wrap anew at another width change height, and the layout moves the offset by what
+  changed above the first row in view. The rule read the moved offset against the old end: a list at its
+  end looked past it and was let go, and one short of its end by that same amount looked at it and was
+  taken there. The rows had been built around the old place, so without the second half the first frame
+  at the end does not draw them.
+- **Used by**: template lists with `follow_end`. No viewport that does not keep its end changes.
+- **Tests**: none in the renderer. Behaviour `list-ends`, `at-end.*` (each frame drawn) and `away.*`;
+  without the patch `both-smaller`, `narrower-taller`, `height`, `many` and `away.near` fail, on both
+  painters at scale 1 and 2.
+- **Upstream**: goes with the rule it mends, which is ours.
+- **Status**: proposed, not in the pin.
+- **In the pin** since 2026-12-23: `24870d5b` (in `24870d5b`, tag `pin-2026-12-23g`), on `67f4b89f`.
+
 ### Focus: a window that loses focus keeps the pointer's place
 
 - **What**: one commit (`4a46dd486`, on `8816a847e`). Losing focus still cancels presses, drags
@@ -1078,6 +1230,9 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin since** 2026-12-18: on the fork it is `30d8d9a9`, on `950b7f0a`.
 
 ### Backdrop blur: read the window through layers that only fade or move (GPU)
+
+Not in the pin since the move of 2026-12-21, which parked it. "Backdrop blur: what is behind a layer
+that fades or moves", below, is its successor, written anew (T1123).
 
 - **What**: a backdrop blur inside layers drawn into targets of their own only because they fade
   or move (opacity below 1, a fade, a rotation, a 3D turn, a scale along one axis) reads the
@@ -1506,6 +1661,135 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
   `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
 
+### macOS: a window drawn on the CPU says when a frame was shown
+
+- **What**: `macos-cpu-after-presented.patch` (the fork's commit `34f1f335`). The macOS software
+  painter takes the callbacks of `Tx::after_presented` and answers them on the event loop's next turn,
+  as the Linux and Windows ones do. A hidden window draws there too, so its callbacks wait for a frame
+  drawn while it is shown. One constant removed, one method added.
+- **Why**: T843. They were never taken, so never called, and a pending one keeps the window drawing
+  with nothing changed (62 to 123 frames in 3 s on the workflow's runner). kit asks for the first
+  frame that way (`first-frame`), and for each picture (`present`).
+- **History**: macOS's CPU drawing never had it. The refactor that made one driver for the three
+  systems (upstream's #5361) kept that as the constant `RECORD_AFTER_PRESENTED = false` and gives no
+  reason.
+- **Tests**: none in the renderer. In the framework: `os.mac.present.cpu.*`
+  (`packages/components/test/present_mac.py`, the workflow's macOS job).
+- **Upstream**: a candidate.
+- **What it missed, and its follow-up** (`macos-cpu-after-presented-unchanged.patch`, `f17fb003`): a frame
+  in which nothing changed hands nothing to the layer, so its callbacks waited for the next change, and
+  the window never came to rest meanwhile. `present` asks for such a frame each time. A shown frame that
+  callbacks wait on is now sent whole when nothing in it changed, as the Wayland CPU path does; a
+  handover that failed is sent again by the same rule. Without it `os.mac.present.cpu.after-idle` and
+  `.confirmed` fail.
+- **In the pin** since 2026-12-23: `34f1f335` and, last of its commits, `f17fb003` (tag `pin-2026-12-23e`).
+
+### A window at rest draws nothing once `after_presented` has answered
+
+- **What**: `after-presented-quiet.patch`. When the word comes that a frame is on the screen, the
+  window's next frame is a quiet one: what the callbacks changed is built first, and nothing is drawn or
+  presented when that is what the screen shows already. One line, and a `must_use` on the method that was
+  called in its place.
+- **Why**: T1377. The place was meant to do this ("arming a quiet redraw check") and called
+  `TimerFrame::quiet`, which only asks. So a window drawn on the card presented each frame that kit asks
+  about twice: its first, those of `present`, and every one an app waits for (`notifyOnNextCommit`). The
+  second took the window's frame callback, and the next change waited for another refresh.
+- **Not changed**: a shell surface, which drew each such frame twice for a reason of its own (the next
+  note). A
+  window drawn on the CPU, whose own path presents nothing for a frame that changed
+  nothing. A window that moves draws at each refresh with the patch and without it.
+- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.gpu.window.asked`
+  and `.chain` fail without the patch; `.meanwhile` holds that a change made meanwhile
+  is drawn). Thirty changes, each made as the word comes that the one before is on the screen, on a hosted
+  runner with a software driver: 60 frames and 33.4 ms between two without it, 30 and 16.7 ms with it.
+- **Upstream**: a candidate, a plain slip.
+- **In the pin** since 2026-12-24: `378b346e` (tag `pin-2026-12-24m`), on `451f0b41`.
+
+### A layer surface rests although its compositor draws nothing of its own
+
+- **What**: `overlay-rests-with-compositor.patch`. An overlay rests, and so can take the quiet
+  check, unless its compositor drew more than the UI pass in the last frame or the frame has compositor
+  markers: the rule a window has. The trait that an overlay's app implements gains
+  `compositor_draws_own`.
+- **Why**: T1492. An overlay never rested with any compositor attached, and kit attaches its scenes to
+  every shell surface, where they mostly draw nothing. So the menu bar, the launcher and the dock drew
+  each frame that an app waits on twice, and the next change waited for another refresh.
+- **Not changed**: a surface that shows a scene, or another compositor's own drawing, never rests, as
+  before. A window has its own path.
+- **What it changes besides**: a shell surface now rests as a window does, so a frame that only a timer
+  asks for, and that changes nothing, presents nothing.
+- **Tests**: none in the renderer. In the framework: behaviour `presented` (`presented.strip.asked` and
+  `.chain` fail without the patch). Thirty changes in a shell surface on a hosted runner with a software
+  driver: 60 frames and 33.3 ms between two without it, 30 and 16.7 ms with it.
+- **Upstream**: a candidate: an overlay with an effect compositor attached never rests.
+- **In the pin** since 2026-12-24: `707e8c59` (tag `pin-2026-12-24n`), on `378b346e`.
+
+### A popup's runtime takes the app's presence, wheel and text settings
+
+- **What**: `popup-runtime-settings.patch`. `PopupHost::set_settings` takes a `PopupSettings` (presence opt-in,
+  trackpad momentum, font smoothing) and gives it to every popup runtime the host makes from then on, before
+  its first content. Without the call nothing changes.
+- **Why**: T1529. A popup in a surface of its own has a runtime of its own, made with the renderer's defaults
+  whatever the app chose for its windows. So a menu that leaves its window faded in over a blur that was there
+  at once, a flick in a popup's list stopped at the lift, and on macOS its letters were smoothed by the
+  system's rules and not by its window's. On Linux the renderer's default for text is already ours.
+- **Tests**: none in the renderer. In the framework: behaviour `popup-blur` (`blur.*.first` fails without
+  presence opt-in, `flick.glides` without the momentum). The letters were compared once on a macOS runner: a
+  row in a popup is the window's with the setting, and about 210 of its 1,600 pixels differ without it.
+- **Upstream**: a candidate: an option of `App` that its popups lose.
+- **In the pin** since 2026-12-25: `47666740` (tag `pin-2026-12-25o`), on `707e8c59`.
+
+### An element can ask for the context-menu and vertical-text pointer shapes
+
+- **What**: `element-cursor-context-menu-vertical-text.patch`. The element's `Cursor` has `ContextMenu` and
+  `VerticalText`, by CSS's names, through winit's icon and through cursor-shape in a layer surface.
+- **Why**: T100. The window layer has both, on macOS by a public interface and on Wayland by the protocol,
+  and an element could not name them: both showed the plain arrow.
+- **Tests**: none in the renderer. In the framework: behaviour `cursor-shapes`, those two kinds.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `a49ff3f1` (tag `pin-2026-12-25o`), on `47666740`.
+
+### An app can keep a held press through the blur its own popup causes
+
+- **What**: `press-through-popup-blur.patch`. `Tx::keep_press_through_blur` keeps the press held now through the
+  window's next blur. Every other blur cancels it as before, and the next press starts without it.
+- **Why**: T1550. A menu in a surface of its own takes the keyboard with its grab while the button is still down,
+  so the renderer canceled the trigger's press, and the menu closed again on any click longer than the grab's
+  round trip.
+- **Used by**: a tracked element that opens a popup (`range.rs`).
+- **Tests**: none in the renderer. Shown in a trial with a press held for as long as a person does; the
+  framework's checks come with the last part of T1550.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `9d246b59` (tag `pin-2026-12-25p`), on `a49ff3f1`.
+
+### A popup's host can run a closure with that popup's own Tx
+
+- **What**: `popup-tx.patch`. `PopupHost::update_popup_tx` runs a closure with a `Tx` of the popup's runtime, for
+  any content. The next commit applies what it asks together with a content set just before.
+- **Why**: T1543. A scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be asked
+  from inside the popup, by a layout callback, after the frame that already had the new highlight: frames with
+  no highlighted row as the arrow keys scrolled a long menu.
+- **Used by**: `popups.rs` (`ScrollAsk`), with T1543.
+- **Tests**: none in the renderer. In the framework, with T1543: behaviour `long-menus`, the arrows in a surface.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.
+
+### A window drawn whole tells the compositor only what changed
+
+- **What**: `window-present-damage.patch`. On Wayland, every presented frame of a window is compared with the last
+  one, as layer-shell surfaces' already are (`PresentDamage`), and a frame drawn whole passes the rectangles that
+  differ with `VK_KHR_incremental_present`. Frames are still drawn whole. Under a spatial node (a scrolled list),
+  copies are compared where the node puts them.
+- **Told whole**: a frame with effects under moved content, native surfaces, changed images, a new clear color or
+  corner radius, the first frame after one that was lost, and one where more than 60 % differs.
+- **Why**: T1568. Where no kept picture is used, the compositor redrew the whole window, and any blur over it, for
+  a caret (`kit/docs/proposals/app-frame-cost.md`).
+- **Costs**: the comparison, about 0.2 ms for 1,000 shapes on a hosted runner.
+- **Used by**: every window; nothing in the framework asks for it.
+- **Tests**: none in the renderer. In the framework: behaviour `told`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-26: `320e3eb8` (tag `pin-2026-12-26q`), on `d851b8a4`.
+
 ### Scrolling: a finger scroll in surface points, one for one
 
 - **What**: `finger-scroll-points.patch` (this folder; the fork's commit 8a60ba7f, tag
@@ -1890,6 +2174,900 @@ window there is for the next one made.
   and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
   change here.
 - In the pin since 2026-12-23: `0a1cf38f` (tag `pin-2026-12-23c`), on `c1ac1d45` (b).
+
+### Window: a held window released at a size chosen from its content (T668)
+
+`first-present-fitted.patch` (this folder; the fork's commit `5da84072`), written on `0a1cf38f`
+(`pin-2026-12-23c`) and needing the hold above. `AppHandle::release_first_present_fitted(fit)`
+releases a held window whose first size depends on what is in it. While nothing is drawn the host
+runs the view and the layout at the size the window has, then calls `fit` on the window's thread
+with that size and the room its screen gives it, and applies the size it returns before the first
+frame. After a change it lays out and asks once more, for content whose surroundings depend on the
+size.
+
+- Why: `<Window initialContentSize>` (docs/proposals/window-content-size.md). An app knows its
+  document's size, not what the frame draws around it, nor the room on the screen. Our backend
+  measures the first and is told the second (`crates/backend-rune/src/content_size.rs`). A size
+  asked after the first frame would be seen as a resize.
+- What `on_layout` reported is up to date when `fit` is called. A report waits in the queue for the
+  frame after the one that laid out, so the undrawn layout runs that frame too, and one more while
+  handlers change the layout, four at most. Without it the size was chosen from the measure of the
+  layout before: a window with nothing added for its frame (the part `content-size`, red on the
+  first run). Not settled after the fourth, the window opens with what is known; `fit` is told, and
+  kit says it in the log in development.
+- On Wayland the choice is made at the gate of the next frame, after the window's first configure,
+  which carries the room (`xdg_toplevel.configure_bounds`; `WindowExtWayland::
+  wayland_suggested_bounds`, new). A size asked by an app was never held to it before.
+  A hold with a bound stops looking at it once a size waits. A bound left in the past woke the loop
+  at once, turn after turn, until the compositor answered: with the call taken out, 680,000 turns
+  and a whole processor a second; with it, one turn (measured 2026-12-23 with the renderer alone, a
+  hold of 50 ms and a first configure 2 s late). Kit's hold has no bound, so no part shows this.
+- On macOS the room is the screen's visible area less the window's own frame, and the size is
+  applied and centred before the window is ordered front.
+- Not tried: a release that comes while there is no window at all, kept for the next one made. That
+  window is held for no time, so its bound is in the past from the start; by reading, it goes the
+  way measured above.
+- Limits: on X11 the window is on screen already, so the change is seen. On Windows, where nothing
+  is held, a release with a choice leaves the size alone. A maximized or tiled window keeps the size
+  for when it floats.
+- Its proof: the behaviour part `content-size`, whose `big-*` cases fail where the room is not
+  given. No unit case of the renderer's is written, as its suite is never run here.
+- In the pin since 2026-12-23: `5da84072` (in `432b3e09`, tag `pin-2026-12-23d`), on `0a1cf38f` (c).
+
+### Window: a Wayland window's first commit left to the app (T426)
+
+- **What**: `first-commit-hold.patch`.
+  `App::hold_first_commit(true)` makes each native window without its first commit. It is made at
+  `AppHandle::release_first_commit`, in the turn of the loop that follows, after what the app asked of
+  the window until then (its parent) and before what it asks of its size. `WindowExtWayland::release_first_commit`
+  does it for one window. `release_first_present` makes it too, so a window that is shown always has one.
+- **Why**: `xdg-session-management`, by which the desktop puts a window that is opened again where it was, takes
+  a window's name only before its first commit (docs/proposals/restoring-apps.md). The renderer made that commit
+  as it made the window, before the app could say which it is. Our backend gives the name at the app's first
+  batch that says something of the window (`crates/backend-rune/src/window_names.rs`).
+- **Defaults**: off. Without the option every window is made as before, and on no other platform is anything
+  held.
+- **Cost**: the first configure is asked for later by the time that the app's first render takes, while the
+  window would wait for that render all the same. By turns on one build, Files and the Tasks app at scale 1 and
+  2, 40 starts a side: 0 to +1 ms to the first frame (a hosted arm64 runner, the CPU painter, 2026-12-24).
+- **Its proof**: the behaviour part `window-names`: `names.first-commit` reads the order from the display's
+  protocol, and every place it checks depends on it. No unit case of the renderer's is written.
+- **Upstream**: yes: any app that names its windows needs it.
+- **In the pin** since 2026-12-24: `32f6fcd0` (in `32f6fcd0`, tag `pin-2026-12-24k`), on `be2f9afa`.
+
+### Window: a Wayland window hears its own activated state (T593)
+
+- **What**: `window-activated.patch` (this folder; the fork's commit `48527b0d`). `xdg_toplevel`'s
+  `activated` state was read from each configure and dropped. It now reaches the app as
+  `WindowEvent::Activated(bool)`, `App::on_activated` and `WindowSpec::on_activated`, when it
+  changes. It moves neither the focus nor what follows it: held keys, the caret, hover.
+  - A window maps before it is activated. So nothing is sent until its first frame has been shown
+    and the compositor has answered a `wl_display.sync` sent at that frame's callback: sway sends
+    the callback before the activated state, in 80 openings of 80. A window that opens in front
+    hears `true` and never `false` before it; one that opens behind hears `false` once.
+  - Other platforms and layer surfaces never send it.
+- **Why**: the keyboard says something else while a menu's popup holds it. The window stays active
+  then; and when another app takes the keyboard from the popup, the window becomes inactive though
+  it had no keyboard to lose.
+- **Used by**: `kit-backend-rune`'s `activation.rs` (docs/backend.md, "The active look").
+- **Tests**: one case in the renderer's `unix/tests.rs`, never run here (its suite is never
+  compiled). In the framework, behaviour `active-look`, under sway and under our compositor.
+- **To drop it**: kit does not build; the active look would follow the keyboard again.
+- **Upstream**: general; worth offering.
+- **Rebase**: the Wayland window's configure and state (`rune-window`, `unix/wayland`), one event in
+  `event.rs`, and its way to the app through `rune-host` and `rune-runtime`.
+- **In the pin** since 2026-12-23: `48527b0d` (in `432b3e09`, tag `pin-2026-12-23d`), on `5da84072`.
+
+### macOS: a native menu's icons, red, least width and gap (T624)
+
+- **What**: `popup-menu-items.patch` (this folder; the fork's commit `bc1a9012`).
+  - `PopupItem::icon(OwnedIcon, points)`, and `PopupMenu::icon` for the item that opens a submenu:
+    the app's own drawing as a template image, which AppKit colors as it does the title.
+  - `PopupItem::destructive` is red on macOS too, with its icon. On the highlighted row the menu's
+    delegate gives it the system's highlighted text color. A disabled one stays as the system's.
+  - `PopupMenu::min_width`, for a menu and a submenu, and `PopupMenu::gap` between an element and the
+    menu below it, edge to edge. AppKit places the first item and not the edge, so the space above
+    that item is read from AppKit, as half the height of an empty menu.
+  - Windows, the web and the in-window fallback ignore the icon, the width and the gap. A menu that
+    uses none of these opens as before.
+- **Why**: an app's menus on macOS are the system's own (docs/proposals/system-menus.md).
+- **Used by**: `kit-backend-rune`'s `system_menus.rs`.
+- **Tests**: cases in the renderer's `popup_menu` tests, never run here (its suite is never
+  compiled). In the framework, the macOS job's `os.system.*`: `place` judges the gap and the least
+  width; the icons and the red are only in its pictures.
+- **To drop it**: kit does not build.
+- **Upstream**: general; worth offering.
+- **Rebase**: `popup_menu/macos.rs` in `rune-shell`, `menu.rs` and `mod.rs` in `rune-el`'s `popup_menu`.
+- **In the pin** since 2026-12-23: `bc1a9012` (in `432b3e09`, tag `pin-2026-12-23d`), on `48527b0d`.
+
+### Gradients: each part over its own stretch (T684)
+
+- **What**: `gradient-segment-quads.patch` (this folder; the fork's commit `0e794089`), written on
+  `c1ac1d45` (`pin-2026-12-23b`). The GPU painter draws a linear gradient as one part for each pair
+  of stops, and each part was a quad over the whole box: a gradient of four stops shaded and blended
+  every pixel three times, two of them for nothing. In the vertex shader (`base_vs`, and a new
+  `stretch_corner`), a part's quad now covers the stretch between its two stops, with a pixel more
+  at each stop inside the box; for a slanted gradient the quad's two edges slant with it. The
+  fragment shader is untouched: it alone decides which part a pixel at a stop belongs to, so the
+  pixels are the same. No change in Rust, no new data for the GPU. Radial and conic gradients are as
+  before.
+- **Why**: T684, found in T310: a veil of three stops over the whole lock screen.
+- **Used by**: every linear gradient of three stops or more. One of two stops is drawn as before.
+- **Shaders left stale**: the uber shader's generated copies, as for the pill ends above; they
+  were stale on the pin already, so there is no new miss.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `gpu-pictures.gradients` (test/app/gradients.tsx): the GPU painter against the CPU painter over
+  ramps of three, four and eight stops in four directions, two stops at the same place, rounded,
+  clipped, scrolled, half-turned, shrunk and half-opaque boxes, and boxes thinner than a stretch.
+- **To drop it**: nothing else changes; gradients of several stops cost more again.
+- **Upstream**: general, no change in pixels or interfaces: worth offering.
+- **Rebase**: `base_vs` in `shader.wgsl`, in its two copies (`rune-render-core` and
+  `rune-paint`), which must stay the same.
+- **In the pin** since 2026-12-23: `0e794089` (in `432b3e09`, tag `pin-2026-12-23d`), on `bc1a9012`.
+
+### Linux: a see-through window opens on the CPU painter too (T766)
+
+- **What**: `wayland-transparent-cpu-first.patch` (this folder; the fork's commit `432b3e09`),
+  written on `0a1cf38f` (`pin-2026-12-23c`). On Wayland, with the adapter chosen by the renderer
+  (`WGPU_ADAPTER_NAME` unset), a transparent window opens by the rules of an opaque one: its first
+  frame comes from the CPU painter, in `wl_shm` buffers with alpha, and it moves to the GPU once
+  that is ready, or stays on the painter when the GPU is a software one. `RUNE_CPU_FIRST=only` now
+  keeps such a window on the painter too; `off` still opens it on the GPU. X11, a pinned adapter and
+  the other systems are as before. One rule, `CpuFirst::linux_transparent_opens_as_opaque`, asked in
+  `opens_on_cpu`; the handover and the buffers were there already.
+- **Why**: every app window is transparent on our compositor since the material (T530), and so
+  waited for the GPU's driver, device and programs before its first frame.
+- **Used by**: every app window with its title bar hidden, on our compositor.
+- **Measured** on the remote build machine, which draws in software (medians of 12, 2026-12-23):
+  the first frame of Files after 68 ms where it took 125, of a small app after 35 where it took 97
+  (an opaque window: 32). With the software GPU counted as a real one for the test, the painter's
+  last frame and the GPU's first were the same to the pixel, nine times of nine.
+- **Needs**: the backend's fix of T668 (on `main` since 2026-12-23), which releases a window's shape
+  and material objects before the window is destroyed. Without a fix, 14 of 24 processes of an app
+  that runs without a window died as their see-through window was closed on the painter: the
+  backend sent a request to the closed window's freed surface. With it, 0 of 72.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `see-through-start.on-cpu` and `see-through-start.no-later`, which fail without the patch.
+- **To drop it**: `see-through-start` fails, and app windows open later by what the GPU takes.
+- **Upstream**: general; worth offering.
+- **Rebase**: `opens_on_cpu` in `rune-host`'s `window/cpu_first.rs`, and the comments that say
+  which windows open on the painter.
+- **In the pin** since 2026-12-23: `432b3e09` (tag `pin-2026-12-23d`), on `0e794089`.
+
+### Text editing: the caret's line stays in view as its field gets shorter
+
+- **What**: `runtime/selection/caret/reflow.rs` already keeps a caret that was in view in view when
+  a layout changes the width of its field or of a scroll area around it. It now does the same for a
+  scroll area that a layout made shorter. A caret already scrolled out of view is left there, as
+  before, and an area that got taller moves nothing. About 20 lines in that file. The file is
+  `caret-in-view-when-shorter.patch`.
+- **Why**: T900, found in T791. In a long note, a warning that appears under the text takes its
+  height from the text's room, and the line being written was hidden until the next key.
+- **Used by**: every focused field in a scroll area, a one-line field in a form that scrolls
+  included. There is no setting, as there is none for the width.
+- **Where it runs**: in the frame of the layout itself, before that frame is painted (read in the
+  code; the frames themselves were not measured). Our backend learns a room's new height only after
+  that frame, which is why this is not done there.
+- **Tests**: none in the renderer. Behaviour `shorter-field`
+  (`packages/components/test/shorter_field.py`): without the patch its five checks of the
+  caret's line fail on each painter, a window made smaller among them; with it all pass (Linux
+  arm64, 2026-12-23, on `pin-2026-12-23c`; the file it changes is the same on `pin-2026-12-23d`).
+- **Upstream**: a case its own rule leaves out, with no interface of ours: a candidate to offer.
+- **In the pin** since 2026-12-23: `da108480` (in `f17fb003`, tag `pin-2026-12-23e`), on `978875d4`.
+
+### Text: a clamp with a kept tail fills the lines before its last (T861)
+
+- **What**: `middle-tail-clamp-last-line.patch` (the fork's commit `e5120854`).
+  `max_lines(n)` with `elide_middle_with(MiddleTruncate::tail(k))` looks for the longest beginning
+  that fits by halving, which takes for granted that a shorter one fits where a longer one does. It
+  does not: no line breaks before an ellipsis, so "North coast… rev 1.pdf" can need three lines
+  where "North coast s… rev 1.pdf" takes two. It now also starts one letter into the last line of
+  the whole text, when that fits and is more than was found.
+- **Why**: a file's name under a large icon was cut in its first line although there was room.
+- **Cost**: at most one more layout for a text cut this way. One line, an even split and a cut at the
+  end do not pass here.
+- **Used by**: `line-clamp-2 truncate-middle` (packages/style/README.md, "Middle truncation").
+- **Tests**: none in the renderer. Behaviour `truncate-middle`, its cases of two lines.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `e5120854` (in `f17fb003`, tag `pin-2026-12-23e`), on `34f1f335`.
+
+### Input: a due input timer draws its frame in a window at rest (T872)
+
+- **What**: `input-timers-at-rest.patch` (the fork's commit `978875d4`). A window at rest answers a
+  due timer with a poll alone, and draws only for what the poll changed. But only a frame fires a
+  press held still, a finger's hold and its delayed pressed look, a gesture arena's deadline, a key
+  sequence's timeout and a paste's. `resting_wake` and `app_wake` now ask for the frame when one of
+  them is due.
+- **Why**: a press held on a row (`onLongPress`) was told only when something else drew a frame.
+- **Tests**: none in the renderer. Behaviour `long-press`, on both painters.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `978875d4` (in `f17fb003`, tag `pin-2026-12-23e`), on `e5120854`.
+
+### Text editing: a press under the last line goes to the end of the text (T901)
+
+- **What**: `press-under-the-text.patch` (the fork's commit `443d4036`), one function
+  (`selection/click.rs`, `hit`). A press in the empty foot of a text area was taken to the last line
+  and placed along it, so it landed in the middle of that line. It now goes after the text, and a
+  drag from there selects from the end. A one-line field and a press above the first line are as
+  before.
+- **Tests**: none in the renderer. Behaviour `text-foot.*`. More in `docs/caret.md`.
+- **Upstream**: a candidate, as a rule to agree on.
+- **In the pin** since 2026-12-23: `443d4036` (in `f17fb003`, tag `pin-2026-12-23e`), on `da108480`.
+
+### Text caret: a centered caret at a line's start (T821)
+
+- **What**: `caret-into-padding.patch` (the fork's commit `6ae5ec77`). A caret wider or narrower than
+  the renderer's own 1.5 points is centered on its insertion point, but at a line's start it was held
+  inside the text: half its width to the right, over the first letter. It may now hang past the
+  text's edge as far as the field's padding goes.
+- **Not changed**: the default caret, a field with no padding, a field the app lays out, and the caret
+  of text that can only be selected.
+- **Tests**: none in the renderer. Behaviour `caret-place.*`. More in `docs/caret.md`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `6ae5ec77` (in `f17fb003`, tag `pin-2026-12-23e`), on `443d4036`.
+
+### Popups: from a layer surface (T879)
+
+- **What**: `popup-of-layer.patch` (the fork's commit `f809ec8b`). `PopupHost::bind_overlay` takes an
+  overlay's handle, where a host could be bound to a window only. On Wayland a root popup of such a
+  host is created with no `xdg_surface` parent and given to the layer surface with its `get_popup`,
+  before the grab and before the first commit. A layer surface about to be destroyed ends its popups
+  first, topmost first. Everywhere else `open` falls back, as an unbound host does.
+- **Why**: a menu of the menu bar was drawn inside the bar's own surface, so the bar had to grow for
+  it.
+- **Not covered**: a compositor that leaves the keyboard on the popup's parent during a grab, for an
+  overlay that takes keys itself. Ours gives it to the popup.
+- **Tests**: none in the renderer. Behaviour `shell-menus`, once the bar opens its menus that way.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `f809ec8b` (in `f17fb003`, tag `pin-2026-12-23e`), on `6ae5ec77`.
+
+### Popups: the shadow's margin takes no input (T879)
+
+- **What**: `popup-shadow-takes-no-input.patch` (the fork's commit `dd3a534f`). A popup's surface
+  reaches past the popup by the margin its shadow is drawn in, and had no input region, so the margin
+  took the pointer. The region is now the popup's own rectangle, set with its window geometry.
+- **Why**: a menu 2 points under the menu bar covered the titles beside its own, and the next menu did
+  not open.
+- **Not covered**: the popup's rounded corners, X11, macOS and Windows.
+- **Tests**: none in the renderer. Behaviour `shell-menus`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `dd3a534f` (in `f17fb003`, tag `pin-2026-12-23e`), on `f809ec8b`.
+
+### Text: highlights of neighboring lines touch between whole scales (T909)
+
+- **What**: `selection-lines-touch.patch` (the fork's commit `7f0b72c3`). Two lines' boxes may lie half
+  a pixel apart, and each is put on the device grid by itself, so a bare row could show between them.
+  A line whose lower neighbor starts within a pixel of its bottom now reaches down to it.
+- **Tests**: none in the renderer. `caret_height.py --between`. More in `docs/caret.md`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `7f0b72c3` (in `f17fb003`, tag `pin-2026-12-23e`), on `dd3a534f`.
+
+### Text: the nine single-character emoji of Unicode 18.0 (T652)
+
+- **What**: `emoji-18-presentation.patch` (the fork's commit `8d541a85`): the change of the script that
+  makes the renderer's tables. The tables themselves, Unicode's data, are in the fork's commit only.
+- **Why**: the renderer did not know the nine as emoji, asked no emoji font for them and drew a box.
+- **Ends** when the renderer's tables move to 18.0 as a whole.
+- **Tests**: the renderer's own table test names the nine; it is not run here. Behaviour `new-emoji`.
+- **In the pin** since 2026-12-23: `8d541a85` (in `f17fb003`, tag `pin-2026-12-23e`), on `7f0b72c3`.
+
+### Text: vector color glyphs keep their color at soft edges (T945)
+
+- **What**: `colr-straight-alpha.patch` (the fork's commit `f847c17c`). A COLR glyph's layers are
+  painted in premultiplied color and were stored as straight alpha, so the alpha was applied twice: a
+  dark rim round every shape, and a see-through layer far too dark.
+- **Tests**: none in the renderer. Behaviour `emoji-layers`, a font of two layers made as it runs.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `f847c17c` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `f17fb003`.
+
+### Popups: a fitted popup is measured at its overlay's current scale (T879)
+
+- **What**: `popup-fitted-scale.patch` (the fork's commit `5121fdc7`). `PopupHost::open_fitted` laid
+  the content out before the overlay's scale was read, so the first popup after a change of scale was
+  measured at the old one.
+- **Tests**: none in the renderer. Behaviour `shell-menus`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `5121fdc7` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `f847c17c`.
+
+### Window: a held window laid out and sized before its release (T865)
+
+- **What**: `held-present-fitted.patch` (the fork's commit `28064a12`).
+  `AppHandle::fit_held_present(fit)` does what `release_first_present_fitted` does with the same `fit`,
+  and leaves the window held. Both now lay out the last size they take, so that `El::on_layout` has
+  reported it on return.
+- **Why**: a held window ran neither its view nor its layout before its release, so a picture decoded
+  for its shown size could not be in the first frame.
+- **Tests**: none in the renderer. Behaviour `first-size`.
+- **Upstream**: a candidate, with the hold it follows.
+- **In the pin** since 2026-12-23: `28064a12` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `5121fdc7`.
+
+### Window: whether the person is resizing it (T565)
+
+- **What**: `window-being-resized.patch` (the fork's commit `d5a9ccbb`). `Cx::is_being_resized()` is
+  true while the person drags an edge or a corner: the `RESIZING` state on Wayland, the live resize on
+  macOS. The view runs again when the drag starts and when it ends. False on X11 and Windows.
+- **Why**: an app that keeps the size a person left has to tell it from a size it asked for itself.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `d5a9ccbb` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `28064a12`.
+
+### Input: a multi-line field can take Tab as text (T791)
+
+- **What**: `tab-types-in-a-text.patch` (the fork's commit `10292ab3`). With `El::tab_inserts` Tab
+  types a tab, over the selection, at every caret, undone with the typing round it. Ctrl+Tab and
+  Ctrl+Shift+Tab then move the focus. A list item or a code block that gives Tab a meaning comes first,
+  and a field that cannot be typed in keeps Tab's usual one. Off by default.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `10292ab3` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `d5a9ccbb`.
+
+### Linux: a room is held to once (T980)
+
+- **What**: `wayland-bounds-held-to-once.patch` (the fork's commit `743055d7`). The Wayland window
+  holds its floating size to the compositor's suggested bounds (`xdg_toplevel.configure_bounds`)
+  at the configure that tells them, and at no later one that tells the same. Bounds that change
+  are held to again, and so are those told while the window was maximized, once it is not.
+- **Why**: a configure that gives no size leaves it to the client, and it comes for other reasons
+  than a size: the window is no longer active, a decoration, a capability. Each one held the
+  window to its bounds again, so a window its app had made 1195 points wide on a screen of 1200
+  was 1184 wide after a press on the desktop. On sway it is not seen: sway gives a size with
+  every configure.
+- **Tests**: in the framework, `window-size.ours.room-held-once`
+  (`packages/components/test/window_size.py`), which fails without it. That a window still opens
+  within its room is `content-size`'s `big-*`. The renderer's own tests are not run.
+- **Limits**: a size the app asks for is not held to the bounds, as before.
+- **In the pin** since 2026-12-23: `743055d7` (in `24870d5b`, tag `pin-2026-12-23g`), on `ebdc7cf0`.
+
+### Popups: assistive clients read them on Linux (T535)
+
+- **What**: `popup-accessibility.patch` (the fork's commit `ebdc7cf0`). Each popup has an adapter of its
+  own from when it is on screen until it starts to close, and is off the bus before it closes.
+  `PopupHost::set_accessibility_waker` gives a host its own wake; `accessibility_json`,
+  `press_element` and `focus_element` are for tools and checks, with or without a client.
+- **Why**: a menu that opened in a surface of its own was in no tree a screen reader could reach.
+- **Not covered**: macOS and Windows, and a popup's place on the screen.
+- **Tests**: none in the renderer. Behaviour `shell-menus` and `assistive`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
+
+### Linux: an app answers the compositor's ping itself (T662)
+
+- **What**: `wayland-ping-hook.patch`. `rune_window::platform::wayland::set_ping_hook`
+  gives an app each of the compositor's pings (`xdg_wm_base.ping`) as a value, whose `answer` sends the
+  pong from any thread and at once. With no hook, the event loop answers as before.
+- **Why**: the event loop runs on the thread that draws. An app whose own code runs on another thread was
+  seen as answering for as long as its window could be drawn, however long that code had hung.
+- **With it, in kit**: `backend-rune`'s `ping.rs` keeps a ping until the app's code has turned.
+- **Not covered**: a native popup's own connection to the display server's objects still answers at once.
+  Our compositor asks through the window's.
+- **Tests**: none in the renderer. Behaviour `answering`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `06c272d1` (in `44833b14`, tag `pin-2026-12-24i`), on `5e470ddd`.
+
+### A launch from an ordinary window carries a token (T1191)
+
+- **What**: `window-launch-token.patch`. `AppHandle::launch_press()` takes the person's last
+  press or key, on any thread, and `AppHandle::activation_token(press, app_id, reply)` asks for a token with it,
+  once the app that is launched is known. `reply` is called once, with none where no token can be had.
+- **Why**: without one, an app that runs only asks for attention when an ordinary window launches it, and nothing
+  shows as opening.
+- **The press is kept apart** (`rune-window`, `latest_launch_serial`): the serial the renderer had is forgotten as
+  the pointer or the keyboard leaves, which a press near an edge or on a menu's item does before a busy app has acted.
+- **The request is the app's, not a window's**: the window of the press may close meanwhile.
+- **With it, in kit**: `backend-rune`'s `launches.rs` (`ask_token`, `press_token`). It compiles only with the patch.
+- **Tests**: none in the renderer. Behaviour `launch-token`, `packages/apps/test/openFile.test.mjs`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `bb6af1ef` (in `be2f9afa`, tag `pin-2026-12-24j`), on `44833b14`.
+
+### Linux: an application's name for assistive clients (T981)
+
+- **What**: `linux-app-name.patch` (the fork's commit `df9f0069`). `rune_a11y::linux::set_app_name(name)`
+  gives the name AT-SPI has for the application, in place of its program file's. Called before the
+  first window; the first call wins.
+- **Why**: every app of ours is started by the same program, so a screen reader had each of them as
+  an application named "node".
+- **Not covered**: macOS, where the system takes the name from the program or its bundle.
+- **With it, in kit**: `backend-rune`'s `run_loop` gives it the name of the app's window.
+- **Tests**: none in the renderer. Behaviour `description` (`description.window-name`) and
+  `assistive`, and the conformance check `a11y.tree-unchanged`, whose stored trees start with it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `df9f0069` (in `24870d5b`, tag `pin-2026-12-23g`), on `1ce1ecc7`.
+
+### A password field tells its dots to assistive clients (T996)
+
+- **What**: `password-dots.patch` (the fork's commit `48320a4a`). A password field has a text for assistive
+  clients: one dot for each character it holds, where the dots are drawn, with the caret or the
+  selection among them. A hidden field of several lines tells its mask, which has one length.
+- **Why**: a screen reader was told nothing while a password was typed, neither that a key was taken
+  nor how many characters the field holds. Other systems tell a dot a character.
+- **The letters**: the dots are made from the number of characters alone (`a11y/text/secure.rs`), and
+  the field's text is handed to nothing there, so that no letter can reach the tree, also while the
+  field shows its letters. What the platform side hides on its own is not relied on.
+- **macOS**: the same dots, so another process that may read the screen learns the length there. The
+  Mac's own password field gives it an empty text; Safari gives a mask as long as the input. The dots
+  stay, because the window shows as many to whoever can read it. Heard with VoiceOver: no letter is said.
+- **Tests**: none in the renderer. Behaviour `description` (`description.password`, and
+  `description.password-typed` with real keys) and `lock-screen` (`lock-told`).
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `48320a4a` (in `24870d5b`, tag `pin-2026-12-23g`), on `df9f0069`.
+
+### Linux: a window's parent, given while the app runs (T1070)
+
+- **What**: `transient-parent-at-run-time.patch`, on `24870d5b`.
+  `AppHandle::set_transient_for(parent, modal)` puts the app's window over another one, another
+  program's by its `wayland:` handle included, and marks it modal to it or takes the mark away. It is
+  done before a show, an open or a `release_first_present` that is asked with it, so the window comes
+  on screen with its parent. With the parent it has, only the mark changes. It is kept for the next
+  window made. `WindowHandle::transient_outcome` says how it went.
+- **Why**: the renderer had `App::transient_for` and `App::modal`, said before the app runs. The window
+  of an app of ours is made, held, before the app's code runs, and only that code knows whose
+  dialog it is.
+- **Not covered**: on X11 it is done the next time the window is made. macOS and Windows: ignored.
+- **With it, in kit**: `backend-rune`'s `window.rs` (`belong_as_it_says`), for `<Window parent
+  isModal>`.
+- **Tests**: none in the renderer. Behaviour `window-parent`, under our compositor.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `5a8a5e42` (tag `pin-2026-12-23h`), on `24870d5b`.
+
+### Linux: a dialog leaves the screen while it has its parent (T1070)
+
+- **What**: `dialog-unmapped-with-its-parent.patch`. As a window with a transient
+  parent closes, its surface is unmapped (a null buffer, committed) before the parent is let go. Ten lines
+  in `Win`'s drop, on Wayland, for such a window only.
+- **Why**: the parent went first, and the window is destroyed on the loop's next pass: 0.1 ms later with the
+  CPU painter, 1.1 to 2.7 ms with the GPU one (measured on a hosted runner). So the window that closed was an
+  ordinary one to the compositor, which could not let it leave as a dialog (T1116).
+- **Not covered**: a window whose app ends or is killed. Its connection goes, and the compositor sees all of
+  it go at once.
+- **Tests**: none in the renderer. Behaviour `window-parent`, `leaves-as-a-dialog` on both painters, which
+  fails without it.
+- **Upstream**: a candidate, with the patch above.
+- **In the pin** since 2026-12-24: `666801ef` (in `44833b14`, tag `pin-2026-12-24i`), on `54211f34`.
+
+### Overlays: the Wayland surface of one shown in a layer surface (T1068)
+
+- **What**: `overlay-wayland-surface.patch`.
+  `OverlayHandle::wayland_surface` gives the `wl_display` and the `wl_surface`, as
+  `rune::wayland_surface` does for a window and `PopupHost::wayland_surface` for a popup, and the
+  number of that layer surface in the process. No behavior changes.
+- **Why**: the material (`rouge_material_v1`) is asked for a surface, and a shell surface had no such
+  call. The number tells a surface from a later one at the same address: a request about one that is
+  gone is a protocol error, which would end the desktop's program.
+- **Tests**: behaviour `surface-material`, for which the framework does not compile without it. Its
+  `another-surface` has one overlay shown by three surfaces in turn. The renderer's own tests are not
+  run.
+- **In the pin** since 2026-12-24: `5e470ddd` (in `44833b14`, tag `pin-2026-12-24i`), on `9afc7e95`.
+
+### Text: a line that ends at a soft hyphen draws a hyphen (T958)
+
+- **What**: `soft-hyphen-drawn.patch` (the fork's commit `121f0ad1`). A soft hyphen (U+00AD) was a place
+  where a line could end, and nothing was drawn there. The line now shows the hyphen of its text's font
+  (U+2010, else "-"), which has its room in the line's width. Where it has no room, that place is not
+  taken. The text and its offsets stay as they are.
+- **Also**: no fallback font is looked up for U+00AD, and names and spoken text are without it. A
+  field's text keeps it, because its offsets are counted in it.
+- **Why**: a long word of a translation is broken where the translator says, and reads as one word
+  (`docs/proposals/hyphens.md`).
+- **Cost**: a text with a mark is broken anew as a whole when it changes, where another is broken from
+  the change on; a text with a line that ends at a mark is kept twice in its shaped form.
+- **Not covered**: a justified paragraph breaks at its spaces only, as before; a text on one line,
+  and a line cut with an ellipsis, draw no hyphen.
+- **Tests**: none in the renderer. Behaviour `soft-hyphens`. Two changed places have no check, because
+  the framework does not offer them: balanced text (`pretty.rs`) and the least width of a text
+  (`min_content.rs`).
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `121f0ad1` (in `24870d5b`, tag `pin-2026-12-23g`), on `d81113d7`.
+
+### Popups: a client follows the focus into a submenu on Linux (T535)
+
+- **What**: `popup-submenu-focus.patch` (the fork's commit `1ce1ecc7`).
+
+  A submenu is opened with no grab, so its surface never has the keyboard: the menu it opened from
+  keeps it and hands the keys on. Assistive clients were told that the focus is in the popup with the
+  keyboard, so with the arrows in a submenu a screen reader went on hearing the menu's own item.
+
+  The app can already say which element has a client's focus without moving the keyboard's
+  (`El::a11y_focused`), but in a popup that is not told as focused the mark is not heard. `PopupHost`
+  now tells clients that the focus is in the topmost popup, among those opened from the one with the
+  keyboard, that has a marked element. Without a mark it is the popup with the keyboard, as before.
+
+  It is told after the poll's frames and their updates, not before them, so that a client hears of the
+  focus once it has the element. The popup that loses the focus says so first.
+
+  Not covered: macOS and Windows, where popups have no adapter yet.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` and `shell-menus`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `1ce1ecc7` (in `24870d5b`, tag `pin-2026-12-23g`), on `743055d7`.
+
+### macOS: Control-Tab reaches the content view (T991)
+
+- **What**: `control-tab-reaches-the-view-macos.patch` (the fork's commit `d81113d7`).
+
+  `-[NSWindow sendEvent:]` keeps Control-Tab and Shift-Control-Tab to move among the window's key
+  views, unless the view answers a private method, which is behind `apple-private-apis`. `RuneWindow`
+  now hands the two to its content view while that has the keyboard, by the way every other key goes.
+  A menu's key equivalent comes before, as before.
+
+  Not covered: overlay panels, which have a `sendEvent:` of their own.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.control-tab`, in the macOS job.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `d81113d7` (in `24870d5b`, tag `pin-2026-12-23g`), on `48320a4a`.
+
+### Linux: no graphics driver without a graphics card (T420)
+
+- **What**: `no-driver-without-a-graphics-card.patch` (the fork's commit `923ba6f9`).
+
+  Asking Vulkan loads every installed driver, Mesa's software one and LLVM with it, and keeps them for
+  the life of the process, about 30 MB. On a machine with no card all there is to find is that
+  software driver, which a window that may start on the CPU painter leaves alone.
+
+  The device files tell it before anything is loaded: a render node in /dev/dri, or a device file of a
+  driver that has none. A virtio-gpu node whose host offers no 3D says nothing. Only a plain no counts;
+  whatever can't be read is a card, and Vulkan is asked as before. Both places that look for a GPU on
+  their own read it: the warm-up at the app's start and a CPU window's start of its GPU. It is read
+  again at each window, so one opened after a card came uses it. A frame only a GPU can draw still
+  gets the software one, loaded then.
+
+- **Tests**: none in the renderer. In the framework: behaviour `drawn-on` (`drawn-on.no-card`).
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `923ba6f9` (in `24870d5b`, tag `pin-2026-12-23g`), on `121f0ad1`.
+
+### Popups: assistive clients read them on macOS (T535)
+
+- **What**: `popup-accessibility-macos.patch` (the fork's commit `67f4b89f`).
+
+  On Linux a popup has an accessibility adapter of its own. On macOS it had none: an adapter could only
+  be made for a window, and a popup's panel has a plain view. VoiceOver found an empty panel, called it
+  a system dialog, and went on saying the element with the focus in the window below.
+
+  The adapter can be made for a popup's view as well. The view's class answers for its children, its
+  focus and what is at a point through the adapter, as a window's view does, and leaves the rest to
+  AppKit.
+
+  The panel is never the key window, so AppKit asks the window's view for the focus. While clients
+  follow a popup opened from that window, itself or through other popups, that view answers with the
+  popup's element. The outermost popup gives the focus back to its window as it closes.
+
+  The panel's role is unknown and it has no subrole, so nothing is said of it. It stays an element:
+  without, VoiceOver does not follow the focus into it. That a menu opened is not told (AXMenuOpened):
+  with it, VoiceOver says the number of items and then sends its press to no item.
+
+  With no client nothing is built. Windows still has no adapter for popups.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader.menu`, in the macOS job; heard with VoiceOver.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `67f4b89f` (in `24870d5b`, tag `pin-2026-12-23g`), on `923ba6f9`.
+
+### Backdrop blur: what is behind a layer that fades or moves (T1123)
+
+- **What**: `backdrop-blur-behind-layers.patch`. An element that fades, tilts or is stretched along
+  one axis is first drawn on its own, into a layer, and laid down after. A backdrop blur inside it
+  saw only what the layer itself had drawn, so what is behind a window showed through sharp for as
+  long as the window moved. Now, just before the layer is laid down, what is behind it is blurred
+  there first, in the blur's own shape and through the layer's own transform.
+- **How strong**: with `o` the layer's opacity, `t` the layer's coverage at a pixel, `i` the
+  opacities inside it and `a` the blur's own coverage, by `o a (i - t) / (1 - o t)`. A layer at half
+  opacity is then, at every pixel, halfway between without it and what it is at rest.
+  - So at 94% opacity, 6% of what is behind still shows as it is, sharp. That is the fade itself, not
+    a part the blur misses.
+- **Several**: of two such layers over each other, the upper one blurs the lower one as it stands in
+  that frame. A blur in a layer in a layer is drawn behind each of them, but not where the outer one
+  has drawn nothing behind the inner one.
+- **Where**: a new file, `rune-render-fx/src/backdrop_blur/through.rs`, and small changes around it.
+  No layer is held back and no texture is added, which is what the earlier form (`752c5e70`) did and
+  where the faults its reviews found came from.
+- **Cost**: a window of 1,200 by 800 points at scale 2, with one frosted sheet over all of it.
+  - With no such layer, a frame has the same draws, passes and bytes as before, with a blur at rest in
+    it or none.
+  - On a paravirtual Apple GPU, the time on the GPU: 5.6 ms a frame before and 6.0 after at half
+    opacity, 5.4 and 5.7 tilted. 1 KB more memory.
+  - On a desktop graphics card (Vulkan), read on 2026-12-24: 3% more time on the GPU for a frame, at half
+    opacity and tilted alike. With no such layer, the same draws, passes and bytes.
+  - On Mesa's software driver: 245 and 258 ms at half opacity, 260 and 275 tilted.
+  - The first frame of the first motion also compiles the one or two pipelines it draws with, about 30 ms
+    of processor time each on a hosted Linux runner. The renderer's own first blur takes 40 there.
+  - On the graphics card that frame took a fifth longer than the one with the renderer's own first blur,
+    long enough to miss several frames at 60 Hz (it was read off screen). It happens once for each cache
+    the driver keeps. With the pipeline kept, it takes about a millisecond.
+  - Nothing compiles it ahead: our apps do not turn on the renderer's warming of effects, and this
+    pipeline is not among them. T1046 is the task for what a first opening waits for.
+  - On the Mac the shader is compiled from source once, about a quarter of a second in the first run
+    after an install. The system keeps it: 3 to 5 ms in later runs. Only a place in the renderer's
+    precompiled libraries would take that first one away. T465 has them built again at the next move, and
+    this shader can be put among them then.
+- **Needs**: the renderer's runtime shader compiler, as its shader is not among the precompiled ones.
+  An app's start registers it, and our build includes it.
+- **Not covered**: the software painter, as before. A layer that also filters, blends, masks or
+  isolates keeps its blur to itself, and so does one between two clips with different round corners.
+- **What of ours needs it**, read in the source on 2026-12-24. Anything with `backdrop-material` (or
+  another `backdrop-*` class) that gets a fade, a tilt or a stretch inside a window needs this patch.
+  - Two of the prototypes' pages have both today: the window animations (`apps/prototypes/windows`), and
+    the lock screen when it leaves on a spring or is held part way (`apps/prototypes/lock-screen`).
+  - The lock screen's settled move, on a curve, takes the frosted panels out while it runs. That stays
+    right: with one in it, the whole screen is drawn again at every size.
+  - **The launcher's panel and the app grid's** have the material and no fade yet. One added inside a
+    window needs the patch.
+  - Menus, context menus, a select's list and the menu bar's menus have the material. They come and go
+    at once inside a window, by design ([overlays.md](../../docs/overlays.md), "No motion").
+  - Popovers, dialogs and Quick Look are opaque.
+  - The notification column fades in, on black, without the material. Its other designs have the
+    material and no fade.
+  - The web demo's popover (`apps/web-demo`) is frosted itself and has an entrance and an exit. This patch
+    is for what is inside something that moves; that popover was not looked at.
+  - What the compositor blurs, behind a surface, does not depend on it: a menu in a popup of its own
+    leaves as a picture that holds its blur ([the compositor's README](../../../desktop/compositor/README.md),
+    "How a popup leaves").
+- **Partial redraws**: a change elsewhere in the window still draws only its own part again. One
+  within the blur's reach, on the screen, draws the blur again with it.
+- **Tests**: none in the renderer. Behaviour `blur-layers`, on Linux and on the macOS job, and the
+  `blurred-*` checks of `apps/prototypes/test/window-motion.mjs` on a GPU painter. `blur-layers` came
+  with the pin that carries this patch, since it fails without.
+- **Upstream**: changes what a blur inside such a layer reads, which upstream has by design (CSS's
+  Backdrop Root); ours only, unless they want it as a choice.
+- **In the pin** since 2026-12-24: `4b12fe45` (in `be2f9afa`, tag `pin-2026-12-24j`), on `bb6af1ef`.
+
+### Text caret: no wake for a step that draws the same frame (T520)
+
+- **What**: `caret-blink-unchanged-wakes.patch`. The first step of each fade in the blink cycle
+  holds the opacity already on screen, and the runtime woke and drew a frame for it. The solid and
+  hidden times now sleep through that step: eight frames a cycle of our theme's, not ten. The
+  opacities drawn and their times are unchanged.
+- **Tests**: the renderer's one test that lists the wake times is updated (not compiled, as none of
+  them are). Behaviour `main`, `caret.frames-a-cycle`, which fails without it.
+- **Upstream**: fewer wakes, nothing to see; a candidate to offer with the blink cycle.
+- **In the pin** since 2026-12-24: `b034f397` (in `be2f9afa`, tag `pin-2026-12-24j`), on `be3eb972`.
+
+### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
+
+- **What**: `unseen-exit-has-ink-by-now.patch`. An element that leaves is
+  let go at once when the last frame drew nothing of it. It now plays its exit when only its own fade
+  hid it there and it has ink at the pose it is at now (`shows_by_now`, `Scene::shows_now`).
+
+  Two places ask this. The commit that removes an element asks first (`collect_unseen_gone_cold`, for
+  `retire_removed_nodes`), and the step after it asks again of all that is leaving
+  (`end_unseen_exits`). With only the second repaired, nothing changes: the commit has let it go.
+- **Why**: a frame that comes late carries an entrance on by the whole wait, and a removal applied in
+  that frame leaves from the pose it has reached. A rolling digit has no ink for its first 30%. After
+  a stall of over about 100 ms the next digit replaced it while it was nearly whole by the clock, and
+  it was let go by the frame before the stall: its place was blank for 5 or 6 frames, 82 ms.
+- **What still goes at once**: what is out of view, what has no opacity of its own or stands in
+  something that has none, and what is removed before its entrance has any ink.
+- **What changes beside the fault**: an element removed in the frame right after its first, blank one
+  now fades out from the little ink it has reached by then. It went at once before.
+- **Cost**: in a commit that removes something, one look at each element that drew nothing; for those
+  that only their own fade hid, one reading of their motion.
+- **Tests**: none in the renderer. Behaviour `unseen-exit`, and `animated-number.burst.never-blank` and
+  `.every-frame.never-blank`, which judge their stalled repetitions too.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `79ce3dba` (in `44833b14`, tag `pin-2026-12-24i`), on `01210810`.
+
+### Icons: a drawing of its own at scale 1 (T041)
+
+- **What**: `icons-fitted-at-scale-1.patch`.
+  `OwnedIcon::from_parts_fitted(name, view, body, fit)` makes a runtime icon that also answers how it is
+  drawn at a size on a display at scale 1: `fit` is given the size in device pixels and returns the markup
+  for it, or nothing to draw the icon as at any other scale.
+
+  The painter asks for it only where the device scale is 1 and the icon is drawn at its element's own
+  size. It keeps that drawing while the icon glides, turns or settles, so that its shape does not change as
+  it starts to move. An icon in a rotation loop, or one that a transform sizes, is drawn as before.
+
+  The atlas asks on a miss, and keeps the mask under a key of its own (one bit of the packed size).
+- **Why**: at scale 1 most edges of a 14 or 16 point icon fall between two pixels. The owner chose to fit
+  them (`docs/icons-at-1x.md`).
+- **Off by default**: an icon made any other way has no fit, and is drawn as before at every scale. Text,
+  images and catalog icons never have one. The rule that fits is ours, in the core
+  (`crates/core/src/icon_fit.rs`); the renderer knows nothing of it.
+- **Used by**: `kit-backend-rune` (`icons.rs`), for every `icon` element.
+- **Not covered**: `icon_coverage_owned`, which macOS's own menus take their icons from, and frame snapshots.
+- **Cost**: once for an icon and a size, about 0.09 ms with our rule; nothing on a frame after it.
+- **Tests**: none in the renderer. In the framework: `icon-fit.mjs`, in the pictures' part.
+- **Upstream**: a candidate, as an option.
+- **In the pin** since 2026-12-24: `54211f34` (in `44833b14`, tag `pin-2026-12-24i`), on `06c272d1`.
+
+### Linux: a launch from an overlay names the app (T662)
+
+- **What**: `overlay-token-app-id.patch`. `OverlayHandle::activation_token_for(app_id, reply)`
+  asks for a token as `activation_token` does, and tells the compositor which app it is for
+  (`xdg_activation_token_v1.set_app_id`).
+- **Why**: the desktop shows an app as opening from the press on. The compositor knows of the press by the token, and
+  of the app only if the token names it.
+- **With it, in kit**: `backend-rune`'s `launches.rs` names the app of `startApp`, `openFileWith` and `openSettings`
+  (T662, step 3).
+- **Not covered**: a token asked for by an ordinary window, for which the renderer has no call that names the press.
+- **Tests**: none in the renderer. `packages/apps/test/openFile.test.mjs`, and behaviour `launch-token`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `54b0b517` (in `44833b14`, tag `pin-2026-12-24i`), on `79ce3dba`.
+
+### macOS: VoiceOver says and presses the rows of a list, a table and an outline (T1084)
+
+- **What**: `voiceover-list-rows-macos.patch`.
+
+  With the focus in a list, a table or an outline, VoiceOver said nothing as the arrow keys moved the
+  selection, and a press on a table's cell did nothing. Four causes, each found by changing one thing at
+  a time in a window of plain accessibility elements, with a system table view beside it.
+
+  - What is told. VoiceOver follows a list by a change of its selected children, and a table or an
+    outline by a change of its selected rows. A list box told a change of rows. A grid told nothing: its
+    rows were not counted among the items that can be selected.
+  - Columns. VoiceOver says the row of a table or an outline only when it answers `AXColumns`, and reads
+    as many cells as there are columns. A table names the cells of its first row, which is its header
+    when it has one. An outline has one column, itself.
+  - What is between. A keyed box is a group, so a scroll area, its wrapper and each row's slot were read
+    as levels of their own: VoiceOver stopped at each on the way in. They are left out when they have no
+    name, description or press of their own. The tree keeps them, so what is clipped does not change.
+    An unnamed image in a row is left out too: VoiceOver reads a row by its first element, and said
+    "image" for the row's name.
+  - The press. VoiceOver's cursor is on a table's cells and never on its rows. A cell that takes no press
+    hands it to its row.
+
+  With the rows directly in their container, VoiceOver sets `AXSelected` on each row its cursor comes to,
+  as it does in the system's own table, and the answer to that is a click. A row whose click does more
+  than select would do it on arrival, so an option and an outline's row no longer offer it. They are
+  pressed or picked. A grid's row never offered it.
+
+  With the rows directly in a list, VoiceOver says each one's place, "2 of 4", by counting the rows it
+  finds. A list that scrolls holds only the rows near its view, so it said "4 of 12" in a list of 40. An
+  option now states its position when it has one. In a list that scrolls and does not know it, it states 0
+  of 0, which VoiceOver leaves unsaid. (-1, unknown on the web, it reads as an enormous number.)
+
+  Only the macOS bridge changes.
+
+  Not covered: a scroll area that is left out no longer offers its scroll-by-page actions there; its rows
+  still scroll to visible. The rows of a scrolling list that are out of view are not in the tree, as
+  before: VoiceOver's own cursor stops at the last one that is, and "row 11 of 13" is said on the way into
+  a long table. `Role::Table` is still no container of a selection.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows`, in the macOS job; heard with VoiceOver.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `9afc7e95` (in `44833b14`, tag `pin-2026-12-24i`), on `5a8a5e42`.
+
+### Lists: a virtual row in a slot of its own keeps its place for a reader (T1121)
+
+- **What**: `virtual-row-places-in-slots.patch`.
+
+  A virtual list numbers its rows for a reader, but only its direct children. An app that wraps each row
+  in boxes of its own got no numbers, and a reader counted the rows that exist: "row 11 of 13" in a table
+  of 30. The place is now looked for through boxes that say nothing, up to the virtual list's own row.
+  Two such items in one row have no place.
+
+  On macOS, VoiceOver walks a table or an outline by the index each row states. Each row stated its place
+  among the rows that exist, which moves as rows leave at the top, so VoiceOver skipped a row and then
+  stopped. A row that states its place in the set now answers AXIndex from it, and the holder answers
+  AXRowCount in the same count. The header of such a table is its AXHeader and no longer one of AXRows.
+
+  Not covered: a change of the number of rows is not told. A list box has no index on macOS.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows`, in lists and tables of 12,000 rows.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `83eae7fa` (in `44833b14`, tag `pin-2026-12-24i`), on `666801ef`.
+
+### macOS: VoiceOver says a row with nothing inside by its name alone (T1121)
+
+- **What**: `voiceover-bare-rows.patch`.
+
+  VoiceOver reads a row of an outline or a table by the first text inside it. An app whose row should say
+  its own name keeps the contents from readers. VoiceOver then said the name and the words for the row's
+  role after it, at every row. Those words are now empty for a row that holds nothing a reader reads. A
+  row with contents keeps the system's, and so does one the app describes itself.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows`; heard with VoiceOver.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `01210810` (in `44833b14`, tag `pin-2026-12-24i`), on `83eae7fa`.
+
+### Linux: a table tells its reader when another row is selected (T1122)
+
+- **What**: `linux-table-row-selection.patch`.
+
+  A screen reader on Linux follows the selection by `SelectionChanged`, sent by the container, and then
+  asks the container's `Selection` interface what is selected. The bridge sent it for items only
+  (`ListBoxOption`, `TreeItem`, ...), and a table's `Row` is not one: moving through a `grid` with the
+  arrow keys said nothing, and `NSelectedChildren` was 0 with a row selected.
+
+  A row that says whether it is selected now counts as an item there: the table sends
+  `SelectionChanged`, and `Selection` lists its rows. A row that does not say (a header, a table that
+  only shows) stays out. macOS and Windows already tell a row's selection as an item's.
+
+  Not covered: a grid whose cells are selected one by one. Its cells are told through `Table`, as before.
+
+  Applies after "VoiceOver says a row with nothing inside by its name alone", but needs nothing of it.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `f0b62a69` (in `44833b14`, tag `pin-2026-12-24i`), on `54b0b517`.
+
+### Linux: a table whose rows state their place is counted without its header (T1122)
+
+- **What**: `linux-table-header-apart.patch`.
+
+  A row of a virtual table states its place (`position_in_set`, `size_of_set`), and the header is not one
+  of the set. `org.a11y.atspi.Table` numbered the rows it found, the header first: a table of four rows
+  under a header had `NRows` 5, and one of 12,000 rows had as many as were near the view. Orca said "table
+  with 5 rows".
+
+  The interface now goes by what the rows state: `NRows` is the size of the set and a row's index its
+  place, for `GetAccessibleAt`, the selected rows and the rest. The header's cells keep their columns, so
+  `GetColumnHeader` finds them, and have no row.
+
+  A table that states a count or an index of its own (`row_count`, `row_index`) keeps them: ARIA's
+  `aria-rowcount` and `aria-rowindex` take the header in. So does a table with a row that states no place.
+
+  Applies after "Linux: a table tells its reader when another row is selected", but needs nothing of it.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table`) and `table-open`; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `44833b14` (in `44833b14`, tag `pin-2026-12-24i`), on `f0b62a69`.
+
+### Linux: a list box says the size of its set (T1213)
+
+- **What**: `linux-list-box-size.patch`.
+
+  A list that builds only the rows near its view was read as "List with 1 item". A list box now states
+  its own size of set, or the one its items state, through any boxes between them.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.rows.list`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `be3eb972` (in `be2f9afa`, tag `pin-2026-12-24j`), on `4b12fe45`.
+
+### macOS: VoiceOver says a column header that can be pressed as a sort button (T1213)
+
+- **What**: `voiceover-sort-button-macos.patch`.
+
+  The system's own tables tell theirs as a button with the sort subrole. Ours was a cell, so VoiceOver
+  said "cell" and nothing of what a press does.
+
+- **Tests**: none in the renderer. In the framework: `os.mac.reader-rows` (`.table.rows`), which fails without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `39db39f1` (in `be2f9afa`, tag `pin-2026-12-24j`), on `b034f397`.
+
+### Linux: a table says when its row count changes (T1226)
+
+- **What**: `linux-table-row-count.patch`.
+
+  A screen reader keeps the count it read until the table's attributes change. A table whose rows came or
+  went was read with the old count. It now says so once an update, when the count is another.
+
+  Left as it is: when the focus enters a table in the same moment as its rows change, Orca 50.3 says the
+  count it had. It takes the focus before the change of the table, in whatever order the two are sent, and
+  it reads the count from its own memory. Only a new identity for the table would cure that, at the risk of
+  the focus and of the scroll position.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`), which fails without it; heard with Orca.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `657d2fc3` (in `be2f9afa`, tag `pin-2026-12-24j`), on `39db39f1`.
+
+### What is inside a list's row follows the list (T1226)
+
+- **What**: `a11y-row-insides-follow-the-list.patch`.
+
+  Only a row's own box was read again when its list changed. An item inside that box kept its old place
+  and size of set until it was drawn anew. All of a row is read again now.
+
+- **Tests**: none in the renderer. In the framework: behaviour `assistive` (`assistive.table.count`, `assistive.table.places`), which fail without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `be2f9afa` (in `be2f9afa`, tag `pin-2026-12-24j`), on `657d2fc3`.
+
+### Text: a right-to-left line begins beside what is before it (T1363)
+
+- **What**: `one-line-starts-by-the-interface.patch`. A line that no element gave a
+  direction took its edges from its own letters, so a Hebrew or Arabic name stood at the far end
+  of its row. One line that reads right to left and fits its box now stands as the interface does,
+  left to right: `Start` at the left, `End` at the right, as CSS's `text-align: start` follows
+  `direction` and not the text. Its letters run as before.
+- **Unchanged**: a line that does not fit (it is cut at its own end), wrapped text, text with line
+  breaks, text under `El::dir`, `dir_by_paragraph`, byte order and fields. A one-line field with
+  right-to-left text is given that direction when it is prepared, which lays it out as before and
+  tells it from a label.
+- **Defaults**: changed for every window that sets no `El::dir`; no new method.
+- **Cost**: for a right-to-left line only, a look for a line break in it each time its place is
+  asked; for a one-line field, a look for its text's direction each time it is prepared.
+- **Tests**: none added in the renderer, and none of its expectations changes by reading (its
+  right-to-left cases set a direction, wrap or are fields). In the framework: behaviour
+  `text-edge` and the backend's `text_edge_tests`, which fail without it.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
 
 ## Open
 

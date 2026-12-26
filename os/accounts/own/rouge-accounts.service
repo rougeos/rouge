@@ -53,9 +53,15 @@ RestrictRealtime=yes
 # the service opens everything in a folder with openat2 (spec 26 section 9).
 # userdb's 320 connection threads, the requests and their children.
 TasksMax=1024
-# Each password derivation takes up to 512 MiB (argon2id, spec 26 section
-# 4); the cap leaves room for several at once and bounds a runaway.
+# Each password derivation takes 512 MiB (argon2id, spec 26 section 4; an
+# older slot may take less); the cap leaves room for several at once and
+# bounds a runaway.
 MemoryMax=75%
+# The cap counts swap too, as every other unit of ours (T1508).
+MemorySwapMax=0
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

@@ -5,8 +5,10 @@
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
+import { TASKS_KEYMAP } from "../../tasks/src/commands.ts";
 import { Thread } from "../../tasks/src/thread.tsx";
 import { latestIteration, splitThread, threadMoment, type Replier } from "../../tasks/src/thread.ts";
 import { ThreadComposer } from "../../tasks/src/threadComposer.tsx";
@@ -93,6 +95,9 @@ const Foot = tiwi(Column)`
 export const ThreadPanel: FC<ThreadPanelProps> = props => {
   const { folder, tid, now, offset, testID, onReply } = props;
   const { task } = useFocusTask(folder, tid);
+  // The owner's field is the Tasks app's, whose Send is a command: it needs a registry around it.
+  // Never active, so that it takes no key and publishes nothing beside the entry's own window.
+  const commands = useCommandRegistry(TASKS_KEYMAP);
   const thread = useMemo(() => splitThread(task?.body ?? "").thread ?? [], [task?.body]);
   const moment = threadMoment(thread);
   const look = latestIteration(thread);
@@ -120,7 +125,9 @@ export const ThreadPanel: FC<ThreadPanelProps> = props => {
       <Line role="none" />
       {task && !task.isDone ? (
         <Foot role="none">
-          <ThreadComposer tid={tid} raw={task.body} testID={`${testID}-composer`} onReply={onReply} />
+          <CommandWindow registry={commands} isActive={false}>
+            <ThreadComposer tid={tid} raw={task.body} testID={`${testID}-composer`} onReply={onReply} />
+          </CommandWindow>
         </Foot>
       ) : null}
     </Layout>

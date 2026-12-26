@@ -1,11 +1,11 @@
 ---
 id: T069
 title: Graphics on the lab desktop: first accelerated picture from our OS
-status: in-progress
+status: done
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T04:40Z
+updated: 2026-12-24T08:20Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ The desktop session's compositor then has something to run on. Starts when the N
 - [x] The graphics libraries are in the image: Mesa, and Nvidia's on the Nvidia image
 - [x] An accelerated test program draws on the lab desktop's screen with Nvidia's driver, checked through the KVM
 - [x] The same in a VM without a graphics card (software rendering), as a test in every build
-- [ ] What the desktop session's compositor needs from the image is written down and agreed with the kit coordinator
+- [x] What the desktop session's compositor needs from the image is written down and agreed with the kit coordinator
 
 ## Log
 
@@ -127,3 +127,9 @@ The desktop session's compositor then has something to run on. Starts when the N
 - 2026-12-18T03:33Z Main's run on the merge (50206457406, 65b45ac) read by the coordinator: every job green, the new graphics group included (14 min);
   - the x86_64 image job took 40 min, building the graphics test tools on main for the first time. The lab desktop returns to the standard lab image once main's next run (both merges) has published it
 - 2026-12-18T04:40Z The lab desktop is back on the standard lab image (rouge-lab:lab, built from 6ffb1f9: the cut image with the graphics tools): 113 MiB downloaded in 5 s, back after 58 s, no failed unit, the graphics tools present, firmware 658 MB, start-up 15.3 s
+- 2026-12-24T08:20Z checked: What the desktop session's compositor needs from the image is written down and agreed with the kit coordinator
+- 2026-12-24T08:20Z done
+
+## Result
+
+What the compositor needs from the image is spec 34, section 3, agreed with the desktop's coordinator; our own compositor has run on the test PC with Nvidia's driver since then.

@@ -53,9 +53,13 @@ test("the language is sent before the first commit, and again when it changes", 
   assert.ok(first < batch, "the first commit came before the language");
   assert.deepEqual(languages(), ["en"]);
 
-  // The pseudo-language is English to the text engine.
+  assert.deepEqual(calls[first].words, { cut: "Cut", copy: "Copy", paste: "Paste", learnSpelling: "Learn Spelling", noGuesses: "No Guesses Found" });
+
+  // The pseudo-language is English to the text engine. The words are in the language they are sent with.
   setLanguage("pseudo-long");
   assert.deepEqual(languages(), ["en", "en"]);
+  const { cut } = calls.filter((c) => c.op === "language").at(-1).words;
+  assert.ok(cut !== "Cut" && cut.startsWith("⟦"), cut);
   // The same language again changes nothing.
   setLanguage("pseudo-long");
   assert.deepEqual(languages(), ["en", "en"]);

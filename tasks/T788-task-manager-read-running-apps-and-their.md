@@ -1,11 +1,11 @@
 ---
 id: T788
 title: Task Manager — Read running apps and their CPU and memory use
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:51Z
+updated: 2026-12-23T15:06Z
 parent: T506
 ---
 
@@ -50,3 +50,9 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
   - Repairing an older unsteady test of the helper showed a fault of the package, on main today: a value read again just after its last reader went could start two helpers, and one ran on until the app ended. Fixed, with a test that fails without the fix.
 - 2026-12-23T13:51Z The new head for the next joint run is 63fdda171, with T793 merged in.
   - T793 had already repaired the same fault of the helper, more fully: its form is kept and this branch's own is out.
+- 2026-12-23T14:50Z Running again after the stop. Its head is unchanged and waits to land; the design note of T346 comes meanwhile.
+- 2026-12-23T15:06Z done
+
+## Result
+
+On main as 682fe588f. Run 51351437019 read by the coordinator: green on arm64, x86_64 and macOS but for one test of T625's, which is not in what landed.

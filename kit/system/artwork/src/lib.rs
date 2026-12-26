@@ -11,6 +11,9 @@
 //! than was asked for. The connection closed with no answer is `none` too. No other reason is given,
 //! to the caller or to a log: a reason would tell what a person listens to.
 //!
+//! The caller closing its writing side is a cancel: the program ends at once, with no answer. So a
+//! caller that wants the answer keeps that side open until it has it.
+//!
 //! The request never carries an address, only its number: the player's own is read from the bus
 //! here, so a caller cannot have one of its choosing followed.
 mod address;
@@ -18,8 +21,10 @@ mod bytes;
 mod decode;
 mod folder;
 mod player;
+pub mod process;
 pub mod song;
 
+use std::ffi::c_int;
 use std::io::Write;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -28,11 +33,12 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 use address::Address;
+pub use player::{MAX_BODY, is_too_large};
+use process::Process;
 use song::Wanted;
-
-pub use player::group_of;
 
 /// The whole of a run, the decoder's time in it. The unit ends what is left a second later.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -103,23 +109,30 @@ fn is_unique_name(name: &str) -> bool {
     name.strip_prefix(':').is_some_and(|rest| rest.contains('.') && rest.split('.').all(is_part))
 }
 
+unsafe extern "C" {
+    /// The C library's: the process ends here and now, with nothing run first (`exit` runs what was left
+    /// for the end, beside the threads that still work). Any status is allowed, so it is safe to call.
+    safe fn _exit(status: c_int) -> !;
+}
+
 /// Ends the program when the caller closes the connection (it wants the picture no longer) or the
 /// time is over, whatever the rest of it is doing. The decoder ends when the end of its output
 /// held here goes.
 fn end_with_caller(connection: &UnixStream, end: Instant) {
-    let Ok(connection) = connection.try_clone() else { std::process::exit(1) };
+    let Ok(connection) = connection.try_clone() else { _exit(1) };
     std::thread::spawn(move || {
         loop {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                std::process::exit(1);
+                _exit(1);
             }
             let left = Timespec { tv_sec: left.as_secs() as _, tv_nsec: left.subsec_nanos() as _ };
             let mut fds = [PollFd::new(&connection, PollFlags::RDHUP)];
-            // Any event here is the other side's end, which is its choice and no failure; an
-            // interrupted wait is waited again.
-            if poll(&mut fds, Some(&left)).is_ok_and(|n| n > 0) {
-                std::process::exit(0);
+            match poll(&mut fds, Some(&left)) {
+                Ok(0) | Err(Errno::INTR) => {}
+                // Any event here is the other side's end, which is its choice and no failure.
+                Ok(_) => _exit(0),
+                Err(_) => _exit(1),
             }
         }
     });
@@ -130,8 +143,11 @@ fn answer(unique: &str, wanted: Wanted, outside: &Outside) -> Answer {
     // Before anything is opened or decoded: the address followed is the one compared.
     let Some(address) = address_if(&player, wanted) else { return Answer::Changed };
     let Some(address) = address::parse(address) else { return Answer::None };
+    // What it says can be megabytes: let go before the picture is decoded, and before it is read again.
+    let process = player.process;
+    drop(player.metadata);
     let is_file = matches!(address, Address::File(_));
-    let Some(pixels) = picture(&player, address, outside) else { return Answer::None };
+    let Some(pixels) = picture(&process, address, outside) else { return Answer::None };
     // A player can keep one file, and write the next song's picture into it. So it is read again
     // now: if it still says what was asked for, no other song had been said when the file was read.
     if is_file && !player::read(unique).is_some_and(|now| address_if(&now, wanted).is_some()) {
@@ -145,11 +161,11 @@ fn address_if(player: &player::Player, wanted: Wanted) -> Option<&str> {
     song::address(&player.metadata).filter(|address| Wanted::of(&player.metadata, address) == wanted)
 }
 
-fn picture(player: &player::Player, address: Address, outside: &Outside) -> Option<Vec<u8>> {
+fn picture(process: &Process, address: Address, outside: &Outside) -> Option<Vec<u8>> {
     let file = match address {
         Address::Inside(bytes) => bytes::sealed(&bytes[..])?,
         Address::File(path) => {
-            let app = player.sandboxed_app(outside.group_of)?;
+            let app = process.sandboxed_app(outside.group_of)?;
             bytes::sealed(folder::open(&app, &path)?)?
         }
     };

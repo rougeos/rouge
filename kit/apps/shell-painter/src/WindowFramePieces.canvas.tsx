@@ -170,10 +170,11 @@ async function paintFrame(appearance: Appearance, scale: number, isActive: boole
   const titlePiece = await ask("Title", { piece: "title", width: titleWidth, height: BAR, isActive, title });
   const mask = await ask("Corner mask", { piece: "cornerMask", width: RADIUS, height: RADIUS, radius: RADIUS });
   // The shadow at the size its token needs (the compositor on main asks for a smaller one, and
-  // the painter refuses it): its reach, then a square of twice the reach and radius, plus one.
+  // the painter refuses it): twice its reach and its corner's whole curve, plus one. A continuous
+  // corner runs 1.25 times its radius, here with the line one point outside the window.
   const probe = paint({ piece: "shadow", width: 1, height: 1, pixelWidth: 1, pixelHeight: 1, scale, appearance, isActive, radius: RADIUS });
   const reach = "reach" in probe ? probe.reach ?? 0 : 0;
-  const side = (2 * (px(reach) + px(RADIUS)) + 1) / scale;
+  const side = (2 * px(reach + Math.ceil(1.25 * (RADIUS + 1) - 1)) + 1) / scale;
   const shadow = await ask(`Shadow (reach ${reach})`, { piece: "shadow", width: side, height: side, isActive, radius: RADIUS });
 
   const w = px(WINDOW.width);

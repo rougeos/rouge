@@ -30,4 +30,7 @@ build-depends:
 variables:
   variant-id: nvidia
   variant-name: development, Nvidia
+  # linux-firmware's nvidia/ is nouveau's, which this image never loads
+  # (oci/nvidia/filesystem.bst leaves it out, T1508).
+  firmware-check-options: --absent nvidia/
   console-kargs: '"console=%{serial-console},115200n8", "console=tty0"'

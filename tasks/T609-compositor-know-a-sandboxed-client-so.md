@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:12Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -62,10 +62,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
-- [ ] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
-- [ ] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
-- [ ] Both outside readers have read it
+- [x] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
+- [x] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
+- [x] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
+- [x] Both outside readers have read it
 - [ ] The base system's side is asked as a task in area os, and checked in the image
 
 ## Log
@@ -155,3 +155,7 @@ Lean: 1
 - 2026-12-23T14:12Z Joined with T683 (its timer for the frame callbacks): kit/t609-callbacks is at 5920ca965, one comment away from 8ea98a42b.
   - Desktop run 51350387350 on 8ea98a42b: 3,061 lines passed, none failed or unjudged, on both renderers. The eight lines that had failed on a busy machine pass there.
   - T683's lines and the steps around them pass on the joined tree (arm64).
+- 2026-12-23T16:32Z checked: A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
+- 2026-12-23T16:32Z checked: A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
+- 2026-12-23T16:32Z checked: Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
+- 2026-12-23T16:32Z checked: Both outside readers have read it
