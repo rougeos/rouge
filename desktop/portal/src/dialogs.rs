@@ -460,9 +460,9 @@ impl Dialogs {
                 continue;
             }
             open.about = About::BeingRead;
-            let (tell, folders, under_way, app) = (self.tell.clone(), self.entries.clone(), self.entries_read.clone(), open.request.app.clone());
+            let (tell, folders, home, under_way, app) = (self.tell.clone(), self.entries.clone(), self.home.clone(), self.entries_read.clone(), open.request.app.clone());
             let begun = thread("entry").spawn(move || {
-                let entry = entry::read(&app, &folders);
+                let entry = entry::read(&app, &folders, &home);
                 drop(under_way);
                 let _ = tell.blocking_send(Event::Entry(id, entry));
             });

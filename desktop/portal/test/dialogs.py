@@ -239,6 +239,14 @@ class Desk:
         entries.mkdir(parents=True, exist_ok=True)
         (entries / f"{app}.desktop").write_bytes(b"\n".join([b"[Desktop Entry]", *(line if isinstance(line, bytes) else line.encode() for line in lines), b""]))
 
+    def flatpak(self, says):
+        """A stand-in for Flatpak: by app, what it says of the person's Home, or a line of its own."""
+        lines = "".join(f"{app}) {line if ' ' in line else f'echo {line}'};;\n" for app, line in says.items())
+        (self.work / "bin").mkdir(exist_ok=True)
+        (program := self.work / "bin/flatpak").write_text(
+            f'#!/bin/sh\n[ "$*" = "info --file-access={self.work}/home/user -- $4" ] || exit 1\ncase $4 in\n{lines}*) exit 1;;\nesac\n')
+        program.chmod(0o755)
+
     def uri(self, *names, folder=None):
         return ["file://" + quote_from_bytes(os.path.join(os.fsencode(folder or self.folder), os.fsencode(name)), safe="/~") for name in names]
 
@@ -321,6 +329,9 @@ def rights(desk):
     desk.entry("org.example.Editor", "Name=Editor", "X-Flatpak=org.example.Editor")
     desk.entry("org.example.Viewer", "X-Flatpak=org.example.Viewer", "X-Rouge-OpensReadOnly=true")
     desk.entry("org.example.System", "Exec=/usr/bin/true")
+    for app in ("Whole", "Reads", "Odd", "Lost"):
+        desk.entry(f"org.example.{app}", f"X-Flatpak=org.example.{app}")
+    desk.flatpak({"org.example.Editor": "hidden", "org.example.Whole": "read-write", "org.example.Reads": "read-only", "org.example.Odd": "perhaps"})
     desk.entry("org.example.Damaged", b"X-Flatpak=org.example.Damaged", b"Name=\xff")
     (desk.folder / "Photos").mkdir()
     (photos := desk.work / "home/user/Photos").mkdir(parents=True)
@@ -339,6 +350,10 @@ def rights(desk):
     check("Files says nothing of it: reading only", (seen := given("org.example.Editor")) == ("save", DONE, False), seen)
     check("a word that is neither of the two: reading only", (seen := given("org.example.Editor", "SAVE")) == ("save", DONE, False), seen)
     check("saving said where it was not asked: still reading only", (seen := given("org.example.Viewer", "save")) == (None, DONE, False), seen)
+    check("an app that has the person's folder anyway: no choice, for nothing would keep it", (seen := given("org.example.Whole")) == (None, DONE, True), seen)
+    check("one that can only read there: it has the choice", (seen := given("org.example.Reads", "save")) == ("save", DONE, True), seen)
+    for app in ("Odd", "Lost"):
+        check(f"Flatpak does not say, {app}: no choice, reading only", (seen := given(f"org.example.{app}")) == (None, DONE, False), seen)
     check("an app outside a sandbox: no choice, for nothing would keep it", (seen := given("org.example.System")) == (None, DONE, True), seen)
     check("an app with no entry: the same", (seen := given("org.example.Unknown")) == (None, DONE, True), seen)
     check("an app whose entry is damaged: no choice, reading only", (seen := given("org.example.Damaged")) == (None, DONE, False), seen)

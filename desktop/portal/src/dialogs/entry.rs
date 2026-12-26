@@ -1,9 +1,11 @@
-//! What an app's installed desktop entry says of its right to save: that the app only shows files
-//! (D239), and whether Flatpak runs it. It is read on a thread of its own, since the folders it is
-//! in may be on any disk.
+//! What is known of an app's right to save: by its installed desktop entry, whether it only shows
+//! files (D239) and whether Flatpak runs it, and by Flatpak, whether it has the person's folder
+//! anyway. It is asked on a thread of its own, since the answers may be on any disk.
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use rustix::fs::{Mode, OFlags};
 
@@ -19,9 +21,10 @@ pub enum Entry {
     Shows,
     /// It runs in a sandbox, which holds it to the right it is given with a file.
     Sandboxed,
-    /// It runs outside of one, or has no entry. Nothing would hold it to reading only.
+    /// Nothing would hold it to reading only: it runs outside of one, has no entry, or reaches all of
+    /// the person's Home by itself.
     Free,
-    /// Nobody knows what it says.
+    /// Nobody knows.
     Unreadable,
 }
 
@@ -39,18 +42,37 @@ pub fn folders() -> Vec<PathBuf> {
     folders
 }
 
-/// The first entry found is the app's.
-pub fn read(app: &str, folders: &[PathBuf]) -> Entry {
+/// The first entry found is the app's. `home` is the folder that the person sees as Home.
+pub fn read(app: &str, folders: &[PathBuf], home: &Path) -> Entry {
     for folder in folders {
         match text(&folder.join("applications").join(format!("{app}.desktop"))) {
             Ok(text) if has(&text, WORD, |value| value == "true") => return Entry::Shows,
-            Ok(text) if has(&text, FLATPAK, |value| !value.is_empty()) => return Entry::Sandboxed,
+            Ok(text) if has(&text, FLATPAK, |value| !value.is_empty()) => {
+                return match has_folder(app, home) {
+                    Some(true) => Entry::Free,
+                    Some(false) => Entry::Sandboxed,
+                    None => Entry::Unreadable,
+                };
+            }
             Ok(_) => return Entry::Free,
             Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {}
             Err(_) => return Entry::Unreadable,
         }
     }
     Entry::Free
+}
+
+/// Whether an app of Flatpak's can write in the folder without being given it. The front end asks the
+/// same of what is chosen, and gives such an app the plain path. None: Flatpak does not say.
+fn has_folder(app: &str, folder: &Path) -> Option<bool> {
+    let mut question = OsString::from("--file-access=");
+    question.push(folder);
+    let said = Command::new("flatpak").arg("info").arg(question).arg("--").arg(app).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    match said.stdout.trim_ascii() {
+        b"read-write" => Some(true),
+        b"read-only" | b"hidden" => Some(false),
+        _ => None,
+    }
 }
 
 fn text(path: &Path) -> io::Result<String> {
@@ -117,14 +139,15 @@ mod tests {
             ("viewer", Entry::Shows),
             ("both", Entry::Free),
             ("none", Entry::Free),
-            ("flatpak", Entry::Sandboxed),
+            // A program of that name does not know this app, or is not there at all.
+            ("flatpak", Entry::Unreadable),
             ("flatpak-viewer", Entry::Shows),
             ("empty", Entry::Free),
             ("bytes", Entry::Unreadable),
             ("huge", Entry::Unreadable),
             ("folder", Entry::Unreadable),
         ] {
-            assert_eq!(read(app, &folders), expected, "{app}");
+            assert_eq!(read(app, &folders, &root), expected, "{app}");
         }
         std::fs::remove_dir_all(&root).expect("taken away");
     }

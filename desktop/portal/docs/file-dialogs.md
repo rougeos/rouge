@@ -212,13 +212,13 @@ If one of these fails, the whole request ends with an error. An answer is never 
 - **`writable`** is yes when the person can write every chosen item, and the app may save what it is given (section 13). Two things say so: the app's installed entry, and what the person chose in the dialog.
 - **The entry is read before Files is asked,** as the request begins, on a thread of its own, while Files starts. Four are read at a time, and the next one waits its turn. For 5 seconds from the request at most, as long as a disk may stand still; past them the dialog comes without the choice, the app can only read, and the journal says which app it was. The same for an entry that is there and cannot be read. A save reads no entry, nor does a request of an app without an id.
 
-**Which folders an app can be given** (decided: Home, the owner; the rest, the kit coordinator). An app gets a folder with all that is in it. So the service has a list of what may be given, and refuses all else:
+**Which folders an app can be given** (decided: that Home as a whole is not, the owner; the rest, the kit coordinator). An app gets a folder with all that is in it. So the service has a list of what may be given, and refuses all else:
 
 - **A folder inside Home,** at any depth. Home is what the person sees under that name: `user` in the account's folder (D25). Not Home as a whole, and not a hidden folder directly in it, nor anything in that one.
 - **A mounted disk, or a folder on it:** in `/run/media/<account>/` and in `/var/mnt/`.
 - **So never:** `/` and every folder above Home, the settings and keys (`config`) and the apps' own folders (`apps`) beside it, and the system's.
-- **Folders are compared, not paths:** the device and inode of each one above it. Another way to the same place gives nothing more. What cannot be told is refused.
-- **The whole request ends with an error** when one of several folders is refused. Files is to show them disabled, by the same list.
+- **Home is known by its device and inode, not by its path:** the service compares each folder above the chosen one with it, and the chosen one too. So another way to Home does not give it as a whole, nor what is hidden in it. What cannot be told is refused.
+- **The whole request ends with an error** when one of several folders is refused. It should not come to that: Files goes by the same list, and says in the dialog that this folder cannot be given, in place of a dead button (decided, the kit coordinator).
 - **A mounted disk that dies between the confirmation and the look** counts as the disk it is mounted in, for as long as it is dead: with one mounted inside Home, choices in Home then fail too. Accepted: `pinChoice` has just had an answer from it.
 
 **The front end** then gives the app access, by folder and name (read). That is what lets an editor save by putting a new file in the old one's place.
@@ -356,7 +356,7 @@ The service keeps one record for each request, in one place, changed by one task
 - An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
 - A file the person cannot write, a new name in a folder they cannot write, a file they may use only through a group, and an app that only shows files.
 - **Folders that no app is given:** each kind of section 5, Home and the settings among them, chosen by name and as the shown folder; a good one and a refused one together. A file, a link and a missing name where a folder was asked for. A folder the person cannot write in, and one they cannot read.
-- **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry and one whose entry is damaged; the journal names the last one.
+- **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry, one that has the person's folder anyway, one of which Flatpak says nothing, and one whose entry is damaged; the journal names those of which nothing is known. An app that may only read the person's folder has the choice, and may save.
 - An item that has changed: no choice comes back, and the dialog stays. Two choices, one after the other, in one dialog: the first folder is closed at once, and a late result of the first is not sent.
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
 - A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
@@ -452,23 +452,32 @@ The request to Files has `access` where the choice can be kept, and only there (
 
 | | The choice in the dialog | The app gets |
 | --- | --- | --- |
-| An app in a sandbox: its entry has `X-Flatpak`, which Flatpak writes as it installs one (read) | begins with reading and saving | what the person chose |
+| An app in a sandbox that does not reach all of Home by itself | begins with reading and saving | what the person chose |
 | The app says that it only shows files | none | reading only |
-| Its entry cannot be read, or not within 5 seconds (section 5) | none | reading only, and the journal names the app |
+| Its entry cannot be read, Flatpak does not say what it reaches, or neither is known within 5 seconds (section 5) | none | reading only, and the journal names the app |
 | The app is outside a sandbox, or has no entry | none: nothing would hold the app to it | the plain path |
+| An app in a sandbox that has the person's folder, to read and write | none, for the same reason | the plain path in Home; elsewhere the right to save |
 | The person cannot write one of the chosen items | shows reading only, and cannot be changed while that item is chosen | reading only, for all of them: the portal has one word for a whole answer |
 
 - **Why a viewer gets no choice:** the app itself says that it never saves. The right would be of no use to it, and D239 holds it to its word.
 - **An answer without the word is reading only,** and so is one with any other word than `save`. Where Files cannot draw the choice, the framework's half answers with the word that the request had.
 - **The service still decides.** It looks at each item again (section 5) and can only take away.
 
-**An app that has the person's folder is not held to reading only** (read). To an app that reaches a path by itself, the front end gives the plain path, whatever the answer said about writing. Today that is every installed app: all of them are given `~/user`. It is to become the person's yes for each app (D190). **Proposed, not decided:** no choice for such an app either, for the dialog would promise what nothing keeps. The service would ask Flatpak, as the front end does (`flatpak info --file-access`), beside the entry.
+**How the service knows** (decided, the kit coordinator):
+
+- **In a sandbox:** the app's installed entry has `X-Flatpak`, which Flatpak writes into each entry that it installs (read).
+- **What it reaches by itself:** the service asks Flatpak for `~/user`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
+- **An app that may only read there has the choice.** It is held to reading by its own right, and saves through what it is given (tried).
+- **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 ms, and some 10 MB for that moment.
+- **Hardly any app has the choice today:** all installed apps are given `~/user`. It is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
 
 ### Folders
 
-- **The document portal gives a folder with all that is in it,** for reading or for reading and saving (read). Reading only then holds at every depth: for opening to write, new files, renaming and removing. A file that the app already holds open for writing stays writable.
-- **A change of mind is possible** (read): the same folder or file, picked again, has the new right in place of the old one, in both directions.
-- **A file that was picked by itself keeps its own right** (read). Who gives an app one file to save, and later the folder around it for reading only, has an app that can still save that one file. The other way around too: a file given for reading only can be saved through its folder, if that was given for saving.
+What is marked as tried here was seen on 2026-12-26 in a Linux machine: the real document portal (1.22.2) and Flatpak 1.18.6, called as the front end calls them, and looked at through the app's own view.
+
+- **The document portal gives a folder with all that is in it,** for reading or for reading and saving (tried). Reading only then holds at every depth: for opening to write, new files and folders, and renaming; for removing it is read. A file that the app already holds open for writing stays writable.
+- **A change of mind is possible** (tried): the same folder or file, picked again, has the new right in place of the old one, in both directions.
+- **A file that was picked by itself keeps its own right** (tried). Who gives an app one file to save, and later the folder around it for reading only, has an app that can still save that one file. The other way around too: a file given for reading only can be saved through its folder, if that was given for saving.
 - **Otherwise the right stays,** through restarts. The document portal has a call to take it back; where a person does that is open (section 11).
 - **The service looks at the folder alone,** not at everything in it. Which ones can be given is in section 5.
 
