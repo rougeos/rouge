@@ -15,8 +15,9 @@ refused.
 
 The installation runs in a child of this service (this program with --run), so
 that the service stays free to answer and the run has a main thread for its
-signals. If the screens die it goes on; if the service dies it is stopped, and
-the disk says that its installation did not finish.
+signals. If the screens die it goes on. If the service is stopped, the run is
+stopped with it, between two steps, and the disk says that its installation did
+not finish; only a disk that needs no more than its last write is finished.
 """
 import importlib.machinery
 import importlib.util
@@ -48,6 +49,8 @@ SEND_SECONDS = 5
 # What looking at all the disks may take, together: a dying one must not keep
 # the person waiting for the others. Each tool has its own limit too.
 DISK_SECONDS = 45
+# What the run is given to stop and unmount (the unit's TimeoutStopSec is more).
+STOP_SECONDS = 50
 TEXT_MAX = 64
 SENTENCE_MAX = 300
 
@@ -231,13 +234,37 @@ def unread(name):
             "verdict": "not_offered", "holds": [], "note": note("unreadable", NO_DISK_READ)}
 
 
+# The disks whose reading did not end, by sequence number: (whether what was
+# left behind is still there). One look at a time for each disk: a dying one
+# gets no further thread or descriptor, and is told as unreadable.
+BUSY = {}
+
+
+def busy(seq):
+    BUSY[seq] = [alive for alive in BUSY.get(seq, []) if alive()]
+    return bool(BUSY[seq])
+
+
 def looked(names):
     """[(description or None, Disk)] of the disks named, all looked at at
     once."""
     running = ri.running_disks()
-    got = together(DISK_SECONDS, [lambda n=n: look(f"/dev/{n}", running) for n in names])
+    seqs = {n: sequence(n) for n in names}
+    free = [n for n in names if not busy(seqs[n])]
+    del ri.LEFT[:]
+
+    def job(name):
+        mine = threading.current_thread()
+        BUSY.setdefault(seqs[name], []).append(mine.is_alive)
+        try:
+            return look(f"/dev/{name}", running)
+        finally:
+            BUSY[seqs[name]] = [alive for who, alive in ri.LEFT if who == mine.ident]
+
+    got = dict(zip(free, together(DISK_SECONDS, [lambda n=n: job(n) for n in free])))
     found = []
-    for name, answer in zip(names, got):
+    for name in names:
+        answer = got.get(name)
         if answer and answer[0]:
             t, d = answer[1]
         else:
@@ -247,6 +274,17 @@ def looked(names):
         if d:
             found.append((t, d))
     return found
+
+
+def whole(diskseq):
+    """Whether the table of the disk with that sequence number says its
+    installation is whole: its second partition is the root, by name."""
+    try:
+        r = ri.sh("sfdisk", "--json", f"/dev/disk/by-diskseq/{diskseq}", check=False, limit=ri.READ_SECONDS)
+        parts = json.loads(r.stdout)["partitiontable"]["partitions"]
+        return r.returncode == 0 and parts[1]["name"] == "root"
+    except (ri.Refuse, OSError, ValueError, KeyError, IndexError, TypeError):
+        return False
 
 
 # -- the service's state ------------------------------------------------------
@@ -261,6 +299,9 @@ class Service:
         self.changed = threading.Condition()
         self.state, self.version = dict(IDLE), 0
         self.plan = None            # (the plan as sent, the description, the image)
+        # The runs, numbered: a watcher of one is told its end, not the next's.
+        self.runs, self.ends = 0, {}
+        self.installing, self.following, self.stopping = None, None, False
         # Probe, Plan and Start one at a time: they read disks and the chip.
         self.working = threading.Lock()
         self.restore()
@@ -273,13 +314,19 @@ class Service:
         except (OSError, ValueError):
             return
         if was.get("state") == "running":
-            was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=False)
+            # The last write may have been made before anyone could say so.
+            if was.get("step") == "finishing" and whole((was.get("plan") or {}).get("disk", {}).get("id")):
+                was.update(state="installed", step=None, note=None, disk_untouched=False)
+            else:
+                was.update(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=False)
         self.state = was
 
     def set(self, **changes):
         with self.changed:
             self.state = {**self.state, **changes}
             self.version += 1
+            if self.state["state"] in ("installed", "failed"):
+                self.ends = {self.runs: self.state}
             try:
                 with open(self.state_file + ".new", "w") as f:
                     json.dump(self.state, f)
@@ -292,7 +339,7 @@ class Service:
         return self.state["state"] == "running"
 
     def idle_only(self):
-        if self.running():
+        if self.running() or self.stopping:
             raise Error("Busy")
 
     # -- the methods --
@@ -343,16 +390,37 @@ class Service:
                 raise Error("DiskChanged", note=note("disk_changed",
                                                      "The disk changed after you chose it; choose it again."))
             job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"]}
+            # Kept before the run starts: there is no moment at which a run
+            # goes on and the state does not say so.
+            self.runs += 1
+            self.set(state="running", plan=sent, step="checking", note=None, disk_untouched=True)
+            child = None
             try:
                 child = subprocess.Popen(self.child, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
                 child.stdin.write(json.dumps(job).encode())
                 child.stdin.close()
             except OSError as e:
                 ri.journal(f"the installation could not be started: {e}")
+                if child:
+                    child.kill()
+                    child.wait()
+                self.set(state="failed", step=None, note=note("start", NOT_STARTED))
                 raise Error("CannotCheck", note=note("start", NOT_STARTED))
-            self.set(state="running", plan=sent, step="checking", note=None, disk_untouched=True)
-        threading.Thread(target=self.follow, args=(child,), daemon=True).start()
+            self.installing = child
+            self.following = threading.Thread(target=self.follow, args=(child,), daemon=True)
+            self.following.start()
         return {}
+
+    def stop(self):
+        """The service is stopped: the run with it, and the state says how it
+        ended."""
+        self.stopping = True
+        with self.working:
+            child, following = self.installing, self.following
+        if child and child.poll() is None:
+            child.terminate()
+        if following:
+            following.join(STOP_SECONDS)
 
     def follow(self, child):
         """The child's events, one JSON object a line, to the state."""
@@ -368,8 +436,13 @@ class Service:
             except (ValueError, TypeError):
                 ri.journal("the installation said something that is no event")
         child.wait()
+        if result is None and step == "finishing" and whole(self.state["plan"]["disk"]["id"]):
+            result = {"failed": False}
         if result is None:
             self.set(state="failed", step=None, note=note("stopped", STOPPED), disk_untouched=step == "checking")
+        elif result.get("stopped"):
+            self.set(state="failed", step=None, note=note("stopped", STOPPED),
+                     disk_untouched=result["nothing_written"])
         elif not result["failed"]:
             self.set(state="installed", step=None, note=None, disk_untouched=False)
         elif result["nothing_written"]:
@@ -383,7 +456,8 @@ class Service:
         with self.working:
             self.idle_only()
             more = ["--firmware-setup"] if target == "firmware_settings" else []
-            r = subprocess.run(["/usr/bin/systemctl", "reboot", *more], capture_output=True, timeout=60)
+            # --no-block: the answer is sent before the restart stops us.
+            r = subprocess.run(["/usr/bin/systemctl", "reboot", "--no-block", *more], capture_output=True, timeout=60)
             if r.returncode:
                 ri.journal(r.stderr.decode("utf-8", "replace").strip()[-400:])
                 raise Error("CannotCheck", note=note("restart", "The computer could not be restarted."))
@@ -442,7 +516,12 @@ class Server:
             if uid != self.uid or not self.slots.acquire(blocking=False):
                 conn.close()
                 continue
-            threading.Thread(target=self.one, args=(conn,), daemon=True).start()
+            try:
+                threading.Thread(target=self.one, args=(conn,), daemon=True).start()
+            except RuntimeError as e:
+                ri.journal(f"a call could not be taken: {e}")
+                conn.close()
+                self.slots.release()
 
     def one(self, conn):
         try:
@@ -460,9 +539,10 @@ class Server:
         while True:
             end = time.monotonic() + REQUEST_SECONDS
             while b"\0" not in buffered:
-                if len(buffered) > REQUEST_MAX or time.monotonic() >= end:
+                left = end - time.monotonic()
+                if len(buffered) > REQUEST_MAX or left <= 0:
                     return
-                conn.settimeout(end - time.monotonic())
+                conn.settimeout(left)
                 more = conn.recv(REQUEST_MAX)
                 if not more:
                     return
@@ -500,12 +580,18 @@ class Server:
         if not self.watch_slots.acquire(blocking=False):
             return
         try:
-            seen = -1
+            seen, run = -1, None
             while True:
                 with self.service.changed:
                     self.service.changed.wait_for(lambda: self.service.version != seen, timeout=1)
                     changed, seen = self.service.version != seen, self.service.version
                     state = self.service.state
+                    # The run being watched ended and the next one began
+                    # before this watcher looked: it is told its own end.
+                    if run is not None and self.service.runs != run:
+                        state = self.service.ends.get(run, state)
+                    elif state["state"] == "running":
+                        run = self.service.runs
                 if changed:
                     ends = state["state"] in ("installed", "failed")
                     self.reply(conn, {"parameters": state, **({} if ends else {"continues": True})})
@@ -556,11 +642,24 @@ class Events:
         self.send(step=name)
 
 
+def stop_run(signum, frame):
+    """A stop, in the child: the run ends where it is, but for the last steps
+    of a disk that is whole. Said once: the cleaning up is not stopped."""
+    if ri.SIGNALS["final"] or ri.SIGNALS.get("stopped"):
+        return
+    ri.SIGNALS["stopped"] = True
+    ri.journal(f"signal {signum}: the installation stops")
+    raise ri.Stopped()
+
+
 def run(job):
     events = ri.REPORT = Events(os.fdopen(os.dup(1), "w"))
     os.dup2(2, 1)
+    # The unit's umask (0077, for the service's own files) is not the disk's:
+    # what is made there has the modes it has when the command makes it.
+    os.umask(0o022)
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(s, ri.on_signal)
+        signal.signal(s, stop_run)
     try:
         o = options(job["diskseq"], job["follows"])
         arch = os.uname().machine
@@ -570,10 +669,12 @@ def run(job):
         if facts(t) != job["facts"]:
             raise ri.Refuse("the disk changed before the installation started")
         result = ri.execute(t, o, [], arch, job["image"])
+    except ri.Stopped:
+        result = {"failed": True, "stopped": True, "nothing_written": True}
     except Exception as e:  # noqa: BLE001 (before any write: execute never raises)
         ri.journal(getattr(e, "detail", None) or f"{e!r}")
         result = {"failed": True, "nothing_written": True}
-    events.send(result={k: result[k] for k in ("failed", "nothing_written")})
+    events.send(result={k: result.get(k, False) for k in ("failed", "nothing_written", "stopped")})
     return 1 if result["failed"] else 0
 
 
@@ -603,7 +704,16 @@ def main(argv):
             pass
 
     ri.REPORT = Journal(None)
-    Server(Service(), sock, pwd.getpwnam(SCREENS_USER).pw_uid).serve()
+    service = Service()
+
+    def stop(signum, frame):
+        service.stop()
+        # A reply on its way (to Restart) is sent.
+        time.sleep(0.2)
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    Server(service, sock, pwd.getpwnam(SCREENS_USER).pw_uid).serve()
     return 0
 
 

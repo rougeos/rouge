@@ -10,7 +10,7 @@
 # Needs root on Linux.
 set -euo pipefail
 disk="$1"; efi="$(realpath "$2")"
-digest() { grep -a -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' "$1" | head -1; }
+digest() { grep -a -o -m1 'composefs.digest=v1-sha512-12:[0-9a-f]\+' "$1" | sed -n 1p; }
 want=$(digest "${efi}") || { echo "make-stick: ${efi} names no composefs digest" >&2; exit 1; }
 grep -a -q 'rouge\.installer=1' "${efi}" || { echo "make-stick: ${efi} is not a stick's boot image" >&2; exit 1; }
 dev=$(losetup --find --show --partscan "${disk}")

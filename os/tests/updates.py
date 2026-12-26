@@ -2131,17 +2131,18 @@ def sample():
     while True:
         peak.append(held())
         time.sleep(0.3)
-def place(name, a):
-    if name == "sfdisk" and "--wipe" in a: return "table"
+def place(name, a, k):
+    last = name == "sfdisk" and 'name="root"' in (k.get("inp") or "")
+    if name == "sfdisk" and "--wipe" in a and not last: return "table"
     if name == "mkfs.vfat": return "marked"
     if name == "unshare" and "install" in a: return "install"
     if name == "rouge-metadata-room": return "checked"
-    if name == "sfdisk" and "--part-label" in a:
+    if last:
         renamed.append(1)
         return "rename"
     if name == "udevadm" and renamed: return "done"
 def sh(name, *a, **k):
-    here = place(name, a)
+    here = place(name, a, k)
     if here == "install":
         peak[:] = [held()]
         threading.Thread(target=sample, daemon=True).start()
@@ -2204,6 +2205,45 @@ def content_hash(path):
     return h.hexdigest()
 
 
+def cut_disks_start(V, copies, finished):
+    """I4: the disk of each cut is started, alone and under Secure Boot, all at
+    once. copies: {where it was cut: a copy of the disk as the cut left it};
+    finished: the disk whose installation ended, which must start, so that the
+    others' silence says something."""
+    vms, seen = {}, {}
+    for n, (what, path) in enumerate([("finished", finished), *copies.items()]):
+        nv = os.path.join(A.work, f"vars-IC-start{n}.fd")
+        shutil.copyfile(A.enrolled_vars, nv)
+        vms[what] = vmtest.VM(overlay(f"IC-start{n}", path), os.path.join(A.out, f"serial-IC-start{n}.log"),
+                              vars_file=nv, code=vmtest.firmware_x86(True)[0], secure_boot=True, memory=2048,
+                              tpm_dir=os.path.join(A.work, f"tpm-IC-start{n}"))
+    try:
+        began, took = time.time(), None
+        for v in vms.values():
+            v.start()
+        # A disk of ours that starts says so within the finished one's time;
+        # the others are watched for three times that, and for no less than
+        # two minutes (the initramfs gives up on a root after 90 s).
+        while time.time() - began < (600 if took is None else max(120, 3 * took)):
+            for what, v in vms.items():
+                text = v.text()
+                if what not in seen and ("login:" in text or "automatic login" in text):
+                    seen[what] = time.time() - began
+            took = seen.get("finished")
+            time.sleep(2)
+        ends = {what: v.text().replace("\r", "")[-500:] for what, v in vms.items()}
+    finally:
+        for v in vms.values():
+            if v.alive():
+                v.power_cut()
+            v.stop()
+    V.note("I4", "the finished disk starts", "finished" in seen,
+           f"a sign-in after {seen.get('finished')} s" if "finished" in seen else ends["finished"])
+    V.note("I4", "no unfinished disk starts", len(copies) == 3 and "finished" in seen and set(seen) == {"finished"},
+           f"started: {sorted(seen)}; cut at: {sorted(copies)}; the last of each console:\n"
+           + "\n".join(f"-- {w}: {t[-300:]}" for w, t in ends.items() if w != "finished"))
+
+
 def t_install_cut():
     """I4 to I8 (task T1559): an installation cut at each place, disks that
     held other systems, a computer without a working security chip, and an
@@ -2212,7 +2252,8 @@ def t_install_cut():
     follow = f"{REGISTRY}/rouge-test:follow"
     V = Verdicts({
         "I4": ["before the first write", "marked", "told and again", "cut while installing", "not held in memory",
-               "cut before the last write", "cut after the last write"],
+               "cut before the last write", "cut after the last write", "the finished disk starts",
+               "no unfinished disk starts"],
         "I5": ["too small", "swap"],
         "I6": ["no chip", "no chip, asked for", "chip set up by another"],
         "I7": ["windows-like", "linux-like", "the other disk"],
@@ -2286,8 +2327,14 @@ def t_install_cut():
             raise RuntimeError(f"the stopped program did not end: {v.text()[-800:]}")
         v.run("true")
 
-    def cut(v):
+    # The disk as each cut left it, to be started at the end.
+    copies = {}
+
+    def cut(v, keep=None):
         v.power_cut()
+        if keep:
+            copies[keep] = os.path.join(A.work, f"ic-cut-{len(copies)}.raw")
+            sh("cp", "--sparse=always", disks["c"], copies[keep])
         time.sleep(3)
         return up()
 
@@ -2364,7 +2411,7 @@ def t_install_cut():
         # Cut once the new table is there.
         on = go(v, "marked", "c")
         on("marked", first=True)
-        v = cut(v)
+        v = cut(v, "after the new table")
         names = gpt_names(disks["c"])
         V.note("I4", "marked", names == ["EFI-SYSTEM", "rouge-incomplete"], f"cut after the new table: {names}")
         # The next run says so; cut while bootc writes the system.
@@ -2373,7 +2420,7 @@ def t_install_cut():
         V.note("I4", "told and again", UNFINISHED_LINE in text, f"the run after a cut:\n{text[-900:]}")
         v.send("\n")
         time.sleep(8)
-        v = cut(v)
+        v = cut(v, "in bootc install")
         names = gpt_names(disks["c"])
         V.note("I4", "cut while installing", names == ["EFI-SYSTEM", "rouge-incomplete"],
                f"cut 8 s into `bootc install`: {names}")
@@ -2389,12 +2436,12 @@ def t_install_cut():
                and int(held[3]) > 20, f"grown during bootc install (MiB): {held[0] if held else 'not read'}; "
                f"bound {HELD_MAX}")
         text = on("rename")
-        v = cut(v)
+        v = cut(v, "before the last write")
         names = gpt_names(disks["c"])
         V.note("I4", "cut before the last write", UNFINISHED_LINE in text
                and at_check == names == ["EFI-SYSTEM", "rouge-incomplete"],
                f"the run after a cut in bootc said so: {UNFINISHED_LINE in text}; after the check {at_check}; "
-               f"cut before the rename {names}")
+               f"cut before the last write {names}")
         # And cut right after it: done.
         on = go(v, "done", "c")
         text = on("done", first=True)
@@ -2402,8 +2449,10 @@ def t_install_cut():
         time.sleep(3)
         names = gpt_names(disks["c"])
         V.note("I4", "cut after the last write", UNFINISHED_LINE in text and names == ["EFI-SYSTEM", "root"],
-               f"a whole run onto the disk that was cut before the rename (it said so: {UNFINISHED_LINE in text}), "
-               f"cut after the rename: {names}")
+               f"a whole run onto the disk that was cut before the last write (it said so: {UNFINISHED_LINE in text}), "
+               f"cut after the last write: {names}")
+        m.stop()
+        cut_disks_start(V, copies, disks["c"])
         other = content_hash(disks["other"]) == hashes["other"]
         V.note("I7", "the other disk", other, f"the second disk's hash unchanged through all of it: {other}")
     except Exception as e:  # noqa: BLE001
@@ -2830,12 +2879,18 @@ def t_stick():
     from integrity import Verdicts
     V = Verdicts({"I9": ["only what may run", "only its sockets listen", "no network", "computer",
                          "the target is offered", "the stick is not offered", "the md set stays unassembled",
+                         "lvm on one disk and on two", "a btrfs over two disks", "stopped: failed",
+                         "stopped: nothing left", "then read as a finished disk", "the bus starts nothing",
+                         "the stick's own partition is read", "still only what may run",
+                         "a restart to the firmware can be asked for",
+                         "the same modes as the command's",
                          "root is refused", "another user is refused", "a changed disk is not installed",
                          "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
                          "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
                          "the installed disk starts", "switched off", "closed: a mount fails",
                          "closed: no list"]})
-    disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "m1", "m2")}
+    sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
+    disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
     for n, path in disks.items():
         with open(path, "wb") as f:
             # The md members too are large enough to be offered: a smaller
@@ -2860,7 +2915,7 @@ def t_stick():
     digest = None
     try:
         # The md set the stick must leave alone, made by an ordinary start.
-        m = Machine("I9-before", overlay("I9-before"), extra_args=drives(("m1", "m2")))
+        m = Machine("I9-before", overlay("I9-before"), extra_args=drives(sets))
         try:
             v = m.start()
             v.login(300)
@@ -2869,7 +2924,11 @@ def t_stick():
                            "printf 'label: gpt\\ntype=linux\\n' | sfdisk -q $d || ok=; udevadm settle; done; "
                            "p=$(ls /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9-m[12]-part1) && "
                            "mdadm --create /dev/md9 --run -q --level=1 --assume-clean --raid-devices=2 $p && mdadm --stop -q /dev/md9 "
-                           "&& [ -n \"$ok\" ] && sync && echo MA\"\"DE")
+                           "&& [ -n \"$ok\" ] "
+                           "&& d=/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_i9- && "
+                           "vgcreate -qq one ${d}l1 && lvcreate -qq -L 1G -n a one && vgcreate -qq two ${d}l2 ${d}l3 && "
+                           "lvcreate -qq -L 1G -n b two && vgchange -qq -an one two && "
+                           "mkfs.btrfs -q -f -d raid1 -m raid1 ${d}b1 ${d}b2 && sync && echo MA\"\"DE")
             if "MADE" not in out:
                 raise RuntimeError(f"no md set: {out[-600:]}")
             v.poweroff()
@@ -2878,10 +2937,10 @@ def t_stick():
 
         guest = open(os.path.join(HERE, "stick-guest.py"), "rb").read()
         m = Machine("I9", overlay("I9", A.stick),
-                    extra_args=drives(("t", "m1", "m2")) + credential("rouge.test", guest))
+                    extra_args=drives(("t", "c", *sets)) + credential("rouge.test", guest))
         try:
             v = m.start()
-            v.wait(r"I9 end", 2700)
+            v.wait(r"I9 end", 3300)
             text = v.text().replace("\r", "")
             for key, good, what in re.findall(r"I9 ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
                 V.note("I9", key, good == "ok", f"{key}: {what}")

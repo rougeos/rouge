@@ -3,13 +3,13 @@
 which runs it only when the kernel was given rouge.installer=1, after it has
 made the mode closed.
 
-It masks every unit that something would start by itself (wanted or required
-by the start's targets, or asked for by a udev rule) and that is not in the
-list of what may run on the stick, and by name what the image's generators
-make (they run at the same time as this, so their output is not read). So a
-unit added to the image is off on the stick until somebody writes its name in
-the list. What comes in another way (Requires=, the message bus) is caught by
-the test, which compares what is active with the same list.
+It masks every unit file of the image that runs something and is not in the
+list of what may run, under its own name and every alias, whoever would start
+it: a target, a udev rule, another unit or the message bus. So a unit added to
+the image is off on the stick until somebody writes its name in the list, and
+the list means what it says, a restart and a switch-off included. What the
+image's generators make is masked by name (they run at the same time as this,
+so their output is not read).
 
 It also has udevd, before it starts, mask the rules that put disk sets
 together: the stick looks at strangers' disks and must not start their RAID or
@@ -19,16 +19,14 @@ assembles nothing by itself: md is a module.)
 Its last act takes away the closed rouge-stick.target. Any failure before that
 (no list, a list with nothing in it, a link that cannot be made) leaves it.
 """
-import glob
 import os
 import re
 import sys
 
 MAY_RUN = "usr/lib/rouge/installer/may-run"
-TARGETS = ("sysinit", "basic", "sockets", "timers", "paths", "local-fs", "local-fs-pre", "swap", "getty", "slices",
-           "cryptsetup", "integritysetup", "veritysetup", "remote-fs", "bluetooth", "sound", "printer", "smartcard",
-           "usb-gadget", "tpm2", "network", "network-online", "nss-lookup")
-UNIT_DIRS = ("etc/systemd/system", "run/systemd/system", "usr/lib/systemd/system")
+# Where the image's unit files are (/run is empty when a generator runs, but
+# for what another program put there).
+UNIT_DIRS = ("etc/systemd/system", "run/systemd/system", "usr/local/lib/systemd/system", "usr/lib/systemd/system")
 # The kinds that run something. Targets, slices and mounts only group or mount.
 KINDS = (".service", ".socket", ".timer", ".path", ".automount", ".swap")
 # What the image's generators make, by name (os/docs/install.md says which
@@ -53,40 +51,44 @@ def template(name):
     return re.sub(r"@.+(\.[a-z]+)$", r"@\1", name)
 
 
-def wanted(root):
-    """Every unit of the image that something would start by itself, and what
-    its generators make."""
-    found = set(GENERATED)
-    dirs = [os.path.join(root, d) for d in UNIT_DIRS]
-    for target in TARGETS:
-        for d in dirs:
-            for kind in ("wants", "requires"):
-                folder = f"{d}/{target}.target.{kind}"
-                if os.path.isdir(folder):
-                    found.update(os.listdir(folder))
-            for p in [f"{d}/{target}.target", *glob.glob(f"{d}/{target}.target.d/*.conf")]:
-                if not os.path.isfile(p):
-                    continue
-                with open(p) as f:
-                    for line in f:
-                        key, _, value = line.strip().partition("=")
-                        if key in ("Wants", "Requires"):
-                            found.update(value.split())
-    for d in ("etc/udev/rules.d", "usr/lib/udev/rules.d"):
-        for p in glob.glob(os.path.join(root, d, "*.rules")):
-            with open(p, errors="replace") as f:
-                for value in re.findall(r'SYSTEMD_WANTS\}?\+?="([^"]*)"', f.read()):
-                    found.update(value.split())
-    return {u for u in found if u.endswith(KINDS) or u in GENERATED}
+def units(root):
+    """{name: the name it stands for} of every unit file of the image that
+    runs something: an alias stands for the unit it points to. A name masked
+    already is left out."""
+    found = {}
+    for d in UNIT_DIRS:
+        folder = os.path.join(root, d)
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            if not name.endswith(KINDS) or name in found or os.path.isdir(path):
+                continue
+            to = os.readlink(path) if os.path.islink(path) else ""
+            if to == "/dev/null":
+                continue
+            to = os.path.basename(to)
+            found[name] = to if to.endswith(KINDS) else name
+    return found
 
 
-def to_mask(units, may_run):
-    masked = set()
-    for u in units:
-        t = template(u)
-        if u not in may_run and t not in may_run:
-            masked.add(t)
-    return masked
+def to_mask(found, may_run):
+    """Every name of found that is not of a unit that may run, and what the
+    generators make. A unit may run when any of its names is listed."""
+    def stands_for(name):
+        seen = set()
+        while found.get(name, name) != name and name not in seen:
+            seen.add(name)
+            name = found[name]
+        return name
+
+    def listed_as(name):
+        return name in may_run or template(name) in may_run
+
+    allowed = {stands_for(n) for n in found if listed_as(n)}
+    allowed |= {stands_for(n) for n in may_run}
+    masked = {n for n in found if stands_for(n) not in allowed and not listed_as(n)}
+    return masked | {n for n in GENERATED if not listed_as(n)}
 
 
 def udevd_dropin():
@@ -111,7 +113,7 @@ def generate(root, early):
     # cut list is not one.
     if "rouge-installer.socket" not in may_run:
         raise SystemExit("rouge-stick-mask: the list of what may run is empty or not whole")
-    for unit in sorted(to_mask(wanted(root), may_run)):
+    for unit in sorted(to_mask(units(root), may_run)):
         mask(early, unit)
     os.makedirs(os.path.join(early, "systemd-udevd.service.d"), exist_ok=True)
     with open(os.path.join(early, "systemd-udevd.service.d", "50-rouge-stick.conf"), "w") as f:

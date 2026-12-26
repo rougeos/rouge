@@ -28,11 +28,17 @@ bootc-early-tmpfiles.service
 bootc-sysusers-shadow-sync.service
 dracut-shutdown.service
 # what the image starts by itself on every start: the ESP of the disk it runs
-# from (on demand), the root's label in the chip, udev's rules from credentials
-# (the product takes none)
+# from (on demand), the root's label in the chip
 boot.automount
 systemd-pcrfs-root.service
-systemd-udev-load-credentials.service
+# a switch-off and a restart, and the check of the ESP's file system before it
+# is mounted
+systemd-poweroff.service
+systemd-reboot.service
+systemd-halt.service
+# asked for a restart to the firmware's settings, which only it can set
+systemd-logind.service
+systemd-fsck@.service
 # memory
 dev-zram0.swap
 systemd-zram-setup@.service

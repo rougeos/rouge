@@ -315,6 +315,78 @@ got = call(again, "Watch")["parameters"]
 check("after the service died", got["state"] == "failed" and got["note"]["code"] == "stopped"
       and not got["disk_untouched"], got)
 
+# A watcher that does not look between a run's end and the next one's start is
+# told its own run's end.
+service.idle_only()
+start()
+w = watcher()
+reply(w)
+go("fail")
+to_end(watcher())
+start()
+end = to_end(w)[-1]
+check("a watcher gets its own run's end, the next one running", end["state"] == "failed" and service.running(), end)
+go("ok")
+to_end(watcher())
+
+# Restart answers, and does not wait for the restart.
+ran = []
+real_run, s.subprocess.run = s.subprocess.run, lambda cmd, **kw: ran.append(cmd) or type("R", (), {"returncode": 0})()
+r = call(address, "Restart", {"target": "firmware_settings"})
+s.subprocess.run = real_run
+check("Restart", r == {"parameters": {}} and ran == [["/usr/bin/systemctl", "reboot", "--no-block", "--firmware-setup"]],
+      (r, ran))
+
+# The state says a run goes on before the run is there.
+states = []
+real_popen = s.subprocess.Popen
+s.subprocess.Popen = lambda *a, **k: states.append(json.load(open(os.path.join(tmp, "state.json")))["state"]) or real_popen(*a, **k)
+start()
+s.subprocess.Popen = real_popen
+check("running is kept before the child starts", states == ["running"], states)
+go("ok")
+to_end(watcher())
+s.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("no"))
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+r = call(address, "Start", {"plan": p["plan"]})
+s.subprocess.Popen = real_popen
+got = call(address, "Watch")["parameters"]
+check("a run that cannot be started is told", error(r) == "CannotCheck" and got["state"] == "failed"
+      and got["disk_untouched"], (r, got))
+
+# The service stops: its run is stopped, and the state says failed when it
+# has ended.
+stubborn = CHILD.replace('ev(step="erasing")', 'import signal\nsignal.signal(signal.SIGTERM, lambda *a: (ev(result={"failed": True, '
+                         '"nothing_written": False, "stopped": True}), sys.exit(1)))\nev(step="erasing")')
+stop_service, stop_address = server(state="stop.json")
+stop_service.child = [sys.executable, "-c", stubborn, tmp]
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(stop_address, "Plan", {"disk": 7})["parameters"]["plan"]
+call(stop_address, "Start", {"plan": p["plan"]})
+w = connect(stop_address)
+w.sendall(b'{"method":"com.rougeos.Installer.Watch","more":true}\0')
+while not os.path.exists(f"{tmp}/job"):
+    time.sleep(0.02)
+time.sleep(0.3)
+stop_service.stop()
+with open(os.path.join(tmp, "stop.json")) as f:
+    got = json.load(f)
+check("stopped means stopped: the run ends and the state says failed", got["state"] == "failed"
+      and got["note"]["code"] == "stopped" and not got["disk_untouched"], got)
+check("and no run is started while it stops", error(call(stop_address, "Start", {"plan": p["plan"]})) == "Busy")
+
+# The last write was made and the run could not say so: the disk's own table
+# decides.
+for name, finished in (("root", True), ("rouge-incomplete", False)):
+    with open(os.path.join(tmp, "last.json"), "w") as f:
+        json.dump(dict(json.loads(kept), step="finishing"), f)
+    s.whole = lambda seq: finished
+    got = call(server(state="last.json")[1], "Watch")["parameters"]
+    check(f"the service died at the last step, the root named {name}",
+          got["state"] == ("installed" if finished else "failed"), got)
+
 # Disks that do not answer are listed as unreadable, not waited for one by one.
 s.DISK_SECONDS = 2
 disks["sdd"] = disk(9, name="sdd", hangs=True)
@@ -328,6 +400,16 @@ check("three disks that hang cost their time once", took < 4.5, took)
 check("and are not offered, the others are", all(d[n]["verdict"] == "not_offered" and d[n]["note"]["code"] == "unreadable"
                                                  for n in (9, 10, 11)) and d[7]["verdict"] == "erase", r)
 began = time.time()
+# While what was left behind is still there, the disk gets no further look.
+looks = []
+kept_describe, ri.describe = ri.describe, lambda p: looks.append(p) or kept_describe(p)
+before = threading.active_count()
+r = call(address, "Probe")["parameters"]
+time.sleep(0.2)
+check("one look at a time for each disk", not {"/dev/sdd", "/dev/sde", "/dev/sdf"} & set(looks) and "/dev/sdb" in looks
+      and threading.active_count() <= before and next(x for x in r["disks"] if x["id"] == 9)["note"]["code"] == "unreadable",
+      (looks, before, threading.active_count()))
+ri.describe = kept_describe
 r = call(address, "Plan", {"disk": 7})
 check("a plan looks at its own disk alone", "parameters" in r and "plan" in r["parameters"] and time.time() - began < 1.5, r)
 
@@ -366,18 +448,26 @@ def put(p, text=""):
         f.write(text)
 
 
-LIST = "# kept\nrouge-installer.socket\nsystemd-udevd.service\nsystemd-backlight@.service  # the screen\n"
+LIST = "# kept\nrouge-installer.socket\nsystemd-udevd.service\nsystemd-backlight@.service  # the screen\ndbus.service\n"
 put("usr/lib/rouge/installer/may-run", LIST)
-put("usr/lib/systemd/system/sysinit.target.wants/systemd-udevd.service")
-put("usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.service")
-put("usr/lib/systemd/system/sysinit.target.wants/sys-kernel-debug.mount")
-put("etc/systemd/system/sockets.target.wants/sshd.socket")
-put("run/systemd/system/timers.target.requires/x.timer")
-put("run/systemd/generator/local-fs.target.wants/from-a-generator.service")
-put("usr/lib/systemd/system/basic.target", "[Unit]\nWants=a.service b.target\nRequires=c.socket\n")
-put("usr/lib/systemd/system/paths.target.d/1.conf", "[Unit]\nWants=d.path\n")
-put("usr/lib/udev/rules.d/1.rules", 'ENV{SYSTEMD_WANTS}+="mdmonitor.service systemd-backlight@leds:$name.service"\n'
-    'ENV{SYSTEMD_WANTS}="mdadm-last-resort@$env{MD_DEVICE}.timer"\n')
+# Unit files, wherever the image keeps them; nothing wants most of them.
+for name in ("systemd-udevd.service", "rouge-installer.socket", "systemd-backlight@.service", "systemd-firstboot.service",
+             "dbus-broker.service", "org.freedesktop.hostname1.busname.service", "systemd-hostnamed.service",
+             "a.service", "c.socket", "d.path", "mdmonitor.service", "mdadm-last-resort@.timer", "basic.target",
+             "sys-kernel-debug.mount", "getty@.service"):
+    put(f"usr/lib/systemd/system/{name}", "[Unit]\n")
+put("etc/systemd/system/sshd.socket", "[Unit]\n")
+put("run/systemd/system/x.timer", "[Unit]\n")
+put("run/systemd/generator/from-a-generator.service", "[Unit]\n")
+
+
+def alias(name, to):
+    os.symlink(to, f"{root}/usr/lib/systemd/system/{name}")
+
+
+alias("dbus.service", "dbus-broker.service")          # listed under its alias
+alias("dbus-org.freedesktop.hostname1.service", "systemd-hostnamed.service")
+alias("udev.service", "systemd-udevd.service")
 
 
 def generator(cmdline="quiet rouge.installer=1", mask=None, before=None):
@@ -430,13 +520,16 @@ got = set(masks(early))
 check("the mode opens: the closed target is gone", r.returncode == 0 and not os.path.exists(f"{early}/rouge-stick.target"),
       (r.returncode, r.stderr[-300:]))
 want = {"a.service", "c.socket", "d.path", "mdadm-last-resort@.timer", "mdmonitor.service", "sshd.socket",
-        "systemd-firstboot.service", "x.timer"}
-check("what is not listed is masked, from every source of the image", want <= got, sorted(want - got))
+        "systemd-firstboot.service", "x.timer", "systemd-hostnamed.service",
+        "dbus-org.freedesktop.hostname1.service"}
+check("every unit file that is not listed is masked, whoever would start it, under every name", want <= got,
+      sorted(want - got))
 check("what generators make is masked by name, their folders not read", set(g.GENERATED) <= got
       and "from-a-generator.service" not in got, sorted(set(g.GENERATED) - got))
 check("shells and sign-ins are masked", SHELLS <= got, sorted(SHELLS - got))
-check("what is listed is not", not got & {"rouge-installer.socket", "systemd-udevd.service", "systemd-backlight@.service",
-                                          "sys-kernel-debug.mount"}, got)
+check("what is listed is not, nor another name of it; targets and mounts of the image are left",
+      not got & {"rouge-installer.socket", "systemd-udevd.service", "udev.service", "systemd-backlight@.service",
+                 "dbus.service", "dbus-broker.service", "sys-kernel-debug.mount", "basic.target"}, got)
 for t in ("emergency", "rescue"):
     with open(f"{early}/{t}.target") as f:
         text = f.read()
@@ -465,7 +558,8 @@ check("no second half at all: closed", r.returncode != 0 and closed(early), r.st
 with open(os.path.join(files, "installer", "may-run")) as f:
     may = g.listed(f.read())
 check("the image's list: the installer is in it, sign-ins and the network are not",
-      {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service"} <= may
+      {"rouge-installer.socket", "rouge-installer.service", "rouge-setup-screen.service", "systemd-poweroff.service",
+         "systemd-reboot.service", "systemd-fsck@.service", "systemd-logind.service"} <= may
       and not any(x.startswith(("sshd", "getty", "serial-getty", "rouge-accounts", "rouge-machine-area",
                                 "systemd-networkd", "rouge-update", "udisks", "systemd-repart",
                                 "systemd-firstboot", "emergency", "rescue", "debug-shell")) for x in may), may)
