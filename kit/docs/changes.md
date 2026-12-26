@@ -53,6 +53,10 @@ Each entry says what changed, and one of:
   and equal; anything else is "not this source's", and nothing from it is shown until a `refresh` works.
   `look` answers `name`, `developer` and `version` with `no-catalogue` then
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "Results that are kept").
+- **New. An app that keeps a row for each window can learn which rows may go: `forgottenWindows(ids)`** (T1771;
+  [app-structure.md](app-structure.md#windows-that-are-forgotten), with the function to copy). It gives those of the
+  `ids` that the desktop will never ask for in a `restore` again. `undefined` is "nobody knows": let nothing go, and
+  ask at the next start. On our desktop only.
 - **Note. Updates by themselves wait for an open app** (T1642). `appsService.list` can show an app with
   `hasUpdate` and `isRunning` and no job for it: the service updates it once it is closed, or nobody uses the
   computer. `update` on a person's press still goes ahead at once. Nothing new in the interface

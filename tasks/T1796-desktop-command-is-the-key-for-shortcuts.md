@@ -1,0 +1,67 @@
+---
+id: T1796
+title: Desktop: Command is the key for shortcuts, in every app
+status: in-progress
+owner: t1796-command-key
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T21:43Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+Our design says that on our desktop the key for shortcuts is Command, as on a Mac (D63 and the page of the command system). It is not built: an app of ours on the running desktop takes Control for them and writes "Ctrl+C", as on any other Linux.
+
+Found on 2026-12-26 while the keyboard's layout was read (T1774). On a Mac nothing is missing.
+
+Three things are to be settled first, on a page with a proposal:
+
+- which key it is on a PC's keyboard, where the Windows key lies in another place than Command;
+- what apps of other makers get, which know only Control;
+- what the screen writes for it on each keyboard.
+
+## Choice
+
+On our desktop Command is meant to be the key for shortcuts, as on a Mac. Our own apps are getting it now, that needs no answer.
+
+Two things are yours to choose:
+
+**1. Which key is Command on an ordinary PC keyboard?** I would take the key right next to the space bar, where your thumb is on a Mac. It says Alt. The Windows-logo key, one further out, then becomes Option. A switch in Settings turns it around for one keyboard. A Mac's keyboard stays as it is.
+
+**2. What does Command do in apps made by others, a browser for example?** Today it types the letter, so Command-C puts a c over the selected text. I would make it work there as on a Mac: copy, paste, save, undo, new tab. The desktop hands the app the form it understands. Terminals get only copy and paste, and Control-C still stops a program.
+
+What speaks against the second: there will be apps where we guess wrong, so Settings needs a list of exceptions. And their menus go on writing Ctrl+C.
+
+The whole page: kit/docs/proposals/command-key.md
+
+1. Yes to both: the key next to the space bar, and Command works in every app
+2. The Windows-logo key is Command, and Command works in every app
+3. The key next to the space bar, but in others' apps only copy, cut and paste
+4. The key next to the space bar, and others' apps keep Control
+
+Lean: 1
+
+## Done when
+
+- [ ] A page says which key is Command on a Mac's keyboard and on a PC's, what an app of another maker gets for it, and what stays Control's; the owner has chosen
+- [ ] In our own apps on our desktop Command-C copies, and menus, buttons and the list of shortcuts name the key as it is
+- [ ] The same holds in every app of another maker as far as the owner's choice goes, and a terminal keeps Control-C for itself
+
+## Log
+
+- 2026-12-26T21:22Z assigned: t1796-command-key
+- 2026-12-26T21:22Z started
+- 2026-12-26T21:22Z Branch kit/t1796-command-key from origin/main. Reading the command system, the renderer at its pin and the compositor's input before writing the page.
+- 2026-12-26T21:26Z Read the command system, the renderer at its pin and the compositor. The renderer already has a per-runtime set of keys for a Mac (KeyPlatform). Two hosted trials started from kit/t1796-command-key-trial (never lands): a text field under the Mac's set, and two GTK windows with Command given as Control to one.
+- 2026-12-26T21:29Z Trial 1, text field (hosted run 52011017222, 36 cases, run to its end): told the Mac's set of keys on Linux, the renderer's field copies, cuts, selects all and undoes with the logo key and takes Control-A, E, K as a Mac does, with no patch. Command with a Cyrillic letter does not copy. A first try at other makers' windows did not build (no libudev in the job's container); it now runs on a kit run's compositor (52011404282).
+- 2026-12-26T21:34Z Trial 2, our field as built, under our compositor (run 52011404282): with 'b' selected, Command-C replaced it with 'c', and Command-V with 'v'. Today a Mac habit destroys selected text. The other half (GTK and Qt windows) broke on my script and runs again.
+- 2026-12-26T21:34Z Found in a trial under our compositor (52011404282): with text selected in one of our fields, Command-C replaces it with the letter c. So the part in our own apps is built at once and does not wait for the owner's answer, which is about PC keyboards and other makers' apps.
+- 2026-12-26T21:37Z Trial 3, GTK 4 and Qt 6 (run 52011928576, run to its end): Command-A and C type their letters there too today; translating by combination selects, copies and pastes in both; a whole key given as Control is carried to the next window.
+  - Page written: kit/docs/proposals/command-key.md on kit/t1796-command-key. Two questions for the owner at its end; our own apps (steps 1 and 2) need no answer.
+- 2026-12-26T21:37Z Trial 3, GTK 4 and Qt 6 (run 52011928576, run to its end): Command-A and C type their letters there too today; translating by combination selects, copies and pastes in both; a whole key given as Control is carried to the next window.
+  - Page written: kit/docs/proposals/command-key.md on kit/t1796-command-key. Two questions for the owner at its end; our own apps (steps 1 and 2) need no answer.
+- 2026-12-26T21:37Z Plan for steps 1 and 2 sent to kit-coordinator; branch kit/t1796-own-apps made locally, nothing changed yet. Waiting for its answer on how the renderer patch lands.
+- 2026-12-26T21:39Z asked: On our desktop Command is meant to be the key for shortcuts, as on a Mac. Our own apps are getting it now, that needs no answer. Two things are yours to choose: **1. Which key is Command on an ordinary PC keyboard?** I would take the key right next to the space bar, where your thumb is on a Mac. It says Alt. The Windows-logo key, one further out, then becomes Option. A switch in Settings turns it around for one keyboard. A Mac's keyboard stays as it is. **2. What does Command do in apps made by others, a browser for example?** Today it types the letter, so Command-C puts a c over the selected text. I would make it work there as on a Mac: copy, paste, save, undo, new tab. The desktop hands the app the form it understands. Terminals get only copy and paste, and Control-C still stops a program. What speaks against the second: there will be apps where we guess wrong, so Settings needs a list of exceptions. And their menus go on writing Ctrl+C. The whole page: kit/docs/proposals/command-key.md (1: Yes to both: the key next to the space bar, and Command works in every app; 2: The Windows-logo key is Command, and Command works in every app; 3: The key next to the space bar, but in others' apps only copy, cut and paste; 4: The key next to the space bar, and others' apps keep Control)
+- 2026-12-26T21:43Z Steps 1 and 2 pushed to kit/t1796-own-apps: the compositor's line first (16648738b, desktop run 52012880110), then the framework (bbb462095) with the two renderer patches as proposed. In work: job 52012983775 and the compositor's check seen red without the line (run 52012886334).

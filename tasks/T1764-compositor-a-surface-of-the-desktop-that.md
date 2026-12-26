@@ -1,11 +1,11 @@
 ---
 id: T1764
 title: Compositor: a surface of the desktop that hides is told no size
-status: in-progress
+status: done
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:46Z
+updated: 2026-12-26T21:05Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Nothing of ours meets it today: the framework ends such a surface when it hides,
 - [x] A surface of the desktop that took its picture away and starts again at the same size is told its size and shows, as it does today
 - [x] The commit that takes the picture away is answered with nothing
 - [x] A check seen red without the repair, on both painters, and the launcher's surface unchanged
-- [ ] Read by the coordinator and on main, after a whole run on both processor types
+- [x] Read by the coordinator and on main, after a whole run on both processor types
 
 ## Log
 
@@ -54,3 +54,9 @@ Nothing of ours meets it today: the framework ends such a surface when it hides,
   - No whole run of my own.
 - 2026-12-26T19:46Z The coordinator read the change (8c95a0735) and the two jobs' counts: accepted. It goes in with the build after the thirty-first.
   - Left open on purpose: whether an app's popup that hides is answered the same way. It goes through other lines, and nothing of ours does it.
+- 2026-12-26T21:05Z checked: Read by the coordinator and on main, after a whole run on both processor types
+- 2026-12-26T21:05Z done
+
+## Result
+
+A surface of the desktop that hides is told no size any more, so that a program that shows itself again at once takes nothing for an answer that is none. On main (29a9b5617), after a whole run on both processor types.

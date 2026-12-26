@@ -1,12 +1,11 @@
 ---
 id: T1714
 title: Motion: an entrance with a blur ends in a snap
-status: in-progress
+status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:40Z
-blocked: The patch is ready; waits for the renderer's next pin move
+updated: 2026-12-26T21:05Z
 parent: T1596
 ---
 
@@ -23,8 +22,8 @@ A guess from the source, not tested: a layer's blur is worked out from a picture
 ## Done when
 
 - [x] Seen or not on a graphics card, at scale 1 and 2: pictures of a panel with text at blurs from nothing to two points, side by side
-- [ ] The text of an entrance with a blur grows sharp without a jump, on the card and with the software painter, and an exit the same
-- [ ] Nothing at rest costs more, and a blur of the usual sizes looks as it did
+- [x] The text of an entrance with a blur grows sharp without a jump, on the card and with the software painter, and an exit the same
+- [x] Nothing at rest costs more, and a blur of the usual sizes looks as it did
 
 ## Log
 
@@ -62,3 +61,13 @@ A guess from the source, not tested: a layer's blur is worked out from a picture
 - 2026-12-26T19:14Z The patch is in the renderer's next pin, on the branch kit/pin-t, with T1617's. It lands with the build after the thirty-first.
 - 2026-12-26T19:40Z The coordinator looked at the pictures of the entry "Small blurs, at rest", with and without the patch (job gh-51971409671; at scale 2 in light, at scale 1 in dark with it). Without it every blur from 0.02 to 1 point looks the same, and the next step is sharp. With it each is a step between its neighbors, and the smallest looks like none.
   - The patch is in the renderer's next version, which goes in with the build after the thirty-first.
+- 2026-12-26T21:05Z unblocked
+- 2026-12-26T21:05Z checked: The text of an entrance with a blur grows sharp without a jump, on the card and with the software painter, and an exit the same
+- 2026-12-26T21:05Z checked: Nothing at rest costs more, and a blur of the usual sizes looks as it did
+- 2026-12-26T21:05Z done
+
+## Result
+
+An entrance with a blur grows sharp step by step, and an exit the same, with the software painter as on a graphics card. It is on main (29a9b5617).
+  - The last step to sharp is 3 points of 100, where it was 95. Blurs of the usual sizes are the same pixel for pixel, and nothing at rest costs more.
+  - The canvas entry Small blurs, at rest shows it.

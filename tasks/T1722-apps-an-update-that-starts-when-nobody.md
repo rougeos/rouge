@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:11Z
+updated: 2026-12-26T21:21Z
 parent: T1642
 ---
 
@@ -32,3 +32,4 @@ To find out first: how long real updates take, and what a sleep in the middle do
 - 2026-12-26T20:10Z Built and committed, not pushed yet (waits for T1765's run): an idle hold in its own unit for own update jobs, on mains, five minutes, once an absence, none after an unfollowed wake; a cut job waits and runs again. Unit tests 117 pass; three deliberate breaks each turned one red. Image test not run.
 - 2026-12-26T20:11Z Built and read by the coordinator: accepted with four small changes (fcf7ece64). An image run follows once the one of T1765 has ended.
   - An update that the service began itself holds the sleep on the charger, for five minutes at most, and never after a wake that nobody follows (D430). One that a sleep or a missing network cut runs again later.
+- 2026-12-26T21:21Z Pushed 4f4347874 to base/apps-origin; image and accounts run under way.

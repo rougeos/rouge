@@ -1241,6 +1241,19 @@ def part_b(kind):
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 
+def ts_with_imports(folder, *names):
+    """The files `names` of a folder of TypeScript, and those of the same
+    folder that they import, however many files their owners make of them."""
+    found, left = [], list(names)
+    while left:
+        name = left.pop()
+        if name not in found:
+            found.append(name)
+            with open(os.path.join(folder, name)) as f:
+                left += re.findall(r"""from ["']\./([\w.-]+\.ts)["']""", f.read())
+    return [os.path.join(folder, name) for name in sorted(found)]
+
+
 def part_f():
     n, n_power = COUNTS["F"], COUNTS["F_power"]
     b = new_box("F")
@@ -3077,8 +3090,8 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
-    for name in ("appsService.ts", "serviceCall.ts"):
-        b.push(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src", name), f"/run/ag/{name}")
+    for path in ts_with_imports(os.path.join(HERE, "..", "..", "kit", "packages", "system", "src"), "appsService.ts", "serviceCall.ts"):
+        b.push(path, f"/run/ag/{os.path.basename(path)}")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}

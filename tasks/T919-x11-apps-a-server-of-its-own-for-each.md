@@ -5,8 +5,8 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T20:38Z
-blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+updated: 2026-12-26T20:49Z
+blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
 parent: T346
 ---
 
@@ -58,3 +58,6 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T20:38Z On main, in the test images: a server for each X11 app, its socket and its end with the app. Three tests pass on the image. Codex did not read the security parts, Gemini did.
   - It carries three patches of ours or taken from its project, so "unpatched" in the first item no longer holds; they are listed in os/docs/upstream.md.
   - Left: memory and start time on the test PC, and the folder of its sockets on the list of what no app is ever given (after T527).
+- 2026-12-26T20:41Z blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
+- 2026-12-26T20:49Z Kit's own check of two X11 apps on two servers passes against our program, on both kinds of processor: windows, keys, copy and paste (T346, closed). With both on one server it fails, as it should.
+  - Still to add to our tests on the image: copy and paste between two apps through the service. Kit's test client on main can do it.

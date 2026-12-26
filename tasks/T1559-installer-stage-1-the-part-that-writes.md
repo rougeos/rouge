@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T19:04Z
+updated: 2026-12-26T21:09Z
+blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
 parent: T1558
 ---
 
@@ -69,3 +70,5 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
 - 2026-12-26T14:02Z The repairs of the outside reading are done and green (run 51952886517 on e030e3156: all update parts). It lands after the joint branch, with a full run then.
 - 2026-12-26T14:02Z The coordinator has read the repairs whole (e030e3156) and accepts them.
 - 2026-12-26T19:04Z unblocked
+- 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
+- 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.

@@ -1,12 +1,11 @@
 ---
 id: T1710
 title: Files — Select the item measured by Storage and confirm the visible row
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:41Z
-blocked: Waiting for the first installed image with 657851192 or equivalent Files code. OS accepted the test requester. Rebuild it at the exact pin and verify the reply, visible row and frontmost window separately. Keep the Settings action unavailable.
+updated: 2026-12-26T22:05Z
 parent: T802
 ---
 
@@ -20,7 +19,7 @@ The request identifies the folder and item that Settings measured. Never rebuild
 
 - [x] Use the exact folder and item identities on a generated Home. Check a changed or missing item, no proof, refusal, a second request, cancellation and an expired request. Keep the prior browser unchanged on refusal and avoid automatic retries.
 - [x] Show the item after clearing a filter that hid it. Back returns to the old search, selection and sort. Verify that a late frame or navigation away cannot confirm a different row. Preserve ordinary Open and restore behavior.
-- [ ] Check active and windowless Files with the actual Kit service on both architectures. Verify the selected row and front window through the installed launcher separately. Leave the Settings action unavailable until the measurement and reply are both supported.
+- [x] Check active and windowless Files with the actual Kit service on both architectures. Verify the selected row and front window through the installed launcher separately. Leave the Settings action unavailable until the measurement and reply are both supported.
 
 ## Log
 
@@ -79,3 +78,15 @@ The request identifies the folder and item that Settings measured. Never rebuild
 - 2026-12-26T18:12Z OS confirmed the exact 4f3325d13 pin for desktop 30 and accepted the matching requester. The combined image run is 51987783958. The installed check still needs a presented selection and the correct front window.
 - 2026-12-26T18:24Z The combined image run was replaced twice. Current run 51989069045 at 566507e5a still uses 4f3325d13 for Files and the launcher. The prepared requester remains a match.
 - 2026-12-26T20:41Z OS confirmed the joint branch on main in 0fac40097. Its Files and launcher elements both use 4f3325d13, matching the prepared requester. The installed test still awaits the new image on the test PC.
+- 2026-12-26T22:03Z On the test PC with the thirtieth build, both cases pass, one press each: with a Files window open, and with none. The reply says shown, only the wanted file is highlighted, and Files has the keyboard.
+- 2026-12-26T22:04Z unblocked: OS exercised both installed paths on 0fac40097. Checking the front window and sole highlighted row against the requester results.
+- 2026-12-26T22:05Z Checked the test PC update record for 0fac40097 and the Files and launcher pins at 4f3325d13. I inspected the before and after pictures. The requester was in front before each press. Files then showed one highlighted row between its neighbors, Target B.txt in the existing window and Target A.txt after opening a new one.
+  - OS checked keyboard focus, the shown reply and the unchanged Files process in both cases. The existing browser retained its window ID. The installed test used the test requester at scale 1 on x86_64. The two Linux builds exercised the Kit service separately.
+- 2026-12-26T22:05Z checked: Check active and windowless Files with the actual Kit service on both architectures. Verify the selected row and front window through the installed launcher separately. Leave the Settings action unavailable until the measurement and reply are both supported.
+- 2026-12-26T22:05Z done
+
+## Result
+
+Show in Files brought the existing browser forward or opened one in the running process. In both installed trials it selected just the requested file and received keyboard focus after one press. The six service checks passed on arm64 and x86_64.
+
+The test requester supplied the measured identity. The Settings action stays unavailable until Storage can supply it. Presenting a selection with two live browser windows remains with T1709.

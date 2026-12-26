@@ -2,6 +2,7 @@
 // each later one, handed to its one process on the session bus. Who may send one and what it may
 // carry is checked in the native module before anything here sees it (kit_core::launch).
 
+import { knowWindow } from "./forgottenWindows.ts";
 import { loadHost, log } from "./platform.ts";
 
 /** What a launch asks: show the app; bring back windows after a restart; show these files or folders
@@ -101,6 +102,7 @@ export function readLaunch(sent: SentLaunch): Launch {
 /** The backend's `launch`: every handler is called, or it waits for the first. `answer` is told what they
  *  answer, once. Whether a handler was there. */
 export function runLaunch(launch: Launch, answer?: Answerer): boolean {
+  if (launch.kind === "restore") launch.windows.forEach(knowWindow);
   const l = launches();
   if (l.handlers.size === 0 || l.isHeld) {
     l.waiting.push({ launch, answer });
