@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act, when an app brings something of others with it. Everything whose notice the product has to show
+  is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
+  font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
+  read from the root's lock file and needs none. The check `kit/tests/ci/notices.py` fails without it.
 - **Note. A `Menu` opened by Space has its first item chosen** (T1756), the first that can be, so that
   Return takes it at once; so does one a screen reader opens. A press of the pointer chooses none, as
   before. It holds in a window and in a shell surface that has the keyboard. Return on a menu's
