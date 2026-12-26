@@ -134,6 +134,9 @@ cache_elements() {
   echo services/portal/portal.bst
   # An app's own secret (task T1536), TEST/dev image only: a small Rust build.
   echo services/secrets/secrets.bst
+  # Sign out, restart and shut down (task T878), with what the base lets it
+  # do: TEST/dev image only for now; a small Rust build.
+  printf '%s\n' services/leave/leave.bst rouge/leave-rights.bst
   # Unprivileged per-user power and brightness session service (task T601),
   # TEST/dev image only: a small Rust build.
   echo services/power/power.bst

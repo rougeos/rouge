@@ -53,6 +53,10 @@ depends:
 # An app's own secret, through the Secret portal (task T1536): TEST/dev image
 # only, where the desktop's backend is (os/files/product-absent).
 - services/secrets/secrets.bst
+# One call to sign out, restart or shut down (task T878), with what the base
+# lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
+# readings are done and the desktop calls it (os/files/product-absent).
+- services/leave/leave.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

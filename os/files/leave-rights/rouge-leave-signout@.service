@@ -1,0 +1,58 @@
+# Signs one person out: ends their programs, writes everything to the disk
+# and closes their folder, all of it in the account service (spec 26). The
+# instance is the account's name.
+#
+# Started by rouge-leave, which has the right to start this and nothing
+# else (60-rouge-leave.rules beside this file). A unit of the system's own,
+# so that it goes on when the person's session, which asked for it, ends.
+[Unit]
+Description=Sign out %i
+Requires=rouge-accounts.service
+After=rouge-accounts.service
+# Every try is one: by default the sixth within ten seconds would be refused
+# for the five before it.
+StartLimitIntervalSec=0
+# One that failed stays, until the next: rouge-leave reads from it how it
+# ended (so no CollectMode= here).
+
+[Service]
+Type=oneshot
+# %i and not %I: a name may hold a "-", which %I would turn into a "/".
+ExecStart=/usr/bin/rouge-accounts signout %i
+# It only waits: the account service gives up a stuck write after 120 s and
+# closes the folder then. Ended here, the closing goes on.
+TimeoutStartSec=5min
+# The limits of rouge-leave.service, but for these: it is root, because the
+# account service's socket is root's alone, and needs nothing else of root.
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=32M
+MemorySwapMax=0
+TasksMax=4

@@ -124,6 +124,10 @@ GROUPS = {
         # Here and not in sleep, which took 11.5 minutes without it (run
         # 51753638440) against this group's 9.4, to keep both under 15.
         "SR1",
+        # The service rouge-leave, called by two people at one screen (T878):
+        # two starts, 165 s in run 51485400818. Here and not beside LV1 in
+        # machine: 14.8 minutes in run 51909624100 against this group's 11.4.
+        "LV2",
     ],
     # 762 s; this job also checks that sealing is deterministic.
     "tamper-2": [

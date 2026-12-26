@@ -7089,6 +7089,75 @@ def t_leave():
            f"before:\n{before}\nafter:\n{after}")
 
 
+def t_leave_service():
+    """LV2: the service rouge-leave on the image, called by the programs of
+    two people at one screen (task T878, os/tests/leave-service-guest.sh)."""
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave-service-guest.sh")
+    d = overlay("LV2")
+    with vm(d, "LV2") as v:
+        v.login(300)
+        push_file(v, guest, "/run/lv2.sh")
+        _, calls = v.run("bash /run/lv2.sh calls 2>&1", timeout=600)
+        mark = v.mark()
+        v.send("\nbash /run/lv2.sh restart\n")
+        up = relogin(v, mark, timeout=600)
+        after = f"no login after the restart\n{tail(v)}"
+        if up:
+            push_file(v, guest, "/run/lv2.sh")
+            _, after = v.run("bash /run/lv2.sh after 2>&1", timeout=120)
+            v.poweroff()
+    c, a = esp_fields(calls), esp_fields(after)
+    no = r"[01]\.\d NotAllowed {}(; .*)?"
+    others = r"[01]\.\d " + re.escape('AdministratorNeeded {"people":["bob"],"more":0}')
+    held = re.escape('Held {"lines":[{"who":"firmware","why":"Being written"}]}')
+    # What each line has to be, whole. The seconds are the design's: at once,
+    # within a second of the login service taking it back (5 s), 45 s.
+    want = {
+        "signin-ann": "0", "signin-bob": "0", "sessions": "ann bob",
+        "root": no, "service": no, "behind": no, "behind-signout": no, "sandbox": no,
+        "others": others, "others-off": others, "others-past": r"[01]\.\d BadRequest {}",
+        "both-stay": "ann bob open open b false", "held": r"[01]\.\d " + held, "bob-out": "0 closed",
+        "crashed": "0 1 active " + others, "bob-left": r"0 after \d{1,4} ms",
+        "refused": r'[01]\.\d Failed {"reason":"refused"}',
+        "taken-back": r'0\.\d begun; [456]\.\d Failed {"reason":"takenBack"}',
+        "unit-by-ann": "[1-9][0-9]*", "unit-stop": "[1-9][0-9]*", "unit-other": "[1-9][0-9]*",
+        "signout-fails": r'0\.\d begun; [0-4]\.\d Failed {"reason":"signOutFailed"}',
+        "silent": "4 open", "silent-fifth": no, "silent-ann": others, "signout-fails-on": "6",
+        "unit-made-up": r".*rouge-leave-signout@x\.service was already loaded or has a fragment file\.", "signout-starts": "7",
+        "signout-frozen": r'2[56]\.\d Failed {"reason":"refused"}', "restart-frozen": r'1[01]\.\d Failed {"reason":"notYet"}',
+        "frozen-later": "open b false",
+        "signout-hangs": r'0\.\d begun; 4[56]\.\d Failed {"reason":"notYet"}',
+        "signout-later": "closed", "signin-again": "0", "signin-during": r"0 \d+ ms", "signout-finished": "2", "failed-stays": "failed", "failed-gone": "inactive", "gone": "0", "last-word": r"rouge-leave: uid \d+: SignOut", "big": "whole",
+        "service-is": "active 0 .*",
+    }
+    wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
+    closed = a.get("closed") or ""
+    try:
+        first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folder-closed-ms") or -1)
+    except ValueError:
+        first = last = -1
+    # Taken twice before that start, each past Ann's own line: the one taken
+    # back, and the last. None of those asked while Bob was signed in.
+    good = (up and a.get("taken") == "2" and '"signed_out":["ann"]' in closed
+            and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
+    record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
+           "Ann is at the screen, Bob signed in behind her, each with a line that keeps the computer from stopping. "
+           "rouge-leave answers NotAllowed to root, a system service, Bob (and while four "
+           "connections of his that say nothing are open, to a fifth of his, and serves Ann), and to a sandboxed app of Ann's, by whichever sign. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
+           "of his line; a parameter does not go past that, and 7 s later both are signed in still. The same "
+           "once Bob's desktop has crashed and only his service manager runs; once he is signed out nothing of his counts. It names a line of the "
+           "system's. Once Bob has signed out, Ann's own line holds nothing: it says at once that a masked restart is refused, within 7 s that the "
+           "login service took one back, within 5 s that the sign-out's unit failed (and six times more in a row, each one really started), and after 45 s that a "
+           "sign-out that takes 50 s has not happened yet (and it does). With an account service that stands still altogether it says "
+           "after 25 s that the sign-out was refused, never that it began, and after 10 s that a restart has not happened; neither "
+           "happens later. A person may not start that unit, "
+           "nor its own user stop it, start another or make one up under its name. A sign-out ends her session and keeps 100 MB just written, and a "
+           "sign-in that comes during it waits and succeeds. A restart, with nobody else signed in, goes through: it stops rouge-leave "
+           "within 3 s and closes her folder within 20 s, with nothing lost", not wrong and good,
+           "\n".join(["not as wanted: " + w for w in wrong] or ["every call as wanted"])
+           + f"\nafter the restart: rouge-leave stopped {first} ms and her folder closed {last} ms after it\ncalls:\n{calls}\nafter:\n{after}")
+
+
 def t_ending():
     """LV3: the compositor is told before the first program is ended at a
     sign-out, costs a second at most whatever it does, and is told at a
@@ -8308,6 +8377,7 @@ TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the wait
 TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
 TESTS["LV1"] = t_leave  # a restart while a person is signed in and working (task T878)
+TESTS["LV2"] = t_leave_service  # the service rouge-leave, called by two people at one screen (task T878)
 TESTS["LV3"] = t_ending  # the compositor's word before a sign-out, and at a restart (task T1223)
 TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
