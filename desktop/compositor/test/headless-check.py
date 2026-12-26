@@ -23446,7 +23446,8 @@ def blur_look(renderer, target, work):
                 return pr, got
 
             behind, _ = opened("toplevel 1100 700 202020")
-            front, at = opened("toplevel 620 420 00000000")
+            # 03: nothing painted at all, so what is seen is the blur alone.
+            front, at = opened("toplevel 620 420 03000000")
             front("material win rects 0 0 620 420 0")
             front("material win commit")
             x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]))
@@ -23469,9 +23470,15 @@ def blur_look(renderer, target, work):
                         most, total, n = max(most, max(d)), total + sum(d), n + len(d)
                 return most, total / n
 
+            def shades(picture):
+                """How far apart the darkest and the brightest value of any channel are: none
+                when nothing of what is behind reaches the picture."""
+                return max(max(max(r[c::4]) for r in picture) - min(min(r[c::4]) for r in picture) for c in (0, 1, 2))
+
             for kind in ("stripes", "noise", "text", "ramp"):
                 settled(lambda: behind(f"paint {kind} 0"))
                 old, new = shown(True, f"{kind}-s{scale}-old"), shown(False, f"{kind}-s{scale}-new")
+                check(shades(old) > 10 and shades(new) > 10, f"{renderer} s{scale}: {kind}: what is behind reaches the blur: {shades(old)} and {shades(new)} shades across it (want over 10)")
                 most, mean = apart(old, new)
                 check(most <= 2 and mean <= 0.5, f"{renderer} s{scale}: {kind}: the new blur is the old to sight: {most} of 255 at most (want 2), {mean:.3f} in the middle (want 0.5)")
             for kind in ("stripes", "text"):
@@ -23483,6 +23490,8 @@ def blur_look(renderer, target, work):
                         seen.append(shown(old))
                     pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
                     changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
+                if kind == "stripes":
+                    check(changes[True][0] > 0, f"{renderer} s{scale}: {kind} moving: the old way's picture moves with it ({changes[True][0]} of 255)")
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.05,
                       f"{renderer} s{scale}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
