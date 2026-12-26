@@ -1,12 +1,11 @@
 ---
 id: T1754
 title: Files — Wait for pending updates in launch and transfer tests
-status: in-progress
+status: done
 owner: Files test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:03Z
-blocked: Both Linux checks passed. Close after the shared thirty-first build lands on main.
+updated: 2026-12-26T20:26Z
 parent: T1517
 ---
 
@@ -41,3 +40,11 @@ Identify which actions issue the updates. Wait for them in the tests without cha
 - 2026-12-26T19:30Z checked: Read the Files suite on both Linux architectures. Record the results and remaining warnings.
 - 2026-12-26T19:30Z blocked: Both Linux checks passed. Close after the shared thirty-first build lands on main.
 - 2026-12-26T20:03Z The complete Kit workflow 51995198648 passed. The separate desktop check is on its fourth attempt at 55a059862. I checked the test file there against the passing build and the submitted fix. All three are identical. The combined branch calls the commit dae3f36f1.
+- 2026-12-26T20:26Z unblocked: Kit build 31 landed in 186cef199. Files at that commit matches the tested tree at 957cce353.
+- 2026-12-26T20:26Z done
+
+## Result
+
+The Files test fix landed in 1c5f67fbb. All five warnings about pending updates disappeared. Each Linux architecture passed 706 Files tests and skipped the case for a missing icon helper.
+
+The 397 React test renderer deprecation notices per run are still visible. No app behavior changed.
