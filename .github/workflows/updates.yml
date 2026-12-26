@@ -353,8 +353,8 @@ jobs:
           args=(--install)
         elif [ "$PART" = P ]; then
           # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3
-          # inside the finalize.
-          args=(--cuts 2,3,3)
+          # inside the finalize, 3 as rouge-update counts what it staged.
+          args=(--cuts 2,3,3,3)
         elif [ "$PART" = B ]; then
           # After going back (task T265): the tag the machine follows moves
           # to ours (the version that works), two (the one gone back from),
@@ -426,7 +426,7 @@ jobs:
           p=$(sed -n 's/^part=//p' parts/part.txt)
           [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
         fi
-        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
+        want="S-ABCA S-ABCA-same-manifest S-ABA R1 R2 R3 R4 I1 I2 I3 P-b P-c P-a P-d B1 B2 B3 B4 B5 B6 B7 ST1 ST2 ST3 E-bundle C-cuts G1 G2 G3"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.

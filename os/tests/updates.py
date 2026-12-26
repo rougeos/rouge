@@ -1729,6 +1729,64 @@ def t_cut_c(n, rnd):
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_cut_d(n, rnd):
+    """Resets from inside within a second of `rouge-update` renaming the
+    staged entry to count it (the command's last second), then a start with a
+    staged entry that cannot be read."""
+    tid = "P-d"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    removed = "journalctl -b -o cat --no-pager -u rouge-boot-fallback.service | grep -c 'what was staged is removed'"
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        v.run("sysctl -q kernel.sysrq=1", check=True)
+        for i in range(1, n + 1):
+            v.run(INSECURE)
+            v.run("ls /boot >/dev/null; rm -rf /boot/loader/entries.staged; sync")
+            delay = rnd.uniform(0.0, 1.0)
+            mk = v.mark()
+            v.send(f"\n(rouge-update --to {REGISTRY}/rouge-test:ours >/dev/null 2>&1 &); "
+                   f"until ls /boot/loader/entries.staged/*+3.conf >/dev/null 2>&1; do sleep 0.02; done; "
+                   f"sleep {delay:.2f}; echo b > /proc/sysrq-trigger\n")
+            person_times.cut(v, "P-d: a reset as the staged entry is counted")
+            v2, note = started(m, v, since=mk, timeout=1800)
+            if v2 is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the rename: {note}")
+                ok = False
+                break
+            v.run("sysctl -q kernel.sysrq=1", check=True)
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            _, out = v.run(removed)
+            good = works and whole and booted_digest(v) == a and out.split()[-1] == "0"
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the rename: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: "
+                      f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}; removed at start: {out.split()[-1]}")
+        if ok:
+            v.run("for f in /boot/loader/entries.staged/*.conf; do : > \"$f\"; break; done; sync", check=True)
+            ok = restart(v, ev, "with an empty staged entry")
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            good = ok and works and not left
+            ok &= good
+            ev.append(f"a start with an empty staged entry: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: {left or 'none'}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut as `rouge-update` counts what it staged ({n} cuts), then a staged entry that cannot be read",
+           "Each time the machine starts on the image it ran, `bootc status` works and the staged entries are whole, "
+           "with nothing for the start to remove; a start with an empty staged entry removes it, and `bootc status` "
+           "works", "pass" if ok else "fail", "\n".join(ev))
+
+
 # -- rouge-install (task T214) --------------------------------------------------
 
 def file_hash(path):
@@ -2498,8 +2556,8 @@ def main():
                     help="B7: versions in order (task T265, stage B), after B6 on its machine (needs --back); four tags "
                          "whose images carry versions, OLDER's older than X's, NEWER's later, NAMED's older than NEWER's "
                          "with files not on the disk then")
-    ap.add_argument("--cuts", default="", metavar="A,B,C",
-                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+    ap.add_argument("--cuts", default="", metavar="A,B,C,D",
+                    help="P: power cuts after switch, rollback, in the finalize and as rouge-update counts (A to D cuts; T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
@@ -2528,13 +2586,13 @@ def main():
         if A.install:
             t_install()
         if A.cuts:
-            na, nb, nc = (int(x) for x in A.cuts.split(","))
+            na, nb, nc, nd = (int(x) for x in A.cuts.split(","))
             seed = A.seed if A.seed is not None else int(time.time())
             print(f"cuts: seed {seed}", flush=True)
             import random
             rnd = random.Random(seed)
             for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
-                             ("P-a", lambda: t_cut_a(na, rnd))):
+                             ("P-a", lambda: t_cut_a(na, rnd)), ("P-d", lambda: t_cut_d(nd, rnd))):
                 t0 = time.time()
                 fn()
                 RESULTS[-1]["seconds"] = round(time.time() - t0)
