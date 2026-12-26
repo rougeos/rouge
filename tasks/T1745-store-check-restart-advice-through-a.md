@@ -5,7 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:57Z
+updated: 2026-12-26T18:02Z
+blocked: Waiting for a sealed arm64 TEST image with OS T1448 from 1b2ba2d48 or later. No compatible local disk. No VM started. The generated replay cannot establish live signal delivery or latency.
 parent: T1652
 ---
 
@@ -24,3 +25,8 @@ Use only a disposable TEST account and generated local material. Prepare the che
 
 - 2026-12-26T17:56Z started
 - 2026-12-26T17:57Z Three sealed arm64 TEST disks are present. Service sources at d79f98b54, 6ee84a9be and 9ce7eb480 lack open_mark. The earlier T1708 disk is no longer sealed locally and its source also predates T1448. No clone, download or boot. Preparing the controller replay offline against 6a2afeb7e.
+- 2026-12-26T17:59Z The four offline cases passed against 6a2afeb7e. Two mounted Store details shared one Watch and each issued one List and one Access after the old build exited. The simulated new mark allowed both to clear Restart while the original job kept its true answer. Unmarked T1443 replies and an unavailable mark both left advice unknown. No network lookup or write occurred.
+  - An initial completed install prompted another local inventory check in each reader. Repeating without that historical job removed those two checks. The final comparison supplies initial Watch after both first inventories to keep the call counts reproducible.
+- 2026-12-26T18:00Z The second offline replay reproduced all four branches byte for byte. It used five recorded snapshots of the T1443 generated app, with only the marks simulated in the main run. Both pages changed from false to true at update and back to false at exit. Two additional build 2 transitions preserved false. All five points used one Watch and twelve each of List and Access, including the initial historical job. The report and replay are ready for review.
+- 2026-12-26T18:00Z blocked: Waiting for a sealed arm64 TEST image with OS T1448 from 1b2ba2d48 or later. No compatible local disk. No VM started. The generated replay cannot establish live signal delivery or latency.
+- 2026-12-26T18:02Z My replay matched all four cases byte for byte. The service tree in 4b00596c4 matches T1448. Its main run 51983637430 is pending behind the earlier image. An offline result cannot establish live notification delivery.
