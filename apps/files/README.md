@@ -53,8 +53,11 @@ The desktop entry, user unit and manual start all read those defaults.
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
   directories without following links. Files does not read file contents.
 - The launcher must provide a private data folder (0700) for this app ID.
-  Files reads and writes `windows.sqlite` and its WAL and shared-memory
-  sidecars in Kit’s `appFolders().data`. The installed database stays in
+  Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
+  Kit manages the write-ahead log and its index. Keep all database access
+  in the app process on that interface. Opening and closing the file
+  separately, even for a checksum, can release SQLite’s process locks.
+  The installed database stays in
   `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
   need their own folder. Files stops at startup if it has none.
   From a checkout, use `kit-react dev` for automatic provisioning under
@@ -78,12 +81,20 @@ The desktop entry, user unit and manual start all read those defaults.
 
 ## Restoring a window
 
-The window store keeps a row per window key in `windows.sqlite`. The
-browser saves the folder, sort direction, exact selected keys and the
-size at the end of a resize. Only a launch with a saved key restores that
-window. Ordinary activation with no window starts fresh. Files can identify
-the window on its first frame, but the desktop still has to return the
-key on a later launch (T423, T426).
+Every new browser gets a fresh `window_key` in `windows.sqlite`. The
+row holds the folder, sort direction, exact selected keys, sidebar state
+and window size. Only a launch with a saved key restores that state.
+
+When a window closes explicitly, Files records its desktop placement ID
+and deletes its row in one transaction. The first new window may reuse
+that ID if no open or saved window holds it. The desktop can then place
+the new window where the old one was. Activation still opens Home and
+an Open request still shows the requested folder. Callbacks from the old
+window have only its retired key.
+
+Files supplies the placement ID on the first frame. Restoring an open
+window after a session restart also needs the desktop to return that ID
+and Files to match it to the saved key (T426, T1684).
 
 A saved name can only become a highlight after checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
@@ -94,20 +105,23 @@ or the app quits before capture finishes, the folder and sort order can
 still return without a highlight.
 
 The [window store](src/windowState.ts) upgrades older databases to
-version 4 in one transaction.
+version 6 in one transaction.
 
 | Version | What happens to an existing window |
 | --- | --- |
 | 2 | Its keys survive. Until Files has evidence of the original selection, no saved name is highlighted. |
 | 3 | The sidebar starts visible with a saved width of 200 points. |
 | 4 | The window uses the manifest size until a resize is saved for its key. |
+| 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
+| 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
 
 An already open v1 connection can still update a row. A trigger clears
 an old selection proof or pending capture if the folder or ordered keys
 change, even if the old values later return. Sorting alone preserves it.
 A positional v1 insert fails after upgrade. New inserts name their columns.
-The store refuses a newer schema on open and checks for version 4 inside
-each write transaction.
+The store refuses a newer schema on open. Window and transfer writes
+[check the schema version](src/writeFilesDb.ts) under the write lock
+before changing any rows.
 
 ## Session activation
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T14:17Z
+updated: 2026-12-26T15:02Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 - 2026-12-26T14:17Z M1 laptop GPU DT confirmation round complete on pristine signed 7.4.0-rouge-apple; os-coordinator approved the t8103 laptop DT update.
   - Created signed single-commit branch rouge-apple-7.4-rev5 (21e3071a55) and signed tag rouge-apple-7.4.0-rev5 on rougeos/linux-apple after independent D195/DTS review and os-coordinator pre-push read.
   - Staged local unpushed pin branch mac/kernel-rev5 (7be15d1c9) for os/elements/variants/apple/kernel.bst, waiting for main's T217 kernel build to save.
+- 2026-12-26T15:02Z Pushed mac/kernel-rev5 (bc67acef7, strictly os/elements/variants/apple/kernel.bst -> rouge-apple-7.4.0-rev5) after main's T217 kernel build saved, and dispatched base.yml variant=apple variant-only=true (run 51965105363).

@@ -5,8 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:40Z
-blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+updated: 2026-12-26T15:05Z
 ---
 
 ## Goal
@@ -261,3 +260,14 @@ Lean: 1
   - the coordinator has accepted the service's half for the two outside readers, who start after 22:24Z today
   - until their findings come the branch does not move
 - 2026-12-26T12:40Z blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+- 2026-12-26T14:34Z Both outside readers have the service's half (f2623194b) now. Their points come to the agent through the coordinator, after each is checked in the source.
+- 2026-12-26T14:51Z unblocked
+- 2026-12-26T14:51Z Both outside readers are done with the service's half; the coordinator has checked their points in the source
+  - the repairs come as few commits on the same branch, each with a case that is seen red without it
+  - first a few questions are answered from the sources and by a trial, then the code
+- 2026-12-26T15:05Z The service's repairs after the outside reading are on the branch (2525cdc2b), checks running
+  - a request beside another one, whose app's entry is still being read, now also goes to the next Files when one quits
+  - a Files that has given its name away keeps its two seconds for what it has
+  - Flatpak's answer counts only when it ends well, and a hanging one is ended after the five seconds, so the next app has its turn
+  - a save asks whether the person can read the folder; an empty HOME counts as none
+  - the page has three sentences more: errors behind Ending, the person's own entries, why the choice of rights holds in every folder

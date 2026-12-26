@@ -1,0 +1,17 @@
+[package]
+name = "web-probe"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Shows what a web page's process could reach from the sandbox we would put it in (T1676). A trial tool: never part of an image"
+publish = false
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+debug = false
+panic = "abort"
+
+# Of no other workspace.
+[workspace]

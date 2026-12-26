@@ -131,13 +131,11 @@ const Card = tiwi(Column)`
     `,
     motion: {
       leaves: `
-        exit-scale
-        blur-fade
+        exit-standard-blur
       `,
       both: `
-        enter-scale
-        exit-scale
-        blur-fade
+        enter-standard-blur
+        exit-standard-blur
       `,
     },
   }}

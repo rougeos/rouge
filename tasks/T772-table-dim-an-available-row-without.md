@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:23Z
+updated: 2026-12-26T12:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T771
@@ -64,3 +64,6 @@ Lean: 1
 - 2026-12-26T12:23Z Hosted job gh-51944390720 on 51a78de0e (arm64) is read: 762 behaviour checks and 1215 picture checks pass, and none of the table's fails.
   - Its one failure is a time limit: the prototypes' part was stopped at its 300 seconds on this runner, so the prototypes' last checks did not run there. Five of its checks of motion were not judged, for too few frames.
   - A second job runs on d7d0905b1, which has the icons without a line. The prototypes' part is left to the full run.
+- 2026-12-26T12:42Z Hosted job gh-51947172775 on d7d0905b1 passed (arm64): 492 behaviour checks and 1223 picture checks, none failed, none not judged. 32 of the pictures' are this look's, at scale 1 and 2.
+  - Its light and dark pictures at scale 1 are looked at: as on the Mac.
+  - Main merges without a conflict. What is left is the owner's word, then the full run, which also covers the prototypes' part.

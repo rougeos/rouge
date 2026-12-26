@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T13:44Z
+updated: 2026-12-26T14:26Z
 ---
 
 ## Goal
@@ -117,3 +117,6 @@ Lean: 1
   - The desktop's half is T1552; the system's half follows it.
 - 2026-12-26T13:44Z The desktop has the form of the file it reads (T1552): one number, which the OS changes with the charger and with the setting. If the file is missing, the computer stays awake.
   - Next here: the guard that writes it and that keeps the computer awake for text consoles and remote sign-ins, and the login service's settings. It is built when the desktop's half is near.
+- 2026-12-26T14:26Z The laptop's image from main (ac609ba48) was read by the Mac's coordinator: the list of what may wake it is complete and nothing else holds the right.
+  - Rule 1 is thereby read on both machines. What is left of it is the remote keyboard that woke the test PC, on an image with the newest rule.
+  - Rule 2: the form of the file between the desktop and the base is settled with the desktop's coordinator. The desktop builds its half first (T1552).

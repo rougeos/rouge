@@ -34,6 +34,8 @@ jobs:
       run: node --version && npm --version && npm ci --no-audit --no-fund
     - name: Check tokens
       run: npm run check:tokens
+    - name: Check shots
+      run: npm run check:shots
     - name: Typecheck
       run: npm run typecheck
     - name: Build

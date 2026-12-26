@@ -5,8 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:05Z
-blocked: The coordinator reads the branch; then both outside readings
+updated: 2026-12-26T15:04Z
 parent: T1186
 ---
 
@@ -45,3 +44,19 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
   - The coordinator reads it next.
 - 2026-12-26T14:05Z blocked: The coordinator reads the branch; then both outside readings
 - 2026-12-26T14:05Z A platform profile the unit does not open is no longer offered (else a Mac without its drop-in would list modes that cannot be set). Testing again, behind the shared lock.
+- 2026-12-26T14:27Z Done on base/power-modes, committed and signed, not pushed: 18 tests and clippy clean, the crates pinned and tracked by BuildStream.
+  - Waiting for the coordinator's reading.
+- 2026-12-26T14:27Z blocked: The coordinator reads the branch; then both outside readings
+- 2026-12-26T14:31Z The service is written and read whole by the coordinator: about 760 lines, one setting to change, polkit asked for every change, no value of a caller's reaches a file.
+  - Three small repairs are asked for. Then both outside readers get it, since it runs as root.
+  - Tried so far in a machine with systemd on made-up files: 7 of 8 parts pass, the eighth differs only in the wording of another bus program.
+  - Not tried yet: a real processor, a sleep, an image.
+- 2026-12-26T14:31Z unblocked
+- 2026-12-26T14:31Z Read and accepted by the coordinator; making its three repairs (the watch of a file that goes, a bound on questions to polkit, one sentence of the page).
+- 2026-12-26T14:32Z The three repairs are committed, local: 21 tests, clippy and service-check sources pass. Ready for the two outside readers.
+- 2026-12-26T14:32Z blocked: Both outside readings, by the coordinator
+- 2026-12-26T14:47Z The platform profile of a computer without ACPI is opened by one line that follows the kernel's own link, so no hardware variant adds anything (dbafb7e54). Both outside readings are running.
+- 2026-12-26T14:58Z Both outside readings are done. The review points are with the author: one round of repairs, all about what happens when hardware changes.
+- 2026-12-26T14:58Z unblocked
+- 2026-12-26T14:58Z Both outside readings are in; the coordinator's list of review points to repair. Merging base/joint-1 first.
+- 2026-12-26T15:04Z Review points repaired in the service's source (processors, sleep, watching, kept mode, start); building and testing.

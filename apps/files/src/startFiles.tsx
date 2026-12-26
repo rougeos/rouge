@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, type UUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
@@ -84,9 +84,16 @@ export async function startFiles(
     const windowless = isWindowlessStart();
     // Kit remembers the first frame's ID. Reserve it without saving a row
     // or answering an Open until the folder is accepted.
-    let first = windowless ? undefined : key !== undefined && windows.get(key)
-      ? { saved: key }
-      : { reserved: randomUUID() };
+    let first: { readonly id: string; readonly saved?: string; readonly reserved?: UUID } | undefined;
+    if (!windowless) {
+      const id = key === undefined ? undefined : windows.placement(key);
+      if (id !== undefined) {
+        first = { saved: key, id };
+      } else {
+        const reserved = randomUUID();
+        first = { reserved, id: key === undefined ? windows.nextPlacement() ?? reserved : reserved };
+      }
+    }
     let lifetime = 0;
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -137,7 +144,7 @@ export async function startFiles(
         }
         const unsubscribe = cache.subscribe(path, notify);
         if (pending?.path === path) {
-          release(active?.key);
+          release(active?.id);
         }
         return unsubscribe;
       },
@@ -164,9 +171,9 @@ export async function startFiles(
     };
     // A refused delete leaves the saved row in place. The controller has
     // already stopped, so never let that row keep this window alive.
-    const retire = (browser: typeof active | string) => {
+    const retire = (browser: typeof active | string, reason: "closed" | "failed" = "closed") => {
       try {
-        if (typeof browser === "string") windows.retire(browser);
+        if (typeof browser === "string") windows.retire(browser, reason);
         else browser?.finish("closed");
       } catch {
         log("[Files] Unable to remove the saved window");
@@ -193,7 +200,7 @@ export async function startFiles(
         <FilesRoot>
           <Window
             key={instance}
-            id={current ?? first?.reserved}
+            id={active?.id ?? first?.id}
             initialSize={current === undefined ? undefined : windows.size(current)}
             onResizeEnd={resize}
             onClose={() => close(instance)}
@@ -236,7 +243,7 @@ export async function startFiles(
           return;
         }
         if (before?.path === path) {
-          release(active?.key);
+          release(active?.id);
           return;
         }
         // A synchronous render can commit the visit and release this pin.
@@ -271,8 +278,9 @@ export async function startFiles(
           active = windows.open(restoreKey ?? created, identify
             ? (state, signal) => cache.observeSelection(state, signal, identify)
             : undefined);
-          if (first && (first.saved ?? first.reserved) !== active.key) {
-            // An initial Open can supersede a restore. Give it its own window.
+          if (first && ((first.saved ?? first.reserved) !== active.key || first.id !== active.id)) {
+            // An Open can supersede a restore, or another row can claim the
+            // placement while the folder loads. Mount with the accepted ID.
             lifetime++;
           } else if (earlySize) {
             keepSize(earlySize);
@@ -290,12 +298,10 @@ export async function startFiles(
         shown = true;
       } catch (error) {
         if (pending?.pin === pin && !current && active) {
-          if (created) retire(active);
-          else active.finish("ended");
+          active.finish("ended");
           active = undefined;
-        } else if (created) {
-          retire(created);
         }
+        if (created) retire(created, "failed");
         throw error;
       } finally {
         if (pending?.pin === pin && !shown) {

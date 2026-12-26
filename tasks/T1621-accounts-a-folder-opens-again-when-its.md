@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:09Z
+updated: 2026-12-26T15:09Z
 parent: T1482
 ---
 
@@ -30,3 +30,12 @@ The way: when a folder does not open for this reason and for no other, the recor
 - 2026-12-26T12:29Z started
 - 2026-12-26T12:29Z Tried by hand on a loop file system: a folder's log that cannot be played back can be told from other failures and set aside, and the file system then mounts. The half page goes to the coordinator; no code yet.
 - 2026-12-26T14:09Z Waits for the tests of the change before it (T1482) on the loaded build machine; its half page comes after that.
+- 2026-12-26T14:42Z blocked: Waiting for the coordinator's go on the half page; no code yet.
+- 2026-12-26T14:45Z started
+- 2026-12-26T14:59Z unblocked
+- 2026-12-26T14:59Z Built and committed on base/log-replay, not pushed. Root tests: a damaged log is set aside and the folder opens with its last commit, also where the service ended between the command and the mount; a folder that fails otherwise is byte for byte unchanged. Unit tests: 231 pass. The field in the answers of the two sockets has no end-to-end test.
+- 2026-12-26T15:00Z The folder opens again after a cut that damaged its log of last writes: written, with root tests, on a branch.
+  - The person is told by a small file for the session that the desktop reads, not by the sign-in's answer, which nobody would see. That part is being changed. Both outside readings follow.
+- 2026-12-26T15:03Z Way of telling changed as the coordinator ruled: a file for the session (/run/rouge/notices/<uid>.json), not a field in the sign-in's answers. Committed on base/log-replay, not pushed. Unit tests 231 pass, the two root tests of the log pass. The image test O33 is written and not yet run.
+- 2026-12-26T15:09Z OS coordinator: the way the person is told is written and read (4c95cca42, not pushed): a small file for the session, made before it starts, gone at an ordinary sign-out; kept over a crash until then. The desktop's part is T1702.
+  - Both outside readings are running from that commit. It lands after the joint branch, with a full run; the test on the image (O33) has not run yet.
