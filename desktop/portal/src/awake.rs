@@ -17,12 +17,12 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use rouge_portal::bus::{BUS, is_from_bus, send};
 use tokio::sync::{mpsc, watch};
 use zbus::message::{Flags, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, Value};
 use zbus::{Connection, Message};
 
-use crate::bus::{BUS, is_from_bus, send};
 use crate::dialogs::{CHOOSER, FRONT_END, REQUEST};
 use crate::{PATH, say};
 

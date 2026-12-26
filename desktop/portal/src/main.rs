@@ -7,10 +7,10 @@
 
 mod appearance;
 mod awake;
-mod bus;
 mod dialogs;
 mod settings;
 mod store;
+mod ways;
 
 use std::fmt::Display;
 use std::future::poll_fn;
@@ -21,6 +21,7 @@ use std::process::ExitCode;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use rouge_portal::bus;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
@@ -28,8 +29,8 @@ use zbus::object_server::SignalEmitter;
 
 use crate::appearance::Appearance;
 use crate::awake::Awake;
-use crate::bus::Ways;
 use crate::dialogs::Dialogs;
+use crate::ways::Ways;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const PATH: &str = "/org/freedesktop/portal/desktop";

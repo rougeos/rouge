@@ -1,22 +1,24 @@
 # Notifications of apps: from the portal to the desktop
 
-The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/notifications-and-controls.md): an app's title and text, and a press opens the app. **Nothing of it is built.** Buttons, an app's own actions and pictures are step 4. The look is approved and not repeated here.
+The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/notifications-and-controls.md): an app's title and text, and a press opens the app. Buttons, an app's own actions and pictures are step 4. The look is approved and not repeated here.
 
 - **Tried**: on 2026-12-26, with the portal's real front end (1.21.1 and 1.22.2; the image has 1.22.1) before a stand-in for this program, on a hosted machine. **Read**: in our code or documents, not tried. Everything else is **proposed**.
+
+**What is built** is at the end of section 6.
 
 **In short**
 
 - A second program in this folder takes the notices, in a unit of its own. It asks `rouge-answers` about the app at each notice, and without a yes nothing is shown.
 - The desktop's program fetches the notices over a private socket, and says with each call what it has stored.
 - An app hears nothing of us: not whether a notice was shown, held, too long or refused.
-- **Three things differ from the proposal:** no `kit-system` helper in between (section 1), the program stays for the session (section 2), and one app has a share of what is held, with the desktop's own notices counted apart (section 3).
+- **Three things differ from the proposal** (agreed by the coordinator, 2026-12-26): no `kit-system` helper in between (section 1), the program stays for the session (section 2), and one app has a share of what is held, with the desktop's own notices counted apart (section 3).
 
 ## 1. The parts
 
 | Part | Where |
 | --- | --- |
 | `rouge-portal-notices`, the program | `src/bin/rouge-portal-notices.rs`, `src/notices/` |
-| What it shares with `rouge-portal`: reading past a message that is too long, sending with a time limit, "is this from the bus" | `src/lib.rs`, with that half of `src/bus.rs` moved there as it is. The half that knows the dialogs stays |
+| What it shares with `rouge-portal`: reading past a message that is too long, sending with a time limit, "is this from the bus" | `src/lib.rs`, with `src/bus.rs` (step 1). What knows the dialogs is in `src/ways.rs` |
 | Who connects, and the form of an app's id | `rouge-peer` (`os/peer`), by its path. Ours, MIT; it needs only `libc`, which the lock file has |
 | The desktop's side | the calls in `kit/packages/system`, the rows and rules in `kit/apps/shell-notices` |
 
@@ -56,7 +58,7 @@ The design page of T1832, step 3 of [the proposal](../../../kit/docs/proposals/n
 **Who may connect to the socket:** the person's own programs outside a sandbox (`rouge-peer`). Sandboxed apps, other people and root's services are refused.
 
 - **Can it tell the desktop's program from the person's others? Yes, by the session's control group.** The desktop runs in the session's scope, and apps under the person's service manager (read). A program there could move about under that manager, but not into a group of root's beside it, as the scope is (tried, in a Linux machine and not on the image).
-- **I would not check it.** The socket only gives notices out, so nobody can put one in. Another program of the person's could take them in the desktop's place, so that they never show. But it can also read the desktop's file of notices, or stop this program. The check would keep nothing safe, and a desktop started another way would silently have no notices. This is D183's line.
+- **It is not checked** (decided by the coordinator, 2026-12-26). The socket only gives notices out, so nobody can put one in. Another program of the person's could take them in the desktop's place, so that they never show. But it can also read the desktop's file of notices, or stop this program. The check would keep nothing safe, and a desktop started another way would silently have no notices. This is D183's line.
 
 ## 3. Limits and threats
 
