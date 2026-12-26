@@ -290,7 +290,7 @@ fn main() -> Result<(), String> {
     let formats: FormatSet = renderer.dmabuf_formats().iter().map(|f| smithay::backend::allocator::Format { code: f.code, modifier: Modifier::Linear }).collect();
     let colors = [Fourcc::Xrgb8888, Fourcc::Argb8888];
     let manager: Manager = DrmOutputManager::new(drm, DumbAllocator::new(fd.clone()), fd.clone(), None, colors, formats.clone());
-    let mut t = Trial { manager, renderer, formats, fd: fd.clone(), screens: HashMap::new() };
+    let t = Trial { manager, renderer, formats, fd: fd.clone(), screens: HashMap::new() };
 
     // A is what is connected, B the other; each its own CRTC.
     let res = fd.resource_handles().map_err(|e| e.to_string())?;
@@ -338,6 +338,10 @@ fn main() -> Result<(), String> {
             r.go(Duration::from_millis(300));
             println!("A {what}, {i}: compositor made in {} ms; {said}; {} frames shown in 0.3 s", ms(made), r.t.screens[&ca].shown.len());
             if (lit, i) != (true, 3) {
+                // Its frame in flight ends first: left unread, its notice is taken for one of the
+                // screen that has the CRTC next (seen: one busy commit each time).
+                r.t.screens.get_mut(&ca).unwrap().ends = true;
+                r.go(Duration::from_millis(60));
                 drop(r.t.screens.remove(&ca));
             }
         }
