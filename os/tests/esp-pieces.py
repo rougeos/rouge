@@ -362,7 +362,7 @@ def t_bundle():
         # No room for a new bundle: C's, with the partition filled.
         took, out = switch(v, "pc")
         v.run("ls /boot >/dev/null; dd if=/dev/zero of=/boot/rouge-test-filler bs=1M count=$(( "
-              "$(df --output=avail -B1M /boot | tail -1) - 1 )) status=none; sync", timeout=900, check=True)
+              "$(df --output=avail -B1M /boot | tail -1) - 1 )) status=none && sync", timeout=900, check=True)
         _, free = v.run("df -h /boot")
         text, _ = restart(m, v)
         st = state(v)
@@ -427,6 +427,14 @@ def t_bundle():
         step("E10 C installed again over B: nothing is deleted at shutdown; C starts on B's bundle, then it is deleted",
              took and "nothing is deleted until" in lines(text) and "started 8," in log
              and st == ("C", {5: ("C", False)}), f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{log}")
+
+        v.run("systemctl stop rouge-esp-pieces.service", check=True)
+        took, out = switch(v, "pb")
+        text, _ = restart(m, v)
+        st = state(v)
+        step("E11 our unit stopped by hand, then an update: bootc's last step does not run",
+             took and "is held back" in lines(text) and st == ("C", {5: ("C", False)}),
+             f"switch: {out}\nshutdown console:\n{lines(text)}\nafter the restart {st}\n{ours_log(v)}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -434,7 +442,7 @@ def t_bundle():
     finally:
         m.stop()
     record("E-bundle", "A new boot bundle follows an update: tried, confirmed or given up",
-           "E1 to E10 each as titled", "pass" if ok else "fail", "\n".join(ev))
+           "E1 to E11 each as titled", "pass" if ok else "fail", "\n".join(ev))
 
 
 def make_stand_ins(v):
@@ -471,15 +479,18 @@ def t_cuts():
     try:
         v = m.start()
         make_stand_ins(v)
-        rc, out = v.run(f"{put('A')} 2>&1; ls /boot/{CUT_FOLDER}")
-        ev.append(f"first write (rc {rc}):\n{out}")
-        ok &= rc == 0
+        _, out = v.run(f"{put('A')} 2>&1", check=True)
+        ev.append(f"first write:\n{out}")
+        # The numbers this test knows to be confirmed: `put` said so.
+        confirmed_said = {int(n) for n in re.findall(r"confirmed boot bundle (\d+)", out)}
+        if not confirmed_said:
+            raise vmtest.Timeout(f"the first write named no bundle: {out}")
         for i in range(A.cuts):
             delay = rnd.uniform(1.5, 8.0)
             # The loop prints a line as each write begins; a cut counts only
             # after the first.
             v.send(f"\n(i=0; while :; do i=$((i+1)); p=A; [ $((i % 2)) = 0 ] && p=B; echo BEG\"\"IN $i; "
-                   f"{TOOL} put /run/bundle-$p {CUT_FOLDER} >/dev/null 2>/run/put.err || "
+                   f"{TOOL} put /run/bundle-$p {CUT_FOLDER} 2>/run/put.err || "
                    f"{{ echo LOOP\"\"FAIL; cat /run/put.err; break; }}; done) &\n")
             mk = v.mark()
             p, _ = v.wait(r"BEGIN \d+", 60, since=mk)
@@ -488,6 +499,7 @@ def t_cuts():
             loops = re.findall(r"BEGIN (\d+)", seen)
             failed = "LOOPFAIL" in seen
             m.cut()
+            v_seen = v.text()[mk:]
             v = m.start()
             make_stand_ins(v)
             # Reading /boot mounts it, which checks it first.
@@ -499,13 +511,20 @@ def t_cuts():
                      if (x := re.fullmatch(r"boot-(\d+)-([0-9a-f]{16})\.bin", n))}
             marked = {int(n[8:]) for n in names if n.startswith("pending-")}
             confirmed = [n for n, good in files.items() if good and n not in marked]
+            confirmed_said |= {int(n) for n in re.findall(r"confirmed boot bundle (\d+)", v_seen)}
+            # Whole and unmarked, never said confirmed, and older than one
+            # that was: it lost its marker. A newer one is the write the cut
+            # caught between its confirming and its line.
+            bare = [n for n in confirmed if n not in confirmed_said and n < max(confirmed_said)]
+            held = [n for n in confirmed if n in confirmed_said or n > max(confirmed_said)]
+            confirmed_said |= set(held)
             untried_bare = [n for n, good in files.items() if not good and n not in marked]
             bad_fsck = fsck_harmed(fsck, marked)
-            good = bool(confirmed and loops and checked) and not untried_bare and not bad_fsck and not failed
+            good = bool(held and loops and checked) and not bare and not untried_bare and not bad_fsck and not failed
             ok &= good
             shortened = re.findall(r"(?m)^(/\S+)\n(?:  .*\n)*?  .*Truncat", fsck + "\n")
             rows.append({"shortened": shortened, "cut": i + 1, "after_s": round(delay, 2), "writes_begun": int(loops[-1]) if loops else 0,
-                         "confirmed": confirmed, "fsck_harmed": bad_fsck, "loop_failed": failed})
+                         "confirmed": confirmed, "lost_marker": bare, "fsck_harmed": bad_fsck, "loop_failed": failed})
             print(f"  cut {i + 1}: {'ok' if good else 'FAIL'}; shortened {shortened or 'nothing'}", flush=True)
             ev.append(f"cut {i + 1} after {delay:.2f} s ({rows[-1]['writes_begun']} writes begun)"
                       f"{'' if good else '  <-- FAIL'}\n  fsck at start: {fsck.strip() or '(nothing)'}\n{got}"
@@ -562,6 +581,8 @@ def main():
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
+    if not RESULTS:
+        sys.exit(f"no test chosen (--only {A.only!r}, --cuts {A.cuts})")
     bad = [r for r in RESULTS if r["result"] != "pass"]
     print(f"{len(RESULTS)} results, {len(bad)} failed")
     sys.exit(1 if bad else 0)
