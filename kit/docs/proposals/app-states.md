@@ -29,6 +29,10 @@ specification or manual; **(A)** assumed, not tried.
 | Quit unexpectedly | from a fault until the app is started again, or the mark is dismissed | the user manager | "Photos quit unexpectedly" | Open, Dismiss |
 | Could not open | from the end of a start that never showed a window, until the app is started again, or the mark is dismissed | the user manager; the compositor | "Photos could not open" | Open, Dismiss |
 
+- **Where it is said in the dock:** by the icon's look, and in words in the first line of its menu. The name over an
+  icon is always the app's name, in every state (the owner on T780, 2026-12-26: "I don't love that the tooltip
+  changes on an app while opening, it visible as soon as the user clicks and looks glitchy. Keep it as the app
+  name.").
 - These are the states of T780's prototype, under the names it already uses. Its `late` moves from 3 to
   10 s (below, "Times").
 - An app that has a window is never "opening": a second window that takes long changes nothing on its
