@@ -48,6 +48,7 @@ pub mod protocol;
 pub mod record;
 pub mod review;
 pub mod role;
+pub mod row_keys;
 pub mod scroll_fade;
 pub mod edge_fade;
 pub mod shell;

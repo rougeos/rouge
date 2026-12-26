@@ -2,10 +2,10 @@
 id: T1582
 title: Compositor: which call makes a few passes long
 status: in-progress
-owner: t1582-slow-pass
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T07:13Z
+updated: 2026-12-26T08:44Z
 parent: T1566
 ---
 
@@ -23,7 +23,7 @@ First the call is named, by a build that times every call to the library. Then w
 
 - [x] The call of the graphics library that takes the time in a slow pass is named, with how often it is made, on the real machine that shows it
 - [x] What fills up or is cleaned up there is known as far as our own calls decide it, shown by a run in which fewer or more of those calls move the interval
-- [ ] What we can change is changed, or it is said why nothing of ours changes it
+- [x] What we can change is changed, or it is said why nothing of ours changes it
 
 ## Log
 
@@ -46,3 +46,11 @@ First the call is named, by a build that times every call to the library. Then w
 - 2026-12-26T06:29Z checked: What fills up or is cleaned up there is known as far as our own calls decide it, shown by a run in which fewer or more of those calls move the interval
 - 2026-12-26T07:05Z A second measuring pack is with the coordinators for a real machine (x86_64; hosted check gh-51911469391, PASS: 0 failed). aarch64 is building.
 - 2026-12-26T07:13Z Read on a real machine: one of our own calls, made at each step of a blur, is among those counted, and another call that does the same job is not. With it in place of the first, the long pass comes about half as often in the trial's scene, and the picture is unchanged in the hosted check. A change to the blur is proposed.
+- 2026-12-26T07:24Z The blur's filter now clears each step's picture in place of the call that was counted (kit/t1582-clear), with the pictures the same to the byte, and the finding is written up in the compositor's frame-cost document.
+  - Accepted by the coordinator and in the next build's branch.
+  - The task stays open until the build is on main and a session is read.
+- 2026-12-26T07:25Z assigned: kit-coordinator
+- 2026-12-26T07:43Z The replacement of the call costs nothing on the second real machine either: its passes are as fast as before or a little faster, and it never had the slow ones. It is in the next build.
+- 2026-12-26T08:44Z checked: What we can change is changed, or it is said why nothing of ours changes it
+- 2026-12-26T08:44Z The change is on main in 89eb78483: a step of the blur clears its picture where it told the library to forget it; kit run 51917766697 and desktop run 51917092449, read job by job.
+  - The task stays open until a session on a real machine is read with it.

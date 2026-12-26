@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Mail: an envelope. -->
+  <defs>
+    <linearGradient id="mail-base" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="928">
+      <stop offset="0" stop-color="#FFB54F"/>
+      <stop offset="0.42" stop-color="#F87F21"/>
+      <stop offset="1" stop-color="#EE6A1A"/>
+    </linearGradient>
+    <radialGradient id="mail-glow" gradientUnits="userSpaceOnUse" cx="512" cy="452" r="380">
+      <stop offset="0" stop-color="#FFCB84" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFCB84" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mail-rim" gradientUnits="userSpaceOnUse" x1="512" y1="96" x2="512" y2="512">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mail-sheen" gradientUnits="userSpaceOnUse" x1="96" y1="96" x2="928" y2="928">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mail-side" gradientUnits="userSpaceOnUse" x1="512" y1="274" x2="512" y2="722">
+      <stop offset="0" stop-color="#FFDEB0"/>
+      <stop offset="1" stop-color="#FFC87B"/>
+    </linearGradient>
+    <linearGradient id="mail-face" gradientUnits="userSpaceOnUse" x1="512" y1="302" x2="512" y2="722">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FEF3ED"/>
+    </linearGradient>
+    <filter id="mail-base-shadow" filterUnits="userSpaceOnUse" x="40" y="40" width="944" height="980">
+      <feGaussianBlur stdDeviation="12"/>
+      <feOffset dx="0" dy="10"/>
+    </filter>
+    <filter id="mail-shadow" filterUnits="userSpaceOnUse" x="96" y="96" width="832" height="856">
+      <feGaussianBlur stdDeviation="20"/>
+      <feOffset dx="0" dy="22"/>
+    </filter>
+    <filter id="mail-shade" filterUnits="userSpaceOnUse" x="160" y="144" width="704" height="720">
+      <feOffset in="SourceAlpha" dx="0" dy="-10" result="raised"/>
+      <feComposite in="SourceGraphic" in2="raised" operator="out"/>
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <clipPath id="mail-tile">
+      <path d="M96 356C96 319.8 96.37 283.31 103.9 247.9C111.43 212.49 126.91 178.11 152.51 152.51C178.11 126.91 212.49 111.43 247.9 103.9C283.31 96.37 319.8 96 356 96L668 96C704.2 96 740.69 96.37 776.1 103.9C811.51 111.43 845.89 126.91 871.49 152.51C897.09 178.11 912.57 212.49 920.1 247.9C927.63 283.31 928 319.8 928 356L928 668C928 704.2 927.63 740.69 920.1 776.1C912.57 811.51 897.09 845.89 871.49 871.49C845.89 897.09 811.51 912.57 776.1 920.1C740.69 927.63 704.2 928 668 928L356 928C319.8 928 283.31 927.63 247.9 920.1C212.49 912.57 178.11 897.09 152.51 871.49C126.91 845.89 111.43 811.51 103.9 776.1C96.37 740.69 96 704.2 96 668L96 356Z"/>
+    </clipPath>
+    <linearGradient id="mail-flap-side" gradientUnits="userSpaceOnUse" x1="512" y1="284" x2="512" y2="512">
+      <stop offset="0" stop-color="#FFDEB0"/>
+      <stop offset="1" stop-color="#FFC87B"/>
+    </linearGradient>
+    <linearGradient id="mail-flap-face" gradientUnits="userSpaceOnUse" x1="512" y1="302" x2="512" y2="512">
+      <stop offset="0" stop-color="#FFF1E0"/>
+      <stop offset="1" stop-color="#FFDDB6"/>
+    </linearGradient>
+    <filter id="mail-flap-shadow" filterUnits="userSpaceOnUse" x="160" y="240" width="704" height="352">
+      <feGaussianBlur stdDeviation="8"/>
+      <feOffset dx="0" dy="10"/>
+    </filter>
+    <clipPath id="mail-shape">
+      <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z"/>
+    </clipPath>
+    <clipPath id="mail-flap">
+      <path d="M268 302H756A56 56 0 0 1 812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358A56 56 0 0 1 268 302Z"/>
+    </clipPath>
+  </defs>
+  <path d="M96 356C96 319.8 96.37 283.31 103.9 247.9C111.43 212.49 126.91 178.11 152.51 152.51C178.11 126.91 212.49 111.43 247.9 103.9C283.31 96.37 319.8 96 356 96L668 96C704.2 96 740.69 96.37 776.1 103.9C811.51 111.43 845.89 126.91 871.49 152.51C897.09 178.11 912.57 212.49 920.1 247.9C927.63 283.31 928 319.8 928 356L928 668C928 704.2 927.63 740.69 920.1 776.1C912.57 811.51 897.09 845.89 871.49 871.49C845.89 897.09 811.51 912.57 776.1 920.1C740.69 927.63 704.2 928 668 928L356 928C319.8 928 283.31 927.63 247.9 920.1C212.49 912.57 178.11 897.09 152.51 871.49C126.91 845.89 111.43 811.51 103.9 776.1C96.37 740.69 96 704.2 96 668L96 356Z" fill="#000000" fill-opacity="0.30" filter="url(#mail-base-shadow)"/>
+  <path d="M96 356C96 319.8 96.37 283.31 103.9 247.9C111.43 212.49 126.91 178.11 152.51 152.51C178.11 126.91 212.49 111.43 247.9 103.9C283.31 96.37 319.8 96 356 96L668 96C704.2 96 740.69 96.37 776.1 103.9C811.51 111.43 845.89 126.91 871.49 152.51C897.09 178.11 912.57 212.49 920.1 247.9C927.63 283.31 928 319.8 928 356L928 668C928 704.2 927.63 740.69 920.1 776.1C912.57 811.51 897.09 845.89 871.49 871.49C845.89 897.09 811.51 912.57 776.1 920.1C740.69 927.63 704.2 928 668 928L356 928C319.8 928 283.31 927.63 247.9 920.1C212.49 912.57 178.11 897.09 152.51 871.49C126.91 845.89 111.43 811.51 103.9 776.1C96.37 740.69 96 704.2 96 668L96 356Z" fill="url(#mail-base)"/>
+  <g clip-path="url(#mail-tile)">
+    <rect x="96" y="96" width="832" height="832" fill="url(#mail-glow)"/>
+    <rect x="96" y="96" width="832" height="832" fill="url(#mail-sheen)"/>
+    <path d="M96 356C96 319.8 96.37 283.31 103.9 247.9C111.43 212.49 126.91 178.11 152.51 152.51C178.11 126.91 212.49 111.43 247.9 103.9C283.31 96.37 319.8 96 356 96L668 96C704.2 96 740.69 96.37 776.1 103.9C811.51 111.43 845.89 126.91 871.49 152.51C897.09 178.11 912.57 212.49 920.1 247.9C927.63 283.31 928 319.8 928 356L928 668C928 704.2 927.63 740.69 920.1 776.1C912.57 811.51 897.09 845.89 871.49 871.49C845.89 897.09 811.51 912.57 776.1 920.1C740.69 927.63 704.2 928 668 928L356 928C319.8 928 283.31 927.63 247.9 920.1C212.49 912.57 178.11 897.09 152.51 871.49C126.91 845.89 111.43 811.51 103.9 776.1C96.37 740.69 96 704.2 96 668L96 356Z" fill="none" stroke="url(#mail-rim)" stroke-width="4"/>
+    <g transform="translate(0 -16)">
+      <g fill="#833A0E" opacity="0.5" filter="url(#mail-shadow)">
+        <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z"/>
+        <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z" transform="translate(0 28)"/>
+      </g>
+      <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z" transform="translate(0 28)" fill="url(#mail-side)"/>
+      <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z" fill="url(#mail-face)"/>
+      <g clip-path="url(#mail-shape)">
+        <g filter="url(#mail-shade)" fill="#EE6A1A" opacity="0.12">
+          <path d="M268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z"/>
+        </g>
+        <path d="M144 144H880V880H144ZM268 302H756A56 56 0 0 1 812 358V666A56 56 0 0 1 756 722H268A56 56 0 0 1 212 666V358A56 56 0 0 1 268 302Z" fill-rule="evenodd" fill="#FFFFFF" transform="translate(0 4)"/>
+        <g filter="url(#mail-flap-shadow)" opacity="0.30">
+          <path d="M268 302H756A56 56 0 0 1 812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358A56 56 0 0 1 268 302Z" transform="translate(0 18)" fill="#EE6A1A"/>
+        </g>
+        <path d="M212 340H812V358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358Z" transform="translate(0 18)" fill="url(#mail-flap-side)"/>
+        <path d="M268 302H756A56 56 0 0 1 812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358A56 56 0 0 1 268 302Z" fill="url(#mail-flap-face)"/>
+        <g clip-path="url(#mail-flap)">
+          <g filter="url(#mail-shade)" fill="#EE6A1A" opacity="0.12">
+            <path d="M268 302H756A56 56 0 0 1 812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358A56 56 0 0 1 268 302Z"/>
+          </g>
+          <path d="M144 144H880V880H144ZM268 302H756A56 56 0 0 1 812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358A56 56 0 0 1 268 302Z" fill-rule="evenodd" fill="#FFFFFF" transform="translate(0 4)"/>
+          <path d="M812 358L528.84 507.82A36 36 0 0 1 495.16 507.82L212 358" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="6" stroke-linecap="square"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

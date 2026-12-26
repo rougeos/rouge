@@ -1,11 +1,11 @@
 ---
 id: T1583
 title: Apps: an app that starts as the desktop goes away or comes back can crash
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T07:12Z
+updated: 2026-12-26T08:44Z
 parent: T1522
 ---
 
@@ -70,3 +70,12 @@ As installed, Files' unit follows the session, so a person hardly meets this. An
 - 2026-12-26T07:12Z The two new cases alone, both repairs: 6 of 6 PASS in 5.9 s (20261226-071031-0073), under the 40 s a part allows.
 - 2026-12-26T07:12Z assigned: kit-coordinator
 - 2026-12-26T07:12Z Read and accepted by the coordinator, code and check. The renderer's patch goes on our fork and into the pin with the next build (the twenty-fifth); the workflow's x86_64 and macOS runs are read there.
+- 2026-12-26T07:43Z In the next build's branch, kit/joint-cc, with the renderer's repair; the tree is being compiled.
+- 2026-12-26T08:44Z done
+
+## Result
+
+On main in 043999e07 and 6fef9b629: an app that starts just as the desktop goes away ends with a status of its own and says why; kit run 51917766697 and desktop run 51917092449, read job by job.
+- There were two faults. In one the app crashed as it took its connection down in the wrong order, in the other it turned for ever without a desktop.
+- Two new cases of the check compositor-gone hold both.
+- Not shown: that the crash once seen on an image was this one.

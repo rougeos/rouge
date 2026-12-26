@@ -210,3 +210,20 @@ and the look would change) and the rounded corners.
 A video in a window can only go to a plane, and an app's picture to the screen, if the app draws
 into the card's memory. Apps that draw into ordinary memory are copied to the card each time, which
 none of the cuts above removes.
+
+## A few passes that take several times as long (T1582)
+
+On a real machine a few passes, at even distances, took several times as long as the others. The
+time was inside the graphics library, on whichever call of ours came next, and not in our code. It
+comes where a pass hands its work to the card, after a set number of such hand-overs, whatever else
+the pass does: more draws or more settings change nothing.
+
+One of the hand-overs was ours. The blur told the card at each step of its filter that the old
+pixels of the step's picture did not matter, and that call is handed over on its own. A clear of the
+whole picture says the same to a card that draws in tiles, and is not. The filter clears now, and
+the pictures are the same to the byte. The long pass comes less often, but it has not gone: each
+window drawn still adds hand-overs of the library's own, so on a busy desktop it comes more often
+than over a single window.
+
+The software painter pays a little for the clear, since it has to write the pixels. Only our own
+checks use it: a session with no card draws with the processor's painter, which this does not touch.
