@@ -63,7 +63,9 @@ done
 RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$top/desktop/compositor/rust-toolchain.toml")
 export RUSTUP_TOOLCHAIN CARGO_TARGET_DIR=$work/target
 fetch cargo fetch -q --locked || unjudged "the bridge's crates cannot be fetched"
-cargo build --release --locked --offline --bin xwayland-satellite > "$work/build.log" 2>&1 \
+# As the base builds it, but not optimized: that halves the build (50 s to 24 s on the
+# workflow's runner), and nothing here depends on the bridge's speed.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=0 cargo build --release --locked --offline --bin xwayland-satellite > "$work/build.log" 2>&1 \
   || { tail -30 "$work/build.log"; red "the bridge does not build"; }
 printf '#!/bin/sh\nexec "%s" "$@" %s\n' "$work/target/release/xwayland-satellite" "$args" > "$work/bridge"
 chmod 755 "$work/bridge"
