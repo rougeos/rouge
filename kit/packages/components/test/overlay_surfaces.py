@@ -986,8 +986,7 @@ def held(work):
         settle(a)
         before = picked()
         click(ctl, *centre("edge"))
-        is_again = bool(wait_for(lambda: is_open(a) and rows(), 5))
-        settle(a)
+        is_again = bool(wait_for(lambda: is_open(a) and rows(), 5)) and stays()
         if is_again:
             click(ctl, *rows()["Alpha"])
         closed = shut()
