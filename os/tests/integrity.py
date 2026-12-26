@@ -2890,7 +2890,9 @@ def t_own_language():
             "sign-outs and after the service's stop and start, and is gone once the account is wiped")
     here = os.path.dirname(os.path.abspath(__file__))
     got, ev = {}, []
-    v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"])
+    # The TEST image has a sign-in screen where this credential asks for it.
+    v = vm(overlay("G25"), "G25", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-smbios",
+                                              "type=11,value=io.systemd.credential:rouge.test.greeter=1"])
     try:
         v.start()
         v.login(300)

@@ -26,10 +26,10 @@ OWN, COMPUTERS, IMAGES = (("fr_CH.UTF-8", "French (Switzerland)"), ("de_DE.UTF-8
 # A program in a session: the name of the layout in the first keymap that the
 # compositor gives it. Only what that takes of Wayland's wire format.
 LAYOUT = r'''
-import glob, os, re, socket, struct
+import os, re, socket, struct
 s = socket.socket(socket.AF_UNIX)
 s.settimeout(10)
-s.connect([p for p in glob.glob(os.environ["XDG_RUNTIME_DIR"] + "/wayland-*") if re.search(r"-\d+$", p)][0])
+s.connect(os.environ["XDG_RUNTIME_DIR"] + "/" + os.environ["WAYLAND_DISPLAY"])
 def send(thing, call, args):
     s.sendall(struct.pack("=II", thing, 8 + len(args) << 16 | call) + args)
 send(1, 1, struct.pack("=I", 2))                                    # wl_display.get_registry
@@ -105,7 +105,9 @@ def visit(name, user, uid, own):
     neither LANGUAGE nor an LC_ of any kind; and so is the keyboard."""
     lang, layout = own
     want = {"LANG": lang}
-    as_user = (f"setpriv --reuid={uid} --regid={uid} --init-groups env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{uid} ")
+    # Started by the person's service manager, as their programs are.
+    program = (f"setpriv --reuid={uid} --regid={uid} --init-groups env -i PATH=/usr/bin XDG_RUNTIME_DIR=/run/user/{uid} "
+               "systemd-run --user -q --pipe --wait --expand-environment=no")
 
     def has(what, got):
         check(f"{name}_{what}", got == want, got)
@@ -114,7 +116,7 @@ def visit(name, user, uid, own):
     rc, said = sh(f"rouge-session start {user} 2>&1")
     check(f"{name}_signed_in", ok and rc == 0, said)
     has("manager", of_process(out(f"systemctl show -P MainPID user@{uid}.service")))
-    has("program", languages(out(f"{as_user} systemd-run --user -q --pipe --wait env").splitlines()))
+    has("program", languages(out(f"{program} env").splitlines()))
     has("compositor", of_process(out(f"systemctl show -P MainPID rouge-session@{user}.service")))
     for stack in ("login", "sshd"):
         has(stack, languages(out(f"systemd-run -q --pipe --wait -p User={user} -p PAMName={stack} env").splitlines()))
@@ -130,7 +132,7 @@ def visit(name, user, uid, own):
     given = []
 
     def layout_given():
-        given.append(sh(f"{as_user} python3 -c \"$LAYOUT\" 2>&1", env={"LAYOUT": LAYOUT})[1])
+        given.append(sh(f"{program} python3 -c \"$LAYOUT\" 2>&1", env={"LAYOUT": LAYOUT})[1])
         return given[-1] == layout
 
     check(f"{name}_layout", wait(layout_given, 15), (f"after {len(given)}", given[0], given[-1]))
