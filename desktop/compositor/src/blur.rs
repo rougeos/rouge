@@ -1032,6 +1032,8 @@ struct Entry<T> {
     /// Its box in the last frame, if that had a picture, and when it last became another.
     last: Option<Rect>,
     moved_at: Option<Instant>,
+    /// When its box last changed size.
+    resized_at: Option<Instant>,
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
@@ -1053,6 +1055,7 @@ impl<T> Entry<T> {
             stirred: Stirred::default(),
             last: None,
             moved_at: None,
+            resized_at: None,
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
@@ -1749,15 +1752,17 @@ where
     let mut spare = drop_unfit(&mut cache.entries, &fits, scale, spare);
     // The working pictures of sizes no longer called for go before any are made: a window
     // being resized leaves none behind. Called for: what each material's blur reads now,
-    // what its wide picture was made from, and, while it is moved without a change of size,
-    // a grid's step either way, since what it reads changes by that as it goes.
+    // what its wide picture was made from, and, while it is moved and not resized, a grid's
+    // step either way, since what it reads changes by that as it goes.
     let reads: Vec<_> = fits
         .iter()
         .map(|(key, at)| {
             let entry = cache.entries.get(key);
             let made = entry.filter(|e| e.tex.is_some()).map(|e| e.made.region.size);
+            let is_recent = |when: Option<Instant>| when.is_some_and(|t| t0.saturating_duration_since(t) < REST);
             let is_moved = entry.is_some_and(|e| {
-                e.last.is_some_and(|last| last.size == at.size && (last != *at || e.moved_at.is_some_and(|t| t0.saturating_duration_since(t) < REST)))
+                let is_moving = e.last.is_some_and(|last| last.size == at.size && (last != *at || is_recent(e.moved_at)));
+                is_moving && !is_recent(e.resized_at)
             });
             (region_of(*at, out_rect, scale).size, made, is_moved)
         })
@@ -1815,6 +1820,9 @@ where
         let moves = entry.last.is_some_and(|last| last != at);
         if moves {
             entry.moved_at = Some(t0);
+        }
+        if entry.last.is_some_and(|last| last.size != at.size) {
+            entry.resized_at = Some(t0);
         }
         let reusable = entry.tex.is_some() && entry.made.drawn_at(&made).is_some();
         let moved = entry.made.at.loc != at.loc;

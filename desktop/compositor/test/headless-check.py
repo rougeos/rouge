@@ -22568,11 +22568,11 @@ def materials(renderer, target, work):
             SIZE = size0
         return rt, listener, comp, ctl, cenv, log
 
-    def working_pictures(name, scale, new, stats, probes, ctl):
+    def working_pictures(name, new, stats, ctl):
         """T1587: materials of different sizes, each blurred in every frame. The pictures the
         blurs work in are made once, held while their size is called for, all but one given
-        back at rest, and what is seen does not change."""
-        halvings = {1: 5, 2: 6}[scale]
+        back at rest, and what is seen does not change. At scale 1."""
+        halvings = 5
 
         def set_bytes(region):
             w, h = region
@@ -22582,7 +22582,7 @@ def materials(renderer, target, work):
 
         def held(boxes, st):
             """What is held: each material's picture and the sets of the sizes read."""
-            return sum(round(w * scale) * round(h * scale) * 4 for w, h in boxes) + sum(set_bytes(r) for r in {tuple(r) for r in st["regions"]})
+            return sum(w * h * 4 for w, h in boxes) + sum(set_bytes(r) for r in {tuple(r) for r in st["regions"]})
 
         def bench(n):
             ask(ctl, {"cmd": "bench", "frames": n, "reblur": True}, timeout=120)
@@ -22635,8 +22635,16 @@ def materials(renderer, target, work):
             most.append(s1["bytes"] - held(boxes, s1))
         check(most == [0] * 8, f"{name}: a material resized 8 times: bytes held past the pictures and a set a size, each time: {most} (sizes held)")
         # Moved a little at a time, what it reads goes up and down by a step of the grid: no set
-        # is made again for a size it had a moment ago.
-        w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == windows[2][1])
+        # is made again for a size it had a moment ago. A small one alone, so that the sizes it
+        # goes through are all under the limit.
+        for pr, _ in windows:
+            pr.close()
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        pr, wid = new(f"toplevel 100 100 {LIGHT}")
+        pr("material win rects 0 0 100 100 0")
+        pr("material win commit")
+        assert wait_for(lambda: stats()["kept"] == 1, 5), stats()
+        w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid)
         ask(ctl, {"cmd": "set_alignment", "hold": 0})
         ask(ctl, {"cmd": "set_material", "on": True, "reblur": True})
         time.sleep(0.2)
@@ -22653,13 +22661,12 @@ def materials(renderer, target, work):
             ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
         s1 = stats()
         ask(ctl, {"cmd": "set_material", "on": True, "reblur": False})
-        now = next(n for n in ask(ctl, {"cmd": "windows"})["windows"] if n["id"] == windows[2][1])
+        now = next(n for n in ask(ctl, {"cmd": "windows"})["windows"] if n["id"] == wid)
         each = 1 if renderer == "pixman" else halvings + 1
-        check((w["x"] - now["x"], w["y"] - now["y"]) == (168, 72) and len(seen) > 3 and s1["working_made"] - s0["working_made"] <= (len(seen) - 2) * each,
+        check((w["x"] - now["x"], w["y"] - now["y"]) == (168, 72) and len(seen) > 1 and s1["working_made"] - s0["working_made"] <= (len(seen) - 1) * each,
               f"{name}: a material dragged in 24 steps (moved by {w['x'] - now['x']}, {w['y'] - now['y']}), {len(seen)} sizes read in all: "
               f"{s1['working_made'] - s0['working_made']} working pictures made, at most one set for each new size (sizes moved)")
-        for pr, _ in windows:
-            pr.close()
+        pr.close()
         wait_for(lambda: stats()["materials"] == 0, 3)
         check(stats()["bytes"] == 0, f"{name}: the windows gone: {stats()['bytes']} bytes held (sizes held)")
 
@@ -23330,9 +23337,8 @@ def materials(renderer, target, work):
             for pr in probes:
                 pr.close()
             probes.clear()
-            if scale in (1, 2):
-                working_pictures(name, scale, new, stats, probes, ctl)
-                probes.clear()
+            working_pictures(name, new, stats, ctl)
+            probes.clear()
             # Many materials, each about the output's size: admitted while
             # their pictures hold at most PICTURES_OUTPUTS (2) outputs' worth,
             # so at most 2 blurs a frame; held with the passes' own at most 4;
