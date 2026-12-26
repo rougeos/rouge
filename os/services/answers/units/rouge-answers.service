@@ -68,7 +68,8 @@ SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Its numbers: 37 threads, made at the start (the accepting one, and PER_UID +
-# TOTAL = 4 + 32 that serve). MEMORY
+# TOTAL = 4 + 32 that serve). Memory: a peak of 21 MB seen with two people at
+# every limit, each with four calls whose answers they did not read.
 MemoryMax=64M
 MemorySwapMax=0
 TasksMax=37

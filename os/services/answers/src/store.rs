@@ -101,12 +101,12 @@ pub struct Store {
     swept: AtomicBool,
 }
 
-/// Why, for the journal: the first twenty, then one in a hundred, so that no
+/// Why, for the journal: the first twenty, then one in a thousand, so that no
 /// caller can fill it.
 fn failed(what: &str, e: impl std::fmt::Display) -> Error {
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed) + 1;
-    if n <= 20 || n % 100 == 0 {
+    if n <= 20 || n % 1000 == 0 {
         eprintln!("rouge-answers: {what}: {e} ({n} failed so far)");
     }
     Error::Failed

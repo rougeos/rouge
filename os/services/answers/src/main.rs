@@ -50,7 +50,7 @@ fn handle(store: &Store, mut s: UnixStream, c: Caller) {
         // the journal.
         static N: AtomicU64 = AtomicU64::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
-        if n % 100 == 0 {
+        if n % 1000 == 0 {
             eprintln!("rouge-answers: uid {} ({}): not allowed ({} so far)", c.uid(), c.class(), n + 1);
         }
         Error::NotAllowed.reply()
