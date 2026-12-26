@@ -5,9 +5,7 @@ status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:41Z
 parent: T854
 preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: the accent as text (compare)
 ---
@@ -37,6 +35,10 @@ You asked for lighter menu shortcuts in T125, so option 2 keeps those as they ar
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T08:41Z wrote: I provided more feedback.
+
 ## Thread
 
 - 2026-12-23T15:01Z agent, iteration 1: Faint text, before and after, in three pages. Nothing in the library has changed.
@@ -46,6 +48,10 @@ Lean: 1
   - Yellow words on white are 1.9 to 1. I propose a darker shade for words in light; dark stays as it is. The third page shows it for every accent, beside a version with no accent at all.
   - One thing goes against what you asked before: you wanted menu shortcuts lighter (T125). The second page shows them both ways.
   - Please look in light and in dark. The question is in your inbox. Your turn.
+- 2026-12-26T08:41Z owner: - I'm good with your proposals. Though when you say "2.4 light, 3.0 dark", should that be a standard color?
+  - I don't think we should use the accent as text for now. Let's go with black/white.
+  - For when a window is in background, I think the sidebar text too should move to 2nd gray.
+- 2026-12-26T08:41Z agent, state: Read. Drawing your three points: a standard color for disabled, black and white in place of the accent as text, and the sidebar's text in a background window.
 
 ## Done when
 
@@ -90,3 +96,9 @@ Lean: 1
   - It is a copy of the launcher's panel, cut short under its rows, and shows the launcher only. A menu's shortcuts and group labels have the same case and are named in the document.
   - Tried in its place under the Settings pair of the second page: it fits, at 1040 points of the 1096 there are. Moving it there is all that is left when the owner has answered.
   - Checked: types, the structure check, five entries rendered with 0 failed, the pair read in light and dark. No workflow run, no Linux render.
+- 2026-12-26T08:41Z The owner answered in the thread, 2026-12-26T08:41Z, in their words:
+  - "I'm good with your proposals. Though when you say "2.4 light, 3.0 dark", should that be a standard color?"
+  - "I don't think we should use the accent as text for now. Let's go with black/white."
+  - "For when a window is in background, I think the sidebar text too should move to 2nd gray."
+  - Next: the three points and the open case (small second-gray text on the material, dark, over a white window) drawn as the next iteration.
+- 2026-12-26T08:41Z answered: I provided more feedback.

@@ -60,9 +60,9 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
             MenuPlace::Element(key) => PopupAnchor::Key(key),
             MenuPlace::Point(x, y) => PopupAnchor::Point(x, y),
         };
-        tx.popup_menu(shown, anchor, move |_: &mut Host, picked, _| {
+        tx.popup_menu(shown, anchor, move |h: &mut Host, picked, tx: &mut rune::Tx| {
             let value = picked.and_then(|n| values.get(n.parse::<usize>().ok()?).cloned());
-            crate::emit(Event::SystemMenuClosed { id, value });
+            crate::emit(Event::SystemMenuClosed { id, value, early: crate::signals::early(h, tx, 0) });
         });
         false
     };

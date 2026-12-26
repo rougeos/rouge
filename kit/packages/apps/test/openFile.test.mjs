@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp, takePress } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -418,7 +418,7 @@ test("a user manager that is not there for a moment is waited for, and this app 
     assert.deepEqual(await asked, { kind: "delivered", app });
     await until(() => existsSync(at("bin/waited.parent")), "report of its parent");
     assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
-    assert.deepEqual(JSON.parse(readFileSync(at("waited.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);
+    assert.deepEqual(JSON.parse(readFileSync(at("waited.json"), "utf8")).properties.Environment, ["DESKTOP_STARTUP_ID=of-the-press", "XDG_ACTIVATION_TOKEN=of-the-press"]);
   } finally {
     delete process.env.KIT_TEST_PRESS_TOKEN;
     process.env.KIT_TEST_USER_MANAGER = "0";
@@ -747,15 +747,17 @@ test("an app that was ending is not started again for a request given up meanwhi
   assert.ok(existsSync(at("ending.started")));
 });
 
-// A crash as a person meets it: the program holds its name until the system has written its memory out, half a
-// second here. Only a system that hands it to a program waits (core(5)).
+// A crash as a person meets it: the program holds its name until the system has written its memory out. Only a
+// system that hands it to a program waits (core(5)). The open gives that writing 10 s, the product's own bound, so
+// the program holds no more than it needs to be there still when it is asked: with 400 MB a busy computer took
+// longer than that in 1 run of 3.
 const noCores = () => !readFileSync("/proc/sys/kernel/core_pattern", "utf8").startsWith("|") && "this system writes no crashed program's memory out";
 test("a press while a crashed app is still there goes to its next process, once", { ...options, skip: skip || (!process.env.CI && noCores()) }, async () => {
   const id = "org.example.Crashed";
   entry(id, "DBusActivatable=true");
   rmSync(at("taken.json"), { force: true });
   service(id, `echo $$ >${at("crashed.pid")}; exec python3 ${fileURLToPath(new URL("standIn.py", import.meta.url))} taking ${id} ${at("taken.json")}`);
-  const app = await running(id, KIND, { KIT_TEST_MEMORY_MB: "400" });
+  const app = await running(id, KIND, { KIT_TEST_MEMORY_MB: "100" });
   const isWrittenOut = () => /^CoreDumping:\s*1$/m.test(readFileSync(`/proc/${app.pid}/status`, "utf8"));
   app.kill("SIGSEGV");
   await until(isWrittenOut, "crash");
@@ -766,6 +768,68 @@ test("a press while a crashed app is still there goes to its next process, once"
   children.push(Number(readFileSync(at("crashed.pid"), "utf8")));
   assert.deepEqual(taken(), [{ files: [pathToFileURL(String(path)).href], token: null }]);
   process.kill(children.at(-1), "SIGKILL");
+});
+
+// The same crash a moment later, held still: the program's first thread has let go of its memory, so nothing of it
+// can be read, and another thread still has the name.
+/** Runs `code`, a module, in a process of its own that says what it takes a name's holder for, a line a look. */
+const traced = (code) => {
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, KIT_TRACE_LAUNCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(child.pid);
+  const heard = { child, said: "", trace: "", looks: () => heard.trace.split('"read":"Dying"').length - 1, ended: once(child, "close") };
+  child.stdout.on("data", (text) => (heard.said += text));
+  child.stderr.on("data", (text) => (heard.trace += text));
+  return heard;
+};
+const asks = (path) => `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+  process.stdout.write(JSON.stringify(await openFile(${JSON.stringify(path.toString())})));`;
+/** A stand-in for `id` whose first thread has ended. */
+const leaving = async (id) => {
+  const app = await standIn("leaving", id);
+  await until(() => !/^VmSize:/m.test(readFileSync(`/proc/${app.pid}/status`, "utf8")), "end of its first thread");
+  return app;
+};
+test("a press while an app's first thread has gone waits for its name, and goes to its next process", options, async () => {
+  const id = "org.example.Leaving";
+  entry(id, "DBusActivatable=true");
+  rmSync(at("taken.json"), { force: true });
+  service(id, `echo $$ >${at("leaving.pid")}; exec python3 ${fileURLToPath(new URL("standIn.py", import.meta.url))} taking ${id} ${at("taken.json")}`);
+  const app = await leaving(id);
+  const path = file("leaving.kit");
+  const asking = traced(asks(path));
+  await until(() => asking.looks() || asking.child.exitCode !== null, "look at the name's holder");
+  app.kill("SIGKILL");
+  await asking.ended;
+  assert.deepEqual(JSON.parse(asking.said), { kind: "delivered", app: { id, name: id } }, asking.trace);
+  children.push(Number(readFileSync(at("leaving.pid"), "utf8")));
+  assert.deepEqual(taken(), [{ files: [pathToFileURL(String(path)).href], token: null }]);
+  process.kill(children.at(-1), "SIGKILL");
+});
+
+// A program that ends its first thread and goes on looks the same, for as long as it runs.
+test("a name that stays with such a process is waited for a bounded time, and the caller is told", options, async () => {
+  const id = "org.example.Staying";
+  entry(id, "DBusActivatable=true");
+  const app = await leaving(id);
+  const from = (start) => Math.round(performance.now() - start);
+  // A second start of the app waits 1 s, and looks every 50 ms.
+  let start = performance.now();
+  const second = traced(`import { loadHost } from "@rouge-kit/react/platform";
+    try { loadHost().claimInstance(${JSON.stringify(id)}, [], false, true, false); } catch (error) { process.stdout.write(error.message); }`);
+  await second.ended;
+  const claimed = { ms: from(start), looks: second.looks() };
+  assert.equal(second.said, `${id} has not let its name go after 1 s: start it again`, second.trace);
+  assert.ok(claimed.ms >= 1000 && claimed.looks > 1 && claimed.looks <= 22, JSON.stringify(claimed));
+  // An open waits 10 s, and looks every 20 ms.
+  start = performance.now();
+  const asking = traced(asks(file("staying.kit")));
+  await asking.ended;
+  const opened = { ms: from(start), looks: asking.looks() };
+  assert.deepEqual(JSON.parse(asking.said), { kind: "startFailed", app: { id, name: id } }, asking.trace.slice(-600));
+  assert.match(asking.trace, /can be sent nothing, and has not let the name go after 10 s/);
+  assert.ok(opened.ms >= 10_000 && opened.looks > 1 && opened.looks <= 502, JSON.stringify(opened));
+  console.log(`staying: a second start ${JSON.stringify(claimed)}, an open ${JSON.stringify(opened)}`);
+  app.kill("SIGKILL");
 });
 
 test("an app of the system's with no unit of the system's is not used, running or not", options, async () => {
@@ -914,7 +978,8 @@ test("an app is started by its id, with no file, or comes forward when it runs",
 test("the press's token goes to the app that is opened, by each of the three ways", options, async () => {
   const bus = "org.example.Taking";
   const line = "org.example.Exec";
-  const token = 'printf "%s" "${XDG_ACTIVATION_TOKEN-none}" >"$0.part"; mv "$0.part" "$0.token"';
+  // What it says is the token under both of its names, or each when they differ (T1296).
+  const token = 'new=${XDG_ACTIVATION_TOKEN-none} old=${DESKTOP_STARTUP_ID-none}; [ "$new" = "$old" ] || new="$new, $old"; printf "%s" "$new" >"$0.part"; mv "$0.part" "$0.token"';
   const said = async () => {
     await until(() => existsSync(at("bin/token.token")), "token of the program");
     const text = readFileSync(at("bin/token.token"), "utf8");
@@ -927,6 +992,9 @@ test("the press's token goes to the app that is opened, by each of the three way
   const app = await standIn("taking", bus, at("taken.json"));
   const [a, b, other] = [file("press a.kit"), file("press b.kit"), file("press.other")].map(String);
   process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
+  // What this process itself was left is never handed on.
+  const left = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+  for (const name of left) process.env[name] = "left-to-this-one";
   let manager;
   try {
     await startApp(bus);
@@ -938,12 +1006,27 @@ test("the press's token goes to the app that is opened, by each of the three way
     assert.equal(await said(), "none");
     await openFiles([other, a]);
     assert.equal(await said(), "of-the-press");
+    // The desktop is told which app it is for, also where that is found from the file (T662).
+    process.env.KIT_TEST_PRESS_TOKEN = "for-{app}";
+    await startApp(line);
+    assert.equal(await said(), `for-${line}`);
+    await openFileWith(other, line);
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other);
+    assert.equal(await said(), `for-${line}`);
+    // A press taken first and handed on later, once: used again it is none, never the latest instead.
+    const press = takePress();
+    await openFile(other, { press });
+    assert.equal(await said(), `for-${line}`);
+    await openFile(other, { press });
+    assert.equal(await said(), "none");
+    process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
     manager = await standIn("manager", at("asked.json"));
     await startApp(line);
-    assert.deepEqual(JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);
+    assert.deepEqual(JSON.parse(readFileSync(at("asked.json"), "utf8")).properties.Environment, ["DESKTOP_STARTUP_ID=of-the-press", "XDG_ACTIVATION_TOKEN=of-the-press"]);
     await until(() => existsSync(at("bin/token.token")), "end of the program");
   } finally {
-    delete process.env.KIT_TEST_PRESS_TOKEN;
+    for (const name of ["KIT_TEST_PRESS_TOKEN", ...left]) delete process.env[name];
     if (manager) await endManager(manager);
   }
   await startApp(bus);

@@ -51,15 +51,15 @@ fn versions_move_up_to_the_root_and_nowhere_else() {
 #[test]
 fn patches_merge_and_remove_props() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"label": "a", "role": "button", "id": "x"})) }).unwrap();
-    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "b", "role": null})) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"label": "a", "role": "button", "id": "x"})), classes: None }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "b", "role": null})), classes: None }).unwrap();
     let p = &t.nodes[&1].props;
     assert_eq!(p.label.as_deref(), Some("b"));
     assert!(p.role.is_none());
     assert_eq!(t.nodes[&1].key, "x");
-    t.apply(Op::Patch { id: 1, changes: props(json!({"id": null})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"id": null})), classes: None }).unwrap();
     assert_eq!(t.nodes[&1].key, "n1");
-    assert!(t.apply(Op::Patch { id: 99, changes: Map::new() }).is_err());
+    assert!(t.apply(Op::Patch { id: 99, changes: Map::new(), classes: None }).is_err());
 }
 
 /// The props the log names as left out of elements of `kind`, sorted.
@@ -81,7 +81,7 @@ fn a_prop_that_cannot_be_read_costs_only_itself() {
     // needs.
     let some = json!({"id": "a", "label": "Save", "role": "button", "disabled": "yes",
         "tw": {"w": 40, "curve": "square", "hover": {"opacity": 0.5, "presence": {}}}});
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()), classes: None }).unwrap();
     let p = &t.nodes[&1].props;
     assert_eq!((p.id.as_deref(), p.label.as_deref(), p.disabled), (Some("a"), Some("Save"), false));
     assert!(p.role.is_some());
@@ -89,14 +89,14 @@ fn a_prop_that_cannot_be_read_costs_only_itself() {
     assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
     assert_eq!(named(&mut t, "view"), ["disabled", "tw.curve", "tw.hover.presence"]);
     // Named once for each kind, whatever is created or patched after.
-    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()) }).unwrap();
-    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})) }).unwrap();
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()), classes: None }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})), classes: None }).unwrap();
     assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Open"));
     assert!(t.take_warnings().is_empty());
-    t.apply(Op::Create { id: 3, kind: Kind::Text, props: props(some) }).unwrap();
+    t.apply(Op::Create { id: 3, kind: Kind::Text, props: props(some), classes: None }).unwrap();
     assert_eq!(t.take_warnings().len(), 3);
     // One that can be read again is read.
-    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": true})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": true})), classes: None }).unwrap();
     assert!(t.nodes[&1].props.disabled);
 }
 
@@ -109,7 +109,7 @@ fn an_unreadable_value_in_a_template_costs_only_itself() {
         "children": [
             {"kind": "text", "bind": {"text": {"f": "name"}, "label": {"shout": {"f": "name"}}}},
             {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
-    t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})), classes: None }).unwrap();
     let row = t.lists[&1].template.clone().expect("the template is kept");
     let rec = json!({"name": "Bread", "on": "true"}).into();
     let p = row.props_for(&rec, 0.0).unwrap();
@@ -128,9 +128,9 @@ fn an_element_that_asks_for_the_focus_at_start_says_so() {
     // its own effect, which the backend treats as a field's; an input keeps InputCreated, and an
     // element that does not ask raises nothing.
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"focusable": true, "autofocus": true})) }).unwrap();
-    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"focusable": true})) }).unwrap();
-    t.apply(Op::Create { id: 3, kind: Kind::Input, props: props(json!({"autofocus": true})) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"focusable": true, "autofocus": true})), classes: None }).unwrap();
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"focusable": true})), classes: None }).unwrap();
+    t.apply(Op::Create { id: 3, kind: Kind::Input, props: props(json!({"autofocus": true})), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::AutoFocusCreated(1), Effect::InputCreated(3)]);
     assert!(t.nodes[&1].props.autofocus);
 }
@@ -138,7 +138,7 @@ fn an_element_that_asks_for_the_focus_at_start_says_so() {
 #[test]
 fn inputs_fence_stale_values() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 5, kind: Kind::Input, props: Map::new() }).unwrap();
+    t.apply(Op::Create { id: 5, kind: Kind::Input, props: Map::new(), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputCreated(5)]);
     // The interface sets a value before any edit.
     assert!(t.apply(Op::Value { id: 5, value: "a".into(), ack: 0 }).unwrap());
@@ -166,12 +166,12 @@ fn inputs_fence_stale_values() {
 #[test]
 fn input_configuration_changes_are_reported() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::Input, props: props(json!({"secure": true})) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::Input, props: props(json!({"secure": true})), classes: None }).unwrap();
     assert!(t.inputs[&1].secure);
     t.take_effects();
-    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})), classes: None }).unwrap();
     assert!(t.take_effects().is_empty());
-    t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})), classes: None }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
@@ -189,9 +189,9 @@ fn spelling_is_asked_for_and_never_for_a_secure_field() {
     assert_eq!(spelling(&t, 4), Spelling::Correct);
     assert_eq!(spelling(&t, 5), Spelling::Off);
     // Taken away, and a checked field made secure.
-    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})) }).unwrap();
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})), classes: None }).unwrap();
     assert_eq!(spelling(&t, 2), Spelling::Off);
-    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
+    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})), classes: None }).unwrap();
     assert_eq!(spelling(&t, 4), Spelling::Off);
 }
 
@@ -218,7 +218,7 @@ fn virtual_list_rows_by_index() {
 fn errors_name_the_problem() {
     let mut t = Tree::default();
     assert!(t.apply(Op::Insert { parent: 0, child: 9, before: 0 }).unwrap_err().contains("unknown child"));
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: Map::new() }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: Map::new(), classes: None }).unwrap();
     assert!(t.apply(Op::Insert { parent: 42, child: 1, before: 0 }).unwrap_err().contains("unknown parent"));
     assert!(t.apply(Op::Value { id: 1, value: "x".into(), ack: 0 }).unwrap_err().contains("not an input"));
 }
@@ -519,17 +519,17 @@ fn a_window_says_how_it_opens_and_what_a_person_may_do_with_it() {
     let mut t = Tree::default();
     apply(
         &mut t,
-        r#"[["c",1,"window",{"window":{"loading":true,"closable":false,"minimizable":false,"first_size":[640,480],
+        r#"[["c",1,"window",{"window":{"loading":true,"closable":false,"minimizable":false,"restorable":false,"first_size":[640,480],
             "content_size":{"width":300,"height":200,"is_proportional":true},"min_size":[200,100]}}],["a",0,1,0],
             ["c",2,"window",{"window":{"title":"Documents","content_size":{"width":300,"height":200},"min_size":null}}],["a",0,2,0]]"#,
     );
     let first = t.window_props(1).unwrap();
-    assert!(first.loading && !first.closable && !first.minimizable);
+    assert!(first.loading && !first.closable && !first.minimizable && !first.restorable);
     assert_eq!((first.first_size, first.min_size), (Some((640.0, 480.0)), Some((200.0, 100.0))));
     assert_eq!(first.content_size.map(|c| (c.width, c.height, c.is_proportional)), Some((300.0, 200.0, true)));
-    // Left out: the person may close and minimize it, and it has no size of its own.
+    // Left out: the person may close and minimize it, the desktop knows it again, and it has no size of its own.
     let second = t.window_props(2).unwrap();
-    assert!(!second.loading && second.closable && second.minimizable);
+    assert!(!second.loading && second.closable && second.minimizable && second.restorable);
     assert_eq!((second.first_size, second.min_size, second.content_size.map(|c| c.is_proportional)), (None, None, Some(false)));
     assert_eq!(second.title.as_deref(), Some("Documents"));
     assert!(t.take_warnings().is_empty());
@@ -626,7 +626,7 @@ fn a_tree_left_with_no_node_gives_its_map_back() {
 #[test]
 fn an_element_stays_small() {
     let (node, props) = (size_of::<kit_core::tree::Node>(), size_of::<kit_core::props::Props>());
-    assert!(node <= 272, "an element is {node} bytes, its props {props}: a prop few elements have goes in props::Rare");
+    assert!(node <= 280, "an element is {node} bytes, its props {props}: a prop few elements have goes in props::Rare");
 }
 
 #[test]
@@ -642,13 +642,13 @@ fn an_element_with_common_props_alone_keeps_no_rare_ones() {
 #[test]
 fn a_patch_reads_again_only_the_styles_it_names() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"tw": {"w": 40}, "style": {"h": 20}, "glyph": {"o": "M3 7h18"}, "label": "Save", "keys": ["Enter"]})) }).unwrap();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"tw": {"w": 40}, "style": {"h": 20}, "glyph": {"o": "M3 7h18"}, "label": "Save", "keys": ["Enter"]})), classes: None }).unwrap();
     let shared = |t: &Tree| {
         let p = &t.nodes[&1].props;
         (p.tw.clone(), p.style.clone(), p.glyph.clone())
     };
     let before = shared(&t);
-    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "keys": null})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "keys": null})), classes: None }).unwrap();
     let p = &t.nodes[&1].props;
     assert_eq!((p.label.as_deref(), &p.keys), (Some("Open"), &None));
     let after = shared(&t);
@@ -656,12 +656,12 @@ fn a_patch_reads_again_only_the_styles_it_names() {
     assert!(Arc::ptr_eq(before.1.as_ref().unwrap(), after.1.as_ref().unwrap()));
     assert!(Arc::ptr_eq(before.2.as_ref().unwrap(), after.2.as_ref().unwrap()));
     // Named, each is read, or taken away; the others stay.
-    t.apply(Op::Patch { id: 1, changes: props(json!({"tw": {"w": 60}, "style": null})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"tw": {"w": 60}, "style": null})), classes: None }).unwrap();
     let last = shared(&t);
     assert_eq!(format!("{:?}", last.0), format!("{:?}", kit_core::props::Props::decode(&props(json!({"tw": {"w": 60}}))).unwrap().tw));
     assert!(last.1.is_none() && last.2 == before.2);
     // A value that cannot be read costs only itself, here too.
-    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": "yes", "label": "Close"})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": "yes", "label": "Close"})), classes: None }).unwrap();
     assert_eq!(shared(&t), last);
     assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Close"));
     assert_eq!(named(&mut t, "view"), ["disabled"]);

@@ -1,11 +1,11 @@
 ---
 id: T1217
 title: Table — Keep the previous selection anchor after a rejected change
-status: in-progress
+status: done
 owner: t1217-selection-refused
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T04:42Z
+updated: 2026-12-24T07:44Z
 parent: T1215
 ---
 
@@ -19,8 +19,8 @@ Keep asynchronous controlled updates working and preserve the error that prevent
 
 ## Done when
 
-- [ ] Show the incorrect range with two controlled rows and a synchronous rejection. After the change, the cursor, anchor and next Shift selection agree with the unmodified selection. Include the same-turn Open path.
-- [ ] Check ordinary selection, pending controlled answers and a successful retry. Tell Apps when it can replay T1215 with the shared change.
+- [x] Show the incorrect range with two controlled rows and a synchronous rejection. After the change, the cursor, anchor and next Shift selection agree with the unmodified selection. Include the same-turn Open path.
+- [x] Check ordinary selection, pending controlled answers and a successful retry. Tell Apps when it can replay T1215 with the shared change.
 
 ## Log
 
@@ -37,3 +37,10 @@ Keep asynchronous controlled updates working and preserve the error that prevent
 - 2026-12-24T04:29Z Read by the coordinator at 24700a81e and accepted; Apps' replay passes 15 of 15. Lands with the next tree once its hosted job is green.
 - 2026-12-24T04:35Z Hosted arm64 job gh-51509187930 at 24700a81e: green. 175 PASS, 0 FAIL, 0 UNJUDGED (lists 115, table-edit 28, table-open 21, given-selection 11), with the built modules of kit run 51506102329. apps-coordinator's replay: 15/15. kit-coordinator accepted the head on condition of this job.
 - 2026-12-24T04:42Z The hosted arm64 job 51509187930 is green: 175 checks passed, none failed or unjudged. Accepted for the next batch without a condition.
+- 2026-12-24T07:44Z checked: Show the incorrect range with two controlled rows and a synchronous rejection. After the change, the cursor, anchor and next Shift selection agree with the unmodified selection. Include the same-turn Open path.
+- 2026-12-24T07:44Z checked: Check ordinary selection, pending controlled answers and a successful retry. Tell Apps when it can replay T1215 with the shared change.
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in 59049b4f7; 175 checks of lists and tables, and the apps side's own replay 15 of 15; kit run 51534947132 and desktop run 51534951840, read job by job.

@@ -2,7 +2,7 @@
 use kit_macros::tiwi;
 
 tiwi! {
-    Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
+    Card = view "p-2 cursor-hand focus-within:ring-2 transition ease-in" {
         urgent: "shadow-red-200",
     }
 }

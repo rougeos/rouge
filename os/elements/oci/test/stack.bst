@@ -76,6 +76,10 @@ depends:
 # framework, Files and Quick Look get the pixels of a picture or a PDF page
 # they do not trust. dev/TEST image only, with them.
 - rouge/picture-helper.bst
+# The picture of the song that plays (task T882, os/services/now-playing):
+# the socket and the unit of the framework's kit-artwork, which kit/system.bst
+# builds. dev/TEST image only, with the framework.
+- services/now-playing/now-playing.bst
 # The power modes of the battery menu (task T899, os/docs/power-modes.md).
 # TEST/dev image only until a mode has been seen to reach a real processor.
 - rouge/power-modes.bst

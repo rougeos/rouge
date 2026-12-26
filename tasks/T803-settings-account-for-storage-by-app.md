@@ -1,11 +1,12 @@
 ---
 id: T803
 title: Settings — Account for storage by app, personal files and users
-status: queued
-owner: coordinator
+status: in-progress
+owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-24T05:20Z
+updated: 2026-12-25T02:50Z
+blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T498
 ---
 
@@ -64,3 +65,44 @@ Start with what the current platform can measure. Never expose another account�
   - The total of files is a figure of its own, each file counted once, marked partial where it was not read whole; it is not the sum of the rows.
   - What the files hold and what they take on the disk are two figures.
   - Each row has an id of its own. Whether two rows are one file is said beside it, so that a file with two names is shown twice and counted once.
+- 2026-12-24T06:10Z From Apps' trial on made data (T1270, #9519), for the design: a file counted once and a disk that several kinds share are two different figures. The files' total passed Settings' own checks at 24 MiB and 8 KiB where the disk held 16 MiB and 8 KiB.
+  - So the answer says of each figure whether it is known to be apart from the account's other kinds, or may overlap them. Only the first sort goes into the account's bar.
+  - A new reading replaces all earlier details when the account or its rights change, also when the totals are the same.
+- 2026-12-24T07:27Z From Apps (T1303), measured: a detail list of 100,000 rows is 13 MB, the totals with three rows are 906 bytes. Asked of the service: a bound in bytes and not only in rows; whether there are more rows is said apart from whether the reading is whole; totals do not depend on the rows; a stable order with an identity for each row; a new start when the listing, the account or the right to see it changes.
+- 2026-12-24T09:56Z assigned: t803-space
+- 2026-12-24T09:56Z The design of the first piece begins: a page of its own, read by the coordinator and by Apps before anything is built.
+- 2026-12-24T09:58Z started
+- 2026-12-24T09:58Z Design round begun: read spec 26, D526, D404, the space code and Settings' storage report.
+  - Now measuring the arithmetic on a scratch btrfs.
+- 2026-12-24T10:00Z Design of the first piece written, a page in build/t803 of the main checkout, for the coordinator and then Apps.
+  - Recommendation: the account service writes one small file per signed-in account, readable by that account alone, in the form D526 gives it. No new socket.
+  - Measured on a scratch btrfs: the parts add up to the partition to the byte, and a reading takes microseconds. Nothing built, nothing pushed.
+- 2026-12-24T10:00Z The first piece's design is read and accepted by the coordinator; the Apps coordinator reads it next, and nothing is built before.
+  - The account service keeps one small file for each signed-in person, which only that person can read: what they use, what is still open to them, other people, the system, what is kept for updates. The parts add up to the disk. No new socket.
+  - An administrator's file also has a line for each other account (D526).
+  - Each figure is whole, in part, or not measured with the reason. A reader replaces a reading as a whole.
+  - Later pieces: apps' programs and data, what is kept after a removal, large files. One mark over this answer and the apps service's lists is not offered, since two services measure them at different moments; the apps service's own answer gets one over its lists.
+  - Built after T1305, which touches the same file.
+- 2026-12-24T10:02Z Apps accepts the design, with three clarifications taken into it: when a figure is zero and when it is missing, that shared unused space is an upper bound, and what a reader does when the file is gone or renewed. The reader in the framework is a task of area kit, filed by Apps. Built after T1305.
+- 2026-12-24T10:02Z blocked: It waits for T1305, which changes the same part of the account service.
+- 2026-12-24T10:05Z Apps accepted the proposal with the distinctions in section 9. Kit T1379 covers reopening, watching and expiring the report. T1380 checks generated examples for Settings.
+- 2026-12-24T10:53Z T1404 replayed a 25-byte named row after keeping an app’s data and after erasing it and recreating a folder. Missing programs alone cannot tell the cases apart. Name data only on positive association from this reading. Known unrelated bytes can go to unmatched. Withhold an incomplete split if the association read failed. A native app on the image also needs separate evidence of current membership.
+- 2026-12-24T21:34Z Build begun by t1305-check: worktree and branch base/space-answer from main.
+- 2026-12-24T21:44Z First piece built on base/space-answer, committed locally, not pushed.
+  - Unit tests 187 passed; planted faults caught; SPC2 to SPC6, SPC8 and SPC9 passed by hand on the build machine.
+  - SPC7 (Flatpak, container) is written and has not run: it needs the VM.
+  - Waits for the coordinator's reading.
+- 2026-12-24T21:46Z Accepted by the coordinator; base/space-answer pushed (fcc10f1ad), one full run under way.
+- 2026-12-24T21:57Z unblocked
+- 2026-12-24T22:00Z Gemini's findings built and committed locally; the push waits for the running full run to be read.
+  - Unit 194 passed, 31 planted faults all caught; SPC2,3,4,5,6,8,9 pass by hand.
+  - Not to be done: the serial running ahead of the clock (needs a thousand changes a second); two accounts with one number (the service never makes them).
+  - Not to be done: files of already signed-out people during signout-all (seconds, only at the service's stop, readable by nobody who runs).
+  - Not to be done: a wipe and a create of one number at once (only root can ask; the file is gone before a sign-in could end).
+  - Not to be done: that a partial shows there is more than one other account (every account can list the accounts).
+- 2026-12-24T22:39Z Full run on the first push read: SPC1 to SPC9 and SPC7c pass; no measurable cost to a sign-in or sign-out.
+  - Red: F2 and F4 (they counted the new files as an app's writes), LK1 (its first look caught a loop device not yet gone). Both repaired in the tests, committed, not pushed.
+- 2026-12-24T22:40Z Coordinator accepted the two commits. LK1 repair taken out (made in base/checks-short). Not pushed: the merge of main, the SPC rows and the full run wait for T1317 and T1491 on main.
+- 2026-12-25T00:10Z main merged once (T1317, T1491; no conflict, nothing of this part had to follow), the space checks' IDs in the wanted lists, pushed 792fb9020. Unit 195 passed, host tests pass. Runs: base 51691657564, accounts-root 51691657463.
+- 2026-12-25T01:10Z Full run on 792fb9020 green: base 51691657564 (every job), accounts-root 51691657463. Accounts: 152 pass, 2 recorded, nothing else; SPC2 to SPC9 (no SPC1 row: unit tests), SPC7 and SPC7c among them; 10 stress parts pass. The merge waits only for the second outside reading (T1487).
+- 2026-12-25T02:50Z blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.

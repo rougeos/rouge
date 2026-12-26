@@ -1,11 +1,11 @@
 ---
 id: T154
 title: Style: border-s and border-e are accepted (today border-e is refused and dividers are written border-r)
-status: in-progress
+status: done
 owner: t154-logical-borders
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T05:57Z
+updated: 2026-12-24T07:44Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ mirrors in a right-to-left layout, and the components and prototypes that wrote 
 
 - [x] Both style compilers accept the logical border classes with the same output, held by the conformance list; a right-to-left picture shows the edge on the other side
 - [x] Uses of border-l and border-r that mean start or end are replaced in kit/; the code examples and the developer-experience notes no longer list it
-- [ ] The workflow run read by the coordinator; landed on main
+- [x] The workflow run read by the coordinator; landed on main
 
 ## Log
 
@@ -33,3 +33,9 @@ mirrors in a right-to-left layout, and the components and prototypes that wrote 
 - 2026-12-24T05:54Z checked: Both style compilers accept the logical border classes with the same output, held by the conformance list; a right-to-left picture shows the edge on the other side
 - 2026-12-24T05:54Z checked: Uses of border-l and border-r that mean start or end are replaced in kit/; the code examples and the developer-experience notes no longer list it
 - 2026-12-24T05:57Z Read whole by the coordinator with the full run 51518441612 (arm64 and macOS: 0 FAIL, 55 stages, no wait at its bound; x86_64 not run) and its right-to-left picture. Accepted at 3254bbd069, goes into the next batch.
+- 2026-12-24T07:44Z checked: The workflow run read by the coordinator; landed on main
+- 2026-12-24T07:44Z done
+
+## Result
+
+On main in ea3d405b7; kit run 51534947132 and desktop run 51534951840, read job by job.

@@ -25,6 +25,42 @@ An app that runs without a window (`kit.runsWithoutWindow`, docs/app-structure.m
 worker only: the interface-thread model runs Node's loop through the window's state, which such
 an app gives up while it has no window, and the launcher refuses the other two for it (T486).
 
+### Short turns (T1578, Linux)
+
+The two threads that make an app's frame, the one that draws and the one that runs its JavaScript,
+each ask the kernel once, at their start, for a time slice of 0.5 ms (`crates/core/src/turns.rs`;
+an app written in Rust has the first). With every processor busy, a thread that wakes then runs at
+once instead of at the next tick, where the kernel lets a woken thread cut in (`preempt=full`,
+which is the image's to say). It is not a larger share of the processor: the same, in shorter turns.
+
+The compositor asks for 0.3 ms, so it still goes before an app. No other thread of the app and no
+program it starts has the slice (`SCHED_FLAG_RESET_ON_FORK`, which also starts them at nice 0 if
+the app runs below it). A kernel that refuses, or one before 6.12, leaves everything as it was, and
+nothing is said. The check is `launcher-pools.image.turns-*`.
+
+### A fast core (T1586, Linux)
+
+On a computer with slow and fast cores the kernel puts a thread that has had little to do on a slow
+one, at a low speed, so an app at rest draws the first frames of a scroll or an animation slowly. While
+one of an app's windows is **the one in front**, the two threads that make a frame ask for the whole of
+a processor's speed (a least speed of 1024, `crates/core/src/turns.rs`), and give the request back when
+none is. It counts only while a thread runs, so an app at rest costs nothing. An app behind never asks:
+it would cost power for something nobody is looking at.
+
+- **In front** is the display server's word on a window, and where it says nothing, that the window or a
+  popup of it holds the keyboard (`crates/backend-rune/src/front.rs`). A menu of the app, and the front
+  going from one of its windows to another, change nothing. A window that is closed, hidden or minimized
+  is not in front; an app with no window never is.
+- **The drawing thread asks for both.** It alone knows the windows. The JavaScript thread gives it its
+  number, and takes it back as it ends.
+- **Nothing else gets it**: no other thread of the app and no program it starts.
+- **The desktop's own pieces never ask.** A bar is in front of nothing. A piece that should draw fast
+  while it is used (the open launcher) would need its own rule for when that is.
+- A kernel that refuses changes nothing, and nothing is said.
+
+The compositor asks for the same while it draws. Both were measured on real machines before being built;
+the figures of real machines are not on this page. The check is the `fast-core` behaviour part.
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.
@@ -471,7 +507,8 @@ came. The check below saw frames with the first commit and without the second:
 - **Suspense fallbacks**: a fallback, then the content. Nothing in `packages/react` or
   `packages/components` uses Suspense.
 - **A controlled text field that rejects an edit.** The field shows the typed text, and the
-  app's value is put back a task later (`reconciler.ts`, `input`). The same happens in React
+  app's value is put back a task later (`reconciler.ts`, `input`), also when the change
+  handler threw; the caret is then at the end of the text. The same happens in React
   DOM. Typing is measured separately.
 - **The React list's rows.** They come from the app after the core asks for a range, and the
   frame waits for them (docs/lists.md).

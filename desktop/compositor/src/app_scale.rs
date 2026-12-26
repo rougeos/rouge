@@ -1,4 +1,4 @@
-//! Apps drawn smaller than they draw themselves (D235, T761: a trial).
+//! Apps drawn smaller than they draw themselves (D235, T761).
 //!
 //! A toolkit whose controls are larger than ours (GTK) is shown at a factor
 //! of its size, three quarters, while everything else stays as it is. The
@@ -27,11 +27,17 @@
 //! ours, which at a scale of 2 draws a window a pixel off its buffer half of
 //! the time, and so soft.
 //!
-//! The factor is the client's (`ClientState::factor`), said once, before its
-//! first window is configured. For the trial it comes from a start option
-//! (`--trial-app-scale APPID=F`); nothing is scaled without it.
+//! The factor is the client's (`ClientState::factor`), set once, when its
+//! toolkit is known (toolkit.rs), before its first window is configured.
+//! GTK's apps are scaled, version by version, where the switch (`Raised`)
+//! says that their text was raised for it: smaller without that, it is hard
+//! to read. The switch is looked at when a client connects, so that one that
+//! runs keeps what it started with.
 
 use std::borrow::Cow;
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use smithay::{
@@ -56,11 +62,12 @@ use smithay::{
     wayland::{seat::WaylandFocus, shell::xdg::ToplevelSurface},
 };
 
+use crate::behind::{MOTION_BYTES, scroll_bytes};
 use crate::state::{ClientState, Comp};
+use crate::toolkit::Toolkit;
 
-/// The factors taken: below a half, text is no longer read; an app is never
-/// enlarged.
-pub const LEAST: f64 = 0.5;
+/// What GTK's apps are shown at: its controls are a third larger than ours.
+const SCALED: f64 = 0.75;
 
 /// A client's factor, as asked and as it is at the scale drawn at now.
 /// (Bits of an f64; 0 is none, so 1.)
@@ -103,14 +110,44 @@ pub fn fitted(factor: f64, scale: f64) -> f64 {
     if !(scale.is_finite() && scale > 0.0) {
         return 1.0;
     }
-    ((factor * scale * 120.0).round() / 120.0 / scale).clamp(LEAST / 2.0, 1.0)
+    ((factor * scale * 120.0).round() / 120.0 / scale).clamp(0.25, 1.0)
 }
 
-/// A start option's `APPID=F`.
-pub fn parse(v: &str) -> Option<(String, f64)> {
-    let (id, f) = v.rsplit_once('=')?;
-    let f = f.parse::<f64>().ok().filter(|f| (LEAST..=1.0).contains(f))?;
-    (!id.is_empty()).then(|| (id.to_string(), f))
+/// The toolkits whose apps have larger text, for being shown smaller: what
+/// the switch says, a file in the session's runtime folder that names their
+/// style files' folders, one a line (desktop/portal/docs/gtk-style.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Raised {
+    gtk4: bool,
+    gtk3: bool,
+}
+
+impl Raised {
+    /// As it is now. No file is none of them, and so is what is no plain
+    /// file of a few lines.
+    pub fn read(switch: Option<&Path>) -> Raised {
+        let text = switch.and_then(|path| {
+            let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY).open(path).ok()?;
+            let mut text = String::new();
+            file.metadata().ok().filter(|m| m.is_file())?;
+            file.take(256).read_to_string(&mut text).ok()?;
+            Some(text)
+        });
+        Raised::of(&text.unwrap_or_default())
+    }
+
+    fn of(text: &str) -> Raised {
+        let names = |folder| text.lines().any(|l| l == folder);
+        Raised { gtk4: names("gtk-4.0"), gtk3: names("gtk-3.0") }
+    }
+
+    fn has(self, toolkit: Toolkit) -> bool {
+        match toolkit {
+            Toolkit::Gtk4 => self.gtk4,
+            Toolkit::Gtk3 => self.gtk3,
+            _ => false,
+        }
+    }
 }
 
 /// The factor a surface is drawn at now: its client's, 1 without one.
@@ -387,44 +424,80 @@ fn axis_own(frame: AxisFrame, k: f64) -> AxisFrame {
     AxisFrame { axis: (frame.axis.0 / k, frame.axis.1 / k), ..frame }
 }
 
-/// Events with nothing to convert.
+/// Events with nothing to convert, which a client behind is never spared
+/// (behind.rs): the place it has not been told goes first.
 macro_rules! as_they_are {
     ($($name:ident($event:ty);)*) => {
         $(fn $name(&self, seat: &Seat<Comp>, data: &mut Comp, event: $event) {
+            self.tell_place(seat, data);
             PointerTarget::<Comp>::$name(&self.0, seat, data, event)
         })*
     };
 }
 
+impl Under {
+    /// The place held back from its client, sent as a frame of its own.
+    fn tell_place(&self, seat: &Seat<Comp>, data: &mut Comp) {
+        let Some((location, time)) = data.behind.untold_place(&self.0) else { return };
+        let location = div(location, of(&self.0));
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        PointerTarget::<Comp>::motion(&self.0, seat, data, &MotionEvent { location, serial, time });
+        PointerTarget::<Comp>::frame(&self.0, seat, data);
+    }
+}
+
 impl PointerTarget<Comp> for Under {
     fn enter(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
+        crate::behind::keep_more(&data.dh, &self.0);
+        data.behind.left_or_entered(&self.0);
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::enter(&self.0, seat, data, &event)
     }
     fn motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &MotionEvent) {
+        let place = Some((event.location, event.time));
         let event = MotionEvent { location: div(event.location, of(&self.0)), ..event.clone() };
-        PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
+        if data.behind.movement(&self.0, MOTION_BYTES, place) {
+            PointerTarget::<Comp>::motion(&self.0, seat, data, &event)
+        }
     }
     fn relative_motion(&self, seat: &Seat<Comp>, data: &mut Comp, event: &RelativeMotionEvent) {
+        if data.behind.is_holding(&self.0) {
+            return;
+        }
         let k = of(&self.0);
         let event = RelativeMotionEvent { delta: div(event.delta, k), delta_unaccel: div(event.delta_unaccel, k), ..event.clone() };
         PointerTarget::<Comp>::relative_motion(&self.0, seat, data, &event)
     }
     fn axis(&self, seat: &Seat<Comp>, data: &mut Comp, frame: AxisFrame) {
+        // A scroll's stop is its release: it is never held.
+        if frame.stop.0 || frame.stop.1 {
+            self.tell_place(seat, data);
+        } else if !data.behind.movement(&self.0, scroll_bytes(&frame), None) {
+            return;
+        }
         PointerTarget::<Comp>::axis(&self.0, seat, data, axis_own(frame, of(&self.0)))
     }
     fn gesture_swipe_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GestureSwipeUpdateEvent) {
+        if !data.behind.movement(&self.0, MOTION_BYTES, None) {
+            return;
+        }
         let event = GestureSwipeUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::gesture_swipe_update(&self.0, seat, data, &event)
     }
     fn gesture_pinch_update(&self, seat: &Seat<Comp>, data: &mut Comp, event: &GesturePinchUpdateEvent) {
+        if !data.behind.movement(&self.0, MOTION_BYTES, None) {
+            return;
+        }
         let event = GesturePinchUpdateEvent { delta: div(event.delta, of(&self.0)), ..event.clone() };
         PointerTarget::<Comp>::gesture_pinch_update(&self.0, seat, data, &event)
     }
     fn frame(&self, seat: &Seat<Comp>, data: &mut Comp) {
-        PointerTarget::<Comp>::frame(&self.0, seat, data)
+        if data.behind.frame(&self.0) {
+            PointerTarget::<Comp>::frame(&self.0, seat, data)
+        }
     }
     fn leave(&self, seat: &Seat<Comp>, data: &mut Comp, serial: Serial, time: InputTime) {
+        data.behind.left_or_entered(&self.0);
         PointerTarget::<Comp>::leave(&self.0, seat, data, serial, time)
     }
     as_they_are! {
@@ -453,6 +526,8 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         serial: &Serial,
     ) -> Option<Self::OfferData<S>> {
+        crate::behind::keep_more(&data.dh, &self.0);
+        data.behind.left_or_entered(&self.0);
         DndFocus::<Comp>::enter(&self.0, data, dh, source, seat, div(location, of(&self.0)), serial)
     }
     fn motion<S: Source>(
@@ -463,44 +538,42 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
-        DndFocus::<Comp>::motion(&self.0, data, offer, seat, div(location, of(&self.0)), time)
+        if data.behind.movement(&self.0, MOTION_BYTES, Some((location, time))) {
+            DndFocus::<Comp>::motion(&self.0, data, offer, seat, div(location, of(&self.0)), time)
+        }
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        data.behind.left_or_entered(&self.0);
         DndFocus::<Comp>::leave(&self.0, data, offer, seat)
     }
-    fn drop<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+    fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        if let Some((location, time)) = data.behind.untold_place(&self.0) {
+            DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, div(location, of(&self.0)), time);
+        }
         DndFocus::<Comp>::drop(&self.0, data, offer, seat)
     }
 }
 
 impl Comp {
-    /// A window's app id, as it is said (before its first configure): the
-    /// trial's factor for its client, if the start options name it. Told at
-    /// once to the surfaces it has; sizes follow with its first configure.
-    /// A client with a window configured already keeps what it has.
-    pub fn trial_app_scale(&self, tl: &ToplevelSurface) {
-        if self.app_scales.is_empty() || tl.is_initial_configure_sent() {
+    /// A client's toolkit is known, before its first window is configured: it
+    /// is scaled if that toolkit's text was raised when it connected. What
+    /// its waiting windows were told is told again.
+    pub fn scale_by_toolkit(&self, data: &ClientState, toolkit: Toolkit, waiting: &[WlSurface]) {
+        if !data.raised.has(toolkit) {
             return;
         }
-        let id = smithay::wayland::compositor::with_states(tl.wl_surface(), |s| {
-            let d = s.data_map.get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()?;
-            d.lock().ok()?.app_id.clone()
-        });
-        let Some((app, factor)) = id.and_then(|id| self.app_scales.iter().find(|(a, _)| *a == id)) else { return };
-        let Some(client) = tl.wl_surface().client() else { return };
-        let Some(data) = client.get_data::<ClientState>().filter(|d| d.shell.is_none()) else { return };
-        data.factor.set(*factor, self.draw_scale());
-        self.tell_scale_one(tl.wl_surface());
-        tracing::info!("{app}: drawn at {} of its size (trial)", data.factor.now());
+        data.factor.set(SCALED, self.draw_scale(self.main_screen()));
+        for surface in waiting.iter().filter(|s| s.is_alive()) {
+            self.tell_scale_tree(surface, self.scale_for(surface));
+        }
     }
 
     /// Every client's factor at the scale drawn at now, before any surface
     /// is told it (scale.rs).
     pub fn refresh_factors(&self) {
-        let scale = self.draw_scale();
         for w in self.space.elements().chain(self.unmapped.iter()) {
             if let Some(d) = w.toplevel().and_then(|t| t.wl_surface().client()).as_ref().and_then(|c| c.get_data::<ClientState>()) {
-                d.factor.refresh(scale);
+                d.factor.refresh(self.draw_scale(self.window_screen(w)));
             }
         }
     }
@@ -595,11 +668,29 @@ mod tests {
     }
 
     #[test]
-    fn a_start_option() {
-        assert_eq!(parse("org.gnome.TextEditor=0.75"), Some(("org.gnome.TextEditor".into(), 0.75)));
-        for bad in ["a", "=0.75", "a=0.4", "a=1.1", "a=NaN", "a="] {
-            assert_eq!(parse(bad), None, "{bad}");
+    fn the_switch_names_the_toolkits_that_are_scaled() {
+        let all = [Toolkit::Unknown, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
+        let scaled = |text: &str| all.into_iter().filter(|t| Raised::of(text).has(*t)).collect::<Vec<_>>();
+        assert_eq!(scaled("gtk-3.0\ngtk-4.0\n"), [Toolkit::Gtk4, Toolkit::Gtk3]);
+        assert_eq!(scaled("gtk-4.0\n"), [Toolkit::Gtk4]);
+        assert_eq!(scaled("gtk-3.0"), [Toolkit::Gtk3]);
+        for none in ["", "gtk-4.0.old\n", "gtk-4.0 gtk-3.0\n", "GTK-4.0\n", "firefox\nqt\n"] {
+            assert_eq!(scaled(none), [], "{none:?}");
         }
+    }
+
+    #[test]
+    fn a_switch_that_is_no_plain_file_is_none() {
+        let folder = std::env::temp_dir().join(format!("rouge-scale-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (file, link) = (folder.join("file"), folder.join("link"));
+        std::fs::write(&file, "gtk-4.0\n").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert_eq!(Raised::read(Some(&file)), Raised { gtk4: true, gtk3: false });
+        for none in [None, Some(link.as_path()), Some(folder.as_path()), Some(folder.join("nothing").as_path())] {
+            assert_eq!(Raised::read(none), Raised::default(), "{none:?}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

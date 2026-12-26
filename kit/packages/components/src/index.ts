@@ -1,11 +1,15 @@
 export { Preview, useForced, type ForcedState } from "./preview.tsx";
 export type { FocusRingPlacement } from "./focus.ts";
 export { Row } from "./row.tsx";
+export { Section, type SectionProps } from "./section.tsx";
+export { SectionRow, type SectionRowProps } from "./sectionRow.tsx";
+export { SectionRows, type SectionRowsProps } from "./sectionRows.tsx";
 export { Column } from "./column.tsx";
 export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { AppIcon, type AppIconProps } from "./appIcon.tsx";
+export { readAppIconsAhead } from "./app-icons.ts";
 export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { useAppIcons, type AppIconsController } from "./useAppIcons.ts";
 export { Pressable, type PressableProps } from "./pressable.tsx";

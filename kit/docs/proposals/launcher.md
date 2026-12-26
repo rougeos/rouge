@@ -35,20 +35,46 @@ round (M):
 | Two letters typed at once, 24 times | lost each time | kept each time |
 | The shell is busy for 1.5 s | 1,463 ms | 17 ms |
 
-The real panel, built (M, gh-51432755619: a hosted arm64 runner, no graphics card, the bar and the
-launcher in one program):
+The real panel, built (M, gh-51730903785: a hosted arm64 runner, no graphics card, the bar and the
+launcher in one program, with icons that a stand-in helper takes 10 ms each to read; two turns, the
+middle of the two medians and the worse of the two worsts):
 
 | | 40 apps | 500 apps |
 | --- | --- | --- |
 | From the key to the refresh that shows it: the median, and the worst of 30 | 17 ms, 18 ms | 17 ms, 18 ms |
-| From the first letter to its results: the median, and the worst of 8 | 44 ms, 50 ms | 52 ms, 57 ms |
-| From a later letter to its results: the median, and the worst of 26 | 18 ms, 45 ms | 18 ms, 51 ms |
-| Ready, after the compositor's start | 2,601 ms | 2,566 ms |
-| The program's memory at rest | 329 MB | 341 MB |
+| From the first letter to its results: the median, and the worst of 8 | 48 ms, 64 ms | 51 ms, 63 ms |
+| From a later letter to its results: the median, and the worst of 26 | 26 ms, 49 ms | 26 ms, 70 ms |
+| Ready, after the compositor's start | 2,467 ms | 2,506 ms |
+| The program's memory at rest | 324 MB | 347 MB |
+
+Before T1506 the same job read, for the first letter, 67 to 68 ms at the median with 40 apps and 72 with
+500, and for a later letter 65 to 69 ms at the 95th percentile, where it now reads 47 to 51.
 
 A key that comes in the very frame of the closing waits for the next one: 33 ms.
 
-Not measured yet: a real screen, and a graphics card.
+On a laptop with a screen of 60 Hz, one frame 16.7 ms (M, 2026-12-24, with
+`kit/tests/bench/launcher_lab.py`, before the icons were read ahead, "Kept warm"). The median, the 95th
+percentile and the most, in ms:
+
+| | 40 apps | 500 apps |
+| --- | --- | --- |
+| From the key to the refresh that shows it, 30 times | 26, 32, 32 | 25, 33, 35 |
+| From the first letter to its last change, 16 times | 73, 154, 154 | 139, 157, 157 |
+| From a later letter to its last change, 53 times | 33, 67, 132 | 32, 149, 149 |
+| The program's memory at rest | 124 MB | 134 MB |
+
+- **The last change after a letter is an icon,** not a result. On a hosted runner the names came once, at 37 to
+  47 ms, and the icons one by one until 155 to 203 (gh-51530335653). The laptop's times fit that.
+- **A single late time here can be the bar's clock,** which changes at each minute's start: a letter typed 50 ms
+  before that has its last change after 104 to 108 ms instead of 57 (M, gh-51538178710: hosted). The script took
+  that frame for the letter's. It now types none so near to a minute's start.
+
+- **A letter is two frames, the field's and then the list's** (T1506: hosted runners, painted by the
+  processor and by the graphics code without a card). There was a third, with the same pixels: each
+  row's icon asked to be told its box, and the renderer draws a frame to deliver that. An icon given as
+  pixels and fitted into its box no longer asks.
+
+Not measured yet on the laptop: the same with the icons read ahead, and with two frames a letter.
 
 So it is C. The owner asked for "speed speed speed" (D174), and A cannot give one frame: the key goes
 to the shell, which draws, and the picture comes back. C also needs no queue for the first letters.
@@ -155,8 +181,21 @@ The program is never ended then either.
 ## Kept warm
 
 - The panel's picture, the list, and the names prepared for searching.
-- The icons, decoded at one size: 37 KB each at scale 2, so 1.5 MB for 40 apps and 18 MB for 500. With many
-  apps, only those of the first pages are kept.
+- The icons, decoded at one size, the grid's 48 points, which the results draw smaller: no difference to
+  see beside one decoded for them, at scale 1 and 2. 37 KB each at scale 2, so 1.5 MB for 40 apps, and
+  16 MB at the most: with more than some 450 apps at scale 2, the last by name are read as they are shown.
+  With 500, 44 were not read ahead, and the first letter that found eight of them had its last icon after
+  454 ms, once, against 133 at the median (M, gh-51540827245: hosted, with a stand-in for the picture helper
+  that is slower than it).
+  - They are read while nobody sees the panel, from a second after it is made, and only while no icon that is
+    shown is left to read. Each once: then nothing runs, until an app comes or changes. At another scale all
+    of them are read anew, and the pictures of the scale before go.
+  - What it costs once, of one processor, with the base's own helper at 96 pixels, two at a time (M,
+    2026-12-24, one run on a desktop machine of 24 processors): 0.28 s for 40 PNGs, 0.45 s for 40 SVGs, 4.4 s
+    for 500 of both. By the clock 0.1, 0.2 and 2.0 s, at the helper's lower priority. Not measured on a laptop.
+  - Before that, each app's icon was decoded the first time it was found, two at a time and at a size of its
+    own: with 500 apps the first letter's last icon came after 177 ms at the median, and after 48 ms, with its
+    results, once they are read ahead (M, gh-51530335653: hosted, with a stand-in for the picture helper).
 - Not kept: files, and anything that needs a process of its own. They come with T143.
 - The blur of what is behind the panel cannot be prepared. The compositor makes it for the first frame with
   the panel in it. Without a graphics card, on hosted runners with a display of 1200 by 800 at scale 1 and
@@ -178,13 +217,15 @@ The program is never ended then either.
 - **From the key to the picture, in the compositor alone:** from the key event's own time to the page flip
   of the first frame with the panel in it. The control socket gives the last ones. No capture is needed, and
   it can be read on any machine.
-- **From a letter to its results:** from the same event time to the first frame on the screen that has
-  both the letter and its results, with the framework's record of drawn frames (as `key_delay.py` does).
+- **From a letter to its results:** from the key to the last frame that it changed, by the compositor's count of frames.
 - **With 40 and 500 apps.** Without a graphics card on a hosted runner. With one on the test PC, by the
-  base system's coordinator.
+  base system's coordinator, with one command: `kit/tests/bench/launcher_lab.py`.
 - **Targets,** from the design: one frame at the median, two at the 95th percentile, for both. The key meets
-  them. A letter does not yet, without a graphics card: the first one takes three frames, and a later one
-  one at the median and three at the 95th percentile.
+  them. A letter does not yet, without a graphics card: the first one's results are there at the third
+  refresh, a later one's at the second at the median and the third at the 95th percentile.
+- **The letter and its list could be one frame,** and are not (ruled, T1506). The renderer would have to
+  hold the frame after a key until the app has answered, a few ms at the most, as a patch of ours; the
+  letter would then come with the list, later than it does now.
 
 ## The order
 

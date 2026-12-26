@@ -5,7 +5,8 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-24T05:29Z
+updated: 2026-12-24T19:52Z
+blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.
 ---
 
 ## Goal
@@ -163,3 +164,34 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-24T05:29Z Pushed with main merged in (9b99af1b5); full run 51517920405. The first half's narrower unit held in a virtual machine: installs, updates, a translation and an app from Flathub, with none of the closed calls tried.
   - A language added in Settings comes with an app's own update, not with UpdateAll: a task of its own, not part of this landing.
 - 2026-12-24T05:29Z To the entry from T1183: the service already refuses nothing for an app that does not say which step it needs. A test now holds that too, seen failing when the rule is broken. It is committed on the branch and not pushed, because a push would end the run.
+- 2026-12-24T06:36Z Full run 51517920405: everything is green but the store's own test (F14), which was cut off at its limit of 15 minutes, at almost its last check.
+  - The cause is in the test: about 700 of the 900 seconds are waits for the name of a source that nothing answers for in the test's machine. Main's test has the same wait (773 s).
+  - Next: that repair alone, tried in the VM first, then the accounts tests once more; the merge rests on both runs.
+  - Asked beside it: what the service itself does when a name server does not answer.
+- 2026-12-24T06:54Z Full run 51517920405 at 9b99af1b5: the images of both processors are built, and one job is red.
+  - F14 ran into its limit of 900 s on x86_64 and gave no result; all the other tests are green.
+  - On main it took 773 s of the 900 already: three installs of the test each waited minutes for a name server that does not answer in the run's machine.
+- 2026-12-24T06:54Z The test is repaired locally: the name is answered at once until the checks that are about it, each check is written as it is known, and F14 is ended inside its limit with what it found.
+  - In the VM, on this run's own aarch64 image and with a name server that does not answer: 60 of 60 in 88 s, the two comparisons with the examples among them.
+  - Next: one push with this repair and the accounts tests alone, as the coordinator said.
+- 2026-12-24T07:18Z Pushed the test's repair alone (bd7fc4d0c) with the word for the accounts tests: run 51534495517.
+  - In the VM the test as it was did not end in 840 s with such a name server, and stood in one of its own installs; repaired, it ends in 88 s.
+  - Found for the service, not changed here: an install from our own source waits for the other sources when the app's runtime is not here yet.
+  - 60 s at preparing when no name server answers, then it works.
+  - On a network that blocks the other source it fails after 300 s as SourceDown.
+- 2026-12-24T07:23Z The test's repair (bd7fc4d0c) is read and accepted. The merge rests on the full run and on this one, 51534495517.
+  - An install that waits for a source it has no need of is a task of its own. One sentence for the service's page before the merge, asked by Apps: SourceDown says that a source did not answer, not which one, for jobs and for Look.
+- 2026-12-24T07:35Z Measured for the service, in the VM with a name server that does not answer: an app from our own source whose runtime is not here yet takes 394.8 s with Flatpak's own command, and 0.2 s when its runtime is named in the same transaction.
+  - It concerns only an app whose runtime is neither in the account nor in the image.
+- 2026-12-24T07:59Z Run 51534495517 at bd7fc4d0c, the accounts tests alone: green.
+  - F14 on x86_64: 60 of 60 in 85 s, the two comparisons with the examples and the 32-bit case among them; the job took 21 minutes, 34 on main.
+  - Peak memory of a small install there: first half 11.4 MB, second half 4.7 MB, the bus's unit 3.6 MB.
+  - Work on this landing is finished on my side.
+- 2026-12-24T08:05Z The second step is on main (2efe2b965): install, update, remove, cancel, the setting for updates, and their notices. Merged by the coordinator with main's one change of the same file; the service's own 79 tests pass on the merged code.
+  - Left in this task: the store itself as a sandboxed app, which waits for T527.
+- 2026-12-24T09:56Z The second step is on main and published. The work goes on under T1309 and T1250 (an install waits for silent sources, an app's own source first), whose full run is under way; then the App Store as a sandboxed app (stage C), which needs T527.
+- 2026-12-24T18:12Z Cleaned up after stage B, T1309 and T1250: the test VM's disk (5.6 GB), 3.3 GB of build output, and on the shared build machine the packages flatpak, flatpak-devel and ostree with all 80 that came with them.
+  - Checked first: no source, script or container of others uses them. The notes and pages of this task stay.
+  - Not removed: the worktree apps-own-source, though all of it is on main. tools/folders keeps every folder whose name begins with apps-, as the apps coordinator's.
+  - Whoever runs the service's own tests on that machine again needs the three packages back. Stage C waits for T527.
+- 2026-12-24T19:52Z blocked: Its next stage, the App Store as a sandboxed app, needs T527 on main.

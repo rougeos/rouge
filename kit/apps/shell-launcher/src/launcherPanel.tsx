@@ -13,10 +13,10 @@
 // The keys act on what is on the screen (D175): they read what was last drawn. Once the person has
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
 // is installed meanwhile waits, and one that is removed stays.
-import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { Tr, t } from "@rouge-kit/intl";
 import { Column } from "@rouge-kit/components";
-import type { KeyDownEvent } from "@rouge-kit/react";
+import { addWindowSignalListener, SurfaceContext, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AppGrid } from "./appGrid.tsx";
 import { AppResults } from "./appResults.tsx";
@@ -24,6 +24,7 @@ import { GRID_KEYS, PER_PAGE, moveInGrid, pageCount, type GridKey } from "./grid
 import { LauncherField } from "./launcherField.tsx";
 import { PageDots } from "./pageDots.tsx";
 import { foldApps, rankApps } from "./rankApps.ts";
+import { useIconsAhead } from "./useIconsAhead.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
 //
@@ -53,8 +54,6 @@ const ALL_KEYS = ["Enter", "Escape", ...GRID_KEYS];
 //
 
 interface LauncherPanelProps {
-  /** How many times the panel went off the screen: each time it starts afresh. */
-  readonly closings: number;
   readonly testID: string;
   readonly onClose: () => void;
 }
@@ -133,11 +132,20 @@ const EmptyText = tiwi.text`
 //
 
 export const LauncherPanel: FC<LauncherPanelProps> = props => {
-  const { closings, testID, onClose } = props;
+  const { testID, onClose } = props;
   const { apps: installed, failed, start } = useLauncherApps();
+  useIconsAhead(installed);
   const [state, setState] = useState(START);
 
-  useLayoutEffect(() => setState(START), [closings]);
+  // It starts afresh as its surface loses the keyboard, which it does each time it goes off the screen.
+  // That word comes after the last letters typed; the feed's "closed" can be here before them.
+  // Opened again and typed into in that very moment, the old letters can still stand before the new ones: the
+  // field keeps an edit that is newer than the value it is sent. Nobody's fingers are that fast.
+  const surface = useContext(SurfaceContext);
+  useLayoutEffect(
+    () => (surface ? addWindowSignalListener(({ kind }) => kind === "blur" && setState(START), surface) : undefined),
+    [surface],
+  );
 
   const { text, held } = state;
   const isTyped = text.trim() !== "";
@@ -193,7 +201,8 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
 
   return (
     <Layout role="none">
-      <Plate isWindowMaterial role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
+      {/* A press in the panel leaves the field its focus, which it loses only with the keyboard. */}
+      <Plate isWindowMaterial isFloatingPanel role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
         <LauncherField
           text={text}
           keys={isTyped ? LIST_KEYS : ALL_KEYS}

@@ -317,6 +317,15 @@ test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(errorsOf("border-dotted"), ["border-dotted"]);
 });
 
+test("borders and corners take start and end, as padding does; the renderer mirrors them", () => {
+  assert.deepEqual(resolve("border-s").style, { bws: [0, 0, 0, 1] });
+  assert.deepEqual(resolve("border-e-2").style, { bws: [0, 2, 0, 0] });
+  assert.deepEqual(resolve("rounded-s-xl").style, resolve("rounded-l-xl").style);
+  assert.deepEqual(resolve("rounded-e-xl").style, resolve("rounded-r-xl").style);
+  const corners = { ss: [4, 0, 0, 0], se: [0, 4, 0, 0], ee: [0, 0, 4, 0], es: [0, 0, 0, 4] };
+  for (const [name, want] of Object.entries(corners)) assert.deepEqual(resolve(`rounded-${name}-[4px]`).style.corners, want, name);
+});
+
 test("truncate is one clipped line with an ellipsis", () => {
   assert.deepEqual(resolve("truncate").style, { clip: true, truncate: true });
 });
@@ -339,12 +348,24 @@ test("the design theme: Inter and Fira Code without ligatures, tokens resolve", 
 });
 
 test("unknown and undrawable classes are errors that say why", () => {
-  const { issues } = resolve("bogus-class z-10 space-x-2 peer-checked:bg-red-500 uppercase cursor-pointer overflow-x-hidden invisible gap-x-2");
+  const { issues } = resolve("bogus-class z-10 space-x-2 peer-checked:bg-red-500 uppercase cursor-hand overflow-x-hidden invisible gap-x-2");
   assert.ok(issues.every((i) => i.level === "error"));
-  assert.deepEqual(levels(issues).map((l) => l.split(" ")[1]).sort(), ["bogus-class", "cursor-pointer", "gap-x-2", "invisible", "overflow-x-hidden", "peer-checked:bg-red-500", "space-x-2", "uppercase", "z-10"]);
+  assert.deepEqual(levels(issues).map((l) => l.split(" ")[1]).sort(), ["bogus-class", "cursor-hand", "gap-x-2", "invisible", "overflow-x-hidden", "peer-checked:bg-red-500", "space-x-2", "uppercase", "z-10"]);
   const why = (cls) => issues.find((i) => i.cls === cls).message;
   assert.match(why("z-10"), /tree order/);
   assert.match(why("space-x-2"), /children or siblings/);
+});
+
+test("cursor-* names a pointer shape; a name that is none lists them", () => {
+  const one = resolve("cursor-grab disabled:cursor-not-allowed");
+  assert.deepEqual(one.issues, []);
+  assert.deepEqual(one.style, { cursor: "grab", disabled: { cursor: "not-allowed" } });
+  for (const cls of ["cursor-hand", "cursor-auto", "cursor-n-resize"]) {
+    const [issue, ...more] = resolve(cls).issues;
+    assert.equal(more.length, 0);
+    assert.match(issue.message, /no pointer shape of this name; the kinds are default, none, .*zoom-out$/);
+  }
+  assert.match(resolve("active:cursor-grabbing").issues[0].message, /"cursor" cannot change on press/);
 });
 
 test("value helpers", () => {

@@ -38,7 +38,12 @@ interface TransferAttempt extends TransferRequest {
 // Keep the queue independent of the native producer. A move requests
 // only a rename. An otherVolume result never triggers a copy.
 export type TransferResult =
-  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean }
+  | {
+      readonly kind: "copied";
+      readonly completedBytes: number;
+      readonly isShared: boolean;
+      readonly isFolderUnverified?: true;
+    }
   | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
@@ -48,15 +53,21 @@ export type TransferResult =
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
 
+// Stop, failure or conflict can follow whole copies. Count only the writes
+// that committed across attempts, even when no progress poll reached us.
+type AttemptResult = TransferResult & { readonly committedBytes?: number };
+
 export type TransferProducer = (request: TransferAttempt, options: {
   readonly binding: TransferBinding;
   readonly signal: AbortSignal;
+  // Cumulative writes for the whole operation. Child sizes and finalization
+  // belong to the child alone.
   readonly onProgress: (progress: {
     readonly phase: "copying" | "finalizing";
     readonly completedBytes: number;
-    readonly totalBytes: number;
+    readonly totalBytes?: number;
   }) => void;
-}) => Promise<TransferResult>;
+}) => Promise<AttemptResult>;
 
 // This object identifies one choice, even when the proposed key cycles
 // back to an earlier name. Only the key can be submitted to the producer.
@@ -106,6 +117,7 @@ export type TransferWindowReason = "work" | "result" | undefined;
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
+  committedBytes?: number;
   controller?: AbortController;
   result?: TransferResult;
   conflict?: TransferConflict;
@@ -163,7 +175,7 @@ export class TransferQueue {
   }
 
   // Results can be dismissed. Keep looking for work that must stay visible
-  // even after finding a failure or a move that needs checking.
+  // even after finding a failure or a transfer that needs checking.
   windowReason(visible: ReadonlySet<string>): TransferWindowReason {
     if (this.quit?.phase === "ended") return;
     let reason: TransferWindowReason;
@@ -172,6 +184,7 @@ export class TransferQueue {
       if (isUnfinished(job)) return "work";
       const { result } = job;
       if (result && (resultPhase(result) === "failed"
+        || (result.kind === "copied" && result.isFolderUnverified)
         || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
         reason = "result";
       }
@@ -193,7 +206,7 @@ export class TransferQueue {
       const row: QueuedTransfer = {
         ...request,
         phase: progress?.phase ?? (result ? resultPhase(result) : "discovering"),
-        completedBytes: progress?.completedBytes ?? 0,
+        completedBytes: progress?.completedBytes ?? job.committedBytes ?? 0,
         totalBytes: progress?.totalBytes,
         fraction: progress?.fraction,
         bytesPerSecond: progress?.bytesPerSecond,
@@ -431,7 +444,10 @@ export class TransferQueue {
   private stage(
     request: TransferAttempt, binding: TransferBinding | undefined, jobs = this.jobs, waiting = this.waiting,
   ) {
-    const job = { request, binding };
+    const job: Job = { request, binding };
+    if (request.attempt > 1) {
+      job.committedBytes = jobs.get(request.id)?.committedBytes;
+    }
     jobs.set(request.id, job);
     const { source, destination, name, targetName } = request;
     if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
@@ -484,7 +500,7 @@ export class TransferQueue {
       this.meter.observe({ id, phase: "renaming", completedBytes: 0 }, this.now());
     }
 
-    let result: TransferResult;
+    let result: AttemptResult;
     try {
       result = await this.produce({ ...job.request }, {
         binding: copyBinding(job.binding!),
@@ -493,12 +509,23 @@ export class TransferQueue {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {
             return;
           }
+          if (completedBytes < (job.committedBytes ?? 0)) {
+            return;
+          }
           this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
           this.notify();
         },
       });
     } catch {
       result = { kind: "failed" };
+    }
+    if (result.committedBytes !== undefined) {
+      const { committedBytes, ...outcome } = result;
+      if (operation === "copy" && resultPhase(outcome) !== "completed"
+        && Number.isSafeInteger(committedBytes) && committedBytes > (job.committedBytes ?? 0)) {
+        job.committedBytes = committedBytes;
+      }
+      result = outcome;
     }
     // Cancel may lose to a commit. It must never leave a new prompt.
     if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };

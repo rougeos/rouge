@@ -12,7 +12,8 @@ the session's first windows are. On each renderer (pixman, gles):
   before the strip's first frame was presented (the strip says when, with KIT_SHELL_TRACE), and
   before its first commit with a buffer when the compositor logged one (it logs commits only
   until READY=1, which the strip's zone now lets out before the strip draws);
-- then another app opens a window by itself (T511): it stays under the first one, which keeps the
+- then, once the person has pressed a key (before that a session's windows ask for nothing, T1523),
+  another app opens a window by itself (T511): it stays under the first one, which keeps the
   keyboard and covers it whole, and the strip names its app as asking for attention. The screen
   is kept as a picture (`session-start/asking-<renderer>.png`, with the job's logs in the
   workflow, else in tests/results). Once the first window is closed, the other has the
@@ -49,6 +50,7 @@ SIZE = (1280, 800)
 # The window's content, asked with --size: its frame is taller than what the strip leaves.
 WINDOW = (900, 760)
 UNASKED = {"id": "com.rougeos.test.Unasked"}
+KEY_A = 30  # as the input device numbers it
 # The pieces, as the image declares them (os/elements/kit/play.bst): name, app folder, order,
 # extra flags of `kit-react shell-piece`.
 PIECES = [
@@ -113,7 +115,7 @@ def run(renderer, work):
     note.bind(ns)
     name = "kit-session"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
-               ROUGE_COMPOSITOR_LOG="info")
+               XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_LOG="info", ROUGE_COMPOSITOR_TEST_INPUT="1")
     for k in ("WAYLAND_DISPLAY", "SWAYSOCK"):
         env.pop(k, None)
     log_path = os.path.join(rt, "compositor.log")
@@ -186,6 +188,7 @@ def run(renderer, work):
             return {x["id"]: x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped", True)}
 
         if w:
+            pressed = ask(ctl, {"cmd": "test_key", "code": KEY_A}).get("ok")
             before = wait_for(lambda: named() is None, 10) and windows()
             other = subprocess.Popen(["node", CLI, "start", "--bundle", WINDOW_BUNDLE, "--size", "300x200"],
                                      cwd=app_folder(rt, "unasked", UNASKED), env=aenv, stdout=subprocess.DEVNULL, stderr=other_err)
@@ -197,9 +200,9 @@ def run(renderer, work):
                 f.write(ask(ctl, {"cmd": "picture"})["png"])
             drawn = lambda: '"event":"first-frame"' in open(other_err.name, errors="replace").read()  # noqa: E731
             inside = lambda x, y: x["x"] >= y["x"] and x["y"] >= y["y"] and x["x"] + x["width"] <= y["x"] + y["width"] and x["y"] + x["height"] <= y["y"] + y["height"]  # noqa: E731
-            check(tag + ".unasked", before and told and len(seen) == 2 and inside(*seen) and not drawn()
+            check(tag + ".unasked", pressed and before and told and len(seen) == 2 and inside(*seen) and not drawn()
                   and [(x["id"] == w["id"], x["focused"], x["attention"]) for x in seen] == [(False, False, True), (True, True, False)],
-                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "drawn": drawn(), "before": before})
+                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "drawn": drawn(), "pressed": pressed, "before": before})
             app.terminate()
             app.wait(10)
             ended = wait_for(lambda: named() is None and drawn(), 10)

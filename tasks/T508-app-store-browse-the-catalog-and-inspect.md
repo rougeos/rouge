@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T04:18Z
+updated: 2026-12-24T13:26Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -185,3 +185,11 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - A grant for a whole folder, a different origin or a request for the same file stays separate. Show missing information distinctly from zero requests. This affects the future Settings report as well.
 - 2026-12-24T04:18Z OS T1188 is on main at 19d5c1992. The Store on 02425fd8d reproduced the T1197 results across 34 permission reports and 32 local service checks.
   - Keep both style files out of the app-specific list only for the exact default grants. The current catalog preview shows package declarations and does not read these service rows.
+- 2026-12-24T06:21Z The existing Updates example says automatic installation is on. That fits the sample but the live page needs the current setting, including when Settings changes it while no job changes.
+  - Keep the design unchanged during review. Only describe automatic installation as active when the current Watch has confirmed it.
+- 2026-12-24T06:51Z The T931 read check now passes on a repaired x86_64 lab image. One installed app matched its permission report. This is the original reader under the signed-in account. Keep the newer update service and the Store window checks separate.
+- 2026-12-24T09:13Z T1350 reviewed the existing catalog draft. It assumes automatic installation and maps every blocked operation to a signature failure. Use the confirmed Watch setting and actual reason.
+  - Represent the offered build, the job and a running older build separately. After removing the account copy, check the image inventory before calling the app absent.
+- 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.
+- 2026-12-24T10:27Z T1387 suppresses prior detail and the large picture for both missing catalog reasons without removing a search result or claiming an uninstall. A different localized title alone cannot identify a changed catalog.
+- 2026-12-24T13:26Z T1470 verified that the same ID can belong to a different source after Back. Keep the query and find the exact bundle and source in current matches. T1472 covers validating an action while catalogs change.

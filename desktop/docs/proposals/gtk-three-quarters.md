@@ -52,7 +52,8 @@ The factor belongs to the app's connection, so all of its windows and menus have
 
 - **Our settings service now asks GTK for letters as the font has them** (`font-rendering` "manual", `font-hinting` "none"), as our own apps draw them. `desktop/portal/test/letters.py` fails with the old values in 10 of 40 sizes and passes with the new in all.
 - Left: with Cairo, which GTK uses where there is no OpenGL, a third of a pixel at the top of the unscaled GTK 4 button at 1.25. It was whole there before.
-- GTK 3 reads the second value too. Its letters are no longer stretched either, and none was cut before or after. What browsers make of it was not measured.
+- GTK 3 reads the second value too. Its letters are no longer stretched either, and none was cut before or after.
+- Browsers, measured with the store's Firefox 162 and Chromium 159 at 1, 1.25 and 2 (M): Chromium's page text is the same to the pixel. Firefox's letters, in pages and in its own interface, have top and bottom edges 6 to 11 % less steep: plain when enlarged, faint at true size. The coordinator accepted it on 2026-12-24, since our own apps draw text that way. The portal is not told which app asks, so GTK 4 cannot have other values than Firefox.
 
 **GTK 3 is softer.** It knows whole scales only. It draws at 1 or at 2, and the compositor shrinks the picture.
 
@@ -122,9 +123,76 @@ So:
 
 The stylesheet has a price: a sandboxed app sees it only if it may read that file of the account. Through the portal no permission is needed. It is the same permission D223's colors need.
 
-**Two files, not the folders.** GTK 3 and GTK 4 both keep the places a person saved in the file dialog in `gtk-3.0/bookmarks`: names of folders, addresses of servers (P, [gtkbookmarksmanager.c](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkbookmarksmanager.c)). Read access to the folder would show them to every app. Flatpak also takes a single file, and mounts it where the app looks for it (P, [flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c); not tried in Flatpak, U). The file has to exist when an app starts, or nothing is mounted.
+**Two files, not the folders.** GTK 3 and GTK 4 both keep the places a person saved in the file dialog in `gtk-3.0/bookmarks`: names of folders, addresses of servers (P, [gtkbookmarksmanager.c](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkbookmarksmanager.c)). Read access to the folder would show them to every app. So every app gets two entries of one file each: `xdg-config/gtk-4.0/gtk.css:ro` and `xdg-config/gtk-3.0/gtk.css:ro`.
 
-Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. None was tried (U).
+Tried on 2026-12-24 in Flatpak 1.18.6 on arm64, beside the image's own entries (`host:reset`, `~/user`), with GNOME Calculator's sandbox and Firefox (T):
+
+- **The entries alone do nothing for a new app, and Flatpak does not say so.** It mounts the file where the app looks for it only if the folder around it is already in the app's own data (`config/gtk-4.0`), and a new app has none (S, `flatpak_bwrap_add_bind_arg` in [flatpak-bwrap.c](https://github.com/flatpak/flatpak/blob/1.18.6/common/flatpak-bwrap.c)). With an entry for a whole folder this does not show, since `config` is always there.
+- **With the two folders made first, it works.** GTK 3 and GTK 4 take the raised font, and Firefox's tabs and address bar the 13 px of its rule. The app cannot write to the files, and sees neither `bookmarks` nor anything else of the account's folders.
+- With entries for the two folders, an app does read `bookmarks`.
+- **No file at the start** is no error: the app has GTK's own look. Where a file was mounted before, an empty one stays in the app's data.
+- **A file that is replaced** reaches apps started after that. One that runs keeps what it had.
+- **`gtk.css` has to hold our rules itself.** One that imports a file of ours beside it brings nothing, since that file is not given.
+- **It has to be a plain file in a real folder**, written beside it and renamed. In stock Flatpak a link in its place works (T), but the base's own part (T1188) follows no link, neither for the file nor for its folder.
+- **Flatpak has to be started with the session's `XDG_CONFIG_HOME`.** Without it, it looks in `~/.config`, where our accounts have nothing.
+
+Two kinds of apps are GTK and show a page or a document: web browsers built on GTK (GNOME Web), and office or drawing apps. By the decision they are scaled, pages included. GNOME Web was tried (the end of the next section); no office or drawing app was (U).
+
+## Which apps are scaled
+
+Approved by the desktop's coordinator on 2026-12-23. It is on since 2026-12-24, when sandboxed apps were given the two files (T1188) and it was seen on a real machine: [gtk-style.md](../../portal/docs/gtk-style.md) says how the font is raised and what the switch is.
+
+**An app is scaled when GTK 4 or GTK 3 draws its windows, as `toolkit.rs` already finds out for scrolling** (T755). There is no list of names.
+
+| What the app's process has loaded | Scaled |
+| --- | --- |
+| GTK 4, libadwaita included | Yes |
+| GTK 3, and nothing below | Yes |
+| Firefox's or Chromium's engine (Electron too), Qt, or a library that draws the window itself (SDL, libdecor), also beside GTK 3 | No |
+| Our own apps, and whatever is not known | No |
+
+- **When.** Once, for as long as the app runs, before its first window is told a size. That window waits for the answer already, 100 ms at most. The read took 0.4 to 1.0 ms when T755 measured it.
+- **With the raised font, never alone.** One switch turns on both. The style files are written first, then the scale holds for apps that start from then on. An app that runs keeps both as they were, since GTK reads its style file at its start.
+- **The font's rule and D223's colors share those files but not a switch.** The colors step aside under high contrast, and the font must not.
+
+**When the two come apart, text has the wrong size:**
+
+- The raised font without the scale: text a third too large. That is an app whose answer came late, one that does not let itself be read, and a GTK app that runs through X11.
+- The scale without the raised font: text at 9.75 px in place of 13, which is hard to read. That is a GTK app that does not get the style file. So the base's part comes first.
+
+**What a false mark gains an app:** its own window is smaller. Nothing else changes.
+
+**GTK apps that show web pages** (GNOME Web, some mail readers) are scaled like every GTK app. The owner had been told that browsers keep their own size, because their pages would shrink, so it was tried both ways before the code (T).
+
+GNOME Web 51 in its Flatpak sandbox, under our compositor without a screen, with the raised font, at scale 1 and 2:
+
+| | Scaled | Left out |
+| --- | --- | --- |
+| The text of its own bar | 13 px, as ours | 17 px |
+| Its buttons | our size | a third larger |
+| A box of 200 px in its page | 149 to 149.5 points: the page is at 75 % | 200 points |
+
+- The raised font reaches it in any case, so left out it has text and controls a third too large.
+- The person can bring its pages back with the app's own zoom. That was not tried (U).
+
+**Checked** with stand-ins, in the compositor's own check (`app_scaled`): each row of the table; an answer that comes late; the switch turned while an app runs; and 100 points of finger movement still move a scaled app's content 100 points.
+
+**Tried with real apps** in their Flatpak sandboxes, at scale 1 and 2, with the switch off and on (T; arm64, software renderer, the two files given by stock Flatpak's own entries):
+
+| App | Draws with | Switch on | Reading its process took |
+| --- | --- | --- | --- |
+| PulseAudio Volume Control 6.1 | GTK 4 | three quarters | 0.4 ms |
+| GNOME Calculator 51 | GTK 4, libadwaita | three quarters | 0.5 ms |
+| gedit 51 | GTK 3 | three quarters | 0.5 ms |
+| GNOME Web 51 | GTK 4, libadwaita | three quarters | 0.7 ms |
+| KCalc 26.12 | Qt | its own size | 0.4 ms |
+| Firefox 162 | its own engine | its own size | 0.8 ms |
+| Chromium 159 | its own engine | its own size | 0.5 to 0.7 ms |
+
+- With the switch off, all seven keep their own size.
+- gedit's title is 128 px wide with the switch on and 130 with it off, with its controls at our size: its text stays as large as it was.
+- KCalc is not told apart as Qt: for T755 it is unknown. Why was not looked at (U). Its size is right either way; its scrolling is not divided.
+- Not tried: a real screen, x86_64 with real apps, and the base's own way to give the two files (T1188).
 
 ## What is not done
 
@@ -135,7 +203,6 @@ Two kinds of apps are GTK and show a page or a document: web browsers built on G
 - **Drag and drop** goes through the same conversion as the pointer, but no check covers it.
 - **Rounded corners on the software renderer.** A scaled window with our frame keeps square corners there. The GPU renderer rounds them.
 - **A wheel's steps** are passed on as they are, so an app scrolls the same number of its own lines, which are smaller on the screen.
-- **Which apps are GTK.** The trial takes app ids from a start option. The rule that knows a toolkit without a list of names is written in T755 and is to serve both.
 
 ## Questions for the owner
 
@@ -160,8 +227,8 @@ The options:
 ## Next steps
 
 1. **The owner sees the pictures:** GTK 4, libadwaita and GTK 3 windows beside ours, before and after, at 1 and 2. The question is GTK 3 at scale 1.
-2. **Which apps are GTK (with T755).** The rule there answers before a client's first window gets its size, which is when the factor is set. It must say "browser" for Firefox and Chromium first, since both also load GTK 3. An unknown app is left as it is.
-3. **The raised font (T482),** by the stylesheet, switched on in the same change as the factor. Alone, it makes the text of every GTK app a third too large.
+2. **Turning it on:** the font and the factor together, once sandboxed apps are given the two files (T1188).
+3. **Our colors (T482)** in the same two files.
 4. **With T755's scroll distances:** GTK 3 scrolls by the size of its page in its own points, which are a third more than ours. Its preset is to use the size the app sees.
 5. **When they come:** touch, text input and pointer confinement each get their conversion in the change that adds them, with its check.
 6. **Before it is on for everyone:** a Flatpak app, a laptop's panel, and x86_64.

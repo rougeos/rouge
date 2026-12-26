@@ -37,6 +37,8 @@ export interface HelperSource<T> {
   /** Served only while it is watched, which the helper is told: serving it costs more than
    *  listening does. */
   readonly isOnDemand?: boolean;
+  /** `noService`, not `unknown`, where there is no helper to ask: on a Mac. */
+  readonly isAbsentWithoutHelper?: boolean;
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
@@ -339,6 +341,132 @@ const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "ap
 /** The brightness family: whether the light around the computer sets it. */
 export const brightness = { automatic: automaticBrightness } as const;
 
-/** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
- *  what each uses, read in the app's own process. */
-export const apps = { names, running } as const;
+/** One start of an app that is not over. An app has several while a copy runs beside it, or where it
+ *  runs in a sandbox that has a unit of its own. */
+export interface AppRun {
+  /** The app's id, as in `apps.names`, by the name of its unit: to be shown, never trusted. */
+  readonly id: string;
+  /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
+  readonly start: string;
+  readonly state: "starting" | "running" | "ending";
+}
+
+/** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
+ *  that is a program's normal end or somebody's word. */
+export interface AppEnd {
+  readonly id: string;
+  readonly start: string;
+  /** `fault`: it crashed, or the system ended it for the memory it held. `exited`: it went by itself. */
+  readonly how: "fault" | "exited";
+  /** What it exited with, or the number of its fault's signal. */
+  readonly status: number;
+}
+
+export interface AppRuns {
+  readonly runs: readonly AppRun[];
+  /** Those seen to end while this was watched, each until its app's next start. */
+  readonly ends: readonly AppEnd[];
+}
+
+const RUN_STATES: readonly AppRun["state"][] = ["starting", "running", "ending"];
+
+function readAppRuns(json: unknown): AppRuns {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as readonly (Record<string, unknown> | null)[];
+  const runs = rows(o.runs).flatMap((row): AppRun[] => {
+    const state = RUN_STATES.find((s) => s === row?.state);
+    return typeof row?.id === "string" && typeof row.start === "string" && state !== undefined ? [{ id: row.id, start: row.start, state }] : [];
+  });
+  const ends = rows(o.ends).flatMap((row): AppEnd[] =>
+    typeof row?.id === "string" && typeof row.start === "string" && typeof row.status === "number"
+      ? [{ id: row.id, start: row.start, how: row.how === "fault" ? "fault" : "exited", status: row.status }]
+      : []);
+  return { runs, ends };
+}
+
+/** Written to, it ends the start named (`forceQuit`). */
+const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+
+/** The names and the icons of the apps installed, and how each start of an app goes and ended, by
+ *  helpers; and the apps that run in the person's session, with what each uses, read in the app's
+ *  own process. */
+export const apps = { names, running, runs } as const;
+
+/** Why a storage figure is not all there: the account or folder was busy, or it was not read. */
+export type StorageReason = "busy" | "not-read" | "not-known";
+
+/** A number of bytes, in one of three states. Only a `whole` 0 means that there is nothing. */
+export type StorageFigure =
+  | { readonly kind: "whole"; readonly bytes: number }
+  /** At least this much, which may be 0. */
+  | { readonly kind: "partial"; readonly bytes: number; readonly reason: StorageReason }
+  | { readonly kind: "missing"; readonly reason: StorageReason };
+
+/** Another account's folder, in an administrator's report. */
+export interface StorageAccount {
+  /** Tells the lines of one report apart, also two with no account. Good while the service runs. */
+  readonly key: string;
+  /** Undefined for a folder with no account. */
+  readonly user: string | undefined;
+  readonly holds: StorageFigure;
+}
+
+/** Where the disk's space is, for the person signed in (T803). Each byte is in one of `used`,
+ *  `others`, `system`, `kept`, `free` and `shared`, where all of them are whole. */
+export interface StorageReport {
+  readonly view: "own" | "admin";
+  /** The disk's size. */
+  readonly capacity: StorageFigure;
+  readonly used: StorageFigure;
+  /** What the person can write now. */
+  readonly free: StorageFigure;
+  /** Unused space open to everyone signed in: an upper bound and no promise. "Up to" `free` plus
+   *  `shared` is said only when both are whole. */
+  readonly shared: StorageFigure;
+  readonly others: StorageFigure;
+  readonly system: StorageFigure;
+  /** Kept for updates. */
+  readonly kept: StorageFigure;
+  /** The other accounts, for an administrator only. Undefined otherwise, and where their list
+   *  could not be read. */
+  readonly accounts: readonly StorageAccount[] | undefined;
+}
+
+const STORAGE_REASONS: readonly StorageReason[] = ["busy", "not-read"];
+
+function readStorageFigure(json: unknown): StorageFigure {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const reason = STORAGE_REASONS.find((r) => r === o.reason) ?? "not-known";
+  const bytes = numberOf(o.bytes);
+  // Never a 0 that was not said.
+  if (bytes === undefined || (o.kind !== "whole" && o.kind !== "partial")) return { kind: "missing", reason };
+  return o.kind === "whole" ? { kind: "whole", bytes } : { kind: "partial", bytes, reason };
+}
+
+function readStorageReport(json: unknown): StorageReport {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const view = o.view === "admin" ? "admin" : "own";
+  const accounts = view === "admin" && Array.isArray(o.accounts) ? (o.accounts as readonly Record<string, unknown>[]) : undefined;
+  return {
+    view,
+    capacity: readStorageFigure(o.capacity),
+    used: readStorageFigure(o.used),
+    free: readStorageFigure(o.free),
+    shared: readStorageFigure(o.shared),
+    others: readStorageFigure(o.others),
+    system: readStorageFigure(o.system),
+    kept: readStorageFigure(o.kept),
+    accounts: accounts?.map((a) => ({
+      key: String(a.key),
+      user: typeof a.user === "string" ? a.user : undefined,
+      holds: readStorageFigure(a.holds),
+    })),
+  };
+}
+
+const report: HelperSource<StorageReport> = { family: "storage", name: "storage.report", read: readStorageReport, isAbsentWithoutHelper: true };
+
+/** The storage family: where the disk's space is. `noService` means "no reading": no report was
+ *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
+ *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
+export const storage = { report } as const;

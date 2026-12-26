@@ -319,12 +319,15 @@ pub struct WindowProps {
     pub parent: Option<String>,
     /// Whether it holds that window while it is open. Without one, nothing.
     pub modal: bool,
+    /// The desktop keeps its place for when it is opened again (`isRestorable`), by its `id`. One with a
+    /// `parent` has none.
+    pub restorable: bool,
 }
 
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -337,6 +340,7 @@ impl std::fmt::Debug for WindowProps {
             .field("tells_late_size", tells_late_size)
             .field("has_parent", &parent.is_some())
             .field("modal", modal)
+            .field("restorable", restorable)
             .finish()
     }
 }
@@ -355,6 +359,7 @@ impl Default for WindowProps {
             tells_late_size: false,
             parent: None,
             modal: false,
+            restorable: true,
         }
     }
 }
@@ -541,9 +546,6 @@ pub struct Props {
     /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
     /// inner counts; none marked: the whole window.
     pub is_window_content: bool,
-    /// The pointer's shape while it is over this element (or a descendant that names none) and
-    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
-    pub cursor: Option<crate::surface::Cursor>,
 }
 
 /// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that

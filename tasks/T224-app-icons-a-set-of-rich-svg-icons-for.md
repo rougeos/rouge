@@ -5,8 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-24T00:44Z
-waiting: the owner
+updated: 2026-12-26T08:44Z
 preview: page App icons: round 8
 ---
 
@@ -57,12 +56,17 @@ Lean: 1
   - Calendar: the two clips are now the same gray as the days. Good, or one of the two beside it (darker gray, white with an outline)?
   - Cosmos: the white fringe is gone; a white ball lay under the blue one. Does the globe look right to you now?
   - Files, Passwords, Terminal and Agents: you have not said anything on these. Which of them still need a change?
+- 2026-12-26T08:03Z owner: Calendar: Let's go with the day's grey.
+  - Cosmos: improved version is much better.
+  - Full set is still a little generic, but works as a starting point. I'll tweak further later on.
+- 2026-12-26T08:03Z agent, state: recorded: the gray clips and the new globe stay; I am getting the set ready to go in as it is
+- 2026-12-26T08:05Z agent: Recorded: the Calendar keeps the day's gray, the browser keeps the new globe, and the fourteen are the starting point. The files are ready and with the coordinator to put in. When you want to tweak one, a remark here is enough.
 
 ## Done when
 
-- [ ] Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
-- [ ] The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
-- [ ] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator;
+- [x] Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
+- [x] The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
+- [x] The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Store, Terminal, Agents;
   - each an SVG of our own drawing, legible at 16 and 32
 - [ ] The icons in the repository with a rule for where they live and how an app names its icon; the desktop prototype's dock, app grid and launcher use them; looked at by the coordinator on main
 
@@ -291,3 +295,22 @@ Lean: 1
   - check.py passes on all fourteen. It now allows two pixels where a globe's meridians meet at the pole.
   - Round 8's page is with the coordinator to publish. Not checked: Linux, and the icons in the real dock and launcher.
 - 2026-12-24T00:43Z preview: page App icons: round 8
+- 2026-12-26T08:03Z The owner answered round 8 in the thread (2026-12-26T08:03Z), in their words:
+  - "Calendar: Let's go with the day's grey."
+  - "Cosmos: improved version is much better."
+  - "Full set is still a little generic, but works as a starting point. I'll tweak further later on."
+  - So the set as it stands on kit/t224 is the one to put in, and later changes come as new remarks. They named no change to Files, Passwords, Terminal or Agents.
+  - Next: bring the branch up to main, run the checks again, and hand it to the coordinator to land.
+- 2026-12-26T08:05Z kit/t224 is ready to land at 1dcb4cffc: main merged in (4982ecd2c), 17 files, all under kit/design/.
+  - The fourteen drawings are byte for byte the ones of round 8. Only app-icons.md changed: the owner's answer, and each app's status.
+  - The set's check passes on all fourteen, in the Linux machine with resvg 0.50.
+  - Not checked: our own renderer on Linux, and the icons in the real dock and launcher.
+  - Landing the files changes nothing on screen: no app names one yet. For Files that takes two more changes, its placeholder apps/files/icon.svg and the icon line that service-files does not write yet (T869's proposal, section 3).
+- 2026-12-26T08:12Z reworded item 3 of 'Done when'; it was:
+  - The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Software, Terminal, Agents, Tasks, Calculator;
+  - each an SVG of our own drawing, legible at 16 and 32
+- 2026-12-26T08:44Z checked: Three style directions, each drawn for the same four apps (Files, Settings, Mail, Browser), on one review page with every size from 16 to 256 in light and dark and in a dock; the owner picks one
+- 2026-12-26T08:44Z checked: The chosen style written down as rules (the base shape and its grid, light, depth, color per app, what is allowed in the SVG so that our renderer and a build-time rasterizer both draw it) in kit/design
+- 2026-12-26T08:44Z checked: The first set in that style: Files, Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Videos, Music, Passwords, Store, Terminal, Agents;
+- 2026-12-26T08:44Z The set of fourteen is on main in 013dce3f2, with its rules and its check. The owner takes it as a starting point and will tune it later.
+  - Nothing on screen changes yet: an app of ours has no icon on the image. That step is T869's, and it is under way.

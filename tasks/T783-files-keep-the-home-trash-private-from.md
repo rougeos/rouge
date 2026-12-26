@@ -5,7 +5,8 @@ status: in-progress
 owner: t783-home-trash
 area: os
 created: 2026-12-23
-updated: 2026-12-24T04:59Z
+updated: 2026-12-26T10:17Z
+blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.
 parent: T723
 ---
 
@@ -51,3 +52,20 @@ Keep payloads and their original locations inaccessible through an app’s gener
   - In a VM a service that may not see /home sees nothing of it, whether started before or after the sign-in, and does not hold the folder at the sign-out.
   - Open: one of the root tests was refused a mount several times at the sign-in after a forced close. Its cause is looked for before anything lands.
   - The full run comes after T617, which changes the same places.
+- 2026-12-24T05:44Z accounts-root on the branch is green (run 51517682534): 54 passed; 2 held-folder tests left out, the runner's 7.0 kernel has no btrfs shutdown ioctl. Both pass here on 7.2.
+- 2026-12-24T05:47Z The refused mount (EPERM) at the sign-in after a held close did not come back in about 40 repeats with kernel probes. main's code fails at the same call too, once (with ENOENT). Cause not found; the error now names the call, file system, device and flags (47c1867dc).
+- 2026-12-24T05:48Z The coordinator has read 47c1867dc and accepts it: the root tests now cover the whole account service, where main runs those of the space part only. Two of them need a kernel that can shut a file system down under its holder; the hosted machine's cannot, so they are left out there with a warning and run in a VM.
+  - The mount that was refused once did not come back in about 40 tries with probes on the kernel, and its cause is not known. The error now names the call, the device and the flags, so the next one can be traced. The search ends here.
+  - Next: the full run 51513597772, then main's sign-out change (T617), then one last full run.
+- 2026-12-24T06:09Z base run 51513597772 on the branch (x86_64) is green: 77 account checks passed, none failed, TR1 TR2 TR3 F21 among them. Waiting for base/signout-cut to land before merging main.
+- 2026-12-24T06:09Z Run 51513597772 is read by the coordinator: 77 account checks pass, none fails, TR1 to TR3 and F21 among them.
+  - Seen in the evidence: an app with every grant for the person's folder finds nothing of the Trash, also not from a folder that it held open while it was deleted; an account that a newer version changed is refused in plain words, and nothing of it stays open.
+  - It waits for the cheaper sign-out (T617) on main, then one merge and one last full run.
+- 2026-12-24T06:50Z main merged (T617 in). The second mount is now set aside before the sign-out's resizes and put back if the close stops. GB covers both layouts and a poweroff during a give-back (GB6). Unit 135 and space root 40 pass here; the two longest run in CI. Pushed for the full run.
+- 2026-12-24T07:25Z The coordinator read the last merge's own changes: the Trash's mount set aside during a sign-out's resizes, and GB6. Accepted.
+  - At the landing GB6 announces its order to switch off, so that the time limits of T1136 judge it too.
+- 2026-12-24T08:21Z Full run on the merge is green: base 51530095286 and accounts-root 51530092618 (758fe1294). GB1 to GB6 (both layouts), TR1 to TR3 and F21 pass on x86_64. With the coordinator for landing.
+- 2026-12-24T08:21Z Read by the coordinator: 199 of 199, with the six known ones recorded; TR1 to TR3, F21 and GB1 to GB6 pass, and the machine was off 2 s after a shutdown in the middle of a give-back. First half merged to main with D415; no account changes yet.
+  - Left: the second half, once a published version has the first. Then new accounts get the Trash, the others are moved, and Files follows (T1222).
+- 2026-12-24T10:08Z The first half is on main and its full run there is green (51550102608: 231 pass, 6 recorded, none failed). The second half, which makes new accounts the new way and moves the others, comes once a published version with the first half is the one to go back to.
+- 2026-12-26T10:17Z blocked: The first half is on main. The second half, which gives each account its Trash and moves the old ones, comes one published version later, so that going back a version still works.

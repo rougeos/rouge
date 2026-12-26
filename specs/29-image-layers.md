@@ -292,7 +292,7 @@ The signed modules are deterministic for one kernel and one key (spec 08 section
   - They boot the installed TEST image under QEMU with Secure Boot (test keys) and swtpm.
   - **M tests:** one `bootc switch` through the registry. They record bytes received by the VM's network card, bytes per blob from the registry, the time, and then a restart into the new image.
   - **F tests:** run `lab/update.sh` against the VM with its rehearsal hooks: SSH through a forwarded port, the console through `LAB_TYPE`, and a power cut through `LAB_POWER_CYCLE`, which kills QEMU and starts it again on the same disk, firmware variables and TPM.
-- `os/tests/layer-series.py` and `.github/workflows/layers-series.yml` measure consecutive states:
+- `os/tests/layer-series.py` and `.github/workflows/layers-series.yml` measured consecutive states. The measurement is finished and both were removed on 2026-12-24 (task T1389); they are in the history, last at commit `ef8d4b4c2`:
   1. The workflow builds the TEST image, still one layer, at a series of commits of `main`, with the file-owners plugin added to each.
   2. It cuts each image with layerkeep and, as a baseline, with stock chunkah v0.7.1 given the same ownership as `user.component` attributes, which is Dakota's way.
   3. For each step it reports the layers and gzip bytes a machine holding the previous image would fetch. It compares this with the changed files alone: every entry whose content or metadata differs, or that is new, in one tar, gzip.
@@ -475,7 +475,7 @@ I have not made these edits. `specs/open-questions.md` and `decisions/` are unto
 - **Section 6.1.** The end-of-archive workaround still runs. Every layer layerkeep writes ends with the marker.
 - **Section 7.1.** Replace step 5's `podman commit` with section 12's steps. Add that `seal-summary.txt` lists the layer digests.
 - **Section 11.** Layers are now covered by the determinism checks. Proposed: add `rouge/layerkeep.bst` and `oci/owners.bst` to the repro workflow's `ELEMENTS`. Today they are covered only through the images they produce.
-- **Section 4.** The cache key `FDSDK_KEY` leaves our local plugin declaration out of `project.conf`'s hash. Note that `base.yml` and `layers-series.yml` compute it that way.
+- **Section 4.** The cache key `FDSDK_KEY` leaves our local plugin declaration out of `project.conf`'s hash. Note that `base.yml` computes it that way.
 
 **Spec 25 (hardware lab), section 6**
 - `lab/update.sh` was exercised against images that do not boot, in QEMU, and left the machine on the previous image both times (section 14). It needs no change.

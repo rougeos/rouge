@@ -21,10 +21,15 @@ import sys
 # what a test makes happen around a request (accounts-guest.py, `condition`);
 # without a row of its own, it has the limit of the plain kind. None is above
 # 10 s without its reason.
+# The service names a slow request in its journal by the plain rows and `GIVEN`,
+# the one condition it can tell: the same numbers are in
+# os/accounts/src/slow.rs.
 AT_ONCE = "two accounts at once"
 SAME = "beside another request of the same account"
 STAY = "programs that do not end when asked"
 NEVER = "a write that never ends"
+GIVEN = "an emptied folder given back"
+MANY = "many passwords at once"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
@@ -41,6 +46,8 @@ LIMITS = {
     ("space", ""): (2, "0.07 s"),
     ("ping", ""): (2, "under 1 ms"),
     ("reconcile", ""): (2, "0.02 s"),
+    # One derivation, as a sign-in makes (T1305).
+    ("check", ""): (5, "2.42 s, 1.42 s in the middle of 38"),
     # The programs have 5 s to end, then they are ended.
     ("signout", STAY): (10, "5.5 s"),
     ("wipe", STAY): (10, "5.3 s"),
@@ -52,11 +59,21 @@ LIMITS = {
     # for the first. Passwords are checked at the same time, on the same four
     # processors.
     ("create", AT_ONCE): (10, "7.3 s"),
-    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program; above 10 s until T1178 limits how many passwords are checked at once"),
-    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program; the same reason"),
+    # Both measured before T1178, with the checks side by side; since then they
+    # take turns. To be measured again before either is lowered.
+    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program"),
+    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program"),
+    # Behind the other account's check (T1178's turns).
+    ("check", AT_ONCE): (8, "2.85 s"),
+    # A check at a time (T1178): behind one check of each of three other
+    # accounts.
+    ("signin", MANY): (8, "not measured on a runner yet; four checks of 1.0 to 1.65 s"),
     # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
     # the key away under it.
     ("signout", NEVER): (15, "10.2 s"),
+    # Above 10 s: where the room goes to someone, the sign-out moves the
+    # folder's last blocks down for 10 s at most (T617), then closes it.
+    ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
 }
 
 
@@ -65,7 +82,7 @@ class Box:
 
     def __init__(self, name):
         self.name = name
-        self.requests, self.faults = [], []
+        self.requests, self.faults, self.unsaid = [], [], []
         self.boot = 0
         self.start()
 
@@ -78,10 +95,11 @@ class Box:
         self.next = res["next"]
         self.notes = res["notes"]
         self.begun.update({b[0]: b for b in res["begun"]})
-        for t, op, user, ok, seconds, error in res["ends"]:
+        self.unsaid = res["unsaid"]
+        for t, op, user, ok, seconds, error, step in res["ends"]:
             self.begun.pop(t, None)
             self.requests.append({"part": self.name, "boot": self.boot, "t": t, "op": op, "user": user, "ok": ok,
-                                  "seconds": seconds, "error": error})
+                                  "seconds": seconds, "error": error, "step": step})
         for r in self.requests:
             if r["boot"] == self.boot:
                 r.update(noted(self.notes, r["t"], r["op"], r["user"], ended=True))
@@ -96,7 +114,8 @@ class Box:
             self.left(op, user, out or "never ended")
         if cut:
             self.left(*cut, "the power cut under it")
-        self.begun = {}
+        self.faults += [f"boot {self.boot}: {x}" for x in self.unsaid]
+        self.begun, self.unsaid = {}, []
 
     def left(self, op, user, why):
         self.requests.append({"part": self.name, "boot": self.boot, "t": 0, "op": op, "user": user, "ok": False,
@@ -165,7 +184,8 @@ def judge(requests, faults=(), limits=None, main=None):
         for r in rs:
             if r.get("out") is None and r["seconds"] > most:
                 bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
-                           + (f", refused: {r['error']}" if not r["ok"] else "") + ")")
+                           + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
+                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else ""))
     return bad, lines
 
 

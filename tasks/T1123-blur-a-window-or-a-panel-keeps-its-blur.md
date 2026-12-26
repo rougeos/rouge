@@ -5,7 +5,8 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T05:05Z
+updated: 2026-12-24T09:25Z
+blocked: T1116's canvas page, the last item here, which waits for the owner's word on the look of a window that leaves
 parent: T146
 ---
 
@@ -23,7 +24,7 @@ The software painter never had it. On our desktop the blur behind a window is th
 
 ## Done when
 
-- [ ] The renderer's change is on today's pin as a patch under kit/patches/rune/proposed, with its cost measured on a card and without one
+- [x] The renderer's change is on today's pin as a patch under kit/patches/rune/proposed, with its cost measured on a card and without one
 - [x] A check fails without it: part way through a fade, a tilt and a scale, what is behind is blurred, in light and dark, on macOS where the hosted runner has a GPU
 - [x] Every other place of ours that fades with a blur in it is named and looked at: menus, popovers, the notification column, the launcher, Quick Look
 - [ ] The canvas page of T1116 shows the window as the compositor will draw it: one picture, with the blur of its place at rest (the page copies the compositor on purpose, so its stand-in stays)
@@ -122,3 +123,21 @@ The software painter never had it. On our desktop the blur behind a window is th
   - Sent to the OS coordinator and to Kit's. The script was tried on stand-in programs only, and nothing was measured again.
 - 2026-12-24T03:55Z The reading on the test PC is on the OS coordinator's list for about 06:30Z tonight, after a memory reading (#9334). The whole output comes to me. Until then nothing here waits for my work.
 - 2026-12-24T05:05Z The notes and the proposed patch are on main in 77fd4899d; it joins the renderer's next pin.
+- 2026-12-24T06:31Z checked: The renderer's change is on today's pin as a patch under kit/patches/rune/proposed, with its cost measured on a card and without one
+- 2026-12-24T06:31Z Read on a graphics card, on the test PC with our image, by the OS coordinator (#9543): the script ended by itself after 9 s, exit 0.
+  - A frame of a window that fades or tilts takes 3% more time on the GPU than on main, the middle of three runs.
+  - A window with no such layer has the same draws, passes and bytes.
+  - The first moving frame is the weak point. With no shaders kept, it takes a fifth longer than the frame of the renderer's own first blur, and main has no such wait. With them kept, about a millisecond.
+  - Nothing compiles that pipeline ahead. Whether something should is for the coordinator, beside T1046.
+  - The notes have all this, on kit/t1123-blur-through b0603796d, with main and the pin of 2026-12-24 merged in. That pin changes none of the patch's files; the patch was not built on it.
+- 2026-12-24T06:33Z Read on the test PC's graphics card: a frame of the fade 0.265 ms before and 0.274 after, of the tilt 0.270 and 0.279; with no such layer nothing changes. The first moving frame with no kept programs takes 78 ms once, with them 1.5.
+  - The coordinator's word: it lands as it is, in pin j. The wait of the first frame goes to T1046, with the renderer's own first blur, which has the same kind (66 ms there).
+- 2026-12-24T06:34Z The coordinator decided (#9549, an agent's): the patch lands in pin j as it is, with blur-layers. Nothing is compiled ahead now.
+  - The first frame's wait is on T1046, with the renderer's own first blur. The shader goes on T465's list for the renderer's next move.
+  - The two programs for the test PC are deleted. The worktrees stay until pin j is on main.
+  - The notes of the reading on the card are in fe4d874fc and b0603796d, which the joint branches pushed so far do not have. The coordinator knows.
+- 2026-12-24T07:44Z On main in 5d0c820cd and with the renderer's pin fab519eed; kit run 51534947132 and desktop run 51534951840, read job by job. Left: the canvas page of T1116, which waits for the owner.
+- 2026-12-24T09:25Z Looked at main after the landing. The pin be2f9afa has the patch in it, and the notes with the card's reading are there.
+  - In kit run 51534947132, blur-layers passes 19 of 19 in the macOS job and 19 of 19 in the job on macOS 27, each on the runner's own GPU. It had never run on macOS 27 before.
+  - My worktrees for this task and for T455 are removed, with their scratch. Kept: the comparison sheets, until this task is closed, and all branches.
+- 2026-12-24T09:25Z blocked: T1116's canvas page, the last item here, which waits for the owner's word on the look of a window that leaves

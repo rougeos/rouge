@@ -34,6 +34,8 @@ mod drags;
 mod draggable;
 mod drawers;
 mod first_content;
+mod first_rows;
+mod front;
 mod group_focus;
 mod group_press;
 mod caret;
@@ -63,6 +65,7 @@ mod popups;
 mod platform;
 mod present;
 mod pointer;
+mod probe_log;
 mod range;
 mod scroll_bar;
 mod scroll_fade;
@@ -85,6 +88,7 @@ mod unfinished;
 mod view;
 mod view_size;
 mod window;
+mod window_names;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
@@ -235,6 +239,7 @@ pub(crate) fn connected() -> bool {
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
+    probe_log::sent(&e);
     if shell::active() {
         shell::note_used(&e);
     }
@@ -430,9 +435,12 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     // A window presents nothing until it has content (first_content.rs, T590), but under our checks'
     // variable for a window shown before its content.
     let app = if w.shell || w.test_shows_before_content { app } else { app.hold_first_present(None) };
+    // And is asked for its first size once the desktop knows which window it is (window_names.rs).
+    let app = app.hold_first_commit(window_names::holds());
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app), w.platform, slot);
+    let records_first_rows = first_rows::is_on();
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     let app = app.on_frame_encoded(move |f: &rune::FrameEncoded| {
@@ -440,6 +448,9 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         scroll_record::encoded(f);
         drags::frame_encoded(f);
         present::frame_ended(f);
+        if records_first_rows {
+            first_rows::encoded(slot, f);
+        }
         if f.outcome() == rune::FrameOutcome::Drawn {
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(slot, f);
@@ -472,6 +483,9 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 }
 
 fn run_loop(w: WindowSpec) {
+    // This thread draws, in an app written in Rust too.
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
         shell::start(w.app_id.clone());
@@ -501,6 +515,7 @@ fn run_loop(w: WindowSpec) {
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));
     first_content::start(w.app_id.clone());
+    window_names::start(w.app_id.as_deref(), !w.shell && !w.test_shows_before_content);
     closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
     let w = SPEC.get_or_init(|| w);
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
@@ -544,8 +559,16 @@ fn run_loop(w: WindowSpec) {
     launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
-    // after the app's last moment (closing.rs).
-    app.run();
+    // after the app's last moment (closing.rs). It returns an error when the app could not start or
+    // lost its display. `App::run` would end the process there with `exit`, whose handlers run
+    // under the app's thread while it may still be starting: it then died by a fault (T1583;
+    // shell.rs, `unavailable`).
+    if let Err(why) = app.try_run() {
+        eprintln!("{why}");
+        // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+        // threads still running.
+        unsafe { libc::_exit(1) }
+    }
 }
 
 impl Backend for RuneBackend {
@@ -688,8 +711,8 @@ impl Backend for RuneBackend {
         &bus::Apps
     }
 
-    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
-        launches::ask_token(answer);
+    fn press_token(&self, app: Option<&str>) -> kit_core::apps::PressAsk {
+        launches::press_token(app)
     }
 
     fn app_gone(&self, why: &str) {
@@ -728,7 +751,9 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let landing = Rc::new(host::Landing { input });
+            let held = rows::held(host, tx);
             let is_drawn_again = host.apply_batch(batch, &landing, tx);
+            rows::settle(host, held);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);

@@ -664,6 +664,20 @@ impl Host {
         }
     }
 
+    fn forget_input(&mut self, id: NodeId) {
+        let mut sh = shared();
+        sh.carets.remove(&id);
+        sh.caret_rects.remove(&id);
+        drop(sh);
+        self.drop_editor(id);
+    }
+
+    /// The window this state drew has gone before the app took its content away: no batch will tell it
+    /// that its text inputs went.
+    pub(crate) fn forget_inputs(&mut self) {
+        self.editors.keys().copied().collect::<Vec<_>>().into_iter().for_each(|id| self.forget_input(id));
+    }
+
     pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -750,13 +764,7 @@ impl Host {
                     e.set_single_line(!i.multiline);
                 }
             }
-            Effect::InputRemoved(id) => {
-                let mut sh = shared();
-                sh.carets.remove(&id);
-                sh.caret_rects.remove(&id);
-                drop(sh);
-                self.drop_editor(id);
-            }
+            Effect::InputRemoved(id) => self.forget_input(id),
             // Before the view builds what is bound to the value it drives.
             Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id).map(|n| &**n)),
             Effect::Deleted(gone) => {
@@ -835,6 +843,11 @@ mod tests {
         // Closed: it draws nothing again, and keeps nothing of what was typed.
         second.draw(NOWHERE);
         assert_eq!((has(&second), second.node()), (vec![], None));
+        // The person closes it: the app takes its content away once the window has gone.
+        second.draw(3);
+        shared().carets.insert(4, (0, 0));
+        second.forget_inputs();
+        assert!(second.editors.is_empty() && !shared().carets.contains_key(&4));
         // The one window of an app that has no node for it draws everything, and names none.
         let mut own = Host { program: app.program.clone(), ..Host::default() };
         own.draw(ROOT);

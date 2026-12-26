@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
-import { transferProducer } from "../src/transferProducer.ts";
+import { sourceMoves, transferProducer } from "../src/transferProducer.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 import { TransferQueue } from "../src/transferQueue.ts";
@@ -84,6 +84,8 @@ async function controlled(t, refresh, now) {
   };
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = host;
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
   const queue = new TransferQueue(transferProducer(async path => {
     const handle = await open(join(home, path), "r");
     pins.push(handle);
@@ -91,7 +93,7 @@ async function controlled(t, refresh, now) {
   }, async (...edit) => {
     changed.push(edit);
     return refresh?.();
-  }), now);
+  }, sourceMoves(), cache.currentStamp.bind(cache)), now);
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -171,6 +173,37 @@ for (const action of [request, move]) {
   });
 }
 
+test("a submitted Move reserves the exact source through Cancel, then allows Retry", async t => {
+  const { queue, binding, calls } = await controlled(t);
+  const raw = { ...move, name: "\0ff" };
+  queue.enqueue(raw, binding);
+  const held = await until(() => calls[0]);
+  queue.cancel(row(queue));
+  queue.enqueue(raw, { ...binding, item: Buffer.of(9) });
+  const refused = await until(() => row(queue, 1).result);
+  assert.deepEqual(refused, { kind: "failed", code: "EBUSY" });
+  assert.equal(calls.length, 1);
+
+  // A literal escape and another name for the same item stay independent.
+  queue.enqueue({ ...move, name: "\\xFF" }, binding);
+  const literal = await until(() => calls[1]);
+  assert.equal(literal.name.toString(), "\\xFF");
+  literal.finish({ kind: "missing" });
+  queue.enqueue({ ...request, name: raw.name }, binding);
+  const copy = await until(() => calls[2]);
+  assert.ok(copy.control);
+  copy.finish(copied);
+  held.finish({ kind: "exists" });
+  await until(() => queue.snapshot().transfers.every(entry => entry.result));
+  assert.deepEqual(row(queue).result, canceled);
+  assert.deepEqual(row(queue, 3).result, copied);
+
+  queue.retry(row(queue, 1));
+  assert.deepEqual(await until(() => row(queue, 1).result), { kind: "otherItem" });
+  assert.deepEqual([...calls[3].name], [255]);
+  assert.deepEqual([...calls[3].item], [9]);
+});
+
 test("Kit's first poll can give zero and a count together, without a measured interval", async t => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   let now = 0;
@@ -231,6 +264,42 @@ test("exact byte names, progress, cancellation and late publication", async t =>
   assert.deepEqual(await until(() => row(queue).result), copied);
   assert.deepEqual(changed, [["Archive", undefined, "Archive", "\\xFF"]]);
 });
+
+for (const change of ["renamed", "replaced", "unreadable"]) {
+  test("a published copy stays complete and visible when its folder is " + change, async t => {
+    const { queue, binding, calls, pins, from, to } = await controlled(t);
+    queue.enqueue(request, binding);
+    const call = await until(() => calls[0]);
+    await writeFile(join(to, "note"), "text", { flag: "wx" });
+    if (change === "unreadable") {
+      t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+    } else {
+      await rename(to, to + "-old");
+      if (change === "replaced") {
+        await mkdir(to);
+        await writeFile(join(to, "note"), "other");
+      }
+    }
+
+    // Stop came too late, even when the disk shared all the data.
+    queue.cancel(row(queue));
+    const answer = change === "renamed" ? { kind: "copied", completedBytes: 0, isShared: true } : copied;
+    call.finish(answer);
+    const result = await until(() => row(queue).result);
+    assert.equal(row(queue).phase, "completed");
+    assert.equal(row(queue).completedBytes, answer.completedBytes);
+    assert.equal(queue.windowReason(new Set()), "result");
+    assert.equal(queue.windowReason(new Set([row(queue).id])), undefined);
+    assert.deepEqual(result, { ...answer, isFolderUnverified: true });
+    queue.retry(row(queue));
+    assert.equal(row(queue).attempt, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(await readFile(join(from, "note"), "utf8"), "text");
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "other");
+    queue.dismiss(row(queue));
+    assert.equal(queue.windowReason(new Set()), undefined);
+  });
+}
 
 test("a refresh error does not turn a completed copy into a failure", async t => {
   const { queue, binding, calls, changed } = await controlled(t);
@@ -340,6 +409,48 @@ for (const [after, destinationStatus] of [
     assert.equal(row(queue).completedBytes, 0);
     assert.equal(row(queue).fraction, undefined);
     assert.equal(queue.snapshot().bytesPerSecond, undefined);
+  });
+}
+
+for (const change of ["renamed", "replaced", "unreadable", "unrelated"]) {
+  test("Move rechecks the chosen location after the item (" + change + ")", async t => {
+    const { queue, binding, calls, changed, host, pins, from, to } = await controlled(t);
+    const identify = host.identifyEntries;
+    host.identifyEntries = async (fd, bytes) => {
+      const answer = identify(fd, bytes);
+      if (bytes.length) {
+        if (change === "unreadable") {
+          t.mock.method(pins[1], "stat", async () => { throw new Error("lost access"); });
+        } else if (change === "unrelated") {
+          await writeFile(join(to, "sibling"), "other");
+        } else {
+          await rename(to, to + "-old");
+          if (change === "replaced") {
+            await mkdir(to);
+            await writeFile(join(to, "note"), "different");
+          }
+        }
+      }
+      return answer;
+    };
+    queue.enqueue(move, binding);
+    const call = await until(() => calls[0]);
+    await rename(join(from, "note"), join(to, "note"));
+    call.finish({ kind: "moved" });
+    const isHere = change === "unrelated";
+    const result = await until(() => row(queue).result);
+    assert.deepEqual(result, { kind: "moved", destinationStatus: isHere ? "confirmed" : "unverified" });
+    assert.equal(queue.windowReason(new Set()), isHere ? undefined : "result");
+    assert.deepEqual(changed, [["Work", "note", "Archive", "note"]]);
+    queue.retry(row(queue));
+    assert.equal(calls.length, 1);
+    assert.equal(row(queue).phase, "completed");
+    if (isHere) {
+      await rename(to, to + "-old");
+      assert.equal(row(queue).result, result);
+    }
+    if (change === "replaced") assert.equal(await readFile(join(to, "note"), "utf8"), "different");
+    assert.equal(await readFile(join(change === "unreadable" ? to : to + "-old", "note"), "utf8"), "text");
   });
 }
 

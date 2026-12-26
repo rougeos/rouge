@@ -214,8 +214,8 @@ impl<C: PartialEq> Presses<C> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
     }
 
-    /// The person took the input back (the way out), or the screen is locked,
-    /// once there is a lock: no press counts, nor a window that went.
+    /// The person took the input back (the way out), or the screen is locked
+    /// (lock.rs): no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
     }
@@ -323,6 +323,9 @@ struct Grant {
     maker: Option<Key>,
     /// Its maker's connection is gone (`ClientState::gone`).
     gone: Arc<AtomicBool>,
+    /// The launch that it began (apps.rs), by its number: no other token says
+    /// anything of that one, whatever app it names.
+    launch: Option<u64>,
 }
 
 impl Grant {
@@ -425,6 +428,10 @@ pub struct Activation {
     pub presses: Presses<ClientId>,
     /// One, as only the last press counts.
     consent: Option<Consent>,
+    /// The press of the shell's last token that named an app with no window,
+    /// and that app: its first window may use the press as if it had shown
+    /// the token (`open_unasked`).
+    named: Option<(u64, String)>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
@@ -438,10 +445,19 @@ impl Activation {
             state: XdgActivationState::new::<Comp>(dh),
             presses: Presses::default(),
             consent: None,
+            named: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
         })
+    }
+
+    /// The screen is locked (lock.rs): no token made before is good again, also
+    /// after it, and none that was used waits any more.
+    pub fn forget(&mut self) {
+        self.presses.forget();
+        self.consent = None;
+        self.unanswered.clear();
     }
 
     /// For the check: a press of nobody's in particular, and a good token
@@ -450,7 +466,7 @@ impl Activation {
         self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
-        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default(), launch: None });
         token.as_str().to_owned()
     }
 
@@ -502,6 +518,15 @@ impl Activation {
     /// not there, on a token's maker or on its own program.
     fn is_open(&self, surface: &WlSurface) -> bool {
         self.consent.as_ref().is_some_and(|c| c.surface == *surface) || self.unanswered.iter().any(|u| u.surface == *surface)
+    }
+
+    /// The press of the shell's token that named the app of the sandbox that
+    /// `client` came through. What the client says of itself counts for
+    /// nothing. Whether the press still stands, and was not used, is judged
+    /// where a shown token is (`activation_use`).
+    fn named_for(&self, client: &ClientState) -> Option<u64> {
+        let (press, app) = self.named.as_ref()?;
+        (client.app.as_ref()?.id.as_ref() == Some(app)).then_some(*press)
     }
 
     /// The window of `surface` has come forward, or is gone: nothing of a
@@ -563,7 +588,7 @@ impl Comp {
     /// it while an app opens (opening.rs). A dialog of another app's window
     /// goes by that window, whatever its own app has (T664).
     fn is_its_apps_turn(&self, window: &Window) -> bool {
-        let is_free = !self.is_opening() && self.exclusive_layer().is_none() && !self.is_input_held();
+        let is_free = !self.is_opening() && !self.keyboard_is_kept() && !self.is_input_held();
         is_free
             && self.space.element_location(window).is_some()
             && !self.is_of_another_app(window)
@@ -604,14 +629,14 @@ impl Comp {
     }
 
     /// The window that has the keyboard, or gets it back: when the layer
-    /// surface that holds it exclusively goes, or as an app that opens is
-    /// waited for no longer (opening.rs). None: nobody has it, nor had it.
+    /// surface that holds it exclusively goes, as an app that opens is
+    /// waited for no longer (opening.rs), or as the lock opens (lock.rs). None: nobody has it, nor had it.
     /// `Err`: somebody had it and no window is left, or a layer surface has it
     /// that no window waits for, or that a window would take it from.
     pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
         let is_exclusive = self.exclusive_layer().is_some();
-        if is_exclusive || (self.is_opening() && focus.is_none()) {
+        if is_exclusive || self.lock.is_shut() || (self.is_opening() && focus.is_none()) {
             return match self.keyboard_had() {
                 Some(had) => self.window_back(Some(&had)).map(Some).ok_or(()),
                 None if is_exclusive => Err(()),
@@ -660,7 +685,11 @@ impl Comp {
     /// the last press asked for it, by a token, by starting its program or by
     /// going to its app, it comes forward from there before it is drawn; else it
     /// asks for attention.
-    pub fn open_unasked(&mut self, window: &Window) {
+    ///
+    /// `is_first`: no window of its client's was shown before. The first
+    /// window of an app that the shell's token named takes that token's
+    /// press, though it showed no token (`Activation::named_for`).
+    pub fn open_unasked(&mut self, window: &Window, is_first: bool) {
         self.stack(window);
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
             d.borrow_mut().unasked = true;
@@ -685,10 +714,15 @@ impl Comp {
             self.activation_use(its, surface);
             return;
         }
-        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        let client = client.filter(|_| !is_others);
+        let asked = client.as_ref().and_then(|c| c.get_data::<ClientState>()?.asked.clone());
+        // Last: the app of its sandbox may be the one that the shell's token
+        // named, though the window shows none.
+        let named = client.filter(|_| is_first).and_then(|c| self.activation.named_for(c.get_data::<ClientState>()?));
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ if named.is_some() => self.activation_use(named, surface),
             _ => self.ask_attention(window, Refusal::NoToken),
         }
     }
@@ -698,6 +732,12 @@ impl Comp {
     /// or is no longer shown. Every refusal ends here, and it is one only when
     /// nothing is left that could still say that the person did ask.
     pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
+        // Before the person's first press or key there is nothing they are
+        // busy with: what a session's start brings back by itself asks for
+        // nothing (T1523).
+        if why == Refusal::NoToken && self.activation.presses.number() == 0 {
+            return;
+        }
         if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
             return;
         }
@@ -742,12 +782,23 @@ impl XdgActivationHandler for Comp {
         // The person opens an app from the shell: nobody has the keyboard until
         // its window is there (opening.rs).
         let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
-        let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None };
+        // Only one that opens something for sure names an app, and none that an
+        // app in a sandbox asked for.
+        let is_sure = matches!(grant.press(), (Some(_), true));
+        let names = data.app_id.clone().filter(|id| known.app.is_none() && is_sure && crate::awake::is_app_id(id));
         let remembered = self.activation.make_room(&client, &grant, now);
-        data.user_data.insert_if_missing_threadsafe(|| grant);
         if let Some(press) = opens.filter(|_| remembered) {
             self.opening_begins(press);
         }
+        if let Some(id) = names.filter(|_| remembered) {
+            grant.launch = self.launch_begins(id.clone(), known.shell.is_some());
+            // (A launch begins only for an app with no window.)
+            if let Some(press) = opens.filter(|_| grant.launch.is_some()) {
+                self.activation.named = Some((press, id));
+            }
+        }
+        data.user_data.insert_if_missing_threadsafe(|| grant);
         remembered
     }
 
@@ -756,6 +807,9 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
+        if let Some(launch) = grant.launch {
+            self.launch_taken(launch, &surface);
+        }
         if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
             && self.activation.wait_for(&surface, press, answer)
         {
@@ -1068,7 +1122,7 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone(), launch: None };
         let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
@@ -1091,7 +1145,7 @@ mod tests {
     #[test]
     fn an_answer_that_comes_while_a_token_is_ranked_changes_nothing_of_its_rank() {
         let (t, answer) = (Instant::now(), Arc::new(Answer::default()));
-        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default() };
+        let g = Grant { press: Some(1), answer: Some(answer.clone()), maker: None, gone: Arc::default(), launch: None };
         let no_comes = |_| {
             answer.give(false);
             true

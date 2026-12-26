@@ -142,7 +142,7 @@ export const Files: FC<FilesProps> = props => {
                   }
                 }}
                 onSort={next => update({ direction: next.direction })}
-                onOpen={openFolder}
+                onOpen={key => openFolder(key, snapshot)}
               />
             </CommandScope>
           </WindowContent>

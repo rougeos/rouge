@@ -26,10 +26,13 @@ task's log, in `tasks/`.
 | `launches.py` | A launch that reaches an app that is running, against a cold start | [app-lifetime.md](../../docs/proposals/app-lifetime.md) |
 | `lifetime.py` | What an app that stays without a window gains, and the memory it keeps | [app-lifetime.md](../../docs/proposals/app-lifetime.md) |
 | `several_windows.sh` | What a second and a third window of an app cost, and what they do to the first one's frames. `--pack` packs it for a machine with no checkout | T820 |
+| `app_frame.sh` (`app_frame.mjs`) | What an app's own frame costs by its steps, from React to the picture, up to 5120x2880, and how much is done again. Starts its own headless compositor; `--pack` packs it for a machine with no checkout | T1568 |
+| `frame_pace.sh` (`frame_pace.mjs`) | How often the windows of an app draw, one to three of them, and what each frame waits for: the app, the card, or the desktop. `--pack` packs it for a machine with no checkout | T1377 |
 | `hmr.sh` (`hmr.py`) | Hot reload: from the save to the frame. It edits the demo and puts it back | none kept |
 | `live_writes.mjs` | What a write costs through a live query. Node alone, no session | none kept (T394) |
 | `shell_memory.py` | What the desktop's programs cost in memory, headless, under our compositor | [D236](../../../decisions/D236-the-desktops-parts-are-one-program.md) |
 | `shell_memory_lab.sh`, with `shell_memory_report.mjs` beside it | The same of a real session. It only reads | [D236](../../../decisions/D236-the-desktops-parts-are-one-program.md) |
+| `launcher_lab.py` | The launcher's times, its memory and what its apps' icons take of a processor, in a real session, on a real screen, with 40 and with 500 apps. As root, one command, nothing left behind | [launcher](../../docs/proposals/launcher.md) |
 
 ## Lists
 

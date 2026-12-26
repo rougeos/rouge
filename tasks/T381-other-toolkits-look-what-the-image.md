@@ -1,11 +1,11 @@
 ---
 id: T381
 title: Other toolkits' look: what the image carries (portal settings backend, fonts, icon theme, toolkit defaults)
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T01:42Z
+updated: 2026-12-26T02:46Z
 ---
 
 ## Goal
@@ -24,5 +24,21 @@ Read on the image on 2026-12-22: the portal has no backend, GTK 3 is the only to
 
 ## Done when
 
-- [ ] The owner's decision on the study is known
-- [ ] Each piece asked of the image is placed: an element of ours, a file in the session, or a ceiling entry, with its licence checked
+- [x] The owner's decision on the study is known
+- [x] Each piece asked of the image is placed: an element of ours, a file in the session, or a ceiling entry, with its licence checked
+
+## Log
+
+- 2026-12-26T02:46Z checked: The owner's decision on the study is known
+- 2026-12-26T02:46Z checked: Each piece asked of the image is placed: an element of ours, a file in the session, or a ceiling entry, with its licence checked
+- 2026-12-26T02:46Z done
+
+## Result
+
+Every piece the study asked of the image has its place, and what an app needs of the image is on main.
+
+- The owner's decision: settings everywhere, our colors in libadwaita apps behind a switch that starts off (D223).
+- The settings portal of the desktop is in the image (T341), and so are our fonts, with their licenses.
+- An icon theme is not added: the apps of other toolkits come as Flatpaks, and those bring their icons.
+- Files for GTK and Qt programs on the system itself are not needed: no such program runs outside a sandbox (D413).
+- The switch for our colors, and Qt's file inside a sandbox, are the desktop's next piece (T482). It asks for what it needs of the permission limit then.

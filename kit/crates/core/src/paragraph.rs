@@ -355,6 +355,7 @@ pub fn refused(st: &Style) -> Vec<&'static str> {
     f(st.align.is_some(), "an alignment (the paragraph's)");
     f(st.truncate.is_some() || st.truncate_fade.is_some() || st.lines.is_some() || st.wrap_text.is_some(), "truncation or wrapping (the paragraph's)");
     f(st.select.is_some(), "selection (the paragraph's)");
+    f(st.cursor.is_some(), "a pointer shape (the paragraph's)");
     out
 }
 
@@ -407,7 +408,7 @@ mod tests {
             T(Tree::default())
         }
         fn c(&mut self, id: NodeId, kind: Kind, v: Value) -> &mut Self {
-            self.0.apply(Op::Create { id, kind, props: props(v) }).unwrap();
+            self.0.apply(Op::Create { id, kind, props: props(v), classes: None }).unwrap();
             self
         }
         fn a(&mut self, parent: NodeId, child: NodeId) -> &mut Self {

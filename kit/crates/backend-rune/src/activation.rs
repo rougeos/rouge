@@ -22,6 +22,7 @@ use rune::Tx;
 pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     crate::trace_window("activated", &format!(r#""active":{active}"#));
     h.window_activated = Some(active);
+    crate::front::set(h.slot, active);
     if active {
         h.window_in_use = true;
         crate::windows::note_used(h.slot);
@@ -34,6 +35,7 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
 
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
+    crate::trace_window("keyboard", &format!(r#""focused":{focused}"#));
     #[cfg(feature = "overlay-surfaces")]
     let to_popup = !focused && crate::popups::has_popups(h.slot);
     #[cfg(not(feature = "overlay-surfaces"))]
@@ -49,6 +51,10 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     } else if !to_popup {
         left(h);
     }
+    // A popup of the window's own holding the keyboard leaves it where it was.
+    if h.window_activated.is_none() && !to_popup {
+        crate::front::set(h.slot, focused);
+    }
     let inactive = match h.window_activated {
         Some(active) => !active,
         None if to_popup => h.window_inactive,
@@ -56,7 +62,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     };
     crate::signals::focus(h);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::parent_focus(h.slot, focused);
+    crate::popups::parent_focus(h, focused);
     look(h, inactive, tx);
 }
 
@@ -66,6 +72,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
 /// then: a bar would keep it, as it is never told that it has the keyboard.)
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn left_from_popup(h: &mut Host) {
+    crate::front::set(h.slot, false);
     h.window_in_use = false;
     h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
@@ -76,6 +83,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
 /// A window was opened again (an app that runs without one): nothing has been said of it yet, and
 /// it starts with the active look, as a process's first window does.
 pub(crate) fn opened(h: &mut Host) {
+    crate::front::set(h.slot, false);
     h.window_activated = None;
     h.window_in_use = false;
     h.window_inactive = false;

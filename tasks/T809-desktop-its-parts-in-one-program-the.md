@@ -5,7 +5,7 @@ status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T03:53Z
+updated: 2026-12-24T06:50Z
 ---
 
 ## Goal
@@ -163,6 +163,20 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Nothing is left to build here. Ready for the kit coordinator to close.
 - 2026-12-24T03:47Z blocked: Finished on this side: waits for the kit coordinator to close it.
 - 2026-12-24T03:53Z done
+- 2026-12-24T06:29Z The reading after some hours, which the page still calls open (OS coordinator, test PC, the bar alone in the program): 345 MB after 4 h 50 min of a quiet session, against 340 at ten minutes.
+  - The program is 119 (114), the compositor 75, the strip 112 and the painter 35, each as before.
+  - So the 82 MB less than before is not because the session was young: after hours it is 77 less.
+  - The page gets this together with the reading of the image that has both parts, which comes next.
+- 2026-12-24T06:39Z The restart with both parts, on the test PC with its card (OS coordinator, the desktop at b6fe0bf4e, once): the shipped program killed, the bar's first picture is back 419 ms after the compositor missed it. Its space was held and no window moved.
+  - Then the launcher opened at its key, with all five apps and their icons. That was the case no check covers.
+  - The 419 counts from when the compositor noticed; the 428 with the bar alone counted from the kill, and noticing took 68 to 88 ms there. So with both parts it is about half a second from the kill, still under one second.
+  - The memory with both parts follows.
+- 2026-12-24T06:39Z Kill on the lab PC with the bar and the launcher in one program (image of f63033f09, second session): the bar's first frame is back after 419 ms (428 with the bar alone), its space held, no window moved; the launcher then opens with all its apps. The memory follows.
+- 2026-12-24T06:48Z The memory with both parts, on the test PC (OS coordinator, the desktop at b6fe0bf4e, nine minutes into a session nobody touched): 339 MB, against 340 with the bar alone and 422 before.
+  - The program is 117 MB with the launcher ready in it, 114 without. On the card it holds 45 in place of 32.
+  - The launcher had not been opened in that session, so what it takes once opened is not read.
+  - The page has all of it now, with the reading after hours and the restart: kit/t809-memory-parts, 050e440c4, text only, no run. It waits to be landed.
+- 2026-12-24T06:50Z The last reading is on the page on main (54fa435e7): 339 MB for the desktop with the bar and the launcher in its program, against 422 before.
 
 ## Result
 

@@ -1,12 +1,11 @@
 ---
 id: T1239
 title: Files — Refuse removal if the system inventory becomes uncertain after confirmation
-status: in-progress
+status: done
 owner: Files dialog agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:20Z
-blocked: Awaiting the shared Kit verification on both architectures and landing.
+updated: 2026-12-24T08:14Z
 parent: T771
 ---
 
@@ -20,7 +19,7 @@ Carry the current public type into the selection. Test both choices when the lis
 
 - [x] Compare confirmed account, system and unknown inventory at selection, confirmation and receipt. A late unknown or a newer listing must not authorize removal or erasure. Show what a fresh list can enable.
 - [x] Check against the Kit reader, including an older reply. Keep a missing installation distinct from a known unrecorded one. Run Files checks and review the result with OS T770.
-- [ ] Read the combined checks on both Linux architectures and land the reviewed change.
+- [x] Read the combined checks on both Linux architectures and land the reviewed change.
 
 ## Log
 
@@ -38,3 +37,11 @@ Carry the current public type into the selection. Test both choices when the lis
 - 2026-12-24T05:18Z Kit took the change as a82565de0. Verified the Apps tree there and on the combined branch at 34dac799a against signed 06dcf6c0a. Joint results are still pending.
 - 2026-12-24T05:20Z Read by the kit coordinator and taken into the next tree at 06dcf6c0a.
 - 2026-12-24T05:20Z The Kit coordinator reports 557 Apps tests passed on the merged branch on macOS, with 91 skipped. The Linux results remain outstanding.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Read the combined checks on both Linux architectures and land the reviewed change.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Files declines removal while the system inventory is uncertain. A fresh complete reading can enable a new choice.

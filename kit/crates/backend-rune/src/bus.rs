@@ -85,10 +85,6 @@ use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
 
-/// Where a launch carries the token of the person's press: a call's platform data, and a program's
-/// environment.
-const TOKEN_IN_CALL: &str = "activation-token";
-const TOKEN_VARIABLE: &str = "XDG_ACTIVATION_TOKEN";
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
@@ -1008,7 +1004,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     if is_unlisted {
         return Claim::Refused(format!("{id} is held on the session bus by a program that is not a copy of this app: nothing was sent to it"));
     }
-    Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
+    Claim::Refused(format!("{id} has not let its name go after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
 /// Whether this process is in a Flatpak's sandbox, from its own root. A root that cannot be read is
@@ -1458,7 +1454,7 @@ fn unit_of_owner(shipped: Option<&str>) -> Option<&str> {
 enum NoOwner {
     /// Nobody holds the name, or its holder has just let it go.
     Gone,
-    /// Its holder runs no more and holds the name until it is gone ([`launch::is_dying`]).
+    /// Its holder is going and holds the name until it is gone ([`launch::is_dying`]).
     Dying,
     /// Its holder is not one to send to.
     Not(OwnerRefusal),
@@ -1473,7 +1469,7 @@ impl NoOwner {
     fn line(&self, id: &str, shipped: Option<&str>) -> String {
         match self {
             NoOwner::Gone => format!("nobody holds {id} on the session bus: nothing was sent"),
-            NoOwner::Dying => format!("{id} has crashed or was killed, and holds its name until it is gone: nothing was sent"),
+            NoOwner::Dying => format!("{id} is held on the session bus by a process that can be sent nothing: nothing was sent"),
             NoOwner::Unsaid(why) => format!("the session bus did not say which process holds {id} ({why}): nothing was sent"),
             NoOwner::Alone => {
                 format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")
@@ -1517,7 +1513,7 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
         Ok((uid, fd)) => {
             let read = read_process(fd.as_fd(), uid, own_uid(), STUCK.get_or_init(Stuck::in_turn));
             // Last, so that little time is left between this and the call.
-            is_dying = process_is_dying(fd.as_fd());
+            is_dying = process_is_dying(fd.as_fd(), read == Read::Unreadable);
             if has_ended(fd.as_fd()) {
                 is_dying = false;
                 Read::Ended
@@ -1593,10 +1589,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             None => Forward::Done(Claim::Refused(format!("the user manager did not say whether {id} has started: it may run"))),
         };
     };
-    let mut platform_data = VarDict::new();
-    if let Some(token) = crate::command_token::get() {
-        platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-    }
+    let platform_data = platform_data(crate::command_token::get());
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     hold_before_send();
     // An open answered `Busy` (the app judges another open's slow paths) is sent again to the
@@ -1840,10 +1833,7 @@ impl Deliver for Apps {
         if is_image && unit.is_none() {
             return not_started("its entry is the system's, which has no unit for it");
         }
-        let mut platform_data = VarDict::new();
-        if let Some(token) = handing.press_token() {
-            platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-        }
+        let platform_data = platform_data(handing.press_token());
         let mut deadline = Instant::now() + UNIT_WITHIN;
         // Of an app too whose processes each end as they are asked, however long each takes to say so.
         let last = deadline + FORWARD_OPEN_WITHIN;
@@ -1885,7 +1875,7 @@ impl Deliver for Apps {
             }
             if Instant::now() >= deadline {
                 let within = UNIT_WITHIN.as_secs();
-                let why = if is_dying { format!("it has crashed, and is not gone after {within} s") } else { format!("it did not take its name within {within} s") };
+                let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
                 return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
             }
             // As in `through_unit`: a run that ended after it was asked for, never seen to start.
@@ -1959,7 +1949,8 @@ impl Deliver for Apps {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
         let mut command = command.clone();
-        command.env.extend(handing.press_token().map(|token| (TOKEN_VARIABLE.into(), token.into())));
+        let given = launch::token_environment(handing.press_token().as_deref());
+        command.env.extend(given.into_iter().map(|(name, token)| (name.into(), token.into())));
         let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
             return Handed::NotHanded;
@@ -2011,9 +2002,10 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
-    if let Some(token) = handing.press_token() {
+    let given = launch::token_environment(handing.press_token().as_deref());
+    if !given.is_empty() {
         // Beside the manager's own variables.
-        properties.push(("Environment".into(), array("s", vec![text(&format!("{TOKEN_VARIABLE}={token}"))])?));
+        properties.push(("Environment".into(), array("s", given.iter().map(|(name, token)| text(&format!("{name}={token}"))).collect())?));
     }
     let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
     let unit = launch::start_unit_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), id));
@@ -2600,9 +2592,18 @@ impl Interface for Application {
     }
 }
 
+/// The platform data of a call to an app: the token of the person's press, under each of its names.
+fn platform_data(token: Option<String>) -> VarDict {
+    let mut data = VarDict::new();
+    if let Some(token) = token {
+        data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
+    }
+    data
+}
+
 /// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
-    [TOKEN_IN_CALL, "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
+    launch::TOKENS_IN_CALL.into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
         Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
         _ => None,
     })
@@ -2648,10 +2649,14 @@ fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) ->
 }
 
 /// Whether the process a process descriptor names is still there and runs no more ([`launch::is_dying`]).
-fn process_is_dying(pidfd: BorrowedFd<'_>) -> bool {
+fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
     let Some(pid) = pid_of(pidfd) else { return false };
     let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return false };
-    let is_dying = launch::is_dying(threads.filter_map(|thread| std::fs::read_to_string(thread.ok()?.path().join("status")).ok()));
+    let threads: Vec<PathBuf> = threads.filter_map(|thread| Some(thread.ok()?.path())).collect();
+    let statuses = threads.iter().filter_map(|thread| std::fs::read_to_string(thread.join("status")).ok());
+    // A thread's name is in it, and need not be text.
+    let stats = threads.iter().filter_map(|thread| std::fs::read(thread.join("stat")).ok()).map(|stat| String::from_utf8_lossy(&stat).into_owned());
+    let is_dying = launch::is_dying(statuses, stats, is_unreadable);
     // Its number was not another's while that was read.
     is_dying && pid_of(pidfd) == Some(pid)
 }

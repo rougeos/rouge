@@ -2,10 +2,10 @@
 id: T1188
 title: Flatpak: apps may read the account's two GTK style files
 status: in-progress
-owner: t1176-app-view
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T04:17Z
+updated: 2026-12-25T01:26Z
 parent: T761
 ---
 
@@ -42,3 +42,11 @@ It goes in one build with T1176, which changes the same part of Flatpak.
 - 2026-12-24T04:14Z checked: On the image, a new app started for the first time reads both files, cannot write them, and cannot read gtk-3.0/bookmarks
 - 2026-12-24T04:17Z OS coordinator: on main since 19d5c1992 (run 51498333371: 188 passed, 6 recorded, none failed).
   - Starts by a unit, the bus and the portal are shown. A click in the launcher is left; I look at it on the lab PC with the new image.
+- 2026-12-24T05:57Z assigned: os-coordinator
+- 2026-12-24T05:57Z Nothing is left for the agent. The last item, an app started from the launcher on a real computer, is the coordinator's: it follows once main's image with the launcher is on the lab PC, after the memory reading of about 06:30Z.
+- 2026-12-24T06:34Z Tried on the lab PC with main's image of 06:12Z: the launcher cannot start an app that a person installed; the cause is in how the shell's programs look for apps, given to Kit. The last item waits for that.
+- 2026-12-24T07:46Z The launcher's repair for installed apps is on main (T1284). The image test that opens one from it comes with the next desktop pin (T1321); it is this task's last item.
+- 2026-12-24T09:46Z Seen on the test PC with the image of 09:26Z: the click in the launcher still waits, for the eighth desktop build (T1284's repair, in T1321).
+- 2026-12-24T10:19Z On main (T1321): the image's test starts an installed Flatpak app from the launcher by its name, in every build. Left: the same seen on the test PC.
+- 2026-12-25T01:26Z On the test PC (lab image of ab7a8fe60): a copy of Calculator started from the launcher, one started with flatpak run and its search helper started by the bus each have both files, read only.
+  - Left of item 3: started by another app. No app of ours opens a file in another app yet; it is looked at when the opener is in the image (T625).

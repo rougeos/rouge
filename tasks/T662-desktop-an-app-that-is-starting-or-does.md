@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:47Z
+updated: 2026-12-24T09:55Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -176,3 +176,25 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Correction: the reload repair (d4f3848dd), accepted by the coordinator, does not work with the real manager. It asks to be told of changes a second time on the same connection, which the manager refuses, so each reload would end in "not known". The stand-in said yes to any such call, so the check was green.
   - To repair with it: a force quit is seen through also when both pipes close at once; no kill before the manager took the stop; an answer names its word; signals are taken before later answers; a start that the manager does not know is over; a list that fails gives up nothing; the limit of 512 counts what runs; and some small ones.
   - Not taken: that a stop could reach a later start of the same app. The manager's address for a start is that start's alone (its source says so).
+- 2026-12-24T05:59Z Run 51515584446 at d74667b50 is read to its end: arm64, x86_64, macOS 15 and macOS 27, 0 FAIL, 107 stages, no wait at its bound. Not judged: the four launches.* cases that need a namespace the runner refuses, and the two display-scale cases. This covers everything but the reload repair, which is being done again.
+- 2026-12-24T05:59Z Step 3, both outside readers have answered: their list is repaired in kit/t662-system b24c0ccb7.
+  - The largest was the coordinator's: the manager refuses a second Subscribe on one connection, so every real reload ended as unknown; the stand-in now refuses it too.
+  - Others: a kill only after a stop that the manager took, a list that fails gives up nothing that is being ended, a removal counts by when it was said, 512 units with those that run first.
+  - A hosted job with each repair taken out once is running (gh-51522399615).
+- 2026-12-24T06:00Z Both runs of kit/t662-token-name d74667b50 are green on both processors: the desktop's (51515588983) and the framework's (51515584446).
+- 2026-12-24T06:01Z The repair of the reload and the readers' nine points (b24c0ccb7) is read whole by the coordinator, each call against the service manager's own source, its refusals included. One line to add: an id of zeros names the caller's own unit and must be refused. The job that takes each repair out once is running (gh-51522399615).
+- 2026-12-24T06:22Z Step 3 accepted at baffcfbe8 and in the next batch, in place of the first repair.
+  - Job gh-51524476609 (9fe542424): 127 unit tests; the check passes in six unbroken rounds, 55 of 55 each. The five repairs that were weakly held are each caught now, the id of zeros among them.
+  - Still to come: the batch's full run, and the script against a real service manager on the next image.
+- 2026-12-24T06:27Z Step 3 is ready for the eighth tree: kit/t662-system baffcfbe8, merged in kit/t662-token-name be751d481.
+  - Six unbroken rounds of 55 checks with no FAIL (gh-51525448604), and each repair of the readers' list caught when it is taken out (that job and gh-51522399615).
+  - Added at the coordinator's reading: the id of all zeros is refused, for the manager takes it for the unit of whoever asks.
+  - Not shown: the 30 s limit on a helper whose input has closed; no case reaches it.
+- 2026-12-24T06:37Z The first trial of a reload on the lab PC: a unit keeps the id of its start through it, as we count on. The order of the manager's signals could not be seen, since nobody was subscribed then.
+  - A second trial is with the base system's coordinator: our own helper is the one that subscribes, follows the unit through two reloads and ends it.
+- 2026-12-24T06:40Z The second trial of a reload, on the lab PC with our own helper: at both reloads the service manager says what its source promised, in that order; the helper kept the unit as running through both, and its end was answered as done.
+  - The two sentences that said this was not recorded are corrected on the branch, words only.
+- 2026-12-24T07:44Z Steps 2 and 3 are on main in 99d5dad3a, a0623c6ee and 9c689d262; kit run 51534947132 and desktop run 51534951840, read job by job. The bar's round is with the owner.
+- 2026-12-24T09:55Z The reload trial ran on the test PC (systemd 261.5). Across a daemon-reload a running app's unit keeps its state and its InvocationID; the manager says UnitRemoved and UnitNew for it between Reloading true and Reloading false. The whole answer is with t486-app-lifetime.
+- 2026-12-24T09:55Z The OS coordinator's record of a reload on the test PC (systemd 261.5) agrees with the helper on main: no removal counts as an end between Reloading true and false, the list is read again after it, and a unit said to be new starts nothing. No change of code.
+  - To do with the next step here: kit/system/README.md still says that this order is not recorded from an image.

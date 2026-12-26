@@ -8,23 +8,48 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
   first picture and with the material as it stays, and the letters typed right after are in its field;
 - Escape takes the text, then the panel, and the window that had the keyboard has it again; the next
   opening starts afresh; nothing is drawn while it is away and nothing changes;
+- a press with the pointer starts that app, of the results and of a second page, and the field keeps
+  the letters typed after it; letters typed as the panel closes are gone at the next opening, and those
+  typed right after an opening are all there;
 - the arrows and Return start the app that was selected, also when one that was installed meanwhile
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
+- an app that is in the person's Flatpak folder alone, or in the system's, is listed and Return runs it;
 - an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
   stays away, and says so at the next opening;
 - at another scale, where the screen is lower than it, the panel is right in its first picture;
+- with 60 apps, their icons are read before anyone looks: once each, the shown page's first, the others
+  only while the panel is away; then nothing more runs. So the first picture of a letter's results has
+  every icon, also of apps that no page has shown. A first letter and a Backspace then cost two frames on
+  the screen: the field's and the list's (T1506). The base's picture helper cannot run in a container,
+  so a program that takes 100 ms for a picture is in its place in the bundle (tests/bench/launcher_lab.py measures with the real one);
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
 The apps are desktop entries in a folder made for the run, read by the system helper (kit/system), as
 for the menu bar's check. The compositor's binary as for the painter's (painter.py); without one all of
-it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. Linux:
+it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. The native module is one
+built with the feature test-hooks, as the suite's is: another takes the machine's own apps for the
+image's. Linux:
 
     python3 apps/shell-launcher/test/launcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import glob, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+
+# In the picture helper's place (os/docs/picture-helper.md, protocol 1): the file says of which color its
+# picture is. Each reading is noted: the file's name, the side, when it began and when it ended.
+STAND_IN = """#!{python}
+import json, os, sys, time
+began = time.time()
+icon = json.loads(os.pread(0, 4096, 0))
+side = int(sys.argv[sys.argv.index("--fit") + 1].split("x")[0])
+time.sleep(0.1)
+head = {{"protocol": 1, "kind": "png", "original": {{"width": 128, "height": 128, "unit": "pixels"}}, "pages": 1, "page": 1, "width": side, "height": side, "color": "srgb"}}
+sys.stdout.buffer.write(json.dumps(head, separators=(",", ":")).encode() + b"\\n" + bytes([*icon["color"], 255]) * side * side)
+sys.stdout.buffer.flush()
+os.write(os.open({noted!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), (json.dumps([icon["name"], side, began, time.time()]) + "\\n").encode())
+"""
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -32,7 +57,7 @@ SHELL = os.path.join(KIT, "apps", "shell")
 for folder in (os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packages", "components", "test")):
     sys.path.insert(0, folder)
 from kitapp import CLI, NODE, Inspect, InspectError, find  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 
@@ -42,7 +67,7 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
-LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE = 125, 57, 1, 28, 108, 14
+LOGO, SPACE, ESC, ENTER, DOWN, BACKSPACE, PAGE_DOWN = 125, 57, 1, 28, 108, 14, 109
 CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 # The menu bar's black, between its mark and its middle.
 BAR = (200, 14)
@@ -56,26 +81,35 @@ class Desktop:
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
         os.makedirs(self.apps)
-        os.makedirs(self.at("home"))
+        # The person's installation where our sessions have it, and the one that stands for the system's.
+        self.flatpaks = {"persons": self.at("home", "config", "flatpak"), "systems": self.at("flatpak")}
+        for flatpak in self.flatpaks.values():
+            os.makedirs(os.path.join(flatpak, "exports", "share", "applications"))
+        # With no list of folders said, the machine's own apps are found too: removed here, by the person's folder.
+        for folder in ("/usr/local/share/applications", "/usr/share/applications"):
+            for file in glob.glob("**/*.desktop", root_dir=folder, recursive=True):
+                with open(os.path.join(self.apps, file.replace("/", "-")), "w") as f:
+                    f.write("[Desktop Entry]\nHidden=true\n")
         for id, name in (("org.example.Files", "Files"), ("org.example.Settings", "Settings"), ("org.example.TaskManager", "Task Manager")):
             self.install(id, name, image=True)
-        # The graphics driver's own files are looked for in the data folders, which are these here.
-        os.symlink("/usr/share/vulkan", self.at("image", "share", "vulkan"))
         prepare(self)
         os.mkdir(self.at("shell.d"), 0o700)
         written = subprocess.run([NODE, CLI, "shell-piece", "--name", "desktop", "--installed", "/usr/lib/desktop", "--order", "20", "--reserves"],
                                  cwd=SHELL, capture_output=True, text=True, check=True).stdout
-        # The command is the checkout's, with what a piece's cleared environment does not have.
+        # The command is the checkout's, with what stands for the system's own places. What the session says is
+        # said to the compositor, below, which hands on what it hands to every piece.
         given = {"KIT_INSPECT": self.at("inspect"), "KIT_ADDON": os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"),
-                 "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"), "FLATPAK_SYSTEM_DIR": self.at("flatpak"),
-                 "HOME": self.at("home"), "XDG_DATA_HOME": self.at("data"), "XDG_DATA_DIRS": self.at("image", "share"), **(env or {})}
+                 "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_IMAGE": self.at("image"),
+                 "KIT_TEST_IMAGE_SHARE": self.at("image", "share"), "FLATPAK_SYSTEM_DIR": self.flatpaks["systems"], **(env or {})}
         command = " ".join(["/usr/bin/env", *(f"{k}={v}" for k, v in given.items()), os.path.realpath(NODE), CLI, "start", "--app", SHELL, "--bundle", bundle])
         self.piece = [l for l in written.splitlines() if l and not l.startswith("#")]
         with open(self.at("shell.d", "desktop.shell"), "w") as f:
             f.write("\n".join(f"command = {command}" if l.startswith("command") else l for l in self.piece) + "\n")
         self.log_path = self.at("compositor.log")
         self.log = open(self.log_path, "w")
-        env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1")
+        exports = [os.path.join(flatpak, "exports", "share") for flatpak in self.flatpaks.values()]
+        env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1", HOME=self.at("home"), XDG_DATA_HOME=self.at("data"),
+                   FLATPAK_USER_DIR=self.flatpaks["persons"], XDG_DATA_DIRS=":".join([*exports, "/usr/local/share", "/usr/share"]))
         for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
             env.pop(name, None)
         self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", renderer, "--socket", "desktop",
@@ -89,11 +123,22 @@ class Desktop:
 
     def install(self, id, name, command="/bin/true", image=False, icon=None):
         """A desktop entry, put in place whole, as an installer does."""
-        folder = self.at("image", "share", "applications") if image else self.apps
+        self.write(self.at("image", "share", "applications") if image else self.apps, id, name, command, icon)
+
+    def write(self, folder, id, name, command, icon=None):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, ".new"), "w") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n" + (f"Icon={icon}\n" if icon else ""))
         os.rename(os.path.join(folder, ".new"), os.path.join(folder, id + ".desktop"))
+
+    def install_flatpak(self, whose, id, name, command):
+        """An app in one Flatpak installation alone, as Flatpak puts it there: the entry is the app's, and
+        the folder of exports has a link to it. Returns that link."""
+        inside = os.path.join("app", id, "current", "active", "export", "share", "applications")
+        self.write(os.path.join(self.flatpaks[whose], inside), id, name, command)
+        link = os.path.join(self.flatpaks[whose], "exports", "share", "applications", f"{id}.desktop")
+        os.symlink(os.path.join("..", "..", "..", inside, f"{id}.desktop"), link)
+        return link
 
     def marks(self, id):
         """A command that writes the token it was given into a file, and that file."""
@@ -176,6 +221,11 @@ class Desktop:
         os.makedirs(saved, exist_ok=True)
         shutil.copy(self.log_path, os.path.join(saved, f"compositor-{name}.log"))
         shutil.rmtree(self.work, ignore_errors=True)
+
+
+def ask_ok(ctl, request):
+    answer = ask(ctl, request)
+    assert answer["ok"], (request, answer)
 
 
 def plate_edges(rows, scale=1.0):
@@ -281,8 +331,12 @@ def as_it_ships():
         d.type("zz")
         nothing = wait_for(lambda: d.node("launcher-none"), 3, 0.02)
         d.chord()
-        afresh = d.is_closed() and d.is_ready() and d.shows(image) and d.field() == ""
-        check("launcher.starts-afresh", bool(nothing and afresh), {"no_results": bool(nothing), "field": d.field(), "listed": d.listed()})
+        listed_afresh = d.is_closed() and d.is_ready() and d.shows(image)
+        # The field may be a moment behind the list, which is fine; text that stays is not.
+        first = d.field()
+        emptied = wait_for(lambda: d.field() == "", 3, 0.02)
+        check("launcher.starts-afresh", bool(nothing and listed_afresh and emptied),
+              {"no_results": bool(nothing), "field_with_the_list": first, "field_stays": None if emptied else d.field(), "listed": d.listed()})
 
         # Away and at rest. The bar draws once as each minute begins, for its clock (minute.ts): then, and
         # only then, one frame of the program's and the screen's frame that shows it are allowed.
@@ -319,6 +373,26 @@ def as_it_ships():
         check("launcher.a-later-app-is-listed", d.shows([*image, "org.example.Aaa", "org.example.Notes"]), {"listed": d.listed()[0]})
         os.remove(os.path.join(d.apps, "org.example.Aaa.desktop"))
         check("launcher.a-removed-app-goes", d.shows([*image, "org.example.Notes"]), {"listed": d.listed()[0]})
+
+        # In one Flatpak folder alone, which the compositor names to no piece.
+        for whose in d.flatpaks:
+            id = f"org.example.{whose.title()}"
+            command, told = d.marks(id)
+            link = d.install_flatpak(whose, id, whose.title(), command)
+            d.shows([*image, "org.example.Notes", id])
+            d.is_ready()
+            d.chord()
+            d.type(whose)
+            listed = d.shows([id])
+            d.key(ENTER)
+            ran = bool(wait_for(lambda: os.path.exists(told), 10))
+            check(f"launcher.starts-an-app-in-the-{whose}-flatpak-folder", listed and ran and d.is_closed(),
+                  {"listed": bool(listed), "ran": ran, "now": d.now(), "notice": (d.node("launcher-notice") or {}).get("label")})
+            if d.now()["open"]:  # by a fault above: what follows has it away
+                d.chord()
+                d.is_closed()
+            os.remove(link)
+        d.shows([*image, "org.example.Notes"])
 
         # One that cannot start.
         d.install("org.example.Broken", "Broken", "/nonexistent/program")
@@ -384,6 +458,252 @@ def as_it_ships():
         d.stop("ships")
 
 
+def pointer_and_closing():
+    """The pointer in the panel, and letters typed as it closes (T1504). Two pages of apps, the last two
+    of which say that they were started."""
+    told = {}
+
+    def prepare(d):
+        for i in range(20):
+            d.install(f"org.example.App{i}", f"App {i:02}")
+        for id, name in (("org.example.ZuluOne", "Zulu One"), ("org.example.ZuluTwo", "Zulu Two")):
+            command, told[id] = d.marks(id)
+            d.install(id, name, command)
+
+    d = Desktop(BUNDLE, prepare=prepare)
+
+    def point(x, y, *states):
+        ask_ok(d.ctl, {"cmd": "test_motion", "x": x, "y": y})
+        for state in states:
+            ask_ok(d.ctl, {"cmd": "test_button", "x": x, "y": y, "state": state})
+            time.sleep(0.2)  # held, so that what the press down does is done before the release
+
+    def press_on(id):
+        """A press in the middle of the node, which is asserted to lie in the panel."""
+        # Bounds are of the surface, which is in the middle of the screen.
+        node = wait_for(lambda: d.node(id), 3, 0.02)
+        if not node:  # the check that follows says what did not come of it
+            return
+        surface, (x, y, w, h) = d.node("launcher")["bounds"], node["bounds"]
+        px, py = (SCREEN[0] - surface[2]) / 2 + x + w / 2, (SCREEN[1] - surface[3]) / 2 + y + h / 2
+        assert w > 0 and h > 0 and abs(px - SCREEN[0] / 2) < PLATE[0] / 2 and abs(py - SCREEN[1] / 2) < PLATE[1] / 2, (id, node["bounds"], surface, px, py)
+        point(px, py, "press", "release")
+
+    def started():
+        wait_for(lambda: any(os.path.exists(f) for f in told.values()), 5, 0.02)
+        time.sleep(0.3)
+        ran = sorted(id for id, f in told.items() if os.path.exists(f))
+        for id in ran:
+            os.remove(told[id])
+        return ran
+
+    def opened():
+        d.is_closed()
+        d.is_ready()
+        d.chord()
+
+    def closed():
+        if d.now()["open"]:
+            d.chord()
+        d.is_closed()
+        d.is_ready()
+
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01) and wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02)
+        check("launcher.pointer.ready", bool(ready), {"listed": d.listed()[0]})
+        if not ready:
+            return
+
+        # Closed as the letters are typed, by the key and by a press beside the panel in turn: nothing of
+        # them at the next opening, and every letter typed right after it.
+        stayed, lost = [], []
+        for i in range(16):
+            gap, word = 0.004 * (i // 2 % 6), "as" if i % 2 else "df"
+            opened()
+            d.type(word)
+            time.sleep(gap)
+            if i % 2:
+                point(60, 400, "press", "release")
+            else:
+                d.chord()
+            assert d.is_closed(), d.now()
+            d.is_ready()
+            if not wait_for(lambda: d.field() == "", 1.5, 0.02):
+                stayed.append({"round": i, "field": d.field()})
+            d.chord()
+            d.type("gh")
+            typed = wait_for(lambda: d.field() == "gh", 3, 0.02)
+            time.sleep(0.3)  # what the panel's going had still to say has been heard
+            if not typed or d.field() != "gh":
+                lost.append({"round": i, "field": d.field()})
+            d.key(ESC)
+            wait_for(lambda: d.field() == "", 3, 0.02)
+            closed()
+        check("launcher.letters-as-it-closes-are-gone", not stayed, {"rounds": 16, "stayed": stayed})
+        check("launcher.letters-after-an-opening-are-all-there", not lost, {"rounds": 16, "lost": lost})
+
+        # By the keys to the second page, so that the field has not been pressed away from before the tile is (first,
+        # while it still hears the key).
+        opened()
+        d.key(PAGE_DOWN)
+        second = wait_for(lambda: "org.example.ZuluTwo" in d.listed()[0], 3, 0.02)
+        if second:
+            press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-tile-of-a-page-reached-by-key-starts", bool(second) and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        d.type("zu")
+        found = d.shows(["org.example.ZuluOne", "org.example.ZuluTwo"])
+        press_on("launcher-org.example.ZuluTwo")
+        ran = started()
+        check("launcher.pointer.a-result-starts", found and ran == ["org.example.ZuluTwo"] and d.is_closed(), {"found": found, "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        press_on("launcher-page-2")
+        second = wait_for(lambda: "org.example.ZuluOne" in d.listed()[0], 3, 0.02)
+        if second:
+            press_on("launcher-org.example.ZuluOne")
+        ran = started()
+        check("launcher.pointer.a-tile-of-the-second-page-starts", bool(second) and ran == ["org.example.ZuluOne"] and d.is_closed(), {"second_page": bool(second), "started": ran, "open": d.now()["open"]})
+        closed()
+
+        opened()
+        press_on("launcher-page-2")
+        d.type("z")
+        typed = wait_for(lambda: d.field() == "z", 3, 0.02)
+        check("launcher.pointer.letters-after-a-dot", bool(typed) and d.now()["open"], {"field": d.field(), "open": d.now()["open"]})
+        closed()
+    finally:
+        d.stop("pointer")
+
+
+def icons_are_there():
+    """With every app's icon read while the panel is away."""
+    work = tempfile.mkdtemp(prefix="kit-launcher-icons-", dir="/tmp")
+    program, noted = os.path.join(work, "picture-helper"), os.path.join(work, "noted")
+    with open(program, "w") as f:
+        f.write(STAND_IN.format(python=sys.executable, noted=noted))
+    os.chmod(program, 0o700)
+    text, helper = open(BUNDLE).read(), "/usr/libexec/rouge/picture-helper"
+    bundle = os.path.join(SHELL, "dist", "icons.mjs")
+    with open(bundle, "w") as f:
+        f.write(text.replace(helper, program))
+    colors = {}
+
+    def add(d, i):
+        """An app, and the color of its icon: no two next to each other have the same."""
+        word, kind = "Clock Code Color Disk Font Game Mail Map Music Paint Photo Sound Task Text Video Web".split()[i % 16], ("Editor", "Manager", "Player", "Tools")[i // 16]
+        id = f"org.example.App{i}"
+        colors[id] = [40 + 37 * i % 200, 40 + 91 * i % 200, 40 + 53 * i % 200]
+        icon = d.at(f"{id}.png")
+        with open(icon, "w") as f:
+            json.dump({"name": id, "color": colors[id]}, f)
+        d.install(id, f"{word} {kind}", icon=icon)
+
+    def reads(side=48):
+        """Those that ended at that side. A line that crosses a page of the file can be seen half written."""
+        lines = open(noted).read().split("\n")[:-1] if os.path.exists(noted) else []
+        return [n for n in map(json.loads, lines) if n[1] == side]
+
+    d = Desktop(bundle, prepare=lambda d: [add(d, i) for i in range(60)])
+    try:
+        ready = wait_for(lambda: d.now()["ready"], 40, 0.01)
+        ready_at = time.time()
+        page = [id for id in d.listed()[0] if id in colors] if wait_for(lambda: len(d.listed()[0]) == 20, 8, 0.02) else []
+        all_read = wait_for(lambda: len(reads()) >= 60, 30)
+        time.sleep(1)
+        done, from_ = reads(), time.time()
+        frames = lambda: [ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"], d.app.frames()]
+        before = frames()
+        time.sleep(2)
+        after, ticks = frames(), int(time.time() // 60) - int((from_ - 1) // 60)
+        ahead = [n for n in done if n[0] not in page]
+        shown = [n for n in done if n[0] in page]
+        at_once = max(sum(a[2] <= b[2] < a[3] for a in done) for b in done) if done else 0
+        check("launcher.icons.read-ahead-once-each", bool(ready and all_read) and text.count(helper) == 1 and sorted(n[0] for n in done) == sorted(colors) and len(page) == 17
+              and min(n[2] for n in ahead) >= max(ready_at, *(n[3] for n in shown)) - 0.05 and at_once <= 2,
+              {"apps": len(colors), "read": len(done), "on_the_page": len(page), "at_once": at_once,
+               "first_ahead_after_ready_ms": round((min((n[2] for n in ahead), default=0) - ready_at) * 1000), "last_shown_after_ready_ms": round((max((n[3] for n in shown), default=0) - ready_at) * 1000)})
+        check("launcher.icons.then-nothing-runs", reads() == done and all(0 <= a - b <= ticks for a, b in zip(after, before)),
+              {"read_meanwhile": len(reads()) - len(done), "screen_and_app_frames": [before, after], "minutes_begun": ticks})
+
+        # The first picture that has a letter's results. Under the field: a small part of the names, which is
+        # quick to ask for again and again, then at once where the icons are.
+        saw = {}
+        for letter in "mwpv":
+            d.is_ready()
+            d.chord()
+            time.sleep(0.3)
+            part = lambda x, w: ask(d.ctl, {"cmd": "picture", "rect": [x, 246, w, 256]})["png"]
+            empty = part(368, 60)
+            d.key(CODES[letter])
+            wait_for(lambda: part(368, 60) != empty, 3, 0.002)
+            rows = png_rows(part(343, 8))
+            time.sleep(0.2)
+            ids = d.listed()[0]
+            saw[letter] = {"found": len(ids), "never_shown_before": sum(id not in page for id in ids), "with_its_icon": sum(near(pixel(rows, 4, 16 + 32 * i), colors.get(id, [0, 0, 0]), 3) for i, id in enumerate(ids))}
+            d.chord()
+            d.is_closed()
+        time.sleep(0.5)
+        check("launcher.icons.in-the-first-picture-of-the-results", all(s["never_shown_before"] == s["found"] == s["with_its_icon"] > 2 for s in saw.values()) and reads() == done, {**saw, "read_meanwhile": len(reads()) - len(done)})
+
+        # What a letter and Backspace cost, with rows that have icons: a frame for the field and one for the
+        # list, or one for both. The bar's clock may add one, as a minute begins.
+        drawn = lambda: ask(d.ctl, {"cmd": "frames"})["frames"]["drawn"]
+
+        def cost(code):
+            from_, before = time.time(), drawn()
+            d.key(code)
+            time.sleep(0.3)  # under the caret's next blink
+            return {"frames": drawn() - before, "minutes_begun": int(time.time() // 60) - int(from_ // 60), "rows": len(d.listed()[0])}
+
+        costs = {}
+        for first, second in ("mu", "ph", "cl"):
+            d.is_ready()
+            d.chord()
+            time.sleep(0.6)
+            costs[first] = cost(CODES[first])
+            d.key(CODES[second])
+            time.sleep(0.3)
+            fewer = len(d.listed()[0])
+            costs[first + second + " back"] = {**cost(BACKSPACE), "rows_before": fewer}
+            d.chord()
+            d.is_closed()
+        check("launcher.icons.two-frames-a-letter", all(1 <= c["frames"] <= 2 + c["minutes_begun"] and c["rows"] > c.get("rows_before", 0) for c in costs.values()), costs)
+
+        add(d, 60)
+        one_more = wait_for(lambda: len(reads()) > 60, 10)
+        time.sleep(1)
+        check("launcher.icons.only-the-new-app-s", bool(one_more) and [n[0] for n in reads()[60:]] == ["org.example.App60"], {"read": [n[0] for n in reads()[60:]]})
+
+        # Another scale, so all of them anew. Twice the panel is opened before they are: once the program is at
+        # that scale and waits with those ahead, and once the first of these is read. Both times only what it
+        # shows is read while it is open.
+        others = lambda since=0: [n[0] for n in reads(60) if n[2] > since and n[0] not in page]
+        ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})
+        saw = {}
+        for when, seconds in (("before", 2), ("amid", 1)):
+            d.is_ready()
+            begun = wait_for(others if when == "amid" else lambda: reads(60), 5, 0.005)
+            d.chord()
+            opened = wait_for(lambda: d.now()["open"], 3, 0.005)
+            # What had begun by then may end.
+            since = time.time() + 0.15
+            time.sleep(seconds)
+            saw[when] = {"open": bool(opened and begun), "read_by_then": len(reads(60)), "begun_for_others": others(since)}
+            d.chord()
+        all_anew = wait_for(lambda: len(reads(60)) >= 61, 20)
+        time.sleep(1)
+        check("launcher.icons.none-ahead-while-it-is-open", bool(all_anew) and all(s["open"] and s["begun_for_others"] == [] for s in saw.values()) and saw["before"]["read_by_then"] == len(page) < saw["amid"]["read_by_then"] < 61
+              and sorted(n[0] for n in reads(60)) == sorted(colors) and len(reads()) == 61, {**saw, "read_at_last": len(reads(60)), "at_the_scale_before": len(reads())})
+    finally:
+        d.stop("icons")
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def broken_for_good():
     state = os.path.join(tempfile.mkdtemp(prefix="kit-launcher-state-", dir="/tmp"), "state.json")
     with open(state, "w") as f:
@@ -437,6 +757,8 @@ def main():
         check("launcher.system-helper", False, "no system helper, so there are no apps to list: none at " + ", ".join(HELPERS))
         return len(failures)
     as_it_ships()
+    pointer_and_closing()
+    icons_are_there()
     broken_for_good()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

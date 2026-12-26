@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kit_core::NodeId;
-use kit_core::protocol::Event;
+use kit_core::protocol::{Event, PressMods};
 use kit_core::style::{Env, Inherited};
 use kit_core::record::Record;
 use kit_core::template::{ListData, TNode};
@@ -122,7 +122,7 @@ pub(crate) fn counts() -> serde_json::Value {
 pub fn translate(e: Event) -> Event {
     let (id, mods) = match e {
         Event::Press { id, mods } | Event::LongPress { id, mods } if id >= BASE => (id, mods),
-        Event::Action { id, .. } if id >= BASE => (id, Default::default()),
+        Event::Action { id, early, .. } if id >= BASE => (id, PressMods { early, ..Default::default() }),
         e => return e,
     };
     let actions = ACTIONS.lock().unwrap();
@@ -171,11 +171,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             count,
             est,
             move |h: &Host, i| -> Cow<'_, str> {
-                let tree = h.tree();
-                match tree.row(id, i) {
-                    Some(c) => Cow::Owned(format!("r{c}")),
-                    None => Cow::Owned(format!("t{id}-{}", tree.lists.get(&id).map(|d| d.key(i)).unwrap_or_default())),
-                }
+                crate::rows::asked_key(id);
+                Cow::Owned(slot_key(h, id, i))
             },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
@@ -218,6 +215,15 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // with the change, with no glide (D70). Scrolled up, it keeps its place.
     let view = if follow { view.keep_end_in_view() } else { view };
     view.child(rows)
+}
+
+/// The key of row `i`'s element in list `list`.
+pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
+    let tree = h.tree();
+    match tree.row(list, i) {
+        Some(c) => format!("r{c}"),
+        None => format!("t{list}-{}", tree.lists.get(&list).map(|d| d.key(i)).unwrap_or_default()),
+    }
 }
 
 /// Builds row `i` of template list `list` from its record.
@@ -285,7 +291,7 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
         }
     }
     let node_key = props.id.clone().unwrap_or_else(|| format!("n{id}"));
-    let node = Node { kind: t.kind, raw: Map::new(), props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
+    let node = Node { kind: t.kind, raw: Map::new(), classes: None, props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
     tree.nodes.insert(id, Box::new(node));
     Some(id)
 }

@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use kit_core::NodeId;
 use kit_core::props::{Axis, BindTarget};
-use kit_core::protocol::{Event, Kind, listen};
+use kit_core::protocol::{Event, Kind, PressMods, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
@@ -51,6 +51,13 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
         st.motion = s.motion.or(st.motion);
     }
     kit_core::motion::own_curve(p, &st)
+}
+
+/// What is told of a press beside its element: the keys held with it, its place in a run of quick presses
+/// (`presses`, 0 for a key and for assistive technology), and whether it came too early (signals.rs).
+pub(crate) fn press_mods(h: &Host, tx: &Tx, presses: u32) -> PressMods {
+    let m = tx.mods();
+    PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: presses, early: crate::signals::early(h, tx, presses) }
 }
 
 /// The environment a node resolves in and the curve its size and place follow, as `build` works
@@ -119,6 +126,11 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
+        // What a menu in a popup paints (popups.rs, `blur_behind`).
+        #[cfg(feature = "overlay-surfaces")]
+        {
+            ver = mix(ver, crate::popups::is_blurred() as u64);
+        }
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
         if follows_neighbours(n)
@@ -216,7 +228,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                         }
                     },
                 )
-                .virtual_rows_version(n.ver);
+                // The list's own id too: a list made anew at the same element has other keys.
+                .virtual_rows_version((id, tree.row_keys_version(id)));
             let list = crate::rows::anchoring(list, id);
             let list_key = n.key.clone();
             shared().scrolls.entry(id).or_insert([0.0, 0.0]);
@@ -324,7 +337,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
                     let seq = h.tree().inputs.get(&id).map(|i| i.seq);
                     if let (Some(ed), Some(seq)) = (h.editors.get(&id), seq) {
-                        emit(Event::Submit { id, v: ed.text.clone(), seq })
+                        emit(Event::Submit { id, v: ed.text.clone(), seq, early: crate::signals::early(h, tx, 0) })
                     }
                     tx.live_only();
                 });
@@ -487,7 +500,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
     // press.
     if p.draggable.is_some()
-        && let Some(offset) = crate::draggable::built(id, n.parent)
+        && let Some(offset) = crate::draggable::built(h.slot, id, n.parent)
     {
         e = e.live_offset(&offset);
     }
@@ -568,8 +581,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.a11y_actions(&[])
     }
     for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
-        e = e.a11y_action(n.to_string(), name.clone(), move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::Action { id, n });
+        e = e.a11y_action(n.to_string(), name.clone(), move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Action { id, n, early: crate::signals::early(h, tx, 0) });
             tx.live_only();
         });
     }
@@ -578,8 +591,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
-        e = e.on_escape(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id, mods: Default::default() });
+        e = e.on_escape(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id, mods: PressMods { early: crate::signals::early(h, tx, 0), ..Default::default() } });
             tx.live_only();
         });
     }
@@ -601,7 +614,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         && p.listens(listen::KEY)
     {
         // A text field handles keys such as Escape itself; its own `keys` come first.
-        let handler = move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+        let handler = move |h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
@@ -609,7 +622,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
+            let early = crate::signals::early(h, tx, 0);
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), early });
             tx.live_only();
             true
         };
@@ -621,8 +635,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
-    // the pressed element's shape for the whole drag): the platform's own on macOS.
-    if let Some(c) = p.cursor {
+    // the pressed element's shape for the whole drag): the platform's own on macOS. An element
+    // that names none has the nearest ancestor's, by the renderer's own rule.
+    if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
@@ -632,15 +647,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
         }
-        e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
-            let m = tx.mods();
-            emit(Event::Press { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
+        e = e.on_press(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id, mods: press_mods(h, tx, tx.press_clicks()) });
             tx.live_only();
         });
     }
     if p.listens(listen::DOUBLE_PRESS) {
-        e = e.on_double_press(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::DoublePress { id });
+        e = e.on_double_press(move |h: &mut Host, tx: &mut Tx| {
+            emit(Event::DoublePress { id, early: crate::signals::early(h, tx, 2) });
             tx.live_only();
         });
     }
@@ -648,9 +662,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
     // it ends both.
     if p.listens(listen::LONG_PRESS) {
-        e = e.on_long_press(move |_h: &mut Host, _at, tx: &mut Tx| {
-            let m = tx.mods();
-            emit(Event::LongPress { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: 1 } });
+        e = e.on_long_press(move |h: &mut Host, _at, tx: &mut Tx| {
+            emit(Event::LongPress { id, mods: press_mods(h, tx, 1) });
             tx.live_only();
         });
     }
@@ -857,7 +870,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::enter(c, overlay);
+    crate::popups::enter(h, c, overlay, &env);
     let built = build(h, c, inh, env, flow);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
@@ -934,7 +947,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
-    root = content(h, crate::pointer::back_and_forward(root), env);
+    root = crate::signals::notes_pointer(crate::signals::notes_presses(crate::pointer::back_and_forward(root), true));
+    root = content(h, root, env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     let is_busy = crate::busy::shown();
     crate::shape::drawn_in(h.slot, env.dark, is_busy);

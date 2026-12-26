@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T05:32Z
+updated: 2026-12-24T12:46Z
 blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 parent: T506
 ---
@@ -50,3 +50,5 @@ Only report counts, differences and timing. Keep app identities and private info
 - 2026-12-23T23:31Z OS confirmed the reviewed sampler for T853. Keep the paired counter traces private and report only timing and differences. The installed check still needs independent evidence for both sample boundaries.
 - 2026-12-24T05:32Z I repeated the T1249 trial. Two worker messages can conceal an unchanged poll. With a burst, the correct 0.199 core would have been compared against 1.086 to 1.192 cores. A delayed callback understated use by 0.414 core.
   - For T853 use a fresh subscription and a known new app to bound the second reading. Require independent evidence of consecutive polls. If the service does not have that evidence, report CPU as inconclusive. The trial’s minimum pause of 0.9 s is an assumption.
+- 2026-12-24T07:27Z OS ran the icon probe on the test PC with the image library at desktop b6fe0bf4. The 16 by 16 image stayed associated through sorting and no row remained after exit. This checks the icon path. The resource comparison still needs T853.
+- 2026-12-24T12:46Z T1449 verified consecutive poll boundaries on arm64 using a private reader with the installed sources. One silent active poll mattered. All seven eligible CPU rates fit the measured ranges. The broadest was 0.0565 core wide. All eight memory readings matched their surrounding gauges.

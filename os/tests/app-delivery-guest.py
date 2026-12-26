@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
-"""DL1 to DL4 (tasks T245, T701), the part that runs inside the machine, as root: an
+"""DL1 to DL5 (tasks T245, T701, T1240), the part that runs inside the machine, as root: an
 app of ours, on the framework as a shared Flatpak extension, from a signed
 source whose key is in the image only (os/docs/app-delivery.md).
 
-    app-delivery-guest.py setup REPO PUBLISH     before the user's sign-in
+    app-delivery-guest.py setup REPO PUBLISH [--stock-platform]
+                                                 before the user's sign-in
     app-delivery-guest.py install USER           DL1; leaves the app's window open
     app-delivery-guest.py update USER            DL2; closes it
     app-delivery-guest.py repair USER            DL3
     app-delivery-guest.py folder USER            DL4
+    app-delivery-guest.py beside USER STEP       DL5, once for each step of
+                                                 os/tests/app-data-apart.py
+    app-delivery-guest.py trial USER             with --stock-platform only: the
+                                                 trial and a picture
+
+With --stock-platform the apps run on the stock Freedesktop Platform, which
+the sign-in's Flathub source gives (a download, so not for CI), and more is
+checked on it: os/tests/stock-platform.py.
 
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
-"evidence": text}. Nothing is written to the image: the folder of trusted keys
+"evidence": text}, and from `beside` also "close": where the close button of
+the app's window is, which is pressed from outside. Nothing is written to the image: the folder of trusted keys
 and the folder of our sources, both empty in it, are stood in for with bind
 mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
+import importlib.util
 import json
 import os
 import pwd
@@ -25,6 +36,7 @@ import struct
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 import zlib
 
 WORK = "/run/apprepo/work"  # the disk's own room: /var is in memory, and small
@@ -33,6 +45,7 @@ PORT = 8011
 URL = f"http://127.0.0.1:{PORT}/"
 APP = "com.rougeos.TestSample"
 ORDINARY = "org.example.Ordinary"  # anyone's app, made here: it asks for no permission
+RELEASE = "1.0.0"  # the version every app here is published as
 OVERRIDES = "/usr/share/rouge/flatpak/overrides"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
@@ -40,7 +53,7 @@ UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
 STATE, SERVED = f"{WORK}/state", f"{WORK}/served"
-checks, evidence = {}, []
+checks, evidence, more = {}, [], {}
 
 
 def sh(cmd, timeout=600, check=False):
@@ -143,6 +156,8 @@ def trust(*names):
 
 def publish(built, *names, new=False):
     args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+    apps = sh(f"ostree --repo={built} refs | sed -n 's|^app/\\([^/]*\\)/.*|\\1|p'", check=True)[1]
+    args += "".join(f" --release {a}={RELEASE}" for a in apps.split())
     p = f"{WORK}/app-publish"
     _, a = sh(f"{p} sign {built} {STATE} {args}", check=True)
     _, b = sh(f"{p} upload {STATE} {SERVED} && {p} clean {STATE} {SERVED}", check=True)
@@ -154,14 +169,30 @@ def published(ref=None):
     return sh(f"ostree --repo={STATE} rev-parse {ref}", check=True)[1]
 
 
-def version(n):
-    """The TEST app again, with one file more: a build of another version."""
+def version(n, metainfo=False):
+    """The TEST app again, with one file more: a build of another version.
+    `metainfo`: one whose metainfo names another app."""
     ref = sh(f"ostree --repo={WORK}/built refs | grep ^app/{APP}/", check=True)[1]
     d = f"{WORK}/app-{n}"
     sh(f"rm -rf {d} {WORK}/built-{n}; ostree --repo={WORK}/built checkout -U {ref} {d} && echo {n} > {d}/files/lib/app/version && "
+       + (f"sed -i 's|<id>.*</id>|<id>{ORDINARY}</id>|' {d}/export/share/metainfo/{APP}.metainfo.xml && " if metainfo else "") +
        f"flatpak build-export --disable-sandbox --no-update-summary --timestamp=2011-11-11T11:11:11Z {WORK}/built-{n} {d} {ref.split('/')[-1]}",
        check=True)
     return f"{WORK}/built-{n}"
+
+
+def stock():
+    """The stock Platform's checks, os/tests/stock-platform.py, which the disk
+    has beside this script for a run with --stock-platform."""
+    spec = importlib.util.spec_from_file_location("stock_platform", "/run/apprepo/stock-platform.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.init(sys.modules[__name__])
+    return module
+
+
+def is_stock():
+    return json.load(open(f"{WORK}/framework.json"))["stock"]
 
 
 def platform():
@@ -186,7 +217,19 @@ def ordinary():
     platform, arch = json.load(open(f"{WORK}/framework.json"))["platform"], sh("flatpak --default-arch", check=True)[1]
     d = f"{WORK}/ordinary"
     os.makedirs(f"{d}/files")
-    os.makedirs(f"{d}/export")  # build-export asks for it: the build is finished
+    # What publishing asks of every app: a metainfo, an icon and the
+    # catalogue's two PNGs of it. The icons are the TEST app's.
+    test = sh(f"ostree --repo={WORK}/built refs | grep ^app/{APP}/", check=True)[1]
+    for path in ["export/share/icons/hicolor/scalable/apps/{}.svg"] + [
+            f"files/share/app-info/icons/flatpak/{n}x{n}/{{}}.png" for n in (64, 128)]:
+        own = f"{d}/{path.format(ORDINARY)}"
+        os.makedirs(os.path.dirname(own), exist_ok=True)
+        sh(f"ostree --repo={WORK}/built cat {test} /{path.format(APP)} > {own}", check=True)
+    os.makedirs(f"{d}/export/share/metainfo")
+    with open(f"{d}/export/share/metainfo/{ORDINARY}.metainfo.xml", "w") as f:
+        f.write(f"<component type='desktop-application'><id>{ORDINARY}</id><metadata_license>MIT</metadata_license>"
+                "<name>Ordinary</name><summary>An app to compare with</summary>"
+                "<description><p>An app to compare with.</p></description></component>")
     with open(f"{d}/metadata", "w") as f:
         f.write(f"[Application]\nname={ORDINARY}\nruntime=org.freedesktop.Platform/{arch}/{platform}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{platform}\ncommand=sh\n")
@@ -226,11 +269,14 @@ printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.con
 """
 
 
-def setup(repo, tool):
+def setup(repo, tool, option=None):
+    if option not in (None, "--stock-platform"):
+        raise ValueError(f"setup has no option {option}")
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
     shutil.copy(tool, f"{WORK}/app-publish")
     os.chmod(f"{WORK}/app-publish", 0o755)
+    shutil.copy(os.path.join(os.path.dirname(tool), "app-catalogue"), f"{WORK}/app-catalogue")
     checks["the image trusts no key and names no source of ours"] = (
         [f for f in os.listdir(KEYS) if not f.startswith("README")] == []
         and (not os.path.isdir(SOURCES) or os.listdir(SOURCES) == []))
@@ -251,12 +297,16 @@ def setup(repo, tool):
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
     sh(f"ostree --repo={WORK}/built checkout -U {framework} {WORK}/framework", check=True)
     _, ext, _, br = framework.split("/")
-    json.dump({"platform": br.split("-", 1)[1], "extension": ext, "ref": framework}, open(f"{WORK}/framework.json", "w"))
+    json.dump({"platform": br.split("-", 1)[1], "extension": ext, "ref": framework, "stock": option is not None},
+              open(f"{WORK}/framework.json", "w"))
+    built = [f"{WORK}/built", ordinary()]
+    if option is None:
+        t = time.time()
+        built.insert(0, platform())
+        note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
     t = time.time()
-    p = platform()
-    note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
-    t = time.time()
-    note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + "\n" + publish(ordinary(), "a") + f"\n{time.time() - t:.0f} s")
+    said = [publish(b, "a", new=i == 0) for i, b in enumerate(built)]
+    note("published, signed with key A", "\n".join(said) + f"\n{time.time() - t:.0f} s")
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
     code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
@@ -326,6 +376,73 @@ def pictures(u):
     u(f"rm -f {own}/dl1.*")
 
 
+def interface(u):
+    """The step of the framework's interface that each app of ours needs, and
+    those that the framework serves (T1183), read as an installer does before
+    any download: from the source's list of contents. An app that declares the
+    framework and does not say was packaged before the word existed; none may
+    be in a source of ours when the service starts to refuse such a one."""
+    framework = json.load(open(f"{WORK}/framework.json"))
+
+    def said(ref):
+        """The metadata, by group."""
+        rc, out = u(f"flatpak remote-info --user --show-metadata {NAME} {ref}")
+        groups, group = {}, {}
+        for line in out.splitlines() if rc == 0 else []:
+            if line.startswith("["):
+                group = groups.setdefault(line.strip("[]"), {})
+            elif "=" in line:
+                k, _, v = line.partition("=")
+                group[k] = v
+        return groups
+    serves = said(framework["ref"]).get("Rouge Framework", {}).get("serves", "")
+    note("the framework serves, as its source says", serves)
+    m = re.fullmatch(r"(\d+)\.(\d+)-\1\.(\d+)", serves)
+    _, refs = u(f"flatpak remote-ls --user --app --columns=ref {NAME}")
+    needs = {}
+    for ref in refs.split():
+        ref = ref if ref.startswith("app/") else f"app/{ref}"
+        groups = said(ref)
+        if f"Extension {framework['extension']}" in groups:
+            needs[ref.split("/")[1]] = groups.get("Rouge Framework", {}).get("needs", "")
+    note("its apps need", needs)
+    checks["the source says which steps the framework serves"] = m is not None
+    checks["and that each app on it needs one of them"] = m is not None and APP in needs and all(
+        (n := re.fullmatch(r"(\d+)\.(\d+)", v)) and n[1] == m[1] and int(m[2]) <= int(n[2]) <= int(m[3]) for v in needs.values())
+
+
+def catalogue(u):
+    """What a store reads of our source, by the image's own Flatpak (T669)."""
+    rc, out = u(f"flatpak update --appstream --user {NAME}")
+    note(f"the source's catalogue fetched (rc {rc})", out)
+    # remote-ls reads our source's catalogue alone; `search` would also fetch Flathub's.
+    _, found = u(f"flatpak remote-ls --user --app --columns=application,name,description,version {NAME}")
+    note("flatpak remote-ls", found)
+    checks["the catalogue names the TEST app, with its summary and release"] = any(
+        row[:2] == [APP, "Sample"] and len(row) == 4 and row[2] and row[3] == RELEASE
+        for row in (line.split("\t") for line in found.splitlines()))
+    arch = sh("flatpak --default-arch", check=True)[1]
+    fetched = u(f'echo "$FLATPAK_USER_DIR/appstream/{NAME}/{arch}/active"')[1].strip()
+    try:
+        root = ET.parse(f"{fetched}/appstream.xml").getroot()
+        own = next(c for c in root.findall("component") if c.findtext("id") == APP)
+        release = own.find("releases/release")
+        note("its entry", ET.tostring(own, encoding="unicode"))
+        said = "".join(own.find("description").itertext()).strip()
+        checks["its entry has the description, the version and the day"] = (
+            bool(said) and release.get("version") == RELEASE and bool(re.fullmatch(r"\d{4}-\d\d-\d\d", release.get("date"))))
+        sizes = {}
+        for n in (64, 128):
+            with open(f"{fetched}/icons/{n}x{n}/{APP}.png", "rb") as f:
+                sizes[n] = struct.unpack(">II", f.read(24)[16:])
+        note("its icons", sizes)
+        checks["and both its icons are in it"] = sizes == {64: (64, 64), 128: (128, 128)}
+    except (OSError, StopIteration, AttributeError, ET.ParseError) as e:
+        note("the catalogue could not be read", repr(e))
+        checks["its entry has the description, the version and the day"] = False
+        checks["and both its icons are in it"] = False
+
+
 def install(user):
     u = User(user)
     note("the unit's result at sign-in", u.settle())
@@ -335,14 +452,21 @@ def install(user):
     f = u.source("flathub")
     note("Flathub, beside it", f)
     checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
+    catalogue(u)
+    interface(u)
     t = time.time()
-    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=600)
+    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=2400 if is_stock() else 600)
     note(f"install (rc {rc}, {time.time() - t:.0f} s)", out)
     _, refs = u("flatpak list --user --columns=ref,origin")
     note("installed", refs)
     framework = json.load(open(f"{WORK}/framework.json"))["ref"].split("/", 1)[1]
-    checks["the app, the framework and the platform are installed from it"] = rc == 0 and all(
-        re.search(rf"^{re.escape(r)}\S*\s+{NAME}$", refs, re.M) for r in (APP, framework, "org.freedesktop.Platform/"))
+    # The stock Platform comes from Flathub, as it would for a person.
+    origin = "flathub" if is_stock() else NAME
+    said = ("the app and the framework are installed from it, the platform from Flathub" if is_stock()
+            else "the app, the framework and the platform are installed from it")
+    checks[said] = rc == 0 and all(
+        re.search(rf"^{re.escape(r)}\S*\s+{o}$", refs, re.M)
+        for r, o in ((APP, NAME), (framework, NAME), ("org.freedesktop.Platform/", origin)))
     checks["the app is the published commit"] = u.installed() == published()
     # As a launcher does: the exported desktop entry's own command.
     _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
@@ -361,7 +485,11 @@ def install(user):
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
+    if is_stock():
+        stock().platform(u)
     pictures(u)
+    if is_stock():
+        stock().pictures(u)
     # A sandbox of its own, which reaches the copy that is open (T661). Nobody
     # pressed anything for it here, so whether the window comes to the front
     # is recorded only.
@@ -399,7 +527,15 @@ def update(user):
     note("rolled back: version 1 published again", publish(f"{WORK}/built", "a", "b"))
     checks["a rollback, the older build published again, is taken"] = tried("rollback", True)
     checks["and gives version 1's files"] = u(f'test ! -e "$(flatpak info --user --show-location {APP})/files/lib/app/version"')[0] == 0
+    before = published()
     publish(f"{WORK}/built", "a", "b")
+    checks["the same build published again is the same commit, its catalogue entry with it"] = published() == before
+    # Another app's metainfo in the place of the app's own: refused, and nothing added.
+    bad = version("bad-metainfo", metainfo=True)
+    rc, out = sh(f"{WORK}/app-publish sign {bad} {STATE} --key {key('a')} --key {key('b')}")
+    note("a metainfo with another app's id", out)
+    checks["a metainfo with another app's id is refused in a sentence, and nothing is added"] = (
+        rc == 1 and "another app's id" in out and published() == before)
     _, n = sh(f"for r in $(ostree --repo={STATE} refs); do echo $r $(ostree --repo={STATE} show --gpg-homedir={WORK}/gnupg $r | sed -n 's/^Found \\([0-9]*\\) signature.*/\\1/p'); done")
     note("signatures of each newest commit, after the same was published twice", n)
     counts = [line.split()[-1] for line in n.splitlines() if re.match(r"(app|runtime|appstream2?)/", line)]
@@ -575,6 +711,157 @@ def folder(user):
     u(f"flatpak kill {APP}; rm -rf {d}")
 
 
+FILES, TRIAL = "com.rougeos.Files", "org.example.FilesTrial"
+MARKER, OTHER_NAME = "SharedHomeMarker.txt", "SharedHomeRenamed.txt"
+# As the user: what the compositor's control socket answers to a request, and
+# the sha256 of the picture that follows it, if one does.
+ASK = """import hashlib, json, os, socket, sys
+rt = os.environ["XDG_RUNTIME_DIR"]
+n = sorted(x for x in os.listdir(rt) if x.startswith("wayland-") and x.endswith(".control"))[0]
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(os.path.join(rt, n))
+s.sendall(sys.argv[1].encode() + b"\\n")
+f = s.makefile("rb")
+r = json.loads(f.readline())
+if r.get("bytes"):
+    r["sha256"] = hashlib.sha256(f.read(r["bytes"])).hexdigest()
+print(json.dumps(r))
+"""
+
+
+def beside(user, step):
+    """Files under a trial's id beside the image's Files (T1238): one step.
+    `baseline` installs the trial from a repository that only this test has;
+    each other opens or closes one window, then os/tests/app-data-apart.py
+    reads what each app keeps. While an app's window is the only one of Files,
+    the marker in the person's folder is renamed and named back: its window
+    showed the name if its picture changes.
+
+    Nobody presses anything to open these windows, so one opens in front only
+    while no window has the keyboard, and else under the one that has it. The
+    session's first windows are closed for that; then the image's is in front,
+    and the trial's under it until the image's is closed."""
+    u = User(user)
+    home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
+
+    def places(app):
+        """Where its windows are; None when the windows could not be read, or
+        one of its has no place yet: it is listed before its first picture."""
+        seen = u.windows("x", "y", "width", "height")
+        if seen is None:
+            return None
+        own = [w[1:] for w in seen if w[0] == app]
+        return None if any(None in place for place in own) else own
+
+    def wait(ready, seconds=60):
+        """Whether `ready` held in that time. It is not asked again once it
+        held: the reader takes each step once."""
+        end = time.time() + seconds
+        while not ready():
+            if time.time() >= end:
+                return False
+            time.sleep(0.5)
+        return True
+
+    def picture(rect):
+        """The window's picture once it has come to rest."""
+        last = None
+        for _ in range(20):
+            _, out = u.direct("python3", "-c", ASK, json.dumps({"cmd": "picture", "rect": rect}))
+            try:
+                now = json.loads(out.splitlines()[-1]).get("sha256")
+            except (ValueError, IndexError):
+                now = None
+            if now and now == last:
+                return now
+            last = now
+            time.sleep(0.7)
+        note("no picture at rest", out)
+        return None
+
+    def shows_the_marker(app):
+        rect = places(app)[0]
+        at_first = picture(rect)
+        u(f"mv {home}/{MARKER} {home}/{OTHER_NAME}")
+        changed = wait(lambda: picture(rect) not in (None, at_first), 15)
+        u(f"mv {home}/{OTHER_NAME} {home}/{MARKER}")
+        note(f"{app}, the marker named back: the picture is the first again (recorded)", wait(lambda: picture(rect) == at_first, 15))
+        return at_first is not None and changed
+
+    def is_open(app):
+        """One window, and where its close button is: the framework's place
+        for it (kit/packages/components/src/windowFrame.tsx, lightStart)."""
+        if not wait(lambda: len(places(app) or []) == 1):
+            note(f"{app} opened no window", u("journalctl --user -o cat --no-pager -n 200 | grep -v -e '^run-p' -e 'Started .systemd-run' | tail -n 25")[1])
+            return False
+        place = places(app)
+        if place:
+            more["close"] = [place[0][0] + 24, place[0][1] + 24]
+        return bool(place)
+
+    def open_image():
+        """The call that its desktop entry stands for (DBusActivatable), by a
+        caller that stays for the answer: `gio launch` ends as it has sent it,
+        and the framework refuses a caller whose process it cannot read."""
+        rc, out = u(f"busctl --user --timeout=25 call {FILES} /{FILES.replace('.', '/')} org.freedesktop.Application Activate 'a{{sv}}' 0")
+        note(f"the launch of the image's (rc {rc})", out)
+
+    def open_trial():
+        return u.background(f"app-delivery-{step}", f"exec flatpak run --user {TRIAL}")
+
+    def reads():
+        """The reader's word for this step, once what the window left is saved
+        (its size, too, a moment after it opened: the next step's reading
+        would take that for the other app's doing)."""
+        time.sleep(3)
+        said = []
+
+        def holds():
+            rc, out = u(f"python3 -I /run/apprepo/app-data-apart.py {step} {report}")
+            said[:] = [out]
+            return rc == 0
+        ok = wait(holds, 20)
+        note(f"the reader, at {step}", said[0])
+        return ok
+
+    if step == "baseline":
+        u(f"flatpak kill {APP}; printf generated > {home}/{MARKER}")
+        note("published for this test, signed with both keys", publish("/run/apprepo/tests", "a", "b"))
+        interface(u)
+        rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {TRIAL}", timeout=600)
+        checks["the trial is installed beside the image's Files"] = rc == 0 and os.path.isdir("/usr/lib/rouge/apps/files")
+        note("installed", out + "\n" + u("flatpak list --user --columns=ref,active")[1])
+        _, out = u(f"flatpak run --user --command=sh {TRIAL} -c 'read -r l < {home}/{MARKER}; echo \"read=$l\"; echo \"data=$XDG_DATA_HOME\"' 2>&1")
+        note("the person's folder and the data folder, from the trial's sandbox", out)
+        checks["the trial reaches the person's folder"] = "read=generated" in out.splitlines()
+        u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
+        checks["no window is left that could cover theirs"] = wait(lambda: u.windows() == [], 20)
+        checks["neither has a window or a saved one"] = places(FILES) == places(TRIAL) == [] and reads()
+        return
+    app = TRIAL if step.endswith("trial") else FILES
+    who = "the trial's" if app == TRIAL else "the image's"
+    if step == "reopen-trial":
+        u(f"flatpak kill {TRIAL}; systemctl --user restart app-{FILES}.service")
+        checks["both were ended, and neither opens a window by itself"] = (
+            u.direct("systemctl", "--user", "is-active", f"app-{FILES}.service")[0] == 0
+            and not wait(lambda: places(FILES) or places(TRIAL), 5) and places(FILES) == places(TRIAL) == [])
+    if step.startswith("close"):
+        checks[f"{who} window closes at its button"] = wait(lambda: places(app) == [], 20)
+    else:
+        (open_trial if app == TRIAL else open_image)()
+        opens = f"{who} window opens" + (" again" if step.startswith("reopen") else "")
+        checks[opens] = is_open(app)
+        if not checks[opens]:
+            return
+    checks[f"{step}: only {who} own data has changed, by that window"] = reads()
+    # The one app whose window is alone now.
+    alone = {"image": FILES, "close-image": TRIAL}.get(step)
+    if alone:
+        checks[f"{'the trial' if alone == TRIAL else 'the image'}'s window shows the person's folder"] = is_open(alone) and shows_the_marker(alone)
+    if step == "reopen-image":
+        note("windows", u.windows("x", "y", "width", "height", "focused"))
+        u(f"flatpak kill {TRIAL}; rm -f {home}/{MARKER} {report}")
+
+
 def processes():
     """The command line of every process, as a list of its words."""
     for p in os.listdir("/proc"):
@@ -595,9 +882,10 @@ def document(words):
 if __name__ == "__main__":
     t0 = time.time()
     try:
-        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder}[sys.argv[1]](*sys.argv[2:])
+        {"setup": setup, "install": install, "update": update, "repair": repair, "folder": folder, "beside": beside,
+         "trial": lambda user: stock().trial(user)}[sys.argv[1]](*sys.argv[2:])
     except Exception as e:  # noqa: BLE001
         checks[f"{sys.argv[1]} ran to its end"] = False
         note("stopped", f"{type(e).__name__}: {e}")
     evidence.append(f"({sys.argv[1]}: {time.time() - t0:.0f} s)")
-    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)}))
+    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence), **more}))

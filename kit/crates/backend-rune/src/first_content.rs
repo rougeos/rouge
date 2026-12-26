@@ -17,6 +17,9 @@
 //! while it is held, at the size it opens at, after each batch that changed something: the app is
 //! told the size, and its display's scale, in time to draw for them before the first frame.
 //!
+//! A window that the desktop puts back where it was has its size from there, over all of these
+//! (window_names.rs, T426).
+//!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app. Nor is one of an app whose end was
 //! asked for before the window was released.
@@ -129,6 +132,7 @@ pub(crate) fn set_holds(holds: bool) {
 
 /// A window is made held, at the app's start or later.
 pub(crate) fn window_made(slot: Slot) {
+    crate::first_rows::opened(slot);
     if !HOLDS.load(Ordering::Relaxed) {
         #[cfg(target_os = "linux")]
         crate::ping::window_shown();
@@ -216,6 +220,9 @@ pub(crate) fn lay_out_held(slot: Slot) {
 /// The size the held window takes for now, as `first_size` would choose it. Its release chooses
 /// again: what the app gives until then still counts.
 fn held_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    if crate::window_names::is_back(slot) {
+        return None;
+    }
     let grows = opening_size(slot) != OPENING_SIZE.get().copied();
     let (first, content) = of(slot, window, |s| {
         if s.released || (s.first_size.is_none() && s.content_size.is_none() && !s.left_size && !grows) {
@@ -319,9 +326,13 @@ fn release(slot: Slot, window: u64) {
 /// `is_settled` is false when the layout still changed after the last round the renderer gives it:
 /// the size is then worked out from what is known, and in development a line says so.
 fn first_size(slot: Slot, window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settled: bool) -> Option<(f32, f32)> {
+    let is_back = crate::window_names::is_back(slot);
     let grows = opening_size(slot) != OPENING_SIZE.get().copied();
     let (first, content) = of(slot, window, |s| {
         s.sized = true;
+        if is_back {
+            return None;
+        }
         s.left_size = s.first_size.is_some() || s.content_size.is_some() || grows;
         if let Some(content) = s.content_size.filter(|_| s.first_size.is_none() && !is_settled && s.tells && !s.said_unsettled) {
             s.said_unsettled = true;

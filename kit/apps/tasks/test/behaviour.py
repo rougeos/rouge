@@ -676,6 +676,14 @@ def send_command(a):
     return (c.get("isEnabled"), c.get("shortcuts")) if c else (None, None)
 
 
+def can_run(a, id, button):
+    """A command, its item in the published File menu and its button (T468): whether each can run."""
+    doc = a.inspect.call("commands") or {}
+    command = next((c.get("isEnabled") for c in doc.get("commands", []) if c.get("id") == id), None)
+    item = next((i.get("isEnabled") for m in doc.get("menus", []) for i in m.get("items", []) if i.get("id") == id), None)
+    return [command, item, "disabled" not in (node(a, button).get("states") or [])]
+
+
 def shortcut_checks(folder):
     """Command-Return sends the answer (T336; Control-Return here, on Linux): from the written
     answer's field, from a picked option with the focus on the group, never when Send is disabled,
@@ -690,6 +698,7 @@ def shortcut_checks(folder):
         # Nothing picked or written: the key does nothing, and the command says it cannot run.
         click(a, f"{C}-text")
         state = send_command(a)
+        follows = {"nothing picked": can_run(a, "answer.send", f"{C}-send"), "new task": can_run(a, "task.new", "tasks-new")}
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0, 1.0)
         send = node(a, f"{C}-send")
@@ -701,6 +710,7 @@ def shortcut_checks(folder):
         click(a, f"{C}-options-2")
         state = send_command(a)
         on_group = [i for i in focused(a) if i.startswith(f"{C}-options")]
+        follows["picked"] = can_run(a, "answer.send", f"{C}-send")
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0)
         check("shortcut.sent-from-option", got == ["option 2: 14 pt, closer to current macOS"] and state[0] is True and on_group,
@@ -734,6 +744,8 @@ def shortcut_checks(folder):
             if node(a, "tasks-new-task"):
                 break
             time.sleep(0.02)
+        # Behind the dialog the command is out of reach; its button is drawn as it was.
+        follows["behind the dialog"] = can_run(a, "task.new", "tasks-new")[:2]
         key("Tab")
         on = focused(a)
         key("ctrl+Return")
@@ -756,8 +768,13 @@ def shortcut_checks(folder):
             time.sleep(0.02)
         click(a, f"{C}-text")
         typed("Only the first")
+        follows["no message"] = can_run(a, "thread.send", f"{R}-send")
         click(a, f"{R}-text")
         typed("Looks right")
+        follows["message written"] = can_run(a, "thread.send", f"{R}-send")
+        check("commands.menu-follows-command", follows == {
+            "nothing picked": [False] * 3, "new task": [True] * 3, "picked": [True] * 3, "behind the dialog": [False] * 2,
+            "no message": [False] * 3, "message written": [True] * 3}, follows)
         key("ctrl+Return")
         msgs = settle(lambda: owner_messages(folder, q), 0)
         check("shortcut.thread-field-unchanged", msgs == ["Looks right"] and answer_lines(folder, q) == [],

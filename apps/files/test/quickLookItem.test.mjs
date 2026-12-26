@@ -10,7 +10,8 @@ import { build } from "esbuild";
 import { createElement as h, startTransition, StrictMode, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
-import { fileRequestServer } from "../src/fileRequests.ts";
+import { folderWriter } from "./folderWriter.mjs";
+import { chooserWindows, fileRequestServer } from "./chooserInput.mjs";
 import { FolderCache } from "../src/folderCache.ts";
 import { folderRows } from "../src/folderRows.ts";
 
@@ -524,15 +525,20 @@ async function choosers(t, read) {
       },
       releaseChoice() {},
     });
-    const { dialog, presented } = get().find(view => view.id === kind);
-    presented();
+    const { dialog } = get().find(view => view.id === kind);
     return { caller, answer, dialog };
+  });
+  const inputs = await chooserWindows(...get());
+  requests.forEach((request, i) => {
+    inputs[i].shown();
+    request.input = inputs[i].input;
   });
   function View({ request, state }) {
     const [showing, show] = useState(false);
     const table = useDialogRows(request.dialog, state, cache, size, showing, read);
     useLayoutEffect(() => {
-      request.current = { ...table, show };
+      const confirm = replace => request.input(() => table.links.confirm(replace));
+      request.current = { ...table, show, links: { ...table.links, confirm } };
       return () => { request.current = undefined; };
     });
     return null;
@@ -832,6 +838,7 @@ test("Save review after another dialog creates a folder keeps the hidden conflic
   skip: process.platform !== "linux",
 }, async t => {
   const { save, attach, cache, other, home, proof, pins, pause, resume } = await choosers(t);
+  folderWriter(t, cache);
   const sibling = dialogRequest(cache, { kind: "save", name: "Other" }, new AbortController().signal);
   t.after(() => sibling.cancel());
   await until(() => sibling.get().snapshot);
@@ -924,8 +931,36 @@ test("chooser cancellation retires late pixels while Save keeps its own preview 
 
 const linux = { skip: process.platform !== "linux" };
 
+for (const outcome of ["confirmed", "unproven", "replaced"]) {
+  test("Save selects only the verified folder in the same listing (" + outcome + ")", async t => {
+    const { save, cache, name, pins, home } = await choosers(t);
+    const create = t.mock.method(cache, "createFolder", async (path, key) => {
+      await mkdir(join(home, key));
+      await cache.prepareForOpen(path);
+      const verified = cache.get(path);
+      if (outcome === "replaced") {
+        await rename(join(home, key), join(home, "Moved"));
+        await mkdir(join(home, key));
+        await cache.prepareForOpen(path);
+        assert.notEqual(cache.get(path), verified);
+      }
+      return outcome === "unproven" ? undefined : verified;
+    });
+    await act(() => save.current.links.select([name]));
+    const isVerified = outcome === "confirmed";
+    await act(async () => {
+      assert.equal(await save.current.createFolder("Album"), isVerified ? "selected" : "created");
+    });
+    assert.equal(create.mock.callCount(), 1);
+    assert.deepEqual(save.dialog.get().selected, isVerified ? ["Album"] : [name]);
+    assert.equal(save.dialog.get().name, "note");
+    assert.deepEqual(pins, []);
+  });
+}
+
 test("Save folder waits for Open, then checks the retained draft separately in the displayed directory", linux, async t => {
   const { attach, save, name, pins, proof, home, cache } = await choosers(t);
+  folderWriter(t, cache);
   await act(() => save.current.links.select([name]));
   const stale = save.current;
   await act(() => save.current.show(true));
@@ -978,6 +1013,7 @@ test("Save folder waits for Open, then checks the retained draft separately in t
 
 test("Save folder selects only a visible directory, leaving search and a failed refresh alone", linux, async t => {
   const { save, home, cache, pins } = await choosers(t);
+  folderWriter(t, cache);
   await act(() => save.current.navigation.setSearch("art"));
   await act(async () => assert.equal(await save.current.createFolder("Private"), "created"));
   assert.deepEqual(save.dialog.get().selected, []);
@@ -986,10 +1022,11 @@ test("Save folder selects only a visible directory, leaving search and a failed 
   assert.equal(save.current.navigation.search, "art");
   const create = cache.createFolder.bind(cache);
   t.mock.method(cache, "createFolder", async (path, name) => {
-    await create(path, name);
+    const confirmed = await create(path, name);
     await rename(join(home, name), join(home, "Moved"));
     await writeFile(join(home, name), "");
     await cache.prepareForOpen(path);
+    return confirmed;
   }, { times: 1 });
   await act(async () => assert.equal(await save.current.createFolder("Cart.jpg"), "created"));
   assert.deepEqual(save.dialog.get().selected, ["Art"]);
@@ -1006,13 +1043,15 @@ test("Save folder selects only a visible directory, leaving search and a failed 
 for (const action of ["selection", "search", "visit", "cancel", "unmount"]) {
   test(`Save folder ignores duplicates and skips late selection after ${action}`, linux, async t => {
     const { save, cache, name, home, pins, unmount } = await choosers(t);
+    folderWriter(t, cache);
     const started = Promise.withResolvers();
     const release = Promise.withResolvers();
     const create = cache.createFolder.bind(cache);
     const operation = t.mock.method(cache, "createFolder", async (path, key) => {
-      await create(path, key);
+      const confirmed = await create(path, key);
       started.resolve();
       await release.promise;
+      return confirmed;
     });
     let pending;
     await act(async () => {

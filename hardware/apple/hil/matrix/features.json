@@ -261,7 +261,7 @@
       "category": "input",
       "probe": "auto_brightness",
       "owner_task": "T601",
-      "criterion": "Session-owned rouge-auto-brightness (or compatible service) is active with a readable AOP ambient light sensor lux channel."
+      "criterion": "Session-owned rouge-power (com.rougeos.Power) is active with a readable AOP ambient light sensor lux channel."
     },
     {
       "id": "haptics-palm",
@@ -300,7 +300,7 @@
       "name": "Power Profiles & Thermal Policy",
       "category": "power-thermal",
       "probe": "power_profiles",
-      "owner_task": "T597",
+      "owner_task": "T1186",
       "criterion": "Platform power profile or daemon interface is active and queryable."
     },
     {
@@ -357,7 +357,7 @@
       "category": "security-sep",
       "probe": "touchid_internal",
       "owner_task": "T463",
-      "criterion": "/dev/sep-bio is present and io.rouge.Biometrics D-Bus service is active."
+      "criterion": "/dev/sep-bio is present and com.rougeos.Biometrics Varlink service is active."
     },
     {
       "id": "touchid-lid-disable",
@@ -405,7 +405,7 @@
       "category": "audio",
       "probe": "speaker_dsp_tuning",
       "owner_task": "T600",
-      "criterion": "rouge-audio-dsp is active alongside a per-machine Phase 2 acoustic tuning profile (PipeWire filter-chain or tuning filters beyond safety-only clamping)."
+      "criterion": "rouge-audio-dsp is active with a per-machine Phase 2 acoustic dsp block (excursion HP, EQ bands, or peak/RMS envelope beyond safety-only clamping)."
     },
     {
       "id": "headphones",

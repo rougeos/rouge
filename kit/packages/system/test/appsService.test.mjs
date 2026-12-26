@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { appsService, appsServiceError } from "../src/appsService.ts";
+import { appsService, appsServiceError, installationsOf } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { startFakeService, unreadableImage } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -19,6 +19,8 @@ const SOURCE = {
   name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
   catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/active", asked: 1798027200 },
 };
+
+const UNKNOWN = { kind: "missing", reason: "not-known" };
 
 async function answering(t, onCall) {
   const fake = await startFakeService(appsService.list.service, onCall);
@@ -34,6 +36,7 @@ test("List: the page's example", async (t) => {
     apps: [{
       id: "org.gnome.Maps", name: { kind: "value", value: "Maps" }, version: { kind: "value", value: "49.2" }, source: "flathub", commit: "5c1f",
       disk: 12582912, place: "account", isInImage: false, isRunning: true, hasUpdate: { kind: "value", value: true },
+      builtAt: UNKNOWN, installedAt: UNKNOWN, installation: UNKNOWN, otherBranches: UNKNOWN, openBuilds: UNKNOWN, needsRestart: UNKNOWN,
     }],
     imageApps: "known",
     sharedDisk: { kind: "value", value: 2469606195 },
@@ -160,6 +163,61 @@ test("Look: the page's example, and a reason to refuse that is not known here", 
   assert.throws(() => read({ ...answer, branch: undefined }), "it always says which branch");
 });
 
+test("List: the page's example of an installation, its open build and its restart", () => {
+  const app = {
+    ...APP, date: 1797940800, installation: "1a2f-18c3d5e7a9b04c10", installed: 1796000000, others: [],
+    open: [{ commit: "77e1", version: "49.1", date: 1795334400, count: 1 }], restart: true,
+  };
+  const [read] = appsService.list.read({ apps: [app], sources: [] }).apps;
+  const known = (value) => ({ kind: "value", value });
+  assert.deepEqual([read.builtAt, read.installedAt, read.installation, read.otherBranches, read.openBuilds, read.needsRestart], [
+    known(1797940800), known(1796000000), known("1a2f-18c3d5e7a9b04c10"), known([]),
+    known([{ commit: known("77e1"), version: known("49.1"), builtAt: known(1795334400), count: 1 }]), known(true),
+  ]);
+  assert.deepEqual(installationsOf(read), ["1a2f-18c3d5e7a9b04c10"]);
+});
+
+test("List: an older service does not say, which is never that there is none", () => {
+  const [app] = appsService.list.read({ apps: [APP], sources: [] }).apps;
+  for (const field of ["builtAt", "installedAt", "installation", "otherBranches", "openBuilds", "needsRestart"]) {
+    assert.deepEqual(app[field], UNKNOWN, field);
+  }
+  assert.equal(installationsOf(app), undefined);
+  // With an installation and still no word about other branches, the set is not known.
+  assert.equal(installationsOf(appsService.list.read({ apps: [{ ...APP, installation: "i-1" }], sources: [] }).apps[0]), undefined);
+});
+
+test("List: two branches, and an installation that is not recorded", () => {
+  const read = (fields) => appsService.list.read({ apps: [{ ...APP, installation: "i-stable", others: [], ...fields }], sources: [] }).apps[0];
+  const beta = { branch: "beta", source: "flathub-beta", installation: "i-beta" };
+  const two = read({ others: [beta] });
+  assert.deepEqual(two.otherBranches.value, [{ branch: "beta", source: "flathub-beta", installation: { kind: "value", value: "i-beta" } }]);
+  assert.deepEqual(installationsOf(two), ["i-stable", "i-beta"]);
+
+  const unrecorded = read({ installation: undefined, installation_missing: "not-recorded", installed_missing: "not-recorded", date_missing: "not-known" });
+  assert.deepEqual([unrecorded.installation, unrecorded.installedAt, unrecorded.builtAt], [
+    { kind: "missing", reason: "not-recorded" }, { kind: "missing", reason: "not-recorded" }, { kind: "missing", reason: "not-known" },
+  ]);
+  assert.equal(installationsOf(unrecorded), undefined);
+  // One of the set is missing: the whole is not known.
+  const { installation, ...half } = beta;
+  assert.equal(installationsOf(read({ others: [beta, { ...half, branch: "nightly", installation_missing: "not-recorded" }] })), undefined);
+
+  // One installation claimed twice is no set.
+  assert.equal(installationsOf(read({ others: [{ ...beta, installation: "i-stable" }] })), undefined);
+  assert.equal(installationsOf(read({ others: [beta, { ...beta, branch: "nightly" }] })), undefined);
+  // Nor is the set of a row that the list gave twice: the second's is not in it.
+  const [first, ...rest] = appsService.list.read({
+    apps: [{ ...APP, installation: "i-stable", others: [] }, { ...APP, installation: "i-beta", others: [] }, { ...APP, id: "org.example.Other", installation: "i-o", others: [] }], sources: [],
+  }).apps;
+  assert.deepEqual([first.installation.value, installationsOf(first), rest.map(installationsOf)], ["i-stable", undefined, [["i-o"]]]);
+
+  const open = read({ running: true, open: [{ commit_missing: "not-known", version_missing: "a later reason", date_missing: "not-known", count: 2 }], restart_missing: "not-known" });
+  assert.deepEqual([open.openBuilds.value, open.needsRestart], [[{ commit: UNKNOWN, version: UNKNOWN, builtAt: UNKNOWN, count: 2 }], UNKNOWN]);
+  assert.throws(() => read({ others: {} }), /not a list/);
+  assert.throws(() => read({ open: [{}] }), /not a whole number/);
+});
+
 // What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.
 const permission = (kind, name, level) => ({ kind, name, ...(level && { level }) });
 const NETWORK = permission("share", "network"), SOUND = permission("socket", "pulseaudio"), WAYLAND = permission("socket", "wayland");
@@ -271,6 +329,98 @@ test("a service that knows only the former name is asked by it, once, and its er
   assert.deepEqual([result.error, appsServiceError(result.error), fake.calls], [`${name}.Offline`, "Offline", ["List"]]);
 });
 
+const JOB = { job: "18c3d5e7a9b04c10-4", kind: "install", id: "org.gnome.Maps", source: "flathub", by: "person", step: "downloading", percent: 41 };
+const jobOf = (fields) => appsService.watch.read({ jobs: [{ ...JOB, ...fields }], updates: "on" }).jobs[0];
+
+test("Watch: the page's example, as it is followed", async (t) => {
+  const done = { job: "18c3d5e7a9b04c10-3", kind: "update", id: "org.gimp.GIMP", source: "flathub", by: "itself", step: "done", changed: true, restart: true };
+  const answer = { jobs: [JOB, done], updates: "on" };
+  const fake = await answering(t, (call) => {
+    assert.deepEqual([call.method, call.parameters, call.isFollowed], ["Watch", {}, true]);
+    call.progress(answer);
+    call.progress(answer);
+    call.close();
+  });
+  const lists = [];
+  // It has no last answer: it ends when the service goes.
+  assert.deepEqual(await followService(fake.at(appsService.watch), {}, { onProgress: (list) => lists.push(list) }), { kind: "unknown", reason: "closed" });
+  assert.equal(lists.length, 2);
+  assert.deepEqual(lists[0], {
+    jobs: [
+      { job: JOB.job, kind: "install", appId: { kind: "value", value: JOB.id }, source: "flathub", by: "person", step: "downloading", percent: 41 },
+      { job: done.job, kind: "update", appId: { kind: "value", value: done.id }, source: "flathub", by: "itself", step: "done", hasChanged: true, needsRestart: true },
+    ],
+    updates: { kind: "value", value: "on" },
+  });
+});
+
+test("jobs: words of a later service, a job that waits again, and what breaks the contract", () => {
+  const later = jobOf({ kind: "move", step: "checking", by: "a timer", new_field: 1 });
+  assert.deepEqual([later.kind, later.step, later.by], ["not-known", "not-known", "person"]);
+  const all = jobOf({ kind: "update_all", id: undefined, source: undefined, id_missing: "many" });
+  assert.deepEqual([all.kind, all.appId, all.source], ["updateAll", { kind: "missing", reason: "many" }, undefined]);
+  assert.deepEqual(jobOf({ id: undefined, id_missing: "shared" }).appId, { kind: "missing", reason: "shared" });
+  assert.deepEqual(jobOf({ id: undefined, id_missing: "several" }).appId, { kind: "missing", reason: "not-known" });
+
+  // A removal made again, as the service writes it: done, about an app, and no source.
+  const again = jobOf({ kind: "remove", source: undefined, step: "done", percent: undefined, changed: false, restart: false });
+  assert.deepEqual([again.appId.value, again.source, again.step, again.hasChanged], [JOB.id, undefined, "done", false]);
+
+  // Downloading, waiting again, and from the start: no percent while it waits.
+  assert.deepEqual([jobOf({ by: "itself" }), jobOf({ by: "itself", step: "waiting", percent: undefined }), jobOf({ by: "itself", percent: 0 })]
+    .map((job) => [job.step, job.percent]), [["downloading", 41], ["waiting", undefined], ["downloading", 0]]);
+  assert.ok(!("percent" in jobOf({ step: "installing" })), "a percent only while it downloads");
+  // Another source asked for the framework, only while it prepares.
+  assert.deepEqual(["fedora", undefined].map((waits_for) => jobOf({ step: "preparing", percent: undefined, waits_for }).waitsFor), ["fedora", undefined]);
+  assert.ok(!("waitsFor" in jobOf({ waits_for: "fedora" })), "nothing to wait for once it downloads");
+  assert.ok(!("error" in jobOf({ step: "cancelled", error: "Offline" })), "an error only when it failed");
+
+  const failed = (fields) => jobOf({ step: "failed", percent: undefined, ...fields });
+  assert.equal(failed({ error: "Changed" }).error, "Changed");
+  assert.equal(failed({ error: "SomethingNew" }).error, "Failed");
+  for (const too_old of ["app", "framework"]) assert.deepEqual([failed({ error: "NoFramework", too_old }).error, failed({ error: "NoFramework", too_old }).tooOld], ["NoFramework", too_old]);
+  assert.equal(failed({ error: "NoFramework", too_old: "both" }).tooOld, "not-known");
+
+  for (const percent of [undefined, -1, 101]) assert.throws(() => jobOf({ percent }), `${percent}`);
+  for (const bad of [{ job: undefined }, { step: undefined }, { kind: undefined }, { by: undefined }, { step: "done" }, { step: "done", changed: true }, { step: "failed" }, { step: "failed", error: "NoFramework" }]) {
+    assert.throws(() => jobOf(bad), JSON.stringify(bad));
+  }
+  assert.throws(() => appsService.watch.read({ updates: "on" }), "no list");
+});
+
+test("the switch: on, off, what cannot be read, and a word of tomorrow", () => {
+  for (const read of [(o) => appsService.setUpdates.read(o).updates, (o) => appsService.watch.read({ jobs: [], ...o }).updates]) {
+    for (const updates of ["on", "off"]) assert.deepEqual(read({ updates }), { kind: "value", value: updates });
+    assert.deepEqual(read({ updates_missing: "not-readable" }), { kind: "missing", reason: "not-readable" });
+    assert.deepEqual(read({ updates: "weekly" }), { kind: "missing", reason: "not-known" });
+    assert.deepEqual(read({}), { kind: "missing", reason: "not-known" });
+    assert.throws(() => read({ updates: "on", updates_missing: "not-readable" }));
+  }
+});
+
+test("what changes something: the call as the service takes it, its job, and its errors", async (t) => {
+  const lines = [];
+  const fake = await answering(t, (call) => {
+    lines.push([call.method, call.parameters]);
+    if (call.method === "Cancel") return call.fail("TooLate");
+    if (call.method === "SetUpdates") return call.answer({ updates: "off" });
+    call.answer({ job: "18c3d5e7a9b04c10-4" });
+  });
+  const ask = (name, parameters) => callService(fake.at(appsService[name]), parameters);
+  const started = { kind: "done", value: { job: "18c3d5e7a9b04c10-4" } };
+  const calls = [
+    ["install", "Install", { id: "org.gnome.Maps", source: "flathub", commit: "9e02" }],
+    ["update", "Update", { id: "org.gnome.Maps" }],
+    ["updateAll", "UpdateAll", {}],
+    ["remove", "Remove", { id: "org.gnome.Maps", installations: ["i-stable", "i-beta"] }],
+  ];
+  for (const [name, , parameters] of calls) assert.deepEqual(await ask(name, parameters), started);
+  const cancelled = await ask("cancel", { job: "1-1" });
+  assert.deepEqual([cancelled.kind, appsServiceError(cancelled.error)], ["failed", "TooLate"]);
+  assert.deepEqual((await ask("setUpdates", { on: false })).value, { updates: { kind: "value", value: "off" } });
+  assert.deepEqual(lines, [...calls.map(([, method, parameters]) => [method, parameters]), ["Cancel", { job: "1-1" }], ["SetUpdates", { on: false }]]);
+});
+
 //
 // Against the interface file.
 //
@@ -286,7 +436,8 @@ test("the readers and the interface file name the same fields, words and errors"
   const make = (type, path, pick) => {
     if (type.optional) return make(type.optional, path, pick);
     if (type.list) return [make(type.list, path, pick)];
-    if (type.words) return pick.words[path] ?? type.words[0];
+    if (pick.words[path] !== undefined && !type.fields) return pick.words[path];
+    if (type.words) return type.words[0];
     if (type.fields) {
       const o = {};
       for (const [name, field] of Object.entries(type.fields)) {
@@ -310,32 +461,43 @@ test("the readers and the interface file name the same fields, words and errors"
     : types[type.name] ? reasons(types[type.name], path) : [];
   const says = (value, word) => JSON.stringify(value).includes(`"${word}"`);
 
-  for (const method of [appsService.list, appsService.look, appsService.access, appsService.refresh]) {
+  // Their words are not in a `_missing` field's comment as the others are: without a hyphen.
+  const plain = { "Watch.jobs.id_missing": ["many", "shared"] };
+  for (const method of Object.values(appsService)) {
     const { answer } = methods[method.method];
     const ask = (pick) => method.read(make(answer, method.method, { isMissing: false, words: {}, ...pick }));
     ask({});
     for (const [path, words] of enumerations(answer, method.method)) {
       for (const word of words) {
-        // A source's state is a yes or no here; every other word comes through as it is.
-        const value = ask({ words: { [path]: word } });
+        // A source's state is a yes or no here, and `update_all` has the name of its method; every
+        // other word comes through as it is.
+        // `too_old` is read only of a job that failed with NoFramework.
+        const failed = path === "Watch.jobs.too_old" ? { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } : {};
+        const value = ask({ words: { ...failed, [path]: word } });
         if (path === "List.sources.state") assert.equal(value.sources[0].isOn, word === "on");
-        else assert.ok(says(value, word) && !says(value, "not-known"), `${path}: ${word}`);
+        else assert.ok(says(value, word === "update_all" ? "updateAll" : word) && !says(value, "not-known"), `${path}: ${word}`);
       }
     }
-    // Refresh's optional fields go by its step, not by a reason.
-    if (method === appsService.refresh) continue;
+    // The others' optional fields go by a step, not by a reason, or they have none.
+    if (![appsService.list, appsService.look, appsService.access, appsService.watch, appsService.setUpdates].includes(method)) continue;
     if (method === appsService.list) {
       for (const word of ["known", "not-known"]) assert.equal(ask({ words: { "List.image_apps": word } }).imageApps, word);
     }
     const all = reasons(answer, method.method);
     assert.ok(all.length > 0);
     for (const [path, words] of all) {
-      for (const word of words) assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      if (plain[path]) for (const word of plain[path]) assert.ok(methods[method.method].answer && says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
+      for (const word of words ?? []) assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
     }
   }
+  // What only a NoFramework failure has.
+  appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
   assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f)), [], "fields read that the file does not have");
-  for (const [name, parameters] of [["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["Refresh", ["source"]]]) {
+  for (const [name, parameters] of [
+    ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["Refresh", ["source"]], ["Watch", []], ["Install", ["id", "source", "commit"]],
+    ["Update", ["id", "installations"]], ["UpdateAll", []], ["Remove", ["id", "installations"]], ["Cancel", ["job"]], ["SetUpdates", ["on"]],
+  ]) {
     assert.deepEqual(Object.keys(methods[name].parameters.fields), parameters, `${name}'s parameters`);
   }
   for (const error of errors) assert.equal(appsServiceError(`${name}.${error}`), error);
@@ -346,7 +508,8 @@ test("the answers recorded from the service are read whole", () => {
   const files = readdirSync(folder).filter((file) => file.endsWith(".json"));
   const asked = new Set();
   for (const file of files) {
-    const method = appsService[file.match(/^[a-z]+/)[0]];
+    // Settings() answers as SetUpdates does; no app asks it, as Watch has the switch.
+    const method = /^set(tings|-updates)\./.test(file) ? appsService.setUpdates : appsService[file.match(/^[a-z]+/)[0]];
     assert.ok(method, `${file}: of which method`);
     asked.add(method);
     for (const { parameters, error } of JSON.parse(readFileSync(new URL(file, folder), "utf8"))) {
@@ -359,5 +522,6 @@ test("the answers recorded from the service are read whole", () => {
       assert.equal(JSON.stringify(method.read(parameters)).includes('"not-known"'), isUnknown, file);
     }
   }
-  assert.equal(asked.size, Object.keys(appsService).length, "a method without a recorded answer");
+  // Update and UpdateAll answer as Install does, and none of theirs is recorded.
+  assert.deepEqual(Object.keys(appsService).filter((name) => !asked.has(appsService[name])), ["update", "updateAll"], "a method without a recorded answer");
 });

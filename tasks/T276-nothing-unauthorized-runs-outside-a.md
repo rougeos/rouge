@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T05:03Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:49Z
 ---
 
 ## Goal
@@ -34,6 +32,10 @@ I recommend yes. The rule is written and is being reviewed; it is not pushed any
 2. No, MIT only: look for another way to enforce the rule
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T11:47Z wrote: Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.
 
 ## Done when
 
@@ -87,3 +89,12 @@ Lean: 1
   - Not tried yet: x86_64, Nvidia's libraries, the stop at a real shut-down. The first and the last come with the full run, Nvidia with the test machine.
   - It waits for the owner's answer on the licence of the one rule file. Nothing is pushed before.
 - 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T11:47Z answered: Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.
+- 2026-12-26T11:48Z The owner's question, "Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.":
+  - The kernel is not patched. The rule is a small program that the unchanged kernel loads at start-up, as it loads a firewall's rules. The question about the license did not say so clearly.
+  - Run permissions off in the person's folders: tried on 2026-12-24. A downloaded program does not start. But Flatpak's apps do not start either, because they live in the person's folder, and an environment cannot run what it built in a project folder. A line typed at a terminal gets around it.
+  - What has changed since: the product has no terminal outside an environment (D400), and the system starts the environments itself (D420). Both make the file system's way better than it looked.
+  - No permission to mark a file as executable: not tried.
+  - So the ways without a rule in the kernel are explored now, as the owner asks: what each stops, what it breaks, and what would have to move. Then the owner gets the ways side by side.
+  - The written rule stays as it is, not pushed.
+- 2026-12-26T11:49Z Other ways, by trial, in the kept VM image: noexec (with the two things given back), a filter on marking files executable, Landlock, and the written rule for comparison. No image code, the branch stays as it is.

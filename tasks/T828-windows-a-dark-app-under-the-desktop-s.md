@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:22Z
+updated: 2026-12-25T07:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
@@ -28,6 +28,8 @@ In A the bar is dark, with the shadow and the edge a dark window has.
 B is the same, and the light line inside the edge goes all round the window. In A that line stops under the bar, so where one dark window lies over another there is nothing between them.
 
 I would take B. It means that the desktop also draws that line on windows of other makers' apps that use our bar.
+
+Some of those apps, such as KDE's calculator, go dark but cannot tell the desktop so: on the test PC their bar stayed light over a dark window. With A or B, I would make their bar match the app too. How that is done is a piece of work of its own (T1534).
 
 1. B: dark bar, and the light line all round
 2. A: dark bar only
@@ -52,3 +54,5 @@ Lean: 1
   - Waiting for the coordinator to look and set the preview; then A and B go to the owner in the thread.
 - 2026-12-23T16:22Z preview: canvas kit/t828-dark-bar: Title bar: a dark app under the desktop's own bar (compare)
 - 2026-12-23T16:22Z asked: An app that does not draw its own header gets the desktop's title bar. That bar is light today even when the app is dark. What should it be? Open Preview shows it as it is today and two ways to change it. In A the bar is dark, with the shadow and the edge a dark window has. B is the same, and the light line inside the edge goes all round the window. In A that line stops under the bar, so where one dark window lies over another there is nothing between them. I would take B. It means that the desktop also draws that line on windows of other makers' apps that use our bar. (1: B: dark bar, and the light line all round; 2: A: dark bar only; 3: Leave it light, as today)
+- 2026-12-25T07:59Z reworded: An app that does not draw its own header gets the desktop's title bar. That bar is light today even when the app is dark. What should it be? Open Preview shows it as it is today and two ways to change it. In A the bar is dark, with the shadow and the edge a dark window has. B is the same, and the light line inside the edge goes all round the window. In A that line stops under the bar, so where one dark window lies over another there is nothing between them. I would take B. It means that the desktop also draws that line on windows of other makers' apps that use our bar. Some of those apps, such as KDE's calculator, cannot tell the desktop that they are dark: their bar stayed light over a dark window on the test PC. With A or B, the bar of such an app follows your light or dark setting, as on the Mac. (1: B: dark bar, and the light line all round; 2: A: dark bar only; 3: Leave it light, as today)
+- 2026-12-25T07:59Z reworded: An app that does not draw its own header gets the desktop's title bar. That bar is light today even when the app is dark. What should it be? Open Preview shows it as it is today and two ways to change it. In A the bar is dark, with the shadow and the edge a dark window has. B is the same, and the light line inside the edge goes all round the window. In A that line stops under the bar, so where one dark window lies over another there is nothing between them. I would take B. It means that the desktop also draws that line on windows of other makers' apps that use our bar. Some of those apps, such as KDE's calculator, go dark but cannot tell the desktop so: on the test PC their bar stayed light over a dark window. With A or B, I would make their bar match the app too. How that is done is a piece of work of its own (T1534). (1: B: dark bar, and the light line all round; 2: A: dark bar only; 3: Leave it light, as today)

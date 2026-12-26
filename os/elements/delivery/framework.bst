@@ -8,8 +8,9 @@
 # (the native module's source-commit): until the framework's interface has a
 # number of its own, each framework release is its own branch, and an app
 # runs on the one it was built with. PLATFORM is the stock Freedesktop
-# Platform's branch. Both are read here, so moving the framework's pin or
-# freedesktop-sdk needs no change in this file.
+# Platform's branch. Both are read here. The framework's own source is here
+# for one word of the metadata, the steps of its interface that it serves
+# (T1183): its ref is moved with kit/node-host.bst's, and compared with it.
 #
 # The files are the image's own, copied unchanged from the same artifacts and
 # compared after the copy (strip is off):
@@ -27,7 +28,10 @@
 #                                      The framework starts it at this path, below where
 #                                      the app mounts the extension
 #   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
-#   /metadata, /branch, /ref           the extension's metadata, its branch, its full name
+#   /metadata, /branch, /ref           the extension's metadata, its branch, its full name.
+#                                      Its group [Rouge Framework] says which steps of the
+#                                      interface it serves, as an app's says which it needs
+#                                      (kit/docs/interface-number.md, "Before the download")
 #   /framework.json                    what an app's packaging needs to name it: extension,
 #                                      branch, platform, directory, libraries, start,
 #                                      app_branch. The names are written there once
@@ -40,8 +44,13 @@
 kind: manual
 
 sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: local
   path: files/delivery
+  directory: os-delivery
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
@@ -63,6 +72,14 @@ variables:
 
 config:
   build-commands:
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "delivery/framework.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
   # Every library Node, the module and the picture helper's programs link is
   # in the stock Platform (platform-libraries, by name), brought by one that
   # is, or carried here. A new one stops the build: an app would not start.
@@ -70,7 +87,7 @@ config:
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
     known=" libcares.so.2 "
-    while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < platform-libraries
+    while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < os-delivery/platform-libraries
     bad=0
     for b in %{bindir}/node %{kitdir}/kit_node_host.node %{helperdir}/picture-helper %{helperdir}/picture-decoders/*; do
       [ "${b##*/}" != page ] || continue
@@ -101,9 +118,9 @@ config:
     copy 644 %{kitdir}/source-commit kit/source-commit
     n=0
     for f in %{kitdir}/fonts/*; do copy 644 "$f" "kit/fonts/${f##*/}"; n=$((n + 1)); done
-    [ "$n" -eq 3 ] || { echo "$n fonts, 3 expected (kit-run names them)"; exit 1; }
+    [ "$n" -eq 5 ] || { echo "$n fonts, 5 expected (kit-run names them)"; exit 1; }
     for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
-    copy 755 kit-run bin/kit-run
+    copy 755 os-delivery/kit-run bin/kit-run
     copy 755 %{helperdir}/picture-helper libexec/rouge/picture-helper
     for f in jpeg library loader processors.so; do copy 755 "%{helperdir}/picture-decoders/$f" "libexec/rouge/picture-decoders/$f"; done
     # A decoder that is new there is taken or left out by name, never missed.
@@ -118,7 +135,10 @@ config:
     commit=$(cat %{kitdir}/source-commit)
     [ ${#commit} -eq 40 ] || { echo "source-commit is '$commit'"; exit 1; }
     branch=${commit:0:12}-%{platform-branch}
-    printf '[Runtime]\nname=%{framework-id}\n' > "%{install-root}/metadata"
+    serves=$(node kit/packages/cli/interface/serves.mjs)
+    # Both ends of one number. (No grep in this sandbox.)
+    [[ $serves =~ ^([0-9]+)\.[0-9]+-([0-9]+)\.[0-9]+$ && ${BASH_REMATCH[1]} = "${BASH_REMATCH[2]}" ]] || { echo "serves is '$serves'"; exit 1; }
+    printf '[Runtime]\nname=%{framework-id}\n\n[Rouge Framework]\nserves=%s\n' "$serves" | tee "%{install-root}/metadata"
     # directory: where the app mounts the extension, below /app. libraries and
     # start: below that directory.
     printf '{\n  "extension": "%s",\n  "branch": "%s",\n  "platform": "%s",\n  "directory": "%s",\n  "libraries": "%s",\n  "start": "%s",\n  "app_branch": "%s"\n}\n' \

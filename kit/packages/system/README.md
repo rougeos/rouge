@@ -1,7 +1,9 @@
 # @rouge-kit/system
 
 System values for a TSX app: the battery, the sound output, automatic brightness, the media player shown, the
-person's Documents, Downloads and Projects folders, and the apps that run. Each is a typed source, read with
+person's Documents, Downloads and Projects folders, the apps that run, how each of their starts ended, and
+where the disk's space is. Each is
+a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
 fakes the controller and shows the screen in any state with no service running. The design is
@@ -219,6 +221,10 @@ export const useStandardFolders = controller(function useStandardFolders(): Stan
 What it does not see: a change in a directory the app may not read, or once the system has no
 watch left to give. What was there at the last read then stays until another change is seen.
 
+On macOS, where all of an app's folder watches share one stream of the system's, a change made
+within about 50 ms before another part of the app starts or ends a folder watch may also be missed,
+until another change is seen.
+
 ### `apps.running`
 
 The apps that run in the person's session, and what each uses now (T788): a list, by id, of
@@ -258,6 +264,40 @@ export const useBusyApps = controller(function useBusyApps(): BusyAppsController
   const running = useSystemValue(apps.running);
   return { apps: running.kind === "value" ? running.value.filter((app) => (app.cpu ?? 0) > 0.5) : undefined };
 });
+```
+
+### `apps.runs`, and `forceQuit`
+
+How each start of an app goes, and how it ended (T662), as the service manager says it: `runs`, those that
+are not over, and `ends`, those that ended by themselves while this was watched. It is for the desktop, which
+says of an app that it quit unexpectedly or could not open.
+
+| Field | |
+| --- | --- |
+| `id` | the app's id, as in `apps.names` |
+| `start` | the manager's own id of this start, which no other ever has |
+| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
+| `status` (in `ends`) | what it exited with, or the number of the fault's signal |
+
+- **An end that somebody asked for is not there:** a stop, a normal quit by a signal, a kill.
+- **An end stays until the app's next start.** Only those seen while something watched are there: what failed
+  before is not told, nor what fails while the helper is away.
+- **An app may have several runs:** a copy beside it, or a sandbox with a unit of its own.
+- **`exited` says little alone.** Many programs end with a status that is not 0 when all is well. What it means
+  goes by whether a window of the app came, which is not known here.
+- `noService` in a sandbox and on a Mac. For showing only, as `apps.running` is.
+
+`forceQuit(start)` ends one start, and no later one of the same app. The manager is asked to stop it, and does
+not start it again; what is left after 2 s is killed. It answers `done` once it is over. The person loses what
+the app had not saved, so call it on their own word alone. Once called it is seen through, even if this app ends.
+
+```ts
+const runs = useSystemValue(apps.runs);
+const quit = () => {
+  if (runs.kind !== "value") return;
+  for (const run of runs.value.runs.filter((run) => run.id === id)) void forceQuit(run.start);
+};
 ```
 
 ### `brightness.automatic`
@@ -305,6 +345,42 @@ export const useAutomaticBrightness = controller(function useAutomaticBrightness
 In a test, `startFakePower` of `@rouge-kit/system/testing` is a stand-in for the service: `set` is a change
 made elsewhere, `canSave: false` refuses the app's, `end` and `start` are the service going and coming back.
 Start the app under test with its `folder` as `XDG_RUNTIME_DIR`. A canvas entry fakes the controller.
+
+### `storage.report`
+
+Where the disk's space is, for the person signed in (`StorageReport`), as the system's account
+service measures it (T803). `noService` means **no reading**, whatever the cause: no report was
+ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped), it is
+too old (over 30 s, also just after the computer wakes), or it is not understood. There is no last
+known report: drop what was shown.
+
+| Field | |
+| --- | --- |
+| `view` | `"own"`, or `"admin"` for an administrator |
+| `capacity` | the disk's size |
+| `used` | the person's own |
+| `free` | what the person can write now |
+| `shared` | unused space open to everyone signed in: an upper bound and no promise |
+| `others` | the other accounts together |
+| `system`, `kept` | the system; what is kept for updates |
+| `accounts` | for an administrator only: each other account's `key`, `user` (undefined for a folder with no account) and what it `holds`. Undefined also where the list could not be read |
+
+Each figure (`StorageFigure`) is `whole` (`bytes`; only here does 0 mean nothing), `partial` (at
+least `bytes`, which may be 0, and a `reason`) or `missing` (a `reason`). A reason is `busy`,
+`not-read` or `not-known` (one this package does not have yet). "Up to" `free` plus `shared` is
+said only when both are whole. Nothing is filled in: an app draws what is not measured as that,
+never as free or system.
+
+A report replaces the one before it whole. Keep nothing of an earlier one, in state or in a cache:
+when the view goes from `admin` to `own`, no line of an account may stay on screen. A report that
+the service writes again unchanged gives no new value.
+
+```ts
+const report = useSystemValue(storage.report);
+if (report.kind === "value" && report.value.used.kind === "whole") {
+  report.value.used.bytes;
+}
+```
 
 ## The app's own folders
 
@@ -416,9 +492,29 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service (`list`, `look`, `access`, `refresh`), for every app that asks it;
-`appsServiceError` turns a result's `error` into one of its own names. A field that the service could
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`,
+`refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
+switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**Changing an app is a job** (the service's page is [os/docs/apps-service.md](../../../os/docs/apps-service.md)).
+
+- The call answers at once with `job`, and the job goes on when the app leaves. Follow `watch` for how far it is:
+  each answer is the whole list, at least every 10 seconds. It has no last answer, so its result is `unknown`.
+- **Find your job by its id**, never by the order of things: `watch` can tell that it is done before the call
+  that began it has returned.
+- **After a lost answer to a job, make the same call again.** While its job waits or runs, that is the job you get.
+- A job of the service's own can go from `downloading` back to `waiting`, and its percent then starts again.
+- `updateAll` ends as `failed` when it had parts and none was done, with the first reason, `Offline` before the
+  others. If some were done it ends as `done`, and each part that failed says so in its own row. The parts
+  stay in the list as long as the whole runs.
+- `Offline`, `SourceDown` and `BadSignature`, of `look` and of a job, can be about another source than the app's own.
+  Which one is not told: say "try again later", and name no source.
+- `cancel` works until the job is `installing` (or `removing`): after that, `TooLate`.
+- `remove` takes `installationsOf(app)`, every branch's installation. Where that is `undefined`, offer no removal:
+  no app puts the set together by itself. An older service tells no other branches, which is not "there are none".
+- **The switch:** show `updates` as an answer gives it, not as it was pressed. After a `setUpdates` with no answer,
+  open a new `watch` and believe its first answer.
 
 **The apps that come with the system may not be readable** while the account's are (T1159). `list` still
 answers, with `imageApps: "not-known"`. `known` with no such app is a system that comes with none.
@@ -581,7 +677,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`, `apps`), started at the family's first watch and ended after
+one process per family (`power`, `sound`, `player`, `apps`, `units`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

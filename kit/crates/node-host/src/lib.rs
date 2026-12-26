@@ -229,8 +229,14 @@ pub fn request(json: String) -> Result<String> {
 /// The app's JavaScript makes what the next frame shows, so its thread is scheduled as the
 /// drawing thread is: on macOS at the interactive quality of service, ahead of background work
 /// (a worker thread starts at the default class, which shares the cores with every build and
-/// indexer on the machine; the drawing thread is raised by the backend).
+/// indexer on the machine; the drawing thread is raised by the backend). On Linux it asks for short
+/// turns, as the drawing thread does, and is given a fast core while the app is in front
+/// (kit_core::turns).
 fn interactive_thread() {
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
+    #[cfg(target_os = "linux")]
+    kit_core::turns::javascript_runs_here();
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
@@ -343,12 +349,21 @@ pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bo
         (true, false) => return Err(Error::from_reason("--open names what to show, and --windowless shows nothing")),
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
-            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            // A path is absolute by now; what is not came after `--uris`, as written.
+            let flag = if paths.iter().all(|p| p.starts_with(b"/")) { "--open" } else { "--uris" };
+            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("{flag}: {}", r.message()));
             let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+/// The variables this start's token came in, and any left by the program that started this one:
+/// the launcher takes them out of the environment once `claim_instance` has read it (T511).
+#[napi]
+pub fn token_variables() -> Vec<String> {
+    kit_core::launch::TOKEN_VARIABLES.map(str::to_string).to_vec()
 }
 
 /// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,

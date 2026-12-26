@@ -5,8 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:24Z
-waiting: the owner
+updated: 2026-12-26T08:37Z
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
 ---
@@ -23,6 +22,13 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - Try New Note: you should be able to type the title at once, and Return should go to the text. I have checked pictures only. Typing and clicking are still waiting for a test, so tell me if something feels wrong.
   - your turn: which title size, text size and line, and is the caret alone enough?
 - 2026-12-23T15:54Z agent: Typing and clicking are tested now, on Linux: New Note, Return, undo, scrolling and the save warning all work. One thing changed since the first version: a note opens with its caret at the start of the text, so Return in the title no longer jumps to the end of a long note. Nothing changed in the look, and the three questions above are the same.
+- 2026-12-26T08:34Z owner: 1. I'm not really sure when a "couldn't save" would be needed. The design of the app will be local first. It's saved locally, with some CRDT sync behind the scenes, so "failed to save": isn't really a failure mode.
+  - 2. Title 24 is good.
+  - 3. Text 14 with our standard (macOS) line height is good.
+  - 4. Let's make sure to have robust auto-lists on dash and on numbers. It's frustrating when these don't work well. Also a button to start a task list.
+  - Also, new note can just be an icon. We'll need a search bar.
+- 2026-12-26T08:34Z agent, state: seen
+- 2026-12-26T08:37Z agent, state: Read. The page becomes one editor whose first paragraph is the title. Working on it, with lists on dash and on numbers
 
 ## Done when
 
@@ -157,3 +163,14 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - A correction: the check said "the system keeps Control-Tab". That was my guess at the reason. AppKit gives the key to a view that asks for it, and the renderer asks only with a feature for private Apple interfaces, which our build leaves off.
   - Checked: types, style rules, and the check's verdicts against a stand-in. The new sentence has not run on a Mac.
   - For the time after the owner's answer, from the same run's pictures: the field "Note text" draws below its box in two entries, and in dark the label of "New Note" is 0.84 pt off the middle in five.
+- 2026-12-26T08:37Z The owner answered the design round. Settled, in the owner's words (2026-12-26T08:34Z, this task's thread):
+  - "Title 24 is good."
+  - "Text 14 with our standard (macOS) line height is good."
+  - "Let's make sure to have robust auto-lists on dash and on numbers. It's frustrating when these don't work well. Also a button to start a task list."
+  - "Also, new note can just be an icon. We'll need a search bar."
+  - On the save warning: "The design of the app will be local first. It's saved locally, with some CRDT sync behind the scenes, so \"failed to save\": isn't really a failure mode."
+  - And in T496's thread (2026-12-26T08:25Z): "For the content of a note itself, I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph."
+- 2026-12-26T08:37Z So the two fields of the first version (a title and a text) become one editor. Its first paragraph is the title, at 24; the rest is at 14.
+  - Read in the renderer's source, not tried: its editor already holds a kind for each line (heading, bullet, number), goes on with a list on Return, ends it on a second Return, nests with Tab and renumbers.
+  - Missing there: a list that starts when a dash or a number is typed, a task list, and a heading of exactly 24 (its largest is 1.5 times the text, 21).
+  - Not answered yet: whether the caret alone may show the focus.

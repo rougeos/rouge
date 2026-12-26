@@ -416,10 +416,14 @@ def ours(work):
         for step, names in (("two", ["background", "bar"]), ("five", FIVE), ("two-again", ["background", "bar"])):
             told.say(*names)
             ok, got = shown(a, *names, timeout=30)
-            time.sleep(0.3)
-            picture = rows()
-            seen = {n: pixel(picture, *at) for n, (at, _) in places.items()}
-            right = all(near(seen[n], want) == (n in names) for n, (_, want) in places.items())
+            # "shown" is said before the frame that shows it (T1525).
+            seen = {}
+
+            def is_right():
+                picture = rows()
+                seen.update({n: pixel(picture, *at) for n, (at, _) in places.items()})
+                return all(near(seen[n], want) == (n in names) for n, (_, want) in places.items())
+            right = bool(wait_for(is_right, 5, 0.05))
             check(f"several.ours.{step}", ok and right, {"surfaces": got, "seen": seen} if ok and right else {"surfaces": got, "seen": seen, "log": open(log_path, errors="replace").read()[-1500:]})
         ok, did = dock_to_panel_and_back(a, told)
         check("several.ours.others-draw-nothing", ok and "bar" not in did and "background" not in did, did)

@@ -23,6 +23,14 @@ window, test/app/shell.tsx in the components' tests):
   behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
   1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
   shows nothing;
+- the brightness keys (T1262), over a stand-in of the power service (com.rougeos.Power) that keeps
+  every call: each of the four keys asks for one step of a sixteenth, and the pill says the level
+  answered ("Brightness, 66%", "Keyboard light, 56%"), one the bar could not work out included, and
+  at the end of the range too; a held key has one call under way at a time, the steps meanwhile added
+  into the next, and ends at the level of the last answer; with no service, a refusal or a keyboard
+  light the computer does not have, nothing shows and the next key asks again, one line in the log
+  for all; a volume key and then a brightness key make one pill; a level changed at the service by no
+  key shows nothing, and the bar never follows the service;
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -59,7 +67,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import CLI, NODE, App, centre, find, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, centre, find, ids, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
@@ -197,6 +205,97 @@ def writes(state):
     return open(path).read().splitlines() if os.path.exists(path) else []
 
 
+class FakePower:
+    """The power service (com.rougeos.Power) as far as the bar asks it, on the session's own socket for
+    it: two lights, `level` and `there` (whether the computer has it), answered as the service does (a
+    light that is not there answers 0; the display stays at 5% or above). `answer`, `refusal` and
+    `delay` change the next answers. `calls` holds each call, `most_open` how many were under way at
+    once, and `followers` how many follow its state."""
+
+    def __init__(self):
+        self.path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "rouge-power", "power")
+        self.level = {"display": 6000, "keyboard": 5000}
+        self.there = {"display": True, "keyboard": True}
+        self.answer = self.refusal = None
+        self.delay = 0
+        self.calls, self.open, self.most_open, self.followers = [], 0, 0, []
+        self.lock = threading.Lock()
+        self.server = None
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        if os.path.exists(self.path):
+            raise RuntimeError("a power service's socket is there already, and is not this test's: " + self.path)
+
+    def start(self):
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(self.path)
+        self.server.listen()
+        threading.Thread(target=self.accept, args=(self.server,), daemon=True).start()
+
+    def stop(self):
+        if self.server is not None:
+            self.server.shutdown(socket.SHUT_RDWR)
+            self.server.close()
+            self.server = None
+            os.remove(self.path)
+
+    def accept(self, server):
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.serve, args=(connection,), daemon=True).start()
+
+    def state(self):
+        return {name: {"available": self.there[name], "effective_bps": self.level[name] if self.there[name] else 0}
+                for name in self.level}
+
+    def set(self, light, level):
+        """A change no key made: told to whoever follows."""
+        self.level[light] = level
+        for follower in self.followers:
+            follower.sendall(json.dumps({"parameters": self.state(), "continues": True}).encode() + b"\0")
+
+    def serve(self, connection):
+        text = b""
+        while not text.endswith(b"\0"):
+            got = connection.recv(4096)
+            if not got:
+                return
+            text += got
+        call = json.loads(text[:-1])
+        method, asked = call["method"].rsplit(".", 1)[1], call.get("parameters", {})
+        with self.lock:
+            self.calls.append((method, asked))
+        reply = lambda message: connection.sendall(json.dumps(message).encode() + b"\0")
+        if method == "Subscribe":
+            self.followers.append(connection)
+            reply({"parameters": self.state(), "continues": True})
+            return
+        if method == "GetState":
+            reply({"parameters": self.state()})
+        else:
+            with self.lock:
+                self.open += 1
+                self.most_open = max(self.most_open, self.open)
+            time.sleep(self.delay)
+            target = asked["target"]
+            if self.there[target] and not self.refusal:
+                floor = 500 if target == "display" else 0
+                self.level[target] = max(floor, min(10000, self.level[target] + asked["delta_bps"]))
+            answer = self.state()[target]["effective_bps"] if self.answer is None else self.answer
+            with self.lock:
+                self.open -= 1
+            reply({"error": "com.rougeos.Power." + self.refusal, "parameters": {}} if self.refusal
+                  else {"parameters": {"effective_bps": answer}})
+        connection.close()
+
+
+def step(target, sixteenths):
+    """The call of `sixteenths` steps of a light."""
+    return ("StepBrightness", {"target": target, "delta_bps": 625 * sixteenths})
+
+
 def key(ours, name, repeat=False):
     send(ours, {"key": name, "repeat": repeat})
 
@@ -253,6 +352,9 @@ def main():
     image = image_folder(tempfile.mkdtemp(prefix="menubar-image-"))
     ours, theirs = socket.socketpair()
     send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
+    # There from the bar's start: a bar that followed the service would be seen to.
+    lights = FakePower()
+    lights.start()
     bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound, image)
     theirs.close()
     utc = None
@@ -399,7 +501,7 @@ def main():
                   {"error": "no system helper, so the volume's checks did not run: none at " + ", ".join(HELPERS)
                             + ", and no cargo to build one (the build job puts it beside the native module)"})
         else:
-            volume_checks(bar, ours, sound)
+            volume_checks(bar, ours, sound, lights)
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
@@ -428,6 +530,7 @@ def main():
         if utc is not None:
             utc.stop()
         ours.close()
+        lights.stop()
         if failures:
             log_tail(bar)
         w.stop()
@@ -438,7 +541,7 @@ def main():
     return len(failures)
 
 
-def volume_checks(bar, ours, sound):
+def volume_checks(bar, ours, sound, lights):
     """The volume's overlay, after Caps Lock's has gone. The stand-in server starts at full, not
     muted; the helper's tool is the stand-in wpctl, a Python start a write (some 30 to 60 ms, where
     the real tool takes 4 to 6)."""
@@ -520,6 +623,8 @@ def volume_checks(bar, ours, sound):
           gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
           {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
 
+    light_checks(bar, ours, sound, lights)
+
     # No service (the session manager gone: no default output): a key shows and writes nothing;
     # its return is where the bar starts again, and shows nothing.
     before = len(writes(sound))
@@ -535,6 +640,128 @@ def volume_checks(bar, ours, sound):
           gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
           {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
            "writes": writes(sound)[before:]})
+
+
+def light_checks(bar, ours, sound, power):
+    """The brightness keys, over the stand-in power service."""
+    pill = lambda want: label_once(bar, "bar-overlay-change", want)
+    said = lambda: open(bar.err_path, errors="replace").read().count("[menu-bar] the power service")
+
+    def gone():
+        return label_once(bar, "bar-overlay-change", None, 5)
+
+    def nothing_shows(name):
+        """A key, and a second later what the bar shows (nothing, if all is well)."""
+        key(ours, name)
+        time.sleep(1.0)
+        return label(bar, "bar-overlay-change")
+
+    gone()
+    sound_writes = len(writes(sound))
+    shown = []
+    for name, want in (("brightnessUp", "Brightness, 66%"), ("brightnessDown", "Brightness, 60%"),
+                       ("keyboardLightUp", "Keyboard light, 56%"), ("keyboardLightDown", "Keyboard light, 50%")):
+        key(ours, name)
+        shown.append([name, want, pill(want)])
+    calls = list(power.calls)
+    check("menubar.brightness-keys",
+          all(want == got for _, want, got in shown) and len(writes(sound)) == sound_writes
+          and calls == [step("display", 1), step("display", -1), step("keyboard", 1), step("keyboard", -1)],
+          {"shown": shown, "calls": calls, "sound_writes": writes(sound)[sound_writes:]})
+
+    # A level no sum of the bar's own gives: the pill says what was answered.
+    power.answer = 1234
+    key(ours, "brightnessUp")
+    odd = pill("Brightness, 12%")
+    power.answer = None
+    check("menubar.brightness-shows-the-answer", odd == "Brightness, 12%", {"shown": odd})
+
+    ends = []
+    for light, level, name, want in (("display", 10000, "brightnessUp", "Brightness, 100%"),
+                                     ("display", 500, "brightnessDown", "Brightness, 5%"),
+                                     ("keyboard", 0, "keyboardLightDown", "Keyboard light, 0%")):
+        gone()
+        power.level[light] = level
+        key(ours, name)
+        ends.append([name, want, pill(want)])
+    check("menubar.brightness-end-of-range", all(want == got for _, want, got in ends), {"shown": ends})
+
+    # A held key: a press and six repeats, 40 ms apart, each answer a quarter of a second late.
+    gone()
+    power.level["display"], power.delay, power.most_open = 10000, 0.25, 0
+    before = len(power.calls)
+    seen = []
+    for i in range(7):
+        key(ours, "brightnessDown", repeat=i > 0)
+        time.sleep(0.04)
+    end = time.time() + 3
+    while time.time() < end and seen[-1:] != ["Brightness, 56%"]:
+        got = label(bar, "bar-overlay-change")
+        if got and seen[-1:] != [got]:
+            seen.append(got)
+        time.sleep(0.02)
+    time.sleep(0.6)
+    power.delay = 0
+    held = power.calls[before:]
+    percents = [int(w.split()[-1].rstrip("%")) for w in seen]
+    check("menubar.brightness-held-key",
+          power.most_open == 1 and 1 < len(held) < 7 and held[0] == step("display", -1)
+          and sum(asked.get("delta_bps", 0) for _, asked in held) == -7 * 625 and power.level["display"] == 5625
+          and label(bar, "bar-overlay-change") in ("Brightness, 56%", None) and seen[-1:] == ["Brightness, 56%"]
+          and percents == sorted(percents, reverse=True),
+          {"calls": held, "most_at_once": power.most_open, "words_seen": seen})
+
+    gone()
+    power.stop()
+    without = [nothing_shows("brightnessUp"), nothing_shows("keyboardLightUp")]
+    power.start()
+    key(ours, "brightnessUp")
+    back = pill("Brightness, 63%")
+    check("menubar.brightness-no-service", without == [None, None] and back == "Brightness, 63%" and said() == 1,
+          {"without": without, "the service back": back, "log_lines": said()})
+
+    gone()
+    power.refusal, before = "NotAllowed", len(power.calls)
+    refused = [nothing_shows("brightnessUp"), nothing_shows("brightnessUp")]
+    asked = power.calls[before:]
+    power.refusal = None
+    key(ours, "brightnessDown")
+    power_back = pill("Brightness, 56%")
+    check("menubar.brightness-refused",
+          refused == [None, None] and asked == [step("display", 1)] * 2 and power_back == "Brightness, 56%" and said() == 1,
+          {"refused": refused, "calls": asked, "then": power_back, "log_lines": said()})
+
+    gone()
+    power.there["keyboard"], before = False, len(power.calls)
+    absent = [nothing_shows("keyboardLightUp"), nothing_shows("keyboardLightDown")]
+    asked = [method for method, _ in power.calls[before:]]
+    key(ours, "brightnessDown")
+    other_light = pill("Brightness, 50%")
+    check("menubar.brightness-no-such-light",
+          absent == [None, None] and asked == ["StepBrightness", "GetState"] * 2 and other_light == "Brightness, 50%",
+          {"shown": absent, "calls": asked, "the display's": other_light})
+
+    # Automatic brightness, Settings: no key, no pill.
+    gone()
+    power.set("display", 2000)
+    time.sleep(1.0)
+    elsewhere = label(bar, "bar-overlay-change")
+    methods = sorted({method for method, _ in power.calls})
+    check("menubar.brightness-changed-elsewhere",
+          elsewhere is None and methods == ["GetState", "StepBrightness"] and power.followers == [],
+          {"shown": elsewhere, "methods": methods, "followers": len(power.followers)})
+
+    # The volume and then the brightness: one pill, its content another.
+    key(ours, "mute")
+    muted = pill("Volume, muted")
+    key(ours, "brightnessUp")
+    then = pill("Brightness, 26%")
+    time.sleep(0.5)
+    pills = ids(bar.tree(), "bar-overlay").count("bar-overlay-change")
+    check("menubar.volume-then-brightness", muted == "Volume, muted" and then == "Brightness, 26%" and pills == 1,
+          {"volume": muted, "then": then, "pills": pills})
+    key(ours, "mute")
+    gone()
 
 
 if __name__ == "__main__":

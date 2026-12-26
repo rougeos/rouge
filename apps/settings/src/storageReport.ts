@@ -37,22 +37,29 @@ export interface PersonalFile {
   readonly logicalSize: number;
 }
 
-export interface StorageReadings {
+interface AppData {
+  readonly appData: Amount;
+  readonly reclaimableCache: Amount;
+}
+
+// Both inventories, the copies that start and the measurements belong to one reading.
+export interface AppStorageReading {
+  readonly account: AppData | undefined;
+  readonly programs: { readonly account: Programs; readonly image: Programs };
+  // Rows and unmatched bytes are already inside account.appData.
+  readonly apps: Coverage<{ readonly rows: readonly AppReading[]; readonly unmatched: Amount }>;
+  readonly sharedRuntimes: Amount;
+}
+
+export interface StorageReadings extends AppStorageReading {
   readonly diskCapacity: number;
-  readonly account: {
+  readonly account: (AppData & {
     readonly capacity: number;
     readonly free: number;
     readonly growth: Amount;
     readonly files: Amount;
-    readonly appData: Amount;
-    readonly reclaimableCache: Amount;
-  } | undefined;
-  readonly programs: { readonly account: Programs; readonly image: Programs };
-  // Both these parts are already inside account.appData. A whole total
-  // with no breakdown has unavailable detail and a reason.
-  readonly apps: Coverage<{ readonly rows: readonly AppReading[]; readonly unmatched: Amount }>;
+  }) | undefined;
   readonly files: readonly PersonalFile[];
-  readonly sharedRuntimes: Amount;
   readonly system: Amount;
   readonly reserve: Amount;
   // Only the totals T803 already authorized. No other account’s files.
@@ -124,7 +131,7 @@ function programsByPlace(
 
 // T803 names the copy that starts. Neither the largest estimate nor a running
 // instance identifies that copy. Private usage belongs to the ID just once.
-function appUsage(input: StorageReadings, total: number | undefined, limit: number) {
+function appUsage(input: AppStorageReading, total: number | undefined, limit: number) {
   const starts = new Map<string, Start | undefined>();
   const account = programsByPlace("account", input.programs.account, starts);
   const image = programsByPlace("image", input.programs.image, starts);
@@ -146,7 +153,11 @@ function appUsage(input: StorageReadings, total: number | undefined, limit: numb
   }).sort(largest);
   const programs = { account, image, starts: starts as ReadonlyMap<string, Start | undefined> };
   const unmatched = detail.kind === "whole" ? measured(detail.value.unmatched, limit) : undefined;
-  const incomplete = { apps, programs, split: undefined, reclaimableCache: undefined };
+  const usage = {
+    apps, programs, appData: total, sharedRuntimes: measured(input.sharedRuntimes),
+    detailReason: detail.kind === "whole" ? undefined : detail.reason,
+  };
+  const incomplete = { ...usage, split: undefined, reclaimableCache: undefined };
   if (!distinct || total === undefined || unmatched === undefined) return incomplete;
 
   // Unmatched is reported explicitly. A gap is not an estimate of it.
@@ -165,7 +176,17 @@ function appUsage(input: StorageReadings, total: number | undefined, limit: numb
   });
   const reclaimableCache = isComplete && !parts.unmatched && cache !== undefined
     ? measured(input.account?.reclaimableCache, cache) : undefined;
-  return { apps, programs, split, reclaimableCache };
+  return { ...usage, split, reclaimableCache };
+}
+
+// The disk service measures at a different time. Only the app reading can
+// bound its own rows, even if it reports more than the disk's earlier usage.
+export function appStorage(input: AppStorageReading | undefined) {
+  if (!input) {
+    return undefined;
+  }
+  const total = measured(input.account?.appData);
+  return appUsage(input, total, total ?? Number.MAX_SAFE_INTEGER);
 }
 
 // Free is a direct account reading. Never infer it by subtracting categories
@@ -205,10 +226,10 @@ export function storageReport(input: StorageReadings | undefined) {
     diskCapacity,
     account: account && { ...account, reclaimableCache: usage.reclaimableCache },
     programs: usage.programs, apps: usage.apps, split: usage.split,
-    detailReason: input.apps.kind === "whole" ? undefined : input.apps.reason,
+    detailReason: usage.detailReason,
     files: unique(files) ? files.filter(file => measured(file.bytes, account?.used ?? diskCapacity) !== undefined
       && measured(file.logicalSize) !== undefined).sort(largest) : [],
-    sharedRuntimes: measured(input.sharedRuntimes),
+    sharedRuntimes: usage.sharedRuntimes,
     system: measured(input.system, diskCapacity),
     reserve: measured(input.reserve, diskCapacity),
     others: people,

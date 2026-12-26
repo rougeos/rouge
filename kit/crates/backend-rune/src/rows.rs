@@ -176,13 +176,78 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
     LATE.with(|l| l.borrow().as_ref().and_then(|x| x.rows.get(&(list, i)).copied()))
 }
 
-/// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
-/// rebuilt when its batch lands), or an empty slot's.
+/// The key of row `i` of `list` for the renderer (kit-core's `row_keys.rs`): the same whether the row
+/// is mounted or not, so that a scroll changes none.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    match h.tree().row(list, i).or_else(|| late_row(list, i)) {
-        Some(c) => format!("r{c}"),
-        None => format!("p{list}-{i}"),
+    asked_key(list);
+    match h.tree().row_key(list, i) {
+        (born, 0) => format!("p{list}-{born}"),
+        (born, n) => format!("p{list}-{born}.{n}"),
     }
+}
+
+/// The renderer asked for a row's key: counted for the list (`lists`), since asking for every row's
+/// again is work a scroll must not cause.
+pub(crate) fn asked_key(list: NodeId) {
+    LISTS.with(|l| l.borrow_mut().entry(list).or_default().keys += 1);
+}
+
+/// What the renderer keeps by a row's key that must not pass to another row at its place, read
+/// before a batch is applied. Without it the renderer would go on asking for a row that has gone,
+/// and the list would ask the app for it and wait.
+pub(crate) struct Held {
+    /// There is a text selection, whose ends are kept by their rows' keys.
+    all: bool,
+    /// The rows around the element with the focus.
+    focused: Vec<NodeId>,
+}
+
+pub(crate) fn held(h: &Host, tx: &Tx) -> Held {
+    let all = tx.text_selection().is_some();
+    let mut focused = Vec::new();
+    if let Some(key) = tx.focused() {
+        let tree = h.tree();
+        // A row's own element goes by the row's key, what is inside it by its node's.
+        let row_key = key.strip_prefix('p').and_then(|k| k.split_once('-')).and_then(|(list, k)| {
+            let (born, n) = k.split_once('.').unwrap_or((k, "0"));
+            tree.row_with_key(list.parse().ok()?, (born.parse().ok()?, n.parse().ok()?))
+        });
+        let mut at = row_key.or_else(|| tree.find_key_in(h.root, key));
+        while let Some((id, n)) = at.and_then(|id| Some((id, tree.nodes.get(&id)?))) {
+            if tree.nodes.get(&n.parent).is_some_and(|p| p.kind == Kind::VList) {
+                focused.push(id);
+            }
+            at = Some(n.parent);
+        }
+    }
+    Held { all, focused }
+}
+
+/// A batch was applied: the lists' row keys are worked out again. A list drawn by another state
+/// (a further window, a shell surface, a popup) has its focus and selection there, out of this
+/// one's sight, so every row that goes from it gives its key up.
+pub(crate) fn settle(h: &Host, held: Held) {
+    let tree = h.tree();
+    tree.settle_row_keys(|list, child| {
+        let is_elsewhere = tree.root_of(list).and_then(crate::drawers::drawing).is_some();
+        #[cfg(feature = "overlay-surfaces")]
+        let is_elsewhere = is_elsewhere || crate::popups::holds(list);
+        held.all || held.focused.contains(&child) || is_elsewhere
+    });
+}
+
+/// The inspect key of row `i` of `list`: the real row's, or a row built ahead's (first_rows.rs).
+pub(crate) fn inspect_key(h: &Host, list: NodeId, i: usize) -> Option<String> {
+    if let Some(c) = h.tree().row(list, i) {
+        return h.tree().nodes.get(&c).map(|n| n.key.clone());
+    }
+    let c = late_row(list, i)?;
+    LATE.with(|l| l.borrow().as_ref().and_then(|l| l.host.tree().nodes.get(&c).map(|n| n.key.clone())))
+}
+
+/// Whether row `i` of `list` was last built as an empty slot.
+pub(crate) fn is_empty(list: NodeId, i: usize) -> bool {
+    LISTS.with(|l| l.borrow().get(&list).is_some_and(|s| s.empty.contains(&i)))
 }
 
 /// The app's JavaScript runs on this thread (node-host's `here.rs`): `rows` is answered inside
@@ -311,6 +376,8 @@ struct ListState {
     count: usize,
     /// Rows last built as empty slots.
     empty: BTreeSet<usize>,
+    /// How many times the renderer has asked for a row's key.
+    keys: u64,
 }
 
 /// Row `i` of `list` was built, empty or with content.
@@ -349,7 +416,7 @@ pub fn scroll_max(list: NodeId, max: f32) {
 
 /// The visible range and its empty slots, per list, as drawn now.
 #[allow(clippy::type_complexity)]
-fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32)> {
+fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32, u64)> {
     LISTS.with(|l| {
         l.borrow()
             .iter()
@@ -357,7 +424,7 @@ fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32)> {
             .map(|(id, s)| {
                 let (first, last) = visible_rows(s.offset, s.viewport, s.est);
                 let last = last.min(s.count);
-                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max)
+                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max, s.keys)
             })
             .collect()
     })
@@ -448,6 +515,7 @@ pub fn watch(h: &Host, seq: u64) {
         if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
+            raw.extend(n.sent_classes().map(|tw| ("tw".to_string(), tw.clone())));
             m.insert(n.key.clone(), Value::Object(raw));
         }
     }
@@ -493,8 +561,8 @@ pub fn note_submit(b: &Batch) {
 fn lists_json() -> Vec<Value> {
     current()
         .into_iter()
-        .map(|(id, key, first, last, empty, offset, viewport, max)| {
-            json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "viewport": viewport, "max": max, "empty": empty})
+        .map(|(id, key, first, last, empty, offset, viewport, max, keys)| {
+            json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "viewport": viewport, "max": max, "empty": empty, "keys": keys})
         })
         .collect()
 }

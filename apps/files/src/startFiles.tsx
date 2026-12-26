@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
@@ -13,7 +14,7 @@ import { FilesWindowContext } from "./useWindowState.ts";
 import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
-// window retires its key. Kit currently presents one window at a time.
+// browser retires its key. A dialog or transfer never answers for it.
 export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
@@ -22,12 +23,13 @@ export async function startFiles(
   // a presenter for that queue's Quit question even after the last browser closes.
   const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit });
   let active: ReturnType<FilesWindows["open"]> | undefined;
+  type Answer = (window: string | false) => void;
   // A verified request holds its listing until the screen subscribes.
-  let pending: { pin: AbortController; path?: string; restoreKey?: string } | undefined;
+  let pending: { pin: AbortController; path?: string; restoreKey?: string; answer?: Answer } | undefined;
   let dispose = () => {};
   let stopLaunches = () => {};
   let finished = false;
-  const requests: Launch[] = [];
+  const requests: { launch: Launch; answer?: Answer }[] = [];
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
@@ -43,7 +45,8 @@ export async function startFiles(
   };
 
   const cancel = () => {
-    requests.length = 0;
+    pending?.answer?.(false);
+    for (const request of requests.splice(0)) request.answer?.(false);
     pending?.pin.abort();
     pending = undefined;
   };
@@ -77,6 +80,11 @@ export async function startFiles(
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
+    // Kit remembers the first frame's ID. Reserve it without saving a row
+    // or answering an Open until the folder is accepted.
+    let first = windowless ? undefined : key !== undefined && windows.get(key)
+      ? { saved: key }
+      : { reserved: randomUUID() };
     let lifetime = 0;
     let markClaimed!: () => void;
     const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
@@ -102,14 +110,15 @@ export async function startFiles(
     // supersede an accepted request or swallow a later Activate.
     const advance = () => {
       while (!finished && !pending && requests.length) {
-        const launch = requests.shift()!;
+        const { launch, answer } = requests.shift()!;
         const restoreKey = launch.kind === "activate" ? key : undefined;
         key = undefined;
-        void open(restoreKey, launch.kind === "open" ? launch.paths : undefined)
+        void visit(restoreKey, launch.kind === "open" ? launch.paths : undefined, answer)
           .catch(() => log("[Files] Unable to open a window"));
       }
     };
-    const release = () => {
+    const release = (answer: string | false = false) => {
+      pending?.answer?.(answer);
       pending?.pin.abort();
       pending = undefined;
       if (requests.length) {
@@ -126,7 +135,7 @@ export async function startFiles(
         }
         const unsubscribe = cache.subscribe(path, notify);
         if (pending?.path === path) {
-          release();
+          release(active?.key);
         }
         return unsubscribe;
       },
@@ -134,7 +143,7 @@ export async function startFiles(
     // The first visible window may be resized before a fresh launch has a row.
     let earlySize: WindowSize | undefined;
     const keepSize = (size: WindowSize) => {
-      const current = active?.key ?? pending?.restoreKey ?? key;
+      const current = active?.key ?? first?.saved;
       if (current === undefined) {
         earlySize = size;
         return;
@@ -146,6 +155,7 @@ export async function startFiles(
       }
     };
     const dismiss = () => {
+      first = undefined;
       earlySize = undefined;
       lifetime++;
       render(null);
@@ -173,7 +183,7 @@ export async function startFiles(
     };
     const show = (visit?: (go: (path: string) => void) => void) => {
       const instance = lifetime;
-      const current = active?.key ?? key;
+      const current = active?.key ?? first?.saved;
       const resize = (size: WindowSize) => {
         if (!finished && instance === lifetime) keepSize(size);
       };
@@ -181,6 +191,7 @@ export async function startFiles(
         <FilesRoot>
           <Window
             key={instance}
+            id={current ?? first?.reserved}
             initialSize={current === undefined ? undefined : windows.size(current)}
             onResizeEnd={resize}
             onClose={() => close(instance)}
@@ -197,12 +208,12 @@ export async function startFiles(
       );
     };
 
-    const open = async (restoreKey?: string, paths?: readonly (string | Buffer)[]) => {
+    const visit = async (restoreKey?: string, paths?: readonly (string | Buffer)[], answer?: Answer) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
       const pin = new AbortController();
-      pending = { pin, restoreKey };
+      pending = { pin, restoreKey, answer };
       const current = active;
       let created: string | undefined;
       let shown = false;
@@ -219,7 +230,11 @@ export async function startFiles(
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
         }
-        if (pin.signal.aborted || path === undefined || before?.path === path || active?.get() !== before) {
+        if (pin.signal.aborted || path === undefined || active?.get() !== before) {
+          return;
+        }
+        if (before?.path === path) {
+          release(active?.key);
           return;
         }
         // A synchronous render can commit the visit and release this pin.
@@ -249,15 +264,19 @@ export async function startFiles(
             void cache.preload("");
           }
           if (restoreKey === undefined) {
-            created = windows.create(path);
+            created = windows.create(path, first?.reserved);
           }
           active = windows.open(restoreKey ?? created, identify
             ? (state, signal) => cache.observeSelection(state, signal, identify)
             : undefined);
-          if (earlySize) {
+          if (first && (first.saved ?? first.reserved) !== active.key) {
+            // An initial Open can supersede a restore. Give it its own window.
+            lifetime++;
+          } else if (earlySize) {
             keepSize(earlySize);
-            earlySize = undefined;
           }
+          first = undefined;
+          earlySize = undefined;
           active.subscribe(() => {
             // A local visit wins over an external read still in progress.
             if (pending && pending.path !== active?.get().path) {
@@ -297,14 +316,21 @@ export async function startFiles(
       show();
     }
     stopLaunches = onLaunch(launch => {
-      if (launch.kind !== "action") {
-        requests.push(launch);
-        advance();
+      if (finished) return false;
+      if (launch.kind === "action") return;
+      if (launch.kind === "open") {
+        return new Promise<string | false>(answer => {
+          requests.push({ launch, answer });
+          advance();
+        });
       }
+      requests.push({ launch });
+      advance();
     });
     if (windowless && !finished) {
       await cache.preload("");
     }
+    const open = (restoreKey?: string, paths?: readonly (string | Buffer)[]) => visit(restoreKey, paths);
     return { cache, open, requestDialog };
   } catch (error) {
     finish("ended");

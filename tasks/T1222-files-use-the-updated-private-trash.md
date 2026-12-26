@@ -1,12 +1,11 @@
 ---
 id: T1222
 title: Files — Use the updated private Trash mount and check both directories
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T05:00Z
-blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
+updated: 2026-12-24T08:14Z
 parent: T1200
 ---
 
@@ -19,7 +18,7 @@ Keep one production location. A session can lack Trash, even in the new layout. 
 ## Done when
 
 - [x] Check the production default on generated Linux accounts. Include a complete layout, each missing or wrong-kind directory and an absent mount. Verify ordinary Home stays untouched on refusal and the earlier mount is never a fallback.
-- [ ] Repeat move and Put Back on generated folders, including raw names. Update the Files spec with OS T783. Check the combined change on both Linux targets before landing.
+- [x] Repeat move and Put Back on generated folders, including raw names. Update the Files spec with OS T783. Check the combined change on both Linux targets before landing.
 
 ## Log
 
@@ -40,3 +39,12 @@ Keep one production location. A session can lack Trash, even in the new layout. 
 - 2026-12-24T04:28Z blocked: Waiting on shared Kit verification on both Linux targets and landing. Real account migration remains with OS T783.
 - 2026-12-24T04:30Z Kit accepted T1214, T1216, T1220 and T1222 in that order for the next shared tree. The current workflow 51506102329 precedes all four.
 - 2026-12-24T05:00Z Compared 3becc92a1 with the OS T783 branch d61ed3204. The private mount, directory names and readiness checks agree. Sign-in still succeeds without Trash. Both OS account tests and a real upgrade remain separate.
+- 2026-12-24T06:17Z T617 landed. OS reports 77 account checks passed in the private Trash trial, including a Home grant and a folder already open during deletion. T783 still needs the combined run with the new sign-out path. Installed Files remains a separate check.
+- 2026-12-24T08:14Z I checked the reviewed code against 39eec92f5 and the landing at 6dd6c9db3. Run 51534947132 passed 656 app tests and 65 Files window checks on each Linux target. Two decoder-absence cases skipped on each.
+  - Kit merged after arm64 passed. The x86_64 result came after the merge. I verified it before closing this task. T1246 records the job details.
+- 2026-12-24T08:14Z checked: Repeat move and Put Back on generated folders, including raw names. Update the Files spec with OS T783. Check the combined change on both Linux targets before landing.
+- 2026-12-24T08:14Z done
+
+## Result
+
+Files uses the private Home Trash. Invalid layouts cannot redirect a move. Move and Put Back passed on generated Linux accounts. Spec 16 is updated in 87aacd830.
