@@ -130,6 +130,7 @@ restore() {
     systemctl daemon-reload
     systemctl start rouge-idle-guard.socket rouge-idle-guard
     userdel g23plain 2>/dev/null
+    userdel g23admin 2>/dev/null
     systemctl unmask --runtime $gettys
     systemctl start $gettys
 }
@@ -241,18 +242,20 @@ check restarted_waits after_wait
 must idle false
 must says 6
 
+# An administrator of the test's own: not every TEST machine has an account.
 must useradd -M g23plain
+must useradd -M -G wheel g23admin
 must systemd-run --quiet --collect --unit=g23-watch -p StandardOutput=file:$d/watch \
     varlinkctl call --more --timeout=infinity --json=short $socket com.rougeos.Sleep.Watch '{}'
 sleep 2
 check person_reads says_in '"battery":14,"plugged":14,"may_set":false' "$(as g23plain GetTimes '{}')"
 check person_may_not_set says_in NotAllowed "$(as g23plain SetTimes '{"plugged":1800}')"
-check admin_may says_in '"may_set":true' "$(as dev GetTimes '{}')"
+check admin_may says_in '"may_set":true' "$(as g23admin GetTimes '{}')"
 # The same administrator, from a sandbox with both of Flatpak's marks.
 box="echo '[Application]' | systemd-run --user --scope --quiet --unit=app-flatpak-org.g23.Box-1.scope \
 bwrap --tmpfs / --ro-bind /usr /usr --ro-bind /etc /etc --ro-bind /run /run --symlink usr/bin /bin --symlink usr/lib /lib \
 --symlink usr/lib64 /lib64 --proc /proc --dev /dev --ro-bind-data 9 /.flatpak-info varlinkctl call --json=short $socket"
-boxed() { systemd-run --quiet --collect --wait --pipe -p PAMName=login -p User=dev sh -c "$box com.rougeos.Sleep.$1 '$2' 9<&0" 2>&1; }
+boxed() { systemd-run --quiet --collect --wait --pipe -p PAMName=login -p User=g23admin sh -c "$box com.rougeos.Sleep.$1 '$2' 9<&0" 2>&1; }
 r=$(boxed GetTimes '{}')
 echo "$r"
 check sandbox_reads says_in '"may_set":false' "$r"
@@ -263,7 +266,7 @@ check sandbox_may_not_set says_in NotAllowed "$r"
 # Never, long after the last wake as far as the guard knows.
 forget
 must idle true
-as dev SetTimes '{"plugged":0}'
+as g23admin SetTimes '{"plugged":0}'
 check never_said says never
 check never_stays stays
 # A wake that nobody follows, with never.
@@ -287,8 +290,8 @@ must systemctl stop g23-tty
 check never_after_a_console stays
 must idle false
 sleep 3
-as dev SetTimes '{"battery":900}'
-as dev SetTimes '{"plugged":300}'
+as g23admin SetTimes '{"battery":900}'
+as g23admin SetTimes '{"plugged":300}'
 check one_time_is_set says 292
 check the_other_stays grep -qx battery=900 $area/times
 sleep 1
