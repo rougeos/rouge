@@ -29,8 +29,8 @@ two null outputs). The image has 1.6.11. No real sound card, speaker or music wa
 - **The last output goes:** the tool stays, with no bytes (trial). Started with no output, it
   exits with 1 (trial), so it is started again when `sound.output` shows an output.
 - **The server goes or is not there:** the tool exits with 1 (trial). It is started again after
-  1 s, doubled to 60 s, as the monitor is. A restart of the session manager alone under a linked
-  capture was not tried; the check of step 2 covers it.
+  1 s, doubled to 60 s, as the monitor is. A restart of the session manager or of the server
+  under a running capture is read again (the real-server run of step 2, gh-51945217463).
 - **Hangs or floods:** no bytes for 200 ms is silence (one line of zeros, then nothing). A hung
   tool therefore looks like silence, which is harmless. The reader keeps only the last window,
   so a flood costs reading it and no memory.
@@ -121,9 +121,9 @@ The helper hears the whole default output. So a notification's sound or a call m
   the one on the bus, and a sandbox's numbers differ. A player that makes a new stream a song
   needs the capture moved. None of this was tried; a wrong match would show still bars.
 
-## Checks of step 2
+## The checks of the helper
 
-A stand-in `pw-record` that writes known samples: 80 Hz moves the lowest band and not the
-highest, 6 kHz the other way, silence gives zeros, half the amplitude reads lower, muted and
-unwatched run no tool, a tool that exits, hangs or floods. One run against the real server
-(`sound-real.sh`) for the arguments, the default's change and the server's restart.
+`tests/levels.py`: a stand-in `pw-record` writes sounds made by the check (80 Hz moves the lowest
+band and not the highest, 6 kHz the other way, silence gives zeros, half the amplitude reads
+lower), no tool unwatched, and a tool that exits, hangs, floods or is missing.
+`tests/sound-real.sh`: the real server and tool.
