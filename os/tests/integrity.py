@@ -3104,8 +3104,9 @@ except (ValueError, KeyError, TypeError):
             while True:
                 _, o = v.run(threads, timeout=60)
                 found = [l.split()[1:] for l in o.splitlines() if l.startswith("thread ")]
+                # Four threads: WirePlumber has two.
                 ok = ({f[0] for f in found} == {"pipewire", "pipewire-pulse", "wireplumber"}
-                      and all(f[1].startswith("SCHED_RR") for f in found))
+                      and len(found) >= 4 and all(f[1].startswith("SCHED_RR") for f in found))
                 if ok or time.time() > end:
                     return ok, o
                 time.sleep(1)
@@ -3118,6 +3119,24 @@ except (ValueError, KeyError, TypeError):
         ok_rt, o2 = sound_is_real_time()
         checks["a sound tool starts the stopped servers, real time again"] = rc == 0 and ok_rt
         ev.append(f"--- after a stop, by a sound tool (rc {rc})\n{o}\n{o2}")
+        # Again and again within rtkit's 20 s: with its own limit of 25
+        # requests the third start of the servers ran without real time
+        # (T1717; 8 requests a start). reset-failed: systemd allows a unit 5
+        # starts in 10 s, which is not what is tested here.
+        since = v.run("date +%s")[1].split()[-1]
+        rounds = []
+        for _ in range(4):
+            v.run(f"{mgr} sh -c 'systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service; "
+                  "systemctl --user reset-failed pipewire.service pipewire-pulse.service wireplumber.service'", timeout=60)
+            rc, o = rcrun(f"{U} sh -c 'pactl info | head -3'", timeout=60, lines=3)
+            ok_rt, o2 = sound_is_real_time()
+            rounds.append(rc == 0 and ok_rt)
+            if not rounds[-1]:
+                _, log = v.run(f"journalctl -u rtkit-daemon --since @{since} -o cat --no-pager | tail -20", timeout=60)
+                ev.append(f"--- round {len(rounds)} (rc {rc})\n{o}\n{o2}\n{log}")
+                break
+        checks["the sound servers restarted again and again, real time each time"] = all(rounds)
+        ev.append(f"--- restarts in a row: {rounds}")
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
