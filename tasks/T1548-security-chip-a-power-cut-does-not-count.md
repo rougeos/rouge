@@ -1,11 +1,11 @@
 ---
 id: T1548
 title: Security chip: a power cut does not count as a failed try
-status: in-progress
-owner: t246-signers
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-25T14:54Z
+updated: 2026-12-25T16:50Z
 parent: T246
 ---
 
@@ -22,7 +22,7 @@ The chip counts failed tries and refuses to answer for a while after too many. S
 
 - [x] The part that causes it is off, or no longer counts, and what else used it is named
 - [x] A test cuts the power several times and the count stays the same
-- [ ] The count is read on the test PC before and after a power cut
+- [x] The count is read on the test PC before and after a power cut
 
 ## Log
 
@@ -44,3 +44,15 @@ The chip counts failed tries and refuses to answer for a while after too many. S
 - 2026-12-25T13:14Z Its full run has started: 51790683317. It is the first in which the accounts and update tests cut the power in the stricter way.
 - 2026-12-25T14:04Z On main. Full run 51790683317: 260 pass, 6 recorded, none failed, with the stricter power cut in the account and update tests too. Left: the count read on the test PC before and after a real power cut.
 - 2026-12-25T14:54Z main's own full run with it, 51796899672: 260 pass, 6 recorded, none failed, 48 minutes. The test PC takes it in one visit together with the next image (T1554); the count is read there before and after one power cut.
+- 2026-12-25T16:34Z assigned: os-coordinator
+- 2026-12-25T16:34Z What is left is the OS coordinator's: the reading on the test PC, when main's run 51810335045 has made its image.
+- 2026-12-25T16:50Z checked: The count is read on the test PC before and after a power cut
+- 2026-12-25T16:50Z done
+
+## Result
+
+On main since 2026-12-25. A power cut no longer counts as a failed try on the security chip.
+
+- In every build's tests the count stays at 0 over three power cuts (TT1). Without the change it went up by one at each.
+- On the test PC, with main's newest image: 0 before a real power cut and 0 after it. The computer started by itself, its protected area opened, and nothing failed.
+- Not compared there: the same cut with the older image.

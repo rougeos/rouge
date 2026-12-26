@@ -457,9 +457,10 @@ class Service:
                      disk_untouched=result["nothing_written"])
         elif not result["failed"]:
             self.set(state="installed", step=None, note=None, disk_untouched=False)
-        elif result.get("code") == "discard_stuck":
+        elif result.get("code") in ri.TOLD:
+            sentence = ri.TOLD[result["code"]]
             self.set(state="failed", step=None, disk_untouched=False,
-                     note=note("discard_stuck", ri.DISCARD_STUCK[0].upper() + ri.DISCARD_STUCK[1:] + "."))
+                     note=note(result["code"], sentence[0].upper() + sentence[1:] + "."))
         elif result["nothing_written"]:
             self.set(state="failed", step=None, note=note("not_started", NOT_STARTED), disk_untouched=True)
         else:

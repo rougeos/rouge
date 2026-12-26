@@ -155,6 +155,54 @@ export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   });
 }
 
+/** A call of `presentedIn` that waits: for one window, once what its turn changed is committed (`sent`). */
+interface ShownAsk {
+  readonly answer: (isShown: boolean) => void;
+  sent?: { readonly claim: WindowClaim; readonly number: number };
+}
+const shownAsks = new Set<ShownAsk>();
+
+/**
+ * Whether the window with this `id` has shown what the app has made of it: the first frame of that window,
+ * and of no other, that is on the screen with it. Unlike `notifyOnNextCommit`, which any window that the
+ * commit changed may answer.
+ *
+ * Call it in the turn that makes the change, before or after it, or in an effect of what is to be seen.
+ * With nothing left to change it is answered by a frame of the window as it is.
+ *
+ * `isShown` is false when no window has that `id` once the change is made, when the window goes before it
+ * has shown it (a later one with the same `id` is another window), and once `signal` is aborted. A window
+ * that is covered or minimized shows nothing until it is seen again: give a `signal` where that may be long.
+ */
+export function presentedIn(windowId: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<{ readonly isShown: boolean }> {
+  const { mounted } = thread;
+  if (signal?.aborted || mounted?.down !== "no") return Promise.resolve({ isShown: false });
+  return new Promise((resolve) => {
+    const ask: ShownAsk = {
+      answer: (isShown) => {
+        signal?.removeEventListener("abort", giveUp);
+        shownAsks.delete(ask);
+        resolve({ isShown });
+      },
+    };
+    const giveUp = () => ask.answer(false);
+    signal?.addEventListener("abort", giveUp, { once: true });
+    shownAsks.add(ask);
+    // The same element again: nothing is drawn anew, and React commits it with what else this turn
+    // changed. So it is then known which window has the `id`, and the question goes in that batch.
+    reconciler.updateContainer(mounted.element, mounted.root, null, () => {
+      if (!shownAsks.has(ask)) return;
+      const claim = windowCalled(windowId);
+      const root = claim?.element.current?.id;
+      if (!claim || root === undefined) return giveUp();
+      ask.sent = { claim, number: ++lastAsk };
+      ops.push(["pi", root, lastAsk]);
+      // A commit that changes nothing sends nothing by itself.
+      scheduleFlush();
+    });
+  });
+}
+
 // ------------------------------------------------------------------ motion
 // Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
 // element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
@@ -272,6 +320,7 @@ function flush(force = false) {
   // The `<Window>` that is to be told of an early close was never open: it goes first (claimWindow).
   if (thread.teller && thread.closedUnclaimed) return;
   if (focusAsks.length) sendFocusAsks();
+  for (const { sent, answer } of [...shownAsks]) if (sent && !isThere(sent.claim)) answer(false);
   syncHandles();
   syncSizes();
   if (commandsSource.size) sendCommands();
@@ -321,7 +370,7 @@ function flush(force = false) {
       inputRecorder?.(full);
     });
   } else if (tracing) {
-    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded, ops: ops.length, bytes: batch.length }));
   }
   stats.commits++;
   stats.ops += ops.length;
@@ -519,19 +568,28 @@ function claimOf(root: number | undefined): WindowClaim | undefined {
   return [...thread.windows].find((c) => c.isOpen && (root === undefined || c.element.current?.id === root));
 }
 
+const isThere = (claim: WindowClaim) => claim.isOpen && thread.windows.has(claim);
+const windowCalled = (id: string) => [...thread.windows].find((c) => c.isOpen && c.id === id);
+
 /** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
  *  the one it names, or else the last one it has opened since that belongs to no other window (`parent`).
  *  It is looked for once what the handlers changed is drawn: React's own task is due before the second
- *  turn from here. */
+ *  turn from here.
+ *
+ *  The one it names is the window that has the `id` as it answers. Once that one has gone, none comes
+ *  forward: another that has taken the `id` since is another window (T1715). */
 function launchAnswerer(ask: number) {
   const before = new Set(thread.windows);
-  return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
-    const open = [...thread.windows].filter((c) => c.isOpen);
-    const isOpenedForIt = (c: WindowClaim) => !before.has(c) && !c.element.current?.props.window.parent;
-    const named = said === undefined ? open.filter(isOpenedForIt).at(-1) : open.find((c) => c.id === said);
-    const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
-    host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
-  }));
+  return (said: string | false | undefined) => {
+    const meant = typeof said === "string" ? windowCalled(said) : undefined;
+    nextTurn(() => nextTurn(() => {
+      const isOpenedForIt = (c: WindowClaim) => isThere(c) && !before.has(c) && !c.element.current?.props.window.parent;
+      const named = said === undefined ? [...thread.windows].filter(isOpenedForIt).at(-1) : said === false ? undefined : meant ?? windowCalled(said);
+      const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
+      const isRefused = said === false || (meant !== undefined && !isThere(meant));
+      host.request(JSON.stringify({ op: "launched", ask, ...(isRefused ? { refused: true } : window) }));
+    }));
+  };
 }
 
 /** Brings the open window with this `id` to the front, with the keyboard; one that is minimized is shown
@@ -1096,6 +1154,7 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "presentedin") return [...shownAsks].find((ask) => ask.sent?.number === m.ask)?.answer(m.shown);
   if (m.t === "focusplace") {
     focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
     focusPlaceAnswers.delete(m.ask);
@@ -1129,8 +1188,10 @@ function handle(m: any, traced = false) {
     const { t: _, ask, ...sent } = m;
     const launch = readLaunch(sent as SentLaunch);
     const answer = ask === undefined ? undefined : launchAnswerer(ask);
-    // An app that takes no launches, or not yet: its window need not wait for it.
-    if (!runLaunch(launch, answer) && thread.hasCommitted) answer?.(undefined);
+    // An app that takes no launches, or not yet: its window need not wait for it. But `restore` is not
+    // answered before a handler has had it, which may register after the first commit: the launches
+    // after it would not wait. The backend's own bound holds them where none ever does.
+    if (!runLaunch(launch, answer) && thread.hasCommitted && launch.kind !== "restore") answer?.(undefined);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();

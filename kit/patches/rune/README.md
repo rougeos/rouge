@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-25p   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26s   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -383,6 +383,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`, in the pin from `a49ff3f1`) | behaviour `cursor-shapes`, those two kinds | T100 |
 | An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`, in the pin from `d851b8a4`): a click of a person's length leaves a menu in a surface of its own open | shown in a trial with a press held for 0.2 s; its checks come with the last part of T1550 | T1550 |
 | A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows`, with T1543 | T1543 |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`, in the pin from `320e3eb8`) | behaviour `told`: every step's picture is the one of a window that tells all of it, and typing tells a few hundredths of it | T1568 |
+| A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`, in the pin from `d6837cfe`) | behaviour `compositor-gone`, the case `starting`: an app whose compositor goes as it makes its first window ends, and does not spin | T1583 |
+| A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`, in the pin from `463df184`) | pictures of the entry "Text: inline runs", and its checks in `packages/components/test/inline-text.mjs`: one outline around a wrapped link, with round outer corners | T284 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -485,6 +488,9 @@ This is the renderer's part of the running list of patches that their own projec
 | An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`) | yes | two of CSS's kinds that the window layer already has |
 | An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`) | yes | with a popup that takes a grab, every click longer than its round trip ends as canceled; nothing changes without the call |
 | A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`) | yes | a window can be asked from outside its handlers and a popup could not |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`) | yes | upstream does it for layer-shell surfaces only (its head of 2026-12-23); without it a caret makes the compositor redraw the whole window wherever no kept picture is used |
+| A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`) | yes | without it an app whose compositor goes while events are queued spins for ever; not looked for in upstream's newer heads |
+| A range that wraps has one ring around its lines (`text-rings-one-shape.patch`, `463df184`) | yes | opt-in, and nothing changes without the call; a wrapped link's rings cross each other where its line boxes overlap |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -1379,6 +1385,38 @@ that fades or moves", below, is its successor, written anew (T1123).
   pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
   as pushed): do not use it.
 
+### Text: one ring around a range that wraps
+
+- **What**: `text-rings-one-shape.patch`. `El::ring_one_shape()`, an opt-in setting on a text. With it, the ring of a link (hover,
+  press, keyboard focus) and of `El::span_ring` over a range that wraps is one outline around the
+  line boxes, not one ring a line. Where the boxes of two neighboring lines meet, the stretch of
+  edge they share is left out. Every corner, outer and inner, has the ring's radius, less only
+  where a side is shorter than two radii, and the ring is as thick round a bend as along a side.
+  A step's edge lies where the box that reaches further out has it, as
+  that box's own ring would. Sides that differ by no more than a ring width, as where a
+  wrapped line has no padding at its break, are drawn as one side. The outline is drawn as
+  straight strips and one bend a corner on whole pixels, which never lie on each other, so that a
+  half-transparent ring is never painted twice. Two boxes that share no more than two ring widths
+  sideways, or have a gap between them, keep two rings. A box that joins no other is drawn as
+  before, and each range has its own outline. One pass over a text's decorations
+  (`one_shape_ring` in `runtime/paint/content/text/deco.rs`), drawn with the fills, per-side ring
+  widths, per-corner radii and clip the painter has; no new primitive and no shader change. A bend
+  is a new `PaintedDecoKind::RingBend`: its quad is twice the radius and clipped to the corner. A `span_ring` range on such a text is
+  ringed by the links' own path, with no background span of the caller's, so that a ring drawn
+  by a caller (a preview's forced focus) has the boxes a focused link has: before, it was a
+  span's background box, a pixel or two lower and taller. About 200 lines there, and one flag
+  beside `no_drag_selection` in the text's storage and its comparisons.
+- **Why**: a link that wrapped had two rings that touched (T284; the owner: "would it be tricky to
+  merge the area when there's overlap so that it's just one big area?").
+- **Cost**: a text without the setting reads one flag. It is stored where the text's links already
+  allocate, so it adds nothing for them.
+- **Used by**: `kit-backend-rune` (`paragraph.rs`), for a paragraph with a ringed link.
+- **Limit**: rows of a text grid (`runtime/paint/grid.rs`) are not joined; kit draws no link there.
+- **Tests**: none in the renderer. In the framework: the canvas entry "Text: inline runs" and its
+  checks in `packages/components/test/inline-text.mjs` (outlines a case, round outer corners).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer.
+- **In the pin** since 2026-12-26: `463df184` (tag `pin-2026-12-26s`), on `d6837cfe`.
+
 ### Scrolling: one path for every view, and when a lift glides
 
 - **What**: a pan locked to one axis and a free pan let go, glide, stop and return through the same
@@ -1771,6 +1809,34 @@ that fades or moves", below, is its successor, written anew (T1123).
 - **Tests**: none in the renderer. In the framework, with T1543: behaviour `long-menus`, the arrows in a surface.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.
+
+### A window drawn whole tells the compositor only what changed
+
+- **What**: `window-present-damage.patch`. On Wayland, every presented frame of a window is compared with the last
+  one, as layer-shell surfaces' already are (`PresentDamage`), and a frame drawn whole passes the rectangles that
+  differ with `VK_KHR_incremental_present`. Frames are still drawn whole. Under a spatial node (a scrolled list),
+  copies are compared where the node puts them.
+- **Told whole**: a frame with effects under moved content, native surfaces, changed images, a new clear color or
+  corner radius, the first frame after one that was lost, and one where more than 60 % differs.
+- **Why**: T1568. Where no kept picture is used, the compositor redrew the whole window, and any blur over it, for
+  a caret (`kit/docs/proposals/app-frame-cost.md`).
+- **Costs**: the comparison, about 0.2 ms for 1,000 shapes on a hosted runner.
+- **Used by**: every window; nothing in the framework asks for it.
+- **Tests**: none in the renderer. In the framework: behaviour `told`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-26: `320e3eb8` (tag `pin-2026-12-26q`), on `d851b8a4`.
+
+### A Wayland app whose connection fails ends its event loop
+
+- **What**: `wayland-failed-connection-ends-the-loop.patch`. A connection that fails can leave events queued, so no read is prepared again and the loop
+  only dispatches. That branch dropped the error and went round for ever; it returns a backend error now, as the
+  branch that reads does.
+- **Why**: T1583. An app that starts as the desktop goes away hung with a processor full, about one start in thirty
+  of those where the desktop was taken away on purpose.
+- **Used by**: every app on Wayland; nothing in the framework asks for it.
+- **Tests**: none in the renderer. In the framework: behaviour `compositor-gone`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-26: `d6837cfe` (tag `pin-2026-12-26r`), on `320e3eb8`.
 
 ### Scrolling: a finger scroll in surface points, one for one
 

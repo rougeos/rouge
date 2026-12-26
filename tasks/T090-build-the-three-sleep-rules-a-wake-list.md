@@ -5,9 +5,8 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T15:54Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T18:12Z
+blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
 ## Goal
@@ -37,6 +36,20 @@ I recommend the first. Two minutes after a stray wake is enough to look at the s
 3. Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T12:40Z option 1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+
+## Thread
+
+- 2026-12-26T12:41Z agent: What "after a wake" means, with an example.
+  - Your laptop sleeps on the desk with its lid open. The cat walks over the keyboard, or a USB device sends a stray signal, and the computer wakes up. Nobody is there.
+  - Without a rule of its own it would now wait the full 10 or 30 minutes before it sleeps again, each time this happens. With it, it looks for a key or the mouse for 2 minutes, and if there is none it goes back to sleep.
+  - As soon as you touch anything, the normal times count: 10 minutes on battery, 30 plugged in.
+  - We saw this on the test PC: a USB device woke it 14 minutes into a sleep, and it then stayed on.
+  - Settings: noted as decided (D430). The times can be changed for battery and for plugged in, each with "Never".
+- 2026-12-26T12:51Z agent: A correction to my last message: you named "never" for the power adapter only. So that is what is decided. On battery Settings offers times, and "Never" there only if you want it too.
 
 ## Done when
 
@@ -95,3 +108,24 @@ Lean: 1
 - 2026-12-25T13:54Z asked: When may a computer that nobody uses go to sleep by itself? Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty. A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in. I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later. (1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; 2: The same on battery and after a stray wake, but never by itself when plugged in; 3: Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake)
 - 2026-12-25T15:54Z The rule for a network card that is asked to wake the computer is on main, and so is its check in every build. It asks each time the card appears or changes, so taking a card out and putting it back no longer loses the setting.
   - Left: seen on the test PC's real card, and going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-25T16:50Z The rule for network cards is seen on the test PC's real card, in every case. What is left is going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
+  - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
+  - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.
+- 2026-12-26T12:40Z answered: option 1 (After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always); Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+- 2026-12-26T12:41Z The owner's times are recorded as D430: 10 minutes on battery, 30 plugged in, 2 minutes after a wake that nobody follows. Settings can change the times and switch sleep off while plugged in.
+  - What "after a wake" means is explained in the thread, as asked.
+  - The desktop's half is T1552; the system's half follows it.
+- 2026-12-26T13:44Z The desktop has the form of the file it reads (T1552): one number, which the OS changes with the charger and with the setting. If the file is missing, the computer stays awake.
+  - Next here: the guard that writes it and that keeps the computer awake for text consoles and remote sign-ins, and the login service's settings. It is built when the desktop's half is near.
+- 2026-12-26T14:26Z The laptop's image from main (ac609ba48) was read by the Mac's coordinator: the list of what may wake it is complete and nothing else holds the right.
+  - Rule 1 is thereby read on both machines. What is left of it is the remote keyboard that woke the test PC, on an image with the newest rule.
+  - Rule 2: the form of the file between the desktop and the base is settled with the desktop's coordinator. The desktop builds its half first (T1552).
+- 2026-12-26T16:06Z blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
+- 2026-12-26T17:22Z Idle sleep, the system's half: building on base/idle-sleep.
+- 2026-12-26T17:27Z Idle sleep: guard, units, settings and the record's why= written; building and trying them. The times call: coordinator chose Varlink on the guard's own socket, built after.
+- 2026-12-26T18:02Z Idle sleep, system half: committed on base/idle-sleep (signed, not pushed). The guest half of G23 passes in an aarch64 VM with the suspend and the desktop stood in for. Next: the times call (Varlink).
+- 2026-12-26T18:11Z Idle sleep and the times call (com.rougeos.Sleep) are on base/idle-sleep, signed, not pushed. G23 passes its guest half in an aarch64 VM (suspend and desktop stood in for), the call included. Untried: element and image build, x86, a charger change, the desktop's own hint, real hardware. The interface file waits for the coordinator's reading.
+- 2026-12-26T18:12Z The system's half is built, read by me and accepted (base/idle-sleep). In a machine all 23 checks pass: who keeps the computer awake, when it sleeps, what the record says, who may read and set the times.
+  - Next: both outside readers, since the service is reachable by every program; then the joint branch after the one now running.
+  - The desktop's half is in its thirtieth build, in the run that is under way.

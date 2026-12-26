@@ -227,6 +227,7 @@ function inventory(receive = async () => "refused") {
   const reads = [];
   const sends = [];
   const removal = removalSession(
+    "keepOrDelete",
     signal => {
       const pending = Promise.withResolvers();
       reads.push({ ...pending, signal });
@@ -683,6 +684,29 @@ function service() {
   const ask = removal.select(record.id).request;
   return { removal, lifetime, calls, sends, streams, state, ask };
 }
+
+test("the sender determines the removal choices, including while the old build is running", async () => {
+  const { ask, calls, state, sends } = service();
+  const capable = inventory();
+  const request = capable.removal.select(record.id).request;
+  state.inventory = { kind: "notSent", reason: "noService" };
+  assert.equal(await ask(), undefined);
+  assert.equal(await capable.answer(request, state.inventory), undefined);
+  for (const running of [false, true]) {
+    const open = running ? [{ commit: "old", version: "1", date: 1, count: 1 }] : [];
+    state.inventory = account({ ...installed, running, open, restart: running });
+    const both = await capable.answer(request, state.inventory);
+    assert.equal(both.canDeleteData, true);
+    both.cancel();
+    const question = await ask();
+    assert.equal(question.defaultChoice, "keep");
+    assert.equal(question.canDeleteData, false);
+    assert.equal(await question.confirm(), "choose");
+    assert.equal(await question.confirm("delete"), "refused");
+  }
+  assert.deepEqual(calls, ["List", "List", "List"]);
+  assert.deepEqual(sends, []);
+});
 
 test("T1345 a confirmed removal follows the job and rereads inventory after Close", async t => {
   const db = await LiveDb.open(":memory:");

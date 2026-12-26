@@ -26,7 +26,13 @@ export interface ActiveRequest {
 export type Served =
   | "openFiles" | "openSeveralFiles" | "openFolders" | "openSeveralFolders" | "save" | "saveSeveral"
   /** Requests that have filters, of whatever kind. */
-  | "filters";
+  | "filters"
+  /** The choice between reading only and saving (`OpenRequest.access`). Without it no request is refused: `choose`
+   *  is not told of the choice, and the app that asked gets what the choice begins with. */
+  | "access";
+
+/** What the app that asked may do with what it is given: read it and save into it, or read it only. */
+export type FileAccess = "save" | "read";
 
 /** What belongs to one request, from the call of `choose` until it settles. */
 export interface RequestTurn {
@@ -67,6 +73,9 @@ export interface OpenRequest extends AnyRequest {
   readonly filters: readonly FileFilter[];
   /** The filter to begin with: its index in `filters`. None: the app named none of them. */
   readonly filter: number | undefined;
+  /** The person has the choice between the two, and it begins with this one. None: there is no choice. Then show
+   *  none, and say nothing of reading only. */
+  readonly access: FileAccess | undefined;
 }
 
 export interface SaveRequest extends AnyRequest {
@@ -91,6 +100,8 @@ export type FileAnswer =
     readonly choice: PinnedChoice;
     /** The filter in use: its index in the request's. */
     readonly filter: number | undefined;
+    /** What the person left the choice at, where the request has `access`. Left out there, the app can only read. */
+    readonly access?: FileAccess;
   }
   | { readonly kind: "canceled" };
 
@@ -118,7 +129,8 @@ export type PinResult =
   | { readonly kind: "noAnswer" }
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
-  /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
+  /** Items that no app can be given: a link, a pipe, a device; where folders are chosen, Home as a whole, a hidden
+   *  folder in it, and what is neither in Home nor on a disk that was put in. Their indexes. */
   | { readonly kind: "notAllowed"; readonly items: readonly number[] }
   /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. It
    *  comes at once, whatever the disk does. */

@@ -67,6 +67,8 @@ pub fn export_environment(socket: &str, session: Option<&str>) -> Result<(), Str
 /// One sd_notify datagram (`READY=1`, `STATUS=...`).
 pub fn notify(socket: &str, msg: &str) -> io::Result<()> {
     let sock = UnixDatagram::unbound()?;
+    // A manager that does not read does not hold us up.
+    sock.set_write_timeout(Some(std::time::Duration::from_secs(1)))?;
     let addr = match socket.strip_prefix('@') {
         Some(name) => SocketAddr::from_abstract_name(name.as_bytes())?,
         None => SocketAddr::from_pathname(socket)?,
@@ -113,9 +115,11 @@ pub fn on_signals<D: 'static>(handle: &LoopHandle<'static, D>, hangup: bool, on_
     Ok(())
 }
 
-/// The least speed asked for the thread that draws, in 1024ths of the fastest core's: meant to be
-/// more than a slow core gives, on a processor with both kinds (T1513).
-const SPEED_MIN: u32 = 512;
+/// The least speed asked for the thread that draws at rest, in 1024ths of the fastest core's: meant to
+/// be more than a slow core gives, on a processor with both kinds (T1513).
+pub const SPEED_MIN: u32 = 512;
+/// The least speed asked for it while pictures follow each other: the whole (T1591, speed.rs).
+pub const SPEED_FULL: u32 = 1024;
 
 /// The kernel's `struct sched_attr` since 5.3, with the two fields that libc's lacks.
 #[repr(C)]
@@ -125,11 +129,39 @@ struct SchedAttr {
     util_max: u32,
 }
 
-/// Asks the kernel to run the calling thread, the one that draws, at `SPEED_MIN` or faster. It rests
+/// The time slice asked for the thread that draws, in nanoseconds (the kernel takes 0.1 to 100 ms).
+const SLICE_NS: u64 = 300_000;
+
+/// Asks the kernel for a short time slice for the calling thread, the one that draws. With every
+/// processor busy, a thread that wakes waits for the kernel's next tick, unless its slice is shorter
+/// than that of the one that runs and the kernel lets it cut in at once (`preempt=full`, which is the
+/// image's to say). Its share of the processor stays what it was, in shorter turns. A kernel before
+/// 6.12 takes the call and has no slice to set. No thread or program started from here inherits it.
+pub fn ask_for_short_turns() -> io::Result<()> {
+    let size = std::mem::size_of::<SchedAttr>() as u32;
+    // SAFETY: numbers only, and zero is a value of each.
+    let mut attr: SchedAttr = unsafe { std::mem::zeroed() };
+    // SAFETY: the kernel writes `size` bytes of `attr` at most, about the calling thread (0).
+    if unsafe { libc::syscall(libc::SYS_sched_getattr, 0, &mut attr, size, 0) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // The thread's policy and nice value go back as they were read. SCHED_FLAG_KEEP_PARAMS would keep
+    // them too, and the slice with them.
+    attr.base.size = size;
+    attr.base.sched_flags = libc::SCHED_FLAG_RESET_ON_FORK as u64;
+    attr.base.sched_runtime = SLICE_NS;
+    // SAFETY: the kernel reads `size` bytes of `attr`, for the calling thread (0).
+    match unsafe { libc::syscall(libc::SYS_sched_setattr, 0, &attr, 0) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+/// Asks the kernel to run the calling thread, the one that draws, at `least` or faster. It rests
 /// until something moves and then has to be quick at once; by its past the kernel takes it for a
 /// thread with little to do, and runs it on a slow core at a low speed. It counts only while the
 /// thread runs, so rest costs nothing. No thread or program started from here inherits it.
-pub fn ask_for_speed() -> io::Result<()> {
+pub fn ask_for_speed(least: u32) -> io::Result<()> {
     let size = std::mem::size_of::<SchedAttr>() as u32;
     // Reset on fork is read only with a policy named: ours is the ordinary one, its nice value kept.
     let flags = libc::SCHED_FLAG_RESET_ON_FORK | libc::SCHED_FLAG_KEEP_PARAMS | libc::SCHED_FLAG_UTIL_CLAMP_MIN;
@@ -144,7 +176,7 @@ pub fn ask_for_speed() -> io::Result<()> {
             sched_deadline: 0,
             sched_period: 0,
         },
-        util_min: SPEED_MIN,
+        util_min: least,
         util_max: 0,
     };
     // SAFETY: the kernel reads `size` bytes of `attr`, for the calling thread (0).

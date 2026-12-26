@@ -43,7 +43,12 @@ struct Fake {
     /// Turns of the loop before the time is over.
     turns: u64,
     limited: bool,
-    note: Option<(u64, u64)>,
+    note: Option<Note>,
+    /// The next piece of filler takes a chunk before the old ones are full,
+    /// as the kernel does where free space is short.
+    takes_early: bool,
+    /// An anchor that misses takes a chunk itself.
+    attempt_takes: bool,
     writes: u64,
     fail_fill: bool,
     /// The filler cannot be deleted: a cleaning that is cut off.
@@ -65,6 +70,8 @@ impl Fake {
             turns: u64::MAX,
             limited: false,
             note: None,
+            takes_early: false,
+            attempt_takes: false,
             writes: 0,
             fail_fill: false,
             fail_clear: false,
@@ -90,8 +97,8 @@ impl Disk for Fake {
         }
         Ok(was)
     }
-    fn anchors(&mut self, _: &[Chunk]) -> Result<Vec<u64>, String> {
-        Ok(self.anchors.clone())
+    fn anchors(&mut self, _: &[Chunk]) -> Result<(Vec<u64>, bool), String> {
+        Ok((self.anchors.clone(), false))
     }
     fn commit(&mut self) -> Result<(), String> {
         Ok(())
@@ -112,7 +119,7 @@ impl Disk for Fake {
         assert!(may_take_a_chunk(&s), "filler where no chunk may be taken");
         self.writes += 1;
         self.filler += 1;
-        if self.used() > self.total() {
+        if self.used() > self.total() || std::mem::take(&mut self.takes_early) {
             let l = chunk_length(self.size);
             if self.unallocated < 2 * l {
                 return Ok(false);
@@ -139,6 +146,11 @@ impl Disk for Fake {
             self.anchors.push(at.start);
             Try::Held(at.start)
         } else {
+            if std::mem::take(&mut self.attempt_takes) {
+                let both = 2 * chunk_length(self.size);
+                self.unallocated -= both;
+                self.free -= both;
+            }
             Try::Missed
         })
     }
@@ -162,10 +174,10 @@ impl Disk for Fake {
     fn limited(&self) -> bool {
         self.limited
     }
-    fn note(&mut self) -> Result<Option<(u64, u64)>, String> {
+    fn note(&mut self) -> Result<Option<Note>, String> {
         Ok(self.note)
     }
-    fn set_note(&mut self, note: Option<(u64, u64)>) -> Result<(), String> {
+    fn set_note(&mut self, note: Option<Note>) -> Result<(), String> {
         self.note = note;
         Ok(())
     }
@@ -185,7 +197,14 @@ fn made_then_nothing_to_do() {
     );
     assert_eq!((f.filler, f.total(), f.anchors.len()), (0, want, 5));
     let writes = f.writes;
-    assert_eq!(make(&mut f), Ok(Outcome::Had { held: want, want }));
+    assert_eq!(
+        make(&mut f),
+        Ok(Outcome::Had {
+            held: want,
+            want,
+            cleaned: false
+        })
+    );
     assert_eq!(f.writes, writes);
 }
 
@@ -251,7 +270,16 @@ fn got_nowhere() -> Fake {
     f.limited = true;
     f.turns = 0;
     assert!(matches!(make(&mut f), Ok(Outcome::OutOfTime { added: 0, .. })));
-    assert_eq!(f.note, Some((0, wanted(f.size))));
+    let want = wanted(f.size);
+    assert_eq!(
+        f.note,
+        Some(Note {
+            held: 0,
+            want,
+            free: None,
+            this_version: true,
+        })
+    );
     f.turns = u64::MAX;
     f
 }
@@ -285,12 +313,112 @@ fn the_note_is_there_before_the_filler_goes() {
     f.turns = 3;
     f.fail_clear = true;
     assert_eq!(make(&mut f), Err("cut off".into()));
-    assert_eq!((f.filler, f.note), (3, Some((256 * MIB, want))));
+    let note = Note {
+        held: 256 * MIB,
+        want,
+        free: None,
+        this_version: true,
+    };
+    assert_eq!((f.filler, f.note), (3, Some(note)));
     // The next start ends the cleaning and tries no more.
     f.fail_clear = false;
     f.turns = u64::MAX;
     assert_eq!(make(&mut f), Ok(Outcome::NotTried { held: 256 * MIB, want }));
     assert_eq!(f.filler, 0);
+}
+
+/// A 40 GiB partition with room for one more chunk, taken before the old one
+/// is full: the anchor misses it and no further chunk may be taken.
+#[test]
+fn want_of_room_after_filler_is_noted_and_not_repeated() {
+    let mut f = Fake::new(40);
+    let want = wanted(f.size);
+    f.anchors = vec![GIB];
+    f.limited = true;
+    f.takes_early = true;
+    let free = reserve(f.size) + 2 * 256 * MIB + MIB;
+    f.free = free;
+    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { added: 0, .. })));
+    assert_eq!(f.filler, 0);
+    let note = Note {
+        held: 256 * MIB,
+        want,
+        free: Some(free),
+        this_version: true,
+    };
+    assert_eq!(f.note, Some(note));
+    // Not quite a chunk more: nothing is written.
+    let writes = f.writes;
+    f.free = free + 2 * 256 * MIB - MIB;
+    assert!(matches!(make(&mut f), Ok(Outcome::NotTried { .. })));
+    assert_eq!(f.writes, writes);
+    // A chunk more: tried.
+    f.free = free + 2 * 256 * MIB;
+    assert!(matches!(
+        make(&mut f),
+        Ok(Outcome::Made { .. }) | Ok(Outcome::NoRoom { .. })
+    ));
+    assert!(f.writes > writes);
+}
+
+#[test]
+fn the_free_space_is_read_again_after_a_missed_anchor() {
+    let mut f = Fake::new(40);
+    // Room for one more chunk, which the attempt itself takes: no filler then
+    // (`fill` asserts that a chunk may be taken). The first chunk is held; the
+    // second, where the attempt misses, is not.
+    f.chunks.push(Chunk {
+        start: 2 * GIB,
+        length: 256 * MIB,
+    });
+    f.anchors = vec![GIB];
+    f.free = reserve(f.size) + 2 * 256 * MIB + MIB;
+    f.attempt_takes = true;
+    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { .. })));
+}
+
+#[test]
+fn a_note_of_another_version_is_tried_again() {
+    let mut f = got_nowhere();
+    f.note = f.note.map(|n| Note {
+        this_version: false,
+        ..n
+    });
+    assert!(matches!(make(&mut f), Ok(Outcome::Made { .. })));
+    assert_eq!(f.note, None);
+}
+
+#[test]
+fn what_each_end_says_of_the_next_start() {
+    let line = |noted| {
+        Outcome::OutOfTime {
+            held: 0,
+            want: GIB,
+            added: 0,
+            noted,
+        }
+        .to_string()
+    };
+    assert!(line(false).ends_with("goes on at the next start"));
+    assert!(line(true).ends_with("tried again at a start of another version of the system"));
+}
+
+#[test]
+fn a_room_that_is_there_says_what_it_cleaned() {
+    let mut f = Fake::new(40);
+    assert!(make(&mut f).is_ok_and(|o| !o.is_short()));
+    f.filler = 1;
+    let line = make(&mut f).unwrap().to_string();
+    assert!(line.ends_with("leftovers of a cut run removed"), "{line}");
+}
+
+#[test]
+fn want_of_room_with_nothing_written_leaves_no_note() {
+    let mut f = Fake::new(40);
+    f.limited = true;
+    f.unallocated = 0;
+    assert!(matches!(make(&mut f), Ok(Outcome::NoRoom { .. })));
+    assert_eq!(f.note, None);
 }
 
 #[test]

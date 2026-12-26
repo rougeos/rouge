@@ -42,7 +42,8 @@
 # windows.json in a folder of its own in the person's state folder, which it
 # makes itself (no unit sets StateDirectory for it; T426, G19). Its
 # Cargo.lock vendors the same crates as 54089050's, with Smithay seven
-# commits on (ffdc374; T796, T683). One crate of ours comes by path from
+# commits on (ffdc374; T796, T683), and zbus with what it needs, for what the
+# login service says and is told (T426, T1552). One crate of ours comes by path from
 # outside its folder: the glide after a flick (desktop/touchpad/glide, T755).
 #
 # Sources: desktop/compositor/ lives outside os/, which is all that
@@ -67,10 +68,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: e1bc2480f13fabfa39230247f03a045ef464944f
+  ref: 4f3325d133e8766a0dcb53e28ddcd204d9c66351
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
-  ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4
+  ref: dd85e27a63654478a46a77ecf6780bfb9fa50cfab813066d7053a2b110d3be7a
 
 # As test/anvil.bst, without its patch tool.
 build-depends:
@@ -110,7 +111,9 @@ config:
   - rm -f desktop/compositor/rust-toolchain.toml
   - cargo build --release --frozen --offline --manifest-path desktop/compositor/Cargo.toml --bin rouge-compositor --jobs "${MAXJOBS}"
   install-commands:
-  - install -Dm755 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
+  # Run by everyone and read by root alone: it holds the lock (T1516), and a
+  # program that cannot be read leaves no memory of its own in a core file.
+  - install -Dm711 desktop/compositor/target/release/rouge-compositor "%{install-root}%{libexecdir}/rouge-compositor"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   # Our cursors as an Xcursor theme (T106, D218), from the same commit: for
   # programs that send their cursor as pixels (X11 programs, older

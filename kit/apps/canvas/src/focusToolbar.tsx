@@ -1,9 +1,10 @@
 // The focused canvas's toolbar: the entry shown (and, when the task names several, a switch
-// between them), light or dark, and the zoom. No sidebar, size or background: the focused canvas
+// between them; a menu for more than three, whose titles do not fit side by side), light or dark,
+// and the zoom. No sidebar, size or background: the focused canvas
 // shows the entries as their files set them.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row, SegmentedControl, Tooltip } from "@rouge-kit/components";
+import { Column, Row, SegmentedControl, Select, Tooltip } from "@rouge-kit/components";
 import { moon, sun } from "@rouge-kit/icons";
 import type { Item } from "./entries.ts";
 import { ZoomControls } from "./zoomControls.tsx";
@@ -62,14 +63,21 @@ const Switcher = tiwi(Row)`
 // Component.
 //
 
+/** The most entries shown side by side. */
+const TABS_MAX = 3;
+
 export const FocusToolbar: FC<FocusToolbarProps> = props => {
   const { items, current, isDark, scale, onSelect, onDark, onScale } = props;
+  const options = items.map((it) => ({ value: it.id, label: it.title }));
   return (
     <Bar role="toolbar">
-      {items.length > 1 ? (
+      {items.length > TABS_MAX ? (
         <Switcher role="none">
-          <SegmentedControl testID="focus-entries" label="Entry" value={current?.id ?? ""} size="small"
-            options={items.map((it) => ({ value: it.id, label: it.title }))} onChange={onSelect} />
+          <Select testID="focus-entries" label="Entry" value={current?.id ?? ""} size="small" options={options} onChange={onSelect} />
+        </Switcher>
+      ) : items.length > 1 ? (
+        <Switcher role="none">
+          <SegmentedControl testID="focus-entries" label="Entry" value={current?.id ?? ""} size="small" options={options} onChange={onSelect} />
         </Switcher>
       ) : (
         <Heading role="none">

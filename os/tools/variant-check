@@ -26,7 +26,8 @@ The rules, path by path:
    named literally in the variant's list), AND in the variant's own list
    (os/files/variants/NAME/allowed-paths, one pattern a line), which the
    variant keeps as narrow as it can; or when its element is one derived
-   from the kernel and the path is one that element writes.
+   from the kernel and the path is one that element writes; or when its element
+is one of ours that a variant lists (LISTED) and the path is one of its own.
 
 What the map does not show: files written by integration commands when the
 image is composed (the module index, the dynamic linker's cache), which
@@ -88,6 +89,21 @@ DERIVED = {
         "usr/share/licenses/freedesktop-sdk/linux-firmware/**",
     ],
     "rouge:rouge/initramfs.bst": ["usr/lib/modules/*/initramfs.img"],
+}
+
+# Elements of ours that are in no generic image and that a variant lists, and
+# what each may add (os/docs/hardware-variant.md, "Boot pieces on the EFI
+# partition").
+LISTED = {
+    "rouge:rouge/esp-pieces.bst": [
+        "usr/libexec/rouge/esp-pieces",
+        "usr/lib/systemd/system/rouge-esp-pieces.service",
+        "usr/lib/systemd/system/rouge-esp-pieces-confirm.service",
+        "usr/lib/systemd/system/multi-user.target.wants/rouge-esp-pieces.service",
+        "usr/lib/systemd/system/multi-user.target.wants/rouge-esp-pieces-confirm.service",
+        "usr/lib/systemd/system/bootc-finalize-staged.service.d/50-rouge-esp-pieces.conf",
+        "usr/lib/rouge/area.d/rouge-esp-pieces.conf",
+    ],
 }
 
 # Files of the kernel-derived elements whose content follows the kernel.
@@ -214,6 +230,7 @@ def check(name, g, v, own):
     in_own = matcher(own, name)
     generated = matcher(GENERATED, name)
     derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
+    listed = {e: matcher(ps, name) for e, ps in LISTED.items()}
     mine = f"rouge:variants/{name}/"
     bad = keeper_rule(name, g, v)
     counts = {"same": 0, "replaced": 0, "generated": 0, "derived": 0, "variant": 0}
@@ -246,6 +263,8 @@ def check(name, g, v, own):
                     counts["variant"] += 1
             elif ve in derived and derived[ve](p):
                 counts["derived"] += 1
+            elif ve in listed and listed[ve](p):
+                counts["variant"] += 1
             else:
                 bad.append(f"added     {p}  by {ve}, which is not the variant's")
     esp_lib = f"usr/lib/rouge/variants/{name}/esp/"

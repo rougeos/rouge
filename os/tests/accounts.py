@@ -14,9 +14,9 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 and F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV15, os/tests/service-guest.py), CT (containers: CT1 to CT10,
+service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -184,7 +184,7 @@ class Box:
         self.homed_ran = []
         self.netdev = ""
         # Options of the disk and further arguments of QEMU, for a part that
-        # holds the disk (GB8).
+        # holds the disk (GB8) or needs a device (CT11).
         self.drive_opts, self.extra_args = "", []
 
     def vm(self, tpm=None):
@@ -656,6 +656,19 @@ def part_o():
            and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
            and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
            and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
+    cut = b.ag("logcut", "u33", timeout=1200)["result"]
+    record("O33", "A folder whose log cannot be played back opens without it, and the session is told",
+           "a closed folder left as by a power cut, its log damaged: the service is killed once the log is set aside; "
+           "the next sign-in opens the folder with what was committed and without what was only in the log; the journal "
+           "has the line before and the line after; /run/rouge/notices/<uid>.json says it, readable by that account and "
+           "by no other; it is gone at sign-out and says false at the sign-in after. The log is set aside only on the "
+           "kernel's own words for it: a new kernel that words them otherwise turns this red",
+           cut.get("opened") == 0 and cut.get("damaged", 0) > 0 and cut.get("held") is True and cut.get("signin") is True
+           and cut.get("files") == [True, False] and cut.get("told") == {"last_changes_lost": True}
+           and cut.get("rights") == [0, True, "0o440"] and cut.get("read_own") == 0 and cut.get("read_other") != 0
+           and cut.get("journal") == [1, 1] and cut.get("signout") is True and cut.get("after_signout") is None
+           and cut.get("next_signin") is True and cut.get("after_next_signin") == {"last_changes_lost": False}
+           and cut.get("last_signout") is True, json.dumps(cut))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -1489,11 +1502,18 @@ LK = {
             "check needs: not available, memory; the recovery key is right; the kernel ended nothing; free again, the password is right"),
     "LK6": ("A check beside other requests", "two accounts at once are both answered; a sign-out that comes during a "
             "check waits for that check and no longer"),
+    "WT1": ("Wrong passwords wait, and a recovery key does not", "at the lock screen: three tries are free, the fourth is "
+            "too early even with the right password, also after a restart of the service; the recovery key is right "
+            "during the wait, a wrong one is not counted; a right answer sets the count back (task T1307)"),
+    "WT2": ("A wrong password is counted before it is answered", "the service killed right after the answer, and between "
+            "the count and the answer: the count is there"),
+    "WT3": ("A count goes with its account and its password", "a wipe removes it, a new account of the name starts "
+            "at none, a change of password and a repair set it back, and no password may have a recovery key's form"),
 }
 
 
 def lock_checks(b):
-    """LK1 to LK6 (task T1305), on part HC's machine."""
+    """LK1 to LK6 (task T1305) and WT1 to WT3 (T1307), on part HC's machine."""
     try:
         got = b.ag("lock")["result"]
     except Exception:  # noqa: BLE001
@@ -1502,12 +1522,43 @@ def lock_checks(b):
         record(tid, *LK[tid], *got.get(tid, (False, "not run")))
 
 
+FA = {
+    "FA1": ("A new computer is known as new, and only its setup screen can ask", "State says new; the socket is "
+            "rouge-setup's, 0600; another user cannot connect, root is closed without an answer; admin, size and any other "
+            "field is refused, and so is a name of the system's; nothing is made"),
+    "FA2": ("The recovery key comes before the account, and without a yes there is none", "after the key: no account "
+            "in the list, other requests answered in under 2 s, a second creation told busy; the connection dropped, another line sent, the "
+            "service killed, or another request for that name: no folder, record, note of the creation or ID range is "
+            "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
+            "to another account meanwhile: that account and both files of ID ranges are untouched"),
+    "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
+            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
+    "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
+            "that were shown, nor the password"),
+}
+
+
+def part_fa():
+    """FA1 to FA4 (task T863), on a machine without accounts."""
+    b = Box("FA")
+    b.boot()
+    try:
+        got = b.ag("first")["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in FA}
+    for tid in FA:
+        record(tid, *FA[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
+
+
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
 
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -1566,6 +1617,9 @@ SV_TITLES = {
              "made with it, so at the first start rouge-metadata-room.service ran, before the account service started, "
              "and found nothing to do, as at this start; the metadata's total on the test disk is what the rule says for its size, no "
              "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
+    "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
+             "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
+             "that can be opened are seen"),
 }
 
 
@@ -1694,7 +1748,7 @@ def part_ad():
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
-CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT6", "CT7", "CT9"]
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT11", "CT6", "CT7", "CT9"]
 CT_AFTER = ["CT4", "CT8"]
 CT_TITLES = {
     "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
@@ -1732,6 +1786,10 @@ CT_TITLES = {
     "CT10": ("A container reads no kernel log and loads no unused module", "as root inside a container, dmesg fails, "
              "while root on the machine reads the log; asking netlink for the nbd family, which the kernel has as a "
              "module, loads nothing, and the kernel answers that there is no such family (task T513)"),
+    "CT11": ("A container that asks for the card opens it, one that does not reaches none", "on the machine's virtio "
+             "card: --device system/gpu=all gives the render node alone, opened as the container's root and as another "
+             "user; a container that did not ask has no graphics device; nvidia.com/gpu is refused; podman info lists "
+             "the name; the account cannot write a description. It opens the node and does not draw (task T1562)"),
 }
 
 
@@ -1946,6 +2004,8 @@ def part_ct():
     t0 = time.time()
     b = Box("CT")
     b.netdev = ",restrict=on"
+    # A graphics card for CT11: virtio's, which has a render node.
+    b.extra_args = ["-device", "virtio-gpu-pci"]
     pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
     phase = "CT-before"
     try:
@@ -2267,16 +2327,152 @@ def judge_portal(p, after, person="u1"):
     }
 
 
+def judge_secrets(s, signed_out, after, person="u1"):
+    """F23's verdicts, by name, from what flatpak-guest.py secrets(),
+    secrets_signed_out() and secrets_after() saw."""
+    def got(key):
+        v = s.get(key) or {}
+        return (v.get("n"), v.get("sha"))
+
+    first = got("first")
+    mine = first[0] == 64 and first[1] is not None
+
+    def same(v):
+        return mine and (v.get("n"), v.get("sha")) == first
+
+    def other(v):
+        return mine and v.get("n") == 64 and v.get("sha") != first[1]
+
+    def nothing(v):
+        return mine and v.get("n") == 0
+
+    def run(key):
+        return s.get(key) or [None, ""]
+
+    def refused(key):
+        return run(key)[0] not in (0, None) and re.search(r"ServiceUnknown|AccessDenied", run(key)[1]) is not None
+
+    def answers(key):
+        return run(key)[0] == 0 and "uint32 1" in run(key)[1]
+
+    journal = s.get("journal") or ""
+    inside = run("inside")[1]
+    link, short, pipe = s.get("link") or {}, s.get("short") or {}, s.get("full_pipe") or {}
+    killed, restarted = s.get("killed") or {}, s.get("restarted") or {}
+    later = after.get("second_app") or {}
+    session = s.get("session") or {}
+    # Each time the front end was started again, the wait for the portal.
+    starts = [(s.get(k) or [None, None])[1] for k in ("known", "forgotten")]
+    starts += [s.get("other_front"), after.get("front")]
+
+    def again(d):
+        pids = d.get("pids") or ["", ""]
+        return same(d.get("asked") or {}) and not {"", "0"} & set(pids) and pids[0] != pids[1]
+
+    sv = s.get("service") or {}
+    exposure = re.search(r"exposure level for \S+: ([0-9.]+)", sv.get("exposure") or "")
+    status = sv.get("status") or ""
+    memory = sum(int(n) for n in re.findall(r"(\d+) kB", sv.get("memory") or ""))
+    return {
+        "started with the session": (session.get("wanted") == ["../xdg-desktop-portal.service", "../rouge-secrets.service"]
+                                     and session.get("active") == ["active", "active"]),
+        "offered again after each start of the front end": all((w or {}).get("offered") == [0, "u 1"]
+                                                               and w.get("seconds", 99) <= 10 for w in starts),
+        "offered": (s.get("offered") or [1, ""]) == [0, "u 1"],
+        "64 bytes, the same again": mine and same(s.get("again") or {}),
+        "kept in the app's folder": s.get("file") == [f"{person} 600 64 regular file", first[1]],
+        "another app's differ": other(s.get("second_app") or {}),
+        "another person's differ": other(s.get("second_person") or {}),
+        "the app does not see the file": "control=yes" in inside and "looked=yes" in inside and "found=" not in inside,
+        "the app cannot call the backend": (answers("inside_front") and answers("person_back")
+                                            and refused("inside_back") and refused("inside_back_asked")),
+        "only the front end is answered": (nothing(s.get("direct") or {}) and "ua{sv} 2 0" in s["direct"].get("words", "")
+                                           and "not the portal's front end" in journal),
+        "no id, nothing": nothing(s.get("no_id") or {}) and "not an app id" in journal,
+        "no folder, nothing made": (nothing(s.get("no_folder") or {}) and s.get("no_folder_made") is False
+                                    and "the app has no folder" in journal),
+        "a full disk leaves nothing": (run("full_mount")[0] == 0 and nothing(s.get("full") or {})
+                                       and s.get("full_left") == "filler" and other(s.get("full_freed") or {})),
+        "a full pipe holds nobody up": (same(pipe.get("next") or {}) and pipe.get("flags_kept") is True
+                                        and pipe.get("seconds", 99) < 5
+                                        and "could not be written at once" in journal),
+        "a link is not followed": (nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"]
+                                   and "the secret cannot be opened" in link.get("said", "")),
+        "a short file is left": (nothing(short.get("asked") or {}) and short.get("after") == "10"
+                                 and "the secret is damaged" in short.get("said", "")
+                                 and same(s.get("restored_file") or {})),
+        "the same after a kill": again(killed),
+        "the same after a restart": again(restarted),
+        "deleted with the app's data": s.get("deleted_left") is False and other(s.get("reinstalled") or {}),
+        "back with its folder": run("snapshot")[0] == 0 and run("restore")[0] == 0 and same(s.get("restored") or {}),
+        "hardened": (exposure is not None and float(exposure.group(1)) <= 1.0
+                     and re.search(r"NoNewPrivs:\s+1", status) is not None and re.search(r"Seccomp:\s+2", status) is not None
+                     and re.search(r"CapEff:\s+0{16}", status) is not None
+                     and re.search(r"core file size\s+0\s+0", status) is not None),
+        "sees only the apps": sv.get("home") == ["apps"],
+        "no swap": sv.get("swap") == "0",
+        "small at rest": 0 < memory < 3000,
+        "signed out, not started, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
+                                                     and signed_out.get("before") == signed_out.get("after")
+                                                     and signed_out.get("unit") != "active"
+                                                     and "step NAMESPACE" in signed_out.get("journal", "")),
+        "the same after a start of the machine": (same(after.get("app") or {}) and later.get("n") == 64
+                                                  and later.get("sha") == got("second_app")[1]),
+    }
+
+
+def f23_secrets(b):
+    """F23 (T1536): an app's own secret through the Secret portal. Last in the
+    part, with a start of the machine of its own."""
+    def guest(args, key, timeout):
+        rc, out = b.run(f"python3 /run/ag/fg.py {args} 2>/run/ag/fg.err", timeout=timeout)
+        try:
+            return last_json(out)[key]
+        except (ValueError, KeyError):
+            _, err = b.run("tail -c 3000 /run/ag/fg.err", timeout=60)
+            return {"harness_error": out[-2000:] + "\n" + err}
+
+    s = guest("secrets u1 u2", "secrets", 1500)
+    b.poweroff()
+    b.boot()
+    b.push(FG, "/run/ag/fg.py")
+    signed_out = guest("secrets-signed-out u2", "secrets-signed-out", 600)
+    signed_in = b.ag("prep", "u1", "in")
+    after = guest("secrets-after u1", "secrets-after", 600)
+    f23 = judge_secrets(s, signed_out, after)
+    record("F23", "A sandboxed app has a secret of its own, which no other app gets",
+           "the session starts the portal's front end and the service, and after each start of the front end again the "
+           "portal is offered within 10 s; under the TEST image's ceiling an app asks the Secret portal and gets "
+           "64 bytes, the same again, after the service is killed or restarted and after a start of the machine; another app, and the same app for another "
+           "person, get others. They are in apps/<id>/secret, the person's, 0600, which the app does not see, and it "
+           "cannot call the backend, also when it asks for the name, while the person's program can ask the backend its "
+           "version. The backend answers nobody but the front end. No id, no folder, a full disk, a link or a short file "
+           "in the file's place: nothing is written to the app's pipe and nothing made or changed; a full pipe holds no "
+           "other app up. Deleting the app with its data deletes the secret; its folder put back from a snapshot brings "
+           "it back. With the person signed out the service does not start and nothing is "
+           "written in their folder. The service runs hardened (exposure at most 1.0, no capability, no core file), sees only the apps' folders of the person's, and holds "
+           "under 3 MB of private memory",
+           all(f23.values()), ", ".join(f"{k} {v}" for k, v in f23.items()) + f"; u1 signed in after the start: {signed_in}\n"
+           + json.dumps({"secrets": s, "signed_out": signed_out, "after": after}, indent=1)[:12000])
+
+
 def judge_message_size(m):
     """F24's verdicts, by name, from what flatpak-guest.py message_size() saw."""
     limit = 16 * 1024 * 1024
-    before, after = m.get("before") or [], m.get("after") or []
-    both = len(before) == 2 and "0" not in before
+
+    def bus(name, saw, service):
+        before, after = saw.get("before") or [], saw.get("after") or []
+        both = len(before) == 2 and "0" not in before
+        return {
+            f"a message just under is answered on the {name} bus": saw.get("under") == [0, f"{limit - 1024} answered"],
+            f"a message over is refused on the {name} bus": saw.get("over") == [0, f"{limit + 1024} refused"],
+            f"the {name} bus and {service} go on": (both and before == after and saw.get("ping") == 0
+                                                   and saw.get("ping_after") == 0),
+        }
     return {
-        "the bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
-        "a message just under is answered": m.get("under") == [0, f"{limit - 1024} answered"],
-        "a message over is refused": m.get("over") == [0, f"{limit + 1024} refused"],
-        "the bus and the front end go on": (both and before == after and m.get("ping") == 0 and m.get("ping_after") == 0),
+        "the session bus runs with our settings": "--config-file=/usr/share/rouge/session-bus.conf" in m.get("bus", ""),
+        **bus("session", m, "the front end"),
+        **bus("system", m.get("system") or {}, "the name resolver"),
     }
 
 
@@ -2637,13 +2833,13 @@ def part_fp():
            "loaded, and the kernel answers that there is no such family (task T513)",
            all(f22.values()), ", ".join(f"{k} {v}" for k, v in f22.items()) + "\n" + json.dumps(kr, indent=1)[:3000])
 
-    # F24: the size of one message on the session bus (T1538).
+    # F24: the size of one message on a bus (T1538, T1698).
     ms_ = r.get("message_size", {})
     f24 = judge_message_size(ms_)
-    record("F24", "A message far larger than any program needs is refused by the session bus",
-           "the person's bus runs with our settings; a call of the portal's front end of just under 16 MiB is "
-           "answered, one just over is refused with its sender's connection, and the bus and the front end are the "
-           "same processes and answer on",
+    record("F24", "A message far larger than any program needs is refused by the session bus and the system bus",
+           "the person's bus runs with our settings; on it a call of the portal's front end, and on the system bus "
+           "one of the name resolver, of just under 16 MiB is answered, one just over is refused with its sender's "
+           "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
 
     # F12: each app's folders (patch 0005).
@@ -2847,6 +3043,7 @@ def part_fp():
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+    f23_secrets(b)
     b.crashscan("0")
     b.poweroff()
 
@@ -3026,10 +3223,10 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F24", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -3042,8 +3239,10 @@ TABLE = [
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
-    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 10) + ("SPC7c",)),
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
+    # The first account (30 to 40 s of requests on a build machine, and a start; not measured on a runner yet).
+    Part("FA", part_fa, "short-9", "O", ids=numbered("FA", 4)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
     Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 8) + numbered("SPC", 9, (1, 7))),

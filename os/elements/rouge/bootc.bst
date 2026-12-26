@@ -1770,6 +1770,12 @@ config:
   configure-commands:
   - patch -p1 --no-backup-if-mismatch -i rouge-patches/0001-composefs-remove-stale-state-dir.patch
   - patch -p1 --no-backup-if-mismatch -i rouge-patches/0002-composefs-sync-esp-around-renames.patch
+  # Two programs of install-all that are not for this system (task T322):
+  # bootc's own CI tests, and the tool that installs another system over the
+  # running one. No -f: a program upstream stops installing fails the build.
+  install-commands:
+    (>):
+    - rm "%{install-root}%{bindir}/bootc-integration-tests" "%{install-root}%{bindir}/system-reinstall-bootc"
 
 variables:
   make-install-args: >-

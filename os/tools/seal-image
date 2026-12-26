@@ -22,8 +22,13 @@
 # SEAL_VERSION, in the environment: the version of the build (D194, task
 # T325: 1.<UTC date>.<N>, os/files/update/rouge_version.py), set as the
 # label org.opencontainers.image.version, which bootc shows for the image
-# that runs and the one staged. Without it the label stays as the build
-# wrote it (an unversioned "0.1"). Either way the sealed image also carries
+# that runs and the one staged, and as VERSION_ID in the os-release of the
+# boot image (its .osrel section; task T568), from which bootc takes the boot
+# entry's title, version and file name. No file of the root names a version
+# (os/include/oci-image.yml says why), so the composefs digest is the same
+# for every version. Without it there is no version label, and the boot
+# entry's version reads "unversioned" (else bootc would put the image's
+# 128-digit id there). Either way the sealed image also carries
 # org.rouge.composefs.digest, the digest signed into its UKI, so that the
 # updater can tell a later version with the same files (bootc refuses to
 # stage one) from a new one. Labels are set in the config only, after the
@@ -251,10 +256,19 @@ SIGN
 fi
 
 # 4. The UKI: bootc computes the composefs digest of the root and reads
-#    /usr/lib/bootc/kargs.d; ukify builds and signs.
+#    /usr/lib/bootc/kargs.d; ukify builds and signs. Its .osrel is the root's
+#    os-release plus VERSION_ID, written outside the root; the last
+#    --os-release wins over the one bootc passes. An image built before T568
+#    has a VERSION_ID of its own, which is dropped.
+{ sed '/^VERSION_ID=/d' "${root}/usr/lib/os-release"; echo "VERSION_ID=${version:-unversioned}"; } > "${work}/osrel"
+# The picture of start-up (T217, D424), as the .splash section: the boot stub
+# draws it before the kernel. Only when the image has one, so that an image
+# built before it still seals.
+splash=()
+[ ! -f "${root}/usr/share/rouge/splash.bmp" ] || splash=(--splash /target/usr/share/rouge/splash.bmp)
 tool bootc container ukify --rootfs /target --kernel-dir "/work/kernel/${kver}" \
   --write-dumpfile-to /work/out/rootfs.dump \
-  -- --output "/work/out/${kver}.efi" \
+  -- --output "/work/out/${kver}.efi" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
   --signtool systemd-sbsign --no-sign-kernel \
   --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
 tool ukify inspect "/work/out/${kver}.efi" | tee "${work}/out/uki-inspect.txt" | grep -A3 -E '^\.cmdline|^\.osrel' || true
@@ -273,6 +287,24 @@ for i in range(n):
 PY
 )
 echo "uki_cmdline=${cmdline}"
+# The picture in the signed file is the image's, byte for byte.
+if [ -f "${root}/usr/share/rouge/splash.bmp" ]; then
+  python3 -I - "${work}/out/${kver}.efi" "${root}/usr/share/rouge/splash.bmp" <<'PY'
+import struct, sys
+d, want = (open(f, "rb").read() for f in sys.argv[1:])
+pe = struct.unpack_from("<I", d, 0x3C)[0]
+n = struct.unpack_from("<H", d, pe + 6)[0]
+off = pe + 24 + struct.unpack_from("<H", d, pe + 20)[0]
+for i in range(n):
+    name = d[off:off + 8].rstrip(b"\0")
+    vsize, _, rsize, ptr = struct.unpack_from("<IIII", d, off + 8)
+    if name == b".splash" and d[ptr:ptr + min(vsize, rsize)] == want:
+        sys.exit(0)
+    off += 40
+sys.exit("seal-image: the signed start file does not hold the image's picture")
+PY
+  echo "uki_splash=$(sha256sum < "${root}/usr/share/rouge/splash.bmp" | cut -c1-64)"
+fi
 # The UKI's and the initramfs's size by part, and the guard of spec 24
 # section 12.12: every driver for a disk or its controller in the list, and
 # every module's dependencies, are in the initramfs, or nothing is sealed.
@@ -305,7 +337,7 @@ if [ -n "${SEAL_STICK:-}" ]; then
   [ -n "${SEAL_OUT:-}" ] || { echo "seal-image: SEAL_STICK needs SEAL_OUT" >&2; exit 1; }
   stick=$(cat "${here}/../files/test-install/installer/stick-kargs")
   tool ukify build --linux "/work/kernel/${kver}/vmlinuz" --initrd "/work/kernel/${kver}/initramfs.img" \
-    --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/target/usr/lib/os-release \
+    --uname "${kver}" --cmdline "${cmdline} ${stick}" --os-release @/work/osrel ${splash[@]+"${splash[@]}"} \
     --output /work/out/stick.efi --signtool systemd-sbsign --no-sign-kernel \
     --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
   mkdir -p "${SEAL_OUT}"

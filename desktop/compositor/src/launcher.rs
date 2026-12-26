@@ -415,7 +415,7 @@ impl Comp {
 
     /// The panel's size on the output as it is now.
     fn launcher_size(&self) -> Size<i32, Logical> {
-        fitted(self.launcher.asked, self.output_rect().size)
+        fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
     /// The kept panel is told its size, if that is another or it has none yet,
@@ -449,10 +449,11 @@ impl Comp {
     fn launcher_call(&mut self) {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
-        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration());
+        let due = self.launcher.called.map_or(Duration::ZERO, |c| c + self.frame_duration(self.main_screen()));
         let (mut sent, mut owed) = (false, false);
+        let output = self.screens[self.main_screen()].output.clone();
         l.with_surfaces(|s, states| {
-            self.output.enter(s);
+            output.enter(s);
             let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
             feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
             let mut attrs = states.cached_state.get::<SurfaceAttributes>();
@@ -515,7 +516,7 @@ impl Comp {
     fn launcher_open(&mut self, key_us: Option<u64>) {
         let Some(l) = self.launcher.surface.clone() else { return };
         in_the_middle(l.wl_surface(), self.launcher_size());
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         if let Err(e) = layer_map_for_output(&output).map_layer(&l) {
             tracing::warn!("the launcher does not open: {e}");
             return;
@@ -546,7 +547,7 @@ impl Comp {
         for p in &popups {
             let _ = PopupManager::dismiss_popup(l.wl_surface(), p);
         }
-        let output = self.output.clone();
+        let output = self.screens[self.main_screen()].output.clone();
         layer_map_for_output(&output).unmap_layer(l);
         self.feed_launcher();
         self.layers_changed();

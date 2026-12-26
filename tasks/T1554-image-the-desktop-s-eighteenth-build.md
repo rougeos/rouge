@@ -1,11 +1,11 @@
 ---
 id: T1554
 title: Image: the desktop's eighteenth build
-status: in-progress
-owner: t585-crates
+status: done
+owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-25T15:54Z
+updated: 2026-12-25T16:50Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The rule for network cards that are asked to wake the computer (T090) rides alon
 
 - [x] Every element built from our repository names the new commit, and the sources' digests match
 - [x] One full run with the wake rule (T090) is green
-- [ ] Looked at on the test PC: a menu opened with the button held, and the wake rule on the real card
+- [x] Looked at on the test PC: a menu opened with the button held, and the wake rule on the real card
 
 ## Log
 
@@ -31,3 +31,14 @@ The rule for network cards that are asked to wake the computer (T090) rides alon
 - 2026-12-25T15:54Z checked: Every element built from our repository names the new commit, and the sources' digests match
 - 2026-12-25T15:54Z checked: One full run with the wake rule (T090) is green
 - 2026-12-25T15:54Z On main with the wake rule. Full run 51801986090, read by the OS coordinator: 260 pass, 6 recorded, none failed. Left: the look at the test PC, once main's run has made its image.
+- 2026-12-25T16:34Z assigned: os-coordinator
+- 2026-12-25T16:50Z checked: Looked at on the test PC: a menu opened with the button held, and the wake rule on the real card
+- 2026-12-25T16:50Z done
+
+## Result
+
+On main since 2026-12-25 and seen on the test PC.
+
+- In the browser's page menu: with the button held from the press on, letting go on an entry chooses it. Letting go over another window does nothing in that window, and the menu stays open.
+- The network card follows what is asked of it: with nobody asking it may not wake the computer, asked again it may, also when the card appears a second time.
+- The desktop starts with its apps in place, also after a power cut. Nothing failed.

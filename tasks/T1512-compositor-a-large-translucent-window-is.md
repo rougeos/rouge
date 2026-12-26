@@ -5,7 +5,7 @@ status: done
 owner: t1512-drag-blur
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T09:13Z
+updated: 2026-12-25T22:34Z
 ---
 
 ## Goal
@@ -82,6 +82,7 @@ T1507 makes each of those blurs cheaper. This task makes them unnecessary: a blu
 - 2026-12-25T05:52Z Where this piece and T1514 meet, the coordinator added one commit, 15052f94f: an app that only the wider picture of a drag holds is not taken as seen, since that part is never shown. It has no check of its own; without it an app that nobody sees would only draw more often during a drag.
 - 2026-12-25T05:52Z done
 - 2026-12-25T09:13Z Live on the laptop with main's own image (9ce7eb480, the fifteenth desktop build), and read there by the Mac coordinator with a repeatable ten-second drag of a large translucent window: practically the screen's full rate, one blur at the beginning of the drag, and the finer picture and the memory back a moment after its end. What is left is the owner's own look, for a jump as a drag begins or ends.
+- 2026-12-25T22:34Z The check's own order of counting, which was red once on main, is repaired on main in abda2bc9a.
 
 ## Result
 

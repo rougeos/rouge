@@ -73,7 +73,7 @@ pub fn opaque() -> Vec<Opaque> {
             json!([
                 "button", "checkbox", "switch", "list", "listitem", "heading", "link", "tab", "tablist", "tabpanel", "textbox", "status", "dialog",
                 "window", "toolbar", "region", "main", "navigation", "alert", "separator", "img", "image", "radio", "option", "listbox", "radiogroup",
-                "slider", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
+                "slider", "progressbar", "menu", "menuitem", "tooltip", "tree", "treeitem", "grid", "table", "treegrid", "row", "columnheader", "gridcell", "cell", "none"
             ]),
             |v| json!({"role": v}),
             &[(ROLE, "    pub fn parse(s: &str) -> Role {")],
@@ -226,6 +226,7 @@ pub fn batches() -> Vec<Value> {
             ["rv", 4],
             ["ff", 1, 7],
             ["fp", 1, 8],
+            ["pi", 1, 9],
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
@@ -333,6 +334,7 @@ pub fn events() -> Vec<Event> {
         Event::FocusPlace { ask: 8, rect: Some([1.5, 2.5, 3.5, 4.5]), visible: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::FocusPlace { ask: 8, rect: None, visible: None },
         Event::Presented { seq: 3, ms: 1.5 },
+        Event::PresentedIn { ask: 9, shown: true },
         Event::Error { message: "bad batch".into() },
         Event::Ping { seq: 3 },
         Event::Key { key: "a".into(), shift: true, cmd: true, alt: true, ctrl: true, repeat: true, root: None, early: Some("repeat") },
@@ -382,6 +384,7 @@ pub fn events() -> Vec<Event> {
     all.extend(
         [
             Launch::Activate,
+            Launch::Restore { windows: vec!["a".into()] },
             Launch::Open { paths: vec!["/a".into()] },
             Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
             Launch::Link { uri: "one:a".into() },
@@ -411,6 +414,6 @@ fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
         FailKind::NotFound | FailKind::Unreadable | FailKind::Unsupported | FailKind::Corrupt | FailKind::TooLarge => {}
     }
     match l {
-        Launch::Activate | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
+        Launch::Activate | Launch::Restore { .. } | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
     }
 }

@@ -8,7 +8,8 @@ ConditionPathExists=/var/lib/rouge/machine/update/record.json
 # Not before the system has started: nothing of the start waits for it. On a
 # counted start, not before that start is marked good: systemd-bless-boot is
 # then part of the start (its generator), and ends only once the check has
-# passed. On a start that is not counted it is not, and this order says nothing.
+# passed. On a start that is not counted it is not, and this order says nothing:
+# --then then asks itself what the check asks, before it stages anything.
 After=multi-user.target systemd-bless-boot.service rouge-accounts.service rouge-boot-fallback.service
 WantsMountsFor=/var/lib/rouge/machine
 

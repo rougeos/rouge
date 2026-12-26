@@ -17,6 +17,7 @@
 //! so it knows before it locks that the check exists.
 
 use crate::form;
+use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use rouge_peer::session::{self, Peer, Real, Session};
@@ -44,10 +45,9 @@ const LINE_MAX: usize = 64;
 #[derive(Debug, PartialEq)]
 pub enum Answer {
     Right,
-    /// With the seconds until the next try (task T1307: none yet).
+    /// With the seconds until the next try (tries.rs).
     Wrong(u64),
-    /// Nothing was checked (task T1307: not given yet).
-    #[allow(dead_code)]
+    /// Nothing was checked: the seconds left of the wait.
     Early(u64),
     Busy,
     /// With one of: memory, image, repair, account, error, request.
@@ -197,19 +197,31 @@ pub(crate) fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option
 /// then).
 pub(crate) fn ended(pidfd: RawFd) -> bool {
     let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: one pollfd; no wait.
-    unsafe { libc::poll(&mut p, 1, 0) != 0 }
+    loop {
+        // SAFETY: one pollfd; no wait.
+        let r = unsafe { libc::poll(&mut p, 1, 0) };
+        // An interrupted question is no answer.
+        if r >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return r != 0;
+        }
+    }
 }
 
-/// Until there is something to read on `s`, for as long as that takes; None
-/// once the session's leader has ended, whatever there is to read.
-fn awaited(s: RawFd, leader: RawFd) -> Option<()> {
+/// Until there is something to read on `s`, for as long as that takes, or
+/// until `end`; None then, and once the process of `leader` has ended, whatever
+/// there is to read.
+pub(crate) fn awaited(s: RawFd, leader: RawFd, end: Option<Instant>) -> Option<()> {
     let mut p = [s, leader].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     loop {
+        // Rounded up, so that a wait that is over is over.
+        let left = end.map_or(-1, |e| i32::try_from(e.saturating_duration_since(Instant::now()).as_micros().div_ceil(1000)).unwrap_or(i32::MAX));
         // SAFETY: two pollfds.
-        let r = unsafe { libc::poll(p.as_mut_ptr(), 2, -1) };
+        let r = unsafe { libc::poll(p.as_mut_ptr(), 2, left) };
         if r > 0 {
             return (p[1].revents == 0).then_some(());
+        }
+        if r == 0 {
+            return None;
         }
         if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             return None;
@@ -223,7 +235,7 @@ fn awaited(s: RawFd, leader: RawFd) -> Option<()> {
 /// connection is over.
 fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
     let mut line = [0u8; LINE_MAX];
-    awaited(s.as_raw_fd(), leader).ok_or(None)?;
+    awaited(s.as_raw_fd(), leader, None).ok_or(None)?;
     loop {
         match s.read(&mut line[..1]) {
             Ok(0) => return Err(None),
@@ -316,12 +328,31 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
         let admit = |peer: &Real| caller(peer, &account);
         accept(&listener, "password check", 1, &admit, Arc::new(move |name: String, stream, leader: OwnedFd| {
             match Block::new() {
-                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| check(&name, s, pw)),
+                Ok(mut block) => serve(stream, leader.as_raw_fd(), &mut block, ARRIVE, &|s, pw| counted(tries::shared(), &name, s, pw, check)),
                 Err(e) => eprintln!("password check: no locked memory: {e}"),
             }
         }));
     })?;
     Ok(())
+}
+
+/// `check`, made only where the account's count of wrong tries lets it be, and
+/// counted before it is answered.
+fn counted(tries: &tries::Tries, name: &str, caller: &UnixStream, secret: &[u8],
+           check: impl Fn(&str, &UnixStream, &[u8]) -> Answer) -> Answer {
+    let ticket = match tries.enter(name, secret, &|| crate::turns::hung_up(caller.as_raw_fd())) {
+        Ok(t) => t,
+        Err(Refused::Early(s)) => return Answer::Early(s),
+        Err(Refused::Busy) => return Answer::Busy,
+    };
+    match check(name, caller, secret) {
+        Answer::Right => {
+            ticket.finish(Said::Right);
+            Answer::Right
+        }
+        Answer::Wrong(_) => Answer::Wrong(ticket.finish(Said::Wrong)),
+        other => other,
+    }
 }
 
 /// Who is answered is decided here, on the accepting thread, before a byte is
@@ -687,12 +718,38 @@ mod tests {
             let (s, seen, t) = served(arrive);
             std::thread::sleep(arrive * 2);
             assert!(!t.is_finished(), "a silent connection was closed");
-            (&s).write_all(part).unwrap();
+            // Before the bytes: the limit runs from the first of them.
             let start = Instant::now();
+            (&s).write_all(part).unwrap();
             let block = t.join().unwrap();
             assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
             assert!(block.iter().all(|b| *b == 0), "a part of a password stayed");
         }
+    }
+
+    #[test]
+    fn a_check_too_early_is_not_made() {
+        let dir = crate::store::temp_dir("counted");
+        let t = tries::Tries::new(&dir.join("tries"), Box::new(|| ("boot".into(), 0)));
+        let (caller, _other) = UnixStream::pair().unwrap();
+        let made = std::cell::Cell::new(0);
+        let check = |_: &str, _: &UnixStream, _: &[u8]| {
+            made.set(made.get() + 1);
+            Answer::Wrong(0)
+        };
+        let got: Vec<String> = (0..5).map(|_| counted(&t, "u", &caller, b"pw", check).line()).collect();
+        assert_eq!(made.get(), 3);
+        let want = [Answer::Wrong(0), Answer::Wrong(0), Answer::Wrong(60), Answer::Early(60), Answer::Early(60)];
+        assert_eq!(got, want.map(|a| a.line()));
+        // An answer that says nothing of the password leaves the count.
+        let wrong = |_: &str, _: &UnixStream, _: &[u8]| Answer::Wrong(0);
+        for _ in 0..2 {
+            counted(&t, "v", &caller, b"pw", wrong);
+        }
+        for said in [|| Answer::Busy, || Answer::Unavailable("memory")] {
+            assert_eq!(counted(&t, "v", &caller, b"pw", |_, _, _| said()), said());
+        }
+        assert_eq!(counted(&t, "v", &caller, b"pw", wrong), Answer::Wrong(60));
     }
 }

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:31Z
+updated: 2026-12-26T07:42Z
 ---
 
 ## Goal
@@ -31,3 +31,7 @@ Not started: after the app half of T530 is on main and the laptop's figures are 
 - [ ] The scratch's churn measured, and fixed if it costs
 - [ ] Unit cases for the retry's boundaries
 - [ ] The second output's rule written in the README before a second output is drawn
+
+## Log
+
+- 2026-12-26T07:42Z Point 3 (two materials of different sizes make the scratch picture again in one frame) is now a task of its own, T1587: a reading in a session on a real machine points at it.

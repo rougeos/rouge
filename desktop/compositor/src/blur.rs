@@ -92,6 +92,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Write as _,
     hash::{Hash, Hasher},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
@@ -99,7 +100,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, Color32F, Frame, ImportMem, Offscreen, Renderer, Texture,
+            Bind, Color32F, Frame, FrameContext, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
             gles::{Capability, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi},
@@ -111,11 +112,25 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
+use crate::card_times::{self, Part, Step as CardStep};
 use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, REST, Stirred, Told, admit, decide, drawing};
 
 type Rect = Rectangle<i32, Physical>;
+
+/// Test words (`set_material`): every blur on its own, to hold the shared way's pictures
+/// against that; the shared steps made to fail; and the limit of the working pictures, in
+/// bytes (0: the real one).
+pub static ALONE: AtomicBool = AtomicBool::new(false);
+pub static FAIL_SHARE: AtomicBool = AtomicBool::new(false);
+/// And the blurs that waited fail on their own too. Such a frame is not counted as failing, so
+/// that no further one is asked for and the picture is of it.
+pub static FAIL_WAITING: AtomicBool = AtomicBool::new(false);
+pub static SCRATCH_LIMIT: AtomicUsize = AtomicUsize::new(0);
+
+/// The sides of the shared picture are whole numbers of this.
+const ATLAS_STEP: i32 = 256;
 
 /// The blur's size, in points: a Gaussian's standard deviation, as the
 /// renderer reads `backdrop-material`'s 30 (D226).
@@ -548,6 +563,12 @@ impl<T> MaterialElement<T> {
         self.geo = geo.unwrap_or_else(|| Rectangle::new(clip(self.geo, guard).map_or(guard.loc, |g| g.loc), (0, 0).into()));
     }
 
+    /// Drawn without its blur.
+    fn lose_picture(&mut self) {
+        self.tex = None;
+        (self.inside, self.edges, self.opaque) = (Vec::new(), Vec::new(), Vec::new());
+    }
+
     /// Drawn without, taking no part (schedule.rs): no picture, and no place, so that a new
     /// element each frame is no damage.
     fn take_no_part(&mut self) {
@@ -735,20 +756,33 @@ impl MaterialDraw for GlesRenderer {
     ) -> Result<(), Self::Error> {
         let back = Point::<i32, Physical>::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
         let rel = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, back)).collect() };
-        let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
+        let src = Rectangle::from_size((tex.size().w as f64, tex.size().h as f64).into());
+        // A picture of fewer pixels than it covers is the filter's first level (`blur_gles`): it
+        // is enlarged here, smoothly whatever the pass enlarges by, and given its saturation.
+        let is_level_one = tex.size().w < at.size.w;
+        let sat = if is_level_one { SATURATION } else { 1.0 };
+        if is_level_one {
+            frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+        }
+        let saturating = frame.egl_context().user_data().get::<Programs>().filter(|_| is_level_one).map(|p| p.sat.clone());
+        let inputs: Vec<_> = saturating.as_ref().map(|_| Uniform::new("sat", sat)).into_iter().collect();
+        let mut drawn = Ok(());
         if !inside.is_empty() {
             let i = rel(inside);
-            frame.render_texture_from_to(tex, src, at, &i, &i, Transform::Normal, 1.0, None, &[])?;
+            drawn = frame.render_texture_from_to(tex, src, at, &i, &i, Transform::Normal, 1.0, saturating.as_ref(), &inputs);
         }
-        if edges.is_empty() {
-            return Ok(());
+        if drawn.is_ok() && !edges.is_empty() {
+            let edges = rel(edges);
+            drawn = match cutting(frame, parts, outline, [1.0; 4], sat) {
+                Some((program, inputs)) => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, Some(&program), &inputs),
+                // No program: square corners rather than nothing.
+                None => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, None, &[]),
+            };
         }
-        let edges = rel(edges);
-        match cutting(frame, parts, outline, [1.0; 4]) {
-            Some((program, inputs)) => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, Some(&program), &inputs),
-            // No program: square corners rather than nothing.
-            None => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, None, &[]),
+        if is_level_one && crate::render::is_sharp() {
+            frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
         }
+        drawn
     }
 
     /// One white pixel stretched over it, given the tone and the coverage by the program.
@@ -762,7 +796,7 @@ impl MaterialDraw for GlesRenderer {
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error> {
         let Some((px, _)) = pics.first() else { return Ok(()) };
-        match cutting(frame, parts, outline, tone) {
+        match cutting(frame, parts, outline, tone, 1.0) {
             Some((program, inputs)) => {
                 let src = Rectangle::from_size((1.0, 1.0).into());
                 frame.render_texture_from_to(px, src, at, edges, &[], Transform::Normal, 1.0, Some(&program), &inputs)
@@ -778,8 +812,9 @@ impl MaterialDraw for GlesRenderer {
 }
 
 /// The program that cuts by the coverage rule over `parts` and `outline` (the pass's pixels) and
-/// multiplies by `tone`, with its inputs; None: there is none, or the pass has no pixels.
-fn cutting(frame: &mut GlesFrame<'_, '_>, parts: &[PxPart], outline: Option<&PxPart>, tone: [f32; 4]) -> Option<(GlesTexProgram, Vec<Uniform<'static>>)> {
+/// multiplies by `tone`, with the picture's saturation raised by `sat` first (1: as it is), with
+/// its inputs; None: there is none, or the pass has no pixels.
+fn cutting(frame: &mut GlesFrame<'_, '_>, parts: &[PxPart], outline: Option<&PxPart>, tone: [f32; 4], sat: f32) -> Option<(GlesTexProgram, Vec<Uniform<'static>>)> {
     let program = frame.egl_context().user_data().get::<Programs>()?.cut.clone();
     let to_px = crate::render::fragment_to_pixels(frame)?;
     let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
@@ -792,6 +827,7 @@ fn cutting(frame: &mut GlesFrame<'_, '_>, parts: &[PxPart], outline: Option<&PxP
         Uniform::new("oradii", oradii),
         Uniform::new("count", n as f32),
         Uniform::new("tone", tone),
+        Uniform::new("sat", sat),
     ];
     let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
     for (k, name) in RECT_NAMES.iter().enumerate() {
@@ -878,6 +914,8 @@ pub const FREEZE_OVER_MS: f64 = 4.0;
 
 /// How many of a window's last blurs `FREEZE_OVER_MS` is judged on.
 const TIMES: usize = 5;
+/// The side of the picture `calls_only` blurs.
+const CALLS_PX: i32 = 64;
 /// The elements behind a material recorded one by one; the rest by a fingerprint, where any
 /// change is a change.
 const BEHIND_MAX: usize = 256;
@@ -1002,6 +1040,9 @@ struct Entry<T> {
     id: Id,
     /// What its picture was made from: none until one is made.
     made: Made,
+    /// The pass's pixels that its texture covers (OpenGL ES: of the first level, more than the
+    /// box it was made for).
+    covers: Rect,
     /// What was behind in the last frame, within the region its picture was made from.
     behind: Behind,
     /// What changed there since the picture was made.
@@ -1011,6 +1052,8 @@ struct Entry<T> {
     /// Its box in the last frame, if that had a picture, and when it last became another.
     last: Option<Rect>,
     moved_at: Option<Instant>,
+    /// When its box last changed size.
+    resized_at: Option<Instant>,
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
@@ -1026,11 +1069,13 @@ impl<T> Entry<T> {
         Entry {
             id: Id::new(),
             made: Made::default(),
+            covers: Rect::default(),
             behind: Behind::default(),
             places: Places::default(),
             stirred: Stirred::default(),
             last: None,
             moved_at: None,
+            resized_at: None,
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
@@ -1048,20 +1093,170 @@ impl<T> Entry<T> {
     }
 }
 
-/// The passes' pictures, kept for the next blur of the same size (OpenGL ES:
-/// a chain of halvings; pixman: the backdrop's picture), and freed when no
-/// material is admitted.
+/// The passes' working pictures (OpenGL ES: a chain of halvings; pixman: the backdrop's
+/// picture): a set for each size a blur reads, kept for the next blur of that size. A set
+/// that no material's size calls for goes before the pass's blurs (`prepass`); all but the
+/// last used go once no blur was made for `REST`; all go when no material is admitted.
 #[derive(Default)]
 pub struct Scratch {
-    gles_chain: Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
-    pixman: Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    gles_chain: Sets<Vec<GlesTexture>>,
+    pixman: Sets<smithay::reexports::pixman::Image<'static, 'static>>,
+    /// The picture that blurs share their steps in, and those waiting for it. It counts in
+    /// the same `limit` as the sets.
+    atlas: Option<Atlas>,
+    queue: Vec<Pending>,
+    limit: usize,
+    /// The shared steps failed: each blur on its own, until these pictures are next freed.
+    is_sharing_off: bool,
+}
+
+/// The shared picture: its halvings, as a set of working pictures is.
+struct Atlas {
+    levels: Vec<GlesTexture>,
+    size: Size<i32, Physical>,
+    used: Instant,
+    /// Since when it has had over twice the room asked of it.
+    roomy: Option<Instant>,
+}
+
+/// A blur whose picture is made and not yet written: what it reads, its box, the texels of
+/// the picture's level under the box, and the picture.
+struct Pending {
+    /// The material's element (only of one that waits).
+    index: usize,
+    region: Rect,
+    at: Rect,
+    under: Rect,
+    /// Which level of the filter the picture is.
+    level: usize,
+    out: GlesTexture,
+    is_out_new: bool,
+    fail: bool,
 }
 
 impl Scratch {
+    fn atlas_bytes(&self) -> usize {
+        self.atlas.as_ref().map_or(0, |a| chain_bytes(a.size, a.levels.len()))
+    }
+
     fn bytes(&self) -> usize {
-        let chain = self.gles_chain.as_ref().map_or(0, |(s, v)| chain_bytes(*s, v.len()));
-        let pixman = self.pixman.as_ref().map_or(0, |(s, _)| picture_bytes(Rectangle::from_size(*s)));
-        chain.saturating_add(pixman)
+        self.gles_chain.bytes().saturating_add(self.pixman.bytes()).saturating_add(self.atlas_bytes())
+    }
+
+    /// Before a blur on its own in the set for `key`: the sets' limit is what the shared
+    /// picture leaves, and that picture goes when the set does not fit beside it.
+    fn room_for(&mut self, key: SetKey) {
+        let bytes = chain_bytes(key.0, key.1 as usize + 1);
+        if !self.gles_chain.has(key) && bytes.saturating_add(self.atlas_bytes()) > self.limit {
+            self.atlas = None;
+        }
+        self.gles_chain.limit = self.limit.saturating_sub(self.atlas_bytes());
+    }
+
+    /// With no blur for `REST`: the shared picture goes, and of the sets only the last used
+    /// is held.
+    fn rest(&mut self, now: Instant) {
+        if self.atlas.as_ref().is_some_and(|a| now.saturating_duration_since(a.used) >= REST) {
+            self.atlas = None;
+        }
+        self.gles_chain.rest(now);
+        self.pixman.rest(now);
+    }
+
+    fn rest_in(&self, now: Instant) -> Option<Duration> {
+        let atlas = self.atlas.as_ref().map(|a| REST.saturating_sub(now.saturating_duration_since(a.used)));
+        atlas.into_iter().chain(self.gles_chain.rest_in(now)).chain(self.pixman.rest_in(now)).min()
+    }
+}
+
+/// The size the shared picture is to have for parts that take `need`: the one it has while
+/// they fit in it, grown in steps when they do not, and made smaller only once it has had over
+/// twice the room for `REST`, so that a window being resized makes no picture at each size.
+/// `roomy`: since when it has had that much; given back for the next time.
+fn atlas_size(held: Option<Size<i32, Physical>>, need: Size<i32, Physical>, roomy: Option<Instant>, now: Instant) -> (Size<i32, Physical>, Option<Instant>) {
+    let up = |v: i32| v.saturating_add(ATLAS_STEP - 1) / ATLAS_STEP * ATLAS_STEP;
+    let want: Size<i32, Physical> = (up(need.w), up(need.h)).into();
+    let Some(held) = held else { return (want, None) };
+    if held.w < need.w || held.h < need.h {
+        return ((held.w.max(want.w), held.h.max(want.h)).into(), None);
+    }
+    let area = |s: Size<i32, Physical>| i64::from(s.w) * i64::from(s.h);
+    if area(held) <= 2 * area(want) {
+        return (held, None);
+    }
+    let since = roomy.unwrap_or(now);
+    if now.saturating_duration_since(since) >= REST { (want, None) } else { (held, Some(since)) }
+}
+
+/// What a set was made for: the size read, and the halvings (which follow the scale).
+type SetKey = (Size<i32, Physical>, u32);
+
+/// Sets of working pictures, the last used last.
+pub struct Sets<P> {
+    list: Vec<(SetKey, usize, P)>,
+    /// The most bytes they may hold together. One set is held whatever it takes.
+    limit: usize,
+    used: Option<Instant>,
+}
+
+impl<P> Default for Sets<P> {
+    fn default() -> Self {
+        Sets { list: Vec::new(), limit: 0, used: None }
+    }
+}
+
+impl<P> Sets<P> {
+    /// The set for `key`, and whether it was made now. Before one is made, those used longest
+    /// ago go until it fits under the limit with the rest.
+    fn of(&mut self, key: SetKey, bytes: usize, make: impl FnOnce() -> Result<P, String>) -> Result<(&mut P, bool), String> {
+        self.used = Some(Instant::now());
+        let found = self.list.iter().position(|(k, ..)| *k == key);
+        match found {
+            Some(i) => self.list[i..].rotate_left(1),
+            None => {
+                while !self.list.is_empty() && self.bytes().saturating_add(bytes) > self.limit {
+                    self.list.remove(0);
+                }
+                self.list.push((key, bytes, make()?));
+            }
+        }
+        let (.., set) = self.list.last_mut().ok_or("no set")?;
+        Ok((set, found.is_none()))
+    }
+
+    fn has(&self, key: SetKey) -> bool {
+        self.list.iter().any(|(k, ..)| *k == key)
+    }
+
+    /// Those used longest ago go until `bytes` more fit under `limit`.
+    fn make_room(&mut self, bytes: usize, limit: usize) {
+        while !self.list.is_empty() && self.bytes().saturating_add(bytes) > limit {
+            self.list.remove(0);
+        }
+    }
+
+    fn drop_of(&mut self, key: SetKey) {
+        self.list.retain(|(k, ..)| *k != key);
+    }
+
+    fn retain(&mut self, keep: impl Fn(Size<i32, Physical>) -> bool) {
+        self.list.retain(|((size, _), ..)| keep(*size));
+    }
+
+    /// With no blur for `REST`, only the last used is held.
+    fn rest(&mut self, now: Instant) {
+        if self.rest_in(now) == Some(Duration::ZERO) {
+            self.list.drain(..self.list.len() - 1);
+        }
+    }
+
+    /// How long until `rest` gives something back.
+    fn rest_in(&self, now: Instant) -> Option<Duration> {
+        self.used.filter(|_| self.list.len() > 1).map(|t| REST.saturating_sub(now.saturating_duration_since(t)))
+    }
+
+    fn bytes(&self) -> usize {
+        self.list.iter().fold(0, |sum, (_, bytes, _)| sum.saturating_add(*bytes))
     }
 }
 
@@ -1072,6 +1267,16 @@ pub struct Cache<T> {
     /// Every admitted material blurred again at the next prepass (the check's timing of a frame
     /// where everything behind moved).
     again: bool,
+    /// Every admitted material blurred again in every frame that is drawn, until told
+    /// otherwise: the kept picture off (`set_material` `reblur`, to measure a blur).
+    pub reblur: bool,
+    /// OpenGL ES: the picture drawn by one more step into a picture of the box, the way before
+    /// T1563, to be held against the new one on a real card (`set_material` `last_step`).
+    pub is_last_drawn: bool,
+    /// OpenGL ES: the doublings stop at the filter's second level, and the picture is a quarter
+    /// of each side, which the material's own draw enlarges. False: at the first level, to be
+    /// held against it on a real card (`set_material` `stops_at_two`).
+    pub stops_at_two: bool,
     /// pixman only (OpenGL ES is always live): while the compositor's grab
     /// moves a window, its picture may be kept as it was and made again once
     /// the grab ends. None: the rule, `FREEZE_OVER_MS`; Some: forced (the
@@ -1102,6 +1307,9 @@ impl<T> Default for Cache<T> {
             entries: HashMap::new(),
             scratch: Scratch::default(),
             again: false,
+            reblur: false,
+            is_last_drawn: false,
+            stops_at_two: true,
             freeze: None,
             held: false,
             refresh: false,
@@ -1124,6 +1332,19 @@ pub struct Stats {
     /// How many pieces the blurs handed to the graphics card since start: frames of the
     /// library's, each ended by a fence and a flush. pixman hands over none.
     pub pieces: u64,
+    /// Pictures made anew since start: those the passes work in, and those a blur's result is
+    /// written into (pixman imports a new one with every blur).
+    pub working_made: u64,
+    pub out_made: u64,
+    /// The size, in pixels, of what each admitted material's blur reads in the last prepass.
+    pub regions: Vec<(i32, i32)>,
+    /// The shared steps of the last prepass: blurs in them, the pixels their parts take in the
+    /// shared pictures, and the pixels those pictures have (of the first level).
+    pub shared: [u64; 3],
+    /// The shared steps failed, and each blur is made on its own.
+    pub sharing_off: bool,
+    /// The bytes of the working pictures held, the shared one among them.
+    pub working_bytes: usize,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
     /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
@@ -1149,6 +1370,13 @@ pub struct Stats {
     told_over: bool,
 }
 
+impl Stats {
+    fn timed(&mut self, took: Duration) {
+        self.last_blur_ms = took.as_secs_f64() * 1000.0;
+        self.least_blur_ms = if self.least_blur_ms > 0.0 { self.least_blur_ms.min(self.last_blur_ms) } else { self.last_blur_ms };
+    }
+}
+
 impl<T> Cache<T> {
     /// The next prepass blurs every admitted material again, as if all that is
     /// behind had changed.
@@ -1168,6 +1396,8 @@ impl<T> Cache<T> {
         let mask = e.made.mask.as_ref().map(|_| Mask::of(at, &m.parts, m.outline.as_ref(), &seen));
         let Some(place) = e.made.drawn_at(&Made { scale, at, region: at, mask }) else { return false };
         (m.inside, m.edges) = pieces(&m.parts, m.outline.as_ref());
+        // pixman's is moved with its window; OpenGL ES's covers what it was made to.
+        let place = if e.made.mask.is_some() { place } else { e.covers };
         m.tex = e.tex.clone().map(|tex| (tex, place));
         m.tex.is_some()
     }
@@ -1201,7 +1431,7 @@ impl<T> Cache<T> {
     /// or a wide picture let go. The caller draws one then.
     pub fn wakes_in(&self, now: Instant) -> Option<Duration> {
         let rested = self.entries.values().filter_map(|e| e.wide_for(now)).map(|t| REST.saturating_sub(t));
-        self.health.retry_in(now).into_iter().chain(rested).min()
+        self.health.retry_in(now).into_iter().chain(rested).chain(self.scratch.rest_in(now)).min()
     }
 
     /// The clients are to be told the blur is not drawn: its programs could not be made, or it
@@ -1249,6 +1479,9 @@ impl<T> Cache<T> {
             self.refresh |= (failed && !self.health.off()) || (!was_off && self.health.off());
         }
         self.again = false;
+        self.scratch.rest(t0);
+        self.stats.sharing_off = self.scratch.is_sharing_off;
+        self.stats.working_bytes = self.scratch.bytes();
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
@@ -1278,6 +1511,8 @@ fn chain_bytes(s: Size<i32, Physical>, levels: usize) -> usize {
 
 /// One blur to make.
 pub struct Job<'a> {
+    /// The material's element, when its blur may wait and share its steps with others.
+    pub waits: Option<usize>,
     pub region: Rect,
     pub at: Rect,
     pub seen: &'a [Rect],
@@ -1287,6 +1522,11 @@ pub struct Job<'a> {
     pub scale: f64,
     /// The check's: fail (OpenGL ES: in the middle of the filter's steps).
     pub fail: bool,
+    /// OpenGL ES: the picture drawn by one more step into a picture of the box, the old way,
+    /// where it is else the filter's first level (`Cache::is_last_drawn`).
+    pub is_last_drawn: bool,
+    /// OpenGL ES: the picture is the filter's second level (`Cache::stops_at_two`).
+    pub stops_at_two: bool,
 }
 
 /// Where a material is: its parts within its outline, cut to the output and made disjoint
@@ -1539,7 +1779,21 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
     // First: a blur reads the fills of the windows behind it.
     share(elems, scale);
     crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
-    prepass(r, elems, scale, out, cache, false, |r, scratch, old, pieces, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, pieces));
+    prepass(
+        r,
+        elems,
+        scale,
+        out,
+        cache,
+        false,
+        |r, scratch, old, stats, behind, job| {
+            if job.waits.is_none() {
+                scratch.room_for((job.region.size, levels(sigma_px(job.scale)).0));
+            }
+            blur_gles(r, behind, job, &mut scratch.gles_chain, &mut scratch.queue, old, stats)
+        },
+        |r, scratch, stats, elems| flush(r, elems, scale, scratch, stats),
+    );
     share(elems, scale);
 }
 
@@ -1547,7 +1801,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, _, _, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
+    prepass(r, elems, scale, out, cache, true, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats), |_, _, _, _| Vec::new());
     share(elems, scale);
 }
 
@@ -1566,14 +1820,20 @@ struct Own {
 /// back to front, kept or blurred (schedule.rs, `decide`). Back to front, a material sees the
 /// new pictures of those behind it in the same frame. `masked`: the picture holds the coverage
 /// (pixman: reused only with the same mask, and the move rule).
-fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, mut blur: F)
+#[allow(clippy::too_many_arguments)]
+fn prepass<R, F, S>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, mut blur: F, mut shared: S)
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
-    // Given the picture kept before (to be written again) and the count of pieces handed over.
-    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut u64, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
+    // Given the picture kept before (to be written again) and the counts to add to.
+    // Gives the texture and the pass's pixels it covers.
+    // Writes the pictures of the blurs that wait, if any: gives the elements of those that got
+    // none, and why.
+    S: FnMut(&mut R, &mut Scratch, &mut Stats, &[OutElem<R>]) -> Vec<(usize, String)>,
+    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     let t0 = Instant::now();
+    cache.again |= cache.reblur;
     let out_rect = Rectangle::from_size(out);
     let idx: Vec<usize> = elems.iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
     if cache.no_programs || cache.health.off() {
@@ -1587,9 +1847,9 @@ where
             let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
             let parts = [PxPart::new(at, [0.0; 4])];
             let (seen, inside) = ([at], [at]);
-            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail };
+            let job = Job { waits: None, region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             // Counted with neither the blurs nor their pieces.
-            let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
+            let res = blur(r, &mut cache.scratch, None, &mut Stats::default(), &[], &job).map(|_| ());
             cache.tried_again(now, res);
         }
         for &i in &idx {
@@ -1601,6 +1861,7 @@ where
         cache.scratch = Scratch::default();
         cache.stats.materials = idx.len();
         cache.stats.admitted = 0;
+        cache.stats.regions.clear();
         cache.finish(t0, None);
         return;
     }
@@ -1633,9 +1894,39 @@ where
     // What admission left under the cap is for the wide pictures, those there are first.
     let spare = fits.iter().fold(kept_max, |left, (_, at)| left.saturating_sub(charged(*at)));
     let mut spare = drop_unfit(&mut cache.entries, &fits, scale, spare);
+    // The working pictures of sizes no longer called for go before any are made: a window
+    // being resized leaves none behind. Called for: what each material's blur reads now,
+    // what its wide picture was made from, and, while it is moved and not resized, a grid's
+    // step either way, since what it reads changes by that as it goes.
+    let reads: Vec<_> = fits
+        .iter()
+        .map(|(key, at)| {
+            let entry = cache.entries.get(key);
+            let made = entry.filter(|e| e.tex.is_some()).map(|e| e.made.region.size);
+            let is_recent = |when: Option<Instant>| when.is_some_and(|t| t0.saturating_duration_since(t) < REST);
+            let is_moved = entry.is_some_and(|e| {
+                let is_moving = e.last.is_some_and(|last| last.size == at.size && (last != *at || is_recent(e.moved_at)));
+                is_moving && !is_recent(e.resized_at)
+            });
+            (region_of(*at, out_rect, scale).size, made, is_moved)
+        })
+        .collect();
+    let step = grid(scale);
+    let is_called_for = |size: Size<i32, Physical>| {
+        reads.iter().any(|&(now, made, is_moved)| size == now || Some(size) == made || (is_moved && (size.w - now.w).abs() <= step && (size.h - now.h).abs() <= step))
+    };
+    cache.scratch.gles_chain.retain(is_called_for);
+    cache.scratch.pixman.retain(is_called_for);
+    let limit = match SCRATCH_LIMIT.load(Ordering::Relaxed) {
+        0 => PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect)),
+        forced => forced,
+    };
+    (cache.scratch.limit, cache.scratch.pixman.limit) = (limit, limit);
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
+    st.regions.clear();
+    st.shared = [0; 3];
     let over = (0..idx.len()).filter(|&k| wanted[k] && !admitted[k]).count();
     st.without = st.without.saturating_add(over as u64);
     if over > 0 && !st.told_over {
@@ -1652,6 +1943,12 @@ where
     }
     // 2. Back to front: each kept or blurred, and its element given its picture.
     let mut failed = false;
+    // Those whose pictures are written together, at the end or before a blur that reads one:
+    // each its element, its box, and how it looks. And those that then got none, and why.
+    let mut waiting: Vec<(usize, Rect, u64)> = Vec::new();
+    let mut broken: Vec<((usize, Rect, u64), String)> = Vec::new();
+    // The old last step's picture is not one the shared steps write.
+    let may_wait = !masked && !cache.is_last_drawn && !ALONE.load(Ordering::Relaxed);
     for k in (0..idx.len()).rev() {
         let i = idx[k];
         let (Some((seen, at)), Some(o)) = (places[k].clone().filter(|_| admitted[k]), places[k].as_ref().and_then(|(_, at)| own(elems, i, *at))) else {
@@ -1662,6 +1959,7 @@ where
         };
         let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
         let region = region_of(at, out_rect, scale);
+        cache.stats.regions.push((region.size.w, region.size.h));
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
         // What changed behind since the last frame, where the picture was made from: remembered,
         // and of account where this frame's box reads.
@@ -1676,6 +1974,9 @@ where
         let moves = entry.last.is_some_and(|last| last != at);
         if moves {
             entry.moved_at = Some(t0);
+        }
+        if entry.last.is_some_and(|last| last.size != at.size) {
+            entry.resized_at = Some(t0);
         }
         let reusable = entry.tex.is_some() && entry.made.drawn_at(&made).is_some();
         let moved = entry.made.at.loc != at.loc;
@@ -1705,27 +2006,47 @@ where
                 _ => made,
             };
             let ins = inside(&o.parts, o.outline.as_ref());
-            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail };
+            // It waits with the others unless it reads one of them: their pictures are
+            // written first, and it begins the next that wait.
+            if waiting.iter().any(|&(_, under, _)| meets(under, made.region)) {
+                let lost = written(&mut waiting, shared(r, &mut cache.scratch, &mut cache.stats, elems));
+                // This one reads them: a picture nobody wrote goes from its element now, the
+                // rest of what is kept of it after the last (its entry is borrowed here).
+                for &((i, ..), _) in &lost {
+                    if let OutElems::Material(m) = &mut elems[i] {
+                        m.lose_picture();
+                    }
+                }
+                broken.extend(lost);
+            }
+            let waits = may_wait && !cache.scratch.is_sharing_off;
+            let job = Job { waits: waits.then_some(i), region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             let tm = Instant::now();
-            let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
+            let res = blur(r, &mut cache.scratch, old, &mut cache.stats, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
             match res {
-                Ok(tex) => {
+                Ok((tex, covers)) => {
+                    entry.covers = covers;
                     blurred = true;
                     entry.bytes = charged(made.at);
                     spare = spare.saturating_sub(entry.bytes.saturating_sub(charged(at)));
                     entry.tex = Some(tex);
+                    if waits {
+                        waiting.push((i, at, o.look));
+                    }
                     // As it is now: what behind was made again in this frame is in this picture.
                     entry.behind = behind_of(elems, i, made.region, scale);
                     entry.places = Places::default();
                     entry.made = made;
                     st.blurs = st.blurs.saturating_add(1);
                     st.wide_blurs = st.wide_blurs.saturating_add(u64::from(dec == Decision::Wide));
-                    st.last_blur_ms = tm.elapsed().as_secs_f64() * 1000.0;
-                    st.least_blur_ms = if st.least_blur_ms > 0.0 { st.least_blur_ms.min(st.last_blur_ms) } else { st.last_blur_ms };
-                    entry.times.push(st.last_blur_ms);
-                    if entry.times.len() > TIMES {
-                        entry.times.remove(0);
+                    // One that waits is timed when it is written.
+                    if !waits {
+                        st.timed(tm.elapsed());
+                        entry.times.push(st.last_blur_ms);
+                        if entry.times.len() > TIMES {
+                            entry.times.remove(0);
+                        }
                     }
                 }
                 Err(e) => {
@@ -1755,7 +2076,7 @@ where
                 let (ins, edges_px) = pieces(&o.parts, o.outline.as_ref());
                 let opaque = opaque_of(&ins, &seen, o.geo);
                 // A frozen one is drawn where the material is now, any other where it was made.
-                (Some((tx.clone(), if masked { at } else { entry.made.at })), ins, edges_px, opaque)
+                (Some((tx.clone(), if masked { at } else { entry.covers })), ins, edges_px, opaque)
             }
             None => (None, Vec::new(), Vec::new(), Vec::new()),
         };
@@ -1770,7 +2091,41 @@ where
             el.edges = edges_px;
         }
     }
+    if !waiting.is_empty() {
+        broken.extend(written(&mut waiting, shared(r, &mut cache.scratch, &mut cache.stats, elems)));
+    }
+    failed |= !broken.is_empty() && !FAIL_WAITING.load(Ordering::Relaxed);
+    unwritten(elems, &mut cache.entries, &mut cache.stats, broken);
     cache.finish(t0, Some(failed));
+}
+
+/// The ones that waited have been written, but those `lost` names: given back with what
+/// `waiting` holds of each.
+fn written(waiting: &mut Vec<(usize, Rect, u64)>, lost: Vec<(usize, String)>) -> Vec<((usize, Rect, u64), String)> {
+    let of = |(i, why): (usize, String)| waiting.iter().find(|w| w.0 == i).map(|w| (*w, why));
+    let lost = lost.into_iter().filter_map(of).collect();
+    waiting.clear();
+    lost
+}
+
+/// Those whose pictures could not be written after all, neither together nor each on its own:
+/// drawn without their blur, as one whose blur fails at once is.
+fn unwritten<R>(elems: &mut [OutElem<R>], entries: &mut HashMap<ObjectId, Entry<R::TextureId>>, stats: &mut Stats, broken: Vec<((usize, Rect, u64), String)>)
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    for ((i, _, look), why) in broken {
+        tracing::warn!("material: a blur could not be drawn ({why}); drawn without in this frame");
+        let OutElems::Material(m) = &mut elems[i] else { continue };
+        if let Some(entry) = entries.get_mut(&m.key) {
+            (entry.tex, entry.bytes, entry.last) = (None, 0, None);
+            entry.drawn = drawing(look, false);
+        }
+        stats.blurs = stats.blurs.saturating_sub(1);
+        stats.failed = stats.failed.saturating_add(1);
+        m.lose_picture();
+    }
 }
 
 /// The backdrop behind a material drawn into a picture of `region`.
@@ -1832,12 +2187,21 @@ struct Programs {
     down: Step,
     up: Step,
     last: Step,
+    /// `down` and `up` with each tap held within bounds, for the shared steps. None: they
+    /// could not be made, and each blur is on its own.
+    within: Option<(Step, Step)>,
     cut: GlesTexProgram,
+    sat: GlesTexProgram,
+    /// What the filter asks the driver for once and keeps: the framebuffer it draws through
+    /// and the quad's corners. They go with the context.
+    fbo: ffi::types::GLuint,
+    /// The longest side the card takes a picture of.
+    most: ffi::types::GLint,
+    quad: ffi::types::GLuint,
 }
 
-/// A program of the filter's, drawn by `filter`, with where its inputs are (`sat`: the last one's
-/// only). Ours, not one of the library's: its programs can be used in its own frames only. It
-/// goes with the context.
+/// A program of the filter's, drawn by `filter`, with where its inputs are. Ours, not one of the
+/// library's: its programs can be used in its own frames only. It goes with the context.
 #[derive(Clone, Copy)]
 struct Step {
     program: ffi::types::GLuint,
@@ -1845,7 +2209,8 @@ struct Step {
     matrix: ffi::types::GLint,
     tex_matrix: ffi::types::GLint,
     off: ffi::types::GLint,
-    sat: ffi::types::GLint,
+    /// -1 where the program holds its taps to nothing.
+    bounds: ffi::types::GLint,
 }
 
 /// The quad a step draws, as a strip. `VERTEX` places it over the whole target (`size` pixels,
@@ -1893,8 +2258,9 @@ fn step(gl: &ffi::Gles2, body: &str) -> Result<Step, String> {
         gl.UseProgram(program);
         gl.Uniform1i(at(c"tex"), 0);
         gl.Uniform1f(at(c"alpha"), 1.0);
+        gl.Uniform1f(at(c"sat"), SATURATION);
         gl.UseProgram(0);
-        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), sat: at(c"sat") })
+        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), bounds: at(c"bounds") })
     }
 }
 
@@ -1969,6 +2335,13 @@ void main() {
     vec4 color = up8() * alpha;
 "#;
 
+/// `body` with every tap held within `bounds` (the first and the last texel's middle, as
+/// clamp to edge has it), for a part of a picture that is a picture of its own to the filter.
+fn holding(body: &str) -> String {
+    let held = "uniform vec4 bounds;\nvec4 tap(vec2 p) { return texture2D(tex, clamp(p, bounds.xy, bounds.zw)); }\n";
+    format!("{held}{}", body.replace("texture2D(tex, ", "tap("))
+}
+
 /// The last doubling, then the saturation: the W3C matrix in straight sRGB
 /// with Rec. 709's weights, clamped (the backdrop is opaque).
 const LAST: &str = r#"
@@ -2002,6 +2375,7 @@ uniform float count;
 uniform vec4 orect;
 uniform vec4 oradii;
 uniform vec4 tone;
+uniform float sat;
 
 float sd_continuous(vec2 p, vec2 hs, float r) {
     float m = min(hs.x, hs.y);
@@ -2046,7 +2420,18 @@ void main() {
     }
     float o = orect.z > 0.0 ? cover(px, orect, oradii) : 1.0;
     float share = o * (1.0 - miss);
-    vec4 color = texture2D(tex, v_coords) * alpha * share * tone;
+    vec4 t = texture2D(tex, v_coords);
+    float l = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec4 color = vec4(clamp(mix(vec3(l), t.rgb, sat), 0.0, 1.0), t.a) * alpha * share * tone;
+"#;
+
+/// The picture as it is, its saturation raised by `sat` (`LAST`'s matrix).
+const SAT: &str = r#"
+uniform float sat;
+void main() {
+    vec4 t = texture2D(tex, v_coords);
+    float l = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec4 color = vec4(clamp(mix(vec3(l), t.rgb, sat), 0.0, 1.0), 1.0) * alpha;
 "#;
 
 /// Compile the blur's programs into the renderer's context, once; false if
@@ -2063,6 +2448,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
     }
     let made = (|| -> Result<Programs, String> {
         let (down, up, last) = r.with_context(|gl| Ok::<_, String>((step(gl, DOWN)?, step(gl, UP)?, step(gl, LAST)?))).map_err(|e| e.to_string())??;
+        let within = r.with_context(|gl| Ok::<_, String>((step(gl, &holding(DOWN))?, step(gl, &holding(UP))?))).map_err(|e| e.to_string())?.ok();
         let cut = r
             .compile_custom_texture_shader(
                 shader(CUT),
@@ -2072,13 +2458,30 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                     UniformName::new("oradii", UniformType::_4f),
                     UniformName::new("count", UniformType::_1f),
                     UniformName::new("tone", UniformType::_4f),
+                    UniformName::new("sat", UniformType::_1f),
                 ]
                 .into_iter()
                 .chain(RECT_NAMES.iter().chain(RAD_NAMES.iter()).map(|n| UniformName::new(*n, UniformType::_4f)))
                 .collect::<Vec<_>>(),
             )
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, cut })
+        let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
+        let (fbo, quad, most) = r
+            .with_context(|gl| {
+                let (mut fbo, mut quad, mut most) = (0, 0, 0);
+                // SAFETY: the context is current; `QUAD` is static, and copied by the call.
+                unsafe {
+                    gl.GenFramebuffers(1, &mut fbo);
+                    gl.GenBuffers(1, &mut quad);
+                    gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
+                    gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
+                    gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+                    gl.GetIntegerv(ffi::MAX_TEXTURE_SIZE, &mut most);
+                    (fbo, quad, most)
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Programs { down, up, last, within, cut, sat, fbo, quad, most })
     })();
     match made {
         Ok(p) => {
@@ -2111,6 +2514,14 @@ struct Draw<'a> {
     dst: &'a GlesTexture,
     step: Step,
     off: [f32; 2],
+    /// Which of a frame's steps it is (card_times.rs).
+    times_as: CardStep,
+    /// `dst` was made for this blur: whether it can be drawn into is not yet known.
+    is_new: bool,
+    /// The part of `dst` written, where not the whole of it.
+    part: Option<Rect>,
+    /// Where the taps are held, in the texture's coordinates (`Step::bounds`).
+    bounds: [f32; 4],
 }
 
 /// The filter's steps in one go: our own GL calls, with nothing handed over to the graphics
@@ -2120,11 +2531,13 @@ struct Draw<'a> {
 /// What the library expects back: it sets the viewport, the scissor test, blending, its program
 /// and its textures' filters anew for what it draws, and binds its target in every frame; the
 /// vertex array and the texture unit are left as it leaves them, unused and unbound.
-fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), String> {
+fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) -> Result<(), String> {
     let divisors = r.capabilities().contains(&Capability::Instancing);
+    let times = card_times::of(r);
     r.with_context(|gl| {
-        // SAFETY: the context is current (`with_context`); the textures and programs live in it
-        // and are held through the calls; `QUAD` is static and read only while the array is on.
+        // SAFETY: the context is current (`with_context`); the textures, programs, framebuffer and
+        // buffer live in it and are held through the calls; `QUAD` is static and read only while
+        // the array is on.
         unsafe {
             // Errors from before are not this blur's. A few turns at most: a lost context
             // says so for ever.
@@ -2133,41 +2546,49 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                     break;
                 }
             }
-            // OpenGL ES 3 has the word for "what is in there does not matter".
-            let version = gl.GetString(ffi::VERSION);
-            let discards = !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2");
-            let mut fbo = 0;
-            gl.GenFramebuffers(1, &mut fbo);
-            gl.BindFramebuffer(ffi::FRAMEBUFFER, fbo);
+            gl.BindFramebuffer(ffi::FRAMEBUFFER, p.fbo);
             gl.Disable(ffi::SCISSOR_TEST);
             gl.Disable(ffi::BLEND);
             gl.ActiveTexture(ffi::TEXTURE0);
-            gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+            gl.BindBuffer(ffi::ARRAY_BUFFER, p.quad);
             gl.EnableVertexAttribArray(0);
-            gl.VertexAttribPointer(0, 2, ffi::FLOAT, ffi::FALSE, 0, QUAD.as_ptr().cast());
+            gl.VertexAttribPointer(0, 2, ffi::FLOAT, ffi::FALSE, 0, std::ptr::null());
             if divisors {
                 // The library's last draw may have left this one stepping once a rectangle.
                 gl.VertexAttribDivisor(0, 0);
             }
             let mut res = Ok(());
+            let mut attached = 0;
             for (k, d) in draws.iter().enumerate() {
                 if fail && k == draws.len() / 2 {
                     res = Err("made to fail by the check".to_string());
                     break;
                 }
-                gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, d.dst.tex_id(), 0);
-                if gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
+                // Several parts of one picture are drawn one after the other: it stays bound,
+                // and is cleared before the first.
+                let is_next_part = attached == d.dst.tex_id();
+                if !is_next_part {
+                    attached = d.dst.tex_id();
+                    gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, attached, 0);
+                }
+                // A picture that was drawn into once can be again.
+                if d.is_new && gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
                     res = Err("a picture of the filter cannot be drawn into".to_string());
                     break;
                 }
-                // A card that draws in tiles loads a target's old pixels, unless it is told
-                // that they do not matter. The quad writes every one.
-                if discards {
-                    gl.InvalidateFramebuffer(ffi::FRAMEBUFFER, 1, &ffi::COLOR_ATTACHMENT0);
+                // A clear, and not an invalidate: both spare a tiled card the old pixels, and an
+                // invalidate is handed to the card as work of its own each time. The whole
+                // target, the scissor test being off; the quad then writes every pixel.
+                if !is_next_part {
+                    gl.Clear(ffi::COLOR_BUFFER_BIT);
                 }
-                gl.Viewport(0, 0, d.dst.size().w, d.dst.size().h);
+                if let Some(t) = &times {
+                    t.begin(gl, d.times_as);
+                }
+                let part = d.part.unwrap_or_else(|| Rect::from_size((d.dst.size().w, d.dst.size().h).into()));
+                gl.Viewport(part.loc.x, part.loc.y, part.size.w, part.size.h);
                 gl.UseProgram(d.step.program);
-                let (w, h) = (d.dst.size().w as f32, d.dst.size().h as f32);
+                let (w, h) = (part.size.w as f32, part.size.h as f32);
                 // Columns: pixels to clip space, and pixels to the part of the source shown.
                 let matrix = [2.0 / w, 0.0, 0.0, 0.0, 2.0 / h, 0.0, -1.0, -1.0, 1.0];
                 let tex = d.src.size();
@@ -2175,27 +2596,29 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                     let one = (1.0 / f64::from(tex)) as f32;
                     (one * (size / f64::from(dst)) as f32, one * loc as f32)
                 };
-                let (sx, x) = axis(d.from.loc.x, d.from.size.w, tex.w, d.dst.size().w);
-                let (sy, y) = axis(d.from.loc.y, d.from.size.h, tex.h, d.dst.size().h);
+                let (sx, x) = axis(d.from.loc.x, d.from.size.w, tex.w, part.size.w);
+                let (sy, y) = axis(d.from.loc.y, d.from.size.h, tex.h, part.size.h);
                 let tex_matrix = [sx, 0.0, 0.0, 0.0, sy, 0.0, x, y, 1.0];
                 gl.Uniform2f(d.step.size, w, h);
                 gl.UniformMatrix3fv(d.step.matrix, 1, ffi::FALSE, matrix.as_ptr());
                 gl.UniformMatrix3fv(d.step.tex_matrix, 1, ffi::FALSE, tex_matrix.as_ptr());
                 gl.Uniform2f(d.step.off, d.off[0], d.off[1]);
-                gl.Uniform1f(d.step.sat, SATURATION);
+                if d.step.bounds >= 0 {
+                    let [x0, y0, x1, y1] = d.bounds;
+                    gl.Uniform4f(d.step.bounds, x0, y0, x1, y1);
+                }
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
-                // Past its edge a picture has the edge's own pixels: left as they are made, they
-                // repeat, and the bottom of the screen showed in the blur at its top.
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
+                if let Some(t) = &times {
+                    t.end(gl, d.times_as);
+                }
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
             gl.DisableVertexAttribArray(0);
+            // Left attached, the last picture would be held for as long as the framebuffer.
+            gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, 0, 0);
             gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
-            gl.DeleteFramebuffers(1, &fbo);
+            gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
             let error = gl.GetError();
             if res.is_ok() && error != ffi::NO_ERROR {
                 res = Err(format!("GL error {error:#x} in the filter"));
@@ -2206,6 +2629,82 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
     .map_err(|e| format!("{e:?}"))?
 }
 
+/// How the bound texture is sampled by the filter: smoothly, and past its edge it has the
+/// edge's own pixels (left as they are made, they repeat, and the bottom of the screen showed
+/// in the blur at its top).
+///
+/// # Safety
+/// The context is current.
+unsafe fn clamp_and_smooth(gl: &ffi::Gles2) {
+    // SAFETY: the caller's.
+    unsafe {
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+    }
+}
+
+/// One step of the filter: the level it reads (0: the backdrop, k: halved k times).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pass {
+    Halve { from: usize },
+    Double { from: usize },
+    Last { from: usize },
+}
+
+/// The filter's steps for `n` halvings, in the order they are drawn: `n` halvings, then
+/// doublings back to the level `level` (at most `n`), which is the picture and which the
+/// material's own draw enlarges. `level` 0: the doublings go back to the first halving, and one
+/// more draws into a picture of the box.
+fn passes(n: usize, level: usize) -> Vec<Pass> {
+    let down = (0..n).map(|from| Pass::Halve { from });
+    let up = (level.max(1) + 1..=n).rev().map(|from| Pass::Double { from });
+    down.chain(up).chain((level == 0).then_some(Pass::Last { from: n.min(1) })).collect()
+}
+
+/// Which level the picture is (`passes`).
+fn picture_level(n: usize, is_last_drawn: bool, stops_at_two: bool) -> usize {
+    match (is_last_drawn, stops_at_two) {
+        (true, _) => 0,
+        (false, false) => n.min(1),
+        (false, true) => n.min(2),
+    }
+}
+
+/// The texels of level `level` that a picture of `at` is, of that level of all of `region`:
+/// those under the box and one more on each side, which the enlarging reads at the box's edge.
+fn level_of(region: Rect, at: Rect, level: usize) -> Rect {
+    let whole = halved(region.size, level as u32);
+    let one = 1 << level;
+    let ends = |from: i32, len: i32, most: i32| {
+        let from = from.max(0);
+        ((from / one - 1).max(0), ((from.saturating_add(len).saturating_add(one - 1)) / one + 1).min(most))
+    };
+    let (x0, x1) = ends(at.loc.x - region.loc.x, at.size.w, whole.w);
+    let (y0, y1) = ends(at.loc.y - region.loc.y, at.size.h, whole.h);
+    Rect::new((x0, y0).into(), (x1 - x0, y1 - y0).into())
+}
+
+/// What each step of one blur writes and reads, in pixels: the backdrop drawn (what it reads
+/// is what is behind, not known here), then the filter's steps, a pixel written by a halving
+/// reading five and by a doubling eight. `picture`: the size of what the last of them writes.
+fn cost(region: Size<i32, Physical>, picture: Size<i32, Physical>, n: usize, level: usize) -> Vec<(CardStep, u64, u64)> {
+    let area = |s: Size<i32, Physical>| s.w.max(0) as u64 * s.h.max(0) as u64;
+    let of = |pass: Pass| {
+        let (step, taps, dst) = match pass {
+            // The one that writes the picture's level last writes the picture.
+            Pass::Halve { from } if level == n && from + 1 == level => (CardStep::Halve, 5, picture),
+            Pass::Double { from } if level > 0 && from == level + 1 => (CardStep::Double, 8, picture),
+            Pass::Halve { from } => (CardStep::Halve, 5, halved(region, from as u32 + 1)),
+            Pass::Double { from } => (CardStep::Double, 8, halved(region, from as u32 - 1)),
+            Pass::Last { .. } => (CardStep::Last, 8, picture),
+        };
+        (step, area(dst), taps * area(dst))
+    };
+    [(CardStep::Behind, area(region), 0)].into_iter().chain(passes(n, level).into_iter().map(of)).collect()
+}
+
 /// The blur of what is behind (`behind`, front to back) within `region`,
 /// cropped to `at`, saturated (OpenGL ES). Written into `old` when it is of
 /// `at`'s size and nothing else holds it. `pieces`: counts what is handed over.
@@ -2213,57 +2712,384 @@ fn blur_gles(
     r: &mut GlesRenderer,
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
-    chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
+    chain: &mut Sets<Vec<GlesTexture>>,
+    queue: &mut Vec<Pending>,
     old: Option<GlesTexture>,
-    pieces: &mut u64,
-) -> Result<GlesTexture, String> {
+    stats: &mut Stats,
+) -> Result<(GlesTexture, Rect), String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
+    let times = card_times::of(r);
+    let mark = |part| {
+        if let Some(t) = &times {
+            t.mark(part);
+        }
+    };
+    mark(Part::Other);
+    let n = levels(sigma_px(scale)).0;
+    let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
+    // The picture: of the box, drawn by a last step, or its level's texels under it.
+    let level = picture_level(n as usize, job.is_last_drawn, job.stops_at_two);
+    let under = level_of(region, at, level);
+    let (picture, covers) = if level == 0 {
+        (at.size, at)
+    } else {
+        let one = 1 << level;
+        let covers = Rectangle::new(region.loc + Point::from((one * under.loc.x, one * under.loc.y)), (one * under.size.w, one * under.size.h).into());
+        (under.size, covers)
+    };
+    let kept = old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t));
+    let is_out_new = kept.is_none();
+    let out = match kept {
+        Some(t) => t,
+        None => {
+            if let Some(t) = &times {
+                t.textures(1);
+            }
+            stats.out_made += 1;
+            let made = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?;
+            // The material's own draw enlarges it, and reads half a texel past its edge: the
+            // edge's own pixels are there, not (as a texture is made) those of the other side.
+            r.with_context(|gl| {
+                // SAFETY: the context is current; the texture is ours.
+                unsafe {
+                    gl.BindTexture(ffi::TEXTURE_2D, made.tex_id());
+                    gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+                    gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+                    gl.BindTexture(ffi::TEXTURE_2D, 0);
+                }
+            })
+            .map_err(|e| format!("{e:?}"))?;
+            made
+        }
+    };
+    mark(Part::Pictures);
+    let pending = Pending { index: job.waits.unwrap_or(0), region, at, under, level, out: out.clone(), is_out_new, fail: job.fail };
+    // With others: the picture is written when they all are (`flush`).
+    if job.waits.is_some() {
+        queue.push(pending);
+    } else {
+        alone(r, behind, scale, &pending, chain, stats)?;
+    }
+    Ok((out, covers))
+}
+
+/// Draws one blur with its own set of working pictures.
+fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: &Pending, chain: &mut Sets<Vec<GlesTexture>>, stats: &mut Stats) -> Result<(), String> {
+    let &Pending { region, at, under, level, ref out, is_out_new, fail, .. } = q;
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
+    let times = card_times::of(r);
+    let mark = |part| {
+        if let Some(t) = &times {
+            t.mark(part);
+        }
+    };
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
+    let picture: Size<i32, Physical> = (out.size().w, out.size().h).into();
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
-    if chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1) {
-        *chain = None;
+    // One frame of the library's.
+    stats.pieces += 1;
+    let key = (size, n);
+    let (levels, is_chain_new) = chain.of(key, chain_bytes(size, n as usize + 1), || {
         let mut v = Vec::with_capacity(n as usize + 1);
         for k in 0..=n {
             v.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(halved(size, k))).map_err(|e| format!("{e:?}"))?);
         }
-        *chain = Some((size, v));
+        if let Some(t) = &times {
+            t.textures(v.len());
+        }
+        stats.working_made += v.len() as u64;
+        // How they are sampled is theirs for as long as they are kept.
+        r.with_context(|gl| {
+            for t in &v {
+                // SAFETY: the context is current; the textures are ours.
+                unsafe {
+                    gl.BindTexture(ffi::TEXTURE_2D, t.tex_id());
+                    clamp_and_smooth(gl);
+                }
+            }
+            // SAFETY: the context is current.
+            unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
+        })
+        .map_err(|e| format!("{e:?}"))?;
+        Ok(v)
+    })?;
+    mark(Part::Pictures);
+    if let Some(t) = &times {
+        for (step, written, read) in cost(size, picture, n as usize, level) {
+            t.pixels(step, written, read);
+        }
+        t.begin_on(r, CardStep::Behind);
     }
-    let levels = &mut chain.as_mut().ok_or("no chain")?.1;
-    {
-        let mut target = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}"))?;
-        draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale)?;
-        // One frame of the library's.
-        *pieces += 1;
+    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+    if let Some(t) = &times {
+        t.end_on(r, CardStep::Behind);
     }
-    let out = match old.and_then(|mut t| (t.size() == buffer(at.size) && t.is_unique_reference()).then_some(t)) {
-        Some(t) => t,
-        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?,
-    };
+    drawn?;
+    mark(Part::Behind);
     // A texel is two of the level before it, exactly: a side that is odd reads past its end, where
     // the texture gives its last pixel again. So the halvings lie on the grid of the region.
     let part = |dst: &GlesTexture, k: f64| Rectangle::<f64, BufferCoords>::from_size((dst.size().w as f64 * k, dst.size().h as f64 * k).into());
     let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
-    let mut draws = Vec::with_capacity(2 * n as usize);
-    for k in 1..=n as usize {
-        let src = &levels[k - 1];
-        draws.push(Draw { src, from: part(&levels[k], 2.0), dst: &levels[k], step: p.down, off: off(src, o) });
-    }
-    for k in (1..n as usize).rev() {
-        let src = &levels[k + 1];
-        draws.push(Draw { src, from: part(&levels[k], 0.5), dst: &levels[k], step: p.up, off: off(src, o / 2.0) });
-    }
-    // The last doubling, from the first halving's texels of the box, into the picture of the box.
-    let src = &levels[n.min(1) as usize];
-    let from = Rectangle::<f64, BufferCoords>::new(
-        (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
-        (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
-    );
-    draws.push(Draw { src, from, dst: &out, step: p.last, off: off(src, o / 2.0) });
-    filter(r, &draws, job.fail)?;
+    // The part of what a step would draw that is the picture's: the same pixels of the source.
+    let cut = |k: f64| Rectangle::<f64, BufferCoords>::new((under.loc.x as f64 * k, under.loc.y as f64 * k).into(), (under.size.w as f64 * k, under.size.h as f64 * k).into());
+    let draws: Vec<Draw<'_>> = passes(n as usize, level)
+        .into_iter()
+        .map(|pass| match pass {
+            Pass::Halve { from } => {
+                let (src, dst) = (&levels[from], &levels[from + 1]);
+                let (from, dst) = if level == n as usize && from + 1 == level { (cut(2.0), out) } else { (part(dst, 2.0), dst) };
+                let is_new = if std::ptr::eq(dst, out) { is_out_new } else { is_chain_new };
+                Draw { src, from, dst, step: p.down, off: off(src, o), times_as: CardStep::Halve, is_new, part: None, bounds: [0.0; 4] }
+            }
+            Pass::Double { from } => {
+                let (src, dst) = (&levels[from], &levels[from - 1]);
+                let (from, dst) = if level > 0 && from == level + 1 { (cut(0.5), out) } else { (part(dst, 0.5), dst) };
+                let is_new = if std::ptr::eq(dst, out) { is_out_new } else { is_chain_new };
+                Draw { src, from, dst, step: p.up, off: off(src, o / 2.0), times_as: CardStep::Double, is_new, part: None, bounds: [0.0; 4] }
+            }
+            // The last doubling, from the first halving's texels of the box, into the picture of the box.
+            Pass::Last { from } => {
+                let src = &levels[from];
+                let shown = Rectangle::<f64, BufferCoords>::new(
+                    (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
+                    (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
+                );
+                Draw { src, from: shown, dst: out, step: p.last, off: off(src, o / 2.0), times_as: CardStep::Last, is_new: is_out_new, part: None, bounds: [0.0; 4] }
+            }
+        })
+        .collect();
+    let filtered = filter(r, &p, &draws, fail);
     drop(draws);
-    Ok(out)
+    mark(Part::Filter);
+    // Pictures of a chain that failed may not all have been looked at: made again.
+    if filtered.is_err() {
+        chain.drop_of(key);
+    }
+    filtered
+}
+
+/// Places for parts of `sizes` (each on the grid) in rows in one picture, and its size: of the
+/// widths that hold one, two or more of them side by side, the one whose picture is smallest.
+fn pack(sizes: &[Size<i32, Physical>]) -> (Vec<Point<i32, Physical>>, Size<i32, Physical>) {
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse((sizes[i].h, sizes[i].w)));
+    let widest = sizes.iter().map(|s| s.w).max().unwrap_or(0);
+    let widths = order.iter().scan(0, |sum, &i| {
+        *sum += sizes[i].w;
+        Some(*sum)
+    });
+    let rows = |width: i32| {
+        let mut at = vec![Point::default(); sizes.len()];
+        let (mut x, mut y, mut row, mut used) = (0, 0, 0, 0);
+        for &i in &order {
+            let s = sizes[i];
+            if x + s.w > width {
+                (x, y, row) = (0, y + row, 0);
+            }
+            at[i] = Point::from((x, y));
+            x += s.w;
+            row = row.max(s.h);
+            used = used.max(x);
+        }
+        (at, Size::from((used, y + row)))
+    };
+    widths.chain([widest]).filter(|w| *w >= widest).map(rows).min_by_key(|(_, s)| (i64::from(s.w) * i64::from(s.h), s.w.max(s.h))).unwrap_or_default()
+}
+
+/// Writes the pictures of the blurs that wait: with their steps shared where there are two or
+/// more and the shared picture can be had, else each on its own. Returns the elements of
+/// those that got none, and why. A failure of the shared steps is told once, and there is no
+/// sharing until the working pictures are next freed.
+fn flush(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64, scratch: &mut Scratch, stats: &mut Stats) -> Vec<(usize, String)> {
+    let queue = std::mem::take(&mut scratch.queue);
+    if queue.is_empty() {
+        return Vec::new();
+    }
+    let t0 = Instant::now();
+    let is_shared = queue.len() > 1
+        && !scratch.is_sharing_off
+        && match share_steps(r, elems, scale, &queue, scratch, stats) {
+            Ok(is_shared) => is_shared,
+            Err(e) => {
+                tracing::warn!("material: the shared steps could not be drawn ({e}); each blur is made on its own");
+                (scratch.atlas, scratch.is_sharing_off) = (None, true);
+                false
+            }
+        };
+    let mut lost = Vec::new();
+    if !is_shared {
+        let n = levels(sigma_px(scale)).0;
+        for q in &queue {
+            scratch.room_for((q.region.size, n));
+            let done = if FAIL_WAITING.load(Ordering::Relaxed) {
+                Err("made to fail by the check".into())
+            } else {
+                alone(r, &elems[start(elems, q.index)..], scale, q, &mut scratch.gles_chain, stats)
+            };
+            if let Err(e) = done {
+                lost.push((q.index, e));
+            }
+        }
+    }
+    stats.timed(t0.elapsed() / u32::try_from(queue.len()).unwrap_or(1));
+    lost
+}
+
+/// The waiting blurs' steps taken together: what each reads drawn into its part of one
+/// picture, the filter's steps over every part with one picture bound a step, each tap held
+/// within its own part, and each blur's last step into its own picture. False: the shared
+/// picture would not fit, under the limit or on the card.
+fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64, queue: &[Pending], scratch: &mut Scratch, stats: &mut Stats) -> Result<bool, String> {
+    let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
+    let times = card_times::of(r);
+    let (n, o) = levels(sigma_px(scale));
+    // The last step reads the level past the picture's, which a very small scale has not.
+    if queue.iter().any(|q| q.level >= n as usize) {
+        return Ok(false);
+    }
+    let g = grid(scale);
+    let up = |v: i32| (v + g - 1) / g * g;
+    let sizes: Vec<Size<i32, Physical>> = queue.iter().map(|q| Size::from((up(q.region.size.w), up(q.region.size.h)))).collect();
+    let (places, need) = pack(&sizes);
+    let now = Instant::now();
+    let (size, roomy) = atlas_size(scratch.atlas.as_ref().map(|a| a.size), need, scratch.atlas.as_ref().and_then(|a| a.roomy), now);
+    // Grown past the limit by what it was before, it is made for what is asked now.
+    let count = n as usize + 1;
+    let size = if chain_bytes(size, count) > scratch.limit { atlas_size(None, need, None, now).0 } else { size };
+    if size.w > p.most || size.h > p.most || chain_bytes(size, count) > scratch.limit {
+        return Ok(false);
+    }
+    let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
+    let is_new = !scratch.atlas.as_ref().is_some_and(|a| a.size == size && a.levels.len() == count);
+    if is_new {
+        // The one before goes first: the two are never held at once.
+        scratch.atlas = None;
+    }
+    scratch.gles_chain.make_room(chain_bytes(size, count), scratch.limit);
+    if is_new {
+        let mut v = Vec::with_capacity(count);
+        for k in 0..=n {
+            v.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(halved(size, k))).map_err(|e| format!("{e:?}"))?);
+        }
+        if let Some(t) = &times {
+            t.textures(v.len());
+        }
+        stats.working_made += v.len() as u64;
+        r.with_context(|gl| {
+            for t in &v {
+                // SAFETY: the context is current; the textures are ours.
+                unsafe {
+                    gl.BindTexture(ffi::TEXTURE_2D, t.tex_id());
+                    clamp_and_smooth(gl);
+                }
+            }
+            // SAFETY: the context is current.
+            unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
+        })
+        .map_err(|e| format!("{e:?}"))?;
+        scratch.atlas = Some(Atlas { levels: v, size, used: now, roomy: None });
+    }
+    let atlas = scratch.atlas.as_mut().ok_or("no shared picture")?;
+    (atlas.used, atlas.roomy) = (now, roomy);
+    let levels = &mut atlas.levels;
+    stats.pieces += 1;
+    let area = |s: Size<i32, Physical>| s.w.max(0) as u64 * s.h.max(0) as u64;
+    stats.shared[0] += queue.len() as u64;
+    stats.shared[1] += sizes.iter().map(|s| area(*s)).sum::<u64>();
+    stats.shared[2] += area(size);
+    let level = queue.first().ok_or("nothing queued")?.level;
+    if let Some(t) = &times {
+        for q in queue {
+            for (step, written, taken) in cost(q.region.size, q.under.size, n as usize, level) {
+                t.pixels(step, written, taken);
+            }
+        }
+        t.mark(Part::Pictures);
+        t.begin_on(r, CardStep::Behind);
+    }
+    // What each reads, drawn as a picture of it alone has it, moved to its place. One frame.
+    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| {
+        let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| format!("{e:?}"))?;
+        frame.clear(BG.into(), &[Rectangle::from_size(size)]).map_err(|e| format!("{e:?}"))?;
+        for (q, place) in queue.iter().zip(&places) {
+            let part = Rect::new(*place, q.region.size);
+            let by = Point::from((q.region.loc.x - place.x, q.region.loc.y - place.y));
+            for e in elems[start(elems, q.index)..].iter().rev() {
+                let e = Moved { inner: e, by };
+                let to = e.geometry(Scale::from(scale));
+                let Some(mut seen) = clip(to, part) else { continue };
+                seen.loc -= to.loc;
+                e.draw(&mut frame, e.src(), to, &[seen], &[], None).map_err(|e| format!("{e:?}"))?;
+            }
+        }
+        frame.finish().map(|_| ()).map_err(|e| format!("{e:?}"))
+    });
+    if let Some(t) = &times {
+        t.end_on(r, CardStep::Behind);
+        t.mark(Part::Behind);
+    }
+    drawn?;
+    let (down, up_step) = p.within.ok_or("no programs for the shared steps")?;
+    // Part `i` at level `k`: where it is, and its taps' bounds in that level's picture.
+    let at_level = |i: usize, k: usize| Rect::new((places[i].x >> k, places[i].y >> k).into(), halved(queue[i].region.size, k as u32));
+    let bounds = |i: usize, k: usize| {
+        let (q, t) = (at_level(i, k), levels[k].size());
+        let (w, h) = (t.w as f32, t.h as f32);
+        [(q.loc.x as f32 + 0.5) / w, (q.loc.y as f32 + 0.5) / h, ((q.loc.x + q.size.w) as f32 - 0.5) / w, ((q.loc.y + q.size.h) as f32 - 0.5) / h]
+    };
+    let off = |t: &GlesTexture, o: f32| [o / t.size().w as f32, o / t.size().h as f32];
+    let from = |x: f64, y: f64, w: f64, h: f64| Rectangle::<f64, BufferCoords>::new((x, y).into(), (w, h).into());
+    let n = n as usize;
+    let mut draws: Vec<Draw<'_>> = Vec::new();
+    for k in 0..n {
+        for i in 0..queue.len() {
+            let (src, part) = (at_level(i, k), at_level(i, k + 1));
+            let shown = from(src.loc.x.into(), src.loc.y.into(), f64::from(part.size.w) * 2.0, f64::from(part.size.h) * 2.0);
+            draws.push(Draw { src: &levels[k], from: shown, dst: &levels[k + 1], step: down, off: off(&levels[k], o), times_as: CardStep::Halve, is_new, part: Some(part), bounds: bounds(i, k) });
+        }
+    }
+    for k in (level + 2..=n).rev() {
+        for i in 0..queue.len() {
+            let (src, part) = (at_level(i, k), at_level(i, k - 1));
+            let shown = from(src.loc.x.into(), src.loc.y.into(), f64::from(part.size.w) * 0.5, f64::from(part.size.h) * 0.5);
+            draws.push(Draw { src: &levels[k], from: shown, dst: &levels[k - 1], step: up_step, off: off(&levels[k], o / 2.0), times_as: CardStep::Double, is_new, part: Some(part), bounds: bounds(i, k) });
+        }
+    }
+    for (i, q) in queue.iter().enumerate() {
+        let k = level + 1;
+        let src = at_level(i, k);
+        let shown = from(
+            f64::from(src.loc.x) + f64::from(q.under.loc.x) * 0.5,
+            f64::from(src.loc.y) + f64::from(q.under.loc.y) * 0.5,
+            f64::from(q.under.size.w) * 0.5,
+            f64::from(q.under.size.h) * 0.5,
+        );
+        draws.push(Draw { src: &levels[k], from: shown, dst: &q.out, step: up_step, off: off(&levels[k], o / 2.0), times_as: CardStep::Double, is_new: q.is_out_new, part: None, bounds: bounds(i, k) });
+    }
+    let is_made_to_fail = FAIL_SHARE.load(Ordering::Relaxed) || queue.iter().any(|q| q.fail);
+    let filtered = filter(r, &p, &draws, is_made_to_fail);
+    drop(draws);
+    if let Some(t) = &times {
+        t.mark(Part::Filter);
+    }
+    filtered.map(|()| true)
+}
+
+/// What one blur asks of the driver, on a picture of next to nothing over nothing
+/// (card_times.rs, `calls`): its textures kept, its framebuffers, its steps and their
+/// programs, so that many calls and many pixels come apart.
+pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times::Load) -> Result<(), String> {
+    if !programs(r) {
+        return Err("no programs".into());
+    }
+    let at = Rectangle::from_size((CALLS_PX, CALLS_PX).into());
+    let parts = [PxPart::new(at, [0.0; 4])];
+    let (seen, inside) = ([at], [at]);
+    let job = Job { waits: None, region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, stops_at_two: true };
+    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, &mut Vec::new(), load.picture.take(), &mut Stats::default())?;
+    load.picture = Some(picture);
+    Ok(())
 }
 
 /// The blur of what is behind within the job's region, made on the CPU
@@ -2272,20 +3098,20 @@ fn blur_pixman(
     r: &mut PixmanRenderer,
     behind: &[OutElem<PixmanRenderer>],
     job: &Job<'_>,
-    scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
-) -> Result<PixmanTexture, String> {
+    scratch: &mut Sets<smithay::reexports::pixman::Image<'static, 'static>>,
+    stats: &mut Stats,
+) -> Result<(PixmanTexture, Rect), String> {
     if job.fail {
         return Err("made to fail by the check".into());
     }
     let (region, at) = (job.region, job.at);
     let size = region.size;
-    if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
-        *scratch = None;
+    let (img, _) = scratch.of((size, 0), picture_bytes(Rectangle::from_size(size)), || {
         let img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into())
             .map_err(|e| format!("{e:?}"))?;
-        *scratch = Some((size, img));
-    }
-    let img = &mut scratch.as_mut().ok_or("no scratch")?.1;
+        stats.working_made += 1;
+        Ok(img)
+    })?;
     let px = {
         let mut target = r.bind(img).map_err(|e| format!("{e:?}"))?;
         draw_behind::<PixmanRenderer>(r, &mut target, behind, region, job.scale)?;
@@ -2298,7 +3124,9 @@ fn blur_pixman(
     let inside = job.inside.map(rel);
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
     let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover)?;
-    r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))
+    let tex = r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))?;
+    stats.out_made += 1;
+    Ok((tex, at))
 }
 
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.
@@ -2988,6 +3816,26 @@ mod tests {
         assert!(d.take_refresh(), "off again with nothing told: one more frame asked");
     }
 
+    /// The shared picture grows in steps, is kept while the parts fit, and is made smaller only
+    /// once it has had over twice the room for `REST`.
+    #[test]
+    fn the_shared_picture_is_not_made_at_each_size() {
+        let s = |w: i32, h: i32| Size::<i32, Physical>::from((w, h));
+        let t0 = Instant::now();
+        assert_eq!(atlas_size(None, s(700, 300), None, t0), (s(768, 512), None));
+        // A window resized: every size that fits is the same picture.
+        for w in (400..760).step_by(20) {
+            assert_eq!(atlas_size(Some(s(768, 512)), s(w, 300), None, t0).0, s(768, 512), "{w}");
+        }
+        assert_eq!(atlas_size(Some(s(768, 512)), s(780, 300), None, t0), (s(1024, 512), None));
+        // Over twice the room: kept, then made for what is asked; less than twice forgets since when.
+        let (held, roomy) = atlas_size(Some(s(2048, 1024)), s(700, 300), None, t0);
+        assert_eq!((held, roomy), (s(2048, 1024), Some(t0)));
+        assert_eq!(atlas_size(Some(held), s(700, 300), roomy, t0 + REST / 2), (held, Some(t0)));
+        assert_eq!(atlas_size(Some(held), s(700, 300), roomy, t0 + REST), (s(768, 512), None));
+        assert_eq!(atlas_size(Some(held), s(1900, 900), roomy, t0 + REST), (held, None));
+    }
+
     /// Admitted pictures of another size go before any blur: held never passes what admission
     /// summed (front 0.9, middle 0.9, back 0.1 of an output becoming 0.9, 0.1, 0.9).
     #[test]
@@ -3029,6 +3877,26 @@ mod tests {
         let gone = Rectangle::new((900, 0).into(), (700, OUT).into());
         assert_eq!(drop_unfit(&mut entries, &[(0, gone)], 1.0, more), more);
         assert!(entries[&0].tex.is_none() && entries[&0].bytes == 0);
+    }
+
+    /// The sets of working pictures: one a size; the longest unused goes for room; all but the
+    /// last used once none was asked for in `REST`.
+    #[test]
+    fn working_pictures_are_kept_by_size() {
+        let key = |w: i32| (Size::from((w, 64)), 6);
+        let mut sets = Sets::<i32> { limit: 100, ..Sets::default() };
+        let ask = |sets: &mut Sets<i32>, w: i32| sets.of(key(w), 40, || Ok(w)).map(|(set, is_new)| (*set, is_new)).unwrap();
+        assert_eq!([ask(&mut sets, 1), ask(&mut sets, 2), ask(&mut sets, 1)], [(1, true), (2, true), (1, false)]);
+        assert_eq!(sets.bytes(), 80);
+        // No room for a third: the second goes, used longer ago than the first.
+        assert_eq!([ask(&mut sets, 3), ask(&mut sets, 1), ask(&mut sets, 2)], [(3, true), (1, false), (2, true)]);
+        assert_eq!(sets.bytes(), 80);
+        let used = sets.used.unwrap();
+        sets.rest(used);
+        assert_eq!((sets.bytes(), sets.rest_in(used)), (80, Some(REST)));
+        sets.rest(used + REST);
+        assert_eq!((sets.bytes(), sets.rest_in(used + REST)), (40, None));
+        assert!(!ask(&mut sets, 2).1, "the one held is the one used last");
     }
 
     /// A wide picture asks for the frame that lets it go, `REST` after its box last moved; one of
@@ -3108,6 +3976,28 @@ mod tests {
         assert_eq!((few, many), (50, 500));
     }
 
+    /// T1563: what one blur of a window that fills a 2560x1600 output costs, at the three
+    /// scales: a number here grows only when the filter does more, which is to be meant.
+    #[test]
+    fn a_blur_costs_these_passes_and_pixels() {
+        let out = Rect::from_size((2560, 1600).into());
+        // By scale: with the last step, the picture at the first level, and at the second.
+        for (scale, want) in [
+            (1.0, [(11, 10916000, 50468000), (10, 6820000, 17700000), (9, 5796000, 9508000)]),
+            (1.5, [(11, 10916000, 50468000), (10, 6820000, 17700000), (9, 5796000, 9508000)]),
+            (2.0, [(13, 10921000, 50505000), (12, 6825000, 17737000), (11, 5801000, 9545000)]),
+        ] {
+            let region = region_of(out, out, scale);
+            let n = levels(sigma_px(scale)).0 as usize;
+            for (level, want) in want.into_iter().enumerate() {
+                let picture = if level == 0 { out.size } else { level_of(region, out, level).size };
+                let c = cost(region.size, picture, n, level);
+                let got = (c.len(), c.iter().map(|s| s.1).sum::<u64>(), c.iter().map(|s| s.2).sum::<u64>());
+                assert_eq!(got, want, "scale {scale}, the picture at level {level}: passes, pixels written, pixels read");
+            }
+        }
+    }
+
     #[test]
     fn levels_follow_the_deviation() {
         assert_eq!(levels(31.0).0, 5);
@@ -3179,6 +4069,17 @@ mod tests {
         // The guard keeps both: a part far past it is brought to it, one within it is as it was.
         let (parts, _, _) = cut_to(&[seen], None, Rect::new((-500, -500).into(), (2000, 2000).into()));
         assert_eq!(parts, vec![seen]);
+    }
+
+    /// The filter's calls cannot be seen from here, so its source is read: a step makes no
+    /// invalidate, which the card is handed as work of its own, and clears instead.
+    #[test]
+    fn a_filter_step_clears_and_does_not_invalidate() {
+        let source = include_str!("blur.rs");
+        let from = source.find("\nfn filter(").expect("the filter");
+        let filter = &source[from..from + source[from..].find("\n}\n").expect("its end")];
+        assert!(!filter.contains("InvalidateFramebuffer("), "the filter invalidates");
+        assert!(filter.contains("gl.Clear(ffi::COLOR_BUFFER_BIT);"), "the filter does not clear");
     }
 
     /// Many rectangles that do not meet stay as they are; two that do become their union.

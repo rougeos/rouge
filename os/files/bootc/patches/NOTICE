@@ -1,0 +1,10 @@
+The patches in this folder change bootc (https://github.com/bootc-dev/bootc, version 1.17.6), which
+is under the MIT licence or the Apache License 2.0, at your option. Our changes are under the same
+two.
+
+What each patch changes, and why, is written at its head. In short:
+
+  0001  the state folder of a version that was dropped is removed before that version is used again
+  0002  the start-up partition is written to the disk around each change of a start entry
+
+They are applied when the image is built (os/elements/rouge/bootc.bst).

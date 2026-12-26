@@ -202,6 +202,11 @@ jobs:
       run: |
         python3 -I os/tools/service-check-test
         sudo python3 -I os/tools/service-check-test
+    # What the images no longer carry (T322): the check of it against
+    # made-up roots, a good one and each fault.
+    - &src-image-absent
+      name: Self-test of os/tools/image-absent
+      run: python3 -I os/tools/image-absent self-test
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
@@ -213,6 +218,11 @@ jobs:
     - &src-keepers-check
       name: Self-test of os/tools/keepers-check
       run: python3 -I os/tools/keepers-check self-test
+    # How long the keys of other people's app sources last (task T1172), on
+    # made-up keys; the image's own are read further down.
+    - &src-key-days
+      name: Self-test of os/tools/key-days
+      run: python3 -I os/tools/key-days self-test
     # The lab tag's decisions on each case (task T214), with no registry.
     - &src-lab-tag
       name: Self-test of os/tools/lab-tag
@@ -296,6 +306,11 @@ jobs:
     - &src-seal-image
       name: Self-test of os/tools/seal-image's refusal
       run: os/tools/seal-image-test
+    # The comparison of a unit's locks with its process (test G22, task
+    # T1692), over made-up mountinfo and status texts.
+    - &src-unit-locks
+      name: Self-test of os/tests/unit-locks-guest.py
+      run: python3 -I os/tests/test_unit_locks.py
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -639,14 +654,16 @@ jobs:
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
       run: |
         t0=$(date +%s)
-        # One element at a time (buildstream.conf). Composing the three
-        # images side by side was tried (task T084, base run 50188942226):
-        # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
-        # instead of about 11; on aarch64 two took 5.5 instead of 7.
+        # Two elements at once (T592): on a first build of a branch, with all
+        # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
+        # instead of 1132 on aarch64 (runs 51845616253 and 51850416736, the
+        # same tree). Each element takes a third to a half longer, the whole
+        # less. Not more than two: three images composed side by side took 17
+        # to 18 minutes each on x86_64 instead of 3.5 (T084, run 50188942226).
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -1635,8 +1652,10 @@ jobs:
     # What needs no image: the same steps as in "lint (sources)", which says
     # a fault in the run's first minute.
     - *src-services-checker
+    - *src-image-absent
     - *src-product-absence-check
     - *src-keepers-check
+    - *src-key-days
     - *src-lab-tag
     - *src-version-helper-and-oci-labels
     - *src-every-element-is-in-own-elements
@@ -1654,6 +1673,7 @@ jobs:
     - *src-rouge-update
     - *src-initramfs-check
     - *src-seal-image
+    - *src-unit-locks
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1768,6 +1788,8 @@ jobs:
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,
         # which every image must then carry.
         python3 -I os/tests/test_machine_secret.py
+        # What the computer itself remembers (T863): which files are refused.
+        python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
         # A variant's boot bundle on the EFI partition (T261): the manifest,
@@ -1779,6 +1801,8 @@ jobs:
         # from the repository's npm workspace (os/files/kit-launcher/
         # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
         python3 -I os/tests/test_node_modules.py
+        # What a store reads of our apps, and what publishing refuses (T669).
+        python3 -I os/tests/test_app_catalogue.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done
@@ -1864,7 +1888,7 @@ jobs:
             sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes /usr/share/rouge/gpu/nvidia.mounts 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -1940,10 +1964,15 @@ jobs:
           echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
         grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+    # A step of its own, as the ones after it: "Lint and measure" is at the
+    # length GitHub allows for one step's script (21,000 characters).
+    - name: The initramfs of each image
+      run: |
+        arch=${{ matrix.arch }}
         # The initramfs, by part, and the guard of spec 24 section 12.12:
         # every driver for a disk or its controller in the list, and every
         # module's dependencies, are in it. The file list is kept for a diff.
-        for v in $products rouge-test; do
+        for v in $PRODUCTS rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
@@ -1962,6 +1991,31 @@ jobs:
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
         done
+    - name: The graphics card in containers
+      run: |
+        # The description of the graphics cards for containers (task T1562):
+        # in every image, the udev rule and its program, and the program's
+        # logic run in the image itself against made-up trees (no card needed).
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} udevadm verify --resolve-names=never /usr/lib/udev/rules.d/61-rouge-gpu-cdi.rules | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} python3 -I /t/gpu-cdi.py /usr/libexec/rouge/gpu-cdi | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Every file a container that asks for Nvidia's card is given is in
+        # the image: Podman starts no container over one that is missing
+        # (nvidia/userspace.bst writes the list).
+        [ -n "${NVIDIA_IMAGE:-}" ] || exit 0
+        for v in rouge-nvidia rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'n=0; while read -r host inside; do
+              test -f "$host" || { echo "nvidia.mounts names $host, which is not in the image"; exit 1; }; n=$((n+1))
+            done < /usr/share/rouge/gpu/nvidia.mounts; test $n -gt 0 && echo "nvidia.mounts: all $n files are there"' | tee -a out/image-${{ matrix.arch }}.txt
+          # And the computing and video libraries load there.
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for l in libcuda.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4 \
+              libnvidia-nvvm70.so.4 libnvcuvid.so.1 libnvidia-encode.so.1 libnvidia-opticalflow.so.1; do
+              /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+              if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+              echo "$l: all needed libraries found"
+            done' | tee -a out/image-${{ matrix.arch }}.txt
+        done
     # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
     # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
     # characters for a step's script, past which the whole file is refused.
@@ -1969,7 +2023,7 @@ jobs:
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
     # above the ceiling and the grants' folders are root's alone.
-    - name: Flatpak ceiling of each image
+    - name: Flatpak ceiling and app sources' keys of each image
       run: |
         for v in $PRODUCTS rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
@@ -1977,6 +2031,44 @@ jobs:
             sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+          # Flathub's key ends one day, and then nothing installs from there:
+          # a build says so 60 days before (task T1172).
+          sudo podman run --rm --network none -v "$PWD/os/tools/key-days:/tmp/key-days:ro" localhost/$v:${{ matrix.arch }} \
+            /usr/bin/python3 -I /tmp/key-days check /usr/share/rouge/flatpak/remotes 2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a signing key it carries ends soon, or it carries none" >&2; exit 1; }
+        done
+    # What was removed stays removed, and what must be beside it is there
+    # (task T322, os/tools/image-absent). A step of its own: "Lint and
+    # measure" is at GitHub's limit for one run block.
+    - name: Removed files stay removed, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/image-absent:/tmp/image-absent:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/image-absent check 2>&1 \
+            | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
+        done
+    # The picture of start-up (T217, D424): every image holds it, and the
+    # product images alone start quietly, so that it stays on screen. The
+    # signed start file is checked at sealing and in integrity.yml. A step of
+    # its own: "Lint and measure" is at GitHub's limit for one run block.
+    - name: Quiet start and its picture, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          r=$(mktemp -d)
+          mkdir -p "$r/usr/lib"
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          sudo podman cp "$cid:/usr/lib/bootc" "$r/usr/lib/"
+          sudo podman rm -f "$cid" >/dev/null
+          quiet=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }} \
+            | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["quiet_start"]))')
+          sudo rm -rf "$r"
+          want='["quiet", "loglevel=3", "vt.global_cursor_default=0"]'
+          [ "$v" = rouge-test ] && want='[]'
+          echo "quiet_start_$v=$quiet" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "$quiet" = "$want" ] || { echo "$v: quiet start words are $quiet, not $want" >&2; exit 1; }
+          sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} test -s /usr/share/rouge/splash.bmp \
+            || { echo "$v: no picture of start-up (/usr/share/rouge/splash.bmp)" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig

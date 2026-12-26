@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T02:01Z
+updated: 2026-12-26T12:13Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T277
@@ -21,17 +21,23 @@ In the metadata of Flathub's 4,224 apps, about 90 declare such a name. Not known
 
 ## Choice
 
-Which extra names may an app from Flathub use?
+You asked why some apps need a second name, what they get from it, and how an app can have another name than its Flatpak id. Which extra names may an app use?
 
-Programs find each other by name. Today an app may use only the name made from its own id. 95 of Flathub's 4,224 apps ask for another one.
+**Two different kinds of name.** The Flatpak id is the label on the package; whoever packages the app chooses it. The other name is one a running program asks for. Every person has a switchboard, the bus, over which programs send each other messages. A program tells it "I am the one called X", and messages for X then go to that program. Only one program can hold a name at a time. The name is written in the program's own code, often years before Flatpak existed, so the two need not match.
 
-We tried 22 of them on our image. Six do not open without it: LibreOffice, gThumb, BleachBit, Gopeed, Virtual Machine Manager and KDE's calendar. LibreWolf, Zen and Zotero open, but a link from another app fails. Most of the others lose nothing.
+**LibreOffice as the example.** Its package is called `org.libreoffice.LibreOffice`. Its code asks for `org.libreoffice.LibreOfficeIpc0`. When you open a second document, the new start finds that name taken, hands the document to the LibreOffice that is already open, and ends.
 
-I recommend this: a name that begins with the app's own id is given at once, which starts LibreOffice. Any other name comes from a short list in the OS that ties it to one app. The list would begin with 13 apps.
+**What apps get from it.** 95 of Flathub's 4,224 apps ask for such a name:
+- about half, to stay a single copy, as LibreOffice does
+- about 23, for an icon in the menu bar
+- about 12, because the app is several programs that call each other
+- a few to offer a service, use a sound card or go by another program's name
 
-What it costs: an app we have not listed stays broken until an OS update. The desktop will say that it could not open, instead of nothing.
+**Why it fails here.** Flatpak puts a guard between an app and the switchboard. Ours lets an app use only its own id and names below it. LibreOffice gets a no, takes it for a fault and quits without a word. Six of the 22 apps we tried do not open for this reason.
 
-Giving every app the names it asks for would help 65 apps at once. But in our trial another app could then take LibreOffice's place.
+**Why not simply say yes to all.** The name is how other programs find an app. In our trial another app could take LibreOffice's name first, and would then have received what was meant for it. Usual Linux allows this.
+
+My recommendation: a name that begins with the app's own id is given at once, which starts LibreOffice. Any other name comes from a short list in the OS that ties it to one app; it would begin with 13 apps. An app we have not listed stays broken until an OS update, and the desktop will say that it could not open.
 
 Three things stay refused in each choice: being the computer's password store, taking a sound card for itself, and all of KDE's names at once.
 
@@ -39,6 +45,8 @@ Three things stay refused in each choice: being the computer's password store, t
 2. Only names from our list
 3. Names of the same maker's web domain at once
 4. Every name the app asks for, but for a protected list
+
+Lean: 1
 
 ## Done when
 
@@ -76,3 +84,5 @@ Three things stay refused in each choice: being the computer's password store, t
 - 2026-12-24T01:55Z checked: The most used of these apps are tried on the image with the name refused and with it given: starts, works, or loses something, and what
 - 2026-12-24T01:55Z checked: The ways are compared (names a package declares, less a protected list; names of the same maker; a list in the image), with what each lets one app do to another
 - 2026-12-24T02:01Z asked: Which extra names may an app from Flathub use? Programs find each other by name. Today an app may use only the name made from its own id. 95 of Flathub's 4,224 apps ask for another one. We tried 22 of them on our image. Six do not open without it: LibreOffice, gThumb, BleachBit, Gopeed, Virtual Machine Manager and KDE's calendar. LibreWolf, Zen and Zotero open, but a link from another app fails. Most of the others lose nothing. I recommend this: a name that begins with the app's own id is given at once, which starts LibreOffice. Any other name comes from a short list in the OS that ties it to one app. The list would begin with 13 apps. What it costs: an app we have not listed stays broken until an OS update. The desktop will say that it could not open, instead of nothing. Giving every app the names it asks for would help 65 apps at once. But in our trial another app could then take LibreOffice's place. Three things stay refused in each choice: being the computer's password store, taking a sound card for itself, and all of KDE's names at once. (1: Names that begin with the app's own id at once, any other from our list (Recommended); 2: Only names from our list; 3: Names of the same maker's web domain at once; 4: Every name the app asks for, but for a protected list)
+- 2026-12-26T12:12Z answered: Explain the problem better. Why do some apps need this? What do they get from it? How does it even work under the hood... like how can an app have a different name than its flatpak ID?
+- 2026-12-26T12:13Z asked: You asked why some apps need a second name, what they get from it, and how an app can have another name than its Flatpak id. Which extra names may an app use? **Two different kinds of name.** The Flatpak id is the label on the package; whoever packages the app chooses it. The other name is one a running program asks for. Every person has a switchboard, the bus, over which programs send each other messages. A program tells it "I am the one called X", and messages for X then go to that program. Only one program can hold a name at a time. The name is written in the program's own code, often years before Flatpak existed, so the two need not match. **LibreOffice as the example.** Its package is called `org.libreoffice.LibreOffice`. Its code asks for `org.libreoffice.LibreOfficeIpc0`. When you open a second document, the new start finds that name taken, hands the document to the LibreOffice that is already open, and ends. **What apps get from it.** 95 of Flathub's 4,224 apps ask for such a name: - about half, to stay a single copy, as LibreOffice does - about 23, for an icon in the menu bar - about 12, because the app is several programs that call each other - a few to offer a service, use a sound card or go by another program's name **Why it fails here.** Flatpak puts a guard between an app and the switchboard. Ours lets an app use only its own id and names below it. LibreOffice gets a no, takes it for a fault and quits without a word. Six of the 22 apps we tried do not open for this reason. **Why not simply say yes to all.** The name is how other programs find an app. In our trial another app could take LibreOffice's name first, and would then have received what was meant for it. Usual Linux allows this. My recommendation: a name that begins with the app's own id is given at once, which starts LibreOffice. Any other name comes from a short list in the OS that ties it to one app; it would begin with 13 apps. An app we have not listed stays broken until an OS update, and the desktop will say that it could not open. Three things stay refused in each choice: being the computer's password store, taking a sound card for itself, and all of KDE's names at once. (1: Names that begin with the app's own id at once, any other from our list (Recommended); 2: Only names from our list; 3: Names of the same maker's web domain at once; 4: Every name the app asks for, but for a protected list)

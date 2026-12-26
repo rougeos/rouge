@@ -1091,5 +1091,35 @@ with tempfile.TemporaryDirectory() as esp:
     check("a boot file that reads back differently is seen", list(before) == ["EFI/Linux/a.efi"]
           and ri.boot_files(esp) != before, before)
 
+# -- the metadata's room -----------------------------------------------------------
+def room(code, out, err=""):
+    ran, said, kept = [], [], (ri.sh, ri.say)
+    ri.sh = lambda *a, **k: ran.append(a) or ri.Ran(code if a[0] == "rouge-metadata-room" else 0, out, err)
+    ri.say = said.append
+    try:
+        ri.make_metadata_room("/top")
+    finally:
+        ri.sh, ri.say = kept
+    return ran, " ".join(said)
+
+
+ran, said = room(0, "metadata room: 512 of 512 MiB held, 512 MiB of it now")
+check("the room is made after the deleted subvolume is cleaned",
+      ran == [("btrfs", "subvolume", "sync", "/top"), ("rouge-metadata-room", "/top")], ran)
+check("the room made", "512 of 512" in said and "not made" not in said, said)
+try:
+    room(3, "metadata room: 256 of 512 MiB held")
+    short = None
+except ri.RoomShort as e:
+    short = e
+check("a room not all there fails the installation", short and "bookkeeping" in str(short)
+      and "256 of 512" in short.detail, short)
+ran, said = room(1, "", "metadata room: no such thing")
+check("any other failure is said and the installation goes on", "not made here" in said and "no such thing" in said, said)
+r, seen = drive(patches=[("table", lambda self, *a: None)],
+                tool=failing((lambda n, a: n == "rouge-metadata-room", ri.RoomShort("short"))))
+check("and is told in its own words", told(r, failed=True, code="room_short", nothing_written=False)
+      and r["why"] == ri.RoomShort.sentence, r)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

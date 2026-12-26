@@ -220,7 +220,7 @@ The state of our build, first measured in week two ([08](08-base-build.md) secti
 
 - bootc 1.17.6 with its composefs backend, and systemd-boot.
 - **The D101 layout**: an EFI system partition plus one btrfs partition, the OS in its own subvolume (`@os`), no BIOS-boot partition. The signed command line cannot name a disk, so the root is found by its partition type and the command line adds `rootflags=subvol=@os`. The sealed image therefore boots only from that layout ([08](08-base-build.md) section 6.3).
-- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs is still generic, so one UKI is 253 MB.
+- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs holds only what finds the disk, so one UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12).
 - **The OS fingerprint on the signed command line** (2.5): `composefs.digest=v1-sha512-12:<hex>`, with the older `composefs=<hex>` as a fallback. The sealing step refuses a command line whose digest carries the `?` that would make fs-verity optional.
 - **Our own kernel**: every module signed, unsigned modules refused (`MODULE_SIG_FORCE`), and `lockdown=integrity` and `module.sig_enforce=1` on the signed command line (2.4).
 - **`/etc` and `/var` in memory** (2.6).
@@ -355,8 +355,8 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
-- **Proposed (task T054): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
-- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is 253 MB on x86_64, so the ESP holds three: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
+- **Decided ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
+- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12), so the ESP has ample room for the three it must hold: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
 
@@ -968,6 +968,8 @@ The signing job is deliberately small: it receives artifacts and digests, not bu
 
 ### 7.1 Getting our key onto a user's machine
 
+**Decided (D428, 2026-12-26):** the first installer asks for this step, leads the person through it, and goes on without it after one more confirmation.
+
 | Route | How | Verdict |
 | --- | --- | --- |
 | **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (Microsoft's, so its dbx updates keep working, and ours); db (our certificate plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
@@ -1051,7 +1053,7 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
 1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged. Not built.** The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
+2. **Our image signature, before anything is staged. Not on `main` yet** (T1546; the public test image comes first, with test keys of its own, D429). The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
 3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.
@@ -1062,7 +1064,7 @@ A downloaded update is to be checked four times before it can affect the machine
 **If a download is damaged or tampered with:**
 
 - A check that fails stages nothing: the running system is unchanged.
-- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). Returning to it by itself needs boot counting: not built (Q156).
+- A tampered layer that somehow got staged fails at boot. The previous version stays bootable (`os/files/update/rouge-update`). The computer returns to it by itself after three failed starts ([D416](../decisions/D416-a-version-that-does-not-start-is-left.md)).
 
 **Until check 2 is built, an update channel carries TEST images only,** never a product image (Q132). It is in its first tests (T1546).
 

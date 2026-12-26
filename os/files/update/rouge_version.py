@@ -44,6 +44,7 @@ LABEL = "org.opencontainers.image.version"
 # versions oldest first, separated by commas.
 STEPS_LABEL = "org.rouge.update.steps"
 STEPS_MAX = 32
+STEPS_FILE_MAX = 64 << 10
 
 
 def parse(text):
@@ -137,6 +138,16 @@ def read_steps(text, own=None):
     return check_steps([line for line in lines if line], own)
 
 
+def read_steps_file(path, own=None):
+    """read_steps() of the file at `path`; one longer than STEPS_FILE_MAX is
+    refused, not cut."""
+    with open(path, "rb") as f:
+        data = f.read(STEPS_FILE_MAX + 1)
+    if len(data) > STEPS_FILE_MAX:
+        raise ValueError(f"{path} is longer than {STEPS_FILE_MAX} bytes")
+    return read_steps(data.decode(), own)
+
+
 def label_steps(label, own=None):
     """The versions of an image's label (None or "": none)."""
     return check_steps(label.split(",") if label else [], own)
@@ -210,6 +221,16 @@ def self_test():
                 f.write(f"{a}\n")
             r = sealing(d)
             check("sealing: the list becomes the label", (r.returncode, r.stdout), (0, f"org.rouge.update.steps={a}"))
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "steps")
+        for size, takes in ((STEPS_FILE_MAX, True), (STEPS_FILE_MAX + 1, False)):
+            with open(p, "w") as f:
+                f.write(f"{a}\n#".ljust(size, "x"))
+            try:
+                got = read_steps_file(p) == [a]
+            except ValueError:
+                got = False
+            check(f"a list file of {size} bytes", got, takes)
     for bad in (0, -1, True, "5"):
         try:
             make(1797897600, bad)
@@ -254,8 +275,7 @@ def main(args):
             print(title(args[1]))
             return 0
         if args[:1] == ["steps"] and len(args) in (2, 3):
-            with open(args[1]) as f:
-                listed = read_steps(f.read(64 << 10), args[2] if len(args) == 3 else None)
+            listed = read_steps_file(args[1], args[2] if len(args) == 3 else None)
             print(",".join(listed))
             return 0
         if args == ["sort"]:

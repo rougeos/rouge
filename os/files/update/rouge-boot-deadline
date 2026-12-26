@@ -7,6 +7,7 @@ vars=${ROUGE_TEST_EFIVARS:-/sys/firmware/efi/efivars}
 mounts=${ROUGE_TEST_MOUNTINFO:-/proc/self/mountinfo}
 systemctl=${ROUGE_TEST_SYSTEMCTL:-systemctl}
 kmsg=${ROUGE_TEST_KMSG:-/dev/kmsg}
+limit=${ROUGE_TEST_LIMIT:-20}
 
 say() {
     printf 'rouge-boot-deadline: %s\n' "$2"
@@ -16,7 +17,8 @@ say() {
 # A start the boot loader does not count: nothing to do.
 [ -e "$vars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" ] || exit 0
 # The check has passed: the start is good, whatever is still to be written.
-"$systemctl" is-active --quiet rouge-boot-check.service && exit 0
+# Not answered in time: not known to be good.
+timeout "$limit" "$systemctl" is-active --quiet rouge-boot-check.service && exit 0
 # A person's folder is open (a mount at /home/NAME): never restart then.
 if [ -r "$mounts" ]; then
     while read -r _ _ _ _ point _; do
@@ -27,4 +29,4 @@ if [ -r "$mounts" ]; then
     done <"$mounts"
 fi
 say 2 "the start is not good in time: restarting"
-"$systemctl" reboot --force || "$systemctl" reboot --force --force
+timeout "$limit" "$systemctl" reboot --force || "$systemctl" reboot --force --force

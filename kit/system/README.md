@@ -48,7 +48,7 @@ apart at most, and the apps' folders, read again every five minutes. Between two
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
 the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
 loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
-input's; for storage the one on its watch and timer, which the service's renewal wakes every 20 s, and the input's. The checks below count their wakeups.
+input's; for storage the one on its watch and timer, which the service's renewal wakes every 10 s, and the input's. The checks below count their wakeups.
 
 ## The families
 
@@ -67,7 +67,7 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
   it is gone. A timer on that clock waits for the moment, so a computer that slept says so as it
   wakes. A `taken` later than now is not understood.
 - **Lines.** `serial` and `taken` are not in them, and a line is written only when it says something
-  else than the last one. The service's renewal every 20 s renews the age and says nothing.
+  else than the last one. The service's renewal every 10 s renews the age and says nothing.
 - **Watching.** The file is opened by its name each time, as it is replaced by a rename. Its folder
   is watched; with no folder, the nearest parent that is there. So the account must be able to
   read the folder. Where no watch can be had the helper ends (`unknown`, started again as above).
@@ -124,6 +124,30 @@ vector and never through a shell, and links no library of theirs:
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
+
+#### `sound.levels.N`
+
+What the default output plays as `N` numbers (1 to 8), for a visualizer
+(`helper/src/levels.rs`; why, and what it costs:
+[docs/proposals/live-visualizer.md](../docs/proposals/live-visualizer.md)). No sound is kept or
+passed on. It is served only while watched: `{"watch":["sound.levels.5"]}`.
+
+- The value: `{"bands":[…]}`, low to high, each 0 to 1 with two decimals. The bands are equally
+  many octaves wide, from 40 Hz to 12 kHz. At most 25 lines a second, and none where nothing
+  changed. A first line of zeros comes at once.
+- **The tool.** `pw-record` reads the output's monitor, `node.passive`, so that it never keeps an
+  output running: with nothing playing it writes nothing, and nothing wakes. 200 ms with no data
+  is told as zeros, once. It runs while something is watched, and follows the default output by
+  itself. It asks for a long cycle (`--latency 1s`), so that the server's stays what the players
+  ask for.
+- **The numbers.** A window of 2048 samples at 48 kHz (Hann), one transform of our own. A band's
+  loudness is its power in dB below a full-scale sine, with 3 dB an octave added above 1 kHz.
+  One reference for all bands follows the loudest, falling 2 dB a second, not below -40 dB; 30 dB
+  under it is 0, and so is anything below -70 dB. A level rises at once and falls at most 2.5 a
+  second.
+- When the tool ends it is started again after 1 second, doubled to 60; an output that appears
+  starts it at once. A tool that writes far faster than sound is ended. Not installed, the value is
+  `noService`.
 
 ### `player`
 
@@ -408,7 +432,7 @@ change comes whole in the manager's own signals, and nothing is read again but a
   follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
   Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
   said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
-  source (systemd 261) and is not recorded from an image yet.
+  source (systemd 261), and was recorded twice on an image on the test PC, on 2026-12-24.
 - **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
   60, and what was being ended still is: a manager that is slow is when that is needed.
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
@@ -538,6 +562,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
 python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/storage.py target/release     # the storage family, on files written as the service writes them
@@ -612,8 +637,12 @@ share no bus, path or process name with another.
   unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
   rest with no wakeup; the session manager gone and back; the server gone (no service), the
   monitor started again, the server back; the input closed ending the monitor too; no tool at all.
+- `tests/levels.py` runs `sound.levels` with a stand-in `pw-record` that writes sounds made by the
+  check: a low tone moves the low band and not the high one, a high tone the other way, silence
+  none, half as loud reads lower, quiet music reads well; the fall and the rate; data that stops;
+  no tool unwatched; a tool that ends, floods or is not installed.
 - `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
-  remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
+  remote build machine or a hosted runner (the workflow's container has none): PipeWire and WirePlumber fetched into
   SCRATCH from the container's distribution, nothing installed.
 - `tests/apps.py` runs the helper's apps family on folders made for it, laid out as on our image
   (`KIT_SYSTEM_IMAGE` stands for `/usr`). The cases: who names an id; the session's language; a

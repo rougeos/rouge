@@ -961,6 +961,23 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None, li
     return Ran(p.returncode, out, err)
 
 
+def make_metadata_room(top):
+    """Room for the new partition's metadata (spec 26 section 10), so that no
+    first start waits for it. A run with no time limit ends with 3 where the
+    room is not all there, and a disk built short is not installed. Any other
+    failure is said and the installation goes on: a start tries again."""
+    # The staging subvolume just deleted holds its space until btrfs has
+    # cleaned it.
+    sh("btrfs", "subvolume", "sync", top, check=False)
+    r = sh("rouge-metadata-room", top, check=False)
+    if r.returncode == 3:
+        raise RoomShort(detail=f"rouge-metadata-room: {(r.stderr or r.stdout).strip()[-600:]}")
+    if r.returncode:
+        say(f"the metadata's room was not made here, a start tries again: {(r.stderr or r.stdout).strip()[-300:]}")
+    else:
+        say(r.stdout.strip()[-300:])
+
+
 def read(path):
     with open(path) as f:
         return f.read().strip()
@@ -1388,12 +1405,29 @@ def boot_files(esp):
     return found
 
 
-class DiscardStuck(Refuse):
+class Told(Refuse):
+    """A failure that the screens are told of in its own words: code names it
+    for them, sentence says it."""
+
+    def __init__(self, detail):
+        super().__init__(self.sentence, detail=detail)
+
+
+class DiscardStuck(Told):
     """A discard that did not end and could not be stopped."""
+    code = "discard_stuck"
+    sentence = ("the disk did not finish discarding its old contents, and that could not be stopped: switch the "
+                "computer off before the disk is used again")
 
 
-DISCARD_STUCK = ("the disk did not finish discarding its old contents, and that could not be stopped: switch the "
-                 "computer off before the disk is used again")
+class RoomShort(Told):
+    """The new partition has not the room its bookkeeping needs."""
+    code = "room_short"
+    sentence = ("the disk has not the room its file system needs for its own bookkeeping, so it is not installed: "
+                "use a larger disk, or another one")
+
+
+TOLD = {c.code: c.sentence for c in (DiscardStuck, RoomShort)}
 
 
 class Install:
@@ -1617,15 +1651,8 @@ class Install:
             sh("umount", "--recursive", m)
             self.mounts.remove(m)
         sh("btrfs", "-q", "subvolume", "delete", st)
-        # Room for the new partition's metadata (spec 26 section 10), so that
-        # no first start waits for it. If it fails here, the first start does it.
         self.phase = "installed; the metadata's room being made"
-        r = sh("rouge-metadata-room", top, check=False)
-        if r.returncode:
-            journal(f"rouge-metadata-room: {r.stderr.strip()[-600:]}")
-            say("the metadata's room was not made here; the first start makes it")
-        else:
-            say(r.stdout.strip()[-300:])
+        make_metadata_room(top)
         if self.keys:
             self.phase = "installed; the SSH keys being written"
             self.doing = "write the SSH keys"
@@ -1763,7 +1790,7 @@ class Install:
                 # What it still has under way could land on what is written
                 # next.
                 if getattr(e, "still_there", True):
-                    raise DiscardStuck(DISCARD_STUCK, detail=f"blkdiscard {p} is still there after it was killed")
+                    raise DiscardStuck(f"blkdiscard {p} is still there after it was killed")
                 journal(f"blkdiscard {p}: did not end in {DISCARD_SECONDS} s; going on without it")
                 return
             if r.returncode:
@@ -1874,7 +1901,7 @@ def execute(t, o, keys, arch, image):
         except Exception:  # noqa: BLE001
             pass
         return {"failed": True, "stopped": isinstance(e, Stopped), "why": str(e) if own else f"it could not {inst.doing}",
-                "code": "discard_stuck" if isinstance(e, DiscardStuck) else None,
+                "code": e.code if isinstance(e, Told) else None,
                 "nothing_written": not SIGNALS["writing"]}
     SIGNALS["hold"] = False
     return {"failed": False, "seconds": time.time() - started, "image_seconds": pull, "install_seconds": install,
