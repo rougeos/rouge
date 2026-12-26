@@ -41,3 +41,8 @@ config:
            --kver "${version}" \
            "%{install-root}/usr/lib/modules/${version}/initramfs.img"
     lsinitrd "%{install-root}/usr/lib/modules/${version}/initramfs.img" | grep -E 'bootc|initramfs-setup' 
+    # The hook of a start that fails is in (T1540), and the running system's
+    # way for emergency mode, whose program is not here, is not.
+    contents="$(lsinitrd "%{install-root}/usr/lib/modules/${version}/initramfs.img")"
+    echo "${contents}" | grep -q 'shutdown-emergency/50-rouge-boot-failed.sh'
+    if echo "${contents}" | grep -q '50-rouge-boot-failed.conf'; then exit 1; fi

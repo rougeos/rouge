@@ -39,6 +39,8 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the two shells are started by failure only, and the clearing unit has a condition on the variables.
 
+In the initramfs a failure ends in dracut's emergency script, which restarts (`rd.shell=0`). Just before, the hook of `90rouge-boot-failed` counts in the same way (letter `D`): it mounts the EFI partition the loader started from, and renames the entry. It acts only on an entry of bootc's, so not on the installer's stick.
+
 ## The words and the address
 
 `words.en` holds both screens; `address` holds where to get help, which is also in the QR code (`https://ADDRESS?code=CODE`, nothing else: no serial number, nothing that names the computer). The build writes both into the program and refuses what cannot be shown.

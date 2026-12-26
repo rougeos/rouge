@@ -2994,11 +2994,14 @@ def t_trial_good():
            "of the EFI partition (but systemd's random seed)", "pass" if ok else "fail", "\n".join(ev))
 
 
-def t_trial_failed():
-    """G4: a good version that stops in emergency mode at every start (a unit
-    of this test's, on that version alone) is counted by itself and left
-    after three starts; it is set aside once the other one is good."""
-    tid = "G4"
+def t_trial_failed(tid="G4", where="B"):
+    """G4, G5: a good version that stops in emergency mode at every start (a
+    unit of this test's, on that version alone), in the running system (G4) or
+    in the initramfs (G5), is counted by itself and left after three starts;
+    it is set aside once the other one is good."""
+    initrd = where == "D"
+    before = "initrd-root-fs.target" if initrd else "local-fs.target"
+    side = "" if initrd else "!"
     ev, ok = [], True
     m = Machine(tid, overlay(tid))
     v = m.start()
@@ -3023,10 +3026,10 @@ def t_trial_failed():
         m.extra_args = (
             credential("systemd.extra-unit.rouge-test-fail.service",
                        f"[Unit]\nDefaultDependencies=no\nConditionKernelCommandLine={word}\n"
-                       "Before=local-fs.target\nOnFailure=emergency.target\n"
+                       f"ConditionPathExists={side}/etc/initrd-release\nBefore={before}\nOnFailure=emergency.target\n"
                        "OnFailureJobMode=replace-irreversibly\n"
                        "[Service]\nType=oneshot\nExecStart=/usr/bin/false\n")
-            + credential("systemd.unit-dropin.local-fs.target~70-rouge-test",
+            + credential(f"systemd.unit-dropin.{before}~70-rouge-test",
                          "[Unit]\nWants=rouge-test-fail.service\n"))
         v = m.start()
         ok &= went_back(v, a, 0, 900)
@@ -3034,7 +3037,8 @@ def t_trial_failed():
         wait_for(v, "systemctl show -P ActiveState rouge-boot-clear.service", r"^inactive$", 120)
         noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
         ev.append(f"starts until A ran: {starts}; noted: {noted}")
-        ok &= starts == 4 and "RougeStartFailed = B " in noted and "rouge-test-fail.service" in noted
+        ok &= starts == 4 and f"RougeStartFailed = {where} " in noted
+        ok &= initrd or "rouge-test-fail.service" in noted
         ok &= trial_end(v, a, x, ev, "after going back")
         # A good computer's start runs nothing of this and writes nothing.
         _, before = v.run(ESP_CMD)
@@ -3053,7 +3057,8 @@ def t_trial_failed():
         ev.append(f"harness error: {e!r}")
     finally:
         m.stop()
-    record(tid, "A good version that stops in emergency mode is counted and left; a good start writes nothing",
+    record(tid, f"A good version that fails {'in the initramfs' if initrd else 'in emergency mode'} is counted and "
+                "left; a good start writes nothing",
            "Three starts of the version end in emergency mode and restart by themselves; then A runs; what failed was "
            "written down and is noted and removed once A is good; X is set aside as not started; the next ordinary "
            "start runs nothing of this, leaves no variable of ours and changes no file of the EFI partition",
@@ -3369,7 +3374,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1 and G4; panic: G2 (both: tags two, panic); "
+                    help="G: a version on trial (task T054). good: G1, G4 and G5; panic: G2 (both: tags two, panic); "
                          "never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -3418,6 +3423,7 @@ def main():
         if A.trial == "good":
             t_trial_good()
             t_trial_failed()
+            t_trial_failed("G5", "D")
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":
