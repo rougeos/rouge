@@ -2540,7 +2540,7 @@ impl Comp {
         if !self.screens[screen].material_timer
             && self.is_in_front()
             && !self.lock.is_shut()
-            && let Some(wait) = self.backend.material_wakes_in()
+            && let Some(wait) = self.backend.material_wakes_in(screen)
         {
             self.screens[screen].material_timer = self
                 .handle
@@ -2589,7 +2589,7 @@ impl Comp {
     /// for the first time gets its feedback for this frame.
     pub fn update_primary_outputs(&mut self, screen: ScreenId, states: &RenderElementStates) {
         let output = self.screens[screen].output.clone();
-        let through = self.backend.seen_through();
+        let through = self.backend.seen_through(screen);
         let update = |surface: &WlSurface, data: &SurfaceData| {
             data.data_map.insert_if_missing(SeenThrough::default);
             if let Some(s) = data.data_map.get::<SeenThrough>() {
