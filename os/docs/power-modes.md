@@ -21,7 +21,7 @@ The names are `power-saver`, `balanced` and `performance`. Some computers have o
 
 So the rule for the menu is one: offer what `Profiles` lists, and nothing if the name is not there.
 
-- Watch the name (`NameOwnerChanged`) rather than ask once. It can go for a moment and come back: on some laptops the firmware's part of the modes arrives after the start, and the service starts again to take it in.
+- Watch the name (`NameOwnerChanged`) rather than ask once. It can go for a moment and come back: on some laptops the firmware's part of the modes arrives after the start, and the service starts again to take it in. It also ends itself, and is started again, if it loses the bus.
 - The service is running before anybody can sign in, so the first question at sign-in is answered.
 - `PerformanceDegraded` is `lap-detected` where a ThinkPad's driver says so, and empty otherwise.
 - `ActiveProfile` also changes when the firmware or a key changes the platform profile.
@@ -41,6 +41,8 @@ The service drives one or both of two things. The unit starts only if the kernel
 | The firmware's platform profile, `/sys/firmware/acpi/platform_profile` | many laptops, few desktops | on made-up files: no machine of ours has one |
 | The same, on a computer without ACPI: a device under `/sys/class/platform-profile/` | Apple's laptops | not yet (see "The unit") |
 
+Where the ACPI file is there and cannot be had, the class device is looked for too. The interface names the processor's driver `intel_pstate` or `amd_pstate`, and any other by what cpufreq calls it.
+
 With a processor to drive there are three modes. With a platform profile alone, the modes are those it has a choice for: `power-saver` is `low-power` or else `quiet`, `performance` is `performance`, and a profile without `balanced` is left alone. A computer with both writes both; where the profile has no choice for a mode it is put to `balanced`.
 
 None of these exists in a virtual machine: no modes there.
@@ -57,13 +59,19 @@ The preference and the battery row hold for Intel and AMD alike. Where the drive
 
 **The lean (T1575).** On an Intel processor, on the charger and in `balanced`, the preference leans more to speed than the kernel's `balance_performance`, so that what is drawn in short bursts is not slowed between them: half of the number that stands behind that name on this processor. No file of the kernel's says the number, so the service writes numbers to one processor, from 1, until the kernel reads one back as `balance_performance`, and puts the old value back. Where none does, where half of it has a name of its own, or where half is refused, `balanced` writes `balance_performance`.
 
-**On battery** means that there is a battery of the computer's own and no charger that says it is online (`/sys/class/power_supply`). udev reloads the service when a charger comes or goes.
+**On battery** means that there is a battery of the computer's own and no charger that says it is online (`/sys/class/power_supply`). A charger is any supply there that is neither a battery nor a device's own, and says whether it is online. udev reloads the service when one comes, goes or changes.
 
-**A change made by the firmware** (a key, on some laptops) is followed: the mode changes with the platform profile, and the processors with it. A choice of the firmware's that stands for the same mode is left as it is.
+A computer with a battery and no charger entry at all goes by whether the battery is draining, and no rule watches its battery: it stays as it is until something else has the service write (a change of mode, a sleep).
+
+**A change made by the firmware** (a key, on some laptops) is followed: the mode changes with the platform profile, and the processors with it. A choice of the firmware's that stands for the same mode is left as it is, also at a start of the service; one that stands for a mode the computer does not offer is not followed.
 
 **The mode is forgotten at a restart of the computer.** It is kept in `/run`, so a restart of the service alone keeps it. Whether it should be remembered is not decided (T197).
 
-Nothing is done after a sleep or for a processor that comes online later: the kernel keeps the values. That is not tried yet.
+**After a sleep** the chosen mode is written again, the whole of it. What the firmware did to the platform profile during the sleep loses to what the person chose. The service hears of the sleep from login1 (`PrepareForSleep`); it holds no lock against the sleep.
+
+**A processor that comes online** gets the mode: udev reloads the service. One that is gone is passed over. A reload writes only what does not read as the mode has it, so one that changes nothing writes nothing.
+
+**A write that fails** when a person changes the mode puts the old mode back. If that fails too, the next event of any kind writes everything again.
 
 ## Who may do what
 
@@ -86,17 +94,19 @@ Most such services are started by the first question. Each way of doing that was
 
 It runs as root, because the kernel's files are root's, with no capability and in a user namespace of its own. It has no network, no devices, and sees no other process.
 
-Of `/sys` it can write the platform profile's one file and `/sys/devices/system/cpu`, less `smt`, `cpuidle`, `intel_pstate` and `amd_pstate`. It needs less than that: `cpufreq/policy*/` and `cpu*/power/energy_perf_bias`. The rest of each `cpu*` folder, `online` among it, stays open to it, because systemd takes no pattern there.
+Of `/sys` it can write the platform profile's one file and `/sys/devices/system/cpu`, less `smt`, `cpuidle`, `intel_pstate`, `amd_pstate`, `microcode` and `hotplug`. It needs less than that: `cpufreq/policy*/` and `cpu*/power/energy_perf_bias`. The rest of each `cpu*` folder, `online` among it, stays open to it, because systemd takes no pattern there. `/run` is read-only to it too, but for its own folder.
 
 On a computer without ACPI (the Apple laptops) the platform profile is a file under its own device in `/sys/devices`. The unit names it by the class's link, `/sys/class/platform-profile/platform-profile-0/profile`: systemd follows the link and opens that one file (tried with the unit's locks on systemd 261 and another device's file). So a hardware variant adds nothing. A second profile device would not be offered: none is known.
 
-It is ordered before `systemd-user-sessions.service`, which lets people sign in. A service that hangs at its start holds that up once, for 5 to 6 seconds, and is then tried again about every 6 seconds, 20 times in all. polkit is not asked at the start, only when somebody changes the mode: one that does not answer then refuses the change after 20 seconds. At most eight such questions wait at once; a further one is refused at once.
+It is ordered before `systemd-user-sessions.service`, which lets people sign in. A service that hangs at its start holds that up once, for 4 to 5 seconds. It is never given up: it is started again after 1 second, then less often, down to once a minute. polkit is not asked at the start, only when somebody changes the mode: one that does not answer then refuses the change after 20 seconds. At most two such questions of one account wait at once, and eight in all; a further one is refused at once.
+
+**How often it starts at one boot: once.** A platform profile's driver that udev loads after the service has started makes it twice. The events that udev replays at each boot, for devices that are there already, carry `SYNTH_UUID` and are left alone by the rule.
 
 The times and the memory measured for power-profiles-daemon (2026-12-23) are not measured again for this service.
 
 ## The checks
 
-**The crate's own tests** (`cargo test`, run by the element): every row of the table, two modes, the lean and its ways to none, on battery or not, a change from outside, nothing to drive.
+**The crate's own tests** (`cargo test`, run by the element): every row of the table, the order of writes, two modes, the lean and its ways to none, on battery or not, a change from outside, a processor gone and back, a sleep, the kept mode, a write that fails, the limits on questions to polkit.
 
 **G15**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/power-modes-guest.py`). The test's drop-in puts folders of made-up files where the unit sees `/sys/devices/system/cpu`, `/sys/class` and `/sys/firmware`. The rest is the image's own.
 
@@ -108,3 +118,5 @@ What no test shows:
 - AMD, and the platform profile, on real hardware.
 - A change made by the firmware, which made-up files cannot signal.
 - The udev rules.
+- A real sleep, and a processor taken offline and back.
+- How often the service starts at a real boot: that follows from the rule, and is not measured.

@@ -51,6 +51,14 @@ def run(argv, timeout=60, **kw):
     return r.returncode, r.stdout.strip()
 
 
+def must(argv, **kw):
+    """A command the test stands on: what follows means nothing if it fails."""
+    rc, out = run(argv, **kw)
+    if rc != 0:
+        raise RuntimeError(f"{argv}: {rc}: {out}")
+    return out
+
+
 def call(who, method, *args, name=NAME, path=PATH):
     return run([*who, "gdbus", "call", "--system", "--timeout", "40", "--dest", name, "--object-path", path,
                 "--method", method, *args])
@@ -95,8 +103,8 @@ def unit(*lines):
     os.makedirs(os.path.dirname(DROPIN), exist_ok=True)
     with open(DROPIN, "w") as f:
         f.write("\n".join(lines) + "\n")
-    run(["systemctl", "daemon-reload"])
-    run(["systemctl", "restart", UNIT])
+    must(["systemctl", "daemon-reload"])
+    must(["systemctl", "restart", UNIT])
     return state()
 
 
@@ -128,11 +136,14 @@ def nothing_to_drive():
 
 
 def made_up(*conditions):
-    """The drop-in's lines that show the unit the made-up files."""
+    """The drop-in's lines that show the unit the made-up files. The class and
+    the firmware read-only; the processors' folder as it is, since no line of a
+    unit can write through a read-only mount."""
     for folder in (CPU, CLASS, FIRMWARE):
         os.makedirs(folder, exist_ok=True)
     return ("[Unit]", "ConditionPathExists=", *[f"ConditionPathExists={c}" for c in conditions], "[Service]",
-            f"BindPaths={CPU}:/sys/devices/system/cpu {CLASS}:/sys/class {FIRMWARE}:/sys/firmware")
+            f"BindPaths={CPU}:/sys/devices/system/cpu",
+            f"BindReadOnlyPaths={CLASS}:/sys/class {FIRMWARE}:/sys/firmware")
 
 
 def a_processor():
@@ -154,39 +165,107 @@ def charger():
     put(f"{supply}/BAT0/type", "Battery")
     put(f"{supply}/BAT0/status", "Discharging")
     put(f"{supply}/AC/type", "Mains")
-    ask([], "balanced")
+    put(f"{supply}/AC/online", "1")
+    before = [ask([], "balanced")[2]]
+    written = os.stat(EPP).st_mtime_ns
+    time.sleep(0.1)
+    same = reload()
+    before += [same, os.stat(EPP).st_mtime_ns == written]
     put(f"{supply}/AC/online", "0")
     unplugged = reload()
     put(f"{supply}/AC/online", "1")
     plugged = reload()
-    SEEN["unplugged, then plugged in"] = [unplugged, plugged]
+    SEEN["plugged in, a reload, unplugged, plugged in"] = [before, unplugged, plugged]
     CHECKS["a reload writes balanced anew for the battery and for the charger"] = (
-        unplugged[0] == 0 and unplugged[2] == "balance_power"
+        before[0] == "balance_performance" and unplugged[0] == 0 and unplugged[2] == "balance_power"
         and plugged[0] == 0 and plugged[2] == "balance_performance")
+    CHECKS["a reload with nothing changed writes nothing"] = same[0] == 0 and before[2]
     shutil.rmtree(supply)
 
 
+def processors():
+    """A second processor, gone and back."""
+    policy = f"{CPU}/cpufreq/policy1"
+    other = f"{policy}/energy_performance_preference"
+
+    def add():
+        put(f"{policy}/scaling_governor", "powersave")
+        put(other, "balance_performance")
+
+    add()
+    both = [ask([], "power-saver")[0], contents(other)]
+    shutil.rmtree(policy)
+    gone = ask([], "performance")
+    add()
+    back = [reload(), contents(other)]
+    SEEN["a processor: there, gone, back"] = [both, gone, back]
+    CHECKS["a mode is set on the processors that are there, and on one that comes back"] = (
+        both == [0, "power"] and (gone[0], gone[2]) == (0, "performance") and back[1] == "performance")
+    shutil.rmtree(policy)
+    ask([], "balanced")
+
+
+def active_profile():
+    return call([], "org.freedesktop.DBus.Properties.Get", NAME, "ActiveProfile")[1]
+
+
 def kept():
-    """The mode after a restart of the service alone."""
+    """The mode after a restart of the service alone, asked for or after a kill."""
     ask([], "power-saver")
     put(EPP, "balance_performance")
-    run(["systemctl", "restart", UNIT])
-    seen = [state(), call([], "org.freedesktop.DBus.Properties.Get", NAME, "ActiveProfile")[1], preference()]
+    must(["systemctl", "restart", UNIT])
+    seen = [state(), active_profile(), preference()]
     SEEN["after a restart of the service"] = seen
     CHECKS["a restart of the service keeps the mode, and writes it"] = (
         seen[0] == "active" and "'power-saver'" in seen[1] and seen[2] == "power")
+
+    ask([], "performance")
+    pid = must(["systemctl", "show", UNIT, "-P", "MainPID"])
+    put(EPP, "balance_performance")
+    must(["systemctl", "kill", "--signal=KILL", UNIT])
+    for _ in range(40):
+        time.sleep(0.25)
+        now = run(["systemctl", "show", UNIT, "-P", "MainPID"])[1]
+        if now not in ("0", pid) and state() == "active":
+            break
+    seen = [state(), now != pid, active_profile(), preference()]
+    SEEN["after a kill"] = seen
+    CHECKS["a service that is killed is started again, with the mode"] = (
+        seen[:2] == ["active", True] and "'performance'" in seen[2] and seen[3] == "performance")
+    ask([], "balanced")
+
+
+def said_once():
+    """One change of the mode, one signal."""
+    ask([], "balanced")
+    watch = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", NAME], stdout=subprocess.PIPE, text=True)
+    try:
+        time.sleep(1)
+        ask([], "performance")
+        time.sleep(1)
+    finally:
+        watch.terminate()
+    said = [line for line in watch.communicate(timeout=10)[0].splitlines()
+            if "PropertiesChanged" in line and "ActiveProfile" in line]
+    SEEN["said at a change"] = said
+    CHECKS["a change of the mode is signalled once"] = len(said) == 1 and "'performance'" in said[0]
     ask([], "balanced")
 
 
 def two_modes():
     """A platform profile with no fast choice, on a computer without ACPI and
-    with no preference to set. The unit's own line opens the file there."""
-    device = f"{CLASS}/platform-profile/platform-profile-0"
+    with no preference to set. The class holds a link to the device, as the
+    kernel's does, and the device is read-only but for what the unit's own
+    line opens through that link."""
+    device = f"{MOCK}/device"
+    link = f"{CLASS}/platform-profile/platform-profile-0"
     put(f"{device}/choices", "low-power balanced")
     put(f"{device}/profile", "balanced")
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(device, link)
     os.rename(f"{CPU}/cpufreq", f"{MOCK}/cpufreq-aside")
     try:
-        was = unit(*made_up(f"{device}/profile"))
+        was = unit(*made_up(f"{device}/profile"), f"ReadOnlyPaths={device}")
         offered = modes()
         rc, _ = call([], "org.freedesktop.DBus.Properties.Set", NAME, "ActiveProfile", "<'power-saver'>")
         saver = [rc, contents(f"{device}/profile")]
@@ -198,6 +277,7 @@ def two_modes():
     finally:
         os.rename(f"{MOCK}/cpufreq-aside", f"{CPU}/cpufreq")
         shutil.rmtree(f"{CLASS}/platform-profile")
+        shutil.rmtree(device)
         unit(*made_up(EPP))
 
 
@@ -216,11 +296,11 @@ def who_may():
     _, session = run(["loginctl", "show-user", USER.pw_name, "-P", "Display"])
     _, vt = run(["loginctl", "show-session", session, "-P", "VTNr"])
     try:
-        run(["chvt", "1"])
+        must(["chvt", "1"])
         time.sleep(2)
         away = [active(), ask(THEIRS, "performance")]
     finally:
-        run(["chvt", vt])
+        must(["chvt", vt])
         time.sleep(3)
     back = [active(), ask(THEIRS, "performance")]
     SEEN["in the background, then in front again"] = [away, back]
@@ -258,7 +338,7 @@ def stops():
     rc, out = run(["systemctl", "stop", UNIT], timeout=150)
     took = time.monotonic() - start
     seen = [rc, out, round(took, 1), run(["systemctl", "show", UNIT, "-P", "Result"])[1]]
-    run(["systemctl", "start", UNIT])
+    must(["systemctl", "start", UNIT])
     SEEN["stopped"] = seen
     CHECKS["asked to stop, it ends at once"] = rc == 0 and took < 1.5 and seen[3] == "success" and state() == "active"
 
@@ -269,7 +349,7 @@ def closed():
     owned."""
     tries = {
         "hold": call([], f"{NAME}.HoldProfile", "performance", "a", "b"),
-        "release": call(NOBODY, f"{NAME}.ReleaseProfile", "1"),
+        "release": call([], f"{NAME}.ReleaseProfile", "1"),
         "action": call([], f"{NAME}.SetActionEnabled", "trickle_charge", "true"),
     }
     old = call([], "org.freedesktop.DBus.Properties.Get", OLD_NAME, "ActiveProfile", name=OLD_NAME, path=OLD_PATH)
@@ -299,23 +379,23 @@ def hangs():
     with open(DROPIN, "w") as f:
         f.write("[Unit]\nConditionPathExists=\n[Service]\nExecStart=\n"
                 "ExecStart=/bin/sh -c 'trap \"\" TERM; while :; do sleep 1; done'\n")
-    run(["systemctl", "daemon-reload"])
-    run(["systemctl", "stop", sign_in])
+    must(["systemctl", "daemon-reload"])
+    must(["systemctl", "stop", sign_in])
     start = time.monotonic()
-    run(["systemctl", "start", "--no-block", UNIT])
+    must(["systemctl", "start", "--no-block", UNIT])
     rc, out = run(["systemctl", "start", sign_in], timeout=150)
     took = time.monotonic() - start
     ended = run(["systemctl", "show", UNIT, "-P", "Result"])[1]
     SEEN["a daemon that hangs"] = [round(took, 1), rc, out, ended]
-    # Not under 4.5 s: then nothing waited, and nothing is shown.
-    CHECKS["a daemon that hangs holds a sign-in for 5 seconds, not more"] = rc == 0 and 4.5 < took < 8
+    # Not under 3.5 s: then nothing waited, and nothing is shown.
+    CHECKS["a daemon that hangs holds a sign-in for 4 to 6 seconds"] = rc == 0 and 3.5 < took <= 6
 
 
 def main():
     shutil.rmtree(MOCK, ignore_errors=True)
     try:
         for part in (as_it_is, nothing_to_drive, a_processor, who_may, not_offered, sandboxed, closed,
-                     charger, kept, stops, two_modes, hangs):
+                     charger, processors, kept, said_once, stops, two_modes, hangs):
             try:
                 part()
             except Exception:

@@ -3,80 +3,108 @@
 
 use std::fs::File;
 use std::io::{Read, Seek};
-use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 
-use tokio::sync::mpsc::{Receiver, channel};
+use tokio::io::Interest;
+use tokio::io::unix::AsyncFd;
 
-/// Reads every file, which the kernel wants before it says the next change,
-/// and drops those that no longer read. A file whose node is gone answers
-/// `poll` at once and for ever, so keeping one would spin.
-fn read_all(files: &mut Vec<File>) {
-    let mut text = String::new();
-    files.retain_mut(|file| {
-        text.clear();
-        file.rewind()
-            .and_then(|()| file.read_to_string(&mut text))
-            .is_ok()
-    });
+/// One file of the kernel's, which need not be there.
+pub struct Watched {
+    path: PathBuf,
+    file: Option<AsyncFd<File>>,
 }
 
-/// A message for each change of any of the files that are there. A thread of
-/// its own waits, and ends when no file is left, which closes the channel. An
-/// ordinary file, as the tests use, never changes for it.
-pub fn files(paths: Vec<PathBuf>) -> Receiver<()> {
-    let (send, receive) = channel(1);
-    let mut files: Vec<File> = paths.iter().filter_map(|p| File::open(p).ok()).collect();
-    std::thread::spawn(move || {
-        loop {
-            read_all(&mut files);
-            if files.is_empty() {
-                break;
-            }
-            let mut polled: Vec<libc::pollfd> = files
-                .iter()
-                .map(|f| libc::pollfd {
-                    fd: f.as_raw_fd(),
-                    events: libc::POLLPRI,
-                    revents: 0,
-                })
-                .collect();
-            // SAFETY: `polled` is an array of that many pollfd, alive for the
-            // call, and its descriptors belong to `files`, which live on.
-            let n = unsafe { libc::poll(polled.as_mut_ptr(), polled.len() as libc::nfds_t, -1) };
-            if n < 0 {
-                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                break;
-            }
-            // Full means a message is waiting already, which is enough.
-            if send.try_send(()).is_err() && send.is_closed() {
-                break;
-            }
+impl Watched {
+    pub fn new(path: PathBuf) -> Watched {
+        Watched { path, file: None }
+    }
+
+    /// Reads the file, which the kernel wants before it says the next change,
+    /// opening it first where needed. One that cannot be read is let go (a
+    /// file whose node is gone says so for ever) and tried again at the next
+    /// call. An ordinary file cannot be waited for, and is never watched.
+    pub fn arm(&mut self) {
+        let file = self.file.take().or_else(|| {
+            let file = File::open(&self.path).ok()?;
+            // Deprecated for a type whose descriptor could change while it
+            // is registered; a `File` owns one for as long as it lives. The
+            // constructor in its place is `unsafe`.
+            #[expect(deprecated)]
+            AsyncFd::with_interest(file, Interest::PRIORITY).ok()
+        });
+        self.file = file.filter(|f| {
+            let mut file = f.get_ref();
+            file.rewind()
+                .and_then(|()| file.read_to_string(&mut String::new()))
+                .is_ok()
+        });
+    }
+
+    /// Returns at the next change; never, where the file is not watched.
+    pub async fn changed(&self) {
+        if let Some(file) = &self.file
+            && let Ok(mut ready) = file.ready(Interest::PRIORITY).await
+        {
+            ready.clear_ready();
+            return;
         }
-    });
-    receive
+        std::future::pending().await
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
-    #[test]
-    fn a_file_that_cannot_be_read_is_dropped() {
-        // A folder opens and then refuses every read.
-        let good = File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
-        let gone = File::open(env!("CARGO_MANIFEST_DIR")).unwrap();
-        let mut files = vec![gone, good];
-        read_all(&mut files);
-        assert_eq!(files.len(), 1);
-        assert!(files[0].metadata().unwrap().is_file());
+    async fn says_something(watched: &Watched) -> bool {
+        tokio::time::timeout(Duration::from_millis(200), watched.changed())
+            .await
+            .is_ok()
     }
 
-    #[test]
-    fn with_no_file_left_the_channel_closes() {
-        let mut changes = files(vec![env!("CARGO_MANIFEST_DIR").into()]);
-        assert_eq!(changes.blocking_recv(), None);
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_tried_again() {
+        let link = std::env::temp_dir().join(format!("rouge-power-modes-watch-{}", std::process::id()));
+        let _ = std::fs::remove_file(&link);
+        let mut watched = Watched::new(link.clone());
+        watched.arm();
+        assert!(watched.file.is_none());
+        // A file of the kernel's that can be waited for, and is everywhere.
+        std::os::unix::fs::symlink("/proc/self/mounts", &link).unwrap();
+        watched.arm();
+        assert!(watched.file.is_some());
+        std::fs::remove_file(&link).unwrap();
+    }
+
+    /// By hand, as root, on a kernel with control groups: `cgroup.events` is
+    /// a file of the same kind as the platform profile's, and can be changed.
+    #[tokio::test]
+    #[ignore = "needs root and control groups"]
+    async fn each_change_of_a_kernel_file_is_said_once() {
+        let group = PathBuf::from("/sys/fs/cgroup/rouge-power-modes-test");
+        std::fs::create_dir(&group).unwrap();
+        let mut watched = Watched::new(group.join("cgroup.events"));
+        watched.arm();
+        assert!(!says_something(&watched).await, "nothing changed yet");
+        for _ in 0..2 {
+            // `populated` goes to 1 and back.
+            let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+            std::fs::write(group.join("cgroup.procs"), child.id().to_string()).unwrap();
+            assert!(says_something(&watched).await, "a process came in");
+            watched.arm();
+            assert!(!says_something(&watched).await, "said once");
+            child.kill().unwrap();
+            child.wait().unwrap();
+            assert!(says_something(&watched).await, "the process left");
+            watched.arm();
+        }
+        std::fs::remove_dir(&group).unwrap();
+        // The file is gone: said once at most, then let go, with no spin.
+        says_something(&watched).await;
+        watched.arm();
+        assert!(watched.file.is_none());
+        assert!(!says_something(&watched).await);
     }
 }

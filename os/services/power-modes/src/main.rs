@@ -4,6 +4,7 @@
 //! (os/docs/power-modes.md). Runs as root; what it can write is in its unit.
 
 mod modes;
+mod questions;
 mod sys;
 #[cfg(test)]
 mod tests;
@@ -16,30 +17,47 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::Semaphore;
-use zbus::message::Header;
+use zbus::export::ordered_stream::OrderedStreamExt;
+use zbus::message::{Header, Message, Type};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::Value;
-use zbus::{Connection, fdo, interface};
+use zbus::{Connection, MatchRule, MessageStream, fdo, interface};
 
 use modes::Mode;
+use questions::Questions;
 use sys::Machine;
+use watch::Watched;
 
 const NAME: &str = "org.freedesktop.UPower.PowerProfiles";
 const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 const ACTION: &str = "org.freedesktop.UPower.PowerProfiles.switch-profile";
 /// The level of the interface that programs may compare, not our version.
 const VERSION: &str = "0.30";
-/// Questions to polkit that may be waiting at once. A call that wants no
-/// reply is not counted by the bus, and each one waiting takes memory.
-const AT_ONCE: usize = 8;
-static QUESTIONS: Semaphore = Semaphore::const_new(AT_ONCE);
+const LOGIN: &str = "org.freedesktop.login1";
+static QUESTIONS: Questions = Questions::new();
+
+/// What can make the files need writing, a person's choice aside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Event {
+    /// udev: a charger came or went, or a processor came online.
+    Reload,
+    /// The kernel: a watched file changed.
+    Notice,
+    /// login1: the computer is about to sleep.
+    Sleep,
+    /// login1: it is awake again.
+    Wake,
+}
 
 struct State {
     machine: Machine,
     mode: Mode,
     /// The file the mode is kept in until the computer restarts.
     kept: PathBuf,
+    /// Between `Sleep` and `Wake`: what the firmware does is not followed.
+    asleep: bool,
+    /// The last writing failed: the next event writes everything again.
+    unsettled: bool,
 }
 
 impl State {
@@ -49,22 +67,36 @@ impl State {
         if offered.is_empty() {
             return None;
         }
-        let mode = sys::read(&kept)
+        let chosen = sys::read(&kept)
             .ok()
             .and_then(|s| Mode::from_name(&s))
-            .filter(|m| offered.contains(m))
-            .unwrap_or(Mode::Balanced);
+            .filter(|m| offered.contains(m));
         machine.find_lean();
-        Some(State { machine, mode, kept })
+        if let Some(mode) = chosen {
+            machine.adopt(mode);
+        }
+        let mode = chosen.unwrap_or(Mode::Balanced);
+        let mut state = State { machine, mode, kept, asleep: false, unsettled: false };
+        state.write(true);
+        Some(state)
     }
 
-    fn apply(&mut self) -> std::io::Result<()> {
+    /// Writes the mode; where not `all`, only what reads differently.
+    fn write(&mut self, all: bool) {
         let battery = self.machine.on_battery();
-        self.machine.apply(self.mode, battery)
+        let written = self.machine.apply(self.mode, battery, all);
+        if let Err(e) = &written {
+            eprintln!("rouge-power-modes: {e}");
+        }
+        self.unsettled = written.is_err();
     }
 
+    /// A new file renamed over the old one, so that it is never half there.
     fn keep(&self) {
-        if let Err(e) = std::fs::write(&self.kept, self.mode.name()) {
+        let new = self.kept.with_extension("new");
+        if let Err(e) = std::fs::write(&new, self.mode.name())
+            .and_then(|()| std::fs::rename(&new, &self.kept))
+        {
             eprintln!("rouge-power-modes: the mode is not kept: {e}");
         }
     }
@@ -72,31 +104,45 @@ impl State {
     /// Takes a new mode. If a file refuses it, the old mode is put back.
     fn set(&mut self, mode: Mode) -> std::io::Result<()> {
         let old = std::mem::replace(&mut self.mode, mode);
-        if let Err(e) = self.apply() {
+        let battery = self.machine.on_battery();
+        if let Err(e) = self.machine.apply(mode, battery, true) {
             self.mode = old;
-            let _ = self.apply();
+            self.write(true);
             return Err(e);
         }
+        self.unsettled = false;
         self.keep();
         Ok(())
     }
 
     /// The platform profile was changed by the firmware or a key: the mode
-    /// and the processors follow it. True if the mode changed.
+    /// follows it. True if the mode changed.
     fn follow(&mut self) -> bool {
-        let Some(mode) = self.machine.changed_outside() else {
-            return false;
-        };
-        if mode == self.mode || !self.machine.offered().contains(&mode) {
+        match self.machine.changed_outside() {
+            Some(mode) if mode != self.mode => {
+                self.mode = mode;
+                self.keep();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// True if the mode changed.
+    fn on(&mut self, event: Event) -> bool {
+        if event == Event::Sleep {
+            self.asleep = true;
             return false;
         }
-        self.mode = mode;
-        let battery = self.machine.on_battery();
-        if let Err(e) = self.machine.apply_cpu(mode, battery) {
-            eprintln!("rouge-power-modes: {e}");
+        // After a sleep the chosen mode wins over what the firmware did in it.
+        let woke = event == Event::Wake;
+        self.asleep &= !woke;
+        let changed = !woke && !self.asleep && self.follow();
+        let all = woke || changed || self.unsettled;
+        if all || event == Event::Reload {
+            self.write(all);
         }
-        self.keep();
-        true
+        changed
     }
 }
 
@@ -110,39 +156,60 @@ impl PowerProfiles {
     }
 }
 
-/// The answer to `question`, or no, unasked, when all the slots are taken.
-async fn bounded(slots: &Semaphore, question: impl Future<Output = bool>) -> bool {
-    let Ok(_slot) = slots.try_acquire() else {
-        return false;
-    };
-    question.await
+/// A call of the bus's or of one of its services, with an end to the wait.
+async fn ask<B>(connection: &Connection, to: (&str, &str, &str), method: &str, body: &B) -> Option<Message>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
+    let (destination, path, interface) = to;
+    let call = connection.call_method(Some(destination), path, Some(interface), method, body);
+    tokio::time::timeout(Duration::from_secs(20), call).await.ok()?.ok()
 }
+
+const BUS: (&str, &str, &str) = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
+const POLKIT: (&str, &str, &str) = (
+    "org.freedesktop.PolicyKit1",
+    "/org/freedesktop/PolicyKit1/Authority",
+    "org.freedesktop.PolicyKit1.Authority",
+);
 
 /// Asks polkit about the sender of a call. Cannot tell means no.
 async fn may_switch(connection: &Connection, header: Option<Header<'_>>) -> bool {
     let Some(sender) = header.as_ref().and_then(|h| h.sender()) else {
         return false;
     };
-    let subject = (
-        "system-bus-name",
-        HashMap::from([("name", Value::from(sender.as_str()))]),
-    );
-    let details: HashMap<&str, &str> = HashMap::new();
-    let body = (subject, ACTION, details, 0u32, "");
-    let call = connection.call_method(
-        Some("org.freedesktop.PolicyKit1"),
-        "/org/freedesktop/PolicyKit1/Authority",
-        Some("org.freedesktop.PolicyKit1.Authority"),
-        "CheckAuthorization",
-        &body,
-    );
-    let Ok(Ok(reply)) = tokio::time::timeout(Duration::from_secs(20), call).await else {
-        return false;
+    let account = async {
+        let reply = ask(connection, BUS, "GetConnectionUnixUser", &sender.as_str()).await?;
+        reply.body().deserialize::<u32>().ok()
     };
-    reply
-        .body()
-        .deserialize::<(bool, bool, HashMap<String, String>)>()
-        .is_ok_and(|(authorized, _, _)| authorized)
+    let question = async {
+        let subject = (
+            "system-bus-name",
+            HashMap::from([("name", Value::from(sender.as_str()))]),
+        );
+        let details: HashMap<&str, &str> = HashMap::new();
+        let body = (subject, ACTION, details, 0u32, "");
+        let Some(reply) = ask(connection, POLKIT, "CheckAuthorization", &body).await else {
+            return false;
+        };
+        reply
+            .body()
+            .deserialize::<(bool, bool, HashMap<String, String>)>()
+            .is_ok_and(|(authorized, _, _)| authorized)
+    };
+    QUESTIONS.ask(account, question).await
+}
+
+/// What login1's signal says. None where somebody else sent it: the bus
+/// delivers a signal addressed to us from anybody.
+async fn sleep_event(connection: &Connection, signal: Message) -> Option<Event> {
+    let owner = ask(connection, BUS, "GetNameOwner", &LOGIN).await?;
+    let owner: String = owner.body().deserialize().ok()?;
+    if signal.header().sender().map(|s| s.as_str()) != Some(&owner) {
+        return None;
+    }
+    let before: bool = signal.body().deserialize().ok()?;
+    Some(if before { Event::Sleep } else { Event::Wake })
 }
 
 #[interface(name = "org.freedesktop.UPower.PowerProfiles")]
@@ -159,13 +226,13 @@ impl PowerProfiles {
         #[zbus(header)] header: Option<Header<'_>>,
         #[zbus(connection)] connection: &Connection,
     ) -> fdo::Result<()> {
-        if !bounded(&QUESTIONS, may_switch(connection, header)).await {
+        if !may_switch(connection, header).await {
             return Err(fdo::Error::AccessDenied("Not Authorized".into()));
         }
         let mut state = self.state();
         let mode = Mode::from_name(&name)
             .filter(|m| state.machine.offered().contains(m))
-            .ok_or_else(|| fdo::Error::Failed(format!("Invalid profile name '{name}'")))?;
+            .ok_or_else(|| fdo::Error::Failed("Invalid profile name".into()))?;
         state.set(mode).map_err(|e| {
             eprintln!("rouge-power-modes: {e}");
             fdo::Error::Failed("The mode could not be set".into())
@@ -176,11 +243,11 @@ impl PowerProfiles {
     fn profiles(&self) -> Vec<HashMap<&'static str, Value<'static>>> {
         let state = self.state();
         let machine = &state.machine;
-        let cpu = machine.has_cpu().then(|| machine.driver.name());
+        let cpu = machine.has_cpu().then(|| machine.driver_name());
         let platform = machine.platform.as_ref().map(|_| "platform_profile");
-        let driver = match (cpu, platform) {
+        let driver = match (&cpu, platform) {
             (Some(_), Some(_)) => "multiple",
-            (one, other) => one.or(other).unwrap_or_default(),
+            (one, other) => one.as_deref().or(other).unwrap_or_default(),
         };
         machine
             .offered()
@@ -188,10 +255,10 @@ impl PowerProfiles {
             .map(|mode| {
                 let mut entry = HashMap::from([
                     ("Profile", Value::from(mode.name())),
-                    ("Driver", Value::from(driver)),
+                    ("Driver", Value::from(driver.to_string())),
                 ]);
-                if let Some(c) = cpu {
-                    entry.insert("CpuDriver", Value::from(c));
+                if let Some(c) = &cpu {
+                    entry.insert("CpuDriver", Value::from(c.clone()));
                 }
                 if let Some(p) = platform {
                     entry.insert("PlatformDriver", Value::from(p));
@@ -254,43 +321,38 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
 
     let runtime = std::env::var_os("RUNTIME_DIRECTORY").ok_or("no RUNTIME_DIRECTORY")?;
     let kept = PathBuf::from(runtime).join("mode");
-    let Some(mut state) = State::start(Path::new("/sys"), kept) else {
+    let Some(state) = State::start(Path::new("/sys"), kept) else {
         eprintln!("rouge-power-modes: nothing to drive");
         return Ok(ExitCode::FAILURE);
     };
-    if let Err(e) = state.apply() {
-        eprintln!("rouge-power-modes: {e}");
-    }
-
-    let mut watched = vec![state.machine.lap_file()];
-    watched.extend(state.machine.platform.as_ref().map(|p| p.profile.clone()));
-    let mut changes = watch::files(watched);
+    let mut lap = Watched::new(state.machine.lap_file());
+    let profile = state.machine.platform.as_ref().map(|p| p.profile.clone());
+    let mut profile = Watched::new(profile.unwrap_or_default());
 
     let service = PowerProfiles(Arc::new(Mutex::new(state)));
     let connection = zbus::connection::Builder::system()?
         .serve_at(PATH, service.clone())?
-        .name(NAME)?
         .build()
         .await?;
     let emitter = SignalEmitter::new(&connection, PATH)?;
-    let mut degraded = service.state().machine.degraded();
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender(LOGIN)?
+        .path("/org/freedesktop/login1")?
+        .interface("org.freedesktop.login1.Manager")?
+        .member("PrepareForSleep")?
+        .build();
+    // Before the name is taken: whoever sees it can count on this.
+    let mut sleep = MessageStream::for_match_rule(rule, &connection, Some(8)).await?;
+    connection.request_name(NAME).await?;
 
+    let mut degraded = service.state().machine.degraded();
+    let mut event = Event::Notice;
     loop {
-        let changed_mode = tokio::select! {
-            _ = term.recv() => return Ok(ExitCode::SUCCESS),
-            _ = hup.recv() => {
-                // The charger came or went: the same mode, written again.
-                // First what the firmware may have done at that moment.
-                let mut state = service.state();
-                let changed = state.follow();
-                if let Err(e) = state.apply() {
-                    eprintln!("rouge-power-modes: {e}");
-                }
-                changed
-            }
-            Some(()) = changes.recv() => service.state().follow(),
-        };
-        if changed_mode {
+        // Armed first, then looked at: no change falls between.
+        lap.arm();
+        profile.arm();
+        if service.state().on(event) {
             service.active_profile_changed(&emitter).await?;
         }
         let now = service.state().machine.degraded();
@@ -298,6 +360,26 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
             degraded = now;
             service.performance_degraded_changed(&emitter).await?;
         }
+        event = loop {
+            // In order: that the computer sleeps is heard before what its
+            // firmware did.
+            tokio::select! {
+                biased;
+                _ = term.recv() => return Ok(ExitCode::SUCCESS),
+                // Ends, to be started again on a bus that is there.
+                () = connection.closed() => return Err("the bus is gone".into()),
+                Some(signal) = sleep.next() => {
+                    if let Ok(signal) = signal
+                        && let Some(event) = sleep_event(&connection, signal).await
+                    {
+                        break event;
+                    }
+                }
+                _ = hup.recv() => break Event::Reload,
+                () = lap.changed() => break Event::Notice,
+                () = profile.changed() => break Event::Notice,
+            }
+        };
     }
 }
 
