@@ -5,7 +5,7 @@ status: in-progress
 owner: t1732-column
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:06Z
+updated: 2026-12-26T19:12Z
 parent: T1599
 ---
 
@@ -41,3 +41,8 @@ The page: kit/docs/proposals/notifications-and-controls.md, sections 1, 7 and 9.
   - It leads the next build. The battery is plain text in the column until there are power modes to choose: nothing that looks pressable and does nothing.
 - 2026-12-26T17:57Z Part 2: the column's package (kit/apps/shell-controls) is written and pushed with the clock wiring, the feed's area and motion lines, the brightness source and the piece file's area key; types, tests and canvas pictures are running in a hosted job. The behaviour part waits for T1731's branch.
 - 2026-12-26T18:06Z Part 2: clippy, system, package and prototype tests passed in the hosted job; its type errors (message values where a string was typed, a focus call) are fixed; canvas pictures looked at. Main and kit/t1731-edge merged, a whole kit run started with the column's behaviour part.
+- 2026-12-26T18:34Z Part 2: the column's part passes under T1731's compositor (14 checks) and 11 of 14 faults were seen red in a hosted job; the three others showed two test gaps (the battery tile check could not fail) and one badly made fault, now repaired. The menu bar's check also showed that the column followed the power service all the time: the display's light is now followed only while the column is open. Final run started.
+- 2026-12-26T19:11Z Part 2: the review's five points are done. The column's part has 19 checks, eight clean repeats in a row on e56040dda, and four faults for the new checks each seen red. Found on the way: no key opens a menu out of a shell surface, so the Accessibility menu needs a pointer (task T1756).
+- 2026-12-26T19:12Z Both parts are in the next build's tree, with the edge (T1731); its whole runs are 51995198648 (kit) and 51995202719 (desktop).
+  - The column's own part: 19 checks, clean in 8 of 8 runs, and each of the 18 faults put in by hand seen red. Looked at by the coordinator in the canvas: a muted volume showed the speaker with its waves; it is crossed now, as in the overlay of the volume's keys.
+  - Not done: a key that opens the Accessibility tile's menu (T1756), and a look on a real machine.

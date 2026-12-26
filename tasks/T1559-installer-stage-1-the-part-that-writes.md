@@ -5,8 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T14:02Z
-blocked: Ready. Lands after the joint branch (T1521), which waits for the second outside reader (T1487).
+updated: 2026-12-26T19:04Z
 parent: T1558
 ---
 
@@ -69,3 +68,4 @@ It is the first stage of the installer's design (T1558). It waits for nobody.
 - 2026-12-26T11:30Z The size of the swap partition is decided (D426): as large as the computer's memory, between 8 and 32 GB, none on disks under 128 GB. It is added to the branch before the outside reading.
 - 2026-12-26T14:02Z The repairs of the outside reading are done and green (run 51952886517 on e030e3156: all update parts). It lands after the joint branch, with a full run then.
 - 2026-12-26T14:02Z The coordinator has read the repairs whole (e030e3156) and accepts them.
+- 2026-12-26T19:04Z unblocked

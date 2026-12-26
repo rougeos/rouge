@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T18:25Z
+updated: 2026-12-26T19:09Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -307,3 +307,11 @@ Lean: 1
   - A control comes first. Then the places are given as soon as they are read. It goes into the next build.
 - 2026-12-26T18:25Z Main's desktop run on 4f3325d13 is red in x86_64, windows_return on pixman: the second start did not have the record within the 100 ms of its first picture, and an app that asked for its session then was told a new one.
   - The record is read after the guard's file is written and synced, so a disk that stalls there holds the places up too. Repair on kit/t1739-service-manager: the places are given as they are read, before the guard is written, and an app that asks before that waits for its answer.
+- 2026-12-26T18:56Z The late record (red on main in windows_return): repaired in 6fb967d28 on kit/t1739-service-manager, pushed with T1739 as 68896e4aa.
+  - The control: with the old order and 400 ms on the guard's first write alone, the check gives the same two red lines.
+  - The places are given as soon as they are read. What comes back by itself waits for the guard, as before.
+  - An app that names its session before that has its answer once they are read, after 5 s at the most, and keeps its id.
+  - Eight faults put in one at a time are each red. One case did not test what it said (its window was not held yet); it waits for that now.
+  - Hosted trials of the head on both architectures are running.
+- 2026-12-26T19:09Z The repair for a record that is read late is in the next build's tree. Its control: main's code with the guard's first write slowed by 400 ms gives the very two lines that were red on main. With the repair, 85 of 85 three times in a row on both processor types, and eight faults put in by hand each red for its own line.
+  - An app that names a window's id before the places are read has its answer once they are, after 5 s at the most, and keeps the id.

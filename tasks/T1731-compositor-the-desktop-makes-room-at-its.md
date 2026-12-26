@@ -5,7 +5,7 @@ status: in-progress
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:31Z
+updated: 2026-12-26T19:03Z
 parent: T1599
 ---
 
@@ -39,3 +39,17 @@ No window is told of it, resized or drawn again.
 - 2026-12-26T18:31Z The steps edge (38 lines) and edge_ends (23) are green on both painters (gh-51988381609, gh-51989613865). Each frame of the movement is within half a point of the standard Move, 0.65 s in and 0.45 s back to rest, also turned round on the way.
   - Cost, one pass a frame: 0.15 million pixels written at 2560x1600 and 0.27 at 5120x2880, at most 0.75 and 1.27 in one frame; a list that scrolls writes 2.37 and 8.31.
   - 29 faults are being put back now, in three jobs.
+- 2026-12-26T18:49Z 29 faults put back at f7feb7cbf (gh-51990241281, gh-51990248491, gh-51990255446): 22 seen red by the line named for them.
+  - Two were caught by nothing: a surface of an ended process that a child still holds, and a press on the black over the dock. Both have a line now.
+  - One showed code of mine that did nothing (an app's open menu already closes for any surface that takes the keyboard): taken out.
+  - Four were faults badly made or red by another line than named: made again.
+  - Added: other scales with the limit of half the screen, the last screen that goes. A clean run first, then the rest of the faults.
+- 2026-12-26T18:57Z Second set of checks and faults.
+  - Clean run gh-51992499452 (618bb714f): 457 unit tests passed, clippy clean, step edge_ends PASS 27 lines on both painters. Step edge FAIL 3 of 43 on both: only the new lines about scales 2 and 1.5, where the check worked out the half of the screen itself and rounded otherwise than the compositor. It reads the width from the compositor now.
+  - New rule, with its check: a lock ends an edge that is still on its way back too (68f1a8928).
+  - Clean run of that commit under way: gh-51993307812. Then 12 more faults.
+- 2026-12-26T18:59Z Read whole by the coordinator: the edge, its movement, its input and keyboard, the lines on the feed, both steps of the check. Accepted; it lands with the next build after its last planted faults and a clean run.
+- 2026-12-26T19:03Z The coordinator read the branch at 68f1a8928 and accepted it.
+  - Clean run gh-51993307812 (68f1a8928): 457 unit tests, clippy clean, edge_ends PASS 28 lines on both painters. Step edge FAIL 2 of 43: at scale 1.5 the check read the usable width, which is rounded down, and not the width of the screen itself. Repaired in the check.
+  - main merged in: 313ee3412. It touches nothing under desktop/.
+  - Under way on that head: gh-51994101963 (step edge clean, 5 faults), gh-51994108276 (6 faults), gh-51994114046 (the neighbouring steps clean, 1 fault).

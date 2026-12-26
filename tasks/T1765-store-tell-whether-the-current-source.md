@@ -1,0 +1,29 @@
+---
+id: T1765
+title: Store — Tell whether the current source supplied the local catalog
+status: in-progress
+owner: t1448-open-builds
+area: os
+created: 2026-12-26
+updated: 2026-12-26T19:37Z
+parent: T1707
+---
+
+## Goal
+
+T1761 changed the address of an enabled source under the same name in a disposable arm64 installation. List returned the new source mark with the old catalog mark, directory, text and both icons until Refresh. The other source was unaffected.
+
+The T1727 reader drops saved results on the change. A new import, especially at first launch, could still label the old files as coming from the new source. Store needs to know when it may publish that local catalog. This is separate from looking up an install offer.
+
+## Done when
+
+- [ ] Identify the smallest supported way to tell offline whether the current source supplied the local catalog or that its origin is unknown. Include first launch without any saved history and a service restart.
+- [ ] Check a changed address before and after refresh, an unsuccessful refresh and a second unchanged source. Explain to Apps and Kit when to withhold a catalog and when it can be used again.
+
+## Log
+
+- 2026-12-26T19:37Z assigned: t1448-open-builds
+- 2026-12-26T19:37Z Answered: the service notes at each fetch which source supplied the catalogue, and List says it (`source_mark`, or not-known). A catalogue counts as a source's only when that is the source's own mark.
+  - The form is with Apps and Kit. T1707 lands without it.
+- 2026-12-26T19:37Z started
+- 2026-12-26T19:37Z Apps agrees with the form. What Look says of an app from the local catalogue follows the same rule: where the catalogue is not the source's, Look answers as without one.

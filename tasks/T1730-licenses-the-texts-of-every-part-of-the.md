@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:27Z
+updated: 2026-12-26T19:10Z
 parent: T1595
 ---
 
@@ -32,3 +32,4 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
   - Built for real on the Linux machine: kernel-licenses, accounts, btvirt. bootc and anvil: their install step run on the fetched sources, not built.
   - Kernel cache keys unchanged.
 - 2026-12-26T18:27Z Read and accepted. In base/joint-4; the image build with the new texts is running now. The two kinds of license entries for crates that ship no text are settled together with T1738.
+- 2026-12-26T19:10Z Agreed with Kit on one form for the license texts of crates that bring none (T1738): one folder in the repository with an index, the texts, and a script that every element runs. Kit's lines come first, ours after them.
