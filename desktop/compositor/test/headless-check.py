@@ -26014,6 +26014,7 @@ def screens_go(renderer, target, work):
         c("states")
         b("output-told")
         entered = b("output-told 1")
+        shell("output-told 1")
         offered = lambda: shell("globals").split().count("wl_output")
         had = offered()
         # Over the top of the screen that goes, past the right of the one left: the nearest
@@ -26033,15 +26034,19 @@ def screens_go(renderer, target, work):
         told = shell("layers-closed"), [o[0] for o in outputs()], entered, b("output-told"), had, offered()
         say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and told[2].endswith("leave 0") and told[3].endswith("leave 1") and told[4:] == (2, 1),
             f"a layer surface that named it is closed, its windows are told they left it, and apps that it is withdrawn: {told}")
+        late = shell("layer late top 0 20 00ff00 anchor=tlr screen=kept"), shell("layers-closed")
+        say(late == ("closed", "closed 2"), f"one that names a screen that has gone is closed at once: {late}")
         pointer = shell("pointer")
         say(pointer.endswith("at 799 10"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
 
         # The main one goes: the next is the main one, and what named no output goes to it.
         added = done("test_screen_add", width=800, height=600)["output"]
         done("test_screen_remove", output="HEADLESS-1")
+        heard = int(shell("layer-frames plain 500").split()[1])
+        say(heard >= 20, f"the bar that named none hears of its frames at its new screen's pace at once: {heard} in half a second")
         left, red = outputs(), pixel(pic()[2], 5, 5)
         say(added == "HEADLESS-3" and [o[0] for o in left] == ["HEADLESS-3"] and left[0][1] == [0, 30, 800, 570] and close(red, (255, 0, 0))
-            and shell("layers-closed") == "closed 1" and all(inside(w, 0, 800) for w in windows()) and sized(200)["was_on"][0] == "HEADLESS-1",
+            and shell("layers-closed") == "closed 2" and all(inside(w, 0, 800) for w in windows()) and sized(200)["was_on"][0] == "HEADLESS-1",
             f"the main screen goes: {added} takes over, with the bar that named none ({left}, {red}), and the windows")
 
         # The main one goes while a shell process is away: the room held for its bar goes along.

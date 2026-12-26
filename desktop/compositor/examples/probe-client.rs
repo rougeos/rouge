@@ -628,6 +628,8 @@ struct State {
     /// Its surfaces told that they are on an output, and that they are not.
     on_output: (u32, u32),
     has_output: bool,
+    /// The output bound by its number (`output-told N`), kept to name it later.
+    kept_output: Option<WlOutput>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
@@ -3410,9 +3412,13 @@ fn main() {
                 let mut zone_later: Option<u64> = None;
                 let mut zone: Option<i32> = None;
                 // The name is the namespace, as kit's ShellSurface's is.
-                // `screen=N`: the N-th output the compositor offers, else one of its choosing.
+                // `screen=N`: the N-th output the compositor offers, `screen=kept` the one
+                // `output-told N` bound, else one of its choosing.
                 let output: Option<WlOutput> = opts.iter().find_map(|o| o.strip_prefix("screen=")).map(|n| {
                     cx.roundtrip();
+                    if n == "kept" {
+                        return cx.state.kept_output.clone().expect("an output kept");
+                    }
                     let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
                     cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ())
                 });
@@ -3455,29 +3461,35 @@ fn main() {
                     ls.set_exclusive_zone(n);
                 }
                 cx.state.layer_size = None;
+                let (closed, asked) = (cx.state.layers_closed, Instant::now());
                 surface.commit();
-                while cx.state.layer_size.is_none() {
+                // (A surface the compositor closes at once is never configured.)
+                while cx.state.layer_size.is_none() && cx.state.layers_closed == closed && asked.elapsed() < Duration::from_secs(3) {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
-                let (cw, ch) = cx.state.layer_size.unwrap();
-                if let Some(ms) = zone_later {
-                    cx.dispatch_for(Duration::from_millis(ms));
-                    ls.set_exclusive_zone(zone.unwrap_or(0));
+                if let Some((cw, ch)) = cx.state.layer_size {
+                    if let Some(ms) = zone_later {
+                        cx.dispatch_for(Duration::from_millis(ms));
+                        ls.set_exclusive_zone(zone.unwrap_or(0));
+                    }
+                    let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
+                    let buf = cx.buffer(bw, bh, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, bw, bh);
+                    cx.state.layer_commit_at = Some(Instant::now());
+                    if first {
+                        surface.frame(&cx.qh, ());
+                        let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                        p.feedback(&surface, &cx.qh, ());
+                    }
+                    surface.commit();
+                    cx.roundtrip();
+                    layers.insert(name.to_string(), (surface, ls));
+                    format!("configured {cw} {ch}")
+                } else {
+                    layers.insert(name.to_string(), (surface, ls));
+                    (if cx.state.layers_closed > closed { "closed" } else { "unanswered" }).to_string()
                 }
-                let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                let buf = cx.buffer(bw, bh, rgb);
-                surface.attach(Some(&buf), 0, 0);
-                surface.damage_buffer(0, 0, bw, bh);
-                cx.state.layer_commit_at = Some(Instant::now());
-                if first {
-                    surface.frame(&cx.qh, ());
-                    let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
-                    p.feedback(&surface, &cx.qh, ());
-                }
-                surface.commit();
-                cx.roundtrip();
-                layers.insert(name.to_string(), (surface, ls));
-                format!("configured {cw} {ch}")
             }
             ["layer-anchor", name, a] => {
                 use zwlr_layer_surface_v1::Anchor;
@@ -3640,7 +3652,7 @@ fn main() {
             ["output-told", which @ ..] => {
                 if let Some(n) = which.first() {
                     let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
-                    let _: WlOutput = cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ());
+                    cx.state.kept_output = Some(cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ()));
                     cx.roundtrip();
                 } else if !std::mem::replace(&mut cx.state.has_output, true) {
                     let _: WlOutput = cx.globals.bind(&cx.qh, 1..=4, ()).expect("an output");
