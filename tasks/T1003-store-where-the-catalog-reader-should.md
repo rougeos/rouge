@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:11Z
+updated: 2026-12-26T16:41Z
 parent: T508
 ---
 
@@ -45,6 +45,9 @@ Lean: 1
   - Those figures cover only the readers. The importer still holds the whole result. I’ll keep the packaging choice open until we can compare the same fields on a published catalog with the library version in the image.
 - 2026-12-26T15:11Z agent: I extended the streaming trial to include publisher, categories, descriptions and icon sizes. Both readers returned identical details for 3,428 generated listings. The reader alone used about 2 MiB for streaming and 264 MiB for the system library. In two sets of runs the median times were 41–61 ms and 110–164 ms.
   - The smaller cases show the cost of maintaining our own reader. Two mistakes surfaced in the prototype. The readers still disagree on language fallback and some incomplete entries. I’m keeping the choice open until we can check representative catalogs with the library version in the image.
+- 2026-12-26T16:41Z agent: I checked a published Flathub catalog. Both readers supplied names, publishers, categories and cached icons for the same 3,429 results. Our prototype also showed a developer base package as an app. Translation choices changed a few search results.
+  - The library used about 433 MiB while reading. The streaming prototype used 2.5 to 3.3 MiB. Those are reader processes alone. The library saves us work on the format, and streaming keeps background memory low.
+  - Flatpak can keep handling downloads. I’m checking the exact library version in the OS before proposing how to read its local catalogs.
 
 ## Done when
 
@@ -79,3 +82,6 @@ Lean: 1
 - 2026-12-26T14:53Z Replayed the comparison with both readers and the Store’s branch selection. All 3,428 generated listings agreed on common fields. Cancellation before commit kept the previous four entries and the other source unchanged.
   - Median reader times varied with load. Streaming took 68 and 108 ms across the two runs and the full library took 181 and 346 ms. Peak reader memory stayed near 2 and 264 MiB respectively. The separate import process still held the full reply in memory.
 - 2026-12-26T15:11Z T1700 measured identical listing fields on the large generated input, with the library using roughly 264 MiB and the expanded streaming reader about 2 MiB. Smaller inputs disagreed on locale fallback, handling missing IDs, publisher and icon names. Check the image’s library with representative data before choosing.
+- 2026-12-26T16:38Z T1721 compared a current public Flathub catalog on the arm64 Linux host. Its library adapter kept the same 3,429 searchable apps as the streaming trial except for an extra untyped BaseApp in the latter. Three localized descriptions changed the search text across the two languages.
+  - Check the 1.1.6 source pin on that same input next. Keep a source build distinct from any measurement in the installed image.
+- 2026-12-26T16:39Z Checking the SDK source revision and available Linux build inputs for an isolated comparison against the same T1721 catalog. The existing image and Store are unchanged.
