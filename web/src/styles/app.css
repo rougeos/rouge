@@ -170,6 +170,14 @@
   backdrop-filter: blur(30px) saturate(2.4);
 }
 
+@utility bg-product-hero {
+  background-image: radial-gradient(
+    ellipse 75% 60% at 50% -10%,
+    var(--color-product-glow, transparent),
+    transparent 70%
+  );
+}
+
 @layer base {
   :root {
     color-scheme: light dark;
@@ -208,6 +216,25 @@
 
   ::selection {
     background-color: var(--color-selection);
+  }
+
+  /* Scoped product accent themes for standalone sub-sites (specs/39-website.md §6).
+     Overrides only accent-family tokens while inheriting shared surfaces, hairlines,
+     typography, radii, and shadows from @theme.
+
+     To add another standalone product (such as the Apple ecosystem support sub-site),
+     add a `[data-product="<id>"]` block below overriding the same accent tokens and
+     register the product in web/src/products.ts. */
+  [data-product="cosmos"] {
+    --color-accent: light-dark(#2563eb, #60a5fa);
+    --color-accent-hover: light-dark(#1d4ed8, #7cb5fb);
+    --color-accent-active: light-dark(#1e40af, #3b82f6);
+    --color-on-accent: light-dark(#ffffff, #091326);
+    --color-accent-ink: light-dark(#1d4ed8, #93c5fd);
+    --color-accent-tint: light-dark(rgb(37 99 235 / 0.11), rgb(96 165 250 / 0.16));
+    --color-focus-ring: light-dark(rgb(37 99 235 / 0.45), rgb(96 165 250 / 0.5));
+    --color-selection: light-dark(rgb(37 99 235 / 0.22), rgb(96 165 250 / 0.3));
+    --color-product-glow: light-dark(rgb(37 99 235 / 0.06), rgb(96 165 250 / 0.1));
   }
 }
 

@@ -46,6 +46,7 @@ export const BRAND: BrandConfig = {
       links: [
         { labelKey: 'nav.overview', href: '/' },
         { labelKey: 'nav.guide', href: '/guide' },
+        { labelKey: 'nav.cosmos', href: '/cosmos' },
       ],
     },
     {

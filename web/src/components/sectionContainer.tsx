@@ -6,9 +6,10 @@ import tiwi from 'tiwi'
 //
 
 interface SectionContainerProps {
+  readonly id?: string
   readonly width?: 'narrow' | 'default' | 'wide'
   readonly spacing?: 'compact' | 'default' | 'hero'
-  readonly surface?: 'primary' | 'subtle'
+  readonly surface?: 'primary' | 'subtle' | 'transparent'
   readonly hasTopBorder?: boolean
   readonly ariaLabel?: string
   readonly children: ReactNode
@@ -19,6 +20,8 @@ interface SectionContainerProps {
 //
 
 const Section = tiwi.section`
+  scroll-mt-14
+
   ${{
     $defaultVariants: {
       surface: 'primary',
@@ -29,6 +32,9 @@ const Section = tiwi.section`
       `,
       subtle: `
         bg-surface-2
+      `,
+      transparent: `
+        bg-transparent
       `,
     },
     bordered: `
@@ -86,10 +92,10 @@ const Inner = tiwi.div`
 //
 
 export const SectionContainer: FC<SectionContainerProps> = props => {
-  const { width, spacing, surface, hasTopBorder, ariaLabel, children } = props
+  const { id, width, spacing, surface, hasTopBorder, ariaLabel, children } = props
 
   return (
-    <Section $surface={surface} $bordered={hasTopBorder} aria-label={ariaLabel}>
+    <Section id={id} $surface={surface} $bordered={hasTopBorder} aria-label={ariaLabel}>
       <Inner $width={width} $spacing={spacing}>
         {children}
       </Inner>

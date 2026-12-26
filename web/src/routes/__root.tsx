@@ -10,6 +10,7 @@ import {
 import tiwi from 'tiwi'
 import { BRAND } from '../brand'
 import { Eyebrow } from '../components/eyebrow'
+import { ProductShell } from '../components/productShell'
 import { SectionContainer } from '../components/sectionContainer'
 import { SiteShell } from '../components/siteShell'
 import {
@@ -22,6 +23,7 @@ import {
 } from '../i18n'
 import type { Locale } from '../i18n'
 import { APPEARANCE_INIT_SCRIPT } from '../lib/appearance'
+import { resolveProductFromPath } from '../products'
 import appCss from '../styles/app.css?url'
 
 //
@@ -127,13 +129,20 @@ const RootComponent: FC = () => {
     select: state => state.location.pathname,
   })
   const locale = resolveLocaleFromPath(pathname)
+  const activeProduct = resolveProductFromPath(pathname)
 
   return (
     <RootDocument locale={locale}>
       <LocaleProvider locale={locale}>
-        <SiteShell>
-          <Outlet />
-        </SiteShell>
+        {activeProduct !== undefined ? (
+          <ProductShell product={activeProduct}>
+            <Outlet />
+          </ProductShell>
+        ) : (
+          <SiteShell>
+            <Outlet />
+          </SiteShell>
+        )}
       </LocaleProvider>
     </RootDocument>
   )
