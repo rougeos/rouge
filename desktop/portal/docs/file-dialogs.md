@@ -500,6 +500,50 @@ What is marked as tried here was seen on 2026-12-26 in a Linux machine: the real
   - "Firefox wanted to save a file, but Files is not responding. Try again."
   - "Firefox did not get the file you chose. Try again.", for a chosen file that could not be handed over.
 
+### What Files' code is given, and what it answers
+
+**Proposed** (T1718), to be agreed with Apps before any code. It is the same request with more in it: no new method on the bus, no new caller, no new call in `@rouge-kit/apps`.
+
+```ts
+type FileAccess = "save" | "read";   // reading and saving, or reading only
+
+type Served = … | "access";          // the app draws the choice
+
+interface OpenRequest {
+  …
+  /** Let the person choose between the two, beginning with this one. None: there is no choice, so show none. */
+  readonly access: FileAccess | undefined;
+}
+
+// A FileAnswer that is `chosen`:
+  /** What the person left the choice at. Only where the request had one. */
+  readonly access?: FileAccess;
+```
+
+- **Whether it may be changed has no word of its own:** where the request has `access`, it may. A choice that is fixed is not sent.
+- **An item that the person cannot write** is Files' to find out, as the item is selected, for what the dialog shows. The service looks again and takes the right away in any case.
+- **Folders are in the interface already:** `picks: "folders"`, and `openFolders` and `openSeveralFolders` in `serves`. The folder that is shown is the item with the empty name.
+- **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Home as a whole among them. The dialog is still open then, and Files needs no list of its own.
+
+| The app's code | A request with `access` | A request for folders |
+| --- | --- | --- |
+| has the word in `serves` | is given it. Its answer goes to the service as it is. If the answer lacks it, or has another word: reading only, and a line in the log | is given it |
+| does not, as Files today | is not told of it. The framework's half answers with the request's own word | is refused (`NotSupported`), as today. One for several folders asks for one, where only `openFolders` is there |
+
+An answer with `access` to a request that had none loses it, with a line in the log.
+
+**Words that the framework's half does not know.** Today each one is refused, so one new word would fail every Open. Instead:
+
+| Not known | What happens | Why |
+| --- | --- | --- |
+| a `kind`, a value of `picks`, a sort of entry in a filter | refused (`NotSupported`) | the app would get something else than it asked for, or the dialog would hide files that fit |
+| any other key, also a known one in a kind that does not have it | passed over | the answer is right without it |
+| a value of `access` | passed over, and the answer has no `access` | the service takes that as reading only |
+
+- **What is passed over gets one line in the log,** with the key's name and never its value, once for each key while Files runs.
+- **This binds who adds a word:** a new key must be one that a right answer can lack. What cannot be left out comes as a new `kind` or a new value of `picks`.
+- **A known key with a value of another type, or past its limit,** is a fault and ends the request, or is left out, as section 4 has it.
+
 ### What Files draws
 
 One control at the foot of an Open dialog, when the request has `access`. It begins as the request says each time, and does not remember the last dialog. Its words and its look are Apps', with the owner (T659).
