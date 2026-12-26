@@ -58,7 +58,7 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
 - `bus.rs`: the connection to the bus. It reads past what is too long before it is kept, and hands to each module what concerns it, in the bus's order.
-- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files. `dialogs/entry.rs`: whether an app only shows files. The last two run on threads of their own, for a disk may never answer.
+- `dialogs.rs`: the requests' life, in one task. `dialogs/request.rs`: what an app asks, into what Files is told. `dialogs/look.rs`: the last look at the chosen files and folders, and which folders no app is given. `dialogs/entry.rs`: what an app's installed entry says of its right to save. The last two run on threads of their own, for a disk may never answer.
 - `awake.rs`: the requests to keep the screen on, in one task. `awake/compositor.rs`: what the compositor is told of them, and the few messages of Wayland that takes.
 - `settings.rs`: the settings interface, and its signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
