@@ -29,7 +29,7 @@ switch animation, I like it as-is."
 
 | Purpose | For | Class | Spring (bounce 0) | Under reduced motion |
 | --- | --- | --- | --- | --- |
-| **Appear** | something appearing or leaving in place: a popover, a menu that animates, a tooltip, a banner's content; a fade with a small scale (4%) from where it comes from | `motion-appear`, `motion-appear-out` | 0.25 s in, 0.2 s out | a fade at its place, no scale, no blur |
+| **Appear** | something appearing or leaving in place: a popover, a menu that animates, a tooltip, a banner's content; a fade with a small scale (4%) from where it comes from | `enter-standard`, `exit-standard`, each with `-blur` for a blur (below); `motion-appear`, `motion-appear-out` for a change of something that stays | 0.25 s in, 0.2 s out | a fade at its place, no scale, no blur |
 | **Move** | a panel, sheet or column travelling across the screen; travel, no fade | `motion-move`, `motion-move-out` | 0.4 s in, 0.3 s back | a fade at its destination, no travel |
 | **Resize** | something changing size or place within a layout, and what it pushes (which follows on the same class) | `motion-resize` | 0.3 s both ways | lands at once |
 | **State** | a change in place: a color, a check, a selection (the switch excepted) | `motion-state` | 0.2 s both ways | the color fades; a thumb lands at once |
@@ -48,9 +48,13 @@ know that reduced motion is on (design/motion.md, section 4).
 
 ```tsx
 const Popover = tiwi.view`
-  motion-appear
-  enter-scale
-  exit-scale
+  enter-standard
+  exit-standard
+`;
+
+const Notice = tiwi.view`
+  enter-standard-blur
+  exit-standard-blur
 `;
 
 const Panel = tiwi.view`
@@ -66,15 +70,12 @@ const Card = tiwi.view`
 
 ```rust
 tiwi! {
-    Popover = view "motion-appear enter-scale exit-scale"
+    Popover = view "enter-standard exit-standard"
+    Notice = view "enter-standard-blur exit-standard-blur"
     Panel = view "absolute end-0 motion-move"
     Card = view "motion-resize"
 }
 ```
-
-Something that only appears and leaves needs no class: with `enter-scale exit-scale` alone it plays
-Appear both ways, 0.25 s in and 0.2 s out, the core's default. A class on it gives one spring to
-both ways ("One spring per element", below).
 
 The class alone is all the element needs to move. A `transition` beside it says nothing more: the
 spring wins, whatever the order (T614). A `duration-*` or an `ease-*` beside it is an error, as the
@@ -84,8 +85,34 @@ The class sets the element's spring for the changes of an animated batch. A chan
 thing away while it stays mounted (a panel slid shut by an offset) uses the `-out` class for that
 change.
 
-`enter-scale` fades in from 96% of the element's size, and `exit-scale` fades out back to it:
-Appear's 4%. The scale turns about the element's center. For something that comes from its trigger,
+### The standard entrance and exit
+
+Something that appears or leaves takes them by name (T1596; the owner, 2026-12-26: "let's actually
+expand the standard animation library to have entrance/exit standard animations with and without blur
+so that other apps can benefit."):
+
+| Take | When |
+| --- | --- |
+| `enter-standard`, `exit-standard` | what opens from a control and is read at once: a menu, a popover |
+| `enter-standard-blur`, `exit-standard-blur` | what comes by itself or with a larger change: a notice, a banner, a panel's content |
+
+- Both move alike: in over 0.25 s from 96% of the size, out over 0.2 s back to it, with a fade. The
+  blur is by the element's size, an eighth of its smaller side, from 2 to 12 pt, and goes with the
+  fade. Which of the two is a choice of each design; the table says where each is used today.
+- Take the exit alone for something that is there from the start, or that opens at once and leaves
+  softly, as a menu does.
+- The exit belongs to the element that is taken away. Inside a parent that is removed, it goes at once
+  with it: keep the parent, or give the parent the exit.
+- Both ways take the same one. The blur is one value for an element, so with one of the two on
+  `-blur` both blur.
+- They name no spring. An element that has one (`motion-resize`) enters and leaves on that spring
+  instead ("One spring per element", below): put it on the box around it, whose spring carries what
+  it pushes, as the notification column does.
+- Under reduced motion neither moves nor blurs; both fade.
+- Content that changes in place takes `CrossFade`, not these. It leaves in 0.25 s, not 0.2: a written
+  exception, as its two layers cross and a shorter exit would leave the content under half (T1596).
+
+The scale of both turns about the element's center. For something that comes from its trigger,
 give the point in `style`: `transformOrigin: "top left"` for a popover under its trigger's left
 edge. The entrance and the exit both follow it (measured 2026-12-23). There is no class for it:
 `origin-*` is an error.
@@ -95,8 +122,7 @@ what follows something else that moves, as a panel's content follows its edge:
 
 ```tsx
 const PanelContent = tiwi.view`
-  motion-appear
-  enter-scale
+  enter-standard-blur
   enter-delay-40
 `;
 ```
@@ -115,9 +141,7 @@ const PanelContent = tiwi.view`
 - In a check, wait the delay out before `idle`: `idle` answers while an element waits, as nothing
   is drawn anew until its time comes.
 
-A blur may go with the standard's fade: `blur-fade` beside `enter-scale exit-scale` blurs the element
-as it fades, by an eighth of its smaller side, from 2 to 12 pt. It is a choice for each design and
-not part of the motion. The notification column, its notices and the banners have it (the owner,
+The notification column, its notices and the banners take the names with the blur (the owner,
 2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
 
 A box on `motion-resize` that is sized by its content and holds nothing has no size, so its first
@@ -146,15 +170,21 @@ These limit how fully a purpose can be written today; none changes the values.
 - `packages/components/test/motion-one-offs.test.mjs`: no curve and no duration of its own is left in
   the framework's product code, the shell, the prototypes and the apps, but for the places it lists
   one by one, each with its reason. A new one fails, and so does a listed one that is gone. It reads
-  sources: a motion computed frame by frame, or timed by a timer alone, it does not see.
+  sources: a motion computed frame by frame, or timed by a timer alone, it does not see. It also fails
+  on an entrance or an exit put together by hand (any `enter-*`, `exit-*` or `blur-fade` that is not
+  one of the standard's names), on a blurred name beside a plain one, and on a standard name beside a
+  spring or a time, in TSX and in `tiwi!`.
 - `apps/canvas/test/motion-set.test.mjs`: the canvas's set A is the tokens, and the standard never
   passes its target.
 - `tests/conformance/run.py --only enter-delay`: an entrance's delay, read from every frame drawn.
   It starts within one frame of the time asked while the app is busy, and the same content put
-  there by a timer does not.
+  there by a timer does not. The same group reads the standard's names (`standard-motion.*`): their
+  springs, their size and their blur, frame by frame, and with reduced motion a fade alone.
 - The canvas, Foundations / Motion: "Motion: the standard set (compare)" plays each purpose on a
   real motion beside the other sets and the references; "Motion: the curves, plotted (compare)"
-  draws them.
+  draws them. "The standard entrance and exit" shows the two on a small, a middle and a large panel,
+  on plain ground and on the material; the two entries after it, "…, with a blur" and "…, with a
+  blur on the material", show them with the blur.
 
 ## Appendix: where motion is today
 
@@ -204,7 +234,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | --- | --- | --- | --- |
 | The switch's thumb and track | `switch.tsx` | 250 ms overshoot, played exactly; track 250 ms | settled: left |
 | The animated number's roll and places | `animatedNumber.tsx` | `spring-settle`; the queue 120 ms into a roll | settled: left |
-| CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box 0.3 s, no bounce (was `spring-settle`) | the fade: Appear; the box, on the set: Resize |
+| CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box 0.3 s, no bounce (was `spring-settle`) | the fade: left, in as Appear's, out 0.25 s where the standard's is 0.2 (a written exception, T1596); the box, on the set: Resize |
 | Menu, context menu, menu bar's menu, select's list | `menuList.tsx` | opens at once; leaves in 0.2 s (was no motion, D70) | on the set: Appear, its way out alone |
 | Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
 | Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
