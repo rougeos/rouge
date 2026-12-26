@@ -187,7 +187,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool>, drop_sets: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -1051,7 +1051,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two, drop_sets } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1087,6 +1087,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     let reblur = state.backend.material_reblur(reblur);
                     let last_step = state.backend.material_last_step(last_step);
                     let stops_at_two = state.backend.material_stops_at_two(stops_at_two);
+                    if let Some(drop) = drop_sets {
+                        crate::blur::DROP_SETS.store(drop, std::sync::atomic::Ordering::Relaxed);
+                    }
                     state.backend.redraw_all();
                     state.schedule_redraw();
                     json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two})
