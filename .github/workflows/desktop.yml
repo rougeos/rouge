@@ -213,6 +213,18 @@ jobs:
         tail -1 ../../build/lights-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/lights-check.log; then echo "::warning::lights: UNJUDGED"; fi
         exit "$rc"
+    - name: TRIAL ONLY, the lights check with each half of the change taken out
+      if: ${{ !cancelled() }}
+      run: |
+        for fault in "src/state.rs|keyboard.led_update(leds.into());|let _ = (keyboard, leds);" \
+                     "src/udev.rs|device.led_update(self.seat.get_keyboard().unwrap().led_state().into());|let _ = &mut device;"; do
+          IFS='|' read -r file old new <<< "$fault"
+          FILE="$file" OLD="$old" NEW="$new" python3 -I -c 'import os; e = os.environ; s = open(e["FILE"]).read(); assert s.count(e["OLD"]) == 1; open(e["FILE"], "w").write(s.replace(e["OLD"], e["NEW"]))'
+          echo "== fault in $file"
+          cargo build --locked --profile checked --features scanout-check --bins
+          python3 -I test/lights-check.py --target target/checked || true
+          git checkout -q -- "$file"
+        done
     # Several screens (T985), on virtual cards of its own with two and three connectors, made by
     # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
     - name: Several screens on virtual cards
