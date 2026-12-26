@@ -4700,8 +4700,8 @@ def machine_sleeps(renderer, target, work):
         r = comes([False, True, False, True, False])
         n = len(watched())
         says(kept and r[-1] is False and stays(r, 2.5) and len(watched()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
-        put("2\n")
         t0 = time.monotonic()
+        put("2\n")
         r = comes([False, True, False, True, False, True])
         gap = bus.hints[-1][0] - t0
         says(r[-1] is True and gap >= 2, f"another time counts from when it comes: {gap:.2f} s after \"2\"")

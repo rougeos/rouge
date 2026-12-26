@@ -108,7 +108,9 @@ impl Times {
             let m = file.metadata()?;
             let mut text = String::new();
             file.take(64).read_to_string(&mut text)?;
-            Ok(((m.ino(), m.ctime(), m.ctime_nsec()), text))
+            // Not when it was last changed: being put in its place may count as that, a moment
+            // after it can be read.
+            Ok(((m.ino(), m.mtime(), m.mtime_nsec()), text))
         };
         let (is, time) = match read() {
             Ok((is, text)) => (Some(is), time_in(&text)),
