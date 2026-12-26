@@ -1695,13 +1695,21 @@ class Install:
         self.phase = "installed; the metadata's room being made"
         make_metadata_room(top)
         if self.keys or self.answers:
+            self.phase = "installed; the SSH keys being written" if self.keys else \
+                "installed; the setup's suggestions being written"
+            self.doing = "write the SSH keys" if self.keys else "write the setup's suggestions"
             self.same()
-            self.mount(p1, esp)
-        if self.answers:
-            write_answers(esp, self.answers)
+            try:
+                self.mount(p1, esp)
+            except Exception as e:  # noqa: BLE001
+                # The keys must be written; the suggestions need not.
+                if self.keys:
+                    raise
+                journal(f"the setup's suggestions could not be written: {e}")
+            else:
+                if self.answers:
+                    write_answers(esp, self.answers)
         if self.keys:
-            self.phase = "installed; the SSH keys being written"
-            self.doing = "write the SSH keys"
             os.makedirs(f"{esp}/loader/credentials", exist_ok=True)
             fd = os.open(f"{esp}/loader/credentials/rouge.dev.authorized_keys.cred",
                          os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)

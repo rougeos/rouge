@@ -2280,9 +2280,10 @@ def t_setup():
     crit = ("With the sign-in screen asked for and no account: the setup runs in its place with the stick's "
             "suggestions checked (a hostile file is {\"version\":1}), its user may set the language, keyboard, time "
             "zone and name and nothing else, and the lock screen's password check never answers it. A power cut with "
-            "the recovery key on the screen brings the setup again. Once confirmed it signs the person in; nothing of "
-            "it is left (no progress, no stick's file, no process of its user), its user may set nothing, and the "
-            "next start shows the sign-in screen.")
+            "the recovery key on the screen brings the setup again, as do the program's death, the compositor's and a "
+            "restart of the account service. Once confirmed it signs the person in, and ends only once their session "
+            "runs; nothing of it is left (no progress, no stick's file, no process or session of its user) and the "
+            "next start shows the sign-in screen. A sign-in that fails ends on the sign-in screen.")
     unit = "rouge-setup-first.service"
     progress = "/var/lib/rouge/area/services/rouge-setup"
     esp_file = "loader/rouge/setup.json"
@@ -2331,10 +2332,11 @@ def t_setup():
         checks["a hostile file suggests nothing"] = says(v, "cat /run/rouge/setup/suggestions.json") == '{"version":1}'
         checks["the suggestions are the setup's to read"] = says(
             v, "stat -c %a:%U:%G /run/rouge/setup /run/rouge/setup/suggestions.json").split() == \
-            ["750:root:rouge-setup", "640:root:rouge-setup"]
+            ["750:rouge-setup:rouge-setup", "640:rouge-setup:rouge-setup"]
         checks["its progress is its own"] = says(v, f"stat -c %a:%U {progress}; ls {progress}").split() == \
             ["700:rouge-setup", "progress.json"]
-        kept = says(v, f"sleep 2; cat {CA_LIST}")
+        wait(v, f"grep -qF {said['hostname']} {CA_LIST}", 30)
+        kept = says(v, f"cat {CA_LIST}")
         try:
             got = json.loads(kept)["kept"]
         except (ValueError, KeyError):
@@ -2352,11 +2354,13 @@ def t_setup():
         except ValueError:
             offered = None
         checks["what the stick was told is suggested"] = offered == stick
+        # The program itself: the compositor's command line names it too.
+        program = "$(pgrep -o -f '^(/usr/bin/)?python3 /usr/libexec/rouge-setup/program')"
         rule = []
         for action, want in (("locale1.set-locale", True), ("locale1.set-keyboard", True), ("timedate1.set-timezone", True),
                              ("hostname1.set-static-hostname", True), ("hostname1.set-hostname", False),
                              ("timedate1.set-time", False), ("login1.reboot", False), ("systemd1.manage-units", False)):
-            rc = v.run(f"pkcheck -a org.freedesktop.{action} -p $(pgrep -o -u rouge-setup -f rouge-setup/program)")[0]
+            rc = v.run(f"pkcheck -a org.freedesktop.{action} -p {program}")[0]
             rule.append((action, rc, (rc == 0) == want))
         checks["its user may set those four and nothing else"] = all(ok for _, _, ok in rule)
         ev.append(f"--- the rule (action, pkcheck's status, as wanted): {rule}")
@@ -2370,24 +2374,27 @@ def t_setup():
                "print('answered', s.recv(100))")
         for who in ("rouge-setup", "rouge-greeter"):
             out = says(v, f'runuser -u {who} -- python3 -I -c "{ask}" 2>&1 | tail -1')
-            checks[f"the lock screen's check never says ready to {who}"] = "ready" not in out and bool(out)
+            checks[f"the lock screen's check closes on {who} with no word"] = \
+                out == "answered b''" and v.run("test -S /run/rouge/accounts-check")[0] == 0
             ev.append(f"--- the check asked by {who}: {out}")
-        program = "$(pgrep -o -u rouge-setup -f rouge-setup/program)"
         limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
         env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
         checks["no core dump and no KIT_ variable for the program"] = limits.split()[4:6] == ["0", "0"] and \
             "ROUGE_SETUP" in env and not any(name.startswith("KIT_") for name in env.split())
         ev.append(f"--- {limits}")
-        # The program dies with the key on the screen: it is started again,
-        # the creation is undone, and the computer is new.
-        v.run(f"kill -SEGV {program}", check=True)
-        checks["a program that dies at the key finds a new computer again"] = \
-            wait(v, f"[ $({journal} | grep -cF 'the recovery key is on the screen') -ge 2 ]", 120) \
-            and says(v, journal).count("state: {'answer': 'new'}") >= 2
+        keys = f"$({journal} | grep -cF 'the recovery key is on the screen')"
+        news = f"$({journal} | grep -cF \"state: {{'answer': 'new'}}\")"
+        for what, death in (("the program dies", f"kill -SEGV {program}"),
+                            ("the compositor dies", f"kill -SEGV $(systemctl show -P MainPID {unit})"),
+                            ("the account service is restarted", "systemctl restart rouge-accounts.service")):
+            before = says(v, f"echo {keys} {news}").split()
+            v.run(death, check=True)
+            checks[f"{what} at the key: the computer is new again and the setup goes on"] = \
+                wait(v, f"[ {keys} -gt {before[0]} ] && [ {news} -gt {before[1]} ]", 120)
         # A recovery key is eight groups of eight of these letters.
         key = "([bcdefghijklnrtuv]{8}-){7}[bcdefghijklnrtuv]{8}"
         found = says(v, f"{{ journalctl -b -o cat --no-pager; cat {progress}/*; }} | grep -cE '{said['password']}|{key}'; "
-                        "ls /var/lib/systemd/coredump 2>/dev/null | grep -c python")
+                        "ls /var/lib/systemd/coredump 2>/dev/null | grep -c \"\\.$(id -u rouge-setup)\\.\"")
         checks["neither secret is in the journal, the progress folder or a dump"] = found.split() == ["0", "0"]
         log(v)
         v.power_cut()
@@ -2405,19 +2412,21 @@ def t_setup():
         checks["the computer was new again"] = "state: {'answer': 'new'}" in told and "confirm: {'answer': 'done'}" in told
         checks["the person's session is in front"] = wait(
             v, f'[ "$(loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" -p Name --value)" = {said["user"]} ]', 30)
-        order = says(v, f"journalctl -b -u {session} -u {unit} -o short-monotonic --no-pager | "
-                        f"grep -E 'Started {session}|Started .*{said['user']}|Stopping ' | head")
-        ev.append(f"--- the session and the setup's end\n{order}")
+        checks["the setup has ended and what it left is gone"] = wait(
+            v, f'[ "$(systemctl show -P ActiveState {unit})" = inactive ] && [ -e {progress}/.done ] && '
+               '[ "$(systemctl show -P ActiveState rouge-setup-over.service)" = inactive ]', 60)
+        order = says(v, f"systemctl show -P ActiveEnterTimestampMonotonic {session}; "
+                        f"systemctl show -P ActiveExitTimestampMonotonic {unit}; systemctl show -P StatusText {session}").split("\n")
+        ev.append(f"--- the session began, the setup ended, the session says: {order}")
+        checks["the setup ended only after the person's session had begun and shown a frame"] = \
+            len(order) == 3 and 0 < int(order[0]) < int(order[1]) and order[2].startswith("shown ")
         checks["no process of the setup's user is left"] = wait(v, "! pgrep -u rouge-setup >/dev/null", 60)
-        checks["its progress is gone"] = says(v, f"ls -A {progress}") == ""
-        checks["the suggestions are gone"] = v.run("test -e /run/rouge/setup/suggestions.json")[0] != 0
-        v.run("mkdir -p /run/g26 && mount -o ro /dev/vda1 /run/g26", check=True)
+        checks["nor a session of it"] = wait(v, "! loginctl list-sessions --no-legend | grep -qw rouge-setup", 60)
+        checks["its progress is gone"] = says(v, f"ls -A {progress}") == ".done"
+        checks["the suggestions are gone"] = v.run("test -e /run/rouge/setup")[0] != 0
+        v.run("mkdir -p /run/g26 && mount /dev/vda1 /run/g26", check=True)
         checks["the stick's file is gone from the ESP"] = v.run(f"test -e /run/g26/{esp_file}")[0] != 0
         v.run("umount /run/g26", check=True)
-        rc, out = v.run("runuser -u rouge-setup -- busctl --timeout=20 call org.freedesktop.timedate1 "
-                        "/org/freedesktop/timedate1 org.freedesktop.timedate1 SetTimezone sb Asia/Tokyo false 2>&1")
-        checks["and may set nothing now"] = rc != 0
-        ev.append(f"--- a set afterwards: {out}")
         v.poweroff()
 
         v.extra_args = base
@@ -2429,6 +2438,18 @@ def t_setup():
         checks["and no setup"] = v.run(f"systemctl -q is-active {unit} || pgrep -u rouge-setup")[0] != 0
         checks["the account service says the computer is not new"] = \
             '"not-new"' in says(v, "rouge-accounts computer-state")
+        log(v)
+        v.poweroff()
+
+        # Another new computer, on which the sign-in after confirm fails.
+        v = vm(overlay("G26-wrong"), "G26-wrong",
+               extra_args=base + smbios_cred("rouge.test.setup", json.dumps({**said, "signin_password": "not-the-password"})))
+        v.start()
+        v.login(300)
+        checks["a sign-in that fails ends on the sign-in screen"] = wait(
+            v, f"systemctl -q is-active rouge-greeter.service && ! systemctl -q is-active {unit} && "
+               f"! systemctl -q is-active rouge-session@{said['user']}.service", 240)
+        checks["with the account made"] = '"not-new"' in says(v, "rouge-accounts computer-state")
         log(v)
         v.poweroff()
     except (vmtest.Timeout, RuntimeError) as e:

@@ -23,9 +23,13 @@ On a computer with no account, in the sign-in screen's place, on terminal 1, whe
 - The unit allows no core dump (`LimitCORE=0`) and sets no `KIT_` variable.
 - The first-account socket is made a moment after the account service's own: connect again for a few seconds if it is not there.
 
+## Asking the state
+
+The program asks `state` when it starts, and after a connection that closes once `confirm` has been sent (while confirming or signing in). Before `confirm` a closed connection means that nothing was made, and the program goes straight back to its form; a `create` sent at once may answer `busy` while the undoing runs.
+
 ## The suggestions
 
-`/run/rouge/setup/suggestions.json` is there before the program starts:
+`/run/rouge/setup/suggestions.json` is there before the program starts, unless the system could not make it in 8 s (4 s to read the stick's file and 4 s to check it): no file means `{"version":1}`.
 
 ```json
 {"version":1,

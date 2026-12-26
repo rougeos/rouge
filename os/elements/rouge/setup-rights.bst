@@ -31,4 +31,4 @@ config:
   - install -Dm644 -t "%{install-root}%{datadir}/polkit-1/rules.d" 60-rouge-setup.rules
   - install -Dm644 rouge-setup.pam "%{install-root}%{sysconfdir}/pam.d/rouge-setup"
   - install -Dm755 rouge-setup-state "%{install-root}%{libexecdir}/rouge/setup-state"
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-setup-suggestions.service
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-setup-suggestions.service rouge-setup-over.service

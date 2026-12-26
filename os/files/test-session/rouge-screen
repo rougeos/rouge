@@ -78,6 +78,9 @@ card() {
   return 1
 }
 
+# Seconds since the start, by a clock that nobody sets.
+now() { cut -d. -f1 /proc/uptime; }
+
 if [ "$name" = -failed ]; then
   # OnFailure= also follows a stop that did not end well.
   [ "$(systemctl show -P Result $greeter)" = start-limit-hit ] ||
@@ -135,15 +138,35 @@ rm -f /run/rouge-text-login
 
 # Which screen. The setup comes with the sign-in screen (the credential above),
 # where its program is, and never on a TEST machine with a developer's key
-# (ROUGE_SETUP_UNLESS, set by the TEST image alone). One that is there stays:
-# the account it is making looks like none yet.
+# (ROUGE_SETUP_UNLESS, set by the TEST image alone). One that runs stays, since
+# between its account and its sign-in the computer is no longer new; but when
+# a person's session has left, the computer is asked first.
 if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/nonexistent}" ]; then
-  case "$(systemctl show -P ActiveState $setup)" in
-    active | activating | reloading) screen=$setup ;;
-    *)
-      case "$(/usr/libexec/rouge/setup-state computer)" in
-        new) screen=$setup ;;
-        no-account)
+  running=
+  case "$(systemctl show -P ActiveState $setup)" in active | activating | reloading) running=1 ;; esac
+  if [ -n "$running" ] && [ -z "$name" ]; then
+    screen=$setup
+  else
+    # An account service that cannot say yet is asked again, for 30 s.
+    end=$(($(now) + 30))
+    while state=$(/usr/libexec/rouge/setup-state computer); [ "$state" = unavailable ] && [ "$(now)" -lt "$end" ]; do
+      sleep 1
+    done
+    case "$state" in
+      new)
+        # The mark of an earlier setup's end: this one is to be cleared too.
+        rm -f /var/lib/rouge/area/services/rouge-setup/.done
+        screen=$setup
+        ;;
+      not-new)
+        [ -z "$running" ] || systemctl stop $setup
+        # What the setup left behind, until that has been done once.
+        [ -e /var/lib/rouge/area/services/rouge-setup/.done ] || systemctl start --no-block rouge-setup-over.service
+        ;;
+      no-account)
+        if [ -n "$running" ]; then
+          screen=$setup
+        else
           # Neither new nor with an account: an empty sign-in screen would say
           # nothing. The one place that decides it; the screen of T1540
           # ("cannot start") takes this case over.
@@ -155,18 +178,22 @@ if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/non
           ask_to_come_forward
           chvt 1
           exit 0
-          ;;
-        not-new)
-          # What a power cut left of the setup.
-          [ -z "$(ls -A /var/lib/rouge/area/services/rouge-setup 2>/dev/null)" ] || /usr/libexec/rouge/setup-state over
-          ;;
-      esac
-      ;;
-  esac
+        fi
+        ;;
+      *)
+        if [ -n "$running" ]; then
+          screen=$setup
+        else
+          # The unit runs these rules again; the third time without an answer,
+          # the sign-in screen as on any computer.
+          unknown=$(($(cat /run/rouge-screen.unknown 2>/dev/null || echo 0) + 1))
+          echo "$unknown" >/run/rouge-screen.unknown
+          [ "$unknown" -ge 3 ] || exit 1
+        fi
+        ;;
+    esac
+  fi
 fi
-
-# Seconds since the start, by a clock that nobody sets.
-now() { cut -d. -f1 /proc/uptime; }
 
 # A screen that was stopped, or had given up, is counted anew (StartLimit*=);
 # one that systemd is starting again is not.

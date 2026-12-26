@@ -30,14 +30,15 @@ class Case(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.s = load("setup-rights/rouge-setup-state", "rouge_setup_state")
         self.s.log = lambda *a: None
-        for name in ("FETCHED", "SUGGESTIONS", "PROGRESS", "COMPUTER", "ACCOUNTS", "EFIVARS"):
+        for name in ("FETCHED", "SUGGESTIONS", "PROGRESS", "COMPUTER", "ACCOUNTS", "EFIVARS", "SYSTEMCTL"):
             setattr(self.s, name, os.path.join(self.tmp, name.lower()))
+        self.command("SYSTEMCTL", f'echo "$*" >>{self.tmp}/asked')
         self.esp = os.path.join(self.tmp, "esp")
         os.makedirs(os.path.join(self.esp, "loader", "rouge"))
         self.stick = os.path.join(self.esp, "loader", "rouge", "setup.json")
 
         @contextlib.contextmanager
-        def esp():
+        def esp(read_only=False):
             yield self.esp
 
         self.s.esp_mounted = esp
@@ -55,6 +56,11 @@ class Case(unittest.TestCase):
         for layout, variant in (("de", "nodeadkeys"), ("us", "intl")):
             with open(os.path.join(self.checks.SYMBOLS, layout), "w") as f:
                 f.write(f'partial xkb_symbols "{variant}" {{}};\n')
+
+    def command(self, name, body):
+        with open(getattr(self.s, name), "w") as f:
+            f.write(f"#!/bin/sh\n{body}\n")
+        os.chmod(getattr(self.s, name), 0o755)
 
     def offered(self, said):
         data = said if isinstance(said, bytes) else json.dumps(said).encode()
@@ -83,9 +89,8 @@ class Case(unittest.TestCase):
 
     def test_a_file_that_is_not_one_is_nothing(self):
         for data in (b"", b"[1]", b'{"version":2,"timeZone":"Etc/UTC"}', b'{"timeZone":"Etc/UTC"}', b"\xff\xfe", b"{",
-                     b'{"version":1,"a":{"b":{"c":{}}},"timeZone":"Etc/UTC"}', b"[" * 4096):
+                     b"[" * 4096, b'{"a":' * 800):
             self.assertEqual(self.offered(data), {"version": 1}, data[:40])
-        self.assertEqual(self.s.depth('{"a":"[[[[","b":{"c":1}}'), 2)
 
     def read(self):
         self.s.fetch()
@@ -125,36 +130,69 @@ class Case(unittest.TestCase):
         with open(self.s.SUGGESTIONS) as f:
             self.assertEqual(json.load(f), {"version": 1})
 
-    def test_only_an_account_empties_the_setup(self):
+    def left(self):
         os.makedirs(os.path.join(self.s.PROGRESS, "a"))
+        for name in (os.path.join(self.s.PROGRESS, "progress.json"), self.stick):
+            with open(name, "w") as f:
+                f.write("{}")
+
+    def asked(self):
+        try:
+            with open(os.path.join(self.tmp, "asked")) as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
+
+    def test_only_an_account_empties_the_setup(self):
+        self.left()
         outside = os.path.join(self.tmp, "outside")
         os.mkdir(outside)
         with open(os.path.join(outside, "kept"), "w") as f:
             f.write("x")
-        for name in (os.path.join(self.s.PROGRESS, "progress.json"), self.s.SUGGESTIONS, self.stick):
-            with open(name, "w") as f:
-                f.write("{}")
         os.symlink(outside, os.path.join(self.s.PROGRESS, "link"))
         for state in ("new", "no-account", "unavailable"):
             self.s.computer = lambda: state
             self.s.over()
             self.assertEqual(sorted(os.listdir(self.s.PROGRESS)), ["a", "link", "progress.json"], state)
             self.assertTrue(os.path.exists(self.stick), state)
+            self.assertEqual(self.asked(), "", state)
         self.s.computer = lambda: "not-new"
         self.s.over()
-        self.assertEqual(os.listdir(self.s.PROGRESS), [])
+        self.assertEqual(os.listdir(self.s.PROGRESS), [".done"])
         self.assertFalse(os.path.exists(self.stick))
-        self.assertFalse(os.path.exists(self.s.SUGGESTIONS))
+        self.assertEqual(self.asked(), "stop rouge-setup-suggestions.service\n")
         self.assertEqual(os.listdir(outside), ["kept"])
         self.s.over()
 
+    def test_what_cannot_be_removed_stops_nothing_and_is_tried_again(self):
+        self.left()
+        self.s.computer = lambda: "not-new"
+        os.chmod(os.path.join(self.s.PROGRESS, "a"), 0o500)
+        os.mkdir(os.path.join(self.s.PROGRESS, "a2"))
+        real = shutil.rmtree
+
+        def refuses(path, *a, **k):
+            if path.endswith("/a"):
+                raise PermissionError("no")
+            real(path, *a, **k)
+
+        self.s.shutil = types.SimpleNamespace(rmtree=refuses)
+        self.s.over()
+        self.assertEqual(os.listdir(self.s.PROGRESS), ["a"])
+        self.assertFalse(os.path.exists(self.stick))
+        os.chmod(os.path.join(self.s.PROGRESS, "a"), 0o700)
+        self.s.shutil = shutil
+        self.s.over()
+        self.assertEqual(os.listdir(self.s.PROGRESS), [".done"])
+
     def test_what_the_service_cannot_say_is_unavailable(self):
         self.assertEqual(self.s.computer(), "unavailable")
-        for answer, word in (('{"ok":true,"computer":"new"}', "new"), ('{"ok":false}', "unavailable"), ("x", "unavailable")):
-            with open(self.s.ACCOUNTS, "w") as f:
-                f.write(f"#!/bin/sh\necho '{answer}'\n")
-            os.chmod(self.s.ACCOUNTS, 0o755)
+        self.assertEqual(self.s.run(["is-new"]), 255)
+        for answer, word, status in (('{"ok":true,"computer":"new"}', "new", 0), ('{"ok":true,"computer":"not-new"}', "not-new", 1),
+                                     ('{"ok":false}', "unavailable", 255), ("x", "unavailable", 255)):
+            self.command("ACCOUNTS", f"echo '{answer}'")
             self.assertEqual(self.s.computer(), word, answer)
+            self.assertEqual(self.s.run(["is-new"]), status, answer)
 
 
 if __name__ == "__main__":

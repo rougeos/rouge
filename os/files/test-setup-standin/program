@@ -68,9 +68,13 @@ def main():
     except FileNotFoundError:
         log("nothing to enter; waiting")
         wait()
-    one = Service()
-    one.send({"op": "state"})
-    log(f"state: {one.read()}")
+    # With no answer behind a creation under way: asked again.
+    while True:
+        one = Service()
+        one.send({"op": "state"})
+        if state := one.read():
+            break
+    log(f"state: {state}")
     with open(os.path.join(os.environ["STATE_DIRECTORY"], "progress.json"), "w", encoding="utf-8") as f:
         json.dump({"step": "settings"}, f)
     keep(["localectl", "set-locale", f"LANG={said['language']}"])
@@ -78,21 +82,31 @@ def main():
     keep(["timedatectl", "set-timezone", said["timeZone"]])
     keep(["hostnamectl", "hostname", "--static", said["hostname"]])
     password = said["password"].encode()
-    two = Service()
-    two.send({"op": "create", "user": said["user"], "name": said["name"], "language": said["language"],
-              "layout": said["layout"], "variant": said["variant"], "length": len(password)}, password)
-    answer = two.read() or {}
+    # "busy" while what was not confirmed is being undone.
+    for again in range(30, -1, -1):
+        two = Service()
+        two.send({"op": "create", "user": said["user"], "name": said["name"], "language": said["language"],
+                  "layout": said["layout"], "variant": said["variant"], "length": len(password)}, password)
+        answer = two.read() or {}
+        if answer.get("answer") != "busy" or not again:
+            break
+        time.sleep(1)
     log(f"create: {answer.get('answer')} {answer.get('reason', '')}")
     if answer.get("answer") != "key":
         wait()
     if said.get("stop") == "key":
         log("the recovery key is on the screen; waiting")
-        wait()
+        # As long as the service holds it. Then it ends and is started again,
+        # to ask the state.
+        two.lines.readline()
+        log("the connection closed")
+        return
     two.send({"op": "confirm"})
     answer = two.read()
     log(f"confirm: {answer}")
     if answer != {"answer": "done"}:
         wait()
+    password = said.get("signin_password", said["password"]).encode()
     two.send({"op": "signin", "length": len(password)}, password)
     while answer := two.read():
         log(f"signin: {answer}")

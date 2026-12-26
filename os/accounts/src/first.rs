@@ -135,11 +135,21 @@ fn signin_asked(s: &mut UnixStream, leader: RawFd, wait: Duration) -> Option<sig
     signin::password_by(s, usize::try_from(req["length"].as_u64()?).ok()?, end)
 }
 
+/// What became of a creation that waited for its person.
+#[derive(Debug, PartialEq)]
+enum Held {
+    /// The account is there: its name.
+    Made(String),
+    /// Whether it is cannot be told.
+    Unknown,
+    /// It is not.
+    Not,
+}
+
 /// The creation that waits for its person: `made` becomes the account at
-/// their word, and at anything else `undo` leaves nothing of it. The account's
-/// name once it is there.
+/// their word, and at anything else `undo` leaves nothing of it.
 fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
-        confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) -> Option<String> {
+        confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) -> Held {
     let Created { record, recovery_key, .. } = made;
     let end = Instant::now() + hold;
     let confirmed = send_key(s, recovery_key)
@@ -148,15 +158,15 @@ fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
         && !gone(s.as_raw_fd(), leader);
     if !confirmed {
         undo(&record);
-        return None;
+        return Held::Not;
     }
-    let answer = match confirm(&record) {
-        Ok(()) => json!({"answer": "done"}),
-        Err(NotDone::Undone(_)) => json!({"answer": "again"}),
-        Err(NotDone::Unknown(_)) => unavailable("error"),
+    let (answer, became) = match confirm(&record) {
+        Ok(()) => (json!({"answer": "done"}), Held::Made(record.user_name)),
+        Err(NotDone::Undone(_)) => (json!({"answer": "again"}), Held::Not),
+        Err(NotDone::Unknown(_)) => (unavailable("error"), Held::Unknown),
     };
     send(s, &answer);
-    (answer["answer"] == "done").then_some(record.user_name)
+    became
 }
 
 fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
@@ -181,22 +191,43 @@ fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
     let made = own::first_make(NewAccount { password: password.bytes(), ..new });
     drop(password);
     match made {
-        Ok(made) => {
-            let Some(user) = held(s, made, HOLD, leader, own::first_confirm, own::first_undo) else { return };
-            // Still the one creation: `state` leaves the setup alone.
-            let shown = match signin_asked(s, leader, SIGNIN) {
-                Some(password) => greet::answered(s, leader, SCREEN, &user, password),
-                None => false,
-            };
-            if shown {
-                greet::close_screen(SCREEN, &user);
-            } else {
+        // Still the one creation until it returns: `state` waits.
+        Ok(made) => match held(s, made, HOLD, leader, own::first_confirm, own::first_undo) {
+            Held::Made(user) => sign_in(s, leader, &user),
+            // As `state` would, without a program that may be gone.
+            Held::Unknown => {
                 let _ = s.shutdown(std::net::Shutdown::Both);
-                greet::end_screen(SCREEN);
+                if own::first_is_new() == Ok(false) {
+                    greet::leave_screen(SCREEN);
+                } else {
+                    greet::ask_rules();
+                }
             }
-        }
+            // The setup may have been stopped meanwhile, and nothing else
+            // would bring a screen.
+            Held::Not => greet::ask_rules(),
+        },
         Err(e) => refuse(s, refused(&e)),
     }
+}
+
+/// The `signin` after `done`, and the end of the setup, whatever came of it.
+fn sign_in(s: &mut UnixStream, leader: RawFd, user: &str) {
+    if let Some(password) = signin_asked(s, leader, SIGNIN) {
+        // The sign-in screen's turn too.
+        match turn(&greet::ONE_TRY, TURN, || gone(s.as_raw_fd(), leader)) {
+            Some(_one) => {
+                if greet::answered(s, leader, SCREEN, user, password) {
+                    return greet::close_screen(SCREEN, user);
+                }
+            }
+            None => {
+                send(s, &json!({"answer": "busy"}));
+            }
+        }
+    }
+    let _ = s.shutdown(std::net::Shutdown::Both);
+    greet::leave_screen(SCREEN);
 }
 
 fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
@@ -239,10 +270,11 @@ fn state(busy: &Mutex<()>, gone: impl Fn() -> bool, is_new: impl FnOnce() -> Res
 /// What the screen rules (`rouge-screen`) ask: `new`; `not-new` with an
 /// account; `no-account`, neither new nor with one.
 pub(crate) fn computer(is_new: bool, accounts: usize) -> &'static str {
+    // An account that is there wins: the two are not looked at at once.
     match (is_new, accounts) {
-        (true, _) => "new",
+        (true, 0) => "new",
         (false, 0) => "no-account",
-        (false, _) => "not-new",
+        (_, _) => "not-new",
     }
 }
 
@@ -258,6 +290,11 @@ pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-setup") else { return Ok(()) };
     let listener = check::listen(SOCKET, Some(uid))?;
     std::thread::Builder::new().name("first account".into()).spawn(move || {
+        // Started again in the middle: a setup that still runs on a computer
+        // with an account would hear from nobody.
+        if own::first_is_new() == Ok(false) {
+            greet::end_screen(SCREEN);
+        }
         let busy = Arc::new(Mutex::new(()));
         let admit = |peer: &Real| setup(peer, uid).map(|s| ((), s));
         check::accept(&listener, "first account", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader, &busy)));
@@ -461,7 +498,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_screen_rules_are_told_new_an_account_or_neither() {
-        assert_eq!([computer(true, 0), computer(false, 0), computer(false, 2)], ["new", "no-account", "not-new"]);
+        assert_eq!([computer(true, 0), computer(true, 1), computer(false, 0), computer(false, 2)], ["new", "not-new", "no-account", "not-new"]);
     }
 
     /// A creation held for `then`: what the screen read after the key, and what
