@@ -335,9 +335,9 @@ export const QuickControls: FC<QuickControlsProps> = props => {
             entries={menus.output}
             align="end"
             isInitiallyOpen={initialMenu === "output"}
-            testID={`${testID}-output-menu`}
+            testID={`${testID}-output`}
             trigger={
-              <OutputButton label={S.outputOf(out.label)} testID={`${testID}-output`}>
+              <OutputButton label={S.outputOf(out.label)}>
                 <Icon icon={out.icon} size={16} stroke={1.75} />
               </OutputButton>
             }

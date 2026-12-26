@@ -2427,7 +2427,11 @@ def on_black_checks(a):
         return [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
 
     def fades(frames, id):
-        return [(t, n[id]["opacity"], n[id]["scale"], n[id]["blur"]) for t, n in frames if n.get(id)]
+        """How `id` is drawn in each frame. One that leaves is taken away when the renderer's spring
+        has settled, under a hundredth from nothing: the first frame without it is its last."""
+        seen = [(t, n[id]["opacity"], n[id]["scale"], n[id]["blur"]) for t, n in frames if n.get(id)]
+        gone = next((t for t, n in frames if seen and t > seen[-1][0] and not n.get(id)), None)
+        return seen if gone is None or not seen else seen + [(gone, 0.0, 0.96, seen[-1][3])]
 
     def judge(name, verdict, seen):
         if verdict is None:
@@ -2460,10 +2464,10 @@ def on_black_checks(a):
     wait_for(lambda: node(a, "ob-panel-list"))
     time.sleep(0.8)
     # A notice's controls: none at rest; under the pointer, and with the keyboard, its close control
-    # and its actions, laid over it, so that no notice moves or grows.
+    # and its two actions, laid over it, so that no notice moves or grows.
     o = window_rect(a.p.pid)
     aside = lambda: pointer("move", int(o["x"] + 300), int(o["y"] + 860))
-    controls = lambda: [bool(node(a, f"ob-panel-event-{i}")) for i in ("close", "actions")]
+    controls = lambda: [bool(node(a, f"ob-panel-event-{i}")) for i in ("close", "action-snooze", "action-join")]
     places = lambda: [n.get("bounds") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
     aside()
     time.sleep(0.3)
@@ -2471,7 +2475,7 @@ def on_black_checks(a):
     pointer("move", *(int(v) for v in centre(a, "ob-panel-event-open")))
     under = bool(wait_for(lambda: all(controls())))
     moved = places()
-    check("onblack.notice-controls-under-the-pointer", rest == [False, False] and under and at_rest == moved and len(at_rest) >= 3,
+    check("onblack.notice-controls-under-the-pointer", rest == [False] * 3 and under and at_rest == moved and len(at_rest) >= 3,
           {"at rest": rest, "under the pointer": under, "notices before": at_rest, "after": moved})
     aside()
     gone = wait_for(lambda: not any(controls()))

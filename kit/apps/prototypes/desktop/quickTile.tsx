@@ -202,9 +202,9 @@ export const QuickTile: FC<QuickTileProps> = props => {
           entries={menu}
           align="start"
           isInitiallyOpen={isMenuInitiallyOpen}
-          testID={`${testID}-menu`}
+          testID={`${testID}-detail`}
           trigger={
-            <Chevron label={menuLabel} testID={`${testID}-detail`} $look={isOn ? "on" : "off"}>
+            <Chevron label={menuLabel} $look={isOn ? "on" : "off"}>
               <Icon icon={chevronDown} size={14} stroke={2} />
             </Chevron>
           }
