@@ -1818,8 +1818,9 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
     // Given the picture kept before (to be written again) and the counts to add to.
     // Gives the texture and the pass's pixels it covers.
-    // Works out the blurs that were left to share their steps, if any.
-    S: FnMut(&mut R, &mut Scratch, &mut Stats, &[OutElem<R>]) -> Result<(), String>,
+    // Writes the pictures of the blurs that wait, if any: gives the elements of those that got
+    // none, and why.
+    S: FnMut(&mut R, &mut Scratch, &mut Stats, &[OutElem<R>]) -> Vec<(usize, String)>,
     F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     let t0 = Instant::now();
@@ -2698,7 +2699,6 @@ fn blur_gles(
     stats: &mut Stats,
 ) -> Result<(GlesTexture, Rect), String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
-    let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
     let times = card_times::of(r);
     let mark = |part| {
         if let Some(t) = &times {
@@ -2707,7 +2707,6 @@ fn blur_gles(
     };
     mark(Part::Other);
     let n = levels(sigma_px(scale)).0;
-    let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
     // The picture: of the box, drawn by a last step, or its level's texels under it.
     let level = picture_level(n as usize, job.is_last_drawn, job.stops_at_two);
