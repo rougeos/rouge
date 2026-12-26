@@ -443,3 +443,243 @@
     }
   }
 }
+
+/* Field guide artwork and materials. These are local to the guide and its lightbox. */
+@layer components {
+  [data-guide] {
+    --ridge-0: light-dark(#ffe3a7, #d88935);
+    --ridge-1: light-dark(#f8c362, #b36628);
+    --ridge-2: light-dark(#e89822, #95501f);
+    --ridge-3: light-dark(#ba6615, #683815);
+    --ridge-4: light-dark(#774014, #432617);
+    --ridge-5: light-dark(#402310, #1f1713);
+    --ridge-ink: light-dark(#fff3ca, #ffbc5a);
+    --guide-muted: light-dark(#595953, #bcbcb7);
+    --guide-paper: light-dark(#fff, #262625);
+    --guide-well: light-dark(#f6f5f1, #1c1c1b);
+    --guide-gold: light-dark(#875200, #ffd061);
+    --guide-grid: light-dark(#8354000e, #ffce730e);
+    --guide-shadow: 0 22px 50px -12px #190f013d, 0 4px 12px #1e120011, 0 0 0 1px #00000008;
+    --guide-foil: inset 0 1px 1px #fff5, inset 0 -1px 1px #0002;
+  }
+
+  [data-guide] :is(a, button, input) {
+    scroll-margin-block-start: 136px;
+    cursor: pointer;
+  }
+
+  [data-guide] :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  [data-guide] button:disabled {
+    cursor: default;
+    opacity: .5;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html:has([data-guide]), [data-guide] nav {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-guide] *, [data-guide] *::before, [data-guide] *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@utility guide-width {
+  width: min(1184px, 90%);
+  margin-inline: auto;
+}
+
+@utility guide-muted {
+  color: var(--guide-muted);
+}
+
+@utility guide-label {
+  font: 500 12px/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+
+@utility guide-sky {
+  background:
+    linear-gradient(var(--guide-grid) 1px, transparent 1px) center / 44px 44px,
+    linear-gradient(90deg, var(--guide-grid) 1px, transparent 1px) center / 44px 44px,
+    radial-gradient(ellipse 43% 85% at 76% 54%, light-dark(#ffe6af, #673b14), transparent),
+    linear-gradient(110deg, light-dark(#faf9f6, #161614), light-dark(#fff5df, #27221b));
+}
+
+@utility guide-panorama {
+  color: var(--guide-gold);
+  mask-image: linear-gradient(to right, transparent 18%, black 48%);
+  @media (40rem <= width < 64rem) {
+    mask-image: linear-gradient(to right, transparent 27%, black 55%);
+  }
+  @media (width < 40rem) {
+    mask-image: linear-gradient(transparent, black 18%);
+  }
+}
+
+@utility guide-glass {
+  background: var(--color-material);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 8px 32px #0002, inset 0 0 0 1px var(--color-window-rim), 0 0 0 1px var(--color-line-0);
+}
+
+@utility guide-tile {
+  background: var(--guide-paper);
+  box-shadow: 0 12px 32px -8px #27180017, 0 2px 5px #24180009, inset 0 1px 1px #ffffff17;
+}
+
+@utility guide-stage {
+  background: var(--guide-well);
+  border-radius: 28px;
+  overflow: clip;
+}
+
+@utility guide-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .65rem 1.15rem;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  transition: background-color var(--motion-state), color var(--motion-state);
+  &:enabled:hover { filter: brightness(.92); }
+  &:enabled:active { filter: brightness(.8); }
+}
+
+@utility guide-primary {
+  background-color: var(--color-inverse);
+  color: var(--color-on-inverse);
+}
+
+@utility guide-pop {
+  animation: guide-appear var(--motion-appear) var(--ease-out);
+}
+
+@keyframes guide-appear {
+  from { opacity: .3; transform: translateY(5px); }
+}
+
+@utility guide-marker {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: #201d1b;
+  color: white;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 5px #0004;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility guide-wallpaper {
+  background:
+    radial-gradient(ellipse 115% 130% at 96% 155%, #261407 48%, #eda644 72%, #ffc261 72.2%, transparent 72.5%),
+    radial-gradient(ellipse 92% 130% at -20% 0%, #29130a 27%, #9c5220 69.8%, #f3b461 70%, transparent 70.35%),
+    radial-gradient(ellipse 146% 90% at 0 10%, #ffdd84, #ab591b 75%, #ffe0a2 75.3%, #ce8133 76%, #452110);
+}
+
+@utility guide-folder {
+  background: linear-gradient(#e58a00, #fbb121);
+  box-shadow: 0 6px 8px -4px #9c520359;
+
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+  }
+
+  &::before {
+    width: 55%;
+    top: -15%;
+    height: 30%;
+    border-radius: 6px 10px 0 0;
+    background: #e58a00;
+  }
+
+  &::after {
+    inset: 13% 0 0;
+    border-radius: inherit;
+    background: linear-gradient(#ffdf71, #ffb510);
+    box-shadow: inset 0 1px 1px #fff9, 0 -3px #fff3d5, 0 1px 2px #a6610050;
+    transform-origin: bottom;
+    transform: perspective(100px) rotateX(-9deg);
+  }
+}
+
+@utility guide-circuit {
+  background:
+    radial-gradient(circle, #ffffff13 .8px, transparent .95px) center / 13px 13px,
+    radial-gradient(ellipse at 30% 38%, #473623, transparent 54%),
+    #161616;
+}
+
+@utility guide-slot {
+  background: linear-gradient(140deg, #353535, #252525);
+  box-shadow: var(--guide-foil), 0 14px 22px #0004;
+  color: #ccc;
+  &[data-slot="running"] {
+    background: linear-gradient(150deg, #ffe7a6, #ffb400);
+    color: #241600;
+    box-shadow: var(--guide-foil), 0 0 40px #ffb10a29;
+  }
+  &[data-slot="ready"] { color: #ffcf69; }
+  &[data-slot="trying"], &[data-slot="skipped"] { color: #ff9983; }
+}
+
+@keyframes guide-fill {
+  from { transform: scaleX(0); }
+}
+
+@utility guide-time {
+  background:
+    radial-gradient(at 50% 100%, light-dark(#f8fafb, #243446), transparent 75%),
+    linear-gradient(135deg, light-dark(#ebeeef, #262c38), light-dark(#c8d6e6, #101c2a));
+}
+
+@utility guide-thumb {
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 3px solid white;
+    background: #edac00;
+    box-shadow: 0 2px 6px #0004;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 3px solid white;
+    background: #edac00;
+    box-shadow: 0 2px 6px #0004;
+  }
+}
+
+@utility guide-key {
+  background: linear-gradient(var(--guide-paper), var(--color-surface-3));
+  box-shadow:
+    inset 0 1px 1px #fff3,
+    0 0 0 1px var(--color-line-1),
+    0 3px 0 light-dark(#cececb, #060606),
+    0 5px 6px #0002;
+}

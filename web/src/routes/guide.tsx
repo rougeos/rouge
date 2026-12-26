@@ -2,43 +2,83 @@ import type { FC } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import tiwi from 'tiwi'
 import { BRAND } from '../brand'
-import { BentoCard } from '../components/bentoCard'
-import { BentoGrid } from '../components/bentoGrid'
-import { Eyebrow } from '../components/eyebrow'
-import { SectionContainer } from '../components/sectionContainer'
-import { useTranslations } from '../i18n'
+import { AgentDemo } from '../components/guide/agentDemo'
+import { CHAPTERS } from '../components/guide/chapters'
+import { ChapterNav } from '../components/guide/chapterNav'
+import { DesktopTour } from '../components/guide/desktopTour'
+import { GuideCover } from '../components/guide/guideCover'
+import { GuideReference } from '../components/guide/guideReference'
+import { HomeExplorer } from '../components/guide/homeExplorer'
+import { SafetyDemo } from '../components/guide/safetyDemo'
+import { SnapshotDemo } from '../components/guide/snapshotDemo'
+import { UpdateDemo } from '../components/guide/updateDemo'
+import { DEFAULT_LOCALE, translate, useTranslations } from '../i18n'
+
+//
+// Constants.
+//
+
+const DEMOS = {
+  desktop: DesktopTour,
+  home: HomeExplorer,
+  safety: SafetyDemo,
+  updates: UpdateDemo,
+  snapshots: SnapshotDemo,
+  agents: AgentDemo,
+}
 
 //
 // Style.
 //
 
-const HeaderStack = tiwi.div`
-  max-w-2xl
-  space-y-4
+const Chapter = tiwi.section`
+  guide-width
+  scroll-mt-[70px]
+  sm:scroll-mt-12
+  py-20
+  sm:py-28
+  [&+section]:border-t
+  [&+section]:border-line-1
 `
 
-const PageTitle = tiwi.h1`
-  text-3xl
-  leading-tight
+const Intro = tiwi.header`
+  mb-8
+  grid
+  gap-4
+  md:mb-12
+  md:grid-cols-2
+  md:items-end
+  md:gap-12
+`
+
+const NumberLine = tiwi.p`
+  guide-label
+  mb-3
+  flex
+  items-center
+  gap-3
+  text-[color:var(--guide-gold)]
+  before:h-0.5
+  before:w-7
+  before:bg-accent
+`
+
+const Title = tiwi.h2`
+  text-[clamp(32px,4vw,48px)]
   font-semibold
-  text-primary
-  sm:text-4xl
+  leading-[1.08]
+  tracking-[-0.035em]
+  text-balance
 `
 
-const PageLead = tiwi.p`
+const Lead = tiwi.p`
+  guide-muted
+  max-w-[52ch]
+  text-pretty
   text-base
   leading-relaxed
-  text-secondary
-`
-
-const ChaptersStack = tiwi.div`
-  space-y-6
-`
-
-const ChaptersHeading = tiwi.h2`
-  text-xl
-  font-semibold
-  text-primary
+  lg:text-lg
+  lg:leading-relaxed
 `
 
 //
@@ -49,53 +89,35 @@ const GuidePage: FC = () => {
   const t = useTranslations()
 
   return (
-    <>
-      <SectionContainer spacing="hero">
-        <HeaderStack>
-          <Eyebrow>{t('guide.eyebrow')}</Eyebrow>
-          <PageTitle>{t('guide.title')}</PageTitle>
-          <PageLead>{t('guide.description', { brand: BRAND.name })}</PageLead>
-        </HeaderStack>
-      </SectionContainer>
-
-      <SectionContainer spacing="compact" hasTopBorder>
-        <ChaptersStack>
-          <ChaptersHeading>{t('guide.section.title')}</ChaptersHeading>
-          <BentoGrid columns="2">
-            <BentoCard
-              eyebrow={t('guide.card1.eyebrow')}
-              title={t('guide.card1.title')}
-              description={t('guide.card1.description')}
-              surface="raised"
-            />
-            <BentoCard
-              eyebrow={t('guide.card2.eyebrow')}
-              title={t('guide.card2.title')}
-              description={t('guide.card2.description')}
-              surface="raised"
-            />
-            <BentoCard
-              eyebrow={t('guide.card3.eyebrow')}
-              title={t('guide.card3.title')}
-              description={t('guide.card3.description')}
-              surface="well"
-            />
-            <BentoCard
-              eyebrow={t('guide.card4.eyebrow')}
-              title={t('guide.card4.title')}
-              description={t('guide.card4.description')}
-              surface="well"
-            />
-          </BentoGrid>
-        </ChaptersStack>
-      </SectionContainer>
-    </>
+    <article data-guide="">
+      <GuideCover />
+      <ChapterNav />
+      {CHAPTERS.map(({ id, number }) => {
+        const Demo = DEMOS[id]
+        return (
+          <Chapter key={id} id={id} aria-labelledby={`${id}-heading`}>
+            <Intro>
+              <div>
+                <NumberLine>{t('guide.chapter', { number, topic: t(`guide.${id}.topic`) })}</NumberLine>
+                <Title id={`${id}-heading`}>{t(`guide.${id}.title`)}</Title>
+              </div>
+              <Lead>{t(`guide.${id}.intro`, { brand: BRAND.name })}</Lead>
+            </Intro>
+            <Demo />
+          </Chapter>
+        )
+      })}
+      <GuideReference />
+    </article>
   )
 }
 
 export const Route = createFileRoute('/guide')({
   head: () => ({
-    meta: [{ title: BRAND.pageTitle('nav.guide') }],
+    meta: [
+      { title: BRAND.pageTitle('nav.guide') },
+      { name: 'description', content: translate(DEFAULT_LOCALE, 'guide.description') },
+    ],
   }),
   component: GuidePage,
 })
