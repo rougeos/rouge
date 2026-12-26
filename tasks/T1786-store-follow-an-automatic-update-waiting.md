@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:52Z
+updated: 2026-12-26T20:53Z
 parent: T1338
 ---
 
@@ -23,3 +23,4 @@ Compare the Store controllers with generated List and Watch replies using the la
 ## Log
 
 - 2026-12-26T20:52Z started
+- 2026-12-26T20:53Z The OS releases a deferred update as an individual automatic Update, without a new UpdateAll group. A group already downloading can omit an open app. In that case an explicit UpdateAll starts a separate group. Checking how the Store tracks both paths.
