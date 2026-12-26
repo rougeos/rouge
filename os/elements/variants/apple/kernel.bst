@@ -13,8 +13,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.4-rev4
-  ref: rouge-apple-7.4.0-rev4-0-g3afeb0f3d66d00562533bc00061a569defaf2edc
+  track: rouge-apple-7.4-rev5
+  ref: rouge-apple-7.4.0-rev5-0-g21e3071a55fb6c39668c246fba0006c1cdedb54b
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
