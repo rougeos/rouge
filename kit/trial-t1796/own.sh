@@ -20,7 +20,7 @@ git -C "$R" apply "$PWD/patches/rune/proposed/logo-never-types.patch" "$PWD/patc
            rune-present rune-render-core rune-render-fx rune-text rune-transfer rune-window; do
     echo "$c = { path = \"$R/crates/$c\" }"; done; } > ../build/rune-proposed.toml
 mkdir -p .cargo && cat ../build/rune-proposed.toml >> .cargo/config.toml
-CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/rune-proposed.log 2>&1 || { grep -E "^(error|warning: unused)" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
+CARGO_BUILD_JOBS=4 crates/node-host/build-addon.sh > ../build/rune-proposed.log 2>&1 || { grep -E "^error" -A 16 ../build/rune-proposed.log | head -120; exit 1; }
 grep -cE "^warning" ../build/rune-proposed.log
 grep -B2 -A8 -E "^warning" ../build/rune-proposed.log | head -30
 
