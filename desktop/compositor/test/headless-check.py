@@ -24178,6 +24178,35 @@ def material_shared(renderer, target, work):
         back = bool(wait_for(lambda: told("material")["drawn"], 8))
         say(back and shot(False) == clean, f"and drawn again as before: {back}")
 
+        # A blur that reads one that waited and got no picture: it reads it without, in that
+        # very frame. Two apart and one over the first, against the two with no material.
+        over = opened(200, 160)
+        place(over[1], 160, 160)
+        for pr, _ in wins:
+            pr("material win destroy")
+            pr("material win commit")
+        assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
+        want = shot(True)
+        for pr, _ in wins:
+            pr("material win rects 0 0 200 160 0")
+            pr("material win commit")
+        assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
+        same("one over one of two that wait")
+        s0, f0 = stats(), frames(ctl)
+        told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
+        time.sleep(0.5)
+        got = told("picture")["png"]
+        st = stats()
+        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and frames(ctl) == f0 + 1,
+            f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
+            f"{frames(ctl) - f0} frame, the same picture {[got] == want}")
+        told("set_material", on=True, fail_share=False, fail_waiting=False)
+        closed([over[0]] + [pr for pr, _ in wins])
+        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+        wins = [opened(200, 160), opened(200, 160)]
+        for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
+            place(wid, *at)
+
         # 9. Two screens at two scales, each with its own.
         told("test_screen_add", width=1600, height=1200, scale=2)
         far = [opened(200, 160), opened(200, 160)]

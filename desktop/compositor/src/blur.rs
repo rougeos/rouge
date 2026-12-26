@@ -124,6 +124,9 @@ type Rect = Rectangle<i32, Physical>;
 /// bytes (0: the real one).
 pub static ALONE: AtomicBool = AtomicBool::new(false);
 pub static FAIL_SHARE: AtomicBool = AtomicBool::new(false);
+/// And the blurs that waited fail on their own too. Such a frame is not counted as failing, so
+/// that no further one is asked for and the picture is of it.
+pub static FAIL_WAITING: AtomicBool = AtomicBool::new(false);
 pub static SCRATCH_LIMIT: AtomicUsize = AtomicUsize::new(0);
 
 /// The sides of the shared picture are whole numbers of this.
@@ -562,6 +565,12 @@ impl<T> MaterialElement<T> {
 
     /// Drawn without, taking no part (schedule.rs): no picture, and no place, so that a new
     /// element each frame is no damage.
+    /// Drawn without its blur.
+    fn lose_picture(&mut self) {
+        self.tex = None;
+        (self.inside, self.edges, self.opaque) = (Vec::new(), Vec::new(), Vec::new());
+    }
+
     fn take_no_part(&mut self) {
         self.geo = Rectangle::new(self.geo.loc, (0, 0).into());
         self.tex = None;
@@ -2000,7 +2009,15 @@ where
             // It waits with the others unless it reads one of them: their pictures are
             // written first, and it begins the next that wait.
             if waiting.iter().any(|&(_, under, _)| meets(under, made.region)) {
-                broken.extend(written(&mut waiting, shared(r, &mut cache.scratch, &mut cache.stats, elems)));
+                let lost = written(&mut waiting, shared(r, &mut cache.scratch, &mut cache.stats, elems));
+                // This one reads them: a picture nobody wrote goes from its element now, the
+                // rest of what is kept of it after the last (its entry is borrowed here).
+                for &((i, ..), _) in &lost {
+                    if let OutElems::Material(m) = &mut elems[i] {
+                        m.lose_picture();
+                    }
+                }
+                broken.extend(lost);
             }
             let waits = may_wait && !cache.scratch.is_sharing_off;
             let job = Job { waits: waits.then_some(i), region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
@@ -2077,7 +2094,7 @@ where
     if !waiting.is_empty() {
         broken.extend(written(&mut waiting, shared(r, &mut cache.scratch, &mut cache.stats, elems)));
     }
-    failed |= !broken.is_empty();
+    failed |= !broken.is_empty() && !FAIL_WAITING.load(Ordering::Relaxed);
     unwritten(elems, &mut cache.entries, &mut cache.stats, broken);
     cache.finish(t0, Some(failed));
 }
@@ -2107,8 +2124,7 @@ where
         }
         stats.blurs = stats.blurs.saturating_sub(1);
         stats.failed = stats.failed.saturating_add(1);
-        m.tex = None;
-        (m.inside, m.edges, m.opaque) = (Vec::new(), Vec::new(), Vec::new());
+        m.lose_picture();
     }
 }
 
@@ -2179,6 +2195,8 @@ struct Programs {
     /// What the filter asks the driver for once and keeps: the framebuffer it draws through
     /// and the quad's corners. They go with the context.
     fbo: ffi::types::GLuint,
+    /// The longest side the card takes a picture of.
+    most: ffi::types::GLint,
     quad: ffi::types::GLuint,
 }
 
@@ -2448,9 +2466,9 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
             )
             .map_err(|e| e.to_string())?;
         let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
-        let (fbo, quad) = r
+        let (fbo, quad, most) = r
             .with_context(|gl| {
-                let (mut fbo, mut quad) = (0, 0);
+                let (mut fbo, mut quad, mut most) = (0, 0, 0);
                 // SAFETY: the context is current; `QUAD` is static, and copied by the call.
                 unsafe {
                     gl.GenFramebuffers(1, &mut fbo);
@@ -2458,11 +2476,12 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                     gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
                     gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
                     gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
-                    (fbo, quad)
+                    gl.GetIntegerv(ffi::MAX_TEXTURE_SIZE, &mut most);
+                    (fbo, quad, most)
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, within, cut, sat, fbo, quad })
+        Ok(Programs { down, up, last, within, cut, sat, fbo, quad, most })
     })();
     match made {
         Ok(p) => {
@@ -2903,7 +2922,12 @@ fn flush(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64, scra
         let n = levels(sigma_px(scale)).0;
         for q in &queue {
             scratch.room_for((q.region.size, n));
-            if let Err(e) = alone(r, &elems[start(elems, q.index)..], scale, q, &mut scratch.gles_chain, stats) {
+            let done = if FAIL_WAITING.load(Ordering::Relaxed) {
+                Err("made to fail by the check".into())
+            } else {
+                alone(r, &elems[start(elems, q.index)..], scale, q, &mut scratch.gles_chain, stats)
+            };
+            if let Err(e) = done {
                 lost.push((q.index, e));
             }
         }
@@ -2920,6 +2944,10 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
     let times = card_times::of(r);
     let (n, o) = levels(sigma_px(scale));
+    // The last step reads the level past the picture's, which a very small scale has not.
+    if queue.iter().any(|q| q.level >= n as usize) {
+        return Ok(false);
+    }
     let g = grid(scale);
     let up = |v: i32| (v + g - 1) / g * g;
     let sizes: Vec<Size<i32, Physical>> = queue.iter().map(|q| Size::from((up(q.region.size.w), up(q.region.size.h)))).collect();
@@ -2929,10 +2957,7 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
     // Grown past the limit by what it was before, it is made for what is asked now.
     let count = n as usize + 1;
     let size = if chain_bytes(size, count) > scratch.limit { atlas_size(None, need, None, now).0 } else { size };
-    let mut most = 0;
-    // SAFETY: the context is current; one integer is written.
-    r.with_context(|gl| unsafe { gl.GetIntegerv(ffi::MAX_TEXTURE_SIZE, &mut most) }).map_err(|e| format!("{e:?}"))?;
-    if size.w > most || size.h > most || chain_bytes(size, count) > scratch.limit {
+    if size.w > p.most || size.h > p.most || chain_bytes(size, count) > scratch.limit {
         return Ok(false);
     }
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
@@ -3040,7 +3065,7 @@ fn share_steps(r: &mut GlesRenderer, elems: &[OutElem<GlesRenderer>], scale: f64
             f64::from(q.under.size.w) * 0.5,
             f64::from(q.under.size.h) * 0.5,
         );
-        draws.push(Draw { src: &levels[k], from: shown, dst: &q.out, step: up_step, off: off(&levels[k], o / 2.0), times_as: CardStep::Double, is_new: true, part: None, bounds: bounds(i, k) });
+        draws.push(Draw { src: &levels[k], from: shown, dst: &q.out, step: up_step, off: off(&levels[k], o / 2.0), times_as: CardStep::Double, is_new: q.is_out_new, part: None, bounds: bounds(i, k) });
     }
     let is_made_to_fail = FAIL_SHARE.load(Ordering::Relaxed) || queue.iter().any(|q| q.fail);
     let filtered = filter(r, &p, &draws, is_made_to_fail);
