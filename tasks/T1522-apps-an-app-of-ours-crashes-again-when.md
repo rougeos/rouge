@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T07:51Z
+updated: 2026-12-25T10:25Z
 parent: T426
 ---
 
@@ -59,6 +59,7 @@ A crash costs a core dump at each sign-out, so time and memory for a moment.
   - Each of the three releases taken out alone turns `names.let-go-of` red, and it names the object that stayed.
   - It is in the next joint build (kit/joint-q).
 - 2026-12-25T07:51Z done
+- 2026-12-25T10:25Z Looked at on the test PC by the OS side, on main's own image (b270bda2b), with the compositor killed while Tasks, Demo, Files, Calculator and Chromium were open. The three of ours end with status 1 and one line that says why. No core dump and no failed unit is left, and the session is back by itself with Tasks, Demo and Files.
 
 ## Result
 

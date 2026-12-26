@@ -172,6 +172,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
+    if let Some(c) = s.cursor {
+        put("cursor", json!(c));
+    }
     // As the wire has it: true for an ellipsis, false for neither, "fade", "middle".
     if let Some(t) = s.truncate {
         put("truncate", match t {

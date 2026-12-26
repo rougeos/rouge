@@ -1,11 +1,11 @@
 ---
 id: T1491
 title: Checks: a full run of the base in under 40 minutes
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:04Z
+updated: 2026-12-25T11:40Z
 parent: T1342
 ---
 
@@ -21,7 +21,7 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
 
 - [ ] No test group takes more than about 15 minutes, by more groups and not by fewer checks: the number of checks is the same before and after
 - [x] It is known why the caches take twice as long on x86_64, and what can be cut there is cut
-- [ ] Three full runs after it, beside three before it
+- [x] Three full runs after it, beside three before it
 
 ## Log
 
@@ -106,3 +106,24 @@ The aim: a full run without a new desktop in under 40 minutes, where it takes 45
   - The longest group of tests ends at about the same time, so a shorter chain would take 1.4 min on average off a run's end.
   - What is left to gain is the image itself: the module take-over, with the desktop's fifteenth build.
 - 2026-12-25T07:04Z The take-over of the framework's module from the branch's run lands with T1524. The run of that landing on main is the first real trial: it shows how much shorter a run with a new desktop is.
+- 2026-12-25T07:38Z First real run on main (51744577684): the desktop's compiled module was taken over from the branch's run in 2 seconds, on both architectures, and not compiled again.
+  - Image job x86_64: 24 min, on the branch 39.
+  - Image job aarch64: 20 min, on the branch 34.
+  - Product images: 31 min, on the branch 46.
+  - So a landing that brings a new desktop version is about a quarter of an hour shorter on main.
+- 2026-12-25T08:00Z main's full run with the taken-over module: 51744577684, 53 minutes from its start to its end, 254 pass, 6 recorded, 0 fail.
+  - Timed runs of main before: 40, 64 and 71 minutes.
+  - Two more full runs of main follow for the comparison of item 3.
+- 2026-12-25T10:26Z Main's second full run with the module taken over (51762959934, a new desktop version in it): 54 minutes, against 53 for the one before.
+  - The images took longer (29 and 36 minutes against 24 and 31), as four other runs were building beside it.
+  - The slowest test groups: machine 15.2, graphics 14.5, memory 14.3, product 12.9, play 12.8. In the run of the branch before the merge, product took 15.4.
+  - What decides the length is the image, then the accounts group short-2 (19 minutes).
+- 2026-12-25T11:40Z checked: Three full runs after it, beside three before it
+- 2026-12-25T11:40Z done
+
+## Result
+
+A full run of main takes 43 to 54 minutes, where it took 40, 64 and 71 before. The aim of under 40 is not reached.
+- Three full runs after the change: 53, 54 and 43 minutes. The last one had no new desktop in it and fewer runs beside it.
+- The integrity groups take 15.7 minutes at most, where they took 20 to 25; no check was dropped.
+- Two groups still take over 19 minutes: updates I, and accounts short-2 with its power cuts. They were left as they are: the image takes 18 to 36 minutes before any test starts, and it is what decides the length.

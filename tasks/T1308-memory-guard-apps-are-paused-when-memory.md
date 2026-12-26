@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T06:31Z
+updated: 2026-12-25T11:21Z
 blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
 parent: T114
 ---
@@ -100,3 +100,10 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-25T06:25Z MG1 red on the joint branch: little room, not the stall (1013 of 1024 MiB). Test load now 25 percent each, guard's line in the evidence: commit 26a7d6cd0, not pushed; all checks pass on the joint image in a 4 GiB aarch64 VM.
 - 2026-12-25T06:31Z Two changes from the trials are read and merged on the joint branch: with pausing on, the guard's loop goes before ordinary programs, and the room counts what the memory put away last really cost.
   - MG1's load is now 25 % of the memory for each of three programs. Three of 30 % left 1013 MiB, and the rule pauses under 1024: that load was not a healthy one for that machine. The rule is unchanged.
+- 2026-12-25T08:35Z Review's small points committed on base/memory-guard (not pushed): 49 unit tests, the two new ones red without their change, service-check and harness tests pass; the guest test's edits are not yet run on a machine (the test machine is busy with the trial).
+  - Open before pausing is switched on: check the price of the moment with memory going into and out of compressed swap at the same time.
+- 2026-12-25T08:36Z The small repairs after the last reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521) after its run in progress, where the image test tries them. The harness tests, which failed once on a busy machine, passed three times more for me.
+- 2026-12-25T09:41Z Price of the moment, checked with memory going both ways: it does not reach 1 on a healthy machine (peak 0.68), but it can take about 1 GiB off the room and drop to 0 from one look to the next.
+  - Smallest cure tried on the record, not built: count the compressed size, and take the moment's price only while little is being read back from swap. A runaway reads the same with it.
+  - Still open before pausing is switched on.
+- 2026-12-25T11:21Z T1520's measurement is done; the result is on T1520.

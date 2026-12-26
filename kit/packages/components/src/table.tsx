@@ -461,6 +461,7 @@ const ResizeHandle = tiwi.view`
   bottom-0
   -start-1
   w-[7px]
+  cursor-col-resize
 `;
 
 // What a drag of a resizable column's separator moves: its place is the column's width. A point in
@@ -1199,7 +1200,6 @@ export function Table<T>(props: TableProps<T>) {
                   role="separator"
                   aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
-                  cursor="col-resize"
                   focusable={false}
                   range={rangeOf(before)}
                   onAdjust={(e: AdjustEvent) => adjustResize(before, e)}

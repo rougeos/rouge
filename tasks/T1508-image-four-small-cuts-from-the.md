@@ -1,11 +1,11 @@
 ---
 id: T1508
 title: Image: four small cuts from the performance review
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:14Z
+updated: 2026-12-25T08:02Z
 parent: T1342
 ---
 
@@ -20,7 +20,7 @@ What each is worth is in os/docs/perf-review/2026-12-24.md. None of them unblock
 - [x] The firmware updater looks for a newer catalogue once a day, not every hour, and still at the first start after a day off
 - [x] The Nvidia image does not carry the firmware of the driver it never loads (114 MB), and its other layers are still shared with the base image
 - [x] The account service's memory limit counts swap too, as every other unit of ours
-- [ ] The printer database (127 MB) and the translations of programs that nobody sees are looked at: what needs them, and what of them can go
+- [x] The printer database (127 MB) and the translations of programs that nobody sees are looked at: what needs them, and what of them can go
 
 ## Log
 
@@ -47,3 +47,12 @@ What each is worth is in os/docs/perf-review/2026-12-24.md. None of them unblock
   - Second start at about 02:14: no last trigger, the next in 26 min. So every start looks, however long the computer was off.
   - No automatic check in the run reads this.
 - 2026-12-25T02:14Z checked: The firmware updater looks for a newer catalogue once a day, not every hour, and still at the first start after a day off
+- 2026-12-25T08:02Z Looked at, and both stay for now.
+  - The printer database (107 MB) comes with the print service and is needed only by old printers. Whether and how the product prints is open (Q157); the database is decided with it.
+  - /usr/share/locale: at least 200 MB of it are dictionaries that apps use. The translations of programs nobody sees are the small rest, not worth an element of our own.
+- 2026-12-25T08:02Z checked: The printer database (127 MB) and the translations of programs that nobody sees are looked at: what needs them, and what of them can go
+- 2026-12-25T08:02Z done
+
+## Result
+
+The Nvidia image is 114 MB smaller, the firmware updater asks once a day, and the account service's memory limit counts swap. The printer database stays until printing is decided (Q157).

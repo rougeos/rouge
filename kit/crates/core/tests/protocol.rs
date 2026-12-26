@@ -159,11 +159,13 @@ fn each_windows_commands_are_kept_whole_for_the_inspect_interface() {
 }
 
 #[test]
-fn an_elements_cursor_is_named_as_in_css() {
-    let p: kit_core::props::Props = serde_json::from_value(json!({"cursor": "col-resize"})).unwrap();
-    assert_eq!(p.cursor, Some(kit_core::surface::Cursor::ColResize));
-    let p: kit_core::props::Props = serde_json::from_value(json!({"cursor": "no-such-shape"})).unwrap();
-    assert_eq!(p.cursor, Some(kit_core::surface::Cursor::Default));
+fn a_styles_cursor_is_named_as_in_css() {
+    use kit_core::{style::Style, surface::Cursor};
+    let named = |s: &str| Style::from_json(s).unwrap().cursor;
+    assert_eq!(named(r#"{"cursor": "col-resize"}"#), Some(Cursor::ColResize));
+    assert_eq!(named(r#"{"cursor": "default"}"#), Some(Cursor::Default));
+    assert_eq!(named(r#"{"cursor": "no-such-shape"}"#), Some(Cursor::Default));
+    assert_eq!(named("{}"), None);
 }
 
 #[test]

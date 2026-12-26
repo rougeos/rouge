@@ -401,9 +401,50 @@ dark:hover:bg-neutral-800
 md:w-1/2
 sm:flex-row
 dark:md:p-4
-# --- not drawable: errors in both
-cursor-pointer
+# --- the pointer's shape: every kind, under the conditions a class takes
 cursor-default
+cursor-none
+cursor-context-menu
+cursor-help
+cursor-pointer
+cursor-progress
+cursor-wait
+cursor-cell
+cursor-crosshair
+cursor-text
+cursor-vertical-text
+cursor-alias
+cursor-copy
+cursor-move
+cursor-not-allowed
+cursor-grab
+cursor-grabbing
+cursor-col-resize
+cursor-row-resize
+cursor-ew-resize
+cursor-ns-resize
+cursor-nesw-resize
+cursor-nwse-resize
+cursor-zoom-in
+cursor-zoom-out
+cursor-[grab]
+cursor-pointer cursor-text
+disabled:cursor-not-allowed
+dark:cursor-crosshair
+cursor-grab checked:cursor-grabbing
+md:cursor-help
+open:selected:cursor-copy
+cursor-grab dark:disabled:cursor-default
+# --- not drawable: errors in both
+cursor-hand
+cursor-auto
+cursor-all-scroll
+cursor-n-resize
+cursor-no-drop
+cursor-[url(a.png),_pointer]
+hover:cursor-grab
+active:cursor-grabbing
+focus:cursor-text
 outline-none
 outline-2
 z-10

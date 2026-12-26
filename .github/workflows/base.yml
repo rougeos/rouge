@@ -202,6 +202,11 @@ jobs:
       run: |
         python3 -I os/tools/service-check-test
         sudo python3 -I os/tools/service-check-test
+    # What the images no longer carry (T322): the check of it against
+    # made-up roots, a good one and each fault.
+    - &src-image-absent
+      name: Self-test of os/tools/image-absent
+      run: python3 -I os/tools/image-absent self-test
     # The absence list's own check (os/tools/product-absent, task T257): it
     # must pass a clean image and fail on a listed element carried, on a
     # failed listing and on a listed name that is not an element.
@@ -213,6 +218,11 @@ jobs:
     - &src-keepers-check
       name: Self-test of os/tools/keepers-check
       run: python3 -I os/tools/keepers-check self-test
+    # How long the keys of other people's app sources last (task T1172), on
+    # made-up keys; the image's own are read further down.
+    - &src-key-days
+      name: Self-test of os/tools/key-days
+      run: python3 -I os/tools/key-days self-test
     # The lab tag's decisions on each case (task T214), with no registry.
     - &src-lab-tag
       name: Self-test of os/tools/lab-tag
@@ -250,6 +260,13 @@ jobs:
     - &src-flatpak-ceiling-lint
       name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
+    # What the compositor offers, the list against its table at the pinned
+    # commit, which is fetched (task T611; os/docs/apps.md).
+    - &src-offered-globals
+      name: The list of what the compositor offers is its table
+      run: |
+        python3 -I os/tools/offered-globals-check self-test
+        python3 -I os/tools/offered-globals-check
     # rouge-install's decisions on each case, with no disk (task T214).
     - &src-rouge-install
       name: Unit tests of rouge-install
@@ -277,6 +294,14 @@ jobs:
     - &src-rouge-update
       name: Self-test of rouge-update
       run: python3 -I os/files/update/rouge-update self-test
+    # The initramfs guard's verdict on a made-up initramfs (task T358).
+    - &src-initramfs-check
+      name: Self-test of os/tools/initramfs-check
+      run: python3 -I os/tools/initramfs-check self-test
+    # Sealing refuses a kernel whose relink kit the tools lack (task T397).
+    - &src-seal-image
+      name: Self-test of os/tools/seal-image's refusal
+      run: os/tools/seal-image-test
     - name: The services' units and users, as the repository holds them
       run: python3 -I os/tools/service-check sources
 
@@ -620,14 +645,16 @@ jobs:
       timeout-minutes: ${{ fromJSON(env.BUILD_MINUTES) }}
       run: |
         t0=$(date +%s)
-        # One element at a time (buildstream.conf). Composing the three
-        # images side by side was tried (task T084, base run 50188942226):
-        # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
-        # instead of about 11; on aarch64 two took 5.5 instead of 7.
+        # Two elements at once (T592): on a first build of a branch, with all
+        # of our services to compile, 1001 s instead of 1157 on x86_64 and 955
+        # instead of 1132 on aarch64 (runs 51845616253 and 51850416736, the
+        # same tree). Each element takes a third to a half longer, the whole
+        # less. Not more than two: three images composed side by side took 17
+        # to 18 minutes each on x86_64 instead of 3.5 (T084, run 50188942226).
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -1533,13 +1560,14 @@ jobs:
         sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
         sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
         # The variant's own list of storage drivers if it has one, as sealing
         # does (os/tools/seal-image).
         req=os/files/bootc/initramfs-required-aarch64
         [ -f "os/files/variants/${VARIANT}/initramfs-required" ] && req="os/files/variants/${VARIANT}/initramfs-required"
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
-          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+          --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
     - name: Seal with throwaway TEST keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys"
@@ -1615,8 +1643,10 @@ jobs:
     # What needs no image: the same steps as in "lint (sources)", which says
     # a fault in the run's first minute.
     - *src-services-checker
+    - *src-image-absent
     - *src-product-absence-check
     - *src-keepers-check
+    - *src-key-days
     - *src-lab-tag
     - *src-version-helper-and-oci-labels
     - *src-every-element-is-in-own-elements
@@ -1624,12 +1654,15 @@ jobs:
     - *src-desktop-entries-check
     - *src-not-opened-kinds
     - *src-flatpak-ceiling-lint
+    - *src-offered-globals
     - *src-rouge-install
     - *src-accounts-table
     - *src-kit-module
     - *src-dev-publish
     - *src-dev-start-py
     - *src-rouge-update
+    - *src-initramfs-check
+    - *src-seal-image
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -1746,10 +1779,14 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # What the list of wake devices takes and does not (D166).
+        python3 -I os/tests/test_wake_holders.py
         # The node_modules the desktop's elements lay out in the build sandbox
         # from the repository's npm workspace (os/files/kit-launcher/
         # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
         python3 -I os/tests/test_node_modules.py
+        # What a store reads of our apps, and what publishing refuses (T669).
+        python3 -I os/tests/test_app_catalogue.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done
@@ -1917,11 +1954,12 @@ jobs:
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+          sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
           echo "initramfs_$v:" | tee -a out/image-$arch.txt
           python3 -I os/tools/initramfs-check --required os/files/bootc/initramfs-required-$arch \
-            --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
+            --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
             | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
-          rm -f /tmp/initramfs.img /tmp/modules.dep
+          rm -f /tmp/initramfs.img /tmp/modules.dep /tmp/modules.builtin
           # No systemd-sysext in the initrd (task T218): it would merge the
           # unsigned extension images systemd-stub packs from the ESP.
           [ -s out/initramfs-files-$v-$arch.txt ] || { echo "$v: no initramfs file list to check" >&2; exit 1; }
@@ -1939,7 +1977,7 @@ jobs:
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
     # above the ceiling and the grants' folders are root's alone.
-    - name: Flatpak ceiling of each image
+    - name: Flatpak ceiling and app sources' keys of each image
       run: |
         for v in $PRODUCTS rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
@@ -1947,6 +1985,22 @@ jobs:
             sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+          # Flathub's key ends one day, and then nothing installs from there:
+          # a build says so 60 days before (task T1172).
+          sudo podman run --rm --network none -v "$PWD/os/tools/key-days:/tmp/key-days:ro" localhost/$v:${{ matrix.arch }} \
+            /usr/bin/python3 -I /tmp/key-days check /usr/share/rouge/flatpak/remotes 2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a signing key it carries ends soon, or it carries none" >&2; exit 1; }
+        done
+    # What was removed stays removed, and what must be beside it is there
+    # (task T322, os/tools/image-absent). A step of its own: "Lint and
+    # measure" is at GitHub's limit for one run block.
+    - name: Removed files stay removed, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/image-absent:/tmp/image-absent:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/image-absent check 2>&1 \
+            | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: a removed file is back, or a needed one is gone (os/tools/image-absent)" >&2; exit 1; }
         done
     # The font preferences (task T373, os/docs/fonts.md) in every image: the
     # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
@@ -2001,6 +2055,27 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/desktop-entries-check \
             2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
+        done
+    # A step of its own, as the one above is at GitHub's limit.
+    - name: Enabled units, mDNS announcements and content dates, in each image
+      run: |
+        # Every enabled unit is on our preset files' list, in every image, and
+        # no service is announced over mDNS (task T247).
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -B /os/tests/integrity.py enabled \
+            | tee -a out/image-${{ matrix.arch }}.txt
+          announced=$(sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls /etc/avahi/services')
+          if [ -n "$announced" ]; then echo "the image $v announces over mDNS: $announced" >&2; exit 1; fi
+          echo "mdns_announces_no_service_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Font folders and GStreamer plugins carry the dates of their content,
+        # so that a person's older caches of them are read anew after an
+        # update (os/files/oci/content-dates.py, T1147, T1157). The image's
+        # own date is os-release's.
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} sh -c \
+            'SOURCE_DATE_EPOCH=$(stat -c %Y /usr/lib/os-release) python3 -I /os/files/oci/content-dates.py --check --folders /usr/share/fonts --plugins /usr/lib/*/gstreamer-1.0' \
+            | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The kinds no app opens by a click (task T576, os/docs/desktop-entries.md)
     # in every image: derived again from the image's MIME database, they are

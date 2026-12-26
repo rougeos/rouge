@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:54Z
+updated: 2026-12-25T08:51Z
 blocked: Its first part is finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T1276
 ---
@@ -119,3 +119,6 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-25T02:54Z Run 51706485172 on 2c820089c, counted by the coordinator: 163 tests pass, 3 recorded as on main, none failed; G20's pictures looked at.
   - It ran the accounts, graphics and play groups. The one full run comes with the push after T1487.
 - 2026-12-25T02:54Z blocked: Its first part is finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-25T08:34Z The reading's repairs made; unit tests pass, the image phases are being run in a VM.
+- 2026-12-25T08:50Z The reading's repairs are committed on the work branch, not pushed. Unit tests and the sign-in screen's image phases pass in a local VM.
+- 2026-12-25T08:51Z The repairs after the last reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521).

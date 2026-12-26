@@ -64,7 +64,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 36. Nothing animates in unless it asks to: an element, a list row, an open menu is whole in its first frame. What does move takes the standard motion; a menu fades as it closes, and a popover comes and goes with Appear. [motion](motion.md), [overlays](overlays.md#leaving), [lists](lists.md#motion)
 37. Focus uses the one ring, from the keyboard only (text inputs aside); only a list, a table or a sidebar turns it off. **(check, in the components, but for "the keyboard only")** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 38. Tab reaches every control but the window controls and a field's accessories. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
-39. The cursor is the arrow everywhere but in text fields (and a link's hand). [tokens](../design/tokens.md#cursor-selection-and-focus)
+39. A control keeps the arrow; another shape (`cursor-*`) is for text, resizing, dragging and the like, never for hover feedback. [tokens](../design/tokens.md#cursor-selection-and-focus)
 40. An icon-only control has a label, its accessible name and its tooltip; an icon is otherwise decorative. [design](../design/README.md#principles-we-can-infer), [components](../design/components.md#03-icon)
 41. A dialog is modal and controlled, traps focus, and puts Cancel before OK; an overlay never closes itself. [components](../design/components.md#13-dialog), [overlays](overlays.md#what-the-components-need)
 42. A switch applies at once; a checkbox is in a form that is submitted. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)

@@ -22,7 +22,7 @@ Four elements in `os/elements/delivery/`. No image depends on them, and `os/file
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
 
-**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have.
+**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have. The helper with its decoders adds 1,850,496 bytes to the extension on x86_64 and 1,872,136 on arm64 (the build of base run 51810335045), of an extension whose files are 139.6 MB and 131.3 MB.
 
 `framework.json`, beside the extension, holds the names an app's packaging needs: `extension`, `branch`, `platform`, `directory`, `libraries`, `start`, `app_branch`. They are written there once.
 
@@ -88,22 +88,24 @@ Every sandboxed app gets `~/user`, by an override for all apps in the image (`os
 You need three things: the built repository, **the whole published repository as the last publication left it** (the state), and the two signing keys. The state is needed because clients update from what it holds, and its list of contents replaces the one before: starting from an empty folder would drop every other app.
 
 ```sh
-app-publish sign BUILT STATE --key FINGERPRINT --key FINGERPRINT   # --new for the very first
+app-publish sign BUILT STATE --key FINGERPRINT --key FINGERPRINT \
+    --release com.rougeos.Name=1.2.0                               # --new for the very first
 app-publish upload STATE SERVED
-app-publish clean STATE SERVED                                      # later: see 5
+app-publish clean STATE SERVED                                      # later: see 6
 ```
 
 1. **One at a time.** Each command holds a lock on the state, and fails if another has it. The lock is a file, so it only holds on one machine: publications from a workflow need that workflow's own (one concurrency group, never cancelled).
 2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication. So does a list that carries a key or another address (`gpg-keys`, `redirect-url`): Flatpak would take them into every account, in the place of the image's (D406). `upload` checks that too.
-3. **Signed twice.** Each app and extension is committed again on top of its last version, with the time of now, and signed with both keys. The newest commit of everything already published gets the signatures it lacks too: a new key must also cover an app that has not changed for months. Then come deltas, the list of contents, and pruning (the newest commit and the three before it stay). At the end the result is read as a machine that trusts only one of the keys would, once for each key.
-4. **Uploaded with the list last.** Objects, deltas and signatures first, then the list, and `summary.idx` last of all: it is the one file that turns clients to the new version. Until then they see the version before, whole.
-5. **Cleaned later.** `upload` deletes nothing, for the machines in the middle of a download. `clean` removes what the state no longer holds; run it once those downloads are over, for example just before the next publication.
+3. **Each app gets its catalogue entry** ([below](#what-a-store-reads)). One app that cannot have one stops the publication before anything is added.
+4. **Signed twice.** Each app and extension is committed again on top of its last version, with the time of now, and signed with both keys. The newest commit of everything already published gets the signatures it lacks too: a new key must also cover an app that has not changed for months. Then come deltas, the list of contents, and pruning (the newest commit and the three before it stay). At the end the result is read as a machine that trusts only one of the keys would, once for each key.
+5. **Uploaded with the list last.** Objects, deltas and signatures first, then the list, and `summary.idx` last of all: it is the one file that turns clients to the new version. Until then they see the version before, whole.
+6. **Cleaned later.** `upload` deletes nothing, for the machines in the middle of a download. `clean` removes what the state no longer holds; run it once those downloads are over, for example just before the next publication.
 
 If `sign` is interrupted, run it again: nothing has been uploaded.
 
 ### Rolling back
 
-Publish the older build again: `sign` with the older `BUILT`, then `upload`. It becomes a new commit with the older files and the time of now. Putting the older commit back would not do, because Flatpak refuses an update older than what is installed.
+Publish the older build again: `sign` with the older `BUILT`, then `upload`, with `--release` naming its version. It becomes a new commit with the older files and the time of now. Putting the older commit back would not do, because Flatpak refuses an update older than what is installed.
 
 With branches named by commit, an app's older build may name an older framework: that branch must still be in the state. `app-publish` never removes a branch.
 
@@ -115,21 +117,60 @@ With branches named by commit, an app's older build may name an older framework:
 
 A refused signature is quiet: `flatpak update` says there is nothing to do and exits 0. A machine that has not taken the OS update of step 1 sees no updates once the old key is no longer used, so leave time between the steps.
 
+## What a store reads
+
+Flatpak makes a source's catalogue (`appstream2/ARCH`) from two things in each app's commit, under `files/share/app-info`: a compressed entry, `xmls/<id>.xml.gz`, and PNG icons of 64 and 128 pixels, `icons/flatpak/<size>/<id>.png`. A client fetches it with `flatpak update --appstream`. `os/tools/app-catalogue` writes both, in two steps, each where what it needs is known:
+
+- **The icons, when the app is built** (`app-catalogue icons`, in the app's element, after `kit-react package`). They follow from the app's SVG alone. The renderer is `rsvg-convert`, from freedesktop-sdk's `librsvg`, so its version is pinned with everything else. Our elements add it to no image; the image already has it, as part of that same `librsvg`.
+- **The entry, when it is published** (`app-catalogue entry`, run by `app-publish`). A build has no date and no release, so that the same source gives the same files. Publishing takes the metainfo as built and adds the two icons' names and one `<release>`, with `--release`'s version and the day it was first published. Without `--release` the version published last stands, with its day. The same input gives the same bytes, so an app that did not change gets no new commit.
+
+**Publishing refuses**, each in one sentence: an app with no metainfo or no icon; an icon that is not square, or a PNG not of its size; an icon that names a file or an address outside itself, or declares a document type; a metainfo whose `<id>` is not the app's; an app new to the source with no `--release`.
+
+**An SVG is untrusted input** once the app is another author's. Who reads it:
+
+- `rsvg-convert`, at build time, in BuildStream's sandbox (no network, only the build's inputs). It is given the drawing on its standard input, with no folder, so it loads no file. Another author's app must be built in such a sandbox too.
+- Publishing reads it as XML only (Python's parser, document types refused) and draws nothing. Of the PNGs it reads the size, and decodes nothing. Both are decoded later, on people's machines.
+- Flatpak's export, in `repo.bst`, checks that the SVG loads, in the build's sandbox.
+
+**For whoever writes the store:**
+
+- An app id that begins another author's id (`com.x.App`, `com.x.App.Extra`) may own bus names under it: refuse one unless both are the same author's (T661).
+- When a source's list is signed only with a withdrawn key, `flatpak update` warns, says "Nothing to update" and ends with 0: check that the list was accepted, and say "could not check for updates", not "up to date". The updater too.
+
 ## The tests
 
 DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). CI runs them on x86_64; on arm64 they run on a Mac, with `os/tools/mac-vm test-delivery` ([mac-vm.md](mac-vm.md)). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
 
 | Test | What it shows |
 | --- | --- |
-| DL1 | sign-in adds the source, checked and with no key; its list says which steps the framework serves and that each app needs one of them; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; its command started again while it is open ends well, and its one window stays |
-| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
+| DL1 | sign-in adds the source, checked and with no key; its list says which steps the framework serves and that each app needs one of them; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; its command started again while it is open ends well, and its one window stays; the image's Flatpak fetches the source's catalogue and finds the app's name, description, release and both icons |
+| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; the same build published again is the same commit; `app-publish` refuses a metainfo with another app's id, a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 | DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
 | DL5 | Files under a trial's id installs beside the image's Files; both show the person's folder; as a window of each is opened, closed and, after both were ended, opened again, only that app's own saved windows change, in its own folder |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs. The program that asks the portal for the picture helper, `flatpak-spawn`, is the stock platform's own, as the image does not have it.
 
-Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23, in a VM): the TEST app starts and draws its window, Node and the module load from the extension, and libcares from its `lib` folder.
+### On the stock Platform
+
+`--stock-platform` runs the same tests with the stock Freedesktop Platform from Flathub in place of the stand-in, installed for the account from the source the image has, its signature checked. It is a download of several hundred MB, so CI never uses it. It adds the checks of `os/tests/stock-platform.py` to DL1, and to DL5 a look at Files' trial with a picture.
+
+```sh
+os/tools/mac-vm test-delivery RUN_ID --stock-platform   # arm64, in a VM of its own
+lab/stock-platform.sh RUN_ID                            # a machine with our image, over SSH (DL1 and the trial)
+```
+
+The second is for the x86_64 test PC. Its header says what it does to the machine: it leaves nothing there.
+
+Seen on arm64 on 2026-12-25, with the image and app repository of base run 51810335045, Platform 26.08 (freedesktop-sdk-26.08.6, Flathub's commit `c7ee145b703a`, 770.7 MB installed). DL1 to DL5 all pass on it in a VM, and the second command's checks pass against a running VM:
+
+- the TEST app installs from our source and the Platform from Flathub with it, and its window opens. With the Platform come its graphics drivers (`GL.default`, twice 461 MB as listed), its translations and `codecs-extra`; the account's Flatpak folder then takes 1.4 GB;
+- every library that Node, the module, the picture helper, its decoders and the Platform's picture loaders link is in the Platform, but libcares, which the extension carries. So is every library the running app has loaded;
+- the framework's own call reads a JPEG, a PNG and an AVIF from inside the app, a broken file is `damaged`, and in a sub-sandbox with a network or in the app's own sandbox the helper gives no pixels;
+- a probe in the place of the JPEG decoder, of the library's program and of the Platform's picture loader reaches nothing of the account, no bus and no network;
+- Files' trial shows the person's folder, and the framework's call reads a picture there from the trial's sandbox with the permissions it has. **Files draws no thumbnail in its own window yet**, so that was not seen.
+
+Seen on x86_64 the same day, on the test PC with its Nvidia card (image and app repository of the same run, Platform 26.08 at Flathub's commit `55c0997eecae`, 724.5 MB installed): all 32 checks of the second command pass, the machine was left as it was, and a picture of the screen shows Files' trial with the person's folder. With the Platform come `GL.default` (twice 470 MB as listed) and Flathub's Nvidia driver (1.0 GB). **The account's Flatpak folder then takes 2.4 GB for its first app**, and each account has its own.
 
 ## What a real app's element changes
 
@@ -149,6 +190,5 @@ Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23
 - **The address, the storage and the real keys**, with who holds the second one: the owner's choices, asked when a publication is near.
 - **A workflow that publishes**, with its own lock and its copy of the state.
 - **The interface number** (T427), a condition of the first publication as said above.
-- **The catalogue entry** of each app (T669). Flatpak builds a source's catalogue from `files/share/app-info`, which nothing writes yet. An app installs without it, but a store would have no name, icon or description to show.
 - **The platform in our own source** (D402). `app-publish` takes it like any other built repository; nothing makes that repository yet.
 - **The framework's helper for system values** (`kit-system`): left out of the extension, as it needs the system bus and programs of the image, which a sandboxed app does not have.

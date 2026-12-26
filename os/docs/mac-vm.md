@@ -47,6 +47,7 @@ To see the screen yourself, in a QEMU window: `os/tools/mac-vm start --window` (
 - **Accelerated graphics.** Homebrew's QEMU has no `virtio-gpu-gl-pci` and no OpenGL display, so there is no virgl or Venus with it. UTM's own QEMU (UTM 5.0.9) does have `virtio-gpu-gl-pci` (virgl, drawn through ANGLE on Metal) and Venus; our image has Mesa's virgl driver (`virtio_gpu_dri.so`), so OpenGL through virgl may work in UTM. Venus would also need Mesa's Venus Vulkan driver, which the image lacks (its Vulkan drivers are lavapipe and hardware ones). Not tried.
 - **The saved variable store and another device order.** `efivars.fd` holds boot entries that name `start`'s PCI slots. A QEMU command line with the devices in another order may fall into the firmware's shell; start such a one with an empty 64 MiB store instead (as `test-graphics` does).
 - **Sound, clipboard, shared folders, resizing the screen to a window.** None.
+- Do not take a processor offline and online again inside this VM: under HVF the guest kernel panics as the processor comes back (`kernel BUG at arch/arm64/kernel/smp.c`, seen with kernel 7.4); emulated (`-accel tcg`) it works.
 
 ## Opening the same disk in UTM (written, not tried)
 
@@ -79,8 +80,9 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 
 DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
 
-    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB]
+    os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
 
+- **`--stock-platform`** runs them on the stock Freedesktop Platform from Flathub, which the VM downloads ([app-delivery.md](app-delivery.md), "On the stock Platform").
 - **It needs no `make` and no VM of yours.** It takes the image's [sealed disk](#one-sealed-disk-for-each-image) (downloading and sealing the image only when there is none), downloads the app repository, runs the tests and removes its disks. It uses its own folder, `build/mac-vm-delivery`, whatever `MAC_VM_DIR` says; the results stay in `test-dl1/` there. The disk has never started, so it gets an empty TPM, as in CI.
 - **It says what is tested by what**, first and last, and in `test-dl1/commits.txt`: the commit of the image and of the app repository, the commit of the tests (this checkout), and by name each test script that differs between them.
 - **It refuses two runs.** Both artifacts must be of the run named, and of its commit, and their digests must be GitHub's. Kept downloads say in `run.json` which run they are of; those of another run, or without the file, are refused before anything is fetched.

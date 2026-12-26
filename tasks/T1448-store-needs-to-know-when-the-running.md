@@ -5,7 +5,8 @@ status: queued
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-25T07:13Z
+updated: 2026-12-25T09:35Z
+blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T1445
 ---
 
@@ -31,3 +32,12 @@ In T1443 an installed update left version one open on version two. After normal 
 - 2026-12-25T07:13Z The service's half is built and read whole by the OS coordinator: accepted. List and Watch carry a mark of the builds that are open; a held Watch says another one within about a second.
   - One reading a second for all watchers together, and none while nobody watches: about 0.1 ms with ten apps open.
   - Its first run comes next. The framework's reader has to land in the same merge (its test holds the reader to the interface file); the desktop's coordinator is asked who makes it.
+- 2026-12-25T07:19Z Kit's reader of the mark committed on the branch (not pushed). Kit's package tests, the Store's and Settings' pass, type check clean. Image check run 51745580959 in progress.
+- 2026-12-25T07:19Z The framework's reader is written and read (Kit agreed to it and reads the commit too). The image test of it is running; then the framework's own checks, once.
+  - It is an eighth piece for the shared branch: it lands with the others after the second outside reading (T1487).
+- 2026-12-25T08:00Z The image run 51745580959 is green: 142 pass, 2 recorded, counted by the OS coordinator. The framework's reader is pushed, its Kit run is under way.
+- 2026-12-25T08:13Z The first of the two outside readings (Gemini) is done and checked against the code: nothing to repair in the service; four tests are made stricter.
+- 2026-12-25T08:17Z Both runs passed. Image run: 68 of 68 app service checks held. Kit run: unit job green, Files 655 passed and none failed, Store 132, Settings 60. Waiting for the second outside reading; not landed.
+- 2026-12-25T08:18Z Four test gaps from the outside reading closed and committed, not pushed. Two shown to fail on broken code. Unit tests, clippy and Kit's test file pass; the image case has not run with the change.
+- 2026-12-25T08:19Z The four stricter tests are made and read by the OS coordinator (local, on the branch). The image's test now also asks that an app's end is told within 3.5 s; that figure is measured with the joint branch's next run.
+- 2026-12-25T09:35Z blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
