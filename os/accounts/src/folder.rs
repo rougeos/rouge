@@ -50,7 +50,7 @@ const ZERO_LOG_WAIT: Duration = Duration::from_secs(30);
 const SUPERBLOCK: u64 = 64 << 10;
 /// The LUKS2 header and key-slot area: allocated before formatting, so that
 /// header writes never need new space on the partition.
-const HEADER_BYTES: i64 = 16 << 20;
+pub(crate) const HEADER_BYTES: i64 = 16 << 20;
 const FS_IOC_GETFLAGS: libc::c_ulong = 0x8008_6601;
 const FS_IOC_SETFLAGS: libc::c_ulong = 0x4008_6602;
 const FS_NOCOW_FL: libc::c_long = 0x0080_0000;

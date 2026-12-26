@@ -499,7 +499,7 @@ fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> D
         let t0 = Instant::now();
         let budget = budget();
         let size = dev_info(&o.dir).map(|d| d.0).unwrap_or(u64::MAX);
-        let r = shrink_watched(u, o, to, keep, budget);
+        let r = shrink_watched(u, o, to, keep, budget, &|| false);
         if let Ok(n) = r {
             cut = shrink_was_cut(size, n, o.is_leaving() || o.has_failed(), t0.elapsed(), budget);
         }
@@ -1412,7 +1412,7 @@ fn btrfs(user: &str, dir: &File, args: &[&str], what: &str, budget: Duration, st
                 let n = se.as_mut().and_then(|p| p.read(&mut b).ok()).unwrap_or(0);
                 return Err(format!("{what}: {}", String::from_utf8_lossy(&b[..n]).trim()));
             }
-            Ok(None) if stop() => break "stopped: the folder is being closed".to_string(),
+            Ok(None) if stop() => break "stopped: the folder is being closed, or a request waits".to_string(),
             Ok(None) if t0.elapsed() >= budget => break format!("no answer after {:.0} s", budget.as_secs_f64()),
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => break format!("waiting for btrfs: {e}"),
@@ -1739,9 +1739,21 @@ pub fn lock() -> MutexGuard<'static, ()> {
 
 static SPACE: Mutex<()> = Mutex::new(());
 
-/// The same, given up after `wait`.
+/// The same, given up after `wait`: how a request that somebody waits for
+/// takes it. While one waits, a pass that nobody waits for gives way (task
+/// T1557, `rebalance_pass`).
 pub fn lock_within(wait: Duration) -> Option<MutexGuard<'static, ()>> {
-    try_lock_for(&SPACE, wait)
+    WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let g = try_lock_for(&SPACE, wait);
+    WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    g
+}
+
+/// How many wait in `lock_within`.
+static WAITING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn somebody_waits() -> bool {
+    WAITING.load(std::sync::atomic::Ordering::SeqCst) > 0
 }
 
 /// The folder lock of `user`: every resize of that user's folder, every
@@ -2000,19 +2012,19 @@ pub const FULL: u64 = 32 << 20;
 /// resize. Between its sub-steps it reads the folder's leaving mark and
 /// returns (what it allocated beyond the file system is harmless).
 fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
-    grow_within(user, o, by, Duration::from_secs(60))
+    grow_within(user, o, by, Duration::from_secs(60), &|| false)
 }
 
 /// Nothing is done while a `btrfs` program on the folder has not ended, ours or
 /// another's: a shrink of it may still run, and the size read now be its
 /// target, so that the old size coming back would look like a growth, and the
 /// growth asked for would be a shrink.
-fn grow_within(user: &str, o: &Open, by: u64, budget: Duration) -> Res<u64> {
+fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<u64> {
     if strays(user) > 0 {
         return Err("Busy: a btrfs program on the folder, killed, has not ended".into());
     }
     quiet(&o.dir)?;
-    let stop = || o.is_leaving() || o.has_failed();
+    let stop = || o.is_leaving() || o.has_failed() || gives_way();
     let (size, _) = dev_info(&o.dir)?;
     let to = size.saturating_add(by).min(max_fs(&o.image)?);
     if to <= size || stop() {
@@ -2085,6 +2097,13 @@ fn empty_chunks(dir: &File, until: Instant, stop: &dyn Fn() -> bool) {
 /// A try that is refused or cut short is noted (`Refusal`), however the
 /// shrink then ends: an accepted size may remove no chunk, and leave the mark.
 pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn() -> bool) -> Res<u64> {
+    shrink_giving(user, o, to, budget, stop, &|| false)
+}
+
+/// `shrink_open`, which also stops moving data where `gives_way` says so. A
+/// resize that was done is finished: its punch goes on.
+fn shrink_giving(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn Fn() -> bool,
+                 gives_way: &dyn Fn() -> bool) -> Res<u64> {
     let t0 = Instant::now();
     let dir = &o.dir;
     let (size, _) = dev_info(dir)?;
@@ -2106,17 +2125,19 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
     let mut done: Option<u64> = None;
     let mut emptied = false;
     let mut first = true;
+    let early = || stop() || gives_way();
     let mut refused = |e: &str| {
-        if !never_started(e) {
+        // A shrink that was stopped was not refused.
+        if !never_started(e) && !early() {
             o.refusal().refused(std::mem::take(&mut first));
         }
     };
     for k in 0..64 {
         let t = if k == 0 { to } else { round_up(to.saturating_add(CLIMB << (k - 1).min(40))) };
-        if t >= size || left() < Duration::from_millis(100) || stop() {
+        if t >= size || left() < Duration::from_millis(100) || early() {
             break;
         }
-        match resize(user, dir, t, left(), stop) {
+        match resize(user, dir, t, left(), &early) {
             Ok(()) => {
                 done = Some(t);
                 break;
@@ -2137,13 +2158,13 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
         // and the same target is tried again. Measured: a folder filled to
         // the last byte, its file deleted, refused every target, and a
         // balance of empty chunks was itself refused for room.
-        if !emptied && strays(user) == 0 && !stop() && left() >= Duration::from_secs(1) {
+        if !emptied && strays(user) == 0 && !early() && left() >= Duration::from_secs(1) {
             emptied = true;
-            empty_chunks(dir, Instant::now() + left() / 2, stop);
-            if left() < Duration::from_millis(100) || stop() {
+            empty_chunks(dir, Instant::now() + left() / 2, &early);
+            if left() < Duration::from_millis(100) || early() {
                 break;
             }
-            match resize(user, dir, t, left(), stop) {
+            match resize(user, dir, t, left(), &early) {
                 Ok(()) => {
                     done = Some(t);
                     break;
@@ -2202,7 +2223,7 @@ fn punch_beyond(o: &Open, t: u64, stop: &dyn Fn() -> bool) -> Res<u64> {
 pub fn rebalance() -> Vec<String> {
     let mut done = {
         let _g = lock();
-        rebalance_with(0)
+        rebalance_pass(0, true)
     };
     done.extend(after_refusals());
     done
@@ -2235,7 +2256,11 @@ fn after_refusals() -> Vec<String> {
             continue;
         }
         std::thread::sleep(Duration::from_millis(30));
-        let Some(_g) = lock_within(Duration::ZERO) else { break };
+        if somebody_waits() {
+            break;
+        }
+        // Not `lock_within`: the pass is not a request that waits.
+        let Some(_g) = try_lock_for(&SPACE, Duration::ZERO) else { break };
         // The partition is read before the folder's lock is had: a sign-out
         // does not wait for it. Without a commit: as long as the partition
         // stays that full, every pass comes here.
@@ -2264,7 +2289,7 @@ fn after_refusal(u: &str, o: &Open, room: Res<(u64, u64)>) -> Option<String> {
         if !may_grow(reserve(psize), held(), free, missing) {
             return Err("the partition is nearly full".into());
         }
-        grow_within(u, o, PIECE, Duration::from_secs(10))
+        grow_within(u, o, PIECE, Duration::from_secs(10), &somebody_waits)
     });
     if let Err(e) = &r {
         o.note(u, e);
@@ -2285,11 +2310,12 @@ fn may_grow(reserve: u64, held: u64, free: u64, missing: u64) -> bool {
     missing == 0 || free >= held.max(reserve / 2).saturating_add(PIECE)
 }
 
-/// The folders alone, without the growth after a refused shrink, if the space
-/// lock can be had within `wait`; None otherwise.
+/// What a sign-out gave back, given to the folders still open, if the space
+/// lock can be had within `wait`; None otherwise. Grows only: somebody waits
+/// for the sign-out, so what has to be shrunk is left to the pass.
 pub fn rebalance_within(wait: Duration) -> Option<Vec<String>> {
     let _g = lock_within(wait)?;
-    Some(rebalance_with(0))
+    Some(rebalance_pass(0, false))
 }
 
 /// Before something new takes `need` bytes of the partition (an account's
@@ -2297,11 +2323,13 @@ pub fn rebalance_within(wait: Duration) -> Option<Vec<String>> {
 /// own allocation: the open folders give back what is over their share once
 /// `need` is counted as taken.
 pub fn make_room_locked(need: u64) -> Vec<String> {
-    rebalance_with(need)
-}
-
-fn rebalance_with(need: u64) -> Vec<String> {
-    rebalance_pass(need)
+    // As a sign-in (T1557): a folder of the smallest size can be made while
+    // half the reserve stays, so nobody's folder is shrunk for it. It grows
+    // at its first sign-in.
+    if partition().is_ok_and(|(psize, pfree)| pfree >= reserve(psize) / 2 + need.min(MIN_FS + crate::folder::HEADER_BYTES as u64)) {
+        return Vec::new();
+    }
+    rebalance_pass(need, true)
 }
 
 /// What the plan needs to know of each open folder (ioctls only, read
@@ -2328,11 +2356,11 @@ const NO_HAVE: Have = Have { size: 0, free: 0, max: 0 };
 /// amount kept is measured just before and checked just after; a person
 /// writing at the same moment can still be faster, and btrfs itself never
 /// shrinks below the data.
-fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Res<u64> {
+fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<u64> {
     let (size, _) = dev_info(&o.dir)?;
     let (_, free) = statfs(&o.dir)?;
     let to = clamp_shrink(to, size, free, keep);
-    let r = shrink_open(u, o, to, budget, &|| o.is_leaving() || o.has_failed());
+    let r = shrink_giving(u, o, to, budget, &|| o.is_leaving() || o.has_failed(), gives_way);
     let n = match r {
         Ok(n) => n,
         Err(e) => {
@@ -2368,7 +2396,12 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration) -> Re
 ///
 /// It commits the partition only for what the service itself changed there,
 /// and before it changes something (T617): with nothing to do, no commit.
-fn rebalance_pass(need: u64) -> Vec<String> {
+///
+/// Where nobody waits for it (`need` is 0), it ends as soon as a request
+/// waits for the space lock, a shrink under way stopped with it (T1557): what
+/// is left is the next pass's. `shrinks`: whether it may shrink at all.
+fn rebalance_pass(need: u64, shrinks: bool) -> Vec<String> {
+    let gives_way = || need == 0 && somebody_waits();
     let mut done = Vec::new();
     let open = listed(None);
     let growth = |d: i64, free: i64, line: i64| round_down((d.max(0) as u64).min((free - line).max(0) as u64));
@@ -2402,15 +2435,22 @@ fn rebalance_pass(need: u64) -> Vec<String> {
         levels();
         return done;
     }
-    for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
+    for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| shrinks && d[*i] < 0) {
+        if gives_way() {
+            break;
+        }
         let to = have[i].size.saturating_sub(d[i].unsigned_abs());
-        match with_folder(u, *id, |o| shrink_watched(u, o, to, settings().min_free, settings().shrink_budget)) {
+        match with_folder(u, *id, |o| shrink_watched(u, o, to, settings().min_free, settings().shrink_budget, &gives_way)) {
             Some(Ok(n)) => done.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
+            Some(Err(_)) if gives_way() => done.push(format!("{u}: shrink stopped for a request that waits")),
             Some(Err(e)) => done.push(format!("{u}: shrink failed: {e}")),
             None => done.push(format!("{u}: busy or signed out, not shrunk")),
         }
     }
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] > 0) {
+        if gives_way() {
+            break;
+        }
         // Recomputed: a shrink may have given back less than planned.
         let Ok((_, f)) = partition_seen() else { break };
         let by = growth(d[i], f as i64 - need as i64, line);
@@ -2418,7 +2458,7 @@ fn rebalance_pass(need: u64) -> Vec<String> {
             continue;
         }
         let grow = |o: &Open| {
-            let r = grow_open(u, o, by);
+            let r = grow_within(u, o, by, Duration::from_secs(60), &gives_way);
             if let Err(e) = &r {
                 o.note(u, e);
             }
@@ -2497,14 +2537,21 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // theirs (equal weights).
     let mut taken_back = Vec::new();
     let keep = settings().min_free;
+    // A shrink can take as long as its budget, and somebody waits here: the
+    // others are shrunk only where the folder would open with little room or
+    // not at all (T1557). The rest of the sharing is the pass's, seconds
+    // later. Little is half of `min_free`, not less: the superblock can say
+    // over 100 MiB free where the mounted folder has none.
+    let cannot_wait = my_free < min_free / 2
+        || (holes_now > 0 && (pfree as i64 - (fl.reserve / 2) as i64) < holes_now as i64);
     let want = {
         let others = listed(Some(user));
         let mut have: Vec<Have> = others.iter().map(|(u, id)| with_folder(u, *id, have_of).unwrap_or(NO_HAVE)).collect();
         have.push(Have { size: sb.size, free: my_free, max });
         let (d, _) = pass_plan(&fl, free0, &have, band(psize));
-        for (i, (u, id)) in others.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
+        for (i, (u, id)) in others.iter().enumerate().filter(|(i, _)| cannot_wait && d[*i] < 0) {
             let to = have[i].size.saturating_sub(d[i].unsigned_abs());
-            match with_folder(u, *id, |o| shrink_watched(u, o, to, keep, settings().shrink_budget)) {
+            match with_folder(u, *id, |o| shrink_watched(u, o, to, keep, settings().shrink_budget, &|| false)) {
                 Some(Ok(n)) => taken_back.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
                 Some(Err(e)) => taken_back.push(format!("{u}: shrink failed: {e}")),
                 None => taken_back.push(format!("{u}: busy or signed out, not shrunk")),
@@ -2521,7 +2568,7 @@ pub fn before_mount(user: &str, image: &File, dev: &str) -> Res<Plan> {
     // `min_free` in each, shrinks only; with or without a hold (the plan
     // alone drops a move smaller than the band). Up to three passes, each
     // measured again; a donor that gives nothing is left out of the next.
-    if need_short(&fl, need, pfree as i64 - holes_now as i64) > 0 {
+    if cannot_wait && need_short(&fl, need, pfree as i64 - holes_now as i64) > 0 {
         let others = listed(Some(user));
         let names: Vec<String> = others.iter().map(|(u, _)| u.clone()).collect();
         let p = take_back_passes(
@@ -3000,6 +3047,10 @@ pub fn reopen(f: &File) -> Res<File> {
     }
     Ok(g)
 }
+
+/// How long a sign-out waits for the space lock to share out what it gave
+/// back; after that the pass does it, a few seconds later.
+pub const SIGNOUT_SHARE_WAIT: Duration = Duration::from_secs(1);
 
 /// How long `adopt` and a sign-in wait for the folder's lock and for the
 /// space lock (review 5, F9: never without a bound under a user's lock).
@@ -4093,7 +4144,7 @@ mod root {
         let r = (|| {
             let _held = try_lock_for(&fl, FOLDER_WAIT).ok_or("Busy")?;
             let plan = {
-                let _g = lock();
+                let _g = lock_within(FOLDER_WAIT).ok_or("Busy")?;
                 before_mount(user, dev.image(), &crate::dm::node(&folder::dm_name(user)?)?)?
             };
             let top = folder::mount_top(user)?;
@@ -4374,6 +4425,8 @@ mod root {
         let a0 = dev_info(&opened("ta").dir).unwrap().0;
         let p = sign_in("tb", &vb).unwrap();
         eprintln!("b signed in: {p:?}");
+        // The equal share is the pass's (T1557).
+        rebalance();
         rule_holds("ta");
         rule_holds("tb");
         let a1 = dev_info(&opened("ta").dir).unwrap().0;
@@ -4516,7 +4569,7 @@ mod root {
                 let o = opened("ra");
                 tx.send(()).unwrap();
                 // Stopped by the sign-out's leaving mark, or done first.
-                let r = shrink_watched("ra", &o, size0 - (256 << 20), 0, settings().shrink_budget);
+                let r = shrink_watched("ra", &o, size0 - (256 << 20), 0, settings().shrink_budget, &|| false);
                 eprintln!("the other resize: {r:?}");
                 dev_info(&o.dir).unwrap().0
             };
@@ -5518,6 +5571,100 @@ mod root {
         statfs(&opened(user).dir).unwrap().1
     }
 
+    // Task T1557: the pass every few seconds is shrinking one person's folder,
+    // and the shrink takes as long as it may; another person signs in, signs
+    // out and is created. Nobody waits for that pass, so it gives way.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_request_does_not_wait_for_a_resize_that_nobody_waits_for() {
+        let base = setup("t1557", "8G");
+        let _torn = Torn(base.clone());
+        let (slow, slowing) = (base.join("slow"), base.join("slowing"));
+        // The first resize after `slow` is made does not answer.
+        btrfs_resize_does(&base, &format!("if rm {} 2>/dev/null; then touch {}; exec sleep 60 2>/dev/null; fi", slow.display(), slowing.display()));
+        let other = create("wb", 1 << 30);
+        let vk = create("wa", 6 << 30);
+        sign_in("wa", &vk).unwrap();
+        // The pass, with a shrink of wa's folder due, once it is in it.
+        let pass = || {
+            unfill();
+            // Opened anew: a folder whose shrink was cut short is let be for
+            // a while.
+            sign_out("wa");
+            sign_in("wa", &vk).unwrap();
+            rebalance();
+            fill_partition();
+            let _ = std::fs::remove_file(&slowing);
+            std::fs::write(&slow, b"").unwrap();
+            let pass = std::thread::spawn(|| {
+                let t = Instant::now();
+                (rebalance(), t.elapsed().as_secs_f64())
+            });
+            let t = Instant::now();
+            while !slowing.exists() {
+                assert!(t.elapsed() < Duration::from_secs(60) && !pass.is_finished(), "the pass had no folder to shrink");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            pass
+        };
+        let timed = |what: &str, limit: f64, pass: std::thread::JoinHandle<(Vec<String>, f64)>, request: &mut dyn FnMut()| {
+            let t = Instant::now();
+            request();
+            let took = t.elapsed().as_secs_f64();
+            let (done, passed) = pass.join().unwrap();
+            eprintln!("MEASURE {what}: {took:.2} s beside a pass of {passed:.2} s: {done:?}");
+            (what.to_string(), took, limit)
+        };
+        let mut results = vec![
+            timed("sign-in", 5.0, pass(), &mut || drop(sign_in("wb", &other).unwrap())),
+            timed("sign-out", 5.0, pass(), &mut || {
+                let (v, c) = super::sign_out("wb", Duration::from_secs(10), || Ok(()));
+                eprintln!("wb: signed out: {v}");
+                c.unwrap();
+                after_sign_out();
+            }),
+            timed("creation", 7.0, pass(), &mut || drop(create("wc", 1 << 30))),
+        ];
+        // With no pass under way: a request shrinks nobody's folder itself
+        // while it can do without.
+        unfill();
+        sign_out("wa");
+        sign_in("wa", &vk).unwrap();
+        rebalance();
+        fill_nearly_all();
+        let size_of_wa = || dev_info(&opened("wa").dir).unwrap().0;
+        let size = size_of_wa();
+        for (what, limit, request) in [
+            ("sign-in alone", 5.0, &mut (|| drop(sign_in("wb", &other).unwrap())) as &mut dyn FnMut()),
+            ("creation alone", 7.0, &mut || drop(create("wd", 1 << 30))),
+        ] {
+            let t = Instant::now();
+            request();
+            let took = t.elapsed().as_secs_f64();
+            eprintln!("MEASURE {what}: {took:.2} s");
+            results.push((what.to_string(), took, limit));
+            assert_eq!(size_of_wa(), size, "{what} resized another person's folder");
+        }
+        let late: Vec<_> = results.iter().filter(|(_, took, limit)| took > limit).collect();
+        assert!(late.is_empty(), "over their limits: {late:?}");
+        sign_out("wa");
+    }
+
+    /// The partition filled but for the reserve and a little.
+    fn fill_nearly_all() {
+        let i = folder::IMAGES;
+        let (size, free) = partition().unwrap();
+        let by = free.saturating_sub(reserve(size) + (64 << 20));
+        if by > 0 {
+            assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {by} {i}/.fill/n && sync")));
+        }
+    }
+
+    /// What the service does with the space once a sign-out has closed.
+    fn after_sign_out() {
+        rebalance_within(SIGNOUT_SHARE_WAIT);
+    }
+
     /// H1: a room request never waits for a folder's lock under the space
     /// lock: a folder busy elsewhere is answered Busy at once.
     #[test]
@@ -5616,7 +5763,7 @@ mod root {
             let (size, _) = dev_info(&o.dir).unwrap();
             let free = statfs(&o.dir).unwrap().1;
             std::fs::write(&flag, b"").unwrap();
-            let n = shrink_watched("hd", &o, size - (free - keep), keep, Duration::from_secs(20));
+            let n = shrink_watched("hd", &o, size - (free - keep), keep, Duration::from_secs(20), &|| false);
             (free, statfs(&o.dir).unwrap().1, n, size)
         };
         eprintln!("H3: {} MiB free, shrunk to {n:?}, then {} MiB free (to keep {} MiB)", before >> 20, after >> 20, keep >> 20);
@@ -5815,7 +5962,7 @@ mod root {
         let o = emptied_in_part("ma");
         let size = dev_info(&o.dir).unwrap().0;
         let tries = refuses_to_shrink(&base, "ma", size);
-        let r = shrink_watched("ma", &o, 0, 0, Duration::from_secs(60));
+        let r = shrink_watched("ma", &o, 0, 0, Duration::from_secs(60), &|| false);
         let n = lines(&tries);
         eprintln!("the shrink: {r:?}, {n} tries, all refused");
         assert!(r == Ok(size) && n > 0, "not refused: the test proves nothing");
@@ -5867,8 +6014,8 @@ mod root {
     /// A folder over its share that can give nothing, twenty passes in a row
     /// with nobody writing and its time to be left alone over at every fifth: it is
     /// asked four times and grows by a piece each time, on the partition too;
-    /// a sign-in that needs the room asks it all the same; and its
-    /// person can use all of its room.
+    /// a sign-in that can open without the room does not ask it (T1557); and
+    /// its person can use all of its room.
     #[test]
     #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
     fn a_folder_that_refused_is_left_alone_but_not_by_a_sign_in() {
@@ -5902,8 +6049,7 @@ mod root {
         let n = lines(&tries);
         let r = sign_in("md", &vk);
         eprintln!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
-        assert!(lines(&tries) > n, "the sign-in did not ask");
-        assert!(o.refusal().mark, "repaired in the middle of a sign-in");
+        assert_eq!(lines(&tries), n, "the sign-in asked, and waited for, a folder it could do without");
         leave_free(700 * M);
         rebalance();
         assert!(!o.refusal().mark);

@@ -2444,6 +2444,49 @@ def _words_of_signout(user):
             t.start()
 
 
+def cmd_gb_waits(user, other, third):
+    """Task T1557: the space manager's shrink of USER's folder does not end;
+    OTHER signs in and out and THIRD is created meanwhile. The service's
+    btrfs is wrapped: the first resize after `slow` is made sleeps."""
+    res = {"created": new_space_user(other), "signin_user": _in(user, "GB-waits")}
+    real, d = os.path.realpath(shutil.which("btrfs")), "/run/ag/slow-resize"
+    os.makedirs(d, exist_ok=True)
+    shutil.copy2(real, f"{d}/btrfs.real")
+    with open(f"{d}/btrfs", "w") as f:
+        f.write(f"#!/bin/sh\nif [ \"$1 $2\" = \"filesystem resize\" ] && rm {d}/slow 2>/dev/null; then "
+                f"touch {d}/slowing; exec sleep 60; fi\nexec {d}/btrfs.real \"$@\"\n")
+    os.chmod(f"{d}/btrfs", 0o755)
+
+    def arm():
+        if os.path.exists(f"{d}/slowing"):
+            os.unlink(f"{d}/slowing")
+        open(f"{d}/slow", "w").close()
+
+    subprocess.run(["mount", "--bind", f"{d}/btrfs", real], check=True)
+    try:
+        arm()
+        # Under its reserve by an eighth of it: the pass takes that back.
+        res["fill"] = fill(f"{IMAGES}/.fill-waits", reserve_mib=(svc_space()["reserve"] >> 20) * 7 // 8)
+        for what, request in (("signin", lambda: fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})),
+                              ("signout", lambda: signout(other)),
+                              ("create", lambda: fe("create", third, env={"NEWPASSWORD": S["users"][other]["pw"]}))):
+            end = time.time() + 40
+            while not os.path.exists(f"{d}/slowing") and time.time() < end:
+                time.sleep(0.02)
+            under_way = os.path.exists(f"{d}/slowing")
+            ok, reply, secs = request()
+            res[what] = {"ok": ok, "resize_under_way": under_way, "client_seconds": round(secs, 2),
+                         "error": (reply or {}).get("error")}
+            arm()
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{d}/slow")
+        subprocess.run(["umount", real], check=True)
+        shutil.rmtree(f"{IMAGES}/.fill-waits", ignore_errors=True)
+    res["signout_user"] = _gb_signout(user)
+    return res
+
+
 def cmd_gb_back(user, other):
     """A second account exists, signed out: the same folder, as it was left,
     is given back at its person's sign-out; the person signs in right after."""
@@ -5157,7 +5200,8 @@ def main():
         res = cmd_largedisk(args[0])
     elif cmd.startswith("gb-"):
         res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
-               "gb-wipe": cmd_gb_wipe, "gb-told": cmd_gb_told}[cmd](*args)
+               "gb-wipe": cmd_gb_wipe, "gb-told": cmd_gb_told,
+               "gb-waits": cmd_gb_waits}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
     elif cmd == "lock":

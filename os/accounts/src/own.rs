@@ -1036,7 +1036,7 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     // key has left already).
     let t2 = Instant::now();
     // A try taken back leaves that to the tick: the next one waits for it.
-    let given = then_rebalance.then(|| space::rebalance_within(std::time::Duration::from_secs(15))).flatten();
+    let given = then_rebalance.then(|| space::rebalance_within(space::SIGNOUT_SHARE_WAIT)).flatten();
     let rebalanced_in = t2.elapsed().as_secs_f64();
     // The close's own time: the close without the shrink inside it (until
     // T188 this field was the time after the close, which is the rebalance

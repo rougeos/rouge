@@ -1941,7 +1941,7 @@ def gb_wipe_ok(r):
 
 
 def part_gb():
-    """GB1 to GB8: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB9: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
@@ -2033,6 +2033,12 @@ def part_gb():
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
            "the folder is one of the second layout, whose second mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
+    r = b.ag("gb-waits", "g1", "g3", "g4", timeout=900)["result"]
+    record("GB9", "A sign-in, a sign-out and a creation do not wait for a resize that nobody waits for",
+           "the space manager's shrink of a signed-in person's folder made not to end, the partition under its reserve: another person signs in and out "
+           "and an account is created, each during such a shrink, each held to the ordinary limit of its request",
+           r.get("created") is True and all((r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] for k in ("signin", "signout", "create")),
+           json.dumps(r, indent=1))
     space_checks(b)
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
@@ -3319,7 +3325,7 @@ TABLE = [
     Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 8) + numbered("SPC", 9, (1, 7))),
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 9) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
