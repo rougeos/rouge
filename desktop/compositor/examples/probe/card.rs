@@ -190,12 +190,14 @@ impl Card {
                 // Something that moves, so that no frame is the one before.
                 let bar = Rectangle::new(((frame as i32 * 8) % (w - 16).max(1), 0).into(), (16, h).into());
                 drawing.draw_solid(bar, &[Rectangle::from_size(bar.size)], Color32F::new(1.0, 1.0, 1.0, 1.0)).map_err(|e| e.to_string())?;
+                if self.has_timer {
+                    // Ended before the frame is: `finish` flushes, and an end left after that
+                    // would wait for the next frame's flush, and be timed up to there.
+                    // SAFETY: ends the query begun above.
+                    drawing.with_context(|gl| unsafe { gl.EndQueryEXT(ffi::TIME_ELAPSED_EXT) }).map_err(|e| e.to_string())?;
+                }
                 // Not waited for: the buffer's own fence tells the compositor, as with an app.
                 let _ = drawing.finish().map_err(|e| e.to_string())?;
-            }
-            if self.has_timer {
-                // SAFETY: ends the query begun above.
-                self.renderer.with_context(|gl| unsafe { gl.EndQueryEXT(ffi::TIME_ELAPSED_EXT) }).map_err(|e| e.to_string())?;
             }
             win.surface.set_buffer_scale(scale);
             win.surface.attach(Some(wl), 0, 0);

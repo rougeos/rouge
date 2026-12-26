@@ -3,6 +3,7 @@
 its own, drawing with this machine's card; no screen, session or setting is touched.
 
     python3 -I run.py [--seconds 8] [--windows card|shm] [--only TEXT]
+    python3 -I run.py --sharing        the blurs' shared steps against each blur on its own
 
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
@@ -39,6 +40,9 @@ SCENES = [(f"{n}w-{b}blur-{size[0]}", n, 0, b, size) for size in (SMALL, LARGE) 
 STILL = ("still-window-2560", 1, 1, 1, SMALL)
 REST = ("at-rest-2560", 0, 3, 1, SMALL)
 FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
+# `--sharing`: one window that draws every picture, and this many translucent blurred strips over
+# it, side by side.
+SHARING = [(f"sharing-{n}blur-{size[0]}", 1, 0, 0, size, n) for size in (SMALL, LARGE) for n in (1, 3, 8)]
 TICKS = os.sysconf("SC_CLK_TCK")
 REPORT = []
 
@@ -112,7 +116,7 @@ class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
     def __init__(self, scene, kind, fences=True):
-        _, self.drawing, still, blur, size = scene
+        _, self.drawing, still, blur, size = scene[:5]
         self.kind = kind
         hc.SIZE = size
         points = (size[0] // 2, size[1] // 2)
@@ -164,6 +168,18 @@ class Desktop:
         except BaseException:
             self.close()
             raise
+
+    def blurred(self, count):
+        """`count` translucent blurred strips over the first window, four to a row, none within a
+        blur's reach (90 points) of another."""
+        window = asked(self.ctl, cmd="windows")["windows"][0]
+        points = (hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+        width, height = points[0] * 25 // 32, points[1] * 7 // 8
+        w, h, gap = (width - 300) // 4, (height - 100) // 2, 100
+        for i in range(count):
+            left, top = window["x"] + i % 4 * (w + gap), window["y"] + i // 4 * (h + gap)
+            # The margin is counted from under the bar (28 points).
+            layer(self.shell, f"blurred{i}", w, h, "10ffffff", f"anchor=tl margin={top - 28},0,0,{left}", True)
 
     def once(self, k):
         """Window `k` draws one picture more."""
@@ -310,10 +326,10 @@ def report(runs, card):
     say(f"    CPU ms a pass {sum(r['cpu_ms'] for r in runs) / len(passes):.2f}")
     found = [x for r in runs for x in r["long"]]
     say(f"    pictures over twice the middle one: {len(found)}")
-    for x in found[:8]:
+    for run, x in [(n, x) for n, r in enumerate(runs, 1) for x in r["long"][:4]]:
         whole = "-" if x["whole"] is None else f"{x['whole']:.2f}"
         app = "-" if x["app_card_ms"] is None else f"{x['app_card_ms']:.2f}"
-        say(f"      at {x['at_s']:5.2f} s: pass {x['ms']:.2f}, to the fence {whole}, {x['since_ms']:.1f} after the pass before, "
+        say(f"      run {run}, at {x['at_s']:5.2f} s: pass {x['ms']:.2f}, to the fence {whole}, {x['since_ms']:.1f} after the pass before, "
             f"{x['commits']} app pictures (slowest on the card {app}), card {x['card_mhz']}, CPU {x['cpu_mhz']}")
 
 
@@ -332,6 +348,42 @@ def scene_run(scene, kind, seconds, clocks):
     say(f"\n== {name}")
     report(runs, card)
     return {"scene": name, "runs": runs, "card": card}
+
+
+def sharing(scene, kind, seconds, clocks):
+    """The blurs' steps shared, as the desktop does it, against each blur on its own (the control
+    socket's set_material alone): by turns, alone, shared, shared, alone."""
+    count = scene[5]
+    say(f"\n== {scene[0]}: {count} blurred strips; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = []
+    for n, alone in enumerate((True, False, False, True), 1):
+        d = Desktop(scene, kind)
+        try:
+            d.blurred(count)
+            asked(d.ctl, cmd="set_material", on=True, alone=alone)
+            time.sleep(1)
+            run = watch(d, seconds)
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+            run["shared"] = asked(d.ctl, cmd="material")["stats"]["shared"][0]
+            asked(d.ctl, cmd="card_times", mode="one")
+            time.sleep(3)
+            times = asked(d.ctl, cmd="card_times")["times"]
+        finally:
+            d.close()
+        if len(run["passes"]) < 20:
+            raise RuntimeError(f"only {len(run['passes'])} passes: not measured")
+        run["alone"], run["card"] = alone, times["card"]["one"]
+        runs.append(run)
+        card = run["card"]
+        card = "  ".join(f"{card[k]:6.2f}" for k in ("median", "p95", "p99", "max")) if card else f"not told ({times['why']})"
+        passes = run["passes"]
+        say(f"  run {n}, {'each on its own' if alone else 'steps shared   '} (blurs in shared steps: {run['shared']}), {len(passes)} passes")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+        say(f"    the desktop's work on the card  {card}")
+        say(f"    an app's picture on the card    {four(c for _, c in run['commits'])}")
+    return {"scene": scene[0], "runs": runs}
 
 
 def rest(scene, kind, seconds, clocks):
@@ -376,6 +428,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=8.0)
     ap.add_argument("--windows", choices=("card", "shm"), default="card", help="how the windows' pictures are made")
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
+    ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -388,7 +441,12 @@ def main():
     clocks = Clocks()
     say("speeds read: " + (", ".join(f"{what} from {len(files)} file(s)" for what, files in clocks.files.items() if files) or "none"))
     clocks.thread.start()
-    wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
+    if a.sharing:
+        say("each blur on its own is today's compositor with the sharing off, not the build from before it")
+        wanted = [(sharing, s) for s in SHARING]
+        a.seconds = min(a.seconds, 4.0)
+    else:
+        wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
     wanted = [(f, s) for f, s in wanted if a.only in (s[0] if f is not fences else "fences")]
     everything, failed = [], 0
     for how, scene in wanted:
@@ -411,9 +469,10 @@ def main():
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    with open(os.path.join(OUT, "report.txt"), "w") as f:
+    name = "sharing" if a.sharing else "report"
+    with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
-    with open(os.path.join(OUT, "all.json"), "w") as f:
+    with open(os.path.join(OUT, f"{name if a.sharing else 'all'}.json"), "w") as f:
         json.dump(everything, f)
     return 1 if failed or not wanted else 0
 
