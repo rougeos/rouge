@@ -25141,7 +25141,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (3, 3),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25380,6 +25380,64 @@ def frame_cost(renderer, target, work):
         stop(comp, log)
 
 
+def screens(renderer, target, work):
+    """Several headless screens (T985, step 2): one that comes does not disturb the first, and a
+    layer surface on each has its own room."""
+    rt = os.path.join(work, renderer + "-screens")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probe = Probe(target, cenv)
+    shell = None
+    try:
+        shell = ShellProbe(listener)
+        probe("toplevel 400 300 3355aa")
+        first = window(ctl)
+        pic = lambda output=None: png_rgba(ask(ctl, {"cmd": "picture", **({"output": output} if output else {})})["png"])
+        frames = lambda: ask(ctl, {"cmd": "frames"})["frames"]
+        probe.p.stdin.write("damages 1 16 32 1000000\n")
+        probe.p.stdin.flush()
+        time.sleep(0.5)
+        before = frames()
+        added = ask(ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})
+        time.sleep(0.5)
+        after = frames()
+        at = [t for t, _ in after["recent"] if t >= before["recent"][-1][0]]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        check(added.get("output") == "HEADLESS-2" and len(gaps) >= 20 and max(gaps) < 2.5 * 1000 / 60,
+              f"{renderer}: a screen that comes costs a window animating on the first at most one refresh: {added}, "
+              f"{len(gaps)} frames, the longest wait {max(gaps, default=0):.1f} ms (screens)")
+        rows = pic()[2]
+        mid = (first["x"] + 50, first["y"] + 50)  # not the middle: the probe leaves that black
+        other = pic("HEADLESS-2")
+        check(close(pixel(rows, *mid), (0x33, 0x55, 0xaa)) and other[:2] == (800, 600) and close(pixel(other[2], 400, 300), (40, 46, 58)),
+              f"{renderer}: the first screen still shows its window, and the new one is bare and not black: "
+              f"{pixel(rows, *mid)}, {other[:2]}, {pixel(other[2], 400, 300)} (screens)")
+
+        shell("layer bar top 0 30 ff0000 anchor=tlr exclusive=30")
+        shell("layer other top 0 40 00ff00 anchor=tlr exclusive=40 screen=1")
+        usable = [o["usable"] for o in ask(ctl, {"cmd": "scale"})["outputs"]]
+        check(usable == [[0, 30, SIZE[0], SIZE[1] - 30], [SIZE[0], 40, 800, 560]],
+              f"{renderer}: each screen has the room its own layer surface leaves it: {usable} (screens)")
+        time.sleep(0.2)
+        one, two = pic()[2], pic("HEADLESS-2")[2]
+        got = (pixel(one, 5, 5), pixel(one, 5, 35), pixel(two, 5, 5), pixel(two, 5, 35), pixel(two, 5, 45))
+        check(all(close(c, w) for c, w in zip(got, ((255, 0, 0), (40, 46, 58), (0, 255, 0), (0, 255, 0), (40, 46, 58)))),
+              f"{renderer}: each layer surface is drawn on its own screen: {got} (screens)")
+    finally:
+        if shell:
+            shell.close()
+        listener.close()
+        probe.p.kill()
+        probe.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -25420,7 +25478,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
