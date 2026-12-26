@@ -280,7 +280,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
-    // Before the first thread, so that every other one starts without it.
+    // Both before the first thread, so that every other one starts without them; and each by itself,
+    // since a kernel that refuses the one may take the other.
+    match session::ask_for_short_turns() {
+        Ok(()) => tracing::info!("the thread that draws asks for short turns"),
+        Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
+    }
     match session::ask_for_speed() {
         Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
         Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
