@@ -30,8 +30,9 @@ pub fn seen(name: &str, said: bool, rgba: Result<Vec<u8>, String>) {
     let cover = crate::lock::COLOR.map(|c| (c * 255.0).round() as u8);
     match rgba {
         Ok(rgba) => {
-            let other = rgba.chunks_exact(4).filter(|p| (0..3).any(|k| p[k].abs_diff(cover[k]) > 3)).count();
-            eprintln!("SEEN {name} other={} said={}", other * 100 / (rgba.len() / 4).max(1), u8::from(said));
+            let (pixels, _) = rgba.as_chunks::<4>();
+            let other = pixels.iter().filter(|p| (0..3).any(|k| p[k].abs_diff(cover[k]) > 3)).count();
+            eprintln!("SEEN {name} other={} said={}", other * 100 / pixels.len().max(1), u8::from(said));
         }
         Err(e) => eprintln!("SEEN {name} unread: {e}"),
     }
