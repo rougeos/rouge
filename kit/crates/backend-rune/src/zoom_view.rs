@@ -104,9 +104,13 @@ impl Element {
 
     /// Draws the view where it is: at once, or on the spring from where it is drawn.
     fn show(&mut self, is_moving: bool) {
+        self.moves_until = is_moving.then(|| Instant::now() + 2 * WAY);
+        if !is_moving {
+            // Nothing is left for it to make up for.
+            self.fix.snap([0.0; 2]);
+        }
         let (at, fix, offset) = (self.view.at(), self.fix.get(), self.scrolled.offset());
         let place = [0, 1].map(|i| at[i] - fix[i] + offset[i]);
-        self.moves_until = is_moving.then(|| Instant::now() + 2 * WAY);
         if is_moving {
             self.scale.set(self.view.scale());
             self.place.set(place);
@@ -445,6 +449,10 @@ fn rested(id: NodeId, tx: &mut Tx) -> bool {
             e.show(true);
             rests(id, WAY);
             return false;
+        }
+        // Before the sum of many commands costs it its fractions.
+        if e.fix.get().iter().any(|fix| fix.abs() > 4096.0) {
+            e.show(false);
         }
         let shown = e.view.shown();
         if let Some(shown) = e.telling.rested(shown) {
