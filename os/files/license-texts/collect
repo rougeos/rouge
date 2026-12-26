@@ -49,6 +49,7 @@ while IFS='|' read -r p _; do
   version=${version#v}
   name_of "$name"; name_of "$version"
   [ -d "$vendor/$name-$version" ] || stop "$name $version is compiled but not vendored"
+  [ -z "${built["$name $version"]:-}" ] || continue
   built["$name $version"]=$name
   versions["$name"]+=" $version"
 done < "$tree"
@@ -57,7 +58,8 @@ done < "$tree"
 text() { # FILE LICENSE COPYRIGHT: the copyright line, then each license's standard text
   local file=$1 license=$2 copyright=$3 id
   mkdir -p "${file%/*}"
-  printf '%s\n' "${copyright:-The crate\'s source has no copyright line.}" > "$file"
+  [ -n "$copyright" ] || copyright="The crate's source has no copyright line."
+  printf '%s\n' "$copyright" > "$file"
   for id in ${license// OR / }; do
     name_of "$id"
     [ -f "$here/texts/$id" ] || stop "there is no text for the license $id"
