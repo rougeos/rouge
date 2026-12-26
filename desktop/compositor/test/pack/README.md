@@ -45,6 +45,11 @@ what each window had left out as covered and, where there is a blur, each step o
 (`ours.txt`); and for the eight blurred strips of `--sharing`, each step's time and the size of the
 shared picture.
 
+`./run.sh --third` (about five minutes) reads windows as ours with the dock: with only the front one
+drawing, and with all drawing, by turns without and with what is behind a blur drawn at half size at
+once (a test word of this branch's compositor alone); our processor time for the blurs, by part;
+and whether the step timers can be believed where blurs share their steps (`third.txt`).
+
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.
 

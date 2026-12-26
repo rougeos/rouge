@@ -123,6 +123,36 @@ type Rect = Rectangle<i32, Physical>;
 /// against that; the shared steps made to fail; and the limit of the working pictures, in
 /// bytes (0: the real one).
 pub static ALONE: AtomicBool = AtomicBool::new(false);
+/// The speed trial's (T1803, not to land): what is behind a blur drawn at half size at once, in
+/// place of at full size and then halved.
+pub static HALF_BEHIND: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// While such a picture is drawn: its size, and whether it is yet to be cleared.
+    static HALF: std::cell::Cell<Option<(i32, i32, bool)>> = const { std::cell::Cell::new(None) };
+    /// The trial's, the time the elements of the pictures behind have taken to draw, in ns.
+    static ELEMENTS_NS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The viewport of the half-size picture, set anew: a frame starts with its own size's, and a
+/// small picture made within an element's draw puts that back. The frame's clear, made before at
+/// full size, left parts unwritten: the first call clears all of the picture.
+pub(crate) fn keep_half(frame: &mut GlesFrame<'_, '_>) {
+    let Some((w, h, is_new)) = HALF.get() else { return };
+    HALF.set(Some((w, h, false)));
+    let _ = frame.with_context(|gl| {
+        // SAFETY: the context is current; state the library sets anew in every frame.
+        unsafe {
+            gl.Viewport(0, 0, w, h);
+            if is_new {
+                gl.Disable(ffi::SCISSOR_TEST);
+                gl.ClearColor(BG[0], BG[1], BG[2], BG[3]);
+                gl.Clear(ffi::COLOR_BUFFER_BIT);
+                gl.Enable(ffi::SCISSOR_TEST);
+            }
+        }
+    });
+}
 pub static FAIL_SHARE: AtomicBool = AtomicBool::new(false);
 /// And the blurs that waited fail on their own too. Such a frame is not counted as failing, so
 /// that no further one is asked for and the picture is of it.
@@ -763,6 +793,7 @@ impl MaterialDraw for GlesRenderer {
         let sat = if is_level_one { SATURATION } else { 1.0 };
         if is_level_one {
             frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+            keep_half(frame);
         }
         let saturating = frame.egl_context().user_data().get::<Programs>().filter(|_| is_level_one).map(|p| p.sat.clone());
         let inputs: Vec<_> = saturating.as_ref().map(|_| Uniform::new("sat", sat)).into_iter().collect();
@@ -886,7 +917,7 @@ impl<E: Element> Element for Moved<'_, E> {
     }
 }
 
-impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
+impl<R: crate::render::RoundDraw, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
     fn draw(
         &self,
         frame: &mut R::Frame<'_, '_>,
@@ -896,7 +927,11 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Moved<'_, E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        self.inner.draw(frame, src, dst, damage, opaque_regions, cache)
+        R::keep_half(frame);
+        let t = Instant::now();
+        let drawn = self.inner.draw(frame, src, dst, damage, opaque_regions, cache);
+        ELEMENTS_NS.set(ELEMENTS_NS.get() + t.elapsed().as_nanos() as u64);
+        drawn
     }
 
     fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
@@ -1343,6 +1378,15 @@ pub struct Stats {
     pub shared: [u64; 3],
     /// The shared steps failed, and each blur is made on its own.
     pub sharing_off: bool,
+    /// The speed trial's, in us since start: the processor time of the prepasses, and of them
+    /// finding what changed behind, the library's frames that draw what is behind (their
+    /// elements' draws among it) and the filter's calls. And the blurs drawn at half size.
+    pub prepass_us: f64,
+    pub find_us: f64,
+    pub behind_us: f64,
+    pub elements_us: f64,
+    pub filter_us: f64,
+    pub halved: u64,
     /// The bytes of the working pictures held, the shared one among them.
     pub working_bytes: usize,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
@@ -1486,6 +1530,7 @@ impl<T> Cache<T> {
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        self.stats.prepass_us += t0.elapsed().as_secs_f64() * 1e6;
     }
 }
 
@@ -1948,7 +1993,7 @@ where
     let mut waiting: Vec<(usize, Rect, u64)> = Vec::new();
     let mut broken: Vec<((usize, Rect, u64), String)> = Vec::new();
     // The old last step's picture is not one the shared steps write.
-    let may_wait = !masked && !cache.is_last_drawn && !ALONE.load(Ordering::Relaxed);
+    let may_wait = !masked && !cache.is_last_drawn && !ALONE.load(Ordering::Relaxed) && !HALF_BEHIND.load(Ordering::Relaxed);
     for k in (0..idx.len()).rev() {
         let i = idx[k];
         let (Some((seen, at)), Some(o)) = (places[k].clone().filter(|_| admitted[k]), places[k].as_ref().and_then(|(_, at)| own(elems, i, *at))) else {
@@ -1963,6 +2008,7 @@ where
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
         // What changed behind since the last frame, where the picture was made from: remembered,
         // and of account where this frame's box reads.
+        let finding = Instant::now();
         let now = behind_of(elems, i, entry.made.region, scale);
         let news = changes(elems, i, &entry.behind, &now, entry.made.region, scale);
         entry.behind = now;
@@ -1971,6 +2017,7 @@ where
         if changed {
             entry.stirred.stir(t0);
         }
+        cache.stats.find_us += finding.elapsed().as_secs_f64() * 1e6;
         let moves = entry.last.is_some_and(|last| last != at);
         if moves {
             entry.moved_at = Some(t0);
@@ -2579,11 +2626,13 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
                 // A clear, and not an invalidate: both spare a tiled card the old pixels, and an
                 // invalidate is handed to the card as work of its own each time. The whole
                 // target, the scissor test being off; the quad then writes every pixel.
+                // One query round all the draws into a picture: a query's end between two of
+                // them would have a card that draws in tiles end its pass there.
                 if !is_next_part {
+                    if let Some(t) = &times {
+                        t.begin(gl, d.times_as);
+                    }
                     gl.Clear(ffi::COLOR_BUFFER_BIT);
-                }
-                if let Some(t) = &times {
-                    t.begin(gl, d.times_as);
                 }
                 let part = d.part.unwrap_or_else(|| Rect::from_size((d.dst.size().w, d.dst.size().h).into()));
                 gl.Viewport(part.loc.x, part.loc.y, part.size.w, part.size.h);
@@ -2609,8 +2658,16 @@ fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool) ->
                 }
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
-                if let Some(t) = &times {
-                    t.end(gl, d.times_as);
+                if draws.get(k + 1).is_none_or(|next| next.dst.tex_id() != attached) {
+                    if let Some(t) = &times {
+                        t.end(gl, d.times_as);
+                    }
+                }
+            }
+            // One left open by a failure in the middle.
+            if let Some(t) = &times {
+                for step in [CardStep::Halve, CardStep::Double, CardStep::Last] {
+                    t.end(gl, step);
                 }
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
@@ -2821,7 +2878,21 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
         }
         t.begin_on(r, CardStep::Behind);
     }
-    let drawn = r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+    // (An odd side would put the clear color into the picture's last row.)
+    let is_half = HALF_BEHIND.load(Ordering::Relaxed) && n >= 2 && level < n as usize && size.w % 2 == 0 && size.h % 2 == 0;
+    let drawing = Instant::now();
+    ELEMENTS_NS.set(0);
+    let drawn = if is_half {
+        stats.halved += 1;
+        HALF.set(Some((size.w / 2, size.h / 2, true)));
+        let drawn = r.bind(&mut levels[1]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale));
+        HALF.set(None);
+        drawn
+    } else {
+        r.bind(&mut levels[0]).map_err(|e| format!("{e:?}")).and_then(|mut target| draw_behind::<GlesRenderer>(r, &mut target, behind, region, scale))
+    };
+    stats.behind_us += drawing.elapsed().as_secs_f64() * 1e6;
+    stats.elements_us += ELEMENTS_NS.get() as f64 / 1e3;
     if let Some(t) = &times {
         t.end_on(r, CardStep::Behind);
     }
@@ -2835,6 +2906,7 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
     let cut = |k: f64| Rectangle::<f64, BufferCoords>::new((under.loc.x as f64 * k, under.loc.y as f64 * k).into(), (under.size.w as f64 * k, under.size.h as f64 * k).into());
     let draws: Vec<Draw<'_>> = passes(n as usize, level)
         .into_iter()
+        .skip(usize::from(is_half))
         .map(|pass| match pass {
             Pass::Halve { from } => {
                 let (src, dst) = (&levels[from], &levels[from + 1]);
@@ -2859,7 +2931,9 @@ fn alone(r: &mut GlesRenderer, behind: &[OutElem<GlesRenderer>], scale: f64, q: 
             }
         })
         .collect();
+    let filtering = Instant::now();
     let filtered = filter(r, &p, &draws, fail);
+    stats.filter_us += filtering.elapsed().as_secs_f64() * 1e6;
     drop(draws);
     mark(Part::Filter);
     // Pictures of a chain that failed may not all have been looked at: made again.

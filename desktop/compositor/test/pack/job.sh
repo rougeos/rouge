@@ -62,6 +62,16 @@ sed -i '/what is opaque/d' /var/tmp/try/speed/compositor/test/pack/run.py
 (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh "${one[@]}") >"$W/open.log" 2>&1 || true
 grep -E 'left out as covered|NOT AS MEANT' "$W/open.log" | cut -c1-200
 grep -q 'NOT AS MEANT' "$W/open.log" || { echo "it did not say so"; tail -20 "$W/open.log"; bad=1; }
+echo "== the third trial, whole: the switch is seen, and what a runner can measure is"
+(unset XDG_RUNTIME_DIR; timeout 1500 /var/tmp/try/speed/run.sh --third --windows shm --seconds 10) >"$W/third.log" 2>&1 || true
+grep -E '^== |^  run |our processor|one timer|LEFT OUT|NOT AS MEANT|NOT MEASURED|^THE END' "$W/third.log" | cut -c1-260
+grep -q '^THE END' "$W/third.log" && ! grep -q 'NOT AS MEANT' "$W/third.log" &&
+  ! grep 'NOT MEASURED' "$W/third.log" | grep -qvE 'only [0-9]+ passes: not measured' &&
+  grep -q 'cut 1 on ' "$W/third.log" || { tail -30 "$W/third.log"; bad=1; }
+echo "== cut 1 to look at"
+cp test/pack/pictures.py /var/tmp/try/speed/compositor/test/pack/
+(unset XDG_RUNTIME_DIR; cd /var/tmp/try/speed/compositor/test/pack && timeout 600 python3 pictures.py "$KIT_JOB_FILES") >"$W/pictures.log" 2>&1 || bad=1
+grep -E '^PICTURES' "$W/pictures.log" || { tail -30 "$W/pictures.log"; bad=1; }
 echo "== the card's way with no card: it must say so and fail"
 if (unset XDG_RUNTIME_DIR; timeout 300 /var/tmp/try/speed/run.sh --seconds 3 --only 1w-0blur-2560) >"$W/nocard.log" 2>&1; then echo "it did not fail"; bad=1; fi
 grep "COULD NOT BE HAD" "$W/nocard.log" | cut -c1-220 || { tail -20 "$W/nocard.log"; bad=1; }

@@ -38,6 +38,9 @@ SMALL, LARGE = (2560, 1600), (5120, 2880)
 # Name: windows that draw every picture, windows that never change, blur (the dock has our
 # material), the screen's pixels.
 SCENES = [(f"{n}w-{b}blur-{size[0]}", n, 0, b, size) for size in (SMALL, LARGE) for b in (0, 1) for n in (1, 3, 6)]
+# The third trial's: only the front window draws, then all of them.
+THIRD = [(f"every-{n}w-{size[0]}", 1, n - 1, 1, size) for size in (SMALL, LARGE) for n in (3, 6)]
+THIRD += [(f"cut-{n}w-{size[0]}", n, 0, 1, size) for size in (SMALL, LARGE) for n in (3, 6)]
 STILL = ("still-window-2560", 1, 1, 1, SMALL)
 REST = ("at-rest-2560", 0, 3, 1, SMALL)
 FENCES = ("6w-1blur-2560", 6, 0, 1, SMALL)
@@ -122,12 +125,12 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True, glass=0, alpha=False):
+    def __init__(self, scene, kind, fences=True, glass=0, alpha=False, scale=2, colors=COLORS):
         _, self.drawing, still, blur, size = scene[:5]
-        self.kind = kind
+        self.kind, self.scale = kind, scale
         self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
         hc.SIZE = size
-        points = (size[0] // 2, size[1] // 2)
+        points = (size[0] // scale, size[1] // scale)
         self.tmp = tempfile.TemporaryDirectory(prefix="rouge-pack-")
         rt = self.rt = self.tmp.name
         path = os.path.join(rt, "shell.sock")
@@ -141,7 +144,7 @@ class Desktop:
             env["ROUGE_COMPOSITOR_TEST_FENCES"] = "1"
         self.apps, self.logs, self.told = [], [], ""
         self.comp, self.ctl, cenv, self.log = hc.start("gles", TARGET, rt, "wayland-pack", env,
-                                                       ("--no-shell-folders", "--scale", "2", "--shell", f"{probe} --connect {path}"))
+                                                       ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe} --connect {path}"))
         try:
             shell = self.shell = hc.ShellProbe(self.listener)
             layer(shell, "bar", points[0], 28, "cc222222", "anchor=tlr exclusive=28", False)
@@ -154,7 +157,7 @@ class Desktop:
                 self.logs.append(os.path.join(rt, f"app{k}.log"))
                 # `alpha`: buffers with an alpha channel, as the card's are, so that nothing is taken
                 # as covering unless the window says it is opaque.
-                said(app(f"toplevel {w} {h} {'ff' if alpha else ''}{COLORS[k]}"), "a window")
+                said(app(f"toplevel {w} {h} {'ff' if alpha else ''}{colors[k]}"), "a window")
                 app("shape radius 18")
                 app("shape commit")
                 if glass:
@@ -169,7 +172,7 @@ class Desktop:
                         raise RuntimeError(f"THE CARD'S WAY COULD NOT BE HAD: {answer}")
                     self.told = answer[3:]
                     if k < still:
-                        answer = app(f"draws 1 {self.logs[k]}")
+                        answer = app(f"draws 1 {self.logs[k]} {glass}")
                         said(answer, "THE CARD'S WAY COULD NOT BE HAD")
                         self.told += f"; window buffers {answer.split()[1]} at {' '.join(answer.split()[2:4])}"
             for k in range(still, still + self.drawing):
@@ -188,7 +191,7 @@ class Desktop:
         another: a blur reads 180 pixels past its strip, out to a grid of 64, and they are 260
         apart."""
         window = asked(self.ctl, cmd="windows")["windows"][0]
-        points = (hc.SIZE[0] // 2, hc.SIZE[1] // 2)
+        points = (hc.SIZE[0] // self.scale, hc.SIZE[1] // self.scale)
         width, height = points[0] * 25 // 32, points[1] * 7 // 8
         w, h, gap = (width - 400) // 4, (height - 140) // 2, 130
         for i in range(count):
@@ -500,6 +503,93 @@ def shared_steps(scene, kind, seconds, clocks):
     return {"scene": f"steps-{scene[0]}", "runs": runs}
 
 
+def card_one(d, seconds):
+    """The desktop's work on the card a picture, ms at the middle: one timer round the whole pass."""
+    asked(d.ctl, cmd="card_times", mode="one")
+    time.sleep(seconds)
+    got = asked(d.ctl, cmd="card_times")["times"]["card"].get("one")
+    return got and got["median"]
+
+
+def card_steps(d, seconds):
+    """Each step's time, ms at the middle and the 99th, and what was not told."""
+    asked(d.ctl, cmd="card_times", mode="steps")
+    time.sleep(seconds)
+    times = asked(d.ctl, cmd="card_times")["times"]
+    return {k: (v["median"], v["p99"]) for k, v in times["card"].items() if v}, times.get("why")
+
+
+def steps_line(steps, why):
+    return ", ".join(f"{k} {m:.2f}/{p:.2f}" for k, (m, p) in sorted(steps.items(), key=lambda s: -s[1][0])) or f"not told ({why})"
+
+
+def third(scene, kind, seconds, clocks):
+    """The third trial (T1803). Windows as ours with the dock: with only the front one drawing
+    (`every-`), or with all of them (`cut-`), then by turns without and with cut 1 (what is behind
+    a blur drawn at half size at once)."""
+    is_cut = scene[0].startswith("cut-")
+    say(f"\n== {scene[0]}: {scene[1] + scene[2]} windows as ours and the dock, "
+        + ("all drawing" if is_cut else "only the front one drawing") + "; ms, the 50th, 95th, 99th of 100 and the longest")
+    runs = []
+    for n, half in enumerate((False, True, True, False) if is_cut else (False, False), 1):
+        d = Desktop(scene, kind, glass=SIDEBAR, alpha=True)
+        try:
+            asked(d.ctl, cmd="set_material", on=True, half=half)
+            time.sleep(1)
+            a = asked(d.ctl, cmd="material")["stats"]
+            run = watch(d, seconds)
+            b = asked(d.ctl, cmd="material")["stats"]
+            run["commits"] = d.commits(run["offset"])
+            run["told"] = f"{d.told}; {d.layouts()}"
+            run["one"] = card_one(d, 2)
+            steps = card_steps(d, 3) if is_cut and n <= 2 else None
+        finally:
+            d.close()
+        passes = run["passes"]
+        got = {k: b[k] - a[k] for k in ("blurs", "halved", "prepass_us", "find_us", "behind_us", "elements_us", "filter_us")}
+        name = ("cut 1 on " if half else "cut 1 off") if is_cut else "as built "
+        say(f"  run {n}, {name}: {len(passes)} passes, {got['blurs'] / max(len(passes), 1):.2f} blurs a pass")
+        if (got["halved"] > 0) != half:
+            say(f"  THE SWITCH IS NOT AS MEANT in run {n} of {scene[0]}: {got['halved']} blurs drawn at half size")
+        if len(passes) < 20:
+            raise RuntimeError(f"only {len(passes)} passes: not measured")
+        say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
+        say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
+        say(f"    an app's picture on the card    {four(c for _, c in run['commits'])}")
+        say(f"    the desktop's work on the card, ms at the middle: " + (f"{run['one']:.2f}" if run["one"] is not None else "not told"))
+        # Over the passes watched, and one or two made while the counts were asked for.
+        us = {k: got[k] / max(len(passes), 1) for k in got}
+        say(f"    our processor, us a pass: all of the blurs' preparation {us['prepass_us']:.0f}, of it finding what changed {us['find_us']:.0f}, "
+            f"drawing what is behind {us['behind_us']:.0f} (the elements {us['elements_us']:.0f}, the frame round them "
+            f"{us['behind_us'] - us['elements_us']:.0f}), the filter's calls {us['filter_us']:.0f}")
+        if steps:
+            say("    the card's steps, ms at the middle and the 99th: " + steps_line(*steps))
+        run.update(half=half, split=got, steps=steps)
+        runs.append(run)
+    return {"scene": scene[0], "runs": runs}
+
+
+def one_timer(scene, kind, seconds, clocks):
+    """Whether the step timers can be believed where blurs share their steps: the steps' sum
+    against one timer round the whole pass."""
+    say(f"\n== timers-{scene[0]}: the eight blurred strips, steps shared")
+    d = Desktop(scene, kind)
+    try:
+        d.blurred(scene[5])
+        time.sleep(1)
+        one = card_one(d, seconds)
+        steps, why = card_steps(d, seconds)
+    finally:
+        d.close()
+    total = sum(m for m, _ in steps.values())
+    say(f"    one timer {f'{one:.2f}' if one else 'not told'}, the steps together {f'{total:.2f}' if steps else 'not told'}")
+    if not one or not steps or total > 1.25 * one:
+        say("    THE STEP TABLE IS LEFT OUT: its sum does not come near the one timer's")
+    else:
+        say("    the card's steps, ms at the middle and the 99th: " + steps_line(steps, why))
+    return {"scene": f"timers-{scene[0]}", "runs": [], "one": one, "steps": steps}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -544,6 +634,7 @@ def main():
     ap.add_argument("--only", default="", help="only the scenes whose name holds this")
     ap.add_argument("--sharing", action="store_true", help="the blurs' shared steps against each on its own")
     ap.add_argument("--ours", action="store_true", help="windows as our apps make them against plain ones")
+    ap.add_argument("--third", action="store_true", help="the everyday scene, cut 1 by turns, and the timers")
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     start = time.monotonic()
@@ -564,6 +655,9 @@ def main():
         say(f"'as ours': each window says that its content is opaque and has a {SIDEBAR}-point glass strip with our material; 'plain' is the last trial's")
         wanted = [(ours, s) for s in OURS] + [(shared_steps, s) for s in SHARING if s[5] == 8]
         a.seconds = min(a.seconds, 4.0)
+    elif a.third:
+        wanted = [(third, s) for s in THIRD] + [(one_timer, s) for s in SHARING if s[5] == 8]
+        a.seconds = min(a.seconds, 6.0)
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]
     wanted = [(f, s) for f, s in wanted if a.only in (s[0] if f is not fences else "fences")]
@@ -581,14 +675,14 @@ def main():
             continue
         if len(everything) == 1:
             say(f"    the compositor's {Desktop.renderer}")
-            told = everything[0]["runs"][0].get("told")
+            told = (everything[0]["runs"] or [{}])[0].get("told")
             if told:
                 say(f"    the windows': {told}")
             if any(s in Desktop.renderer for s in ("llvmpipe", "softpipe")):
                 say("THIS IS NO CARD: the software painter. The times say nothing of a machine.")
     clocks.stop.set()
     say(f"\nTHE END after {time.monotonic() - start:.0f} s; {len(everything)} of {len(wanted)} scenes measured, {failed} not")
-    name = "sharing" if a.sharing else "ours" if a.ours else "report"
+    name = "sharing" if a.sharing else "ours" if a.ours else "third" if a.third else "report"
     with open(os.path.join(OUT, f"{name}.txt"), "w") as f:
         f.write("\n".join(REPORT) + "\n")
     with open(os.path.join(OUT, f"{'all' if name == 'report' else name}.json"), "w") as f:
