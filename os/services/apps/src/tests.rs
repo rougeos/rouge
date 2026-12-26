@@ -326,6 +326,9 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
 
     install(&apps, EDITOR);
+    // Its framework is no app. And a part of the list is no list: what is left
+    // out would lose its answers.
+    assert_eq!((apps.ids(), unread.ids()), (Ok(ids(&[EDITOR])), Err(Reason::Failed)));
     let list = unread.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update, list.image_apps), (Place::Account, false, &Ok(false), "not-known"));
     let list = apps.list().unwrap();
@@ -349,6 +352,7 @@ fn a_source_from_the_first_look_to_an_update() {
 
     // The image carries it too: another build may be older.
     let with_image = Apps { image: apps.account.clone(), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    assert_eq!(with_image.ids(), Ok(ids(&[EDITOR])), "the image's count too");
     let list = with_image.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
@@ -1384,7 +1388,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let program = fresh("worker").join("worker");
     // One app is refused whatever is asked of it, and each time is noted.
     let refused = program.with_file_name("refused");
-    self::program(&program, &format!(r#"call=$(cat); case "$call" in *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
+    self::program(&program, &format!(r#"call=$(cat); case "$call" in *'"Installed"'*) echo '{{"Installed":["org.example.A"]}}';; *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let noted = tasks.clone();
@@ -1733,7 +1737,29 @@ fn a_removal_that_was_cut_is_made_whole() {
     let Played { jobs, tasks, errands, .. } = played(state);
     jobs.begin().unwrap();
     has_asked(&tasks, &["leftovers org.example.A", "clean false"]);
-    has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#]);
+    has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#, KEEP]);
+}
+
+/// At the start, with the one app that the worker here says is installed.
+const KEEP: &str = r#"{"Keep":["org.example.A"]}"#;
+
+/// The answers of an app that had the name before go before the new one is in
+/// place. An update keeps them.
+#[test]
+fn a_new_app_is_asked_about_anew() {
+    let Played { jobs, say, tasks, errands, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("B"))).unwrap();
+    has_asked(&tasks, &["pull org.example.B", "place 1"]);
+    assert_eq!(*errands.lock().unwrap(), [KEEP, r#"{"Forget":"org.example.B"}"#]);
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    let job = jobs.ask(update_of("A"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    has_asked(&errands, &[KEEP, r#"{"Forget":"org.example.B"}"#, r#""Reload""#, r#""Reload""#]);
 }
 
 #[test]
