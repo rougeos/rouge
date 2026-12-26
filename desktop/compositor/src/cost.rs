@@ -246,7 +246,7 @@ impl Cost {
                 v.sort_by(f64::total_cmp);
                 let at = |q: usize| v.get((v.len() * q / 100).min(v.len().saturating_sub(1))).copied().unwrap_or(0.0).round();
                 let mean = (v.iter().sum::<f64>() / v.len().max(1) as f64).round();
-                (name.to_string(), json!({"n": v.len(), "mean_us": mean, "p99_us": at(99), "max_us": at(100)}))
+                (name.to_string(), json!({"n": v.len(), "mean_us": mean, "p50_us": at(50), "p99_us": at(99), "max_us": at(100)}))
             })
             .collect();
         let passes: serde_json::Map<String, Value> = self

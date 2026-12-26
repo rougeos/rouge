@@ -211,36 +211,44 @@ pub enum ScreenRenderer {
     Pixman(PixmanRenderer),
 }
 
+/// What the backend keeps for one screen.
+pub struct Head {
+    /// Which of the compositor's screens it is: what the card's events for it are passed on as.
+    id: ScreenId,
+    pub screen: Screen,
+    pub connector_name: String,
+    pub mode_size: Size<i32, Physical>,
+    /// What the output is set up on.
+    found: Found,
+    /// The frame in flight, and the session's return.
+    flip: Flip,
+    /// The timer that gives up on the frame in flight's completion: armed
+    /// when the frame is queued, removed at its completion and at a pause.
+    flip_watchdog: Option<RegistrationToken>,
+    /// The shrink way's picture (render.rs).
+    pub shrink: ShrinkCache,
+}
+
 pub struct Udev {
     pub session: LibSeatSession,
-    pub screen: Screen,
+    /// The one screen's own.
+    pub head: Head,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
     pub device_path: String,
-    pub connector_name: String,
-    pub mode_size: Size<i32, Physical>,
-    /// What the output is set up on.
-    found: Found,
     /// The input devices are open, and libinput was given its seat (which it
     /// takes once).
     input: bool,
     input_assigned: bool,
-    /// The frame in flight, and the session's return.
-    flip: Flip,
-    /// The timer that gives up on the frame in flight's completion: armed
-    /// when the frame is queued, removed at its completion and at a pause.
-    flip_watchdog: Option<RegistrationToken>,
     /// Failed attempts to take the screen and input back after a pause, and
     /// the timer of the next one.
     resume_tries: u32,
     resume_timer: Option<RegistrationToken>,
     /// The session is active: we hold the screen.
     pub active: bool,
-    /// The shrink way's picture (render.rs).
-    pub shrink: ShrinkCache,
 }
 
 impl Udev {
@@ -250,7 +258,7 @@ impl Udev {
     pub fn formats(&self) -> serde_json::Value {
         let ScreenRenderer::Gles(r) = &self.renderer else { return serde_json::Value::Null };
         let renderer = r.egl_context().dmabuf_render_formats();
-        on_output!(&self.screen, |o| o.with_compositor(|c| {
+        on_output!(&self.head.screen, |o| o.with_compositor(|c| {
             let code = c.format();
             let of = |set: &FormatSet| set.iter().filter(|f| f.code == code).map(|f| format!("{:#x}", u64::from(f.modifier))).collect::<std::collections::BTreeSet<_>>();
             let (ours, plane) = (of(renderer), of(&c.surface().plane_info().formats));
@@ -281,17 +289,17 @@ impl Udev {
         }
     }
 
-    /// Every connector's display properties, with the CRTC and plane we
-    /// drive named (display_props.rs). Queries only.
     /// What an app's picture may be to be shown on the screen's own plane and still be
     /// composed when it is not (scanout.rs).
     pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
-        on_output!(&self.screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
+        on_output!(&self.head.screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
     }
 
+    /// Every connector's display properties, with the CRTC and plane we
+    /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
-        let ours = on_output!(&self.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
-        let mut v = on_manager!(&self.screen, |m| crate::display_props::report(m.device(), ours));
+        let ours = on_output!(&self.head.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
+        let mut v = on_manager!(&self.head.screen, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);
         v
     }
@@ -303,7 +311,7 @@ impl Udev {
     #[allow(deprecated)] // (Meant for those who use it in place of a render node.)
     fn has_card(&self) -> bool {
         use smithay::reexports::drm::Device;
-        let asked = on_manager!(&self.screen, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
+        let asked = on_manager!(&self.head.screen, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
         !matches!(asked, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
     }
 
@@ -486,19 +494,20 @@ fn ms(now: Instant, then: Instant) -> u128 {
 
 /// Arm the watchdog of the frame in flight, if it is not armed.
 fn arm_flip_watchdog(u: &mut Udev, handle: &LoopHandle<'static, Comp>) {
-    if u.flip_watchdog.is_some() || !u.flip.pending {
+    if u.head.flip_watchdog.is_some() || !u.head.flip.pending {
         return;
     }
-    u.flip_watchdog = handle
-        .insert_source(Timer::from_duration(u.flip.watchdog_wait(Instant::now())), |_, _, state| {
+    let id = u.head.id;
+    u.head.flip_watchdog = handle
+        .insert_source(Timer::from_duration(u.head.flip.watchdog_wait(Instant::now())), move |_, _, state| {
             if let Backend::Udev(u) = &mut state.backend {
-                u.flip_watchdog = None;
+                u.head.flip_watchdog = None;
             }
-            state.flip_lost("no page flip completion in 1 s");
+            state.flip_lost(id, "no page flip completion in 1 s");
             TimeoutAction::Drop
         })
         .ok();
-    if u.flip_watchdog.is_none() {
+    if u.head.flip_watchdog.is_none() {
         tracing::warn!("cannot arm the page flip watchdog: tried again at the next frame asked for");
     }
 }
@@ -799,13 +808,15 @@ impl UdevOpen {
             active = false;
         }
 
+        // The one screen there is: what the card says of it is said of this one.
+        let id = ScreenId::ONLY;
         handle
-            .insert_source(drm_notifier, |event, meta, state| match event {
-                DrmEvent::VBlank(_) => state.on_vblank(meta),
+            .insert_source(drm_notifier, move |event, meta, state| match event {
+                DrmEvent::VBlank(_) => state.on_vblank(id, meta),
                 DrmEvent::Error(e) => {
                     tracing::error!("DRM: {e:?}");
                     // A completion may never come for the frame in flight.
-                    state.flip_lost("a DRM error");
+                    state.flip_lost(id, "a DRM error");
                 }
             })
             .map_err(|e| format!("DRM events: {e}"))?;
@@ -839,25 +850,28 @@ impl UdevOpen {
         let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
         let udev = Udev {
             session,
-            screen,
+            head: Head {
+                id,
+                screen,
+                connector_name,
+                mode_size,
+                found,
+                flip: Flip::default(),
+                flip_watchdog: None,
+                shrink: ShrinkCache::default(),
+            },
             renderer,
             libinput,
             render_node,
             renderer_desc,
             device_path,
-            connector_name,
-            mode_size,
-            found,
             input: active,
             input_assigned: active,
-            flip: Flip::default(),
-            flip_watchdog: None,
             resume_tries: 0,
             resume_timer: None,
             // Started behind another session, the screen is not ours yet:
             // the session's activation draws the first frame.
             active,
-            shrink: ShrinkCache::default(),
         };
         if active {
             udev.say_plain_layout();
@@ -869,46 +883,46 @@ impl UdevOpen {
 impl Udev {
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
-        on_output!(&self.screen, |o| o.reset_buffers());
-        self.shrink.reset();
+        on_output!(&self.head.screen, |o| o.reset_buffers());
+        self.head.shrink.reset();
     }
 }
 
 impl Comp {
-    pub fn render_udev(&mut self) {
+    pub fn render_udev(&mut self, screen: ScreenId) {
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
             return;
         }
-        if u.flip.pending {
+        if u.head.flip.pending {
             // The page flip's completion draws it; if none comes, the
             // watchdog does (armed when the frame was queued).
             arm_flip_watchdog(u, &self.handle);
             return;
         }
         let t = Instant::now();
-        if !self.pass_draws() {
+        if !self.pass_draws(screen) {
             return;
         }
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
-        let pointer = self.scene_pointer();
+        let pointer = self.scene_pointer(screen);
         let flags = self.scanout_flags();
         #[cfg(feature = "scanout-check")]
         self.scanout_check_pass();
-        let input = scene_input!(self, pointer);
+        let input = scene_input!(self, screen, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared, mut fence) = (None, None, None);
         let mut layout = None;
         // Whether an app's own picture is the screen's: then we drew nothing into it.
         let mut direct = false;
-        let result = match (&mut u.renderer, &mut u.screen) {
+        let result = match (&mut u.renderer, &mut u.head.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let times = card_times::frame_begin(r);
                 let from = Instant::now();
-                let mut c = compose_gles(r, &input, &mut u.shrink, true);
+                let mut c = compose_gles(r, &input, &mut u.head.shrink, true);
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
@@ -951,8 +965,8 @@ impl Comp {
                     card_times::frame_end(r, t, matches!(res, Ok((true, _))));
                 }
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
-                    let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.head.shrink);
+                    let (size, scale) = (u.head.mode_size, input.output.current_scale().fractional_scale());
                     crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
                     (d, st)
                 })
@@ -962,9 +976,9 @@ impl Comp {
                 // frame's `render_frame`, which keeps no texture of them
                 // (the picture's element has no storage to scan out; the
                 // damage tracker keeps ids and commits), and it is dropped
-                // before `u.shrink` is used again.
+                // before `u.head.shrink` is used again.
                 let from = Instant::now();
-                let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink, true) };
+                let mut c = unsafe { compose_pixman(r, &input, &mut u.head.shrink, true) };
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
@@ -978,23 +992,23 @@ impl Comp {
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.shrink);
-                    let (size, scale) = (u.mode_size, input.output.current_scale().fractional_scale());
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.head.shrink);
+                    let (size, scale) = (u.head.mode_size, input.output.current_scale().fractional_scale());
                     crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
                     (d, st)
                 })
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };
-        self.screens[ScreenId::ONLY].frames.sharp = u.shrink.sharp_seen();
+        self.screens[screen].frames.sharp = u.head.shrink.sharp_seen();
         if let (Some(cost), Some((code, modifier))) = (&self.cost, layout) {
             cost.borrow_mut().buffer = Some(format!("{code:?} {:#x}", u64::from(modifier)));
         }
         if let Some(why) = spared {
-            self.frame_spared(&why);
+            self.frame_spared(screen, &why);
         }
         if let Some(why) = failed {
-            self.shrink_failed(ScreenId::ONLY, why);
+            self.shrink_failed(screen, why);
             // The next frame, at the exact scale; a failed frame's own retry
             // keeps its backoff (frame_failed).
             if result.is_ok() {
@@ -1004,18 +1018,18 @@ impl Comp {
         let (drawn, states) = match result {
             Ok(v) => v,
             Err(e) => {
-                self.frame_failed(&format!("render: {e}"));
+                self.frame_failed(screen, &format!("render: {e}"));
                 return;
             }
         };
         let after = Instant::now();
-        self.update_primary_outputs(&states);
+        self.update_primary_outputs(screen, &states);
         if drawn {
-            let feedback = self.take_feedback(&states);
+            let feedback = self.take_feedback(screen, &states);
             self.cost_step("feedback", after);
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
-            let queued = on_output!(&u.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            let queued = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
             // The check's build alone: the card's "no" at the commit, on demand.
             #[cfg(feature = "scanout-check")]
             let queued = if self.scanout.check.queued(direct) { Some(Err("refused by the check".to_string())) } else { queued };
@@ -1023,13 +1037,13 @@ impl Comp {
             let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
                 Ok(()) => {
-                    u.flip.queued(Instant::now());
+                    u.head.flip.queued(Instant::now());
                     self.launcher.queued(&states);
                     self.lock.queued();
                     // An app's picture shown says nothing of how long our drawing takes:
                     // pace.rs goes on from the frames we composed.
                     if !direct {
-                        self.pass_took(t, fence);
+                        self.pass_took(screen, t, fence);
                     }
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
@@ -1041,7 +1055,7 @@ impl Comp {
                     // The screen may have been turned off since its state was
                     // read (the process whose picture it showed has ended):
                     // it is read again, or every page flip would be refused.
-                    let _ = on_output!(&u.screen, |o| o.with_compositor(|c| c.reset_state()));
+                    let _ = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.reset_state()));
                     // The card took an app's picture at its test and not now: composed at
                     // once, and no picture tried until the advice changes (scanout.rs).
                     if self.scanout.refusal.commit_failed(direct) {
@@ -1049,32 +1063,32 @@ impl Comp {
                         self.schedule_redraw();
                         return;
                     }
-                    self.frame_failed(&format!("queue frame: {e}"));
+                    self.frame_failed(screen, &format!("queue frame: {e}"));
                     return;
                 }
             }
         }
         if drawn {
             let (ms, hw) = (self.ms_since_start(), self.has_window());
-            self.screens[ScreenId::ONLY].frames.drawn(ms, t.elapsed(), hw);
+            self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
         } else {
-            self.screens[ScreenId::ONLY].frames.empty += 1;
+            self.screens[screen].frames.empty += 1;
             if let Backend::Udev(u) = &mut self.backend
-                && let Some(line) = u.flip.empty_pass()
+                && let Some(line) = u.head.flip.empty_pass()
             {
                 tracing::info!("{line}");
             }
         }
         let from = Instant::now();
-        self.after_frame(drawn);
+        self.after_frame(screen, drawn);
         self.cost_step("after (callbacks)", from);
     }
 
-    fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
-        let frame = self.frame_duration(ScreenId::ONLY);
+    fn on_vblank(&mut self, screen: ScreenId, meta: &mut Option<DrmEventMetadata>) {
+        let frame = self.frame_duration(screen);
         // With no time from the hardware, when the frame's pass began: not
         // now, which some virtual screens make the moment its drawing ended.
-        let began = self.screens[ScreenId::ONLY].pass_began;
+        let began = self.screens[screen].pass_began;
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
                 tp.into(),
@@ -1084,7 +1098,7 @@ impl Comp {
             ),
             _ => (began, wp_presentation_feedback::Kind::Vsync),
         };
-        self.screens[ScreenId::ONLY].last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
+        self.screens[screen].last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
         // When it was shown, on our own clock: this may be read later.
         let now = Instant::now();
@@ -1094,7 +1108,7 @@ impl Comp {
         };
         let shown = now.checked_sub(ago).unwrap_or(now);
         let Backend::Udev(u) = &mut self.backend else { return };
-        match on_output!(&u.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
+        match on_output!(&u.head.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
             Ok(fb) => {
                 if let Some(Some(mut fb)) = fb {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
@@ -1104,44 +1118,44 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        u.flip.completed(shown);
-        if let Some(line) = u.flip.line() {
+        u.head.flip.completed(shown);
+        if let Some(line) = u.head.flip.line() {
             tracing::info!("{line}");
         }
-        if let Some(t) = u.flip_watchdog.take() {
+        if let Some(t) = u.head.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        self.screens[ScreenId::ONLY].frames.flips += 1;
+        self.screens[screen].frames.flips += 1;
         #[cfg(feature = "scanout-check")]
         self.scanout.check.shown(time.into());
-        if self.screens[ScreenId::ONLY].frames.first_flip_ms.is_none() {
-            self.screens[ScreenId::ONLY].frames.first_flip_ms = Some(self.ms_since_start());
+        if self.screens[screen].frames.first_flip_ms.is_none() {
+            self.screens[screen].frames.first_flip_ms = Some(self.ms_since_start());
         }
-        self.refreshed(shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
+        self.refreshed(screen, shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
     }
 
     /// The frame in flight will not complete (an error, or no completion
     /// in time): count it as done, reset the CRTC's state so the next
     /// commit sets it again, and draw.
-    fn flip_lost(&mut self, why: &str) {
+    fn flip_lost(&mut self, screen: ScreenId, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        let after_return = u.flip.back.is_some();
-        if !u.flip.lost() {
+        let after_return = u.head.flip.back.is_some();
+        if !u.head.flip.lost() {
             return;
         }
         let which = if after_return { ", the first frame after the session's return" } else { "" };
         tracing::warn!("page flip lost ({why}{which}): drawing again");
-        if let Some(t) = u.flip_watchdog.take() {
+        if let Some(t) = u.head.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        let done = on_output!(&u.screen, |o| o.with_compositor(|c| {
+        let done = on_output!(&u.head.screen, |o| o.with_compositor(|c| {
             let _ = c.reset_state();
             c.frame_submitted().map_err(|e| format!("{e:?}"))
         }));
         if let Some(Ok(Some(Some(mut fb)))) = done {
             fb.discarded();
         }
-        self.screens[ScreenId::ONLY].pace.forget();
+        self.screens[screen].pace.forget();
         self.schedule_redraw();
     }
 
@@ -1184,17 +1198,17 @@ impl Comp {
                 // device that is unplugged: those events come at the loop's next
                 // turn, so no button stays down in our list.
                 u.libinput.suspend();
-                on_manager!(&mut u.screen, |m| m.pause());
+                on_manager!(&mut u.head.screen, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
                 // too: its completion may never come once the console has
                 // the screen, and Smithay would hold the first frame after
                 // the return back until it did (T443). A completion that
                 // does come in the pause then finds nothing pending.
-                let in_ours = u.flip.paused();
-                if let Some(t) = u.flip_watchdog.take() {
+                let in_ours = u.head.flip.paused();
+                if let Some(t) = u.head.flip_watchdog.take() {
                     self.handle.remove(t);
                 }
-                let pending = on_output!(&u.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}")));
+                let pending = on_output!(&u.head.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}")));
                 let in_smithay = matches!(pending, Some(Ok(Some(_))));
                 if let Some(Ok(Some(Some(mut fb)))) = pending {
                     fb.discarded();
@@ -1211,7 +1225,7 @@ impl Comp {
                 if let Backend::Udev(u) = &mut self.backend
                     && !u.active
                 {
-                    u.flip.returned(Instant::now());
+                    u.head.flip.returned(Instant::now());
                 }
                 self.resume();
             }
@@ -1235,7 +1249,7 @@ impl Comp {
             Ok(())
         } else if u.has_card() {
             self.take_screen()
-        } else if u.resume_tries == 0 && u.flip.since_return() < CARD_WAIT {
+        } else if u.resume_tries == 0 && u.head.flip.since_return() < CARD_WAIT {
             self.resume_after(CARD_ASKED);
             return;
         } else {
@@ -1245,9 +1259,9 @@ impl Comp {
         if !u.input {
             let from = Instant::now();
             u.input = u.take_input();
-            u.flip.input(from, Instant::now(), u.input);
+            u.head.flip.input(from, Instant::now(), u.input);
         }
-        if let Some(line) = u.flip.line() {
+        if let Some(line) = u.head.flip.line() {
             tracing::info!("{line}");
         }
         if u.active && u.input {
@@ -1256,7 +1270,7 @@ impl Comp {
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
         if let Err(e) = &screen
-            && !u.screen.is_set_up()
+            && !u.head.screen.is_set_up()
             && u.resume_tries >= SET_UP_TRIES
         {
             self.failure = Some(format!("the session is in front and its screen cannot be set up, after {SET_UP_TRIES} tries: {e}"));
@@ -1288,7 +1302,9 @@ impl Comp {
 
     /// The card taken back and the next frame drawn on it now, whole.
     fn take_screen(&mut self) -> Result<(), String> {
+        self.scanout.screen_changed();
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
+        let screen = u.head.id;
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
         //
@@ -1297,15 +1313,15 @@ impl Comp {
         // end before any call on an output, so it has a statement of its
         // own. Held through a `match` on it, it blocked the compositor for
         // ever at every return of the session (T443).
-        on_manager!(&mut u.screen, |m| m.lock().activate(false).map_err(|e| e.to_string()))?;
-        let state = on_output!(&u.screen, |o| {
+        on_manager!(&mut u.head.screen, |m| m.lock().activate(false).map_err(|e| e.to_string()))?;
+        let state = on_output!(&u.head.screen, |o| {
             o.reset_buffers();
             o.with_compositor(|c| {
                 let s = c.surface();
                 (s.commit_pending(), s.current_mode(), s.pending_mode())
             })
         });
-        u.flip.taken(Instant::now());
+        u.head.flip.taken(Instant::now());
         let Some((modeset, kernel, ours)) = state else {
             // Before the scene of its first commit is made. (If that fails, the
             // permission to open is used up all the same, and the password is
@@ -1320,21 +1336,21 @@ impl Comp {
         };
         tracing::info!(
             "session taken back: the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
-            u.connector_name
+            u.head.connector_name
         );
         // The shrink way's picture drawn whole at the first frame back,
         // as the screen's buffers are.
-        u.shrink.reset();
+        u.head.shrink.reset();
         // The card is ours. Before the frame is made: whether it shows the
         // desktop or the cover.
         self.lock_on(crate::lock::Event::Front, "the session is in front");
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         u.active = true;
-        if let Some(t) = u.flip_watchdog.take() {
+        if let Some(t) = u.head.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        self.screens[ScreenId::ONLY].dirty = true;
-        self.render();
+        self.screens[screen].dirty = true;
+        self.render(screen);
         Ok(())
     }
 
@@ -1343,35 +1359,37 @@ impl Comp {
     /// sets an output up, and black would be seen between two sessions.
     fn set_up_screen(&mut self) -> Result<(), String> {
         let t = Instant::now();
-        self.before_frame();
-        let pointer = self.scene_pointer();
-        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &self.backend else { return Ok(()) };
+        let screen = u.head.id;
+        self.before_frame(screen);
+        let pointer = self.scene_pointer(screen);
+        let input = scene_input!(self, screen, pointer);
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         // Tried again without the scene, in case it is one of its elements
         // that cannot be drawn (`draw_sparing` finds which in a frame).
         let scene = (u.resume_tries == 0).then(|| match &mut u.renderer {
-            ScreenRenderer::Gles(r) => Scene::Gles(compose_gles(r, &input, &mut u.shrink, true).elems),
+            ScreenRenderer::Gles(r) => Scene::Gles(compose_gles(r, &input, &mut u.head.shrink, true).elems),
             // SAFETY: the elements go to `set_up`, whose one frame keeps no
-            // texture of them, and are dropped there, before `u.shrink` is
+            // texture of them, and are dropped there, before `u.head.shrink` is
             // used again.
-            ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut u.shrink, true) }.elems),
+            ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut u.head.shrink, true) }.elems),
         });
-        let found = on_manager!(&u.screen, |m| u.found.again(m.device()))?;
+        let found = on_manager!(&u.head.screen, |m| u.head.found.again(m.device()))?;
         let is_scene = scene.is_some();
-        u.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
-        u.found = found;
+        u.head.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
+        u.head.found = found;
         u.active = true;
         u.say_plain_layout();
-        u.flip.set_up(Instant::now());
+        u.head.flip.set_up(Instant::now());
         if is_scene {
             self.lock.queued();
             self.lock.on_screen();
         }
-        tracing::info!("the session is in front for the first time: the screen is set up on {}", u.connector_name);
+        tracing::info!("the session is in front for the first time: the screen is set up on {}", u.head.connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
-        self.screens[ScreenId::ONLY].frames.drawn(at, t.elapsed(), has_window);
-        self.screens[ScreenId::ONLY].frames.first_flip_ms.get_or_insert(at);
-        self.after_frame(true);
+        self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
+        self.screens[screen].frames.first_flip_ms.get_or_insert(at);
+        self.after_frame(screen, true);
         // The next pass tells the clients what is shown where.
         self.schedule_redraw();
         Ok(())
@@ -1399,7 +1417,7 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                let out = self.output_rect(ScreenId::ONLY);
+                let out = self.output_rect(self.pointer_screen());
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();
                 pos.x = pos.x.clamp(0.0, (out.size.w - 1).max(0) as f64);
@@ -1407,7 +1425,7 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
-                let out = self.output_rect(ScreenId::ONLY);
+                let out = self.output_rect(self.main_screen());
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
                 self.pointer_to(pos, event.time());
             }

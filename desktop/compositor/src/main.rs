@@ -78,7 +78,6 @@ use smithay::{
 
 use crate::{
     backend::{Backend, Headless, RendererChoice},
-    screens::ScreenId,
     state::Comp,
 };
 
@@ -520,7 +519,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         session::export_environment(&socket_name, session.as_deref())?;
         shell::wait_ready(&mut state, ns, format!("listening on {socket_name}"), start);
     }
-    state.screens[ScreenId::ONLY].frames.ready_ms = Some(state.ms_since_start());
+    let screen = state.main_screen();
+    state.screens[screen].frames.ready_ms = Some(state.ms_since_start());
     println!(
         "rouge-compositor: ready on {socket_name} (control {}; {}; {}x{} at scale {}) in {:.0} ms",
         control_path.as_ref().map_or("off".to_string(), |p| p.display().to_string()),

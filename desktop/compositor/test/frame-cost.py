@@ -205,7 +205,10 @@ def show(title, got, elements):
     walk = got["pixels"]["steps"].get("damage walk")
     if walk:
         steps["damage walk (read apart)"] = walk
-    print("  processor, p99 us: " + ", ".join(f"{k} {t['p99_us']:.0f}" for k, t in steps.items()))
+    # A scene gives some tens of frames: too few for a 99th, so the middle and the largest.
+    print("  processor, us (n, middle, largest): " + ", ".join(f"{k} {t['n']}, {t['p50_us']:.0f}, {t['max_us']:.0f}" for k, t in steps.items()))
+    if "video" in title:
+        print("    compose holds the test client's picture copied from shared memory: an app that draws on the card costs other")
     m = got["material"]
     if m["blurs"] or title.startswith("material"):
         print(f"  materials blurred: {'yes' if m['drawn'] else 'NO, the scene says nothing of the material'}; blurs made while counted: {m['blurs']}")

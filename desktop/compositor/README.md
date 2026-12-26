@@ -192,7 +192,8 @@ shares no build with the renderer.
   OpenGL ES draws into GBM buffers and pixman into dumb buffers (linear by definition: a plane
   that names no modifiers, as virtio-gpu's, makes GBM allocate with an implicit one, which pixman
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
-  only on a GPU with a render node; on software paths clients get shared memory only, because the
+  only on a GPU with a render node, headless too (without it a client's window is drawn in software
+  on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.

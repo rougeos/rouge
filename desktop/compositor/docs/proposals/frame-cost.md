@@ -117,8 +117,16 @@ either: they need a real screen.
 
 ## Cut 1, built: an app over the whole screen shown from its own picture
 
-Off unless `ROUGE_COMPOSITOR_SCANOUT` is set, until the code has had its outside readings. Seen on a
-virtual card (`test/scanout-check.py`, the workflow `desktop`'s job `scanout`), on no real one.
+Off unless `ROUGE_COMPOSITOR_SCANOUT` is set. It stays off:
+
+1. until the compositor waits for an app's picture to be finished (T1573). Nothing waits today:
+   shown directly, an unfinished picture waits in the kernel's commit and holds the whole screen, or
+   with some drivers is shown unfinished;
+2. until the code has had its outside readings.
+
+Seen on a virtual card (`test/scanout-check.py`, the workflow `desktop`'s job `scanout`), on no real
+one. It is one screen's: the advice, the window that has it, its pictures' layouts and a refusal
+move to each screen's own when there are two.
 
 **The app is told** what the screen takes, when its window is in front and fullscreen, in 8 bits a
 color only. It keeps that advice while something lies over it, so a passing thing makes it remake

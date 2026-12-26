@@ -151,7 +151,6 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::screens::ScreenId;
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -803,17 +802,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     }
     let answer = match req {
         Request::Info => {
-            let mode = state.output.current_mode();
+            let mode = state.screens[state.main_screen()].output.current_mode();
             json!({
                 "ok": true,
                 "pid": std::process::id(),
                 "wayland_display": state.socket_name,
                 "backend": state.backend.describe(),
                 "output": {
-                    "name": state.output.name(),
+                    "name": state.screens[state.main_screen()].output.name(),
                     "size": mode.map(|m| [m.size.w, m.size.h]),
                     "refresh_mhz": mode.map(|m| m.refresh),
-                    "scale": state.output.current_scale().fractional_scale(),
+                    "scale": state.screens[state.main_screen()].output.current_scale().fractional_scale(),
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
@@ -830,7 +829,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             v["ok"] = json!(true);
             v
         }
-        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+        Request::SetScale { output: Some(name), .. } if name != state.screens[state.main_screen()].output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
@@ -842,12 +841,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let want = match &scale {
                 // The way alone: the scale as it is.
                 None if way.is_some() => Some(state.scale(state.main_screen())),
-                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                Some(Value::String(s)) if s == "default" => state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
             };
             // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.output);
+            let px = crate::scale::mode_px(&state.screens[state.main_screen()].output);
             let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
                 (false, _) => Ok(s),
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
@@ -1072,7 +1071,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
-                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.radius),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
                 Some(Value::String(d)) if d == "default" => Ok(0),
                 Some(v) => v
                     .as_u64()
@@ -1081,25 +1080,28 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     .ok_or_else(|| format!("radius is a whole number of points from 0 (off) to {max}, or \"default\"")),
             };
             let top_only = match corners.as_deref() {
-                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.top_only),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.top_only),
                 Some("all") => Ok(false),
                 Some("top") => Ok(true),
                 Some(_) => Err("corners is \"all\" or \"top\"".to_string()),
             };
             match (radius, top_only) {
                 (Ok(r), Ok(t)) => {
-                    let d = &mut state.screens[ScreenId::ONLY].desktop_corners;
+                    let d = &state.screens[state.main_screen()].desktop_corners;
                     if (d.radius, d.top_only) != (r, t) {
                         tracing::info!("desktop corners: radius {r}, {}", if t { "top" } else { "all" });
                     }
-                    (d.radius, d.top_only) = (r, t);
+                    for screen in state.screens.ids() {
+                        let d = &mut state.screens[screen].desktop_corners;
+                        (d.radius, d.top_only) = (r, t);
+                    }
                     state.schedule_redraw();
                     json!({"ok": true, "desktop_corners": state.corners_report()})
                 }
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.screens[ScreenId::ONLY].frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames => json!({"ok": true, "frames": state.screens[state.main_screen()].frames, "uptime_ms": state.ms_since_start()}),
         Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
@@ -1387,7 +1389,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::CardTimes { mode } => json!({"ok": true, "times": state.backend.card_times(mode)}),
-        Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
+        Request::Bench { frames, reblur, watched } => match state.bench_frames(state.main_screen(), frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
@@ -1469,7 +1471,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(state.main_screen()).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
@@ -1535,12 +1537,12 @@ fn scrolling_report(state: &Comp) -> Value {
 
 fn scale_report(state: &Comp) -> Value {
     let scale = state.scale(state.main_screen());
-    let mode = state.output.current_mode();
+    let mode = state.screens[state.main_screen()].output.current_mode();
     let logical = state.output_rect(state.main_screen()).size;
     let usable = state.usable_rect(state.main_screen());
-    let d = state.output.user_data().get::<crate::scale::Defaults>();
+    let d = state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>();
     json!({
-        "name": state.output.name(),
+        "name": state.screens[state.main_screen()].output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
         "whole": crate::scale::whole(state.draw_scale(state.main_screen())),

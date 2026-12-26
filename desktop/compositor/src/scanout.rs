@@ -26,7 +26,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{screens::ScreenId, state::Comp};
 
 /// The environment's switch; anything but empty or "0" is on.
 pub const SWITCH: &str = "ROUGE_COMPOSITOR_SCANOUT";
@@ -86,6 +86,9 @@ impl Refusal {
 }
 
 /// Smithay compares a feedback before it sends it: a surface is told only what differs.
+///
+/// All of it but the switch and the count is one screen's, as there is one (T985): with two, the
+/// advice, whose window has it, the pictures' layouts and the refusal are each screen's own.
 #[derive(Default)]
 pub struct Scanout {
     pub is_on: bool,
@@ -101,6 +104,14 @@ pub struct Scanout {
 }
 
 impl Scanout {
+    /// The screen was set up or taken back: its planes may take other formats, so the advice is
+    /// made anew.
+    pub fn screen_changed(&mut self) {
+        self.feedbacks = None;
+        self.layouts.clear();
+        self.refusal.advice_changed();
+    }
+
     pub fn from_environment() -> Scanout {
         Scanout { is_on: std::env::var(SWITCH).is_ok_and(|v| !v.is_empty() && v != "0"), ..Default::default() }
     }
@@ -162,12 +173,12 @@ impl Comp {
     /// Looked at after each pass: the window in front, if fullscreen, has the screen's advice. It
     /// keeps it while another app's window is in front of it: what comes over a window without the
     /// person asking tells its app nothing.
-    pub fn scanout_advise(&mut self) {
+    pub fn scanout_advise(&mut self, screen: ScreenId) {
         if !self.scanout.is_on {
             return;
         }
-        let now = self.front_fullscreen().or_else(|| self.scanout.told.clone().filter(|w| self.still_fullscreen(w)));
-        if now == self.scanout.told {
+        let now = self.front_fullscreen(screen).or_else(|| self.scanout.told.clone().filter(|w| self.still_fullscreen(w)));
+        if now == self.scanout.told && (now.is_none() || self.scanout.feedbacks.is_some()) {
             return;
         }
         // None yet (no screen set up): looked at again after the next pass.

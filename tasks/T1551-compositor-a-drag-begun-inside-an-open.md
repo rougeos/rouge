@@ -1,11 +1,11 @@
 ---
 id: T1551
 title: Compositor: a drag begun inside an open menu starts
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:34Z
+updated: 2026-12-25T23:52Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ No real browser has been tried yet.
 
 - [x] A drag begun by a press inside an open menu enters the window under the pointer and drops there, in the headless check, on both painters; the check is red on the compositor before the repair
 - [x] A drag asked for with a press that is over, or with another app's press, is still refused, and the app is told so
-- [ ] Tried once with a real browser: a bookmark dragged out of its menu
+- [x] Tried once with a real browser: a bookmark dragged out of its menu
 
 ## Log
 
@@ -61,3 +61,11 @@ No real browser has been tried yet.
   - Repaired in fc1f091d5, for a drag, a move and a resize alike; the whole desktop run is on its way on that commit. The compositor's own code is unchanged.
 - 2026-12-25T22:34Z On main in b7b9d52fb; kit run 51849175120 and desktop run 51856039379, read job by job.
   - Left: a bookmark dragged out of a real browser's menu (item 3), at the system image's next pin.
+- 2026-12-25T23:52Z Tried by OS on a real machine with a real browser, in an image with the nineteenth build: a bookmark dragged out of an open folder menu starts, its label follows the pointer to the desktop and over another window, and after the drop nothing is stuck.
+  - The menu goes as soon as the pointer leaves it, before the drop. Whether that is the browser's doing or ours was not looked into; it is no fault for a person.
+- 2026-12-25T23:52Z checked: Tried once with a real browser: a bookmark dragged out of its menu
+- 2026-12-25T23:52Z done
+
+## Result
+
+On main since the nineteenth build (b7b9d52fb): a drag begun by a press inside an open menu starts, and one asked for with a press that is over, or with another app's, is refused and told so. Seen with a real browser on a real machine.

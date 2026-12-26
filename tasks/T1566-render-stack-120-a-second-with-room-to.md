@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:42Z
+updated: 2026-12-26T00:37Z
 ---
 
 ## Goal
@@ -32,3 +32,23 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
 - [ ] On an M1, at its own screen and with a 5K screen beside it: a drag, a scroll, an animation and a video behind a translucent window each keep 120 pictures a second for a minute, and none is late
 - [ ] Room left, by a number fixed before the work: the desktop's own part of a frame stays under half of a refresh at 120 a second, in 99 of 100 frames
 - [ ] Checks in the runs hold the counts (steps, pixels, passes) that need no real card, so that a cost cannot grow unseen
+
+## Log
+
+- 2026-12-25T22:44Z The number is agreed with the OS coordinator: the desktop's own part of a frame under 4.2 ms in 99 of 100 frames, processor and card together, waits not counted.
+  - Beside it, theirs: from the moment the drawing thread is woken until it runs, at most 0.5 ms in 99 of 100 frames, with every core busy and the disk being written to (T274). Both are targets, not readings.
+  - At work since 22:43Z, each with a plan first: T1563, T1567, T1568 and T985's first step.
+- 2026-12-25T22:48Z The number is agreed by all three coordinators, for the laptop's own screen and with a 5K screen beside it: under 4.2 ms of the desktop's own time in 99 of 100 frames.
+- 2026-12-25T23:19Z First counts of a desktop frame without blur, on a hosted runner (T1567, job 51860773472; test windows, all opaque; no graphics card, so no time of one):
+  - In six scenes at 2560x1600 and 5120x2880, nearly every changed pixel is drawn once: 0 to 8 % is drawn twice, 15 % while a window is dragged at 2560x1600 (its shadow and the wallpaper under it).
+  - At 5120x2880 with a scale of 1.5, drawing large and shrinking writes about 23 million pixels a frame, against 8 million at the exact scale.
+  - So the scene's own drawing holds little to cut. A window with the material round its content is still to be counted.
+  - An app's own frame (T1568, job 51861345401) has its first tables too; two of them say a small change draws the whole window, and that is being looked into before anything is concluded.
+- 2026-12-26T00:14Z One pack for each of the two real machines is handed to their coordinators: the blur step by step, a frame without blur, and an app's own frame, all from one commit (0bc692fd5), tried whole on a hosted runner of each processor type first.
+  - Its readings rank the cuts; they are told by message, not here.
+  - Two of the three first cuts are being tried before that, since they change what is drawn and not only how fast: an app tells the desktop only what changed (T1568), and a full-screen app is shown from its own picture (T1567), which works on a runner's virtual card, behind a switch that is off.
+- 2026-12-26T00:31Z Two faults of the measuring pack found on a real machine and repaired (dfc14e71f, kit/t1566-headless-card).
+  - A compositor without a screen offered apps shared memory only, so an app under it was drawn by the software driver although the machine has a card. It now offers what a session offers, only where a card draws.
+  - The timer of a whole pass reached the card with the next frame, so at a paced rate the wait was counted as work.
+  - A second pack is made for both kinds of machine and handed over.
+- 2026-12-26T00:37Z The three measuring tools are on main, with their pages; kit run 51867236382 and desktop run 51867239540, read job by job. The readings of the two real machines come next and rank the cuts.

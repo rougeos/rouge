@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-25T08:26Z
+updated: 2026-12-26T00:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -196,3 +196,4 @@ Lean: 1
 - 2026-12-25T08:26Z From the base system: the file that says which program answers a portal (rouge-portals.conf) becomes the image's own, with ours as the first for everything (T402).
   - So the file chooser is served as soon as rouge.portal names it, and its line in that file is no longer a step here.
   - It lands after outside readings, not before 26 December.
+- 2026-12-26T00:37Z On main in 7f95b284d: the check of a bus that stands still no longer trips over the program's end; kit run 51867236382 and desktop run 51867239540, read job by job.
