@@ -46,7 +46,8 @@ function timeOf(posted: number, now: number): Text {
   }
   const hour = then.getHours() % 12 || 12;
   const minute = `${then.getMinutes()}`.padStart(2, "0");
-  return t`${hour}:${minute} ${select(then.getHours() < 12 ? "am" : "pm", { am: "AM", other: "PM" })}`;
+  const half = then.getHours() < 12 ? "am" : "pm";
+  return t`${hour}:${minute} ${select(half, { am: "AM", other: "PM" })}`;
 }
 
 function words(row: NoticeRow & { readonly kind: NoticeKind }, appName: string): Pick<NoticeView, "title" | "body"> {
