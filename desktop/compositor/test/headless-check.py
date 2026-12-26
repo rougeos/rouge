@@ -22545,6 +22545,12 @@ def launcher(renderer, target, work):
         prompt("layer other top 100 60 444444 anchor=b")
         asked = [prompt("layer-ask other 100 5000"), prompt("layer-ask other 100 5000"), prompt("layer-ask other")]
         check(asked == [f"configured 100 {SIZE[1]}"] * 2 + ["none"], f"{renderer}: so is any layer surface: {asked} (T1185)")
+        # Its picture taken away, and shown again at the size it had: begun anew, it is in the middle.
+        prompt("layer-ask other 100 60")
+        told, size = prompt("layer-unmap other"), prompt("layer-size")
+        check(told == "none", f"{renderer}: any layer surface's picture taken away is answered with nothing: {told}, the last size told is {size} (T1764)")
+        before, told = middle(), prompt("layer-map other 100 60 444444")
+        check(told == "configured 100 60" and not close(before, (0x44, 0x44, 0x44)) and shows((0x44, 0x44, 0x44)), f"{renderer}: shown again at the size it had, it is told it: {told}, {before} then {middle()} (T1764)")
         prompt("layer-destroy other")
         was = desk("scale-heard")
         ask(ctl, {"cmd": "set_scale", "scale": 1.25})
