@@ -68,7 +68,7 @@ No service lists languages or layouts, so a program reads the image:
 - **On a full disk** a bad file stays where it is when the last good copy cannot be written beside it. It does not count as answered, and the copy is tried again at the next change or start.
 - **A refused name stays the running one until the restart**, when there is no good copy: hostnamed gave it to the system itself.
 - **`LC_` lines:** Settings writes `LANG` alone. Lines an administrator added to `locale.conf` are checked like it.
-- **The machine area is closed at a shutdown only.** Nothing here handles it being closed earlier.
+- **When the machine area is closed before a shutdown** (the tests do it), our service, its watch and systemd's three services end first, so that nothing holds it open. A change made while it is closed is refused, but for the keyboard. The service that was asked then goes on refusing until it ends for lack of work, even when the area is open again.
 - **A name with spaces** ("Marie's laptop", hostnamed's pretty name) is not kept yet.
 
 Tests: `os/tests/test_computer.py`, and CA1 to CA3 in `os/tests/integrity.py`.
