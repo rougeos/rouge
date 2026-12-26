@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:34Z
+updated: 2026-12-26T11:40Z
 ---
 
 ## Goal
@@ -51,3 +51,12 @@ What comes first is the part an app's author writes, because every app written b
   - The same service also used four apps that declare nothing (GNOME's text editor, KWrite, Firefox, Chromium) by the names of their controls: 16 checks right.
   - Measured: an app with 40 commands is 3,770 tokens as 40 tools; the system's seven tools are 657, and one answer to a search about 700.
   - The virtual machine is stopped and removed. Next: the last reading, then the page.
+- 2026-12-26T11:39Z The page is written: what an app's author writes, the way to the agent, other makers' apps, the tools with measured sizes, seven questions for the owner with a recommendation each, what others do, and nine pieces of work in order.
+  - It is a proposal and waits for the coordinator's reading. Nothing is built in the product.
+  - Not known: menus, scrolling and long lists in other makers' apps, what the accessibility tree costs an app, and how a real agent program does with the seven tools.
+- 2026-12-26T11:40Z unchecked: One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
+- 2026-12-26T11:40Z The proposal and its trial are read by the coordinator and are in the specs: specs/38-agents-use-apps.md.
+  - An app's author adds one table beside the shortcuts. For the Tasks app that is 20 new lines.
+  - An agent sees seven tools, whatever the number of apps. In the trial it found actions, ran them and read answers, from a closed container.
+  - Apps that declare nothing were used through what screen readers use: Text Editor, KWrite, Firefox and Chromium.
+  - The desktop's and the apps' coordinators read it next. The rules of permission go to the owner.
