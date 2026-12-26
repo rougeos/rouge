@@ -133,8 +133,8 @@ struct State {
     /// The in-window overlays of the last build and of this one (KIT_OVERLAY_TRACE).
     window_last: std::collections::HashSet<NodeId>,
     window_now: std::collections::HashSet<NodeId>,
-    /// The overlays whose popup has had the keyboard, and those whose popup never will: refused,
-    /// dismissed, or drawn in the window after all (`opening`).
+    /// The overlays for whose popup the window has given up the keyboard, and those whose popup
+    /// never will have it: refused, dismissed, or drawn in the window after all (`opening`).
     keyed: std::collections::HashSet<NodeId>,
     failed: std::collections::HashSet<NodeId>,
 }
@@ -864,8 +864,9 @@ fn catcher(id: NodeId) -> El {
         .on_middle_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
 }
 
-/// The menu a key at the window is for: on its way to a popup of this window, which has not had
-/// the keyboard yet, so the display server still gives the window what is typed for it (T1606).
+/// The menu a key at the window is for: on its way to a popup of this window, for which the window
+/// has not yet heard that it gave up the keyboard, so what it is given was typed for the menu
+/// (T1606).
 /// A key that was held for the app's answer (`is_late`) was typed before that, and is the menu's
 /// though its popup has the keyboard by now. With the menu's keys (`keys`). A popover with a field
 /// claims none, so nothing is taken for it: what is typed then goes to the window's focus.
@@ -1081,7 +1082,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                     if tracing() {
                         eprintln!("kit: overlay-keyboard popup={popup:?} focused={focused} wall={:.1}", crate::now_ms());
                     }
-                    if let Some((&node, _)) = s.shown.iter().find(|(_, sh)| sh.popup == popup).filter(|_| focused) {
+                    // Where the window stays key (macOS), the popup's word is the one there is.
+                    // Elsewhere the window's own is waited for (`parent_focus`).
+                    if let Some((&node, _)) = s.shown.iter().find(|(_, sh)| sh.popup == popup).filter(|_| focused && cfg!(target_os = "macos")) {
                         s.keyed.insert(node);
                     }
                 }
@@ -1142,6 +1145,12 @@ pub(crate) fn parent_focus(h: &mut Host, focused: bool) {
     popups.is_focused.set(focused);
     if focused && tracing() {
         popups.focused_at.set(Some(Instant::now()));
+    }
+    // Heard from the window, and in its turn among its keys: one it was given before this was
+    // typed while it had the keyboard, though the popup may have said long since that it has it.
+    if !focused {
+        let s = &mut *popups.state.borrow_mut();
+        s.keyed.extend(s.shown.keys().copied());
     }
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return };
     // Losing the keyboard, the host first hands each popup the input that was already read for it
