@@ -54,9 +54,18 @@ fn backend() -> &'static impl Backend {
     &kit_backend_rune::BACKEND
 }
 
+/// JavaScript thread: whether the logo key is Command here (`kit_core::backend::is_command_logo`).
+/// The environment is read once, for the window and for the app's code.
+#[napi]
+pub fn is_command_logo() -> bool {
+    static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IS.get_or_init(|| kit_core::backend::is_command_logo(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()))
+}
+
 fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
     WindowSpec {
         title,
+        is_command_logo: is_command_logo(),
         width: width as f32,
         height: height as f32,
         // The launcher sets it from the app's declaration (`kit.minSize`).

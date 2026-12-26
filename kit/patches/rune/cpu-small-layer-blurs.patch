@@ -1,5 +1,4 @@
 commit ed9fbb936f273861161a4792851949733ae46c4e
-Author: Quentin Calvez <quentin.calvez@quentez.com>
 Date:   Sat Dec 26 11:13:15 2026 -0800
 
     cpu-boot: a layer's blur narrower than the pyramid's first step

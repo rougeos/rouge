@@ -30,7 +30,7 @@ await build({
       export { FilesWindows } from "./src/windowState.ts";
       export { serveShowRequests } from "@rouge-kit/apps";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { FILES_KEYMAP, Open } from "./src/commands.ts";
+      export { FILES_KEYMAP, FILES_MENUS, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { Fakes, fake, realOf, useDisplayScale, native } from "@rouge-kit/react";
       export { Table } from "@rouge-kit/components";`,
@@ -47,7 +47,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
 });
 const {
-  Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, Open,
+  Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, FILES_MENUS, Open,
   CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native, serveShowRequests,
   FolderCache, Fakes, fake, realOf, useDisplayScale, useVisiblePictures,
 } = await import(pathToFileURL(bundle).href);
@@ -104,6 +104,15 @@ test("Browse Home offers Open on directory rows and only for one selected folder
   assert.deepEqual(opened, ["Work", "Work"]);
 });
 
+test("Control-W closes once on desktops where Control is the shortcut modifier", () => {
+  const registry = new CommandRegistry({ keymap: FILES_KEYMAP, menus: FILES_MENUS, platform: "other" });
+  const actions = [];
+  registry.setWindowActions({ close: () => actions.push("close"), quit: () => actions.push("quit") });
+  // On these desktops Control alone sets both flags.
+  assert.equal(registry.key({ key: "w", ctrl: true, cmd: true, alt: false, shift: false }), true);
+  assert.deepEqual(actions, ["close"]);
+});
+
 test("a reopened browser answers Open, opens an unselected folder and restores selection with Back", async t => {
   const home = await mkdtemp(join(dir, "home-"));
   await mkdir(join(home, "Study"));
@@ -127,6 +136,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   let send;
   const previous = globalThis.__kitHost;
   globalThis.__kitHost = {
+    isCommandLogo() { return true; },
     connect(listener) { send = event => listener(JSON.stringify(event)); },
     apply(batch) {
       const frame = JSON.parse(batch);
@@ -335,18 +345,20 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     assert.ok(!windows.keys().includes(key));
   });
 
-  await t.test("Mod+W closes only the focused browser and Files answers another Open", async () => {
+  await t.test("Command-W closes only the focused browser and Files answers another Open", async () => {
     const root = ops.findLast(op => op[0] === "c" && op[2] === "window")[1];
     send({ t: "windowfocus", root, on: true, ms: 3 });
     const focused = active();
     assert.ok(focused);
     const kept = windows.keys().filter(id => id !== focused);
-    const mod = { t: "key", root, cmd: true, ctrl: process.platform !== "darwin" };
-    send({ ...mod, key: "w", root: browser[1] }); // The retired surface.
-    send({ ...mod, key: "q" });
+    const command = { t: "key", root, cmd: true, ctrl: false };
+    send({ ...command, key: "w", root: browser[1] }); // The retired surface.
+    send({ ...command, key: "q" });
     send({ t: "key", root, key: "w" });
+    send({ t: "key", root, key: "w", cmd: false, ctrl: true });
+    send({ ...command, key: "w", ctrl: true });
     assert.deepEqual(actions, []);
-    send({ ...mod, key: "w" });
+    send({ ...command, key: "w" });
     assert.deepEqual(actions, [{ op: "closeWindow", root }]);
     assert.ok(windows.keys().includes(focused));
     send({ t: "windowclosed", root });
@@ -393,7 +405,7 @@ test("Open refuses a displayed directory while its parent listing is stale or re
   const toolbar = () => tree.root.findByType(FilesToolbar).props;
   const { registry } = tree.root.findByType(CommandWindow).props;
   // Files is embedded here. It must not ask the host window to close.
-  const mod = key => registry.key({ key, cmd: true, ctrl: process.platform !== "darwin", alt: false, shift: false });
+  const mod = key => registry.key({ key, cmd: true, ctrl: registry.platform === "other", alt: false, shift: false });
   assert.equal(mod("w"), false);
   const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
   const focus = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
