@@ -1,11 +1,11 @@
 ---
 id: T1746
 title: Files — Check writability on held Linux files in Open
-status: in-progress
+status: done
 owner: Files dialog agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:02Z
+updated: 2026-12-26T18:03Z
 parent: T1741
 ---
 
@@ -34,3 +34,8 @@ Keep the check advisory. The service still decides what access the app receives.
   - For 1,000 generated names the full reading took 39 ms then 56 ms with four readers, 141 ms then 245 ms in series. The second run measured 1.3 ms to read identities alone. Each time is the median of three trials on temporary memory storage. The readings are advisory. No additional Kit operation is required for these local regular files.
 - 2026-12-26T18:00Z checked: Check the cost and open handle count on a larger selection. Give Kit a minimal missing operation if necessary. Keep the design with T659.
 - 2026-12-26T18:02Z My Linux arm64 replay on temporary memory storage also withdrew the old result on replacement. All 7,112 handles closed. With four readers the median was 8.6 ms for 32 and 177 ms for 1,000. Identity alone took 4.5 ms for 1,000. Keep this work asynchronous, limited to the current request and selection.
+- 2026-12-26T18:03Z done
+
+## Result
+
+The Linux trial and review are on main in d263bfe06. Files can check the held local files without opening any for writing. Read-only and mixed selections stayed read-only. A replaced selection lost its earlier indication. T659 keeps the visible choice and the portal decides actual access.
