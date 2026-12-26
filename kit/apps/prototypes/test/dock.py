@@ -162,9 +162,11 @@ def main():
 
         click(a, "dock-folder-downloads")
         opened = wait_for(lambda: "dock-panel-downloads" in ids(a))
-        check("dock.folder", opened and round(node(a, "dock-panel-downloads").get("bounds")[3]) == 366, node(a, "dock-panel-downloads").get("bounds"))
         away(a)
-        time.sleep(0.4)
+        # It springs open: its size is read once it is at rest.
+        time.sleep(1)
+        size = [round(v) for v in node(a, "dock-panel-downloads").get("bounds")[2:]] if opened else None
+        check("dock.folder", size == [456, 366], size)
         shot(a, "09-downloads")
         x, y = centre(a, "dock-panel-downloads-d3")
         pointer("move", int(x), int(y) + 32)

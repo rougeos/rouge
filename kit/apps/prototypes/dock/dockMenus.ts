@@ -65,7 +65,7 @@ export function windowMenu(): MenuEntry[] {
 /** The dock's own, on the Apps button. */
 export function dockMenu(presence: DockPresence): MenuEntry[] {
   return [
-    { value: "hide", label: t`Hide the Dock by Itself`, isChecked: presence === "hides" },
+    { value: "hide", label: t`Hide the Dock Automatically`, isChecked: presence === "hides" },
     SEPARATOR,
     { value: "settings", label: t`Dock Settings…` },
   ];
