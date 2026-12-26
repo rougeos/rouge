@@ -340,10 +340,41 @@ locked session counts as covered, and the next screen takes over its name with i
 scale. Each window that moved keeps the name of its screen and its place on it, for step 5. The
 check's `screens_go` step holds it.
 
+**Part D** is built: a pass goes through the windows that reach its screen, by their surfaces,
+popups, bar, shadow and leaving pictures; of two passes that are due, the one whose refresh is nearest
+is drawn first; and what happens on one screen asks no frame of another. The check's `screens_pace`
+step holds it.
+
+**Measured after part D** (2026-12-25, a hosted arm64 runner with no graphics card, medians of five):
+our processor time for a pass of a first screen with 3 windows, with more windows on a second screen.
+
+| Windows on the second screen | CPU painter, before | after | card's painter (in software), before | after |
+| --- | --- | --- | --- | --- |
+| no second screen | 79 us | 81 us | 245 us | 253 us |
+| 0 | 80 us | 89 us | 254 us | 256 us |
+| 5 | 105 us | 93 us | 274 us | 257 us |
+| 20 | 176 us | 135 us | 348 us | 329 us |
+| 60 | 390 us | 261 us | 634 us | 463 us |
+
+The time **still grows** with the other screen's windows, by about 3 us a window where it grew by
+about 5. What is left, and what could be cut of it, is in [frame-cost.md](frame-cost.md), cuts 8
+and 9.
+
+**One thread for both.** A 120 Hz screen beside a busy 60 Hz one missed none of its 481 refreshes in
+4 s when the second's pass took 0, 1 or 3 ms. At 6 ms it missed none or half of them, by how the two
+screens' refreshes happen to fall: a pass of 6 ms that begins just before the first's refresh takes
+most of its 8.3 ms. What would cure it, none of them built:
+
+- **Both passes in one go,** the two screens composed before either is waited on. It saves a turn of
+  the loop, not the second pass's time, so it asks little and cures little.
+- **A split pass:** the second screen's drawing stops when the first is due and goes on after it. It
+  asks for a scene that stays as it was in between, and for drawing that can be stopped.
+- **A thread for each screen,** each with its own painter. It asks for the windows' state to be read
+  by two threads, or copied for each pass, and for the card's buffers to be shared between them. It is
+  the only one that also helps when both screens are slow.
+
 **Not yet, with several screens:**
 
-- Every screen's pass still goes through every window (`windows_shown`), so a second screen costs
-  what all the windows cost: part D.
 - A window that changes screen is told the new scale at its next commit; the order of section 4 is
   step 4's.
 - A client has one scale factor for its points (app_scale.rs): step 4.
