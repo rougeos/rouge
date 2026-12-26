@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T13:14Z
+updated: 2026-12-26T14:05Z
 parent: T1656
 ---
 
@@ -31,3 +31,6 @@ Its branch is the number of the interface between the framework and the engine, 
 ## Log
 
 - 2026-12-26T13:14Z Two things found while writing it: the apps service's word `restart` compares an app's own build only, so a new engine under an open browser is not seen today. And each account has its own copy of what its apps share.
+- 2026-12-26T14:05Z Two more points of the desktop's page on the engine belong here.
+  - An app that starts a smaller sandbox after its engine was updated would get the new engine's files under the old program. Flatpak's portal already holds the app's own build for this case; it would hold the engine's too. The trial of T1674 shows the app's own build is held: ten pages opened after the package was replaced ran the program that was open.
+  - One copy of the engine for all accounts, before the browser is public (about 400 MB, most of it new with each repair). It is the same question as the 1.4 GB per account of T1017.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:29Z
+updated: 2026-12-26T14:09Z
 parent: T1482
 ---
 
@@ -29,3 +29,4 @@ The way: when a folder does not open for this reason and for no other, the recor
 
 - 2026-12-26T12:29Z started
 - 2026-12-26T12:29Z Tried by hand on a loop file system: a folder's log that cannot be played back can be told from other failures and set aside, and the file system then mounts. The half page goes to the coordinator; no code yet.
+- 2026-12-26T14:09Z Waits for the tests of the change before it (T1482) on the loaded build machine; its half page comes after that.

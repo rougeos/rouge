@@ -103,6 +103,8 @@ depends:
 - rouge/memory.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
+# The graphics card for a container that asks (spec 37, T1562).
+- rouge/gpu-cdi.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

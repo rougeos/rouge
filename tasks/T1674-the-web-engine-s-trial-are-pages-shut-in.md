@@ -1,11 +1,11 @@
 ---
 id: T1674
 title: The web engine's trial: are pages shut in on our system without a new permission
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T13:46Z
+updated: 2026-12-26T14:06Z
 parent: T1662
 ---
 
@@ -21,6 +21,24 @@ It comes before all other work on the engine, because its answer decides which w
 
 ## Done when
 
-- [ ] The six steps of the desktop's page are run on x86_64 with an image from main, each with its pass or fail
+- [x] The six steps of the desktop's page are run on x86_64 with an image from main, each with its pass or fail
 - [ ] The same on the image with 16 KiB memory pages
-- [ ] The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
+- [x] The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
+
+## Log
+
+- 2026-12-26T14:01Z started
+- 2026-12-26T14:01Z First steps on the test PC, with an image from main of this morning and Flathub's Chromium 159, under our ceiling with nothing added.
+  - Step 1 passes: it starts without being told to go without a sandbox, and its own page names both walls as on (Flatpak, and the filter), and says it is adequately sandboxed.
+  - Step 2 passes: every page's process has the filter on, no privilege, and files and processes of its own that are not the app's. All pages share one such place. The network is the app's, as the page expected of today's packages.
+  - Step 4 passes: killed 200 times while pages opened; nothing was left.
+  - Step 5 passes: the package was replaced while a window was open; ten new pages all opened, and all ran the program that was open. The next start had the new one.
+  - Step 6: a new page is there well under the mark. The comparison with the same build outside Flatpak is not made: nothing is run outside a sandbox for it.
+  - Left: step 3 with the desktop's own probe, and all of it on the image with 16 KiB pages.
+- 2026-12-26T14:05Z Step 3 passes on the test PC, with the desktop's own probe (T1676), read before it ran: 14 of 14 tries refused behind both walls in the smaller sandbox, and each was seen to succeed somewhere with no walls. Nothing was left on the machine.
+  - What the smaller sandbox alone already refuses: the person's files, the app's data, the app's network, the session bus.
+  - What needs the walls as well: the app's own program file, what another copy left in /tmp, sockets, and the other copies themselves. Neither wall is enough alone; the two together are.
+  - Left: the same steps on the image with 16 KiB pages.
+- 2026-12-26T14:06Z checked: The six steps of the desktop's page are run on x86_64 with an image from main, each with its pass or fail
+- 2026-12-26T14:06Z checked: The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
+- 2026-12-26T14:06Z Answer to the desktop's coordinator: the plan stands on x86_64 and nothing is missing from the system for it. The comparison of memory with a build outside a sandbox is dropped, agreed with the desktop: nothing of ours runs a program outside a sandbox for a number.

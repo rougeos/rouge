@@ -16,7 +16,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV14 and SV16, os/tests/service-guest.py), CT (containers: CT1 to CT10,
+service skeleton rouge-example: SV1 to SV14 and SV16, os/tests/service-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -180,11 +180,12 @@ class Box:
         self.crash_hits = []
         self.homed_ran = []
         self.netdev = ""
+        self.extra = []
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
-                         console_log=self.journal, netdev_opts=self.netdev)
+                         console_log=self.journal, netdev_opts=self.netdev, extra_args=self.extra)
 
     def boot(self, tpm=None, prepare=True):
         self.v = self.vm(tpm)
@@ -1674,7 +1675,7 @@ def part_ad():
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
-CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT6", "CT7", "CT9"]
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT10", "CT11", "CT6", "CT7", "CT9"]
 CT_AFTER = ["CT4", "CT8"]
 CT_TITLES = {
     "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
@@ -1712,6 +1713,10 @@ CT_TITLES = {
     "CT10": ("A container reads no kernel log and loads no unused module", "as root inside a container, dmesg fails, "
              "while root on the machine reads the log; asking netlink for the nbd family, which the kernel has as a "
              "module, loads nothing, and the kernel answers that there is no such family (task T513)"),
+    "CT11": ("A container that asks for the card opens it, one that does not reaches none", "on the machine's virtio "
+             "card: --device system/gpu=all gives the render node alone, opened as the container's root and as another "
+             "user; a container that did not ask has no graphics device; nvidia.com/gpu is refused; podman info lists "
+             "the name; the account cannot write a description. It opens the node and does not draw (task T1562)"),
 }
 
 
@@ -1844,6 +1849,8 @@ def part_ct():
     t0 = time.time()
     b = Box("CT")
     b.netdev = ",restrict=on"
+    # A graphics card for CT11: virtio's, which has a render node.
+    b.extra = ["-device", "virtio-gpu-pci"]
     pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
     phase = "CT-before"
     try:
@@ -3060,7 +3067,7 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 10)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
     Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
