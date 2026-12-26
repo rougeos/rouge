@@ -2568,8 +2568,11 @@ def on_black_checks(a):
     behind = max((c["opacity"] - v["opacity"] for v, c in pairs), default=None)
     softer = max((v["blur"] - c["blur"] for v, c in pairs), default=None)
     fading = sum(0.02 < c["opacity"] < 0.98 for _, c in pairs)
-    judge("onblack.notices-come-with-the-column", None if fading < 3 else behind <= 0.01 and softer <= 0.1,
-          {"why": "under three frames of the fade were drawn", "frames of the fade": fading, "most opacity behind the column": behind, "most blur beyond it (pt)": softer})
+    seen = {"frames of the fade": fading, "most opacity behind the column": behind, "most blur beyond it (pt)": softer}
+    if fading < 3:
+        not_judged("onblack.notices-come-with-the-column", "under three frames of the fade were drawn", seen)
+    else:
+        check("onblack.notices-come-with-the-column", behind <= 0.01 and softer <= 0.1, seen)
     if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
         not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
     else:
