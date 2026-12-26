@@ -5,16 +5,12 @@ import { WindowChromeContext } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { Files } from "../../../../apps/files/src/files.tsx";
 import type { TintChrome } from "../materials/wallpaper-tint.ts";
+import { DesktopBack } from "./desktopBack.tsx";
 import { FILES_FAKES } from "./filesFakes.ts";
+import { WIN } from "./layout.ts";
 import { scenePaint, type SceneWallpaper } from "./scenePaint.ts";
+import { useBackdropPicture } from "./useBackdropPicture.tsx";
 import { WindowBackdrop } from "./windowBackdrop.tsx";
-
-//
-// Constants.
-//
-
-/** The least blur, in points: a material saturates what is behind it only as part of a blur. */
-const SATURATE_ONLY = 0.5;
 
 //
 // Props.
@@ -46,11 +42,15 @@ const CloseArea = tiwi.view`
 export const FilesWindow: FC<FilesWindowProps> = memo(props => {
   const { wallpaper, chrome, onClose } = props;
   const paint = scenePaint(wallpaper, chrome);
-  const isTranslucent = chrome === "material";
+  const backdrop = useBackdropPicture(
+    chrome === "material" ? `files on ${wallpaper}` : undefined,
+    <DesktopBack wallpaper={wallpaper} chrome={chrome} isActive={false} testID="wa-backdrop" />,
+    WIN,
+  );
   return (
-    // The backdrop is blurred already: the material adds its color and its saturation.
-    <WindowChromeContext.Provider value={{ material: isTranslucent ? { ...paint, bblur: SATURATE_ONLY } : paint }}>
-      {isTranslucent ? <WindowBackdrop wallpaper={wallpaper} chrome={chrome} /> : undefined}
+    // The picture is blurred and saturated already: the material adds its color alone.
+    <WindowChromeContext.Provider value={{ material: backdrop ? { fill: paint.fill } : paint }}>
+      {backdrop ? <WindowBackdrop picture={backdrop} /> : undefined}
       <Fakes fakes={FILES_FAKES}>
         <Files testID="wa-files" />
       </Fakes>

@@ -9,6 +9,8 @@ import { WallpaperField } from "../materials/wallpaperField.tsx";
 import { Messages } from "../messages/messages.tsx";
 import { BEHIND, DESK_W } from "./layout.ts";
 import { scenePaint, sceneWallpaper, type SceneWallpaper } from "./scenePaint.ts";
+import { useBackdropPicture } from "./useBackdropPicture.tsx";
+import { WindowBackdrop } from "./windowBackdrop.tsx";
 
 //
 // Constants.
@@ -42,11 +44,15 @@ const Place = tiwi.view`
 
 export const DesktopBack: FC<DesktopBackProps> = memo(props => {
   const { wallpaper, chrome, isActive, testID } = props;
+  const paint = scenePaint(wallpaper, chrome);
+  const field = <WallpaperField wallpaper={sceneWallpaper(wallpaper)} w={DESK_W} h={AREA_H} />;
+  const backdrop = useBackdropPicture(chrome === "material" ? `messages on ${wallpaper}` : undefined, field, BEHIND);
   return (
     <>
-      <WallpaperField wallpaper={sceneWallpaper(wallpaper)} w={DESK_W} h={AREA_H} />
-      <Place role="none" style={{ abs: [BEHIND.x, BEHIND.y] }}>
-        <WindowChromeContext.Provider value={{ material: scenePaint(wallpaper, chrome) }}>
+      {field}
+      <Place role="none" style={{ abs: [BEHIND.x, BEHIND.y], w: BEHIND.w, h: BEHIND.h }}>
+        <WindowChromeContext.Provider value={{ material: backdrop ? { fill: paint.fill } : paint }}>
+          {backdrop ? <WindowBackdrop picture={backdrop} /> : undefined}
           <Messages start={CONVERSATION} width={BEHIND.w} height={BEHIND.h} isActive={isActive} testID={testID} />
         </WindowChromeContext.Provider>
       </Place>
