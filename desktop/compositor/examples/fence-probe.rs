@@ -58,6 +58,7 @@ struct State {
 type Picture = (drm::control::dumbbuffer::DumbBuffer, WlBuffer);
 
 struct Client {
+    conn: Connection,
     card: Card,
     dmabuf: ZwpLinuxDmabufV1,
     qh: QueueHandle<State>,
@@ -84,6 +85,9 @@ impl Client {
             let format = drm::buffer::DrmFourcc::Xrgb8888 as u32;
             (db, params.create_immed(w, h, format, zwp_linux_buffer_params_v1::Flags::empty(), &self.qh, ()))
         };
+        // Taken in by the compositor before there is a fence on it: with pixman the import
+        // itself reads the memory, and would wait for one.
+        self.conn.roundtrip().expect("the buffer is taken in");
         self.fill(&mut db, if held { 0xff0000 } else { color });
         surface.attach(Some(&buffer), 0, 0);
         if held {
@@ -126,7 +130,7 @@ fn main() {
     let sub: WlSubcompositor = globals.bind(&qh, 1..=1, ()).expect("wl_subcompositor");
     let wm: XdgWmBase = globals.bind(&qh, 1..=6, ()).expect("xdg_wm_base");
     let dmabuf: ZwpLinuxDmabufV1 = globals.bind(&qh, 3..=4, ()).expect("zwp_linux_dmabuf_v1 (not offered)");
-    let mut c = Client { card, dmabuf, qh: qh.clone(), held: Vec::new(), last_held: None };
+    let mut c = Client { conn: conn.clone(), card, dmabuf, qh: qh.clone(), held: Vec::new(), last_held: None };
     let mut state = State::default();
     let surface = compositor.create_surface(&qh, ());
     let shell = wm.get_xdg_surface(&surface, &qh, ());
