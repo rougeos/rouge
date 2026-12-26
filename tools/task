@@ -43,7 +43,7 @@ ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
 THREAD_RE = re.compile(r"^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$")
 # The 'preview' field: what the Tasks app's button opens (specs/14-task-board.md, "Previews").
 #   canvas <branch>: <entry title>[; <entry title>...]   the focused canvas, from the branch's worktree
-#   web <branch>: <route>                                 the web site, run from the branch's worktree
+#   web <branch>: <route>                                 the website, run from the branch's worktree
 #   page <short name>                                     a web page; its address is kept off the file
 PREVIEW_CANVAS_RE = re.compile(r"^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$")
 PREVIEW_WEB_RE = re.compile(r"^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (.*)\Z")
@@ -1305,7 +1305,7 @@ def cmd_preview(folder, args):
         return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
-        raise TaskError("give --branch with --entry (a canvas) or --route (the web site), --page with --url (a web page), or --clear")
+        raise TaskError("give --branch with --entry (a canvas) or --route (the website), --page with --url (a web page), or --clear")
     if args.route is not None and not args.branch:
         raise TaskError("--route goes with --branch")
     tid_path = find_task(folder, args.id)
@@ -1329,7 +1329,7 @@ def cmd_preview(folder, args):
             raise TaskError(f"--branch {args.branch!r} is not a branch's name")
     if args.branch and args.route is not None:
         if args.entry:
-            raise TaskError("--entry (a canvas) and --route (the web site) do not go together")
+            raise TaskError("--entry (a canvas) and --route (the website) do not go together")
         if not is_route(args.route):
             raise TaskError(f"--route {args.route!r} is not a route: one '/', then letters, digits and . _ ~ / - only, with no '..' or '//'")
         value = f"web {args.branch}: {args.route}"
@@ -2805,16 +2805,16 @@ def main(argv=None):
     g.add_argument("--item", nargs=2, metavar=("N", "TEXT"),
                    help="an open item of 'Done when', counted from 1 as `check` counts; further lines become items under it")
 
-    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry or the web site from a branch, or a web page",
+    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry or the website from a branch, or a web page",
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
-                                   "machine, with hot reload and the task's thread beside them. A web preview is the web site of the "
+                                   "machine, with hot reload and the task's thread beside them. A web preview is the website of the "
                                    "branch at a route (web/dev/preview-mac). A page is opened in the browser; its address "
                                    "is kept in build/preview/targets.json of the main checkout, never in the task file.")
     s.add_argument("id")
-    s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the web site")
+    s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the website")
     s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
-    s.add_argument("--route", help="the web site's page to open, such as / or /docs (with --branch, instead of --entry)")
+    s.add_argument("--route", help="the website's page to open, such as / or /docs (with --branch, instead of --entry)")
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")

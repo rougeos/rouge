@@ -12,7 +12,7 @@ import { t } from "@rouge-kit/intl";
 export type PreviewTarget =
   /** The focused canvas: these entries, run from the branch's worktree on this machine. */
   | { readonly kind: "canvas"; readonly branch: string; readonly entries: readonly string[] }
-  /** The web site at this route, run from the branch's worktree on this machine. */
+  /** The website at this route, run from the branch's worktree on this machine. */
   | { readonly kind: "web"; readonly branch: string; readonly route: string }
   /** A web page, opened in the default browser; its address is kept off the task file. */
   | { readonly kind: "page"; readonly name: string };
@@ -40,10 +40,10 @@ const CANVAS = /^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$/;
 const WEB = /^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (\/[A-Za-z0-9._~/-]*)$/;
 const PAGE = /^page (\S.*)$/;
 
-/** The task's `preview` field as a target, by tools/task's rules; none when it is absent or does
- *  not follow them (validate reports it). */
 const isBranchName = (branch: string): boolean => !(branch.includes("..") || branch.includes("//") || /(\.lock|\/|\.)$/.test(branch));
 
+/** The task's `preview` field as a target, by tools/task's rules; none when it is absent or does
+ *  not follow them (validate reports it). */
 export function parsePreview(value: string | null | undefined): PreviewTarget | undefined {
   const c = CANVAS.exec(value ?? "");
   if (c) {
