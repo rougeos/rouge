@@ -79,7 +79,7 @@ jobs:
         export ROUGE_COMPOSITOR_TEST_DMABUF_NODE=$NODE
         bad=0
         for only in 1w-0blur-2560 3w-1blur-2560 still-window at-rest fences; do
-          "$P/run.sh" --seconds 3 --only "$only" 2>&1 | cut -c1-240 || bad=1
+          "$P/run.sh" --seconds 3 --only "$only" 2>&1 | cut -c1-240; [ "${PIPESTATUS[0]}" = 0 ] || bad=1
           cp "$P/out/all.json" "$P/$only.json" 2>/dev/null || true
         done
         exit $bad

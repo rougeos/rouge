@@ -55,12 +55,14 @@ impl Dispatch<ZwpLinuxDmabufFeedbackV1, Arc<Mutex<Feedback>>> for State {
                 let mut bytes = vec![0; size as usize];
                 std::fs::File::from(fd).read_exact_at(&mut bytes, 0).expect("the format table");
                 told.table = bytes
-                    .chunks_exact(16)
+                    .as_chunks::<16>()
+                    .0
+                    .iter()
                     .map(|e| (u32::from_ne_bytes(e[..4].try_into().unwrap()), u64::from_ne_bytes(e[8..].try_into().unwrap())))
                     .collect();
             }
             Event::MainDevice { device } => told.device = u64::from_ne_bytes(device.try_into().expect("a device number")),
-            Event::TrancheFormats { indices } => told.tranches.push(indices.chunks_exact(2).map(|i| u16::from_ne_bytes([i[0], i[1]]) as usize).collect()),
+            Event::TrancheFormats { indices } => told.tranches.push(indices.as_chunks::<2>().0.iter().map(|i| usize::from(u16::from_ne_bytes(*i))).collect()),
             Event::Done => told.done = true,
             _ => {}
         }
