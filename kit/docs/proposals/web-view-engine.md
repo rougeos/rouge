@@ -2,24 +2,24 @@
 
 2026-12-26. A paper study with two small trials on prebuilt binaries; nothing of Chromium was built. Part of T1656. What a developer writes is T1658, the way of a frame is T1660, and what the system carries is T1662.
 
-How claims are marked: **[src]** read in the public page that is linked. **[code]** read in public source, with the file; "main" is Chromium's main branch on 2026-12-26. **[run]** measured for this page, on a hosted x86_64 machine. **[ours]** from our own documents. **[inf]** my inference: nobody has checked it.
+How claims are marked: **[src]** read in the public page that is linked. **[code]** read in public source, with the file; "main" is Chromium's main branch on 2026-12-26. **[run]** measured for this page, on hosted machines. **[ours]** from our own documents and trials. **[inf]** my inference: nobody has checked it.
 
 ## The answer in ten lines
 
 1. **Layer:** our own embedding on Chrome's upper layer (`chrome/`), with a window class of ours that draws nothing. Chrome already has two such classes side by side, and its extensions work with no window at all **[run]**.
 2. **Process:** the engine is a program of its own, one for each app that shows a page, inside that app's sandbox. It hands over pictures. A crash leaves the window standing.
 3. **The line:** the messages between the framework and that program carry the interface number. Everything of Chromium's is on the engine's side.
-4. **Sandbox:** the way today's Flatpak browsers use, made stricter with two things we already use for pictures: no network, and the kernel's own file and signal rules for each page. It widens nothing. **It is untried, and it is the point most likely to change this plan** (section 3 says what settles it).
+4. **Sandbox:** the way today's Flatpak browsers use, made stricter with two things we already use for pictures: no network, and the kernel's own file and signal rules for each page. It widens nothing. Today's way holds on our image with no permission added. **The stricter part is untried with Chromium, and is still the point most likely to change this plan** (section 3).
 5. **Size:** about 400 MB unpacked, and a weekly repair rewrites four fifths of it **[run]**. It should be shared between accounts before the browser is public.
 6. **Build:** 40 to 55 minutes on 64 rented processors for Linux, 3.5 hours for a Mac. A free hosted runner cannot do it in one job.
 7. **Cost of machines:** about $18 a release for Linux, $53 for four targets, at published prices. Chromium had 68 stable releases in the last twelve months.
 8. **Updates:** the engine updates on its own, never with the image, from the stable channel, within two days of a repair.
 9. **Ordinary apps** use the same engine as the browser. A second one doubles the holes to close and saves nothing on the disk.
-10. **First:** the sandbox trial, then the engine moved out of the app's process, both with prebuilt binaries. A build machine is rented only after those two.
+10. **First:** the rest of the sandbox trial, then the engine moved out of the app's process, both with prebuilt binaries. A build machine is rented only after those two.
 
 **What I am least sure of,** worst first:
 
-1. **The sandbox.** Nobody has run Chromium in Flatpak on our image. That its pages' processes accept the stricter way is my inference.
+1. **The sandbox.** Chromium runs in Flatpak on our image, on x86_64, in today's way. That its pages' processes accept the stricter way is my inference, and nothing was run with 16 KiB memory pages yet.
 2. **The work.** "Tens of patches, not hundreds" is a guess, and so is what an upgrade costs us, until step 6 of the first month.
 3. **Memory for each app.** 220 to 310 MB is a sum from the desk study, not a measurement of this design.
 4. **Licenses and terms.** The codec fees come from a search result, and I have not read Google's terms for the extension store and the list of dangerous sites.
@@ -164,26 +164,45 @@ Chromium declined to take this upstream in 2019 **[src]** ([its list](https://gr
 
 A+ is not a new idea here. Our picture helper runs exactly so inside Flatpak: a smaller sandbox, no network, Landlock, a filter. A probe in it reached no file, no port, no bus and no other process **[ours]** (`os/docs/picture-helper.md`). It has not been tried with Chromium.
 
+It needs every part. With the helper's own walls, Landlock alone still lets a process reach a bus, a socket that is a file, and UDP; the filter alone still lets it open files **[run]** (T1676). The smaller sandbox takes away the bus and the network around both.
+
 What A+ still lacks beside ordinary Chrome: an empty file tree and a process list of each page's own.
 
 **A trap for B, and for restarts [code].** The portal starts a smaller sandbox with the app's and the runtime's build that the app began with, but it holds no extension's build (`portal/flatpak-portal.c`, `common/flatpak-dir-utils.c`, 1.18.6). So a smaller sandbox asked for after an update gets the **new** engine's files under the old program. Chromium cannot mix versions, which is one reason its zygote exists **[src]** ([zygote](https://chromium.googlesource.com/chromium/src/+/main/docs/linux/zygote.md)). A and A+ meet this only if the zygote has to be started again.
 
 ### The trial that settles it
 
-It was **not run**: a hosted container allows no such sandbox, and a virtual machine with our image is not mine to run. It needs no build.
+It needs no build. The base system's coordinator runs it (T1674) with Flathub's prebuilt Chromium 159, under our permission ceiling with nothing added. The first steps were made on 2026-12-26 on an x86_64 test computer with main's image of that day **[ours]**.
 
-Where: a virtual machine with main's image, then the same with the 16 KiB image (`image-pages16k-aarch64`). With: Flathub's prebuilt Chromium, installed under our permission ceiling with nothing added, and a small probe program of ours.
+| # | What is done | Passes when | x86_64 |
+| --- | --- | --- | --- |
+| 1 | Chromium starts under the ceiling, `chrome://sandbox` is read | It starts without `--no-sandbox`, and names both the Flatpak sandbox and the filter as on | **Passed** |
+| 2 | For each page's process, `/proc/PID/status` and `/proc/PID/ns` are read from outside | The filter is on, no privilege is left, and mount and process namespaces are not the app's | **Passed.** All pages share one such place |
+| 3 | A probe takes the zygote's place: one portal call without network, 20 copies, each under Landlock and a filter | From one copy: no file of the person's or the app's, no network, no bus, no signal to, trace of or memory of another copy | Not yet on our image. The probe is written, and its copies' part passed on hosted computers, x86_64 and arm64 (T1676) |
+| 4 | Chromium is killed 200 times while pages open | No process is left after 5 seconds | **Passed** |
+| 5 | The package is replaced by the next build while a window is open, then ten new pages are opened | All open, all of the old version | **Passed.** The next start had the new one |
+| 6 | Time to a new page's process | Under 100 ms | **Passed** |
 
-| # | What is done | Passes when |
-| --- | --- | --- |
-| 1 | Chromium starts under the ceiling, `chrome://sandbox` is read | It starts without `--no-sandbox`, and names both the Flatpak sandbox and the filter as on |
-| 2 | For each page's process, `/proc/PID/status` and `/proc/PID/ns` are read from outside | The filter is on, no privilege is left, and mount and process namespaces are not the app's |
-| 3 | The probe takes the zygote's place: one portal call without network, 20 copies, each under Landlock and a filter | From one copy: no file of the person's or the app's, no network, no bus, no signal to, trace of or memory of another copy |
-| 4 | Chromium is killed 200 times while pages open | No process is left after 5 seconds. Our helper once saw 1 of 800 left behind |
-| 5 | The package is replaced by the next build while a window is open, then ten new pages are opened | All open, all of the old version |
-| 6 | Time to a new page's process, and memory of ten pages, beside the same build outside Flatpak | Under 100 ms, and within 10% |
+Left: step 3 on our image, and all six on the image with 16 KiB pages.
 
-**What each answer means.** All pass: A+, and the plan stands. 1 or 2 fails for a permission: the smallest one missing goes to the owner. 3 fails: C goes to the owner, with what it opens, beside A alone, which is what today's Flatpak browsers give. If both are refused, a web view shows only an app's own pages and known sign-in sites, and the browser waits.
+Memory beside the same build outside Flatpak is not compared: nothing is run outside a sandbox for it.
+
+**What step 5 does not show.** There the engine was the app's own package, and the portal holds that build. As an extension it is not held (the trap above). The third step of the first month tries that.
+
+**What each answer means.** All pass: A+, and the plan stands. Step 3 fails: C goes to the owner, with what it opens, beside A alone, which now is seen to hold and is what today's Flatpak browsers give. If both are refused, a web view shows only an app's own pages and known sign-in sites, and the browser waits.
+
+### What the trial showed about today's way
+
+**The pages' network is the app's.** Chromium's own page says "Yes" to a network of its own, and read from outside it is not so. So our checks read the kernel's own answer, never the engine's page.
+
+**Two helpers stay in the app's own sandbox,** beside the pages' smaller one: the graphics process and the network service. Ordinary Chrome on Linux does not shut them in either **[code, main]**. The graphics process has only its filter (`content/browser/gpu/gpu_process_host.cc`), and the network service's sandbox is off by default (`sandbox/policy/features.cc`).
+
+For A+ this means:
+
+- **Pages can lose the network.** They load through the network service, by messages, and that one keeps it **[inf]**.
+- **A+ shuts in pages, not these two.** A page that breaks into one of them reaches at most what the app has: its saved sign-ins and its network. The person's files, which lie behind them in ordinary Chrome, are out of reach here **[inf]**.
+- **For an app with one sign-in page** that is little. For the browser it is every site's sign-ins, as in ordinary Chrome on Linux.
+- **Shutting them in further is later work:** the network service has a sandbox that can be switched on, and the graphics process could take file rules of its own **[inf]**. Neither holds up the first month.
 
 ### In both places
 
@@ -340,7 +359,7 @@ In order. Each step can stop the ones after it. I give no dates: only the builds
 
 | # | Step | With | Proves | Turn back if |
 | --- | --- | --- | --- | --- |
-| 1 | The sandbox trial of section 3 | Prebuilt Chromium, our image | Pages can be shut in on our system, also with 16 KiB pages | A+ fails, and the owner accepts neither C nor A alone |
+| 1 | The rest of the sandbox trial of section 3 | Prebuilt Chromium, the probe, our image | Pages can be shut in the stricter way on our system, also with 16 KiB pages | A+ fails, and the owner accepts neither C nor A alone |
 | 2 | The engine in a program of its own, behind the messages | Prebuilt CEF, today's adapter | The line, a crash that leaves the window, who owns a picture, memory for each app | Pictures or keys arrive clearly later than in one process |
 | 3 | That program as an extension, replaced under an open app | The same | Delivery and the number (with T1662) | A new engine cannot come without a new app |
 | 4 | Stock Chromium on a rented machine, Linux, twice, then after a one-line change | The owner's yes to renting | Time, cost, the same bits twice, the time after a patch | A release costs many times the table above |
@@ -363,11 +382,11 @@ What this plan asks the image and the delivery to carry or offer. A list, not a 
 6. One copy of the engine for all accounts, before the browser is public: 400 MB each, 82% new with every repair.
 7. The secret portal (T1536), and the memory portal carrying the system's own signal.
 8. Video decoding for sandboxed apps (T603), when the owner rules on it.
-9. Someone to run the trial of section 3 in a virtual machine.
+9. The rest of the trial of section 3 (T1674).
 
 ## For the owner
 
-By when an answer holds up work. Step 1, the sandbox trial, needs none.
+By when an answer holds up work. Step 1, the rest of the sandbox trial, needs none.
 
 ### Before step 2, the engine in a program of its own
 
