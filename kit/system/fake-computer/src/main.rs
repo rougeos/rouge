@@ -1,0 +1,178 @@
+//! `kit-system-fake-computer`: stand-ins for systemd's `locale1` and `timedate1`, for the checks
+//! only.
+//!
+//! On the bus at DBUS_SESSION_BUS_ADDRESS (a private bus the check starts), it takes both names and
+//! answers what `kit-system computer` reads and calls. It prints `fake-computer: ready` once it
+//! holds them, `read NAME` for each property read and `call METHOD [arguments]` for each call, the
+//! last argument of which is whether the caller lets the user be asked for a password.
+//!
+//! Its standard input takes one line of JSON a command: `{"mode":"yes"|"refuse"|"noReply"}` says
+//! how the next calls are answered; `{"restart":"locale"}` gives the locale service's name to
+//! another connection that waits for it. The end of the input ends it.
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value as Json, json};
+use zbus::interface;
+use zbus::message::{Flags, Header};
+use zbus::zvariant::Value;
+
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const LOCALE: (&str, &str) = ("org.freedesktop.locale1", "/org/freedesktop/locale1");
+const TIME: (&str, &str) = ("org.freedesktop.timedate1", "/org/freedesktop/timedate1");
+
+struct State {
+    mode: String,
+    locale: Vec<String>,
+    layout: String,
+    model: String,
+    variant: String,
+    options: String,
+    zone: String,
+}
+
+type Shared = Arc<Mutex<State>>;
+
+fn say(line: &str) {
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}").and_then(|()| out.flush());
+}
+
+fn read<T: Clone>(of: &Shared, name: &str, get: impl Fn(&State) -> &T) -> T {
+    say(&format!("read {name}"));
+    get(&of.lock().unwrap()).clone()
+}
+
+/// Says the call, and answers as the mode says: `change` is made only for a yes.
+fn call(of: &Shared, method: &str, arguments: Json, header: &Header<'_>, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
+    let may_ask = header.primary().flags().contains(Flags::AllowInteractiveAuth);
+    let mut arguments = arguments.as_array().cloned().unwrap_or_default();
+    arguments.push(may_ask.into());
+    say(&format!("call {method} {}", Json::from(arguments)));
+    let mut state = of.lock().unwrap();
+    match state.mode.as_str() {
+        "refuse" => Err(zbus::fdo::Error::AccessDenied("not allowed here".into())),
+        "noReply" => Err(zbus::fdo::Error::NoReply("the answer was lost".into())),
+        _ => {
+            change(&mut state);
+            Ok(())
+        }
+    }
+}
+
+async fn changed(conn: &zbus::Connection, service: (&str, &str)) {
+    let nothing: (HashMap<&str, Value<'_>>, Vec<&str>) = Default::default();
+    let _ = conn.emit_signal(None::<&str>, service.1, PROPERTIES, "PropertiesChanged", &(service.0, nothing.0, nothing.1)).await;
+}
+
+struct Locale(Shared);
+
+#[interface(name = "org.freedesktop.locale1")]
+impl Locale {
+    #[zbus(property)]
+    fn locale(&self) -> Vec<String> {
+        read(&self.0, "Locale", |s| &s.locale)
+    }
+    #[zbus(property, name = "X11Layout")]
+    fn x11_layout(&self) -> String {
+        read(&self.0, "X11Layout", |s| &s.layout)
+    }
+    #[zbus(property, name = "X11Model")]
+    fn x11_model(&self) -> String {
+        read(&self.0, "X11Model", |s| &s.model)
+    }
+    #[zbus(property, name = "X11Variant")]
+    fn x11_variant(&self) -> String {
+        read(&self.0, "X11Variant", |s| &s.variant)
+    }
+    #[zbus(property, name = "X11Options")]
+    fn x11_options(&self) -> String {
+        read(&self.0, "X11Options", |s| &s.options)
+    }
+    #[zbus(name = "SetX11Keyboard")]
+    #[allow(clippy::too_many_arguments)]
+    async fn set_x11_keyboard(
+        &self, layout: String, model: String, variant: String, options: String, convert: bool, _interactive: bool,
+        #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        let arguments = json!([layout, model, variant, options, convert]);
+        call(&self.0, "SetX11Keyboard", arguments, &header, |s| (s.layout, s.model, s.variant, s.options) = (layout, model, variant, options))?;
+        changed(conn, LOCALE).await;
+        Ok(())
+    }
+    async fn set_locale(
+        &self, locale: Vec<String>, _interactive: bool, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        call(&self.0, "SetLocale", json!([locale]), &header, |s| s.locale = locale.clone())?;
+        changed(conn, LOCALE).await;
+        Ok(())
+    }
+}
+
+struct Time(Shared);
+
+#[interface(name = "org.freedesktop.timedate1")]
+impl Time {
+    #[zbus(property)]
+    fn timezone(&self) -> String {
+        read(&self.0, "Timezone", |s| &s.zone)
+    }
+    async fn set_timezone(
+        &self, zone: String, _interactive: bool, #[zbus(header)] header: Header<'_>, #[zbus(connection)] conn: &zbus::Connection,
+    ) -> zbus::fdo::Result<()> {
+        call(&self.0, "SetTimezone", json!([zone]), &header, |s| s.zone = zone.clone())?;
+        changed(conn, TIME).await;
+        Ok(())
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let state: Shared = Arc::new(Mutex::new(State {
+        mode: "yes".into(),
+        locale: vec!["LANG=en_US.UTF-8".into(), "LC_TIME=de_CH.UTF-8".into()],
+        layout: "ch".into(),
+        model: "pc105".into(),
+        variant: "fr".into(),
+        options: "caps:escape".into(),
+        zone: "Europe/Zurich".into(),
+    }));
+
+    // Lines from the input, on a thread that sleeps in its read.
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+        std::process::exit(0);
+    });
+
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    runtime.block_on(async move {
+        let conn = zbus::connection::Builder::session()?
+            .serve_at(LOCALE.1, Locale(state.clone()))?
+            .serve_at(TIME.1, Time(state.clone()))?
+            .name(LOCALE.0)?
+            .name(TIME.0)?
+            .build()
+            .await?;
+        // Waits for the locale service's name, and serves the same.
+        let next = zbus::connection::Builder::session()?.serve_at(LOCALE.1, Locale(state.clone()))?.build().await?;
+        next.request_name_with_flags(LOCALE.0, Default::default()).await?;
+        say("fake-computer: ready");
+        while let Some(line) = rx.recv().await {
+            let command: Json = serde_json::from_str(&line)?;
+            if let Some(mode) = command["mode"].as_str() {
+                state.lock().unwrap().mode = mode.into();
+            }
+            if command["restart"] == "locale" {
+                conn.release_name(LOCALE.0).await?;
+            }
+            say("fake-computer: set");
+        }
+        Ok(())
+    })
+}

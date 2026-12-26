@@ -28,7 +28,13 @@ export type WriteResult =
   | { readonly kind: "refused"; readonly detail: string }
   | { readonly kind: "unavailable"; readonly detail?: string }
   | { readonly kind: "invalid" }
-  | { readonly kind: "superseded" };
+  | { readonly kind: "superseded" }
+  /** Of what the computer remembers only: the service answered, and what is on the disk still says
+   *  something else. */
+  | { readonly kind: "notKept" }
+  /** Of what the computer remembers only: it may or may not have been kept. Nothing is tried again
+   *  by itself. */
+  | { readonly kind: "unknown" };
 
 const PROTOCOL = 1;
 /** The longest line taken from a helper. */
@@ -66,7 +72,7 @@ interface Family {
 
 let nextWrite = 1;
 const UNAVAILABLE: WriteResult = { kind: "unavailable" };
-const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded"]);
+const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded", "notKept", "unknown"]);
 
 function answerAll(family: Family, result: WriteResult): void {
   const all = [...family.pending.values()];

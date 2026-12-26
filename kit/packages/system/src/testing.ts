@@ -1,13 +1,16 @@
 // A stand-in for a service of the system's, for tests (@rouge-kit/system/testing; T817): it listens
 // on a socket of its own in a temporary folder and answers each call as the test says, whole or cut
 // anywhere. A canvas entry needs none of it: it fakes the controller (D209).
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { answersServiceAt, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { powerService } from "./powerService.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
+import type { ComputerKeyboard, Remembered } from "./sources.ts";
 
 export interface FakeCall {
   /** The method, without the interface's name. */
@@ -254,3 +257,47 @@ export const fakeAnswers: {
   notKnown: { kind: "notKnown" },
   noService: { kind: "noService" },
 };
+
+export interface FakeComputerStart {
+  /** Each starts unanswered and with nothing in force where it is left out. */
+  readonly keyboard?: Remembered<ComputerKeyboard>;
+  readonly language?: Remembered<string>;
+  readonly timeZone?: Remembered<string>;
+  /** How every write ends. */
+  readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
+}
+
+export interface FakeComputer {
+  /** The writes that came, in order. */
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone"; readonly value: unknown }[];
+  readonly stop: () => Promise<void>;
+}
+
+/** A stand-in for what the computer remembers: the app's own code reads and writes the `computer`
+ *  sources as ever, from a helper that is this stand-in. Start it before the first watch of one of
+ *  them, and end every watch before the next. It sets KIT_SYSTEM_HELPER, so no other helper family
+ *  starts while it stands. */
+export async function startFakeComputer(start: FakeComputerStart = {}): Promise<FakeComputer> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-computer-"));
+  const plan = join(folder, "plan.json");
+  await writeFile(plan, JSON.stringify(start));
+  const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_COMPUTER_PLAN] as const;
+  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeComputerHelper.mjs", import.meta.url));
+  process.env.KIT_FAKE_COMPUTER_PLAN = plan;
+  return {
+    writes: () => {
+      let text = "";
+      try {
+        text = readFileSync(`${plan}.writes`, "utf8");
+      } catch {}
+      return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+    },
+    stop: async () => {
+      for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_COMPUTER_PLAN", before[1]]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      await rm(folder, { recursive: true, force: true });
+    },
+  };
+}
