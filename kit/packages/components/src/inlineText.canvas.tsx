@@ -206,10 +206,10 @@ export const InlineRuns = entry("Text: inline runs", () => {
             </Width>
           </Case>
           <Case>
-            <Caption>Two focused links side by side</Caption>
+            <Caption>Focused, beside another link</Caption>
             <Width $w="320">
               <Hint testID="ring-beside">
-                See <Link forceState={["focus"]} onPress={() => {}}>the whole help{"\n"}page</Link> <Link forceState={["focus"]} onPress={() => {}}>and the list of{"\n"}changes</Link>.
+                See <Link forceState={["focus"]} onPress={() => {}}>the whole help{"\n"}page</Link> <Link onPress={() => {}}>and the list of{"\n"}changes</Link>.
               </Hint>
             </Width>
           </Case>
