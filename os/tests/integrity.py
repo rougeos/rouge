@@ -2684,6 +2684,42 @@ def t_sleep_record():
            len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
+def t_idle_sleep():
+    """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
+    suspend there is a stand-in, so nothing has to wake the machine; a real
+    suspend is SL1's and SR1's."""
+    checks = ["image_says_never", "the_file", "nobody_signed_in_holds", "nobody_signed_in_stays", "graphical_lets_go",
+              "in_use_stays", "ended_takes_it_back", "idle_sleeps", "why_idle", "nobody_sleeps_again", "why_nobody", "console_holds",
+              "console_stays", "console_gone_sleeps", "stopped_no_file", "stopped_holds", "stopped_stays",
+              "started_stands_down"]
+    crit = ("The TEST image's compositor file says never. With logind's idle action 8 s and every sign-in ended, the "
+            "guard holds the idle inhibitor and nothing sleeps; with one graphical sign-in it lets go, nothing sleeps "
+            "while that one is in use, nor after the session's unit has run its step for an ended compositor, and it sleeps once that one says idle, the record saying why=idle, and again with "
+            "why=nobody when it says so anew at once; a text console keeps it awake until it ends; with the guard "
+            "stopped its file is gone, the stand-in holds the inhibitor and nothing sleeps; the file is the time less "
+            "logind's wait")
+    d = overlay("G23")
+    v = vm(d, "G23")
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-sleep-guest.sh"), "/run/g23.sh")
+        v.run("systemctl is-system-running --wait >/dev/null; true", timeout=120)
+        # The script ends every sign-in, this console's too, and starts the
+        # console again when it is done.
+        v.send("systemd-run --collect --unit=g23 sh /run/g23.sh\n")
+        time.sleep(200)
+        v.login(200)
+        _, result = v.run("systemctl is-active g23.service; cat /run/g23/result", timeout=60)
+        _, log = v.run("tail -n 80 /run/g23/log", timeout=60)
+        v.poweroff()
+    finally:
+        v.stop()
+    got = dict(l.split("=", 1) for l in result.splitlines() if re.match(r"^[a-z_]+=(ok|fail)\s*$", l))
+    record("G23", "Idle sleep: who is asked, and when", crit,
+           all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
+
+
 def kv(out):
     """KEY=VALUE lines of a command's output, as a dict."""
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
@@ -8282,6 +8318,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
+         "G23": t_idle_sleep,
          "M1": t_memory}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5

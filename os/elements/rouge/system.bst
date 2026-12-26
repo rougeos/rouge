@@ -99,6 +99,7 @@ depends:
 - rouge/upower-config.bst
 # What may wake the computer, and a record of each sleep (D166).
 - rouge/sleep.bst
+- rouge/idle-guard.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 # Kernel settings that keep running programs apart.

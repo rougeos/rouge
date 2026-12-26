@@ -580,7 +580,7 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 
 ### 12.6 What is built
 
-**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2 is not built; its times are decided (D430).
+**Built on 2026-12-25** (board task T090): rules 1 and 3 of 12.3, in both images: element `rouge/sleep.bst`, files in `os/files/sleep/`. Rule 2, and idle sleep with it, are built on the system's side only (12.8): the desktop does not yet say when nobody is there, so a computer does not yet sleep by itself.
 
 **The record (rule 3).**
 
@@ -627,6 +627,27 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 **What it costs:** about 5 W more while asleep on this desktop, nearly twice. Whether lights stay on as when awake was not seen; a wake by a key or the power button was not tried with the switch.
 
 **Open.** Which other computers are like this is not known, and nothing a program can read before the first failure was found. A check after each wake that says when the fans stand still while the computer is hot is proposed and not built.
+
+### 12.8 Idle sleep, and the wake that nobody follows (D430)
+
+**logind does every such sleep:** `IdleAction=suspend`, `IdleActionSec=2min`. It acts 2 minutes after every session has said that nobody is at it, and never while an `idle` or `sleep` block inhibitor is held. It goes on asking every 2 minutes while that stays so.
+
+**The desktop says it** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input, or `never`; world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time.
+
+**The system's side** is element `rouge/idle-guard.bst` (`os/services/idle-guard`, `os/files/idle-guard`):
+
+- The times are 600 s on battery and 1800 s plugged in (a computer with no battery is plugged in). The file holds the time less logind's 2 minutes. A setting is kept in `services/sleep/times` in the machine area; nothing sets it yet. Plugged in may be `never`; on battery may not, until the owner says.
+- `rouge-idle-guard` writes the file, again when a charger comes or goes.
+- It holds an `idle` inhibitor unless there is a graphical session and no other kind: a **text console** would otherwise sleep 2 minutes after the last key (logind goes by the terminal's last use), a **remote sign-in** is somebody there, and with **no session at all** logind would count idle from its own start.
+- Where it is not running, the computer stays awake: the file is gone and `rouge-idle-hold` holds the inhibitor.
+- A compositor that ends says nothing more: the session's unit takes its "idle" back.
+- The sleep record says `why=idle` where the computer slept because nobody was there, and `why=nobody` where nobody had been there since the wake before.
+- **TEST and lab images do not sleep by themselves:** `IdleAction=ignore`, and `never` in the file.
+- logind sets up its idle action only as it starts: a change of these settings in a running system takes a restart of logind, not a reload.
+
+**A cost:** logind's idle hint and its time can be read by any program outside a sandbox.
+
+**Tested** in a VM in every build (integrity test G23), with the suspend and the desktop stood in for. Not tried: with the desktop's own word, a charger pulled out, and on real hardware.
 
 ## Appendix A. Evidence
 

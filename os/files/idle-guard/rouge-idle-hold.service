@@ -1,0 +1,38 @@
+# Stands in for rouge-idle-guard when that one is not running: holds logind's
+# idle inhibitor, so that the computer stays awake (D430). Started and stopped
+# by the guard's unit alone.
+[Unit]
+Description=Keep awake: the idle sleep guard is not running
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=idle --who=Rouge "--why=the idle sleep guard is not running" --mode=block /usr/bin/sleep infinity
+Restart=always
+RestartSec=1
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=16M
+TasksMax=8
