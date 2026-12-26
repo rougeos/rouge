@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:42Z
+updated: 2026-12-26T22:15Z
 parent: T1778
 ---
 
@@ -19,8 +19,8 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
 
 ## Done when
 
-- [ ] An app can request a layout and variant, then observe the live and saved choices separately. Cover an empty variant, a missing reading, a refused write and a second edit while a reply is late.
-- [ ] Document what the setup role can use before an account exists. Give both apps a repeatable example using the public types and a stand-in, and name any missing support on the image.
+- [x] An app can request a layout and variant, then observe the live and saved choices separately. Cover an empty variant, a missing reading, a refused write and a second edit while a reply is late.
+- [x] Document what the setup role can use before an account exists. Give both apps a repeatable example using the public types and a stand-in, and name any missing support on the image.
 
 ## Log
 
@@ -50,3 +50,12 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
 - 2026-12-26T21:28Z Plan accepted with four points. Built to the list's document as it stands on base/answers-kept at 52b3c45be (not on main yet). Branch kit/t1780-computer-answers.
   - A replaced choice ends superseded (the word for not sent, replaced); a write behind a call with no answer is given 30 s, then ends unavailable.
 - 2026-12-26T21:42Z First hosted job gh-52011306690: 20 of 24 check cases passed, package tests passed, all six faults seen. Three faults of mine: a write's done came before the kept value was told (helper); the stand-in's second owner took the name at once; one case waited for half of what it judged. Fixed in ec9ff178e; second job gh-52012925630. Clippy had not run (not installed); it is in this one.
+- 2026-12-26T21:59Z Apps T1805 reproduced a lost result with the public hooks at ec9ff178e. A scripted computer helper published a saved layout, read and recorded a keyboard change, then exited without reporting its result. useSystemWrite returned unavailable and the source went unknown.
+  - The package README describes unavailable as not sent. In family.ts the exit path gives that same answer to every pending write. Receipt by the helper proves neither delivery to the system service nor failure to save. Setup retains the draft and does not send the request again.
+- 2026-12-26T22:10Z Ready for the coordinator: kit/t1780-computer-answers at 8f5fee070 (main merged, thirty-third build).
+  - Third job gh-52014504985: the family's check 24 PASS 0 FAIL, all seven planted faults seen red. Second job gh-52012925630: clippy clean, the helper's whole check 553 PASS 0 FAIL, package tests 0 failed.
+  - Found by Apps and repaired in 4fc2e0546: a write the helper took with it ends unknown, not unavailable. Its two cases were seen red with the old line; run locally (plain Node, types), not in a hosted job. Apps replayed 25 setup cases on it.
+  - Not run: a workflow run of the branch; the real localed, timedated and base list (the list's format is from base/answers-kept, not on main); the setup's right to call them (OS, T1757).
+- 2026-12-26T22:10Z checked: An app can request a layout and variant, then observe the live and saved choices separately. Cover an empty variant, a missing reading, a refused write and a second edit while a reply is late.
+- 2026-12-26T22:10Z checked: Document what the setup role can use before an account exists. Give both apps a repeatable example using the public types and a stand-in, and name any missing support on the image.
+- 2026-12-26T22:15Z Two repairs from the coordinator's reading, in 8abc75967 (main merged): a read that fails keeps what a write carries over, and one is read before a locale call or it is not sent; one question at a time for any number of signals. Hosted jobs on both types started. os/docs/computer-answers.md is on main now, so the links resolve.

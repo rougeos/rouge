@@ -5,7 +5,7 @@ status: in-progress
 owner: t1796-command-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:43Z
+updated: 2026-12-26T22:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -65,3 +65,6 @@ Lean: 1
 - 2026-12-26T21:37Z Plan for steps 1 and 2 sent to kit-coordinator; branch kit/t1796-own-apps made locally, nothing changed yet. Waiting for its answer on how the renderer patch lands.
 - 2026-12-26T21:39Z asked: On our desktop Command is meant to be the key for shortcuts, as on a Mac. Our own apps are getting it now, that needs no answer. Two things are yours to choose: **1. Which key is Command on an ordinary PC keyboard?** I would take the key right next to the space bar, where your thumb is on a Mac. It says Alt. The Windows-logo key, one further out, then becomes Option. A switch in Settings turns it around for one keyboard. A Mac's keyboard stays as it is. **2. What does Command do in apps made by others, a browser for example?** Today it types the letter, so Command-C puts a c over the selected text. I would make it work there as on a Mac: copy, paste, save, undo, new tab. The desktop hands the app the form it understands. Terminals get only copy and paste, and Control-C still stops a program. What speaks against the second: there will be apps where we guess wrong, so Settings needs a list of exceptions. And their menus go on writing Ctrl+C. The whole page: kit/docs/proposals/command-key.md (1: Yes to both: the key next to the space bar, and Command works in every app; 2: The Windows-logo key is Command, and Command works in every app; 3: The key next to the space bar, but in others' apps only copy, cut and paste; 4: The key next to the space bar, and others' apps keep Control)
 - 2026-12-26T21:43Z Steps 1 and 2 pushed to kit/t1796-own-apps: the compositor's line first (16648738b, desktop run 52012880110), then the framework (bbb462095) with the two renderer patches as proposed. In work: job 52012983775 and the compositor's check seen red without the line (run 52012886334).
+- 2026-12-26T22:05Z Compositor check: run 52012880110 green with XDG_CURRENT_DESKTOP passed to shell pieces; run 52012886334 without that line red on exactly the B6 check, once on pixman and once on gles. Rebuilding the framework trial with the two proposed patches, and Files tests on x86_64.
+- 2026-12-26T22:06Z kit/t1796-own-apps at 79da8e603: compositor passes XDG_CURRENT_DESKTOP, framework takes the logo key as Command on our desktop, two proposed renderer patches, docs and changes.md entry. First patched run: 19 of 20 command-key checks green, the 20th was a fault in the check (fixed). Running again with counts for the neighbors, the apps tests before and after, and the Files test on arm64.
+- 2026-12-26T22:11Z Coordinator's four points done on kit/t1796-own-apps (main merged): Option types nothing on our desktop and AltGr still does, one mac_keys() helper in the renderer patch, the worker has the native module before the app's modules load, a sentence on Rust apps. Trial job with planted faults running.
