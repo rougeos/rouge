@@ -24,10 +24,10 @@ interface NoticeGroupProps {
 // Style.
 //
 
-// A group and what follows it move up as one goes, on the standard's Resize.
+// A group leaves by the standard exit. It names no spring, which would time the exit too: the list
+// around it has the Resize on which what follows moves up.
 const Group = tiwi(Column)`
   gap-2
-  motion-resize
   exit-standard-blur
 `;
 

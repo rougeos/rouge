@@ -39,8 +39,10 @@ const HeadingText = tiwi.text`
   font-semibold
 `;
 
+// What a notice pushes as it comes or goes follows on the standard's Resize.
 const Items = tiwi(Column)`
   gap-3
+  motion-resize
 `;
 
 const Empty = tiwi.text`
