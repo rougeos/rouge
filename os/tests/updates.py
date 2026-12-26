@@ -3088,6 +3088,77 @@ def t_trial_failed(tid="G4", where="B"):
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_no_screen():
+    """G6: a good version whose sign-in screen never comes (made to fail by
+    this test's drop-in, for one start) is counted and restarted after two
+    minutes, with no text login; the next start shows the screen, is good, and
+    the counter and what was written down are gone."""
+    tid = "G6"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+
+    def credential(name, text):
+        data = base64.b64encode(text.encode()).decode()
+        return ["-smbios", f"type=11,value=io.systemd.credential.binary:{name}={data}"]
+    try:
+        v = m.start()
+        v.login(300)
+        v.run(INSECURE)
+        _, out = v.run("NEWPASSWORD=g6-pass-t1540 rouge-accounts create g6 >/dev/null; echo RC=$?", timeout=300)
+        good, names = uncounted(v)
+        ev.append(f"an account made ({out.strip()}); entries {names}")
+        ok &= good and "RC=0" in out
+        v.poweroff()
+        m.stop()
+        screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] \
+            + credential("rouge.test.greeter", "1") + credential("rouge.test.cannot-start", "1")
+        # -no-reboot: QEMU ends where the computer restarts, so that what the
+        # loader finds next is what that start left.
+        m.extra_args = screen + ["-no-reboot"] + credential(
+            "systemd.unit-dropin.rouge-greeter.service~70-rouge-test",
+            "[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+        v = m.start()
+        p, _ = v.wait([r"Linux version \d"], 300)
+        began = time.time()
+        v.login(300)
+        v.send("\n(until [ -e /run/rouge-text-login ]; do sleep 1; done; echo TEXT-LOGIN''-SHOWN >/dev/console) &\n")
+        q, _ = v.wait([r"could not finish starting"], 260)
+        after = time.time() - began
+        end = time.time() + 60
+        while v.alive() and time.time() < end:
+            time.sleep(0.5)
+        restarted, text = not v.alive(), v.text()
+        ev.append(f"without a screen: said {'so' if q else 'nothing'} {after:.0f} s after the kernel's first line; "
+                  f"restarted: {restarted}; text login shown: {'TEXT-LOGIN-SHOWN' in text}")
+        ok &= bool(p and q) and restarted and 118 <= after < 240 and "TEXT-LOGIN-SHOWN" not in text
+        m.stop()
+        m.extra_args = screen
+        v = m.start()
+        v.login(300)
+        v.run(INSECURE)
+        entry = counter_of_start(v)
+        wait_for(v, "systemctl show -P ActiveState rouge-boot-clear.service; ls /sys/firmware/efi/efivars/ | grep -c "
+                    "'^RougeStart'", r"inactive\s+0$", 200)
+        noted = v.run("journalctl -b -o cat --no-pager -u rouge-boot-clear.service")[1]
+        _, state = v.run("systemctl is-active rouge-greeter.service; ls /sys/firmware/efi/efivars/ | grep -c '^RougeStart'")
+        good, names = uncounted(v)
+        ev.append(f"the start after it was counted as {entry}; noted: {noted.strip()}; the greeter and our variables: "
+                  f"{state.split()}; entries {names}")
+        ok &= "+1-2" in entry and re.search(r"RougeStartFailed = C \S+ rouge-greeter\.service", noted) is not None
+        ok &= state.split() == ["active", "0"] and good
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A start with no sign-in screen is counted and restarted after two minutes; a good one clears it",
+           "With the greeter made to fail: the restart comes not before 120 s and within 240 s, with no text login; the "
+           "next start is counted as +1-2 (the failed one left +2-1), shows the greeter and is good; what was written "
+           "down (C, the version, the greeter's unit) is noted and removed, and no entry keeps a counter",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_panic():
     """G2: a kernel that panics: back by itself after three starts; said why;
     not taken again; the next version is. Then the same again (--again) with
@@ -3397,7 +3468,7 @@ def main():
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
-                    help="G: a version on trial (task T054). good: G1, G4 and G5; panic: G2 (both: tags two, panic); "
+                    help="G: a version on trial (task T054). good: G1 and G4 to G6; panic: G2 (both: tags two, panic); "
                          "never: G3 (tag stall)")
     ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
@@ -3447,6 +3518,7 @@ def main():
             t_trial_good()
             t_trial_failed()
             t_trial_failed("G5", "D")
+            t_trial_no_screen()
         if A.trial == "panic":
             t_trial_panic()
         if A.trial == "never":

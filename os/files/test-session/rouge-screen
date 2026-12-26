@@ -123,9 +123,13 @@ card() {
   return 1
 }
 
-# Seconds since the start, by a clock that nobody sets and that stands while
-# the computer sleeps (D430).
-now() { python3 -I -S -c 'import time; print(int(time.monotonic()))'; }
+# Seconds since the start, by a clock that nobody sets.
+now() { cut -d. -f1 /proc/uptime; }
+
+# The same by the clock that stands while the computer sleeps (D430), for the
+# two minutes of a start without a screen. It costs a Python's start, so it is
+# asked once at the end of an attempt, never while a screen is waited for.
+awake() { python3 -I -S -c 'import time; print(int(time.monotonic()))'; }
 
 # Start $screen and wait 20 s for it to be in front. It ends the script where
 # it came, or somebody is there. Where this start still owes a screen it is
@@ -174,7 +178,7 @@ bring() {
     systemctl stop "$screen"
     waiting || return 0
     [ "$(cards)" != "$before" ] || attempts=$((attempts + 1))
-    [ "$attempts" -lt 3 ] || [ "$(now)" -lt 120 ] || cannot_start
+    [ "$attempts" -lt 3 ] || [ "$(awake)" -lt 120 ] || cannot_start
   done
 }
 

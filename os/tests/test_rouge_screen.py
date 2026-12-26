@@ -34,7 +34,7 @@ case "$1" in
 esac""",
     "loginctl": "echo \"loginctl $*\" >>$T/asked",
     "chvt": "", "udevadm": "", "modprobe": "", "flock": "",
-    "python3": "read -r s rest <$T/proc/uptime; echo ${s%.*}",
+    "python3": "echo python3 >>$T/asked; read -r s rest <$T/proc/uptime; echo ${s%.*}",
     # Time passes only when the script waits.
     "sleep": "read -r s rest <$T/proc/uptime; echo \"$((${s%.*} + 1)).0 0\" >$T/proc/uptime",
 }
@@ -149,6 +149,8 @@ class Rules(unittest.TestCase):
         status, started, asked = self.run_rules("not-new")
         self.assertIn("boot-failed C rouge-greeter.service", asked)
         self.assertEqual(started.count("rouge-greeter.service"), 6)
+        # A Python's start only at the end of an attempt, from the third on.
+        self.assertEqual(asked.count("python3\n"), 4)
         self.assertNotIn("getty@tty1.service", started)
         # Late in a start, three attempts are still made.
         self.put("proc/uptime", "900.0 0\n")
