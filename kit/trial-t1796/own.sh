@@ -4,7 +4,7 @@
 set -uo pipefail
 section() { echo; echo "######## $*"; }
 apps_before() { echo "== apps, before this branch"; npm test -w @rouge-kit/apps > ../build/unit-apps-before.log 2>&1; echo "exit $?"; grep -E "^ℹ (tests|pass|fail)" ../build/unit-apps-before.log; }
-own() { git fetch -q --depth 1 origin kit/t1796-own-apps && git checkout -q FETCH_HEAD -- . ':!trial-t1796' && git log -1 --format='sources: %h %s' FETCH_HEAD; }
+own() { git fetch -q --depth 1 origin kit/t1796-own-apps && (cd .. && git checkout -q FETCH_HEAD -- . ':!kit/trial-t1796') && git log -1 --format='sources: %h %s' FETCH_HEAD; }
 export KIT_COMPOSITOR=$PWD/target/compositor/rouge-compositor
 chmod +x "$KIT_COMPOSITOR"
 
