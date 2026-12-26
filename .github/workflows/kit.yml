@@ -36,6 +36,8 @@ on:
       - tools/task
       - tools/task_test.py
       - .github/workflows/kit.yml
+      # The list of notices, checked by the unit job (tests/ci/notices.py, T1595).
+      - settings-notices.toml
       # Its limits are checked by the unit job (tests/ci/mac_module_test.py, T673).
       - .github/workflows/kit-mac-module.yml
       # Our compositor's protocols, which the Linux backend is generated from (T258).
@@ -230,7 +232,7 @@ jobs:
           case "$1" in
             kit/apps/tasks/fixture/*) return 0 ;;
             kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md) return 1 ;;
-            kit/*|package.json|package-lock.json|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            kit/*|package.json|package-lock.json|settings-notices.toml|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/*.xml) return 0 ;;
           esac
           return 1
