@@ -27452,7 +27452,13 @@ def material_move(renderer, target, work):
 
             def fresh(size, at):
                 pr, _ = window(size, at)
-                whole, part, st = picture(), picture(at, size), stats()
+                whole, part = picture(), picture(at, size)
+                if at == C:
+                    # (What it holds is asked for once the working picture of the window below has
+                    # gone: it is kept until no blur was made for `REST`.)
+                    time.sleep(REST)
+                    settled()
+                st = stats()
                 gone(pr)
                 return whole, part, st
             # The first two lie 7 by 5 points apart, no multiple of any halving;
