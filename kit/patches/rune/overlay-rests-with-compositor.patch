@@ -1,0 +1,63 @@
+Subject: [PATCH] overlay: an overlay rests although its compositor draws nothing of
+ its own
+
+An overlay never rested while any compositor was attached, so the quiet check, which builds a
+frame before a drawable is taken and presents nothing when its pixels are those on the screen,
+could not be armed. A window rests unless its compositor drew more than the UI pass, or the frame
+has compositor markers (is_compositor_active).
+
+On Wayland this showed in a layer surface with an effect compositor attached and nothing for it to
+draw: once a frame that Tx::after_presented waited for was on the screen, the same pixels were
+drawn and presented again, and a change made in the callback was drawn a refresh later.
+
+The overlay now has the window's rule.
+---
+--- a/crates/rune-host/src/overlay/app.rs
++++ b/crates/rune-host/src/overlay/app.rs
+@@ -77,6 +77,13 @@
+     fn has_compositor(&self) -> bool;
+     fn compositor_features(&self) -> rune_gpu::Features;
+     fn compositor_animating(&self) -> bool;
++    /// [`crate::compose::Compositor::draws_own`].
++    fn compositor_draws_own(&self) -> bool { true }
++    /// Whether a compositor may have painted more than the UI pass in the last frame: the rule
++    /// `window::render::prepare::is_compositor_active` has for a window.
++    fn is_compositor_active(&self) -> bool {
++        self.has_compositor() && (self.compositor_draws_own() || self.rt().paint.has_compositor_markers())
++    }
+     fn render_compositor(&mut self, args: OverlayRenderArgs<'_>) -> bool;
+     fn release_compositor_gpu(&mut self);
+     fn trim_compositor_caches(&mut self, _trim: crate::compose::CacheTrim) -> bool {
+@@ -495,6 +502,10 @@
+                     .map_or(rune_gpu::Features::empty(), |c| c.features())
+             }
+ 
++            fn compositor_draws_own(&self) -> bool {
++                self.compositor.as_ref().is_some_and(|c| c.draws_own())
++            }
++
+             fn compositor_animating(&self) -> bool {
+                 self.compositor.as_ref().is_some_and(|c| c.animating())
+                     || self.rt.frame.compositor_redraw_requested()
+--- a/crates/rune-host/src/overlay/draw/present.rs
++++ b/crates/rune-host/src/overlay/draw/present.rs
+@@ -465,7 +465,7 @@
+     // drawable nor a display tick when it draws what's on screen. The link, stopped, would
+     // draw it at once anyway (`defers_start`).
+     let quiet = overlay.core.quiet.presented().is_some()
+-        && timer && !overlay.prewarm && !overlay.app.has_compositor()
++        && timer && !overlay.prewarm && !overlay.app.is_compositor_active()
+         && !overlay.app.rt().has_pending_input()
+         && !overlay.app.rt().has_pending_after_presented()
+         && renderer.srgb_blend() == overlay.app.rt().srgb_blend()
+--- a/crates/rune-host/src/overlay/draw/work.rs
++++ b/crates/rune-host/src/overlay/draw/work.rs
+@@ -593,7 +593,7 @@
+     overlay.core.runtime_idle = !overlay.prewarm && idle_after(overlay.app.rt(), info.runtime_animating, next_tick);
+     let async_pending = overlay.core.renderer.as_ref().is_some_and(|r| r.async_pipelines_pending());
+     let rt = overlay.app.rt();
+-    overlay.core.quiet.presented_frame(!overlay.prewarm && overlay.core.idle && !overlay.app.has_compositor() && !async_pending, |slot| {
++    overlay.core.quiet.presented_frame(!overlay.prewarm && overlay.core.idle && !overlay.app.is_compositor_active() && !async_pending, |slot| {
+         crate::window::Presented::record_core(slot, rt, &live.config, false);
+     });
+     if !overlay.prewarm { overlay.core.backoff.step(crate::window::BackoffEvent::Presented); }

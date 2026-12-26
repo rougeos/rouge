@@ -30,8 +30,9 @@ use rune::{App, FontSmoothing, KeyboardDispatch, PointerDispatch, PopupMenuReque
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta};
 
+use crate::host::Slot;
+use crate::probe_log;
 use crate::scroll_record;
-
 use crate::view::Host;
 
 /// A key, committed text and a press or release go to the app when they arrive, not with the
@@ -45,7 +46,8 @@ pub(crate) const INPUT_AT_ONCE: (KeyboardDispatch, PointerDispatch) = if cfg!(ta
     (KeyboardDispatch::Immediate, PointerDispatch::Immediate)
 };
 
-pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
+/// For the app's window `slot`. What is the renderer's for the whole process is said again for each.
+pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior, slot: Slot) -> App<Host> {
     app = scrolling(app, p.scroll_physics);
     app = app.keyboard_dispatch(INPUT_AT_ONCE.0).pointer_dispatch(INPUT_AT_ONCE.1);
     // A discrete input waits for the app's answer to the input before it (busy.rs, the input hold).
@@ -54,36 +56,55 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     }
     // Our scrolling on macOS (the system's momentum is dropped), a view that zooms (zoom_view.rs,
     // when the fingers lift) and the scroll recorder (scroll_record.rs) all see each scroll event
-    // here; so does the hold trace (busy.rs, `KIT_HOLD_TRACE`), each discrete input.
+    // here; so does the hold trace (busy.rs, `KIT_HOLD_TRACE`), each discrete input, and the probe
+    // log (probe_log.rs, `KIT_PROBE_RECORD`).
     app = app.on_window_event(on_scroll_event);
+    let records_first_rows = crate::first_rows::is_on();
     if scroll_record::enabled() {
-        app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
+        app = app.on_visibility(scroll_record::visibility);
+    }
+    // One hook for both: a second one would replace it. Asked for only when one of them is on, as the
+    // renderer then asks the display system about every frame.
+    if scroll_record::enabled() || records_first_rows {
+        app = app.on_frame_presented(move |p: &rune::FramePresented| {
+            scroll_record::presented(p);
+            if records_first_rows {
+                crate::first_rows::presented(slot, p);
+            }
+        });
     }
     // After each frame: where the fields' carets are (caret.rs). Frames recorded for checks
     // (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's shape and its material told to
     // our compositor (shape.rs, material.rs): on Linux every window's, as one in the compositor's
-    // own frame may have something to tell later (shape.rs, `SAID_OFF`). One hook: a second one
+    // own frame may have something to tell later (shape.rs, `HAS_WORD`). One hook: a second one
     // would replace it.
     let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
     app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {
         crate::caret::drawn(rt);
+        if records_first_rows {
+            crate::first_rows::drawn(slot, rt);
+        }
         if is_watched {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
-            crate::shape::frame_drawn();
-            crate::material::frame_drawn();
+            crate::shape::frame_drawn(slot);
+            crate::material::frame_drawn(slot);
+            #[cfg(target_os = "linux")]
+            crate::window_names::frame_drawn(slot);
         }
     });
     // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
     // every window on Linux, as above.
     if cfg!(target_os = "linux") {
-        app = app.on_frame_stage(|e: &rune::FrameStageEvent| {
+        app = app.on_frame_stage(move |e: &rune::FrameStageEvent| {
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
-                crate::shape::frame_ready();
+                crate::shape::frame_ready(slot);
             }
         });
     }
-    if p.text == Behavior::Own {
+    let is_text_ours = p.text == Behavior::Own;
+    OWN_TEXT.store(is_text_ours, Ordering::Relaxed);
+    if is_text_ours {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
     }
     // Where the system shows our menus (system_menus.rs), the renderer must open every menu itself:
@@ -92,6 +113,21 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.in_window_popup_menus(true).on_popup_menu(dismiss_menu);
     }
     app
+}
+
+/// Whether the windows' text is ours ([`apply`]), for their popups.
+static OWN_TEXT: AtomicBool = AtomicBool::new(false);
+
+/// What a popup's runtime is given: a menu in a surface of its own (popups.rs) runs in a runtime of
+/// its own, which has none of what our windows set on theirs (lib.rs, `app_for`; [`apply`]). The
+/// renderer's popups keep their wheel without a glide.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn popup_settings() -> rune::popup::PopupSettings {
+    rune::popup::PopupSettings {
+        presence_opt_in: true,
+        trackpad_momentum: Some(true),
+        font_smoothing: OWN_TEXT.load(Ordering::Relaxed).then_some(FontSmoothing::WindfoilChromium),
+    }
 }
 
 /// Our scrolling's physics and wheel on a window of the renderer's, of any state: every app's
@@ -126,6 +162,7 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     if !os_momentum {
         crate::zoom_view::fingers(ev);
     }
+    probe_log::event(ev, os_momentum, tx.input_time());
     crate::rows::note_button(ev);
     if crate::busy::hold_trace()
         && let Some(kind) = discrete(ev)

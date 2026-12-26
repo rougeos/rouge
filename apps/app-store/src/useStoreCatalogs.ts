@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import type { AppSource } from "@rouge-kit/system";
-import { prepareListings, prepareSearch, type CatalogEntry } from "./listings.ts";
+import { catalogSearch, prepareListings, type CatalogEntry, type prepareSearch } from "./listings.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 
 type Catalog = ReturnType<typeof prepareListings>;
@@ -42,6 +42,7 @@ export const useStoreCatalogs = controller(function useStoreCatalogs(
     const work = queue.current;
     const request = new AbortController();
     const sources = initial.slice();
+    const add = catalogSearch(store, locale);
     let next = 0;
     let search: Search | undefined;
 
@@ -51,8 +52,9 @@ export const useStoreCatalogs = controller(function useStoreCatalogs(
         const entries = await read(source, architecture, request.signal, locale);
         if (request.signal.aborted) return;
         if (entries !== undefined) {
-          sources[index] = { source, kind: "ready", catalog: prepareListings(source, architecture, entries) };
-          search = prepareSearch(store, sources.flatMap(item => item.kind === "ready" ? [item.catalog] : []), locale);
+          const catalog = prepareListings(source, architecture, entries);
+          search = add(catalog);
+          sources[index] = { source, kind: "ready", catalog };
         } else {
           sources[index] = { source, kind: "missing" };
         }

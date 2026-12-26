@@ -6,7 +6,8 @@
 //! by pam_exec from the image's PAM service rouge-signin: for "auth" it reads
 //! the password pam_exec writes on its standard input and asks the service
 //! to sign the user in (which opens the folder, or checks the password if it
-//! is open); for "account" it checks the account exists.
+//! is open); for "account" it lets PAM go on only when the account's folder
+//! is open and not closing.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -214,10 +215,17 @@ fn pam() -> i32 {
         "open_session" | "close_session" => return 0,
         _ => return 1,
     };
-    let (ok, line) = send(&req);
+    let (mut ok, line) = send(&req);
     crate::util::scrub(&mut req);
+    let mut refused = None;
+    // A session begins only in a folder that is open and staying open: not
+    // one that a sign-out is closing (task T1317).
+    if ok && ty == "account" && serde_json::from_str::<Value>(line.trim()).map(|v| v["state"] != json!("active")).unwrap_or(true) {
+        ok = false;
+        refused = Some("the folder is not open".to_string());
+    }
     if !ok {
-        let err = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from));
+        let err = refused.or_else(|| serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from)));
         eprintln!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
     }
     if ok { 0 } else { 1 }

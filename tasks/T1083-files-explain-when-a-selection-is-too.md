@@ -1,12 +1,11 @@
 ---
 id: T1083
 title: Files — Explain when a selection is too large to attach
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:35Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Keep navigation separate from attaching documents. Prepare the controller for T6
 
 - [x] Reproduce the silent refusal and distinguish an oversized file selection from an empty, mixed, stale or still filtering selection. A folder can still open.
 - [x] Use the same eligibility rule for the visible state and submission. Verify recovery at 1,000 in displayed order, including after filtering, and keep single-file Open and Save working. Run focused tests and scoped types.
-- [ ] Review the controller, verify both Linux architectures and land with Kit. The design and real input checks stay in T659.
+- [x] Review the controller, verify both Linux architectures and land with Kit. The design and real input checks stay in T659.
 
 ## Log
 
@@ -40,3 +39,15 @@ Keep navigation separate from attaching documents. Prepare the controller for T6
 - 2026-12-23T22:35Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:35Z I reproduced the missing reason on the parent, then replayed 203 passing checks and one macOS-only skip. Types and structure passed. With identity checks enabled, filtering 1,001 files down to 1,000 correctly requires a fresh selection before submission.
   - Verified the signature, parent and exact diff on 6cf9469eb. Sent to Kit after T1081. T659 retains user-facing copy and real input.
+- 2026-12-24T02:26Z Kit landed 65a663377 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z checked: Review the controller, verify both Linux architectures and land with Kit. The design and real input checks stay in T659.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Attach now distinguishes too many files from an empty or stale selection. The same check governs submission and recovers when the selection returns to 1,000. T659 retains the visible message. Landed at 65a663377.
+
+Both Linux suites passed. Kit landed the change before the x86_64 result.

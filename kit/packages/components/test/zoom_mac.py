@@ -28,6 +28,39 @@ def stroke(dx, dy, steps=20, ms=12, rest=0.1, glide=True):
     return out
 
 
+def judge(name, frames, scale):
+    """The two findings of T643: the picture goes to where it rests and nowhere else, and each bar's
+    thumb is as long as the picture asks in every frame."""
+    at = lambda f: (f["view"]["content"][2] / W, f["view"]["content"][0] - f["view"]["view"][0], f["view"]["content"][1] - f["view"]["view"][1])
+    port = frames[-1]["view"]["view"][2:]
+    begins = next((i for i, f in enumerate(frames) if abs(f["view"]["scale"] - frames[0]["view"]["scale"]) > 1e-4), 1)
+    frames = frames[max(0, begins - 1):]
+    last = at(frames[-1])
+    want = [(port[i] - l * scale) / 2 for i, l in enumerate((W, H))]
+    off = [abs(last[1 + i] - want[i]) for i in (0, 1)]
+    middle = lambda f: [at(f)[1 + i] + (W, H)[i] * at(f)[0] / 2 for i in (0, 1)]
+    far = [math.dist(middle(f), [l / 2 for l in port]) for f in frames]
+    check(f"zoom.mac.{name}", abs(last[0] - scale) < 2e-3 and max(off) < 1.01 and max(far) - far[0] < 12 and frames[-1]["view"]["mended"] == frames[0]["view"]["mended"],
+          {"off at rest": [round(o, 1) for o in off], "further on the way": round(max(far) - far[0], 1), "frames": len(frames), "sources": sorted({str(f["view"]["source"]) for f in frames})})
+    for i, bar in enumerate(("side", "bottom")):
+        axis, rows = 1 - i, []
+        for before, f in zip(frames, frames[1:]):
+            if not f["view"]["bars"][i]:
+                continue
+            rect, opacity = f["view"]["bars"][i]
+            wants = []
+            for g in (before, f):
+                s, *to = at(g); size = (W, H)[axis] * s; most = size - port[axis]
+                past = 0.0 if most <= 0.5 else max(0.0, to[axis], -to[axis] - most)
+                wants.append(min(1.0, (port[axis] - past) / size) * (port[axis] - 18))
+            rows.append((opacity if rect[2 + axis] > 0 else 0.0, rect[2 + axis], wants, abs(at(f)[0] - at(before)[0]) > 1e-3 and wants[1] < 0.99 * (port[axis] - 18)))
+        zooming, shown = [r for r in rows if r[3]], [r for r in rows if r[0] > 0.02]
+        worst = max((min(abs(r[1] - w) for w in r[2]) for r in shown), default=999)
+        cut = max((x[0] - y[0] for x, y in zip(rows, rows[1:])), default=1)
+        check(f"zoom.mac.{name}.bar-{bar}", bool(zooming) and all(r[0] > 0.9 for r in zooming) and worst < 4 and cut < 0.5,
+              {"frames of the zoom": len(zooming), "most from its length": round(worst, 1), "largest drop of opacity": round(cut, 2), "lengths": [round(r[1]) for r in shown][:16]})
+
+
 def on(a, tool, pointer, record):
     said = lambda: [json.loads(l) for l in a.log().splitlines() if l.startswith('{"event":"said"')]
     told = lambda: [s["settled"] for s in said() if "settled" in s]
@@ -102,6 +135,25 @@ def on(a, tool, pointer, record):
     time.sleep(0.2); press("="); p.wait(20); settle(1.2)
     new = told()[n:]
     check("zoom.mac.pan-with-a-command", bool(new) and abs(new[-1]["scale"] - 1.875) < 2e-3 and new[-1]["center"]["x"] < c - 15, {"center was": c, "told": new})
+    # The owner's findings (T643): Fit and 50% while a pan still moves, and at rest.
+    def tail():
+        with open(record, "rb") as f:
+            f.seek(0, 2); f.seek(max(0, f.tell() - 20000))
+            last = [l for l in f.read().decode(errors="replace").splitlines() if l.startswith("{") and l.endswith("}") and '"zoom"' in l]
+        return json.loads(last[-1])["view"]["source"] if last else None
+    for key, scale in (("f", None), ("5", 0.5)):
+        for state, d, source in (("rest", (-120, -80), None), ("fling", (-200, -130), "Momentum"), ("far-return", (-1500, -1200), "EdgeReturn"), ("near-return", (1500, 1200), "EdgeReturn")):
+            press("f"); settle(); press("2"); settle(1.2)
+            p = post(stroke(*d, steps=20 if state == "rest" or "return" in state else 8, rest=0.1 if state != "fling" else 0, glide=state != "rest"), wait=state == "rest")
+            if state == "rest": settle(1.4)
+            else: seen = wait_for(lambda: tail() == source, 5, 0.004)
+            i = len(rec()); press(key); settle(1.8)
+            if state != "rest":
+                p.wait(20)
+                if not seen:
+                    not_judged(f"zoom.mac.{state}", f"no frame of {source} was seen", {"last": tail()}); continue
+            port = rec()[-1]["view"]["view"][2:]
+            judge(f"{'fit' if key == 'f' else '50'}-{state}", rec()[max(0, i - 1):], scale or min(port[0] / W, port[1] / H))
     lines = [l for l in a.log().splitlines() if "rror" in l or "panicked" in l]
     check("zoom.mac.log", not lines, {"errors": lines[:4]})
 

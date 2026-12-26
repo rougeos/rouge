@@ -30,6 +30,8 @@ rouge-apple-fwextract    852     variants/apple/fwextract.bst
 rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-portal             person   services/portal/portal.bst
+rouge-power              person   services/power/power.bst
+rouge-now-playing        person   services/now-playing/now-playing.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
@@ -44,6 +46,7 @@ reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
 reserved rouge-flatpak-remotes
+reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
@@ -53,6 +56,7 @@ reserved rouge-mtest
 reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin
+reserved rouge-sleep
 reserved rouge-test
 reserved rouge-update
 reserved rouge-zram-setup

@@ -382,6 +382,7 @@ struct Book {
 #[derive(Default)]
 struct Afterwards {
     replies: Vec<(Reply<Answer>, Answer)>,
+    #[allow(clippy::type_complexity, reason = "a reply and what it is given, as `replies`")]
     lists: Vec<(Reply<Result<Listed, Answer>>, Result<Listed, Answer>)>,
     closed: Vec<Choice>,
 }
@@ -938,9 +939,9 @@ mod tests {
             is_refused
         };
         let names = ("names", Field::Names(vec![b"a".to_vec()]));
-        assert!(refused(&ALL[..2], "open", &[folders.clone()]) && !refused(&ALL[2..3], "open", &[folders]));
+        assert!(refused(&ALL[..2], "open", std::slice::from_ref(&folders)) && !refused(&ALL[2..3], "open", &[folders]));
         assert!(refused(&["save"], "open", &[]) && refused(&["openFiles"], "save", &[]) && refused(&["save"], "saveSeveral", &[names]));
-        assert!(refused(&ALL[..6], "open", &[filtered.clone()]) && !refused(&ALL, "open", &[filtered]));
+        assert!(refused(&ALL[..6], "open", std::slice::from_ref(&filtered)) && !refused(&ALL, "open", &[filtered]));
         // An empty list is no filter.
         assert!(!refused(&["openFiles"], "open", &[("filters", filters(0, 0, ""))]));
         assert_eq!(Serves::from_words(&["print".into()]), Err("print".into()));
@@ -1046,23 +1047,27 @@ mod tests {
         assert!(matches!(fourth.try_recv(), Ok(Answer::Chosen(_, Some(1)))));
     }
 
-    /// Whether the folder of a choice is closed: the other end of a pipe says so.
-    fn watched() -> (Choice, std::fs::File) {
-        use std::os::fd::FromRawFd;
-        let mut ends = [0; 2];
-        // SAFETY: the call fills two descriptors, which are then owned here alone.
-        let (read, write) = unsafe {
-            assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
-            libc::fcntl(ends[1], libc::F_SETFL, libc::O_NONBLOCK);
-            (std::fs::File::from_raw_fd(ends[0]), std::fs::File::from_raw_fd(ends[1]))
+    /// A choice, and whether this process has closed the descriptor of its folder. An end of a pipe stands for
+    /// the folder: no two pipes are one file, so a file that another test opens at the same number is told
+    /// apart. Whether anyone at all still holds the pipe is not asked: a child that another test starts
+    /// meanwhile has a copy of every descriptor for a moment, or for as long as it runs.
+    fn watched() -> (Choice, impl Fn() -> bool) {
+        use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+        fn file_at(number: RawFd) -> Option<(libc::dev_t, libc::ino_t)> {
+            // SAFETY: a zeroed `stat` is a value of it, and the call writes that one alone.
+            let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+            (unsafe { libc::fstat(number, &mut stat) } == 0).then_some((stat.st_dev, stat.st_ino))
+        }
+        let (end, other) = std::io::pipe().expect("a pipe");
+        let folder = OwnedFd::from(end);
+        let number = folder.as_raw_fd();
+        let made = file_at(number).expect("open");
+        let is_closed = move || {
+            // Kept, so that the pipe lasts and no other file can be taken for it.
+            let _kept = &other;
+            file_at(number) != Some(made)
         };
-        (Choice { folder: read.into(), items: Vec::new() }, write)
-    }
-
-    fn is_closed(mut end: &std::fs::File) -> bool {
-        use std::io::Write;
-        // Rust's programs ignore SIGPIPE: the write says EPIPE.
-        end.write(b"a").is_err()
+        (Choice { folder, items: Vec::new() }, is_closed)
     }
 
     #[test]
@@ -1071,9 +1076,9 @@ mod tests {
         scene.serve(&ALL);
         for (id, end) in [("1", 0), ("2", 1), ("3", 2), ("4", 3), ("5", 4)] {
             let _answer = scene.given(id);
-            let (choice, folder) = watched();
+            let (choice, is_closed) = watched();
             let attempt = scene.requests.attempt(id).expect("an attempt");
-            assert!(scene.requests.hold(id, attempt, choice) && !is_closed(&folder));
+            assert!(scene.requests.hold(id, attempt, choice) && !is_closed());
             match end {
                 0 => _ = scene.requests.attempt(id),
                 1 => scene.requests.close(id),
@@ -1081,10 +1086,10 @@ mod tests {
                 3 => assert!(scene.requests.settle(id, Settled::Chosen { attempt: attempt + 1, filter: None }).is_err()),
                 _ => scene.requests.service_gone(),
             }
-            assert!(is_closed(&folder), "{end}");
+            assert!(is_closed(), "{end}");
         }
-        let (choice, folder) = watched();
-        assert!(!scene.requests.hold("1", 1, choice) && is_closed(&folder));
+        let (choice, is_closed) = watched();
+        assert!(!scene.requests.hold("1", 1, choice) && is_closed());
     }
 
     fn list(of: &[(&str, Dialog)]) -> Vec<(String, Dialog)> {

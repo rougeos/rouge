@@ -1,12 +1,14 @@
 //! The calls of Flatpak's library that the service makes, and nothing else
 //! of it. Declared here by hand: the published bindings (`libflatpak`, MIT)
-//! bring some forty crates for these fifty functions, and know none that
-//! our own patches add (`flatpak_get_permissions_here`, patch 0006). Every `unsafe` of the service but the kernel's is in
-//! this file. No call is given a cancellable: see worker.rs.
+//! bring some forty crates for these ninety functions, and know none that
+//! our own patches add (`flatpak_get_permissions_here`, patch 0006). Every
+//! `unsafe` of the service but the kernel's is in this file. No call is given
+//! a cancellable: see worker.rs.
 //! The declarations are Flatpak 1.18.6's (`common/flatpak-*.h`).
 
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut, NonNull};
 use std::sync::Once;
@@ -36,6 +38,13 @@ mod ffi {
     pub type Texts = *mut *mut c_char;
     pub type Print = extern "C" fn(Text);
 
+    #[repr(C)]
+    pub struct GList {
+        pub data: *mut c_void,
+        pub next: *mut GList,
+        pub previous: *mut GList,
+    }
+
     #[link(name = "glib-2.0")]
     extern "C" {
         pub fn g_error_free(e: *mut GError);
@@ -46,6 +55,16 @@ mod ffi {
         pub fn g_bytes_unref(b: *mut c_void);
         pub fn g_strfreev(texts: Texts);
         pub fn g_set_printerr_handler(f: Option<Print>) -> Option<Print>;
+        pub fn g_set_print_handler(f: Option<Print>) -> Option<Print>;
+        pub fn g_list_free(l: *mut GList);
+        pub fn g_variant_new_from_data(kind: Text, data: *const c_void, size: usize, is_trusted: c_int, free: *const c_void, d: *mut c_void) -> *mut c_void;
+        pub fn g_variant_ref_sink(v: *mut c_void) -> *mut c_void;
+        pub fn g_variant_unref(v: *mut c_void);
+        pub fn g_variant_get_child_value(v: *mut c_void, i: usize) -> *mut c_void;
+        pub fn g_variant_lookup_value(v: *mut c_void, key: Text, kind: Text) -> *mut c_void;
+        pub fn g_variant_get_string(v: *mut c_void, size: *mut usize) -> Text;
+        pub fn g_variant_get_uint64(v: *mut c_void) -> u64;
+        pub fn g_key_file_ref(f: File) -> File;
         pub fn g_key_file_new() -> File;
         pub fn g_key_file_unref(f: File);
         pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
@@ -60,18 +79,28 @@ mod ffi {
     extern "C" {
         pub fn g_object_ref(o: Object) -> Object;
         pub fn g_object_unref(o: Object);
+        pub fn g_signal_connect_data(o: Object, signal: Text, f: *const c_void, data: *mut c_void, free: *const c_void, flags: c_int) -> std::ffi::c_ulong;
     }
     #[link(name = "gio-2.0")]
     extern "C" {
         pub fn g_file_new_for_path(path: Text) -> Object;
         pub fn g_file_get_path(f: Object) -> *mut c_char;
     }
+    #[link(name = "ostree-1")]
+    extern "C" {
+        pub fn ostree_repo_new(path: Object) -> Object;
+        pub fn ostree_repo_open(r: Object, c: Object, e: Failure) -> c_int;
+        pub fn ostree_repo_resolve_rev(r: Object, name: Text, may_fail: c_int, commit: *mut *mut c_char, e: Failure) -> c_int;
+        pub fn ostree_repo_has_object(r: Object, kind: c_int, commit: Text, has: *mut c_int, c: Object, e: Failure) -> c_int;
+        pub fn ostree_repo_set_ref_immediate(r: Object, source: Text, piece: Text, commit: Text, c: Object, e: Failure) -> c_int;
+    }
     #[link(name = "flatpak")]
     extern "C" {
         pub fn flatpak_get_default_arch() -> Text;
-        pub fn flatpak_get_system_installations(c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_new_for_path(path: Object, is_user: c_int, c: Object, e: Failure) -> Object;
+        pub fn flatpak_installation_get_default_languages(i: Object, e: Failure) -> Texts;
         pub fn flatpak_installation_list_installed_refs(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
+        pub fn flatpak_installation_list_unused_refs(i: Object, arch: *const c_char, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remotes(i: Object, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remote_refs_sync_full(i: Object, remote: Text, flags: c_int, c: Object, e: Failure) -> *mut GPtrArray;
         pub fn flatpak_installation_list_remote_related_refs_sync(i: Object, remote: Text, r: Text, c: Object, e: Failure) -> *mut GPtrArray;
@@ -106,9 +135,37 @@ mod ffi {
         pub fn flatpak_remote_ref_get_metadata(r: Object) -> *mut c_void;
         pub fn flatpak_related_ref_should_download(r: Object) -> c_int;
         pub fn flatpak_related_ref_get_subpaths(r: Object) -> *const Text;
+        pub fn flatpak_installed_ref_get_subpaths(r: Object) -> *const Text;
         pub fn flatpak_instance_get_all() -> *mut GPtrArray;
         pub fn flatpak_instance_get_app(i: Object) -> Text;
+        pub fn flatpak_instance_get_branch(i: Object) -> Text;
+        pub fn flatpak_instance_get_commit(i: Object) -> Text;
         pub fn flatpak_instance_is_running(i: Object) -> c_int;
+        pub fn flatpak_installation_cleanup_local_refs_sync(i: Object, c: Object, e: Failure) -> c_int;
+        pub fn flatpak_installation_prune_local_repo(i: Object, c: Object, e: Failure) -> c_int;
+        pub fn flatpak_transaction_new_for_installation(i: Object, c: Object, e: Failure) -> Object;
+        pub fn flatpak_transaction_set_no_interaction(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_no_deploy(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_no_pull(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_prune(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_auto_pin(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_related(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_add_dependency_source(t: Object, i: Object);
+        pub fn flatpak_transaction_add_install(t: Object, remote: Text, r: Text, paths: *const Text, e: Failure) -> c_int;
+        pub fn flatpak_transaction_add_update(t: Object, r: Text, paths: *const Text, commit: Text, e: Failure) -> c_int;
+        pub fn flatpak_transaction_add_uninstall(t: Object, r: Text, e: Failure) -> c_int;
+        pub fn flatpak_transaction_run(t: Object, c: Object, e: Failure) -> c_int;
+        pub fn flatpak_transaction_get_operations(t: Object) -> *mut GList;
+        pub fn flatpak_transaction_operation_get_operation_type(o: Object) -> c_int;
+        pub fn flatpak_transaction_operation_get_ref(o: Object) -> Text;
+        pub fn flatpak_transaction_operation_get_remote(o: Object) -> Text;
+        pub fn flatpak_transaction_operation_get_commit(o: Object) -> Text;
+        pub fn flatpak_transaction_operation_get_download_size(o: Object) -> u64;
+        pub fn flatpak_transaction_operation_get_subpaths(o: Object) -> *const Text;
+        pub fn flatpak_transaction_operation_get_metadata(o: Object) -> File;
+        pub fn flatpak_transaction_progress_set_update_frequency(p: Object, milliseconds: c_uint);
+        pub fn flatpak_transaction_progress_get_status(p: Object) -> *mut c_char;
+        pub fn flatpak_transaction_progress_get_progress(p: Object) -> c_int;
         pub fn flatpak_get_permissions_here(app: Text, metadata: File, gets: *mut File, refused: *mut File, e: Failure) -> c_int;
     }
 }
@@ -268,6 +325,17 @@ pub struct Piece {
 }
 
 impl Piece {
+    /// A name as it is written above; None for anything else.
+    pub fn read(name: &str) -> Option<Piece> {
+        let (kind, rest) = name.split_once('/')?;
+        let kind = match kind {
+            "app" => Kind::App,
+            "runtime" => Kind::Runtime,
+            _ => return None,
+        };
+        Piece::runtime(rest).map(|p| Piece { kind, ..p })
+    }
+
     /// A runtime as an app names it: `id/arch/branch`. Flatpak takes no
     /// other form there, so `app/id/arch/branch` is none.
     pub fn runtime(named: &str) -> Option<Piece> {
@@ -297,6 +365,10 @@ impl std::fmt::Display for Piece {
     }
 }
 
+/// The end of a translation's name, which begins with the name of what it
+/// translates.
+const TRANSLATION: &str = ".Locale";
+
 /// An installed app or runtime.
 pub struct Installed {
     pub piece: Piece,
@@ -306,12 +378,35 @@ pub struct Installed {
     pub disk: u64,
     /// Of an app's installed branches, the one that runs.
     pub is_current: bool,
+    /// The parts of it that are here; all of it when empty.
+    pub paths: Vec<String>,
     pub name: Option<String>,
     pub version: Option<String>,
     object: Object,
 }
 
 impl Installed {
+    /// Whether these parts of it are here. None is all of it.
+    pub fn has(&self, paths: &[String]) -> bool {
+        self.paths.is_empty() || !paths.is_empty() && paths.iter().all(|p| self.paths.contains(p))
+    }
+
+    pub fn is_translation(&self) -> bool {
+        self.piece.kind == Kind::Runtime && self.piece.id.ends_with(TRANSLATION)
+    }
+
+    /// Whether it is a translation without one of these languages: then its
+    /// update takes that language too, as the same build.
+    pub fn lacks(&self, languages: &[String]) -> bool {
+        self.is_translation() && !self.has(languages)
+    }
+
+    /// Whether it is the translation of this app.
+    pub fn translates(&self, app: &Installed) -> bool {
+        let (its, of) = (&self.piece, &app.piece);
+        (its.kind, of.kind, &its.arch, &its.branch, &self.source) == (Kind::Runtime, Kind::App, &of.arch, &of.branch, &app.source) && its.id.strip_suffix(TRANSLATION) == Some(&of.id)
+    }
+
     /// The app's own file of what it is and asks for, of this very build.
     pub fn metadata(&self) -> Result<Vec<u8>, Error> {
         // SAFETY: a live FlatpakInstalledRef; the GBytes is ours, freed once.
@@ -380,21 +475,100 @@ pub fn arch() -> String {
     unsafe { text(ffi::flatpak_get_default_arch()) }.unwrap_or_default()
 }
 
-/// The ids of the apps that are open.
-pub fn running() -> Vec<String> {
+/// An app that is open: one start of it, and the build that it is of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Running {
+    pub id: String,
+    pub branch: String,
+    /// Empty when Flatpak's note of the start does not say.
+    pub commit: String,
+}
+
+pub fn running() -> Vec<Running> {
     // SAFETY: an array of FlatpakInstance that is ours; their texts are
     // their own.
     let Some(all) = NonNull::new(unsafe { ffi::flatpak_instance_get_all() }) else { return Vec::new() };
     let is_open = |i: &Object| unsafe { ffi::flatpak_instance_is_running(i.ptr()) != 0 };
-    objects(all).iter().filter(|i| is_open(i)).filter_map(|i| unsafe { text(ffi::flatpak_instance_get_app(i.ptr())) }).collect()
+    let open = objects(all).into_iter().filter(is_open).filter_map(|i| unsafe {
+        let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(i.ptr()));
+        let id = get(ffi::flatpak_instance_get_app)?;
+        Some(Running { id, branch: get(ffi::flatpak_instance_get_branch).unwrap_or_default(), commit: get(ffi::flatpak_instance_get_commit).unwrap_or_default() })
+    });
+    open.collect()
+}
+
+/// What Flatpak wrote beside a build when it put it in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Build {
+    pub commit: String,
+    /// When the build was made, in seconds since 1970.
+    pub date: u64,
+    pub version: Option<String>,
+}
+
+/// A GVariant that is ours.
+struct Variant(NonNull<c_void>);
+
+impl Drop for Variant {
+    fn drop(&mut self) {
+        // SAFETY: the reference is ours, given back once.
+        unsafe { ffi::g_variant_unref(self.0.as_ptr()) }
+    }
+}
+
+impl Build {
+    /// From a build's own folder: its file `deploy`, a GVariant of the source,
+    /// the commit, the parts, the size and a dictionary.
+    pub fn read(folder: &Path) -> Option<Build> {
+        use std::io::Read;
+        let mut data = Vec::new();
+        std::fs::File::open(folder.join("deploy")).ok()?.take(1 << 20).read_to_end(&mut data).ok()?;
+        // SAFETY: the bytes outlive the variant, which is not trusted to be
+        // well formed: what does not fit its type reads as empty. Each value
+        // taken out of it is ours, and its text is copied before it goes.
+        unsafe {
+            let whole = ffi::g_variant_new_from_data(c"(ssasta{sv})".as_ptr(), data.as_ptr().cast(), data.len(), 0, null(), null_mut());
+            let whole = Variant(NonNull::new(ffi::g_variant_ref_sink(whole))?);
+            let child = |i| NonNull::new(ffi::g_variant_get_child_value(whole.0.as_ptr(), i)).map(Variant);
+            let (commit, more) = (child(1)?, child(4)?);
+            let find = |key: &CStr, kind: &CStr| NonNull::new(ffi::g_variant_lookup_value(more.0.as_ptr(), key.as_ptr(), kind.as_ptr())).map(Variant);
+            Some(Build {
+                commit: text(ffi::g_variant_get_string(commit.0.as_ptr(), null_mut())).filter(|c| !c.is_empty())?,
+                date: ffi::g_variant_get_uint64(find(c"timestamp", c"t")?.0.as_ptr()).min(SIZE_MAX),
+                version: find(c"appdata-version", c"s").and_then(|v| text(ffi::g_variant_get_string(v.0.as_ptr(), null_mut()))),
+            })
+        }
+    }
+}
+
+/// From here on what the library prints for a person goes to the journal: a
+/// worker's standard output carries its answers.
+pub fn print_to_the_journal() {
+    extern "C" fn hear(words: *const c_char) {
+        // SAFETY: a text of the library's, through this call.
+        eprint!("{}", unsafe { text(words) }.unwrap_or_default());
+    }
+    // SAFETY: a function of the kind GLib calls.
+    unsafe { ffi::g_set_print_handler(Some(hear)) };
+}
+
+/// Prints as the library does in the middle of its work.
+#[cfg(test)]
+pub fn print_as_the_library(words: &str) {
+    extern "C" {
+        fn g_print(format: *const c_char, ...);
+    }
+    // SAFETY: a format for one text, and the text.
+    unsafe { g_print(c"%s\n".as_ptr(), name(words).as_ptr()) };
 }
 
 /// One place where apps are installed.
 pub struct Installation(Object);
 
 impl Installation {
-    /// The one at a path, as a person's own. Made anew for each call: it
-    /// keeps what it read of its sources.
+    /// The one at a path, as a person's own: for that Flatpak never asks its
+    /// system helper. Made anew for each call: it keeps what it read of its
+    /// sources.
     pub fn at(path: &Path) -> Result<Installation, Error> {
         let path = name(&path.to_string_lossy());
         // SAFETY: never null; the reference is ours.
@@ -402,10 +576,21 @@ impl Installation {
         call(|e| unsafe { ffi::flatpak_installation_new_for_path(file.ptr(), 1, null_mut(), e) }).map(|i| Installation(Object(i)))
     }
 
-    /// The image's.
-    pub fn of_image() -> Result<Vec<Installation>, Error> {
-        let all = call(|e| unsafe { ffi::flatpak_get_system_installations(null_mut(), e) })?;
-        Ok(objects(all).into_iter().map(Installation).collect())
+    /// The runtimes and extensions that nothing here needs. One that the
+    /// person installed by its name in a terminal is not among them.
+    pub fn unused(&self) -> Result<Vec<Piece>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_installation_list_unused_refs(self.0.ptr(), null(), null_mut(), e) })?;
+        Ok(objects(all).iter().map(Piece::of).collect())
+    }
+
+    /// The person's languages, as the parts of a translation. None is all of
+    /// them.
+    pub fn languages(&self) -> Result<Vec<String>, Error> {
+        let all = call(|e| unsafe { ffi::flatpak_installation_get_default_languages(self.0.ptr(), e) })?;
+        // SAFETY: a list that is ours.
+        let all = unsafe { texts(all.as_ptr()) };
+        // One that somebody set may have its slash already.
+        Ok(all.into_iter().map(|l| if l.starts_with('/') { l } else { format!("/{l}") }).collect())
     }
 
     pub fn installed(&self) -> Result<Vec<Installed>, Error> {
@@ -415,8 +600,10 @@ impl Installation {
             .map(|o| {
                 // SAFETY: a live FlatpakInstalledRef; its texts are its own.
                 unsafe {
+                    let paths = ffi::flatpak_installed_ref_get_subpaths(o.ptr());
                     Installed {
                         piece: Piece::of(&o),
+                        paths: if paths.is_null() { Vec::new() } else { (0..).map_while(|i| text(*paths.add(i))).collect() },
                         commit: text(ffi::flatpak_ref_get_commit(o.ptr())).unwrap_or_default(),
                         source: text(ffi::flatpak_installed_ref_get_origin(o.ptr())).unwrap_or_default(),
                         disk: ffi::flatpak_installed_ref_get_installed_size(o.ptr()).min(SIZE_MAX),
@@ -488,6 +675,45 @@ impl Installation {
             .collect())
     }
 
+    /// Lets go of every build that is of nothing in place. Flatpak takes none
+    /// of its locks for this.
+    pub fn let_go_of_the_rest(&self) -> Result<(), Error> {
+        did(|e| unsafe { ffi::flatpak_installation_cleanup_local_refs_sync(self.0.ptr(), null_mut(), e) })
+    }
+
+    /// Takes away what no build needs any more. Flatpak takes `repo-lock` for
+    /// it, and does nothing while somebody has it.
+    pub fn prune(&self) -> Result<(), Error> {
+        did(|e| unsafe { ffi::flatpak_installation_prune_local_repo(self.0.ptr(), null_mut(), e) })
+    }
+
+    /// Points Flatpak's repository at the builds that are in place again, where
+    /// a newer one came and nobody put it there: `let_go_of_the_rest` takes that
+    /// one. Without this it would take the one in place, and the next update
+    /// would download all of the app. To be called with `repo-lock` held alone.
+    pub fn let_go(&self, repo: &Path) -> Result<(), Error> {
+        const COMMIT: c_int = 4;
+        let path = CString::new(repo.as_os_str().as_bytes()).unwrap_or_default();
+        // SAFETY: both give an object that is ours.
+        let repo = unsafe { NonNull::new(ffi::g_file_new_for_path(path.as_ptr())).map(Object).and_then(|f| NonNull::new(ffi::ostree_repo_new(f.ptr())).map(Object)) };
+        let Some(repo) = repo else { return Ok(()) };
+        did(|e| unsafe { ffi::ostree_repo_open(repo.ptr(), null_mut(), e) })?;
+        for i in self.installed()? {
+            let (source, piece, commit) = (name(&i.source), name(&i.piece.to_string()), name(&i.commit));
+            let (mut now, mut has) = (null_mut(), 0);
+            did(|e| unsafe { ffi::ostree_repo_resolve_rev(repo.ptr(), name(&format!("{}:{}", i.source, i.piece)).as_ptr(), 1, &mut now, e) })?;
+            // SAFETY: a text that is ours, or none.
+            if unsafe { taken(now) }.is_none_or(|now| now == i.commit) {
+                continue;
+            }
+            did(|e| unsafe { ffi::ostree_repo_has_object(repo.ptr(), COMMIT, commit.as_ptr(), &mut has, null_mut(), e) })?;
+            if has != 0 {
+                did(|e| unsafe { ffi::ostree_repo_set_ref_immediate(repo.ptr(), source.as_ptr(), piece.as_ptr(), commit.as_ptr(), null_mut(), e) })?;
+            }
+        }
+        Ok(())
+    }
+
     /// Fetches a source's catalogue, and says whether it is another one.
     /// `on_progress` is called on this thread, with the percent and the
     /// library's own words, which change with every byte that comes.
@@ -511,6 +737,210 @@ impl Installation {
             )
         })?;
         Ok(changed != 0)
+    }
+}
+
+/// What a transaction does with a piece.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Install,
+    Update,
+    Remove,
+}
+
+/// One step of a transaction's plan.
+pub struct Operation {
+    pub act: Act,
+    pub piece: Piece,
+    pub source: String,
+    pub commit: String,
+    pub download: u64,
+    /// The parts of it that are taken; all of it when empty.
+    pub paths: Vec<String>,
+    /// What the piece says of itself, when the source says it.
+    pub metadata: Option<KeyFile>,
+}
+
+/// What a transaction asks and tells while it runs, on the thread that runs
+/// it.
+pub trait Watcher {
+    /// A runtime that several sources have: which of them. None: no one.
+    fn choose(&mut self, _sources: &[String]) -> Option<usize> {
+        None
+    }
+    /// The whole plan, before anything of it is done. False ends it here.
+    fn is_ready(&mut self, plan: &[Operation]) -> bool;
+    /// Something came of this piece: how far it is, in percent.
+    fn came(&mut self, _piece: &str, _percent: u32) {}
+    fn failed(&mut self, piece: &str, error: &Error) -> bool;
+}
+
+/// Which half of the work a transaction does (T516).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+    /// Downloads and checks, and puts nothing in place.
+    Pull,
+    /// Puts in place what is here, and removes. Downloads nothing.
+    Place,
+}
+
+/// Installs, updates and removals that belong together.
+pub struct Transaction(Object);
+
+/// A list of texts for the library, which copies it. An empty one is null:
+/// everything.
+fn paths_of(paths: &[String]) -> (Vec<CString>, Vec<*const c_char>) {
+    let texts: Vec<CString> = paths.iter().map(|p| name(p)).collect();
+    let list = texts.iter().map(|t| t.as_ptr()).chain([null()]).collect();
+    (texts, list)
+}
+
+impl Transaction {
+    /// `also` is an installation whose runtimes count as being here.
+    pub fn new(installation: &Installation, half: Half, also: Option<&Installation>) -> Result<Transaction, Error> {
+        let t = call(|e| unsafe { ffi::flatpak_transaction_new_for_installation(installation.0.ptr(), null_mut(), e) }).map(Object)?;
+        // SAFETY: a live transaction, here and below.
+        unsafe {
+            ffi::flatpak_transaction_set_no_interaction(t.ptr(), 1);
+            // Else a runtime that is installed by its name stays for ever.
+            ffi::flatpak_transaction_set_disable_auto_pin(t.ptr(), 1);
+            // Done after each job, when nothing waits between the halves.
+            ffi::flatpak_transaction_set_disable_prune(t.ptr(), 1);
+            match half {
+                Half::Pull => ffi::flatpak_transaction_set_no_deploy(t.ptr(), 1),
+                Half::Place => {
+                    ffi::flatpak_transaction_set_no_pull(t.ptr(), 1);
+                    // It is told each piece by its name.
+                    ffi::flatpak_transaction_set_disable_related(t.ptr(), 1);
+                }
+            }
+            if let Some(also) = also {
+                ffi::flatpak_transaction_add_dependency_source(t.ptr(), also.0.ptr());
+            }
+        }
+        Ok(Transaction(t))
+    }
+
+    pub fn install(&self, source: &str, piece: &str, paths: &[String]) -> Result<(), Error> {
+        let (source, piece, (_texts, list)) = (name(source), name(piece), paths_of(paths));
+        let list = if paths.is_empty() { null() } else { list.as_ptr() };
+        did(|e| unsafe { ffi::flatpak_transaction_add_install(self.0.ptr(), source.as_ptr(), piece.as_ptr(), list, e) })
+    }
+
+    /// With `paths` those parts of it, or all when there is none; without, the
+    /// parts that are here and those of the account's languages.
+    pub fn update(&self, piece: &str, paths: Option<&[String]>) -> Result<(), Error> {
+        let (piece, (_texts, list)) = (name(piece), paths_of(paths.unwrap_or_default()));
+        let list = if paths.is_none() { null() } else { list.as_ptr() };
+        did(|e| unsafe { ffi::flatpak_transaction_add_update(self.0.ptr(), piece.as_ptr(), list, null(), e) })
+    }
+
+    pub fn remove(&self, piece: &str) -> Result<(), Error> {
+        let piece = name(piece);
+        did(|e| unsafe { ffi::flatpak_transaction_add_uninstall(self.0.ptr(), piece.as_ptr(), e) })
+    }
+
+    /// The plan of a transaction that is alive.
+    unsafe fn plan(transaction: *mut c_void) -> Vec<Operation> {
+        let mut plan = Vec::new();
+        // SAFETY: a list that is ours, of operations that are each ours; their
+        // texts, their paths and their metadata are their own.
+        unsafe {
+            let first = ffi::flatpak_transaction_get_operations(transaction);
+            let mut l = first;
+            while !l.is_null() {
+                if let Some(o) = NonNull::new((*l).data).map(Object) {
+                    let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(o.ptr())).unwrap_or_default();
+                    let act = match ffi::flatpak_transaction_operation_get_operation_type(o.ptr()) {
+                        1 => Act::Update,
+                        3 => Act::Remove,
+                        _ => Act::Install,
+                    };
+                    let paths = ffi::flatpak_transaction_operation_get_subpaths(o.ptr());
+                    let metadata = NonNull::new(ffi::flatpak_transaction_operation_get_metadata(o.ptr()));
+                    // One whose name cannot be read has no commit either, and
+                    // is refused by whoever reads the plan.
+                    let nothing = Piece { kind: Kind::Runtime, id: String::new(), arch: String::new(), branch: String::new() };
+                    plan.push(Operation {
+                        act,
+                        piece: Piece::read(&get(ffi::flatpak_transaction_operation_get_ref)).unwrap_or(nothing),
+                        source: get(ffi::flatpak_transaction_operation_get_remote),
+                        commit: get(ffi::flatpak_transaction_operation_get_commit),
+                        download: ffi::flatpak_transaction_operation_get_download_size(o.ptr()).min(SIZE_MAX),
+                        paths: if paths.is_null() { Vec::new() } else { (0..).map_while(|i| text(*paths.add(i))).collect() },
+                        metadata: metadata.and_then(|m| NonNull::new(ffi::g_key_file_ref(m.as_ptr()))).map(KeyFile),
+                    });
+                }
+                l = (*l).next;
+            }
+            ffi::g_list_free(first);
+        }
+        plan
+    }
+
+    /// Runs it to its end. A transaction with nothing to do ends well, and
+    /// asks nothing.
+    pub fn run<W: Watcher>(self, watcher: &mut W) -> Result<(), Error> {
+        struct Run<'a, W> {
+            watcher: &'a mut W,
+            piece: String,
+            words: String,
+        }
+        // SAFETY: each `data` below is the one `Run`, alive and lent to no one
+        // else while the library's call runs. The library calls back on this
+        // thread, one at a time.
+        extern "C" fn choose<W: Watcher>(_: *mut c_void, _: *const c_char, _: *const c_char, sources: *const *const c_char, data: *mut c_void) -> c_int {
+            unsafe {
+                let sources: Vec<String> = (0..).map_while(|i| text(*sources.add(i))).collect();
+                (*data.cast::<Run<W>>()).watcher.choose(&sources).map_or(-1, |i| i as c_int)
+            }
+        }
+        extern "C" fn ready<W: Watcher>(transaction: *mut c_void, data: *mut c_void) -> c_int {
+            unsafe {
+                let plan = Transaction::plan(transaction);
+                (*data.cast::<Run<W>>()).watcher.is_ready(&plan) as c_int
+            }
+        }
+        extern "C" fn begin<W: Watcher>(_: *mut c_void, o: *mut c_void, progress: *mut c_void, data: *mut c_void) {
+            unsafe {
+                (*data.cast::<Run<W>>()).piece = text(ffi::flatpak_transaction_operation_get_ref(o)).unwrap_or_default();
+                ffi::flatpak_transaction_progress_set_update_frequency(progress, 250);
+                ffi::g_signal_connect_data(progress, c"changed".as_ptr(), came::<W> as *const c_void, data, null(), 0);
+            }
+        }
+        extern "C" fn came<W: Watcher>(progress: *mut c_void, data: *mut c_void) {
+            unsafe {
+                let run = &mut *data.cast::<Run<W>>();
+                // The library may repeat itself about a source that hangs.
+                let words = taken(ffi::flatpak_transaction_progress_get_status(progress)).unwrap_or_default();
+                if words != run.words {
+                    run.words = words;
+                    let percent = ffi::flatpak_transaction_progress_get_progress(progress).clamp(0, 100) as u32;
+                    run.watcher.came(&run.piece, percent);
+                }
+            }
+        }
+        extern "C" fn failed<W: Watcher>(_: *mut c_void, o: *mut c_void, e: *const ffi::GError, _: c_int, data: *mut c_void) -> c_int {
+            unsafe {
+                let error = Error {
+                    domain: text(ffi::g_quark_to_string((*e).domain)).unwrap_or_default(),
+                    code: (*e).code,
+                    message: text((*e).message).unwrap_or_default(),
+                };
+                let piece = text(ffi::flatpak_transaction_operation_get_ref(o)).unwrap_or_default();
+                (*data.cast::<Run<W>>()).watcher.failed(&piece, &error) as c_int
+            }
+        }
+        let mut run = Run { watcher, piece: String::new(), words: String::new() };
+        // Dropped before `run`, which its handlers point at.
+        let transaction = self;
+        let data = (&mut run as *mut Run<W>).cast();
+        let on = |signal: &CStr, f: *const c_void| unsafe { ffi::g_signal_connect_data(transaction.0.ptr(), signal.as_ptr(), f, data, null(), 0) };
+        on(c"choose-remote-for-ref", choose::<W> as *const c_void);
+        on(c"ready", ready::<W> as *const c_void);
+        on(c"new-operation", begin::<W> as *const c_void);
+        on(c"operation-error", failed::<W> as *const c_void);
+        did(|e| unsafe { ffi::flatpak_transaction_run(transaction.0.ptr(), null_mut(), e) })
     }
 }
 

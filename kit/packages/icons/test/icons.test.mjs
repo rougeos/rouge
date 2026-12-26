@@ -190,3 +190,25 @@ test("the faint parts are shown in the SVG files as strong as the renderer draws
     assert.ok(opacities.length && opacities.every((x) => x === strength), `${name}: ${opacities}, the renderer's ${strength}`);
   }
 });
+
+const AT_82 = "M3 5.125H17.5A2.875 2.875 0 0 1 20.375 8V16A2.875 2.875 0 0 1 17.5 18.875H3A2.875 2.875 0 0 1 0.125 16V8A2.875 2.875 0 0 1 3 5.125ZM3 6.875A1.125 1.125 0 0 0 1.875 8V16A1.125 1.125 0 0 0 3 17.125H17.5A1.125 1.125 0 0 0 18.625 16V8A1.125 1.125 0 0 0 17.5 6.875ZM22.5 9.125H22.5A0.875 0.875 0 0 1 23.375 10V14A0.875 0.875 0 0 1 22.5 14.875H22.5A0.875 0.875 0 0 1 21.625 14V10A0.875 0.875 0 0 1 22.5 9.125ZM3.625 8.125H14.31A0.5 0.5 0 0 1 14.81 8.625V15.375A0.5 0.5 0 0 1 14.31 15.875H3.625A0.5 0.5 0 0 1 3.125 15.375V8.625A0.5 0.5 0 0 1 3.625 8.125Z";
+
+test("the battery is drawn to its level", async () => {
+  const { batteryLevel } = await import("../src/batteryLevel.ts");
+  // The menu bar's at 82%, as it was drawn before the set had it (T430).
+  const at82 = batteryLevel(82, false);
+  assert.equal(at82.o, "");
+  assert.equal(at82.f, AT_82);
+  // The bar is the last part: its right edge moves with the level, and only that.
+  const right = (level) => { const f = batteryLevel(level, false).f; return Number(f.slice(f.lastIndexOf("M")).match(/H([\d.]+)A/)[1]); };
+  const levels = [1, 10, 50, 99, 100].map(right);
+  assert.deepEqual(levels, [...levels].sort((a, b) => a - b));
+  assert.equal(batteryLevel(0, false).f.match(/M/g).length, 3, "no bar at zero");
+  assert.equal(batteryLevel(1, false).f.match(/M/g).length, 4, "a bar at 1%");
+  assert.equal(batteryLevel(140, false).f, batteryLevel(100, false).f);
+  assert.equal(batteryLevel(-5, false).f, batteryLevel(0, false).f);
+  // Charging adds the bolt and changes nothing else.
+  assert.ok(batteryLevel(46, true).f.startsWith(batteryLevel(46, false).f));
+  assert.notEqual(batteryLevel(46, true).f, batteryLevel(46, false).f);
+  assert.notEqual(batteryLevel(82, false, 2).f, at82.f, "the stroke is the caller's");
+});

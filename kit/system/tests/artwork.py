@@ -14,7 +14,8 @@ player's scope and facts, the real decoder, and the unit's limits.
 The cases: a picture inside the message, for any player; a file in each of a sandboxed app's five
 folders; every file that is refused (another app's, above the folder, through a link at the end, in
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
-and, for each, that no decoder was started; every doubt about who the player is; the addresses not
+and, for each, that no decoder was started; a home whose top is root's (the rule for another owner's is
+a unit test, artwork/src/folder.rs); every doubt about who the player is; the addresses not
 followed; what the decoder is given; its answers that are not whole, or whole from one that then
 failed; one file the player writes its next song's picture into; a request for another song or
 address than the player says now; the requests that are not one; the caller closing, and the decoder
@@ -29,6 +30,9 @@ the run of the last; a song with none; the limits on starts under a player that 
 or its song all the time; answers that are not whole; no socket at all; and the helper at rest.
 """
 import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
 
 target = sys.argv[1]
 ARTWORK = os.path.join(target, "kit-system-fake-artwork")
@@ -244,12 +248,8 @@ class Helper:
         self.took = time.monotonic() - since
         return is_so
 
-    def threads(self):
-        out = 0
-        for tid in os.listdir(f"/proc/{self.proc.pid}/task"):
-            with open(f"/proc/{self.proc.pid}/task/{tid}/status") as f:
-                out += sum(int(l.split()[1]) for l in f if "ctxt_switches" in l)
-        return out
+    def switches(self):
+        return sum(switches(self.proc.pid).values())
 
     def end(self):
         self.proc.stdin.close()
@@ -576,6 +576,32 @@ try:
     got = [ask(player, a) for a in ("file:///tmp/cover.png", *at_home, f"file://{runtime}/app/{APP}/c.png")]
     report(got == [("A", 1), ("D", 1), ("C", 1), ("T", 1), ("R", 1)], "folders-again", str(got))
 
+    # A home whose top is root's, as on the system's image: /var/tmp is, and anyone may make a
+    # folder in it. `apps` there is made here or the case fails, so what is taken away is this run's.
+    root_home = "/var/tmp"
+    apps = os.path.join(root_home, "apps")
+    made = False
+    try:
+        assert os.stat(root_home).st_uid == 0 != os.getuid(), f"{root_home} is not root's, seen by an ordinary account"
+        os.mkdir(apps)
+        made = True
+        env["HOME"] = root_home
+        for name in ("data", "cache", "tmp"):
+            write(os.path.join(apps, APP, name, "c.png"), f"ok {name[0].upper()}".encode())
+        got = [ask(player, f"file://{apps}/{APP}/{name}/c.png") for name in ("data", "cache", "tmp")]
+        report(got == [("D", 1), ("C", 1), ("T", 1)], "root-home.folders", str(got))
+        # There as anywhere: the app's own folder replaced by a link to a person's.
+        os.rename(os.path.join(apps, APP), os.path.join(apps, "away"))
+        os.symlink(os.path.join(apps, "away"), os.path.join(apps, APP))
+        is_ = ask(player, f"file://{apps}/{APP}/data/c.png")
+        report(is_ == (None, 0), "root-home.folder-is-a-link", str(is_))
+    except (AssertionError, OSError) as error:
+        report(False, "root-home", str(error))
+    finally:
+        env["HOME"] = home
+        if made:
+            shutil.rmtree(apps)
+
     # Every doubt about who it is: no file, and the picture in its message still.
     stranger = subprocess.Popen(["sleep", "600"])
     ended = subprocess.Popen(["true"])
@@ -799,9 +825,10 @@ try:
         time.sleep(1)
     service.answer = None
 
-    n, switches = len(service.starts), helper.threads()
+    n, before = len(service.starts), helper.switches()
     helper.until(lambda: False, 10)
-    report(helper.threads() == switches and len(service.starts) == n, "asked.at-rest", f"{helper.threads() - switches} wakeups of any thread in 10 s, a player playing")
+    after = helper.switches()
+    report(after == before and len(service.starts) == n, "asked.at-rest", f"{after - before} wakeups of any thread in 10 s, a player playing")
     helper.watch("player.current")
     player.tell({"title": "Unwatched", "artUrl": inside(b"ok U")})
     helper.until(lambda: False, 0.5)

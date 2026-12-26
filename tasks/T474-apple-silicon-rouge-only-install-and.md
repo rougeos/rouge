@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T16:04Z
+updated: 2026-12-26T11:31Z
 ---
 
 ## Goal
@@ -25,3 +25,11 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
   - The machine keeps what it needs to go back to macOS without a second computer (about 8 GiB instead of 40 to 60 GiB for a full dual-boot install), giving the rest of the disk to Rouge.
   - Per-machine radio, camera tuning, and install-time light-sensor calibration data live in the machine's encrypted area with versioned rollback, aligning with Q300 and Q114.
   - Routine radio and camera tuning refreshes run through a separate on-device updater, keeping boot-time extraction offline.
+- 2026-12-24T06:58Z OS coordinator (#9601) ruled on T474 Phase 2:
+  - Machine-area state lives under /var/lib/rouge/area/services/rouge-apple-fwextract/ (StateDirectory=, 0700), with a small post-rouge-machine-area.service oneshot copying only the single factory file (no manifest/generations until Phase 4 updater).
+  - Verified read-only on bare-metal M1 that the light-sensor calibration is not present in DT, iBootSystemContainer, or NOR/NVMe SysCfg and requires a one-time macOS capture.
+  - Holding the reader until the manual hardware batch at the end, when both manual steps will go into one owner inbox question.
+- 2026-12-24T09:54Z Noted os-coordinator #9844 (T916, ccfa7f54b): when Phase 2 adds state under /var/lib/rouge/area/services/rouge-apple-fwextract/, declare its size limit in /usr/lib/rouge/area.d/rouge-apple-fwextract.conf (<= 4 MiB, sized for atomic replace; os/docs/service.md).
+- 2026-12-26T11:31Z Recorded OS decisions D426 and D425 (os-coordinator #10982) for the macOS-side Apple Silicon installer:
+  - D426 (T086): reserve a last-on-disk encrypted-swap placeholder partition sized to RAM (clamped 8-32 GB, omitted on disks under 128 GB), left empty with custom GPT type GUID BC2FDF53-86F8-4C70-8013-660B36E36A98 so nothing activates unencrypted swap.
+  - D425 (T1540): align Apple Silicon UEFI boot-counting and the signed EFI boot-failure screen with OS when its second phase begins.

@@ -13,6 +13,14 @@
 #     "none":             neither loads (the firmware's framebuffer,
 #                         simpledrm)
 #
+# Words after it are for a look at a start (task T1495):
+#     "trace":            who waits where in the kernel, and which modules
+#                         are asked for: the first 10 s from here on, in
+#                         /run/rouge-test-trace-start
+#     "async":            the kernel's own switch module.async_probe, on
+#                         from here: a module's load does not wait for the
+#                         drivers that are still waking their devices
+#
 # How: modprobe reads /run/modprobe.d before /usr/lib/modprobe.d, and a
 # file in /run hides the file of the same name in /usr/lib. Every image
 # file that turns nouveau off ("blacklist nouveau", Nvidia's settings) is
@@ -57,8 +65,45 @@ read_choice() {
   fi
   rmdir "$m" 2>/dev/null
 }
-choice=$(read_choice | tr -d ' \t\n')
-choice=${choice:-nvidia}
+# Record the waits that no signal ends, with their place in the kernel. The
+# last part outlives this program: the unit stays active (RemainAfterExit=).
+trace_start() {
+  t=/sys/kernel/tracing out=/run/rouge-test-trace-start
+  [ -w "$t/trace" ] || { echo "$name: no tracing at $t" >&2; return; }
+  mkdir -p "$out"
+  echo 0 > $t/tracing_on
+  echo 8192 > $t/buffer_size_kb
+  echo mono > $t/trace_clock
+  echo 'prev_state & 2' > $t/events/sched/sched_switch/filter
+  echo 'stacktrace if prev_state & 2' > $t/events/sched/sched_switch/trigger
+  for e in sched/sched_switch sched/sched_wakeup module; do echo 1 > "$t/events/$e/enable"; done
+  echo 1 > $t/tracing_on
+  (
+    sleep 10
+    echo 0 > $t/tracing_on
+    cat $t/trace > "$out/trace.new"
+    echo 0 > $t/events/enable
+    echo '!stacktrace' > $t/events/sched/sched_switch/trigger
+    echo 0 > $t/events/sched/sched_switch/filter
+    echo > $t/trace
+    echo 1408 > $t/buffer_size_kb
+    echo 1 > $t/tracing_on
+    mv "$out/trace.new" "$out/trace"
+  ) > /dev/null 2>&1 &
+}
+# Word by word: the driver, then what is asked for beside it.
+set -f
+set -- $(read_choice)
+set +f
+choice=${1:-nvidia}
+[ $# -eq 0 ] || shift
+for word; do
+  case "$word" in
+    trace) trace_start ;;
+    async) echo 1 > /sys/module/module/parameters/async_probe ;;
+    *) echo "$name: unknown word '$word' in $f" >&2 ;;
+  esac
+done
 case "$choice" in
   nvidia) echo "rouge-test-gpu-driver: nvidia (the image's own settings)"; exit 0 ;;
   nouveau|none) ;;

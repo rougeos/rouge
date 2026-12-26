@@ -1,7 +1,9 @@
-# What this branch tries: see mac-trial beside this file. T1146: how often the picture tool's shot of a
-# large image is blank, at rest and under a load made on purpose. The renderer is the pin's own.
+# What this branch tries: see mac-trial beside this file. T1118: the zoom view's commands and pans by
+# strokes posted as a trackpad sends them, and the owner's two findings of T643: Fit and 50% while a pan
+# still moves, and the bars' length on the way. The renderer is the pin's own.
 patches=()
 keep=()
 parts() {
-  part blank 840 node kit/packages/canvas/test/blank-shot/run.mjs "$root/build/ci-logs/blank"
+  bundle zoomTrial.tsx zoomTrial.mjs
+  part zoom.mac 420 python3 kit/packages/components/test/zoom_mac.py
 }

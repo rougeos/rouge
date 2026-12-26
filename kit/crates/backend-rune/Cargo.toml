@@ -15,6 +15,7 @@ rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true
 rune-edit.workspace = true
+rune-el.workspace = true
 rune-gpu.workspace = true
 rune-image.workspace = true
 rune-media-av.workspace = true
@@ -59,6 +60,11 @@ overlay-surfaces = []
 # painter's buffers. In the lock already.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# A window's own objects (src/windows.rs): on the display server, for its shape and material, and
+# AppKit's, for its buttons (src/window.rs).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rune-window.workspace = true
 
 # The desktop's painter on Linux (src/painter.rs): our compositor's painter protocol, generated
 # from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already

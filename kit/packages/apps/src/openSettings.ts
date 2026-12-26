@@ -1,4 +1,4 @@
-import { ask } from "./request.ts";
+import { ask, type OpenOptions } from "./request.ts";
 import { settingsLink, type SettingsPage } from "./settingsLink.ts";
 
 export type SettingsResult =
@@ -14,8 +14,8 @@ export type SettingsResult =
  *
  * Only for a press by the person, first thing in its handler. Never by itself, at start or on a timer.
  */
-export async function openSettings(to: SettingsPage): Promise<SettingsResult> {
+export async function openSettings(to: SettingsPage, options?: Pick<OpenOptions, "press">): Promise<SettingsResult> {
   const link = settingsLink(to);
-  const [answer] = await ask(1, undefined, (host, request) => host.openSettings?.(link, request));
+  const [answer] = await ask(1, options, (host, request) => host.openSettings?.(link, request));
   return { kind: answer!.kind === "delivered" ? "delivered" : "unconfirmed" };
 }

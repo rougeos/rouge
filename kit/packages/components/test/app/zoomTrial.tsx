@@ -29,6 +29,8 @@ const App: FC = () => {
     if (k === "m") v.zoomTo(1.5, { at: { x: 486, y: 225 } });
     if (k === "=") v.zoomTo(from.scale * 1.25);
     if (k === "-") v.zoomTo(from.scale / 1.25);
+    if (k === "2") v.zoomTo(2);
+    if (k === "5") v.zoomTo(0.5);
     if (k === "p") setZoom(2);
     say({ key: k, from, target: v.target() });
   };
@@ -42,7 +44,7 @@ const App: FC = () => {
         </Content>
       </ZoomView></Frame>
       <Bar>
-        {["f", "1", "m", "=", "-"].map(k => <Button key={k} testID={`key-${k}`} onPress={() => key(k)}>{t.string`${k}`}</Button>)}
+        {["f", "1", "2", "5", "m", "=", "-"].map(k => <Button key={k} testID={`key-${k}`} onPress={() => key(k)}>{t.string`${k}`}</Button>)}
       </Bar>
     </Page>
   );

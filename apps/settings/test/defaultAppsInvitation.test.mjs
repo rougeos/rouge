@@ -241,16 +241,23 @@ test("only a missing invited detail needs a lookup, scoped to its selection and 
   assert.deepEqual(current.detail, { kind, ...browserRow });
   assert.equal(reads.length, 7);
 
-  // A raw alias cannot choose a list row. Once Kit resolves it, the
-  // canonical row belongs to this list, even through a hidden selection.
+  // A newer alias answer lost the old viewer. Recheck the full list,
+  // keeping the canonical invitation even if the type is now absent.
   await refresh([installed, browserRow]);
   await show("browser");
   await invite("application/x-pdf");
   assert.equal(current.detail.kind, "loading");
   await act(async () => reads[7].resolve(noViewer));
-  assert.deepEqual(current.detail, { kind, ...installed });
+  assert.equal(current.list.kind, "loading");
+  assert.equal(current.detail, undefined);
+  assert.equal(current.save, undefined);
+  await resolveList([browserRow]);
+  assert.equal(reads[8].kind, pdf);
+  await act(async () => reads[8].resolve(noViewer));
+  assert.deepEqual(current.detail, noViewer);
+  assert.equal(current.save, undefined);
   assert.deepEqual(current.list.kinds, [browserRow]);
-  assert.equal(reads.length, 8);
+  assert.equal(reads.length, 9);
   await act(async () => render(null));
 });
 
@@ -421,6 +428,78 @@ async function choices(t, rows = [only, web]) {
     refresh: () => act(async () => current.refresh()),
   };
 }
+
+test("a changed viewer behind the same id retires a hidden choice through a failed refresh", async t => {
+  const s = await choices(t);
+  await s.show("browser");
+  await s.select(pdf);
+  const stale = s.current.save;
+  await s.invite("application/x-pdf");
+  const changed = { ...only, apps: [{ ...appChoice, name: "System Reader" }] };
+  await act(async () => reads[0].resolve(changed));
+  assert.equal(s.current.list.kind, "loading");
+  assert.equal(s.current.detail, undefined);
+  assert.equal(s.current.save, undefined);
+  await s.refresh();
+  assert.equal(lists.length, 2);
+  await act(async () => lists[1].reject(new Error("unreadable")));
+  assert.equal(s.current.list.kind, "failed");
+  assert.equal(s.current.detail, undefined);
+  assert.equal(s.current.save, undefined);
+  await s.refresh();
+  await resolveList([changed, web]);
+  assert.deepEqual(s.current.list.kinds.map(r => r.fileKind), [browser]);
+  assert.deepEqual(s.current.detail, changed);
+  assert.equal(reads.length, 1);
+  assert.equal(lists.length, 3);
+  await act(async () => stale(appChoice.id));
+  assert.equal(writes.length, 0);
+  await s.press();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].fileKind, pdf);
+  await act(async () => writes[0].resolve({ kind: "saved", didOthersChange: false }));
+  await resolveList([{ ...changed, defaultFrom: "person" }, web]);
+  assert.equal(s.current.detail.defaultFrom, "person");
+});
+
+test("an alias with the same choices needs no refresh, a changed default needs one", async t => {
+  const apps = [appChoice, { id: "org.example.Second", name: "Second" }];
+  const original = { ...only, apps, defaultFrom: "system" };
+  const s = await choices(t, [original, web]);
+  await s.invite("application/x-pdf");
+  await act(async () => reads[0].resolve({ ...original, apps: [...apps].reverse() }));
+  assert.deepEqual(s.current.detail, original);
+  assert.equal(lists.length, 1);
+  await s.invite("application/x-pdf");
+  const chosen = { ...original, defaultFrom: "person" };
+  await act(async () => reads[1].resolve(chosen));
+  assert.equal(lists.length, 2);
+  await s.invite(browser);
+  await resolveList([chosen, web]);
+  assert.deepEqual(s.current.detail, web);
+  assert.equal(s.current.list.kinds.find(r => r.fileKind === pdf).defaultFrom, "person");
+  assert.equal(reads.length, 2);
+  assert.equal(writes.length, 0);
+});
+
+test("an alias refresh cannot confirm a pending save or displace its later reading", async t => {
+  const s = await choices(t);
+  await s.select(browser);
+  await s.press();
+  await s.invite("application/x-pdf");
+  const changed = { ...only, apps: [{ id: "org.example.New", name: appChoice.name }], defaultId: "org.example.New" };
+  await act(async () => reads[0].resolve(changed));
+  assert.equal(lists.length, 2);
+  assert.equal(s.current.saveBlocked, "saving");
+  await act(async () => writes[0].resolve({ kind: "timedOut" }));
+  assert.equal(lists.length, 3);
+  await resolveList([changed, web]);
+  await act(async () => lists[1].resolve({ kinds: [nativeRow(only)] }));
+  assert.deepEqual(s.current.detail, changed);
+  assert.equal(s.current.saveState, undefined);
+  assert.equal(reads.length, 1);
+  assert.equal(writes.length, 1);
+});
 
 test("only a current explicit choice can save, including a sole handler", async t => {
   const s = await choices(t);

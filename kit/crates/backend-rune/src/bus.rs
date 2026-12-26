@@ -85,10 +85,6 @@ use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
 
-/// Where a launch carries the token of the person's press: a call's platform data, and a program's
-/// environment.
-const TOKEN_IN_CALL: &str = "activation-token";
-const TOKEN_VARIABLE: &str = "XDG_ACTIVATION_TOKEN";
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
@@ -692,7 +688,7 @@ fn settle_under<'a>(shared: &'a Shared, gate: &mut Gate, moment: Moment) -> Answ
     let in_hand = InHand::new(shared);
     let was = gate.code;
     let replies = gate.settle(moment, crate::launches::take_back);
-    let how = (was != gate.code).then(|| match (moment, gate.code) {
+    let how = (was != gate.code).then_some(match (moment, gate.code) {
         (Moment::Loaded, _) => "loaded",
         (Moment::Bound, _) => "bound",
         (Moment::Failed, _) => "failed",
@@ -1008,7 +1004,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     if is_unlisted {
         return Claim::Refused(format!("{id} is held on the session bus by a program that is not a copy of this app: nothing was sent to it"));
     }
-    Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
+    Claim::Refused(format!("{id} has not let its name go after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
 /// Whether this process is in a Flatpak's sandbox, from its own root. A root that cannot be read is
@@ -1458,6 +1454,8 @@ fn unit_of_owner(shipped: Option<&str>) -> Option<&str> {
 enum NoOwner {
     /// Nobody holds the name, or its holder has just let it go.
     Gone,
+    /// Its holder is going and holds the name until it is gone ([`launch::is_dying`]).
+    Dying,
     /// Its holder is not one to send to.
     Not(OwnerRefusal),
     /// The bus did not say who holds it: what it answered instead.
@@ -1471,6 +1469,7 @@ impl NoOwner {
     fn line(&self, id: &str, shipped: Option<&str>) -> String {
         match self {
             NoOwner::Gone => format!("nobody holds {id} on the session bus: nothing was sent"),
+            NoOwner::Dying => format!("{id} is held on the session bus by a process that can be sent nothing: nothing was sent"),
             NoOwner::Unsaid(why) => format!("the session bus did not say which process holds {id} ({why}): nothing was sent"),
             NoOwner::Alone => {
                 format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")
@@ -1509,9 +1508,29 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
     if matches!(sandbox, Sandbox::Alone) {
         return Err(NoOwner::Alone);
     }
-    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), STUCK.get_or_init(Stuck::in_turn), CREDENTIALS_WITHIN));
+    let mut is_dying = false;
+    let read = sandbox.look(&owner).unwrap_or_else(|| match process_of(conn, &owner, CREDENTIALS_WITHIN) {
+        Ok((uid, fd)) => {
+            let read = read_process(fd.as_fd(), uid, own_uid(), STUCK.get_or_init(Stuck::in_turn));
+            // Last, so that little time is left between this and the call.
+            is_dying = process_is_dying(fd.as_fd(), read == Read::Unreadable);
+            if has_ended(fd.as_fd()) {
+                is_dying = false;
+                Read::Ended
+            } else {
+                read
+            }
+        }
+        Err(read) => read,
+    });
     if is_traced() {
-        eprintln!(r#"{{"event":"trace-launch","what":"owner","read":"{}"}}"#, read.kind());
+        eprintln!(r#"{{"event":"trace-launch","what":"owner","read":"{}"}}"#, if is_dying { "Dying" } else { read.kind() });
+    }
+    // Nothing is sent to it, so the launch can go to the next process and is never acted on twice. One
+    // that crashes after this look may have crashed over the launch itself: that is not known, and is
+    // said so ([`AfterCall::Unknown`]).
+    if is_dying {
+        return Err(NoOwner::Dying);
     }
     // Ended: a name goes with its process, a moment later. The app's unit may be started again
     // before the bus has dropped what answered for the start that failed ([`did_not_start`]).
@@ -1548,7 +1567,7 @@ fn call_error(e: &rune_dbus::Error) -> Option<String> {
 fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route, sandbox: &Sandbox) -> Forward {
     let owner = match checked_owner(conn, id, shipped, sandbox) {
         Ok(owner) => owner,
-        Err(NoOwner::Gone) => return Forward::OwnerGone(Duration::ZERO),
+        Err(NoOwner::Gone | NoOwner::Dying) => return Forward::OwnerGone(Duration::ZERO),
         Err(NoOwner::Not(OwnerRefusal::NotACopy)) => return Forward::NotListed,
         Err(why) => {
             let is_held_elsewhere = matches!(&why, NoOwner::Not(r) if launch::is_held_elsewhere(route, shipped, r));
@@ -1570,10 +1589,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             None => Forward::Done(Claim::Refused(format!("the user manager did not say whether {id} has started: it may run"))),
         };
     };
-    let mut platform_data = VarDict::new();
-    if let Some(token) = crate::command_token::get() {
-        platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-    }
+    let platform_data = platform_data(crate::command_token::get());
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     hold_before_send();
     // An open answered `Busy` (the app judges another open's slow paths) is sent again to the
@@ -1817,10 +1833,7 @@ impl Deliver for Apps {
         if is_image && unit.is_none() {
             return not_started("its entry is the system's, which has no unit for it");
         }
-        let mut platform_data = VarDict::new();
-        if let Some(token) = handing.press_token() {
-            platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
-        }
+        let platform_data = platform_data(handing.press_token());
         let mut deadline = Instant::now() + UNIT_WITHIN;
         // Of an app too whose processes each end as they are asked, however long each takes to say so.
         let last = deadline + FORWARD_OPEN_WITHIN;
@@ -1835,6 +1848,7 @@ impl Deliver for Apps {
         // How often it was asked to start, the last time, and the machine's clock at the first.
         let mut asked: Option<(u32, Instant, u64)> = None;
         loop {
+            let mut is_dying = false;
             // No app in a sandbox comes this far.
             match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
                 Ok(owner) => {
@@ -1850,6 +1864,7 @@ impl Deliver for Apps {
                     deadline = (deadline + sent.elapsed()).min(last);
                 }
                 Err(NoOwner::Gone) => {}
+                Err(NoOwner::Dying) => is_dying = true,
                 Err(why) => return not_started(&why.line(id, unit.as_deref())),
             }
             // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
@@ -1859,7 +1874,8 @@ impl Deliver for Apps {
                 return Handed::NotHanded;
             }
             if Instant::now() >= deadline {
-                let why = format!("it did not take its name within {} s", UNIT_WITHIN.as_secs());
+                let within = UNIT_WITHIN.as_secs();
+                let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
                 return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
             }
             // As in `through_unit`: a run that ended after it was asked for, never seen to start.
@@ -1868,7 +1884,9 @@ impl Deliver for Apps {
             {
                 return not_started("it ended while it was starting");
             }
-            if asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
+            // Not while its last process is still there: that start would do nothing, and the next one come
+            // later.
+            if !is_dying && asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
                 let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
                 // Here and not only above: the manager was asked since.
                 if !handing.may_start() {
@@ -1931,7 +1949,8 @@ impl Deliver for Apps {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
         let mut command = command.clone();
-        command.env.extend(handing.press_token().map(|token| (TOKEN_VARIABLE.into(), token.into())));
+        let given = launch::token_environment(handing.press_token().as_deref());
+        command.env.extend(given.into_iter().map(|(name, token)| (name.into(), token.into())));
         let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
             return Handed::NotHanded;
@@ -1983,9 +2002,10 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
-    if let Some(token) = handing.press_token() {
+    let given = launch::token_environment(handing.press_token().as_deref());
+    if !given.is_empty() {
         // Beside the manager's own variables.
-        properties.push(("Environment".into(), array("s", vec![text(&format!("{TOKEN_VARIABLE}={token}"))])?));
+        properties.push(("Environment".into(), array("s", given.iter().map(|(name, token)| text(&format!("{name}={token}"))).collect())?));
     }
     let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
     let unit = launch::start_unit_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), id));
@@ -2374,10 +2394,7 @@ impl Deferred {
             if gate.is_shut || is_unowned {
                 return false;
             }
-            if let Some(t) = token(&platform_data) {
-                crate::launches::keep_token(Some(t));
-            }
-            crate::launches::deliver(launch);
+            crate::launches::deliver(launch, token(&platform_data));
             true
         });
         let (reply, answer) = match judged {
@@ -2559,10 +2576,7 @@ impl Interface for Application {
         if let Some(answer) = self.closed(&gate, ctx) {
             return answer.result(&self.id);
         }
-        if let Some(t) = token(&platform_data) {
-            crate::launches::keep_token(Some(t));
-        }
-        crate::launches::deliver(launch);
+        crate::launches::deliver(launch, token(&platform_data));
         gate.has_given = true;
         // While the app's code loads, the reply is deferred, and answered once that is settled.
         let is_waiting = gate.code == Code::Loads && ctx.defer().map(|reply| gate.wait(reply)).is_some();
@@ -2578,9 +2592,18 @@ impl Interface for Application {
     }
 }
 
+/// The platform data of a call to an app: the token of the person's press, under each of its names.
+fn platform_data(token: Option<String>) -> VarDict {
+    let mut data = VarDict::new();
+    if let Some(token) = token {
+        data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
+    }
+    data
+}
+
 /// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
-    [TOKEN_IN_CALL, "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
+    launch::TOKENS_IN_CALL.into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
         Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
         _ => None,
     })
@@ -2591,9 +2614,24 @@ fn token(platform_data: &VarDict) -> Option<String> {
 /// sandbox's (by its root, or by its name where we may not look under a root).
 /// `stuck`: the count a look under a root that does not answer is left to.
 fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Read {
-    match read_caller(conn, unique, own_uid, stuck, within) {
-        Ok(c) => Read::Known(c),
-        Err(r) => r,
+    match process_of(conn, unique, within) {
+        Ok((uid, fd)) => read_process(fd.as_fd(), uid, own_uid, stuck),
+        Err(read) => read,
+    }
+}
+
+/// The user of a unique name's process, and its descriptor.
+fn process_of(conn: &Connection, unique: &str, within: Duration) -> Result<(u32, Arc<OwnedFd>), Read> {
+    let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), within) {
+        Ok(c) => c,
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
+        Err(rune_dbus::Error::MethodError { .. }) => return Err(Read::Unreadable),
+        Err(_) => return Err(Read::Transport),
+    };
+    let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped).and_then(|v| v.as_u32()).ok_or(Read::Unreadable)?;
+    match creds.get("ProcessFD").cloned().map(Value::into_unwrapped) {
+        Some(Value::Fd(fd)) => Ok((uid, fd)),
+        _ => Err(Read::Unreadable),
     }
 }
 
@@ -2602,23 +2640,29 @@ fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, withi
 /// unreaped. A number is given to another process only once its process is reaped, so a read that
 /// passes that last check was of the caller's own process, whatever it read; one that fails it is
 /// `Unreadable`, or `Ended` when the descriptor says so. The window this leaves is none.
-fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Result<Caller, Read> {
-    let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), within) {
-        Ok(c) => c,
-        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
-        Err(rune_dbus::Error::MethodError { .. }) => return Err(Read::Unreadable),
-        Err(_) => return Err(Read::Transport),
-    };
-    let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped).and_then(|v| v.as_u32()).ok_or(Read::Unreadable)?;
-    let Some(Value::Fd(fd)) = creds.get("ProcessFD").cloned().map(Value::into_unwrapped) else { return Err(Read::Unreadable) };
-    match read_process(fd.as_fd(), uid, own_uid, stuck) {
-        Err(Read::Unreadable) if has_ended(fd.as_fd()) => Err(Read::Ended),
-        read => read,
+fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) -> Read {
+    match caller_behind(pidfd, uid, own_uid, stuck) {
+        Ok(caller) => Read::Known(caller),
+        Err(Read::Unreadable) if has_ended(pidfd) => Read::Ended,
+        Err(read) => read,
     }
 }
 
+/// Whether the process a process descriptor names is still there and runs no more ([`launch::is_dying`]).
+fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
+    let Some(pid) = pid_of(pidfd) else { return false };
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return false };
+    let threads: Vec<PathBuf> = threads.filter_map(|thread| Some(thread.ok()?.path())).collect();
+    let statuses = threads.iter().filter_map(|thread| std::fs::read_to_string(thread.join("status")).ok());
+    // A thread's name is in it, and need not be text.
+    let stats = threads.iter().filter_map(|thread| std::fs::read(thread.join("stat")).ok()).map(|stat| String::from_utf8_lossy(&stat).into_owned());
+    let is_dying = launch::is_dying(statuses, stats, is_unreadable);
+    // Its number was not another's while that was read.
+    is_dying && pid_of(pidfd) == Some(pid)
+}
+
 /// The process of a caller of the user `uid`, by its descriptor.
-fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) -> Result<Caller, Read> {
+fn caller_behind(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) -> Result<Caller, Read> {
     let pid = pid_of(pidfd).ok_or(Read::Unreadable)?;
     // Another user's process is said to be so, before anything of it is read that it would refuse
     // us (its root).
@@ -2653,11 +2697,12 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
     let ns = std::fs::read_link(format!("/proc/{pid}/ns/mnt")).map_err(|_| Read::Unreadable)?;
     let root = std::fs::read_link(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
     let trace = |how: &str| trace_root(pid, how);
-    if let Some((our_ns, ours)) = our_root() {
-        if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
-            trace("ours");
-            return Ok(*ours);
-        }
+    if let Some((our_ns, ours)) = our_root()
+        && launch::is_our_root(&ns, &root, Some(our_ns))
+        && !is_made_foreign(pid)
+    {
+        trace("ours");
+        return Ok(*ours);
     }
     let slow = slow_root();
     let answer = stuck.run("kit-caller-root", launch::ROOT_READ_WITHIN, move || {

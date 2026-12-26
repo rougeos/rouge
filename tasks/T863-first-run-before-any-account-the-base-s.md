@@ -5,9 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:39Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:53Z
 ---
 
 ## Goal
@@ -46,6 +44,10 @@ The building starts the same way for both answers.
 
 1. The computer remembers all three; a person's own language and keyboard win (Recommended)
 2. Only until the first account takes them
+
+## Answer
+
+- 2026-12-26T08:46Z option 1: The computer remembers all three; a person's own language and keyboard win (Recommended)
 
 ## Done when
 
@@ -107,3 +109,37 @@ The building starts the same way for both answers.
 - 2026-12-23T23:39Z The coordinator accepted stage 1 by reading. The full run waits for the owner's answer.
   - A first outside reading is done. Six small repairs follow from it, and four limits go into the document in a line each. A second reading is still to come.
   - The main repair: when the last good copy comes back, the file's name is never empty, so a second power cut at that moment cannot lose the copy too.
+- 2026-12-24T00:09Z The repairs from both outside readings are in one commit, 32 unit tests with them.
+  - The recovery is cut before each of its steps in turn, for three of the files and three kinds of bad file: the answer is there after every one.
+  - 29 planted faults, the old recovery among them: all caught.
+  - A new name against the recovery, 12,630 rounds: it arrived in the middle 803 times and always won.
+  - With the real units in a container: bad files replaced, a killed run leaves no list, a folder that never holds still is looked at again every 5 s.
+  - Not run on an image yet: that is the full run, after the owner's answer.
+- 2026-12-24T00:09Z The coordinator read the repairs from both outside readings (08e632e1e, on the work branch, not pushed) and accepts them: a power cut during a recovery cannot lose the last good answer, a newer answer always wins, and a fault with one answer leaves the others in use. The full run on the image waits for the owner's answer to this task's question.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T08:46Z answered: option 1 (The computer remembers all three; a person's own language and keyboard win (Recommended))
+- 2026-12-26T08:49Z The owner's answer is D421: the computer remembers all three, a person's own language and keyboard win, and there is one time zone, the computer's.
+  - The first stage goes to its full run now. Both outside readings of it are done since 2026-12-23.
+  - Then the first account itself (stages 3 to 5), as T864's answer has it: setup hands off at sign-in.
+- 2026-12-26T08:53Z Stage 1 is on today's main and pushed for its full run: ddff1b111.
+  - Its unit refuses the asynchronous system calls too, as every service now does (T1228). The check of the unit files passes.
+  - 32 unit tests pass, and the trial with the real units in a container gives what it gave before.
+  - The document says what the owner decided: one time zone, the computer's. The code never offered a person one of their own.
+  - The image test says now that its three resets are power cuts, as the timing of every start asks (T1136).
+- 2026-12-26T09:47Z The full run 51924475217 is read: all green but one group, and that one is this branch's fault.
+  - MS1 and MS2 close the machine area, and it opened again: the service that reads the computer's answers asked for the area when its folder went away.
+  - Reproduced in a container (five of five), repaired, and closed and opened again with nothing holding it.
+  - Found on the way: systemd's three services held the area open when it was closed while they ran. They now end first.
+  - Pushed (a7a0e83af); the new full run is 51929058946.
+- 2026-12-26T10:13Z The full run 51929058946 is read: MS1 and MS2 pass on the image, and so do CA1 to CA3 and every restart time. One test is red, G7 in the group play.
+  - In G7 the Tasks window opened, and Tasks ended before its first picture. The test does not keep Tasks' own words, so the reason is not known.
+  - The run before passed G7 with the same desktop. Since then only the units that act when the machine area closes have changed, and G7 never closes it.
+  - The failed job runs again (second attempt of the same run).
+- 2026-12-26T10:15Z main is merged into the branch (its twenty-fifth desktop among it), and G7 now says why Tasks or the demo is missing: that app's journal, its core dumps, its service's result and exit status.
+  - The reading is the one G8 has for Files, made one function for both; tried in a container with services that end in three ways.
+  - Not pushed yet: main's own run has to finish its two images first, so that this branch does not build the same kernel and desktop again.
+  - The change to spec 04 for the landing is remade on main's text of today.
+- 2026-12-26T10:25Z The second attempt of the red job in run 51929058946 is green, G7 with it, so every job of that run has passed once.
+  - Why Tasks ended in the first attempt is still not known: seen once in three G7 runs on this branch, all with the twenty-third desktop.
+  - The run to land on is the next one, with main merged. It is pushed once main's own images are built.
+- 2026-12-26T11:53Z Pushed (b9f75a64c, with main and its twenty-fifth desktop): the full run to land on is 51943733127.

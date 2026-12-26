@@ -1,11 +1,11 @@
 ---
 id: T276
-title: Nothing unauthorized runs outside a sandbox: measure, then propose
-status: queued
+title: Nothing runs outside the sandbox but the system's own programs (D413): measure, then propose how
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T02:34Z
+updated: 2026-12-26T11:49Z
 ---
 
 ## Goal
@@ -16,6 +16,27 @@ D183 makes every unsandboxed program of a person equal to the person, so what ma
 
 First a measurement, then a proposal for the owner (Q170).
 
+## Choice
+
+May one small file of ours be offered under the GPL as well as MIT?
+
+It is the rule that keeps downloaded programs from running outside a sandbox (your D413). It is about 190 lines, written by us, and runs inside the Linux kernel.
+
+The kernel only loads such a rule if the file declares a license it accepts. MIT alone is not on its list; "MIT or GPL, as you like" is.
+
+Nothing else changes: the file stays MIT, we take no GPL code in, and everything else of ours stays MIT only (your D122). Someone could also use this one file under the GPL's terms, which ask more of them than MIT does.
+
+I recommend yes. The rule is written and is being reviewed; it is not pushed anywhere before your answer. For now it only writes down what it would refuse. I come back to you before it refuses anything.
+
+1. Yes, this one file under both (Recommended)
+2. No, MIT only: look for another way to enforce the rule
+
+Lean: 1
+
+## Answer
+
+- 2026-12-26T11:47Z wrote: Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.
+
 ## Done when
 
 - [ ] Measured on our image, as a signed-in person:
@@ -23,3 +44,57 @@ First a measurement, then a proposal for the owner (Q170).
   - and every way to run code without executing a new file (the image's shells and interpreters on a script, a library preloaded, and the four planted configurations T255 found: a D-Bus activation file, a PipeWire configuration, a unit drop-in, a per-user Flatpak override)
 - [ ] Read and tried: what the kernel offers to allow execution only from the verified image (an execution policy bound to fs-verity or dm-verity, mounts without the right to execute), whether our kernel is built for it, and what each breaks (developers, containers, Flatpak, the dev image)
 - [ ] A proposal with options put to the owner: what 'authorized' means (in the signed image; signed by us; signed by anyone we list), how a developer still builds and runs code (in a container), and what is closed first
+
+## Log
+
+- 2026-12-24T02:29Z The owner made this a rule on 2026-12-23 (D413): no program runs outside the sandbox except the system's own.
+  - In the owner's words, answering T346: "We won't allow any executable to run that isn't sandboxed, so this doesn't apply." And later: "Like if a user downloads an appimage or a binary, they can't run it pretty much."
+  - So what "authorized" means is settled. What is open is how it is enforced.
+  - A first look at main's image on the x86_64 test machine: a program copied to a place where a person can write starts, in all five places tried. The kernel's execution policy (IPE) is not built in; fs-verity is.
+- 2026-12-24T02:29Z reworded the title; it was: Nothing unauthorized runs outside a sandbox: measure, then propose
+- 2026-12-24T02:30Z started
+- 2026-12-24T02:30Z Measurement started: reading the image's config and booting a VM of a recent green base run.
+- 2026-12-24T02:31Z VM disk being built from main run 51476171720 (aarch64 TEST image, Secure Boot off in this VM). Plan: places and ways in; noexec trial; BPF LSM trial for telling the system's files and sandboxes apart.
+- 2026-12-24T02:38Z Read: the upstream execution policy (IPE) judges a file by dm-verity volume or fs-verity file, and for our composefs root that means the data file under the overlay; it has no notion of who is running or of a sandbox. It is not built into our kernel.
+- 2026-12-24T02:54Z Tried in the VM: a copied program starts in every folder the person can write; noexec there also stops the dynamic loader and preload, but breaks Flatpak and a container's mounted project folder, and is passed by the person's own tmpfs or overlay in a user namespace, or a memfd. A trial BPF LSM gate (file must be on the root's filesystem) passes none of those, breaks Flatpak and Podman, and can let one root-made cgroup through.
+- 2026-12-24T02:56Z Measurement done in the VM (aarch64 TEST image) and the page for the owner drafted in build/t276/page.md: it recommends a small kernel rule of our own (BPF), with sandboxes marked by system services. VM stopped. Not done: IPE and IMA were not tried (IPE is not in the kernel); x86_64 and Secure Boot not checked. Waiting for the coordinator.
+- 2026-12-24T02:59Z Further trial: a sandbox marked by process group admits a container started by root, but not Flatpak, which moves itself to a new scope and loses the mark. The mark has to follow the process. Page updated. VM stopped.
+- 2026-12-24T03:01Z For the study, clang, bpftool, libbpf-devel and glibc-static were installed in the build machine rouge-base. Coordinator accepted the study: stage one is refuse (outside the system's mount namespace nothing changes), log only first. Building on base/system-programs.
+- 2026-12-24T03:01Z The study is read by the coordinator and accepted. The way is a small rule of our own in the kernel's BPF hooks, in two stages.
+  - Stage 1, now: outside a sandbox only files of the verified system run. Inside any sandbox everything runs as today, so Flatpak apps and containers are not touched. It stops an AppImage, a downloaded program and one that a pasted install script fetches.
+  - What stage 1 does not stop: somebody who builds a sandbox by hand at a terminal, and a script given to the system's own shell or Python. The product image has no terminal outside a dev environment (D400).
+  - Stage 2, later: the system marks the sandboxes it starts itself, when it starts apps and environments itself.
+  - First it only writes down what it would refuse, on every image. Refusing is switched on after readings on real computers, one with an Nvidia card among them.
+- 2026-12-24T03:16Z Stage one: the six questions are answered in build/t276/stage1.md, none blocks. The rule and its guest test ran in the VM from a trial build: outside a sandbox refused every file-based way, Flatpak and Podman worked, project folder included. Checking the element builds; nothing pushed.
+- 2026-12-24T03:27Z Stage one is written on base/system-programs and waits for the coordinator to read the difference; nothing is pushed.
+  - The six tests passed in the VM from trial builds, the rule and its guest test included; the program built with freedesktop-sdk's clang and bpftool loads.
+  - Not checked: the element with the image's own kernel, the rule in place from the start of a boot, x86_64, the accounts run. The 7 GB test VM in build/t276/vm is kept until the review is over.
+- 2026-12-24T03:29Z asked: May one small file of ours be offered under the GPL as well as MIT? It is the rule that keeps downloaded programs from running outside a sandbox (your D413). It is about 190 lines, written by us, and runs inside the Linux kernel. The kernel only loads such a rule if the file declares a license it accepts. MIT alone is not on its list; "MIT or GPL, as you like" is. Nothing else changes: the file stays MIT, we take no GPL code in, and everything else of ours stays MIT only (your D122). Someone could also use this one file under the GPL's terms, which ask more of them than MIT does. I recommend yes. The rule is written and is being reviewed; it is not pushed anywhere before your answer. For now it only writes down what it would refuse. I come back to you before it refuses anything. (1: Yes, this one file under both (Recommended); 2: No, MIT only: look for another way to enforce the rule)
+- 2026-12-24T03:58Z The first reading's two faults and six small points are fixed in a local commit on base/system-programs; nothing pushed.
+  - Built into the VM image and run from the root: all six tests pass in one run, and nothing was written since the start.
+  - The old code did write the system's own files made into code; the fixed one does not.
+  - The loader took 96 to 262 ms in three starts, so it is off sysinit's path and only holds back sign-in.
+  - The test VM (7 GB, build/t276/vm) and the trial files are kept until the review is over.
+- 2026-12-24T04:02Z OS coordinator: the repaired first stage is read whole and accepted: in the state "log" it writes what it would refuse and refuses nothing. It was tried on the image in a virtual machine, loaded from the system's own disk; loading takes about 0.1 to 0.3 s and the start does not wait for it.
+  - Both outside reviews run now. Nothing is pushed before the owner's answer on the license.
+- 2026-12-24T04:11Z OS coordinator: both outside reviews of the first stage are in. While it only logs, neither found a way for it to refuse anything.
+  - Thirteen repairs go in together, among them: the loading gets a time limit, since the sign-in waits for it; the rule is taken out when the machine shuts down; a load that was cut short is not taken for a whole one; a test that could hide a failure is split.
+- 2026-12-24T04:44Z The outside reviews' thirteen repairs and the page changes are in a second local commit; nothing pushed.
+  - On a rebuilt VM image all six tests pass in one run, anonymous huge pages included, and nothing was written since the start.
+  - The loader took 130, 113 and 71 ms in three starts.
+  - ProtectKernelTunables= is left off the loader: with it nothing could be pinned.
+- 2026-12-24T04:45Z The repairs after both outside readings are read by the coordinator and accepted (local head 3081c431a). SP1 to SP6 pass in one run on a rebuilt image (aarch64 VM).
+  - A stop of the unit now takes the rule away and a start brings it back in the unit's own state; a load that fails halfway refuses nothing; sign-in waits for it 15 seconds at most.
+  - At a start it takes 70 to 130 ms.
+  - Not tried yet: x86_64, Nvidia's libraries, the stop at a real shut-down. The first and the last come with the full run, Nvidia with the test machine.
+  - It waits for the owner's answer on the licence of the one rule file. Nothing is pushed before.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T11:47Z answered: Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.
+- 2026-12-26T11:48Z The owner's question, "Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.":
+  - The kernel is not patched. The rule is a small program that the unchanged kernel loads at start-up, as it loads a firewall's rules. The question about the license did not say so clearly.
+  - Run permissions off in the person's folders: tried on 2026-12-24. A downloaded program does not start. But Flatpak's apps do not start either, because they live in the person's folder, and an environment cannot run what it built in a project folder. A line typed at a terminal gets around it.
+  - What has changed since: the product has no terminal outside an environment (D400), and the system starts the environments itself (D420). Both make the file system's way better than it looked.
+  - No permission to mark a file as executable: not tried.
+  - So the ways without a rule in the kernel are explored now, as the owner asks: what each stops, what it breaks, and what would have to move. Then the owner gets the ways side by side.
+  - The written rule stays as it is, not pushed.
+- 2026-12-26T11:49Z Other ways, by trial, in the kept VM image: noexec (with the two things given back), a filter on marking files executable, Landlock, and the written rule for comparison. No image code, the branch stays as it is.

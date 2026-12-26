@@ -26,7 +26,8 @@ declare -A node_sha=(
 )
 # The session (tests/lib/session.sh), its input tools and screenshots, the software GL and
 # Vulkan stack, AT-SPI, the fonts the build machine has, Python with Pillow.
-pkgs=(sway wtype grim at-spi2-core dbus-daemon glib2 mesa-dri-drivers mesa-vulkan-drivers vulkan-loader
+# `file` is what xdg-open asks for a file's kind; without it, it ends with status 3.
+pkgs=(sway wtype grim at-spi2-core dbus-daemon glib2 xdg-utils file mesa-dri-drivers mesa-vulkan-drivers vulkan-loader
   python3 python3-pillow fontconfig dejavu-sans-fonts google-noto-sans-fonts google-noto-color-emoji-fonts
   google-noto-sans-cjk-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts
   git jq procps-ng util-linux-core findutils coreutils gawk sed diffutils xz tar gzip zstd which time

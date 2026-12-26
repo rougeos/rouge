@@ -1,11 +1,11 @@
 ---
 id: T990
 title: CI: our compositor is checked on x86_64 too
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:28Z
+updated: 2026-12-24T03:29Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ Found on 2026-12-23 by the agent of T858: a part of the framework's checks that 
 
 ## Done when
 
-- [ ] The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
-- [ ] The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
-- [ ] A red x86_64 part is seen: it is in what `ci status` prints, and the coordinator's landing steps name it
+- [x] The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
+- [x] The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
+- [x] A red x86_64 part is seen: it is in what `ci status` prints, and the coordinator's landing steps name it
 
 ## Log
 
@@ -43,3 +43,20 @@ Found on 2026-12-23 by the agent of T858: a part of the framework's checks that 
 - 2026-12-23T21:02Z launches.copies.living-file is settled by t486-app-lifetime: a broken line in our own trace, on unchanged code (repair on kit/t661-whole-lines). Not of our compositor.
 - 2026-12-23T22:21Z The OS coordinator is asked again in one message, which replaces #7921: 9e563d9ce.
 - 2026-12-23T23:28Z The OS coordinator has read the workflow files and said yes. Joined on today's main as kit/ci-three, e7891e37b, for the kit coordinator to land.
+- 2026-12-24T01:08Z Waits for the sixth tree (kit/ci-three, e7891e37b, is in it): its first run on `main` is read for this task then. Not on `main` at 01:08Z.
+- 2026-12-24T02:10Z Still waits for the sixth tree. Its third run, 51486420154, began at 01:53Z on the head that is to land.
+- 2026-12-24T02:26Z The desktop's x86_64 parts are on main in 262c41f82. The items are ticked when main's first run has them.
+- 2026-12-24T02:55Z Main's first run of the desktop workflow with x86_64 is green on both architectures (51491335189, at b6fe0bf4e): the four parts pass 1665, 1249, 883 and 1083 checks on each.
+  - A job took 691 to 756 s on x86_64 and 710 to 783 s on arm64, all begun within 5 s. The x86_64 half costs four runners for about 12 minutes, 48 runner-minutes a landing.
+  - `ci status main` prints the x86_64 parts, and agents/ci.md names the step after a landing (`ci desktop main`).
+  - The second item waits for `behaviour-2 (x86_64)` of main's kit run 51491335384.
+- 2026-12-24T02:55Z checked: The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
+- 2026-12-24T02:55Z checked: A red x86_64 part is seen: it is in what `ci status` prints, and the coordinator's landing steps name it
+- 2026-12-24T03:07Z Main's kit run 51491335384 judged the framework's parts under our compositor on x86_64: all four shards are green there, 3481 passes. The four lines not judged are `launches.*`, for a right the runner's kernel refuses, the same as on arm64; none is for want of the compositor.
+  - `behaviour-2 (x86_64)` took 28m43s. With the five even shards of T1127 that time is shared out.
+- 2026-12-24T03:07Z checked: The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
+- 2026-12-24T03:29Z done
+
+## Result
+
+Our compositor is checked on x86_64 too: on main after each landing (51491335189, green), by hand on a branch, and in the framework's parts that need it. A red part is seen in ci status.

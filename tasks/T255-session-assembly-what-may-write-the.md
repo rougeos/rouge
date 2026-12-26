@@ -1,11 +1,11 @@
 ---
 id: T255
 title: Session assembly: what may write the places a user's session is built from
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T23:35Z
+updated: 2026-12-24T03:02Z
 ---
 
 ## Goal
@@ -33,8 +33,8 @@ Then a proposal
 ## Done when
 
 - [x] A list, tried on our image, of every place a user's session is assembled from and who can write each
-- [ ] A proposal with what each direction breaks, and the choice recorded as a decision
-- [ ] The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
+- [x] A proposal with what each direction breaks, and the choice recorded as a decision
+- [x] The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
 
 ## Log
 
@@ -77,3 +77,14 @@ Then a proposal
   - An app that asks for every file permission there is, in its manifest, by the person's override or on the command line, writes to none of the nine places a session is put together from.
   - With the image's own override alone, and no ceiling, eight of the nine were open. So the ceiling (D190) is what closes them, and the test says so if it ever stops doing that.
 - 2026-12-23T23:35Z F16 is in base run 51464638652 (base/image-app-folders at 61b12794c), its first on an image. The trial on the merge with main gave the same results as before
+- 2026-12-24T00:45Z F16 passes on the image, in base run 51465745011 (a full run, green), in 1.1 s.
+  - The person wrote all ten files, and the service manager and the bus knew the first five. The app wrote only the one in ~/user, all three ways of asking, and left no other file.
+  - ~/.config could not be made: read-only file system.
+- 2026-12-24T00:47Z checked: The chosen closure built, with a test in which a sandboxed app that has the widest file grant cannot change what the next session runs
+- 2026-12-24T00:47Z F16 landed on main at 87eb2f712.
+- 2026-12-24T03:02Z checked: A proposal with what each direction breaks, and the choice recorded as a decision
+- 2026-12-24T03:02Z Closed by the coordinator. The choice is on record in three decisions, so it gets none of its own.
+  - D190: the files an app may ask for never include the places a session is put together from. Test F16 tries it in every full run with an app that asks for everything.
+  - D183: for the services of the system, a program without a sandbox is the person and nothing more.
+  - D413: no such program runs but the system's own. Its enforcement is T276, in work.
+- 2026-12-24T03:02Z done

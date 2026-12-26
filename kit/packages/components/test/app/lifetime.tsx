@@ -8,7 +8,10 @@
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   ends the app, by its own call (`quit()`)
 //   {"cmd":"work"}   it has work under way from now on (`setUnfinishedWork`, with the `summary` given);
-//                    {"cmd":"done"}: none
+//                    {"cmd":"done"}: none. With `then`, a second summary follows `after` ms later, and the
+//                    answer says after how many it did
+//   {"cmd":"saves"}  `count` pieces of work that each end at once, `gap` ms apart (0: a burst); answers
+//                    the median and the 95th percentile of a piece's two calls, in µs (T1257)
 //   {"cmd":"start"}  announces that work, and does it if it may: it makes the file `to` (T1055)
 //   {"cmd":"askquit"} and {"cmd":"closewindow"}: what its Quit and Close Window commands do
 //   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
@@ -18,6 +21,7 @@
 //   {"cmd":"hold"}   holds the app's thread, once it has answered, until the file `until` is there. With
 //                    `stays`, its window then may not be closed or minimized, which is sent at once,
 //                    and the thread is held on until that file is gone
+//   {"cmd":"pieces"} works for `ms`, once it has answered, in pieces of 400 ms with a turn between two
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
@@ -30,6 +34,8 @@
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
 // With LIFETIME_HOLD_PRESS set, a press of the second button holds the app's thread until that file
 // is there.
+// With LIFETIME_HOLD_LOAD set, its thread is held before its first render, as by code that loads, until
+// that file is there (T662).
 // With LIFETIME_CONTROLS=1, the page starts with the room for the window's own buttons, as a title bar
 // of the app's own has it.
 // With LIFETIME_MATERIAL=1, the page starts with a strip of the window's material, wider at every
@@ -73,6 +79,7 @@ const KEY = process.env.LIFETIME_KEY ?? "";
 const HANDOFF = process.env.LIFETIME_HANDOFF ?? "";
 const HAS_CONTROLS = process.env.LIFETIME_CONTROLS === "1";
 const HOLD_PRESS = process.env.LIFETIME_HOLD_PRESS ?? "";
+const HOLD_LOAD = process.env.LIFETIME_HOLD_LOAD ?? "";
 const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
 const note = (line: object) => {
@@ -262,7 +269,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, stays, summary, to, until } = JSON.parse(buf.slice(0, nl));
+      const { cmd, ms, stays, summary, then, after, count, gap, to, until } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       if (cmd === "open") {
         const asked = Date.now();
@@ -276,8 +283,16 @@ if (SOCK) {
         answer({});
         quit();
       } else if (cmd === "work") {
-        setUnfinishedWork({ summary: summary ?? "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
-        answer({});
+        announce(summary ?? "Copying 214 photos");
+        const from = performance.now();
+        if (!then) answer({});
+        else
+          setTimeout(() => {
+            announce(then);
+            answer({ ms: Math.round(performance.now() - from) });
+          }, after);
+      } else if (cmd === "saves") {
+        saves(count, gap).then(answer);
       } else if (cmd === "start") {
         const mayStart = setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
         if (mayStart) writeFileSync(to, "");
@@ -307,6 +322,16 @@ if (SOCK) {
           // The batch goes out at the end of the task (the reconciler's own microtask), before this.
           queueMicrotask(() => holdUntil(until, false));
         });
+      } else if (cmd === "pieces") {
+        c.end("{}\n", () => {
+          const from = Date.now();
+          const piece = () => {
+            for (const at = Date.now(); Date.now() - at < 400; );
+            if (Date.now() - from < ms) setTimeout(piece, 0);
+            else note({ event: "pieces-done" });
+          };
+          piece();
+        });
       } else if (cmd === "state") {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
@@ -320,13 +345,29 @@ if (SOCK) {
   }).listen(SOCK);
 }
 
+const announce = (summary: string) => setUnfinishedWork({ summary, onQuitRequest: () => note({ event: "quit-request" }) });
+
+const saves = async (count: number, gap: number) => {
+  const took: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const from = performance.now();
+    announce("Saving");
+    setUnfinishedWork(undefined);
+    took.push((performance.now() - from) * 1000);
+    if (gap) await new Promise((done) => setTimeout(done, gap));
+  }
+  took.sort((a, b) => a - b);
+  return { median: Math.round(took[Math.floor(count / 2)]), p95: Math.round(took[Math.floor(count * 0.95)]) };
+};
+
 const start = () => {
-  note({ event: "render", hasStartToken: process.env.XDG_ACTIVATION_TOKEN !== undefined });
+  note({ event: "render", hasStartToken: (process.env.XDG_ACTIVATION_TOKEN ?? process.env.DESKTOP_STARTUP_ID) !== undefined });
   render(<App />);
 };
 const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
 // LIFETIME_NULL_FIRST: a first render of nothing at once, as an app that reads its data before
 // its window's content renders; the `<Window>` comes after the hold.
 if (process.env.LIFETIME_NULL_FIRST === "1") render(null);
+if (HOLD_LOAD) holdUntil(HOLD_LOAD, true);
 if (hold > 0) setTimeout(start, hold);
 else start();

@@ -48,6 +48,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // An app names its windows, and finds each where it was (T423; sessions.rs).
+    // It learns nothing of another app, and what is kept for it has a bound.
+    ("xdg_session_manager_v1", All),
     // A window says that it is a dialog, and modal (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
     // A window's handle, for the portal to put a dialog above it (T664;
@@ -63,6 +66,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T764, D241: while the app is seen, with its name in the menu
     // bar and a way to stop it there (awake.rs, and its cap for one app).
     ("zwp_idle_inhibit_manager_v1", All),
+    // The same, asked through the portal: what its service says (T1119).
+    ("rouge_awake_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),

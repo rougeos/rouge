@@ -1,0 +1,19 @@
+The patches in this folder are not under the repository's MIT licence.
+
+They change Flatpak (https://github.com/flatpak/flatpak, version 1.18.6), which is under the GNU
+Lesser General Public License, version 2.1 or, at your option, any later version. Our changes are
+under the same licence. Its text is in COPYING, as Flatpak ships it.
+
+What each patch changes, and why, is written at its head. In short:
+
+  0001  where an app's data is kept, and the system's overrides for a person's own apps
+  0002  four variables that name files in the person's home are not passed to an app
+  0003  a ceiling on what an app may be granted
+  0004  an app that got no scope of its own does not start
+  0005  an app is shown only its own folders of its data directory
+  0006  what an app would get is told before it is installed
+  0008  a single file of the config directory can be given to an app
+  0009  an app is not shown the person's own font cache
+
+0007 is not used here. They are applied when the image is built (os/elements/rouge/flatpak.bst), so
+the source of the Flatpak in the image is that version of Flatpak with these files.

@@ -42,6 +42,7 @@ sys.path.insert(0, HERE)
 from kitapp import App  # noqa: E402
 from checks import check, failures  # noqa: E402
 from reading import focused  # noqa: E402
+from waits import at_rest  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
@@ -282,10 +283,7 @@ class Canvas:
             return None
 
     def settle(self, s=0.8):
-        try:
-            self.ins.call("idle", wait=10, timeout=3)
-        except Exception:
-            pass
+        at_rest("focus-at-start.idle", lambda: self.ins.idle(3))
         time.sleep(s)
 
     def stop(self):
