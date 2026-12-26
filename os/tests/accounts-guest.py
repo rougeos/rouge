@@ -2055,6 +2055,11 @@ def _emptied(user):
         del files[rel]
     os.sync()
     os.makedirs(d)
+    # A sign-in beside another person's gives what the folder lacks; its share
+    # comes with the space manager's next pass (T1557).
+    end = time.time() + 20
+    while os.statvfs(d).f_bavail * os.statvfs(d).f_frsize < (GB_FILES + 4) * GB_EACH and time.time() < end:
+        time.sleep(0.5)
     for i in range(GB_FILES):
         data = os.urandom(GB_EACH)
         with open(f"{d}/f{i}", "wb") as f:
