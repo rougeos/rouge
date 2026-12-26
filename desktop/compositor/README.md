@@ -3302,6 +3302,24 @@ timings. Each step then starts from a copy of Mesa's shader cache as that warm-u
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
 
+### Two X11 apps on two X servers
+
+`test/x11/apart.py` runs two X11 apps, each on an X server of its own (D196,
+[docs/proposals/x11-apps.md](docs/proposals/x11-apps.md), section 8). Neither can list, picture or
+read the other's windows or send them keys, and copy and paste between them works both ways.
+
+- **Where**: a step of the workflow's `touchpad` job, on arm64 (T1784).
+- **The bridge** (xwayland-satellite) is the one the image ships: `test/x11/run.sh` reads its pin,
+  its patches and its options from `os/` and builds it. A change of those under `os/` alone does not
+  start this workflow.
+- **The X server** is the runner's, not the image's.
+- **A second run has both apps on one server**, where each of the 18 lines that say "cannot" must
+  fail. They print `RED`, not `FAIL`.
+- **`UNJUDGED`**: a package, the bridge's source or its crates could not be fetched, or the X server
+  lacks what the check uses. The step is then green and nothing was checked: read its line in the
+  job's summary.
+- **By hand**, on a machine with Xwayland: `bash test/x11/run.sh target/checked/rouge-compositor`.
+
 ### Other toolkits: a check run by hand
 
 `test/toolkits/` runs real GTK 4, GTK 3, Qt 6 (Widgets and Quick), Firefox and Chromium windows, and
