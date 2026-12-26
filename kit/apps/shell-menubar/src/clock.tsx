@@ -41,6 +41,8 @@ const MONTHS: readonly Msg[] = [
 interface ClockProps {
   /** Notifications are held back: its glyph stands before the time. The bar cannot know yet. */
   readonly isDoNotDisturb?: boolean;
+  /** There is a notice not yet seen: said to a screen reader, nothing is drawn. */
+  readonly hasNewNotices?: boolean;
   /** What it opens is open. */
   readonly isOpen?: boolean;
   /** Opens or closes it. Without it the clock is text. */
@@ -75,7 +77,7 @@ const Time = tiwi.text`
 //
 
 export const Clock: FC<ClockProps> = props => {
-  const { isDoNotDisturb, isOpen, onPress } = props;
+  const { isDoNotDisturb, hasNewNotices, isOpen, onPress } = props;
   const { now, offset } = useClock();
   // A date whose UTC fields read as the wall clock in the session's zone.
   const wall = new Date(now + offset * 60_000);
@@ -93,7 +95,7 @@ export const Clock: FC<ClockProps> = props => {
     <>
       {isDoNotDisturb ? <Icon icon={bellOff} label={t`Do Not Disturb is on`} testID="menu-bar-do-not-disturb" /> : null}
       {onPress ? (
-        <TimeBox label={t`Controls and Notifications`} description={words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
+        <TimeBox label={t`Controls and Notifications`} description={hasNewNotices ? t`${words}, new notifications` : words} isOpen={isOpen} popup="dialog" testID="menu-bar-clock" onPress={onPress}>
           <Time>{words}</Time>
         </TimeBox>
       ) : <Time testID="menu-bar-clock">{words}</Time>}
