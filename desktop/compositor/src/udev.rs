@@ -9,7 +9,8 @@
 //! One screen, the first connector's, unless `SCREENS` is `all` (T985,
 //! docs/proposals/several-screens.md): then every connector connected at the
 //! start is a screen, the built-in panel first, the screens follow the
-//! kernel's notices (`sync_screens`), and each has a
+//! kernel's notices (`sync_screens`), after which a thread of its own asks the
+//! monitors (`ask_screens`), and each has a
 //! `DrmCompositor` of its own where the one screen's is the library's output
 //! manager's. The manager's way of making an output ends with a commit that
 //! waits for the screen's next refresh, on the thread that draws every
@@ -75,6 +76,7 @@ use smithay::{
     reexports::{
         calloop::{
             EventLoop, LoopHandle, RegistrationToken,
+            channel::{self, Sender},
             timer::{TimeoutAction, Timer},
         },
         drm::control::{Device as _, ModeTypeFlags, ResourceHandles, connector, crtc},
@@ -402,6 +404,12 @@ pub struct Udev {
     /// screen's, so none is given one until it has come or been given up.
     /// With each, the timer that gives it up.
     late: Vec<(crtc::Handle, RegistrationToken)>,
+    /// A thread that asks the monitors is at work: whether a notice has come
+    /// since it began. While it is, no connector or property is read here:
+    /// the kernel would have us wait for it.
+    asking: Option<bool>,
+    /// Where it says that it is done.
+    asked: Sender<()>,
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
@@ -434,6 +442,38 @@ impl Udev {
 
     pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
         self.heads.iter_mut().find(|h| h.id == screen)
+    }
+
+    /// A thread asks every connector's monitor and ends; `asked` says so.
+    /// What it was told stays in the kernel, to be read at once from then on.
+    /// Never waited for, and nothing is shared with it but the card's file.
+    fn ask_screens(&mut self) -> bool {
+        let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
+        let asked = self.asked.clone();
+        // For the checks: a slow monitor, which a virtual card does not have.
+        let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
+        let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
+            match card.resource_handles() {
+                Ok(res) => {
+                    for &connector in res.connectors() {
+                        if let Err(e) = card.get_connector(connector, true) {
+                            tracing::warn!("a monitor cannot be asked: {e}");
+                        }
+                    }
+                }
+                Err(e) => tracing::warn!("the screens cannot be read: {e}"),
+            }
+            if let Some(ms) = delay {
+                std::thread::sleep(Duration::from_millis(ms));
+            }
+            // (No one listens once the compositor ends.)
+            let _ = asked.send(());
+        });
+        match thread {
+            Ok(_) => self.asking = Some(false),
+            Err(e) => tracing::warn!("no thread to ask the monitors: {e}"),
+        }
+        self.asking.is_some()
     }
 
     /// The CRTCs that a screen other than `screen` cannot have.
@@ -1053,12 +1093,23 @@ impl UdevOpen {
             })
             .map_err(|e| format!("udev events: {e}"))?;
 
+        let (asked, answers) = channel::channel();
+        handle
+            .insert_source(answers, |event, _, state| {
+                if let channel::Event::Msg(()) = event {
+                    state.screens_asked();
+                }
+            })
+            .map_err(|e| format!("the screens' answers: {e}"))?;
+
         let udev = Udev {
             session,
             card: card_of,
             heads: vec![Head::new(ScreenId::FIRST, screen, &main)],
             is_waiting: own,
             late: Vec::new(),
+            asking: None,
+            asked,
             own,
             renderer,
             libinput,
@@ -1094,20 +1145,28 @@ impl Comp {
     /// The connectors read again, and the screens made to match them: one
     /// whose monitor is gone, or is another now, goes; a monitor with no
     /// screen gets one. Only what the card says now counts, so notices may
-    /// follow each other in any number and order. `probe`: the card asks the
-    /// monitors themselves (after a notice). A connector with no mode is not
-    /// a screen.
-    pub fn sync_screens(&mut self, probe: bool) {
-        let Backend::Udev(u) = &self.backend else { return };
+    /// follow each other in any number and order. `ask`: the card asks the
+    /// monitors themselves first (after a notice), which takes tens of
+    /// milliseconds or more on real ones, so a thread does it and this is run
+    /// again with its answer. A connector with no mode is not a screen.
+    pub fn sync_screens(&mut self, ask: bool) {
+        let Backend::Udev(u) = &mut self.backend else { return };
         // Behind another session the card is not ours: read at the return. And
         // before the main screen's first frame no other is set up (`is_waiting`).
         if !u.own || !u.active || u.is_waiting {
             return;
         }
+        if let Some(again) = &mut u.asking {
+            *again |= ask;
+            return;
+        }
+        if ask && u.ask_screens() {
+            return;
+        }
         let connected = on_manager!(&u.card, |m| {
             let drm = m.device();
             drm.resource_handles().map(|res| {
-                let read = res.connectors().iter().filter_map(|&c| drm.get_connector(c, probe).ok());
+                let read = res.connectors().iter().filter_map(|&c| drm.get_connector(c, false).ok());
                 let mut connected: Vec<connector::Info> =
                     read.filter(|i| i.state() == connector::State::Connected && !i.modes().is_empty()).collect();
                 connected.sort_by_key(|i| !is_built_in(i.interface()));
@@ -1152,6 +1211,16 @@ impl Comp {
         let main = self.main_screen();
         if let Backend::Udev(u) = &self.backend {
             debug_assert!(u.heads[0].id == main, "the main screen's head is the first");
+        }
+    }
+
+    /// The thread that asked the monitors is done.
+    fn screens_asked(&mut self) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let is_old = u.asking.take() == Some(true);
+        self.sync_screens(false);
+        if is_old {
+            self.sync_screens(true);
         }
     }
 
@@ -1531,7 +1600,8 @@ impl Comp {
             && let Backend::Udev(u) = &mut self.backend
             && std::mem::take(&mut u.is_waiting)
         {
-            self.sync_screens(false);
+            // (Notices before now were dropped.)
+            self.sync_screens(true);
         }
     }
 
