@@ -1,11 +1,12 @@
 ---
 id: T1735
 title: Files — Reuse checked List thumbnails after signing out
-status: queued
+status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:32Z
+updated: 2026-12-26T17:47Z
+blocked: Keep the prototype private pending the size comparison in T1742. Check it on an installed image before judging the disk cost.
 parent: T524
 ---
 
@@ -17,5 +18,20 @@ Keep the first implementation private. Use an adjustable trial budget from T1433
 
 ## Done when
 
-- [ ] Reopen over generated images and show that a cache hit avoids decoding only after the current original is checked. Cover a replacement, an edit, loss of access, different scales, cancellation and an unreadable cache. No cache directory means memory only.
-- [ ] Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+- [x] Reopen over generated images and show that a cache hit avoids decoding only after the current original is checked. Cover a replacement, an edit, loss of access, different scales, cancellation and an unreadable cache. No cache directory means memory only.
+- [x] Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+
+## Log
+
+- 2026-12-26T17:33Z started
+- 2026-12-26T17:36Z Kit exposes the app cache location, opened file facts, checked pixels and decoding. The existing List reader already checks the original twice and limits lookups and saves across readers. Trying a lazy SQLite worker for this private comparison, with its own file and an adjustable limit. No change to window storage or Quick Look.
+- 2026-12-26T17:38Z Strict Files types pass. Kit’s production bundler built Files and the isolated worker export. The minified probe left the cache empty until first use, stored 18 bounded examples and reopened the last three in a 16 KiB file. No disk journal was present. Checking runtime and failure behavior next.
+- 2026-12-26T17:41Z The first offline arm64 sweep compared three fresh processes per size and mode. Across 432 generated JPEG visits every result matched ordinary decoding. Reopening saved 21–23 of 24 decodes, with two reads and one pending save still bounded. Worker startup slowed the first image but the full page finished sooner. The focused Mac pass has 131 passes and 19 platform skips. Checking final byte limits and failures.
+- 2026-12-26T17:44Z checked: Reopen over generated images and show that a cache hit avoids decoding only after the current original is checked. Cover a replacement, an edit, loss of access, different scales, cancellation and an unreadable cache. No cache directory means memory only.
+- 2026-12-26T17:44Z checked: Evict the least recently used entries by space. Measure file and journal bytes, time to the first listing and first correct image on a cold and warm start. A failed or delayed write must not block browsing or expose a stale image.
+- 2026-12-26T17:44Z The final private trial passed 132 focused checks on Mac with 19 platform skips, strict types and a nested Kit production-bundle worker that exited cleanly. After normal host memory pressure returned, 18 fresh Linux arm64 process visits matched all generated image bytes. Each warm visit avoided 19–23 of 24 decodes.
+  - Listing took about 2 ms. The first image was slower by 2–5 ms warm. The full set finished in 57–58 ms warm versus 131–134 ms without persistence. Peak RSS rose about 9 MiB.
+  - The 32 MiB trial retained the latest 7,818 of 9,000 full 32 px entries. No disk journal or size overrun was seen. These are memory-backed file measurements without window drawing. The budget and shipping implementation remain open.
+- 2026-12-26T17:47Z I repeated the focused Mac checks. All 132 applicable cases passed. The 19 platform-specific skips remain. The changes also apply to the Files code with T1684 on Kit’s build 30 branch.
+  - I recalculated both arm64 series. The final 24 pictures completed in 57–58 ms warm against 131–134 ms with memory alone. Starting the worker still delayed the first picture. These timings exclude drawing and physical storage.
+- 2026-12-26T17:47Z blocked: Keep the prototype private pending the size comparison in T1742. Check it on an installed image before judging the disk cost.

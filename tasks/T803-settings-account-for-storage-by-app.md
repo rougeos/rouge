@@ -1,11 +1,11 @@
 ---
 id: T803
 title: Settings â€” Account for storage by app, personal files and users
-status: in-progress
+status: done
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-26T17:36Z
+updated: 2026-12-26T17:54Z
 parent: T498
 ---
 
@@ -117,3 +117,8 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-26T17:36Z checked: Identify existing measurements and missing sources. State where physical and logical sizes differ and how to avoid double-counting shared blocks, account images and shared runtimes.
 - 2026-12-26T17:36Z checked: Propose a least-access read-only interface and test on generated fixtures. Coordinate needed owner choices on visibility with Apps.
 - 2026-12-26T17:36Z On main with the first joint branch: /run/rouge/space/<uid>.json, SPC1 to SPC9 pass in the full run. The form is in spec 26. Apps can read it in the next image.
+- 2026-12-26T17:54Z done
+
+## Result
+
+On main since 2026-12-26: one file for each person says where the space goes, and nobody sees another's. Settings reads it (T1129).

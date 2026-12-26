@@ -244,7 +244,8 @@ What the compositor offers a sandboxed app is a list in the repository, and ever
 
 Beside it, small pieces that need nobody's answer, started on 2026-12-25 while the finished work waits for its second reading:
 
-- **The service that keeps a person's answers to an app's permissions (T1733).** Apps are held to a list, and nothing yet writes what a person allows beyond it (D143, D196). Notifications, the camera and the microphone of apps wait for it, so it comes before the rest of this list. Its design is under way; Kit draws the dialog.
+- **The service that keeps a person's answers to an app's permissions (T1733).** Apps are held to a list, and nothing yet writes what a person allows beyond it (D143, D196). Notifications, the camera and the microphone of apps wait for it, so it comes before the rest of this list. The design stands since 2026-12-26: each person's own answers, kept by a small service without root, and the start of an app waits for them. Its first piece, a yes for notifications, is in work; four choices about the dialog are with the owner. Kit draws the dialog (T1734).
+- **Sound: an app gets from the sound server what it needs to play and to record (T1740).** A small piece before the microphone's own switch, in work.
 - An app that opens the camera directly could ask first, instead of never getting it (T1545). Read and designed on 2026-12-25; the owner is asked, since giving an app a kind of device is their ruling (D184). Nothing is built.
 - A power cut no longer counts as a failed try on the security chip: on `main` since 2026-12-25 (T1548), and read on the test PC over a real one.
 - What a person's session waits for when memory runs full (T1520): measured on 2026-12-25. The session keeps answering; a password check waits up to 18 seconds. What is left goes with the memory guard's pausing (T1542).
