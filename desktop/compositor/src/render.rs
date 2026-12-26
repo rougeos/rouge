@@ -2479,9 +2479,13 @@ impl Comp {
         }
     }
 
-    /// The same for the one screen that wants it.
-    fn schedule_redraw_of(&mut self, screen: ScreenId) {
-        if self.queue_render(screen) {
+    /// The same for the screens that want it, a bit each (`ScreenId::bit`).
+    pub fn schedule_redraw_on(&mut self, screens: u8) {
+        let mut queued = false;
+        for screen in self.screens.ids().filter(|s| screens & s.bit() != 0) {
+            queued |= self.queue_render(screen);
+        }
+        if queued {
             self.loop_signal.wakeup();
         }
     }
@@ -2568,7 +2572,7 @@ impl Comp {
                 .handle
                 .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
                     state.screens[screen].material_timer = false;
-                    state.schedule_redraw_of(screen);
+                    state.schedule_redraw_on(screen.bit());
                     TimeoutAction::Drop
                 })
                 .is_ok();
