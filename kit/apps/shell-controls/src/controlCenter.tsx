@@ -5,6 +5,9 @@
 // made once and stays drawn, empty while the column is shut; its content comes at the word that the
 // edge is in, never at the press, and leaves at the ask to give it back. It draws no background:
 // the black is the compositor's.
+//
+// It asks for the keyboard all the time: the compositor gives it none while the edge is away, and a
+// keyboard switched with each ask could reach it after the next one.
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -38,7 +41,7 @@ export const ControlCenter: FC = () => {
   useColumnServices(isAvailable);
 
   return isAvailable ? (
-    <ShellSurface name="column" level="aboveAll" edge="right" thickness={COLUMN_WIDTH} keyboard={isWanted ? "whileShown" : "never"}>
+    <ShellSurface name="column" level="aboveAll" edge="right" thickness={COLUMN_WIDTH} keyboard="whileShown">
       <Place role="none" appearance="dark">
         {isWanted && isIn ? (
           <Content role="none">
