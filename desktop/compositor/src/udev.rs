@@ -312,7 +312,7 @@ impl Card {
         let mut drawn = None;
         let (picture, kept): (_, Box<dyn std::any::Any>) = match self {
             Card::Gbm { manager, gbm, node, .. } => {
-                let mut buffer = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT)
+                let buffer = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT)
                     .create_buffer(w, h, format, &modifiers)
                     .map_err(|e| failed(e.to_string()))?;
                 let ScreenRenderer::Gles(r) = renderer else { return Err(failed("no renderer for it".into())) };
