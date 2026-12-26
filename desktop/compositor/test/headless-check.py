@@ -23406,8 +23406,10 @@ def card_times(renderer, target, work):
         print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
               f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
               f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
-        check(median(one, "one") >= 0.8 * total > 0,
-              f"{renderer}: one query round the whole pass is not closed by a step within it: {median(one, 'one'):.3f} ms, the blur's own steps {total:.3f}")
+        # Against the clock round the very same passes: the steps were timed in other frames,
+        # and on the software painter those take what they take.
+        check(median(one, "one") >= 0.8 * one["whole"]["median"] > 0,
+              f"{renderer}: one query round the whole pass is not closed by a step within it: {median(one, 'one'):.3f} ms, the same passes by the clock {one['whole']['median']:.3f}")
         times("off")
         bench(3)
         t = times()
@@ -23463,13 +23465,20 @@ def blur_look(renderer, target, work):
         rt = os.path.join(work, f"{renderer}-blur-look-s{scale}-{look}")
         os.mkdir(rt, 0o700)
         size0, SIZE = SIZE, (round(SIZE[0] * scale), round(SIZE[1] * scale))
+        # The bare looks end with surfaces over everything: those are a shell process's to make.
+        listener, sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM), os.path.join(rt, "shell.sock")
+        listener.bind(sock)
+        listener.listen(4)
         try:
             comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-blur-look-s{scale}-{look}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
-                                         ("--no-shell-folders", "--scale", str(scale)))
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{os.path.join(target, 'examples', 'probe-client')} --connect {sock}"))
         finally:
             SIZE = size0
         probes = []
         try:
+            shell = ShellProbe(listener)
+            probes.append(shell)
+            listener.close()
             def settled(act):
                 f0 = frames(ctl)
                 act()
@@ -23562,8 +23571,6 @@ def blur_look(renderer, target, work):
                 pr.close()
                 probes.remove(pr)
             behind, _ = opened("toplevel 800 600 202020 fullscreen")
-            shell = Probe(target, cenv)
-            probes.append(shell)
             x0, y0, x1, y1 = 0, 0, round(800 * scale), round(600 * scale)
 
             def put(anchor, w, h):
