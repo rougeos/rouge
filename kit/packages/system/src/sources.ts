@@ -73,7 +73,14 @@ export interface Battery {
   /** The battery's capacity now against its design, 0 to 100, where the hardware says it. */
   readonly health: number | undefined;
   readonly chargeCycles: number | undefined;
+  /** How low the power service itself says the battery is, by its own settings: `action` is when it
+   *  is about to act (to suspend, to shut down). */
+  readonly warning: BatteryWarning | undefined;
 }
+
+export type BatteryWarning = "none" | "low" | "critical" | "action";
+
+const WARNINGS: readonly BatteryWarning[] = ["none", "low", "critical", "action"];
 
 const STATES: readonly BatteryState[] = ["charging", "discharging", "empty", "full", "notCharging"];
 
@@ -92,6 +99,7 @@ function readBattery(json: unknown): Battery {
     timeToFull: numberOf(o.timeToFull),
     health: numberOf(o.health),
     chargeCycles: numberOf(o.chargeCycles),
+    warning: WARNINGS.find((w) => w === o.warning),
   };
 }
 
@@ -574,3 +582,23 @@ export const computer = {
   language: remembered("computer.language", readName),
   timeZone: remembered("computer.timeZone", readName),
 } as const;
+
+/** What the account service says to a session at its start (T1621). */
+export interface SessionNotices {
+  /** The computer stopped without shutting down, and what was changed in the last moments before
+   *  may be missing. */
+  readonly lastChangesLost: boolean;
+  /** Another text at the next sign-in; the same while this session's word stands. */
+  readonly stamp: string;
+}
+
+function readSessionNotices(json: unknown): SessionNotices {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { lastChangesLost: o.lastChangesLost === true, stamp: typeof o.stamp === "string" ? o.stamp : "" };
+}
+
+const session: HelperSource<SessionNotices> = { family: "notices", name: "notices.session", read: readSessionNotices, isAbsentWithoutHelper: true };
+
+/** The notices family: what is said to a session at its start, read once. `noService` where
+ *  nothing is said. */
+export const notices = { session } as const;

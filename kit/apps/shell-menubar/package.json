@@ -15,6 +15,7 @@
     "@rouge-kit/react": "*",
     "@rouge-kit/shell-controls": "*",
     "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/shell-notices": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },

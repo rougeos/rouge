@@ -13,6 +13,7 @@ import type { FC, ReactNode } from "react";
 import { Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
+import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
@@ -78,6 +79,8 @@ const End = tiwi(Row)`
 export const TopBar: FC<TopBarProps> = props => {
   const { status } = props;
   const { isAvailable, isWanted, toggle } = useDesktopEdge();
+  const { isOn: isDoNotDisturb } = useDoNotDisturb();
+  const hasNewNotices = useHasNewNotices();
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer>
@@ -89,7 +92,7 @@ export const TopBar: FC<TopBarProps> = props => {
       <End role="group" aria-label={t`Status`}>
         {status}
         <BatteryStatus />
-        <Clock isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />
+        <Clock isDoNotDisturb={isDoNotDisturb} hasNewNotices={hasNewNotices} isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />
       </End>
     </Band>
   );
