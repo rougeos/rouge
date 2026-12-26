@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T07:18Z
+updated: 2026-12-26T08:28Z
 ---
 
 ## Goal
@@ -154,3 +154,8 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - A moving window, a menu, the pointer and a title ask for a picture only of the screens that show them.
   - A real session still has one screen. Step 3 is real connectors, and it needs a real machine with a monitor to be seen.
 - 2026-12-26T07:18Z Step 3, part A: build without warnings, clippy and 371 unit tests pass (gh-51914028189). Running: the screens' check on virtual cards with 1 to 3 connectors, both renderers, clean and with faults put back (gh-51914561656, a trial copy kit/t985-step-3-try).
+- 2026-12-26T07:40Z Step 3, part A: the screens' check is clean (62 of 62, the plane check 40 of 40) and six faults are each red on their own lines (gh-51914919323). Time of a pass with one screen, ten rounds by turns: median 4.93 ms before, 4.94 switch off, 4.93 switch on (gh-51916319168). Main's build 24 merged into the branch; its whole desktop run is started (51916822711).
+- 2026-12-26T07:42Z Step 3, part A read whole and accepted by the coordinator, with three small points to repair: a waiting monitor is looked at again when the session comes to the front, one double call, one line's place. It is off unless a switch in the environment is set. On virtual cards with two and three monitors its check passes 62 of 62, and each of six planted faults turned it red.
+- 2026-12-26T07:46Z Step 3: part A accepted by the coordinator, with three small repairs, made. Part B (monitors that come and go) is written; its check and faults are running on a hosted runner (gh-51917429670).
+- 2026-12-26T08:06Z Step 3, part B (monitors that come and go): the screens' check is clean on a hosted runner, 120 of 120, and four faults are red on their own lines (gh-51918123153). The whole desktop run on the branch's head is started.
+- 2026-12-26T08:28Z Step 3, part B: the whole desktop run is green on the branch (51919867243: screens 134 of 134, planes 40 of 40, 371 unit tests). Both faults that had not been seen are answered (gh-51919864836).

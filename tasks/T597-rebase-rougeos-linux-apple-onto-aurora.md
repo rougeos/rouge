@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T13:33Z
+updated: 2026-12-26T07:44Z
 ---
 
 ## Goal
@@ -77,3 +77,6 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
 - 2026-12-23T13:33Z Recorded live M1 (7.4.0-rouge-apple rev2) hibernation root-cause from dmesg and drivers/soc/apple/aura-hibernate.c:
   - CONFIG_HIBERNATION=y is already compiled in, but hibernation is blocked at boot by two explicit guards: (1) drivers/soc/apple/aura-hibernate.c blocks hibernation without an aura bootloader fixed-layout / coprocessor-restore handoff ('coprocessor firmware state is not restored from an image'), and (2) lockdown=integrity restricts unauthenticated hibernation ('Lockdown: hibernation is restricted').
   - Enabling hibernation requires both the aura bootloader handoff (T605) and an OS-level signed/encrypted hibernate policy under lockdown.
+- 2026-12-26T07:44Z Verified hands-free bare-metal M1 sleep/wake in RAMFS on main 5a715184c (7.4.0-rouge-apple, signed modules, rtc wakealarm):
+  - s2idle passed 3/3 consecutive suspend/wake cycles with zero failures, all CPUs restored, SEP sleep/wake clean, and fresh HWRNG output on every cycle.
+  - deep S2R confirmed to require on-disk aura as the Stage 1 boot object for resume handoff (USB-chainloaded over older on-disk m1n1 cold-boots back to m1n1 on deep wake); tracked with aura Stage 1 bring-up under T605/T474.

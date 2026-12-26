@@ -3,8 +3,8 @@
   "board": "j313",
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
-    "image_commit": "9ce7eb480",
-    "updated_utc": "2026-12-25T09:55:16Z"
+    "image_commit": "5a715184c",
+    "updated_utc": "2026-12-26T07:45:00Z"
   },
   "features": {
     "ane": {
@@ -105,8 +105,8 @@
     },
     "deep-sleep": {
       "state": "partial",
-      "pin": "7.4.0-rouge-apple (9ce7eb480)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
+      "pin": "7.4.0-rouge-apple (5a715184c)",
+      "evidence": "mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff",
       "task": "T597"
     },
     "device-security": {
@@ -242,10 +242,10 @@
       "task": "T474"
     },
     "s2idle": {
-      "state": "partial",
-      "pin": "7.4.0-rouge-apple (9ce7eb480)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
-      "task": "T597"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (5a715184c)",
+      "evidence": "3/3 consecutive hands-free s2idle suspend/wake cycles via apple-pmu-rtc wakealarm (0 fails, all CPUs online, SEP sleep/wake clean, fresh HWRNG)",
+      "task": null
     },
     "scaler": {
       "state": "pass",
@@ -267,8 +267,8 @@
     },
     "sep": {
       "state": "pass",
-      "pin": "7.4.0-rouge-apple (9ce7eb480)",
-      "evidence": "/dev/sep-key + hwrng present, machine-secret=ok(rc=0)",
+      "pin": "7.4.0-rouge-apple (5a715184c)",
+      "evidence": "/dev/sep-key + hwrng present, fresh boot #1 rouge-machine-area provisioning succeeded with active xART guard and zero failed units (T1544)",
       "task": null
     },
     "smc": {

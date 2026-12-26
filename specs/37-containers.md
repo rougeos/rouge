@@ -18,6 +18,9 @@ Containers are how development happens on Rouge: the vision's sixth pillar puts 
 | Storage | Inside the person's folder (`config/xdg/data/containers`), counted against that person's space by the one rule of [spec 31](31-folders-and-free-space.md). Removing the account removes its images. | D400, C7 |
 | Sign-out | A sign-out ends the person's containers and waits for them before the folder is closed. | T215, [spec 26](26-account-service.md) |
 | Apps and environments | A person links an app to an environment, and the app gets that environment's own engine and no other. An app that wants only its own containers gets an engine of its own. Both are a permission the person gives. Programs inside an environment with a window on the desktop come later. | [D409](../decisions/D409-apps-and-dev-environments.md) |
+| Dev mode | Environments live in Settings and are hidden until an administrator turns on dev mode. An account's first environment is then made by itself. | [D420](../decisions/D420-dev-mode-and-host-commands.md) |
+| Host commands | An app that asks to run a command "on the host" gets no answer on Rouge. Linked to an environment, its command runs inside that environment's container. | D420 |
+| Several environments in one terminal | Each environment is meant to offer a server that speaks the Rex protocol, by default. | D420, Q150 |
 | A terminal | No terminal of the desktop is assumed. A terminal is scoped to a dev environment and opens within it, or the terminal we ship knows about environments. | D400, C2; [D502](../decisions/D502-terminal-and-development-images.md) |
 
 ## Built, and how it is tested
@@ -70,6 +73,7 @@ Not tried: x86_64, a graphics card inside such a container, a second editor.
 **To design before it is built**, with the apps coordinator (T826):
 
 - One helper of the base that starts an engine per environment and per app, and places its socket.
+- Host commands (D420): what answers an app's request in Flatpak's place, how it knows which app is asking, and that it can reach the environment and never the host.
 - One app open on two environments at once. `DOCKER_HOST` is read when the app starts, so the second link needs a second running copy or the app's own way to choose. An app that cannot do either says so to the person; it never moves an open window to another environment.
 - Taking a link away: removing the socket stops new connections only. Whether the open ones are ended at once is said to the person.
 - A link follows the environment's identifier, not its name, so it survives a rename and a restart.
@@ -77,4 +81,4 @@ Not tried: x86_64, a graphics card inside such a container, a second editor.
 
 ### What an environment is to a person
 
-A default environment for each account, made when first needed, and more that a person adds: proposed in T215's question, not decided. It depends on the terminal's form (Q150).
+Decided on 2026-12-26 (D420): with dev mode on, an account has a first environment without setting anything up, and a person adds more in Settings. Open: whether dev mode is a choice for each account or for the computer, what else it covers, and the Rex server (Q150).
