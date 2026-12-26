@@ -191,6 +191,8 @@ class Run:
 
 
 def room(r, name, node, floor=200):
+    # A menu's and a menu bar's (green without the window's rule too) guard `fit` on their
+    # overlay: without it they reach below the window. A select's and a context menu's, that rule.
     x, y, w, h = r.rect
     if r.surfaces:
         check(f"long.{name}.room", y >= 0 and y + h <= o.SCREEN[1] and h < 60 * ROW, f"rect={r.rect}")
