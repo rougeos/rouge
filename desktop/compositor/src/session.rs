@@ -67,6 +67,8 @@ pub fn export_environment(socket: &str, session: Option<&str>) -> Result<(), Str
 /// One sd_notify datagram (`READY=1`, `STATUS=...`).
 pub fn notify(socket: &str, msg: &str) -> io::Result<()> {
     let sock = UnixDatagram::unbound()?;
+    // A manager that does not read does not hold us up.
+    sock.set_write_timeout(Some(std::time::Duration::from_secs(1)))?;
     let addr = match socket.strip_prefix('@') {
         Some(name) => SocketAddr::from_abstract_name(name.as_bytes())?,
         None => SocketAddr::from_pathname(socket)?,

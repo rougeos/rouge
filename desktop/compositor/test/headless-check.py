@@ -4527,11 +4527,13 @@ def callback_times(renderer, target, work):
 
 class LoginBus:
     """A bus with the login service on it and nobody else: what the compositor
-    asks there (login.rs), and the word that the machine stops. (No bus of the
-    system's is needed, nor may be there.)"""
+    asks and says there (login.rs), and the words that the machine stops and that
+    it sleeps. (No bus of the system's is needed, nor may be there.)"""
 
     def __init__(self, path):
         self.lines, self.asked, self.conn, self.serial, self.refuses = [], [], None, 100, False
+        # When it was told whether nobody is there, and what.
+        self.hints = []
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(1)
@@ -4581,12 +4583,21 @@ class LoginBus:
                 self.message(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
                 self.lines.append(ours)
+            elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
+                self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
+                self.message(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
             else:
                 self.message(2, back)
 
-    def stops(self, is_so, sender=":1.2"):
-        self.message(4, [(1, "o", "/org/freedesktop/login1"), (2, "s", "org.freedesktop.login1.Manager"), (3, "s", "PrepareForShutdown"), (7, "s", sender)],
+    def says(self, member, is_so, sender):
+        self.message(4, [(1, "o", "/org/freedesktop/login1"), (2, "s", "org.freedesktop.login1.Manager"), (3, "s", member), (7, "s", sender)],
                      "b", struct.pack("<I", is_so))
+
+    def stops(self, is_so, sender=":1.2"):
+        self.says("PrepareForShutdown", is_so, sender)
+
+    def sleeps(self, is_so, sender=":1.2"):
+        self.says("PrepareForSleep", is_so, sender)
 
     def goes(self):
         self.conn.shutdown(socket.SHUT_RDWR)
@@ -4594,6 +4605,175 @@ class LoginBus:
     def is_let_go(self, n, within=3):
         """The line numbered so has nobody on its other end."""
         return bool(select.select([self.lines[n]], [], [], within)[0])
+
+
+def machine_sleeps(renderer, target, work):
+    """T1552: the login service is told that nobody is there (away.rs): after the
+    time in the base system's file, at once after a wake that nobody follows, and
+    never while something keeps the screen on; and our unit is watched in that time
+    alone. How long a real sleep was is the check's word. Nothing of it depends on
+    the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-machine-sleeps")
+    tools, times = os.path.join(rt, "bin"), os.path.join(rt, "sleep")
+    for d in (rt, tools, times):
+        os.mkdir(d, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(os.path.join(rt, "probe.sock"))
+    listener.listen(4)
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+    unit = []
+
+    def reads():
+        while data := note.recv(4096).decode():
+            unit.append((time.monotonic(), data))
+
+    threading.Thread(target=reads, daemon=True).start()
+    file = os.path.join(times, "idle-after")
+
+    def put(words):
+        with open(file + ".new", "w") as f:
+            f.write(words)
+        os.rename(file + ".new", file)
+
+    def says(ok, what):
+        return check(ok, f"{renderer}: {what} (T1552)")
+
+    def watched():
+        return [d for _, d in unit if "WATCHDOG" in d]
+
+    piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {os.path.join(rt, 'probe.sock')}"
+    ON, OFF = "WATCHDOG=1\nWATCHDOG_USEC=300000000", "WATCHDOG_USEC=0"
+    put("1\n")
+    bus = LoginBus(os.path.join(rt, "bus"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "300", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": file,
+           "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus"}
+    comp, ctl, _, log = start(renderer, target, rt, "wayland-sleeps", env, ("--shell", piece))
+    film = ShellProbe(listener)
+
+    def hints():
+        return [h for _, h in bus.hints]
+
+    def comes(want, timeout=5):
+        wait_for(lambda: hints() == want, timeout)
+        return hints()
+
+    def stays(want, seconds):
+        time.sleep(seconds)
+        return hints() == want
+
+    def someone():
+        return ask(ctl, {"cmd": "test_motion", "x": 300 + len(bus.hints), "y": 300})["ok"]
+
+    def sleep(ms=5000, first=lambda: None, sender=":1.2"):
+        """The machine sleeps so long and wakes. `first`: before its word comes."""
+        bus.sleeps(True)
+        ask(ctl, {"cmd": "test_idle", "slept_ms": ms})
+        first()
+        bus.sleeps(False, sender)
+
+    try:
+        r = comes([False, True])
+        gap = bus.hints[1][0] - bus.hints[0][0] if len(bus.hints) > 1 else 0
+        says(r == [False, True] and gap >= 0.8, f"it says at its start that someone is there, and that nobody is after the second in the file: {r}, {gap:.2f} s")
+        n = len(watched())
+        wait_for(lambda: len(watched()) >= n + 3, 5)
+        r = watched()
+        says(r[0] == ON and len(r) >= 4 and set(r[1:]) == {"WATCHDOG=1"}, f"its unit is watched from then on, and hears a sign of life each time: {r[:4]}")
+        t0 = time.monotonic()
+        someone()
+        r = comes([False, True, False])
+        off = wait_for(lambda: OFF in watched(), 2)
+        r2 = comes([False, True, False, True])
+        gap = bus.hints[-1][0] - t0
+        says(r == [False, True, False] and off and r2 == [False, True, False, True] and gap >= 1, f"an input takes it back, and the watch ends; it says it again {gap:.2f} s after")
+
+        # The file.
+        put("never\n")
+        kept = stays([False, True, False, True], 0.5)
+        someone()
+        r = comes([False, True, False, True, False])
+        n = len(watched())
+        says(kept and r[-1] is False and stays(r, 2.5) and len(watched()) == n, f"never: what was said stays until somebody comes, and then it is not said again: {hints()}")
+        t0 = time.monotonic()
+        put("2\n")
+        r = comes([False, True, False, True, False, True])
+        gap = bus.hints[-1][0] - t0
+        says(r[-1] is True and gap >= 2, f"another time counts from when it comes: {gap:.2f} s after \"2\"")
+        for what, change in (("another word", lambda: put("soon\n")), ("no file", lambda: os.remove(file))):
+            change()
+            someone()
+            wait_for(lambda: not hints()[-1], 5)
+            r = hints()
+            says(r[-1] is False and stays(r, 2.5), f"{what} is never: {r[-2:]}")
+            put("1\n")
+            wait_for(lambda: hints()[-1], 5)
+        with open(log.name) as f:
+            r = [l.split("idle-after: ", 1)[1].strip() for l in f if "idle-after: " in l]
+        says(len(r) == 2 and '"soon' in r[0], f"each is a line in the log: {r}")
+
+        # A wake.
+        put("never\n")
+        time.sleep(0.2)
+        someone()
+        wait_for(lambda: not hints()[-1], 5)
+        bus.hints.clear()
+        sleep()
+        r = comes([True]), bus.hints and bus.hints[-1][0]
+        sleep()
+        r2 = comes([True, False, True])
+        says(r[0] == [True] and r2 == [True, False, True], f"a wake that nobody follows: nobody is there, at once; and at the next one its time begins anew: {hints()}")
+        someone()
+        r = comes([True, False, True, False])
+        says(r[-1] is False and stays(r, 0.5), f"until somebody comes: {r}")
+        bus.hints.clear()
+        # One at a time: the word of one is read before the next one's hours count.
+        for what, how in (("a sleep that was called off", {"ms": 0}), ("an input before the word that the machine woke", {"first": someone}),
+                          ("a word that is not the login service's", {"sender": ":1.66"})):
+            sleep(**how)
+            says(stays([], 0.5), f"{what}: nothing is said: {hints()}")
+        someone()
+
+        # A film.
+        put("1\n")
+        film("toplevel 200 150 aa5533")
+        film("keep-awake on")
+        on = wait_for(lambda: ask(ctl, {"cmd": "test_idle"})["awake"], 5)
+        someone()
+        wait_for(lambda: hints()[-1:] != [True], 5)
+        bus.hints.clear()
+        held = stays([], 2.5)
+        sleep()
+        r = comes([True])
+        someone()
+        comes([True, False])
+        t0 = time.monotonic()
+        film("keep-awake off")
+        r2 = comes([True, False, True])
+        gap = bus.hints[-1][0] - t0
+        says(on and held and r == [True], f"what keeps the screen on keeps the machine awake, but not after a wake that nobody follows: {held}, {r}")
+        says(r2 == [True, False, True] and gap >= 1, f"and the time counts from its end: {gap:.2f} s")
+
+        # Refused, it goes on.
+        bus.refuses = True
+        someone()
+        comes([True, False, True, False])
+        comes([True, False, True, False, True])
+        with open(log.name) as f:
+            n = f.read().count("does not take from us whether nobody is there")
+        bus.goes()
+        ok = someone()
+        wait_for(lambda: OFF in watched()[-1:], 3)
+        says(n == 1 and ok and watched()[-1] == OFF and comp.poll() is None, f"refused twice it is one line in the log ({n}); with the bus gone the desktop goes on")
+    finally:
+        film.close()
+        stop(comp, log)
+        listener.close()
 
 
 def windows_come_back(renderer, target, work):
@@ -28021,6 +28201,7 @@ STEP_SECONDS = {
     "windows_return": (10, 12),
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
+    "machine_sleeps": (16, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
@@ -29368,7 +29549,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
