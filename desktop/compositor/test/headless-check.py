@@ -23447,7 +23447,10 @@ def blur_look(renderer, target, work):
     2 and 0.5. The bare blur is allowed 3 probably because its first level is kept in 8 bits
     and the saturation then stretches the steps of that 2.4 times (not shown). As the content
     moves a pixel a frame, a frame differs from the last by at most 1 more than the old way's
-    does (0.1 more in the middle)."""
+    does (0.1 more in the middle).
+
+    And the blur that keeps what it can ask the driver for once draws the very pixels of the
+    one that asks each time (`each_time`)."""
     if renderer != "gles":
         return
     looks = (("bare", "03000000", 3, 0.6), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
@@ -23501,9 +23504,9 @@ def blur_look(renderer, target, work):
                 rows = png_rgba(png)[2]
                 return [bytes(rows[y][x0 * 4:x1 * 4]) for y in range(y0, y1)]
 
-            def shown(old, keep=None):
+            def shown(old, keep=None, each_time=False):
                 """The blur by the old way or the new; a blur was made since the last one taken."""
-                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old, "each_time": each_time}))
                 before, counted[0] = counted[0], blurs()
                 assert counted[0] > before, f"no blur made for this picture: {before} and {counted[0]}"
                 return taken(keep)
@@ -23536,6 +23539,12 @@ def blur_look(renderer, target, work):
                 most, mean = apart(old, new)
                 check(most <= most_apart and mean <= mean_apart,
                       f"{name}: {kind}: the new blur is the old to sight: {most} of 255 at most (want {most_apart}), {mean:.3f} in the middle (want {mean_apart})")
+            if bare and scale == 1.5:
+                for kind in ("noise", "stripes"):
+                    settled(lambda: behind(f"paint {kind} 0"))
+                    for old in (True, False):
+                        most = apart(shown(old, each_time=True), shown(old))[0]
+                        check(most == 0, f"{name}: {kind}: what is kept draws what asking each time draws ({'old' if old else 'new'} way): {most} of 255 at most (want 0)")
             for kind in ("stripes", "halves") if bare else ():
                 changes = {}
                 for old in (True, False):
