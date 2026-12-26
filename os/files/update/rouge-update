@@ -71,7 +71,8 @@ at the first that says so. Today:
              it cannot be had, nothing is staged and the target is not taken
              either. The record keeps the target as "then" until it is staged
              or runs, and rouge-update-then.service takes it after the restart.
-             --to another name is taken as named, with one sentence.
+             This holds for --to by any name, and for --again when it fetches
+             (the version set aside then stays so until --again once more).
   4. stage   hand over to bootc, for STAGE_LIMIT at most; bootc never outlives
              this command. From a registry, by the digest decided in step 1
              (`bootc switch --target-imgref docker://NAME NAME@DIGEST`), so
@@ -116,7 +117,7 @@ reads the fields it knows and writes the record back with its own schema).
                staged, under another name) is not recorded.
   then         (absent when there is none; T1489) the version (version,
                digest) still to come after the version in between (after, its
-               digest); kept only while that one runs or is staged
+               digest); kept until it is reached, or that one is left
   history      the versions set aside before, closed: the fields above, and
                closed (UTC) and closed_by ("later": a version later than it
                runs, by number when either has one;
@@ -183,6 +184,7 @@ import os
 import platform
 import re
 import selectors
+import shutil
 import signal
 import socket
 import stat
@@ -255,6 +257,9 @@ FILES = re.compile(r"[0-9a-f]{64}(?:[0-9a-f]{64})?")
 OS_RELEASE = "/usr/lib/os-release"
 # --then: its tries.
 THEN_TRIES = 5
+# --then, on a start that is not counted: how long it waits to know it good.
+THEN_GOOD_WAIT = 600
+THEN_UNIT = "rouge-update-then.service"
 # What the room request aims at, as a multiple of the layers' sum (H5): one
 # measurement (2026-12-21, round 0 of T262) of an update that changes most of
 # the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
@@ -285,6 +290,13 @@ class Stop(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
+
+
+class Stopped(Stop):
+    """This command was asked to stop (a signal): nothing is tried again."""
+
+    def __init__(self, message):
+        super().__init__(1, message)
 
 
 def gb(n):
@@ -671,9 +683,10 @@ def notice(rec, dep, queued, when, trial=False):
     While the version that runs is on trial (`trial`), no version is closed
     as "later": the later one has not started well yet.
 
-    What was still to come ("then", T1489) is kept only while the version it
-    comes after runs or is staged, with no going back queued, and it is not
-    staged itself."""
+    What was still to come ("then", T1489) is kept until it, or a later
+    version, runs or is staged, or the version it comes after is left: that
+    one neither runs nor is staged (nor is it the one kept while the older one
+    was chosen once in the boot menu), or a going back from it is queued."""
     rec = json.loads(json.dumps(rec))
     said = []
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
@@ -732,8 +745,12 @@ def notice(rec, dep, queued, when, trial=False):
         else:
             del rec["also_set_aside"]
     t = rec.get("then")
-    if t is not None and (queued or t["after"] not in (r, s) or t["digest"] == s):
-        del rec["then"]
+    if t is not None:
+        a = t["after"]
+        there = [v for v in (dep.get("running"), dep.get("staged")) if v]
+        reached = any(v["digest"] == t["digest"] or (order(v.get("version"), t["version"]) or -1) >= 0 for v in there)
+        if reached or (queued and r == a) or (a not in (r, s) and not (queued and k == a)):
+            del rec["then"]
     return rec, said
 
 
@@ -815,10 +832,18 @@ def with_then(rec, then):
 
 def record_staging(rec, dep, digest, follow, form, when, then=None):
     """Before bootc stages `digest`: the change, as last_update, and what is
-    still to come after it (`then`). A change of name only (the version that
-    runs, or the one staged) is no change of version: no change is recorded."""
-    rec = with_then(rec, then and dict(then, after=digest))
+    still to come after it (`then`). Staging something over the version in
+    between keeps what was to come until that is staged (notice), so that a
+    staging that fails or is cut loses nothing. A change of name only (the
+    version that runs, or the one staged) is no change of version: no change
+    is recorded."""
     running = dep["running"]
+    kept = rec.get("then")
+    if then:
+        then = dict(then, after=digest)
+    elif kept and running and kept["after"] == running["digest"]:
+        then = kept
+    rec = with_then(rec, then)
     if digest in ((dep.get(k) or {}).get("digest") for k in ("running", "staged")):
         return rec
     rec["last_update"] = change(rec, digest, running["digest"] if running else None, follow, when,
@@ -946,6 +971,62 @@ def boot_entries(folder):
     return out
 
 
+def sync_folder(fd, syncfs=None):
+    """Put on the disk what was written on the file system of the folder open
+    as `fd`, opened before the writing: syncfs, then fsync, in that order. On
+    FAT a renamed file's name reaches the disk only with the file itself, so
+    an fsync of the folder alone can leave an empty file under the new name;
+    and syncfs sends no flush to the drive, which the fsync does (as our
+    bootc's patch 0002)."""
+    if syncfs is None:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        call = getattr(libc, "syncfs", None)  # not there but on Linux
+
+        def syncfs(fd):
+            if call is None:
+                os.sync()
+            elif call(fd):
+                raise OSError(ctypes.get_errno(), "syncfs failed")
+    syncfs(fd)
+    os.fsync(fd)
+
+
+def readable_entry(path):
+    """Whether bootc can read the boot entry at `path`: it has a version and
+    something to start."""
+    try:
+        with open(path, "rb") as f:
+            t = f.read(65536).decode()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return all(re.search(rf"^(?:{k})[ \t]+\S", t, re.M) for k in ("version", "uki|efi|linux"))
+
+
+def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment"):
+    """At a start with nothing staged: the staged entries left on the
+    partition go when one of them cannot be read, as bootc reads them all the
+    same and then does nothing any more, not even go back."""
+    if os.path.lexists(staged_mark):
+        return
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".conf")]
+        if all(readable_entry(os.path.join(folder, n)) for n in names):
+            return
+        fd = os.open(os.path.dirname(folder), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            shutil.rmtree(folder)
+            sync_folder(fd)
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        return
+    except OSError as e:
+        say(4, f"a staged boot entry cannot be read and cannot be removed ({str(e)[:TEXT_MAX]})")
+        return
+    say(4, "a staged boot entry could not be read; what was staged is removed")
+
+
 def count_entry(folder, files, tries=TRIES):
     """Put the entry of the version `files` in `folder` on trial. An entry
     already counted is left as it is; one with no tries left gets them again.
@@ -954,13 +1035,12 @@ def count_entry(folder, files, tries=TRIES):
         if e["files"] != files:
             continue
         if e["left"] in (None, 0):
-            os.rename(os.path.join(folder, e["name"]), os.path.join(folder, f"{e['base']}+{tries}.conf"))
             fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
             try:
-                os.fsync(fd)
+                os.rename(os.path.join(folder, e["name"]), os.path.join(folder, f"{e['base']}+{tries}.conf"))
+                sync_folder(fd)
             finally:
                 os.close(fd)
-            os.sync()
         return
     raise OSError(f"no boot entry for {files[:12]} in {folder}")
 
@@ -1113,9 +1193,18 @@ def not_good_yet(noted):
     return missing
 
 
-def boot_check(records=None):
-    """`boot check`: returns when this start is good. It does not give up:
-    the deadline restarts the computer."""
+def counted():
+    """Whether the loader counted this start, or did before it was marked good."""
+    return efivar("LoaderBootCountPath") is not None
+
+
+def boot_check(records=None, limit=float("inf"), sleep=time.sleep):
+    """`boot check`: True when this start is good: a person has signed in, or
+    the system has started with its storage, its account service and its
+    display drivers, and still has SETTLE seconds later. It does not give up
+    by itself (the deadline restarts the computer); --then, on a start that is
+    not counted, asks the same for `limit` seconds: False."""
+    end = time.monotonic() + limit
     noted = (records or Records()).read_displays()
     said = None
     while True:
@@ -1125,18 +1214,20 @@ def boot_check(records=None):
             try:
                 if signed_in():
                     say(5, "a person is signed in: this start is good")
-                    return
+                    return True
             except OSError:
                 pass
-            time.sleep(SETTLE)
+            sleep(SETTLE)
             missing = not_good_yet(noted)
             if not missing:
                 say(5, "this start is good")
-                return
+                return True
         if missing != said:
             print(f"rouge-update: this start is not good yet: {'; '.join(missing)}", flush=True)
             said = missing
-        time.sleep(2)
+        if time.monotonic() >= end:
+            return False
+        sleep(2)
 
 
 def boot_fallback(records=None, folder=None):
@@ -1234,6 +1325,21 @@ def cancels_going_back(records=None):
 def step_trial(c):
     if c.get("trial", on_trial)():
         raise Stop(*trial_message(c["form"]))
+
+
+def step_good(c):
+    """The newer version is not staged over the one in between before that one
+    is known to be good. A counted start is step_trial's; one the loader does
+    not count is asked what the boot check asks."""
+    t, r = c["record"].get("then"), c["dep"]["running"]
+    if not t or not r or t["after"] != r["digest"] or c.get("counted", counted)():
+        return
+    if c.get("good", lambda records: boot_check(records, 0))(c["records"]):
+        return
+    if c["form"] == "auto":
+        raise Stop(0, "rouge-update: this version is not known to be good yet; nothing is staged")
+    raise Stop(1, "This version is not known to be good yet (see above), so nothing was installed over it. "
+                  "Sign in, or try again later.")
 
 
 # -- step 1: the target and what it needs -------------------------------------
@@ -1668,7 +1774,7 @@ def step_between(c):
     new, running = c.get("new") or {}, c["dep"]["running"]
     unknown = Stop(1, "What this update needs cannot be read. Nothing was changed.")
     # Labels that were not read say nothing of a list: not "no list".
-    if c["same_name"] and not new.get("read", True):
+    if not new.get("read", True):
         raise unknown
     try:
         first = versions_first(new, running)
@@ -1676,10 +1782,6 @@ def step_between(c):
         print(f"rouge-update: {str(e)[:200]}", flush=True)
         raise unknown
     if not first:
-        return
-    if not c["same_name"]:
-        print(f"rouge-update: an update by the name this computer follows installs version {first[0]} before this "
-              f"one; it is taken straight because it was named", flush=True)
         return
     if running is None:
         raise unknown
@@ -1706,16 +1808,23 @@ def step_between(c):
         if got["files"] is not None and got["files"] == running.get("files"):
             continue  # the version that runs has its files: it is passed
         rec = c["record"]
-        said = decide(c["form"], s["names"], c["dep"], rec["set_aside"], True, got, rec.get("also_set_aside", ()))
+        again = c["form"] == "again"
+        said = decide("hand" if again else c["form"], s["names"], c["dep"], rec["set_aside"], True, got,
+                      rec.get("also_set_aside", ()))
         if said:
             staged_now = (c["dep"].get("staged") or {}).get("digest")
-            if staged_now in s["names"]:
+            if staged_now in s["names"] and not again:
                 c["records"].write(with_then(rec, dict(then, after=staged_now)))
             intro = f"This update needs version {version} first."
             if c["form"] == "auto":
                 raise Stop(said[0], f"rouge-update: not taken: {intro} {said[1].removeprefix('rouge-update: ')}")
             raise Stop(said[0], f"{intro}\n{said[1]}")
         c.update({k: s[k] for k in ("names", "digest", "layers", "need", "want", "new")})
+        if again:
+            # An update like any other from here: the version set aside stays
+            # so, and nothing follows by itself.
+            c["form"], c["first"] = "hand", version
+            return
         c["then"] = then
         restarts = len(first) - first.index(version) + 1
         print(f"This update takes {restarts} restarts: version {version} is installed first.", flush=True)
@@ -1883,16 +1992,19 @@ def staged(cmd, limit=STAGE_LIMIT, quiet=False):
         # started at all. One asked while it starts is seen in the first
         # pass below (0.2 s), and the updater is ended then.
         if stop:
-            raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}) before the updater started.")
+            raise Stopped(f"The update was stopped ({signal.Signals(stop[0]).name}) before the updater started.")
         p = subprocess.Popen(cmd, preexec_fn=pre, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL if quiet else None)
         end = time.monotonic() + limit
         while True:
             try:
-                return p.wait(timeout=0.2)
+                code = p.wait(timeout=0.2)
             except subprocess.TimeoutExpired:
-                pass
-            if stop:
-                raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}); the updater was ended first.")
+                code = None
+            # A shutdown signals the updater too, which may end first.
+            if stop and code != 0:
+                raise Stopped(f"The update was stopped ({signal.Signals(stop[0]).name}); the updater was ended first.")
+            if code is not None:
+                return code
             if time.monotonic() >= end:
                 h, m = divmod(int(limit) // 60, 60)
                 raise Stop(1, f"The update did not complete within {h} h {m} min; the updater was ended.")
@@ -1929,10 +2041,10 @@ def step_stage(c):
         count(STAGED_ENTRIES, "staged")
 
 
-STEPS = [step_queued, step_trial, step_target, step_new, step_between, step_room, step_stage]
+STEPS = [step_queued, step_trial, step_good, step_target, step_new, step_between, step_room, step_stage]
 # --again, when the version set aside is no longer on the disk: fetched by its
 # digest. Whether it may be taken was decided before (decide_again).
-AGAIN_STEPS = [step_target, step_room, step_stage]
+AGAIN_STEPS = [step_target, step_between, step_room, step_stage]
 # bootc's rollback writes a few files on the EFI partition: seconds.
 ROLLBACK_LIMIT = 10 * 60
 
@@ -2004,17 +2116,24 @@ def run(form, to=None, records=None):
         print(f"Restart, and the rest follows: version {c['then']['version']}.", flush=True)
 
 
-def run_then(records=None, sleep=time.sleep, lock=None, update=None, current=None):
+def run_then(records=None, sleep=time.sleep, lock=None, update=None, current=None, good=None):
     """`--then` (T1489): after a restart, the rest of an update that takes
     more than one. Nothing when the record, brought up to date, names nothing
     still to come. It stages as --auto does and restarts nothing (its unit
-    starts it once a counted start is marked good). What it cannot do for now
+    starts it once a counted start is marked good; on one not counted it
+    waits to know it good itself, and stages nothing when it cannot). What it
+    cannot do for now
     (not reached, no room) it says and exits 0, as nothing is wrong with the
     system: the record keeps what is still to come for the next start. Only a
     fault of its own ends it as failed."""
     records = records or Records()
     # A first look without the lock or bootc: usually there is nothing.
     if not (records.read()[0] or {}).get("then"):
+        return 0
+    # Before the lock: `back` is not kept waiting.
+    if not (good or (lambda r: counted() or boot_check(r, THEN_GOOD_WAIT, sleep)))(records):
+        print("rouge-update: this version is not known to be good, so the rest of the update is not installed over "
+              "it; it is looked at again at the next start", flush=True)
         return 0
     for attempt in range(THEN_TRIES):
         # The lock is held for a try only: a person is not refused between two.
@@ -2027,6 +2146,8 @@ def run_then(records=None, sleep=time.sleep, lock=None, update=None, current=Non
                 return 0
             except Stop as e:
                 print(e, flush=True)
+                if isinstance(e, Stopped):  # a shutdown does not wait
+                    return 0
                 if e.code == 3:  # no room: trying again soon gives the same
                     break
                 if e.code != 1:
@@ -2045,6 +2166,25 @@ def held_lock():
         yield
     finally:
         os.close(fd)
+
+
+def end_then(lock, active=None, stop=None, wait=30):
+    """For `back`, when the lock is taken: if --then runs, its unit is stopped
+    (it ends a download within seconds) and the lock taken. False when it is
+    not --then that runs."""
+    if not (active or unit_active)(THEN_UNIT):
+        return False
+    print("The rest of an update is being downloaded; that is stopped first.", flush=True)
+    (stop or (lambda unit: bounded(["systemctl", "stop", unit])))(THEN_UNIT)
+    end = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.2)
 
 
 def decide_back(dep, queued, aside=None, also=()):
@@ -2232,7 +2372,7 @@ def run_again(records=None):
                           f"so it cannot be fetched by its digest.")
         source = aside["image"] or follow
         c = {"form": "again", "room": None, "arch": ARCH.get(platform.machine(), platform.machine()), "dep": dep,
-             "queued": queued, "record": rec, "records": records, "follow": follow, "source": source,
+             "queued": queued, "record": rec, "records": records, "follow": follow, "source": source, "same_name": True,
              "target": ("registry", by_digest(source, aside["digest"]))}
         try:
             for step in AGAIN_STEPS:
@@ -2242,8 +2382,12 @@ def run_again(records=None):
         finally:
             if c["room"] is not None:
                 c["room"].close()
-        lines = [f"{label(aside)} is staged; it runs after the next restart."]
-        rec = record_staged(c["record"], "again", now_utc())
+        if c.get("first"):
+            lines = [f"{label(aside)} needs version {c['first']} first: that one is staged. After the restart, run "
+                     f"rouge-update --again once more."]
+        else:
+            lines = [f"{label(aside)} is staged; it runs after the next restart."]
+        rec = record_staged(c["record"], c["form"], now_utc())
     if rec is not None:
         try:
             records.write(rec)
@@ -2539,8 +2683,8 @@ def self_test():
     check("the refusal names no updater command", lambda: "bootc" not in msg())
     check("one person", lambda: "the person signed in (9.0 GB)" in msg())
     check("a refusal without numbers is still said", lambda: "not enough free space" in no_room_message(None))
-    check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_target", "step_new",
-                                                                          "step_between", "step_room",
+    check("the steps, in order", lambda: [s.__name__ for s in STEPS] == ["step_queued", "step_trial", "step_good", "step_target",
+                                                                          "step_new", "step_between", "step_room",
                                                                           "step_stage"])
 
     # U1 (review round 2): before any thread of this test is started (fork).
@@ -2813,6 +2957,7 @@ def self_test():
     self_test_t325(check, stops)
     self_test_order(check, stops)
     self_test_between(check)
+    self_test_points(check)
     self_test_trial(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
@@ -4161,7 +4306,7 @@ def self_test_between(check):
         return json.dumps({"config": {"digest": sha256(cfg)}, "layers": [{"size": 10}]}).encode(), cfg
 
     def run_it(running, newest, tags=(), aside=None, form="hand", same=True, transport="registry", kept=None,
-               unread=False):
+               unread=False, has_staged=None):
         """step_target, step_new and step_between over a registry that holds
         `newest` as :latest and `tags` ({version: image}); (context, Stop or None)."""
         base = "r.example:5000/os"
@@ -4192,7 +4337,7 @@ def self_test_between(check):
         rec = empty_record()
         rec["set_aside"] = aside
         c = {"form": form, "arch": "arm64", "target": (transport, base + ":latest"), "same_name": same,
-             "dep": {"running": None if running is None else v(A, running, FA), "staged": None, "kept": v(kept and kept[0], kept and kept[1])},
+             "dep": {"running": None if running is None else v(A, running, FA), "staged": v(has_staged, V[20]), "kept": v(kept and kept[0], kept and kept[1])},
              "record": rec, "records": Records_(), "variant": "test", "read": read,
              "read_config": read_config, "asked": asked, "written": written}
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -4263,20 +4408,24 @@ def self_test_between(check):
     c, s = run_it(V[20], newest, tag, aside=aside(newest, V[30]), form="auto")
     check("T1489: the newest set aside: as before, nothing else is looked for",
           lambda: s is not None and s.code == 0 and "set aside" in str(s) and len(c["asked"]) == 1)
+    c, s = run_it(V[10], newest, tag, has_staged=sha256(stone[0]))
+    check("T1489: the one in between already staged: what is to come is written down again",
+          lambda: s is not None and s.code == 0 and c["written"][-1]["then"]
+          == {"version": V[30], "digest": sha256(newest[0]), "after": sha256(stone[0])})
     c, s = run_it("0.1", newest, tag, unread=True)
     check("T1489: the labels cannot be read, no number runs: nothing is taken",
           lambda: s is not None and s.code == 1 and str(s) == "What this update needs cannot be read. Nothing was changed.")
     c, s = run_it(V[10], newest, tag, unread=True)
     check("T1489: the labels cannot be read, a number runs: nothing is taken", lambda: s is not None and s.code == 1)
     c, s = run_it("0.1", newest, tag, unread=True, same=False)
-    check("T1489: the labels cannot be read, --to another name: taken as named", lambda: s is None and "then" not in c)
+    check("T1489: the labels cannot be read, --to: nothing is taken", lambda: s is not None and s.code == 1)
     c, s = run_it(None, newest, tag)
     check("T1489: the version that runs cannot be read and a list is there: nothing is taken",
           lambda: s is not None and s.code == 1 and str(s) == "What this update needs cannot be read. Nothing was changed.")
     c, s = run_it(None, image(V[30]), {})
     check("T1489: ... with no list: goes on", lambda: s is None and taken(c) == V[30])
     c, s = run_it(None, newest, tag, same=False)
-    check("T1489: ... --to another name: taken as named", lambda: s is None and taken(c) == V[30])
+    check("T1489: ... --to: nothing is taken either", lambda: s is not None and s.code == 1)
     c, s = run_it(V[5], two, {V[10]: image(V[10], files=FA), V[20]: stone})
     check("T1489: one passed is not counted in the restarts",
           lambda: s is None and taken(c) == V[20] and "takes 2 restarts" in c["said"])
@@ -4290,8 +4439,10 @@ def self_test_between(check):
         check("T1489: an entry with no tries left gets them again", lambda: os.listdir(d) == ["bootc_x-0+3.conf"])
 
     c, s = run_it(V[10], newest, tag, same=False)
-    check("T1489 --to another name: taken as named, with one sentence",
-          lambda: s is None and taken(c) == V[30] and "named" in c["said"] and len(c["asked"]) == 1)
+    check("T1489 --to: the one in between first, as without it",
+          lambda: s is None and taken(c) == V[20] and c["then"]["version"] == V[30])
+    check("T1489 --to: not published: nothing is taken",
+          lambda: run_it(V[10], newest, {}, same=False)[1].code == 1)
 
     # -- what the record keeps --
     then = {"version": V[30], "digest": G}
@@ -4351,7 +4502,7 @@ def self_test_between(check):
                 raise Stop(codes[len(ran) - 1], "no")
         with contextlib.redirect_stdout(io.StringIO()):
             code = run_then(Held(rec), slept.append, contextlib.nullcontext, update,
-                            (lambda records: now) if now is not None else (lambda records: rec))
+                            (lambda records: now) if now is not None else (lambda records: rec), lambda records: True)
         return code, ran, slept
     check("T1489 --then: nothing still to come: nothing is run", lambda: then_run(empty_record()) == (0, [], []))
     check("T1489 --then: a record that cannot be read: nothing is run", lambda: then_run(None) == (0, [], []))
@@ -4374,7 +4525,7 @@ def self_test_between(check):
 
     def fault():
         with contextlib.redirect_stdout(io.StringIO()):
-            run_then(Held(rec), lambda s: None, contextlib.nullcontext, broken, lambda records: rec)
+            run_then(Held(rec), lambda s: None, contextlib.nullcontext, broken, lambda records: rec, lambda records: True)
     check("T1489 --then: a fault of its own is not passed over", lambda: _err(fault) == "broken")
     # --again that only cancels a queued going back, on a first start.
     left = {"digest": F, "image": "i", "version": V[20], "since": when, "went_back_to": A, "how": "back",
@@ -4406,6 +4557,216 @@ def self_test_between(check):
         with open(p, "w") as f:
             f.write('NAME=Rouge\nVARIANT_ID="test-apple"\n')
         check("T1489: this machine's variant", lambda: variant(p) == "test-apple" and variant(p + "x") is None)
+
+
+def self_test_points(check):
+    """The review points of the trial and the version in between."""
+    import tempfile
+    A, F, G, H = ("sha256:" + ch * 64 for ch in "aefd")
+    V = {n: f"1.20261201.{n}" for n in (10, 20, 30, 40)}
+    when = "2026-12-01T00:00:00Z"
+    files = "b" * 128
+
+    def entry(path, text):
+        with open(path, "w") as f:
+            f.write(text)
+    whole = f"title x\nversion 1\nsort-key x\nuki /EFI/Linux/bootc/bootc_composefs-{files}.efi\n"
+
+    # -- the folder is written back after the rename --
+    with tempfile.TemporaryDirectory() as d:
+        entry(os.path.join(d, "bootc_x-0.conf"), whole)
+        calls, was = [], (globals().get("sync_folder"), os.open, os.rename)
+
+        def opened(path, *a, **k):
+            if path == d:
+                calls.append("open")
+            return was[1](path, *a, **k)
+
+        def renamed(*a):
+            calls.append("rename")
+            was[2](*a)
+        try:
+            os.open, os.rename = opened, renamed
+            globals()["sync_folder"] = lambda fd: calls.append("sync")
+            count_entry(d, files)
+        finally:
+            os.open, os.rename = was[1], was[2]
+            globals().pop("sync_folder") if was[0] is None else globals().update(sync_folder=was[0])
+        check("points: an entry is counted with the folder opened before the rename, then synced",
+              lambda: calls == ["open", "rename", "sync"])
+    calls = []
+    was = os.fsync
+    try:
+        os.fsync = lambda fd: calls.append("fsync")
+        check("points: the whole file system first, then the folder", lambda: sync_folder(7, lambda fd: calls.append("syncfs"))
+              or calls == ["syncfs", "fsync"])
+    finally:
+        os.fsync = was
+
+    # -- a staged entry that cannot be read --
+    for what, text, marked, gone in (("an empty one", "", False, True), ("half of one", "title x\nversion 1\n", False, True),
+                                     ("a whole one", whole, False, False), ("an empty one, a version staged", "", True, False)):
+        with tempfile.TemporaryDirectory() as d:
+            folder, mark = os.path.join(d, "entries.staged"), os.path.join(d, "staged-deployment")
+            os.mkdir(folder)
+            entry(os.path.join(folder, "bootc_x-0.conf"), text)
+            entry(os.path.join(folder, "bootc_x-1.conf"), whole)
+            if marked:
+                entry(mark, "")
+            with contextlib.redirect_stdout(io.StringIO()):
+                _ok(lambda: drop_broken_staged(folder, mark))
+            check(f"points: at a start, staged entries with {what}: {'removed' if gone else 'left'}",
+                  lambda: os.path.isdir(folder) != gone)
+
+    # -- what is still to come stays until it is reached or left --
+    def dep(r, rv, s=None, sv=None, k=None):
+        return {n: d and {"digest": d, "image": "i", "version": x, "timestamp": None, "files": None}
+                for n, d, x in (("running", r, rv), ("staged", s, sv), ("kept", k, V[10]))}
+    then = {"version": V[30], "digest": G}
+    b = dep(F, V[20], k=A)
+    rec = record_staging(empty_record(), dep(A, V[10]), F, "r/os:latest", "hand", when, then)
+    going = record_staging(rec, b, G, "r/os:latest", "auto", when)
+    check("points: staging the newest keeps what is still to come", lambda: going["then"] == dict(then, after=F))
+    check("points: ... a failed staging too", lambda: notice(going, b, False, when)[0]["then"]["digest"] == G)
+    check("points: ... until it is staged", lambda: "then" not in notice(going, dep(F, V[20], G, V[30]), False, when)[0])
+    check("points: ... or a later one is", lambda: "then" not in notice(going, dep(F, V[20], H, V[40]), False, when)[0])
+    check("points: the older version chosen once in the boot menu leaves it",
+          lambda: notice(rec, dep(A, V[10], k=F), True, when)[0]["then"]["digest"] == G)
+
+    class Kept:
+        def __init__(self, rec):
+            self.rec = rec
+
+        def read(self):
+            return self.rec, None
+
+        def write(self, rec):
+            self.rec = check_record(json.loads(json.dumps(rec)))
+
+    def then_run(records, failures, good=True, stopped=False):
+        ran, slept = [], []
+
+        def current(records):
+            new = notice(records.read()[0], b, False, when)[0]
+            records.write(new)
+            return new
+
+        def update(form, to, records):
+            ran.append(form)
+            records.write(record_staging(records.read()[0], b, G, "r/os:latest", form, when))
+            if stopped:
+                raise Stopped("stopped")
+            if len(ran) <= failures:
+                raise Stop(1, "cut")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = run_then(records, slept.append, contextlib.nullcontext, update, current, lambda records: good)
+        return code, len(ran), slept
+    records = Kept(rec)
+    check("points: --then tries again after a staging that began and failed",
+          lambda: then_run(records, 2) == (0, 3, [60, 120]))
+    records = Kept(rec)
+    then_run(records, 99)
+    check("points: ... and the next start still knows", lambda: records.rec["then"]["digest"] == G)
+    check("points: --then ends at once when asked to stop", lambda: then_run(Kept(rec), 0, stopped=True) == (0, 1, []))
+    check("points: --then stages nothing while the version in between is not known good",
+          lambda: then_run(Kept(rec), 0, good=False) == (0, 0, []))
+
+    # -- a stop while the updater runs is not a failure like another --
+    def stop_of(cmd):
+        try:
+            staged(cmd, quiet=True)
+        except Stop as e:
+            return type(e).__name__
+        return "none"
+    check("points: a stop while the updater runs", lambda: stop_of(["sh", "-c", "kill -TERM $PPID; sleep 30"]) == "Stopped")
+    check("points: ... seen even when the updater has ended first",
+          lambda: stop_of(["sh", "-c", "kill -TERM $PPID; exit 1"]) == "Stopped")
+
+    # -- the step before a staging over the one in between --
+    def good_step(form, counted=False, good=False, r=F):
+        c = {"form": form, "record": rec, "records": None, "dep": dep(r, V[20]), "counted": lambda: counted,
+             "good": lambda records: good}
+        try:
+            step_good(c)
+        except Stop as e:
+            return e.code
+        return "on"
+    check("points: over a version in between that is not known good: nothing", lambda: (good_step("auto"), good_step("hand")) == (0, 1))
+    check("points: ... a good one, or a counted start (step_trial's): goes on",
+          lambda: good_step("auto", good=True) == "on" and good_step("auto", counted=True) == "on"
+          and good_step("auto", r=A) == "on" and step_good in STEPS)
+    seen = []
+    was = {n: globals()[n] for n in ("not_good_yet", "signed_in")}
+    try:
+        globals().update(not_good_yet=lambda noted: ["the account service does not answer"], signed_in=lambda: False)
+
+        class NoDisplays:
+            def read_displays(self):
+                return {}
+        with contextlib.redirect_stdout(io.StringIO()):
+            proved = boot_check(NoDisplays(), 0, seen.append)
+        check("points: a start that never proves good is given up on, after the limit", lambda: proved is False)
+    finally:
+        globals().update(was)
+
+    # -- back while --then downloads --
+    for active, got in ((True, True), (False, False)):
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            lock = open_lock(os.path.join(d, "lock"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                ended = end_then(lock, lambda u: active, calls.append)
+            check(f"points: back with --then {'running: stops it and takes the lock' if active else 'not running: busy'}",
+                  lambda: ended is got and calls == [THEN_UNIT] * active)
+            os.close(lock)
+
+    # -- --again with a download does not pass the one in between --
+    left = {"digest": G, "image": "r.example/os:latest", "version": V[30], "since": when, "went_back_to": A,
+            "how": "back", "reason": None, "login_uid": None}
+    images = {}
+    for n, steps in ((20, None), (30, V[20])):
+        labels = {rouge_version.LABEL: V[n], "org.opencontainers.image.variant": "test"}
+        if steps:
+            labels[rouge_version.STEPS_LABEL] = steps
+        cfg = json.dumps({"architecture": "arm64", "config": {"Labels": labels}}).encode()
+        images[n] = (json.dumps({"config": {"digest": sha256(cfg)}, "layers": [{"size": 10}]}).encode(), cfg)
+    left["digest"] = sha256(images[30][0])
+
+    def again(running):
+        repo = "r.example/os"
+        held = {f"docker://{repo}@{left['digest']}": images[30][0], f"docker://{repo}:{V[20]}": images[20][0]}
+        configs = {f"docker://{repo}@{sha256(m)}": c for m, c in images.values()}
+        out_, wrote = {}, Kept(empty_record())
+
+        def stage(c):
+            out_.update(digest=c["digest"], then=c.get("then"), form=c["form"])
+
+        def room(c):
+            c["room"] = None
+        was = {n: globals()[n] for n in ("state", "on_trial", "AGAIN_STEPS", "followed", "variant")}
+        d_ = {"running": {"digest": A, "image": "i", "version": running, "files": None}, "staged": None, "kept": None}
+
+        def read(c):
+            c["read"], c["read_config"], c["arch"] = held.__getitem__, configs.__getitem__, "arm64"
+        steps = [read if s is step_room else s for s in was["AGAIN_STEPS"]]
+        steps.insert(0, read)
+        steps[steps.index(step_stage)] = stage
+        try:
+            globals().update(state=lambda records, form: (None, d_, False, dict(empty_record(), set_aside=left)),
+                             on_trial=lambda: False, followed=lambda status: ("registry", repo + ":latest"),
+                             variant=lambda path=None: "test", AGAIN_STEPS=steps)
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                run_again(wrote)
+        finally:
+            globals().update(was)
+        return out_, wrote.rec, said.getvalue()
+    got, wrote, said = again(V[10])
+    check("points: --again with a download installs the one in between first, and the version stays set aside",
+          lambda: got["digest"] == sha256(images[20][0]) and got["then"] is None and wrote["set_aside"] == left
+          and "rouge-update --again" in said)
+    got, wrote, said = again(V[20])
+    check("points: ... and on it, --again installs the version set aside",
+          lambda: got["digest"] == left["digest"] and wrote["set_aside"] is None)
 
 
 def _ok(f):
@@ -4453,14 +4814,16 @@ def main():
         lock = open_lock(LOCK)
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
+            drop_broken_staged()
             boot_fallback()
             return 0
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            code, message = when_busy(what)
-            print(message, file=sys.stderr if code else sys.stdout)
-            return code
+            if what != "back" or not end_then(lock):
+                code, message = when_busy(what)
+                print(message, file=sys.stderr if code else sys.stdout)
+                return code
         if what == "back":
             run_back()
         elif what == "again":

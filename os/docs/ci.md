@@ -193,6 +193,8 @@ For whoever publishes a version. A computer that was off for months goes from an
 - A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted.
 - None is listed while a supported version does not know the list (one from before T1489 skips it), and `bootc upgrade` typed by hand never reads it.
 - Listed versions are kept in the registry for ever, with both images.
+- Only the newest version's list counts, never that of a version in between: it names everything an older computer needs.
+- A list holds 32 versions at most, and an updater refuses a longer one: raising the limit would leave out the computers furthest behind.
 - Sealing stops when a versioned image has no list file, and on a list that is out of order or names a version not older than the image. Before `latest` moves, `os/tools/dev-publish steps` stops on a listed version that is not published for both architectures, or whose label differs from its tag, on an image that has not both architectures, of one version and one variant, and on a list that dropped one that `latest` has with nothing in its place.
 - One list for every image. The version in between must be of the computer's own variant and architecture, under the same repository as the name it follows: the updater refuses another, and then installs nothing. **Before a variant is published for the first time,** its repository must carry a version tag for every version on the list, built for that variant; a list entry older than the variant itself must be handled first (a list for each variant is not built).
 
