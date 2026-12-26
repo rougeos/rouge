@@ -62,6 +62,16 @@ FOLDER = "rouge-test"
 CUT_FOLDER = "rouge-cut"
 BUNDLE_SIZE = 14 << 20
 UNITS = ("rouge-esp-pieces.service", "rouge-esp-pieces-confirm.service")
+GATED = "/usr/lib/systemd/system/bootc-finalize-staged.service.d"
+# What rouge/esp-pieces.bst installs, from os/files: all of it but the links in
+# multi-user.target.wants, in whose place the images have a drop-in of that
+# target. test_esp_pieces.py holds this list to variant-check's.
+INSTALLED = {
+    TOOL: ("755", "bootc/rouge-esp-pieces"),
+    "/usr/lib/rouge/area.d/rouge-esp-pieces.conf": ("644", "esp-pieces/area.conf"),
+    f"{GATED}/50-rouge-esp-pieces.conf": ("644", "esp-pieces/finalize-gate.conf"),
+    **{f"/usr/lib/systemd/system/{u}": ("644", f"esp-pieces/{u}") for u in UNITS},
+}
 
 # The test's selector, in the images (see this file's header).
 SELECTOR = f'''#!/usr/bin/python3 -I
@@ -162,16 +172,15 @@ def make_images(src, dst):
                 "--mkdir", "/usr/lib/rouge/variants", "755", "--mkdir", base, "755", "--mkdir", base + "/esp", "755",
                 "--add", base + "/esp/manifest.toml", "644", manifest,
                 "--add", base + "/esp/bundle.bin", "644", file(f"bundle-{name}", data),
-                "--add", TOOL, "755", os.path.join(files, "bootc", "rouge-esp-pieces"),
-                "--add", "/usr/lib/rouge/area.d/rouge-esp-pieces.conf", "644",
-                os.path.join(files, "esp-pieces", "area.conf"),
+                "--mkdir", GATED, "755", "--add", f"{GATED}/60-test.conf", "644", env,
                 "--add", "/usr/libexec/rouge-test-selector", "755", selector,
                 "--add", units + "/rouge-test-selector.service", "644", selector_unit,
                 "--mkdir", units + "/multi-user.target.d", "755",
                 "--add", units + "/multi-user.target.d/50-rouge-test.conf", "644", wants]
+        for path, (mode, source) in INSTALLED.items():
+            args += ["--add", path, mode, os.path.join(files, source)]
         for u in UNITS:
-            args += ["--add", f"{units}/{u}", "644", os.path.join(files, "esp-pieces", u),
-                     "--mkdir", f"{units}/{u}.d", "755", "--add", f"{units}/{u}.d/50-test.conf", "644", env]
+            args += ["--mkdir", f"{units}/{u}.d", "755", "--add", f"{units}/{u}.d/50-test.conf", "644", env]
         subprocess.run(args, check=True)
     shutil.rmtree(work)
 

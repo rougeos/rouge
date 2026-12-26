@@ -1149,6 +1149,19 @@ class VariantCheck(unittest.TestCase):
         rc, out = self.run_check(["usr/bin/other"], element)
         self.assertEqual(rc, 1, out)
 
+    def test_the_vm_tests_images_have_all_of_it(self):
+        def load(name, path):
+            loader = importlib.machinery.SourceFileLoader(name, path)
+            module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+            loader.exec_module(module)
+            return module
+        here = os.path.dirname(os.path.abspath(__file__))
+        listed = load("variant_check", os.path.join(here, "..", "tools", "variant-check")).LISTED["rouge:rouge/esp-pieces.bst"]
+        made = load("esp_pieces_vm", os.path.join(here, "esp-pieces.py")).INSTALLED
+        self.assertEqual({p[1:] for p in made}, {p for p in listed if ".wants/" not in p})
+        for _, source in made.values():
+            self.assertTrue(os.path.isfile(os.path.join(here, "..", "files", source)), source)
+
     def test_rule_5(self):
         lib = "usr/lib/rouge/variants/demo/esp/"
         self.assertEqual(self.run_check([lib + "manifest.toml", lib + "boot.bin"])[0], 0)
