@@ -36,7 +36,7 @@ interface Machine {
 
 const GROUP = "Desktop/Control Center";
 
-const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined, health: 96, chargeCycles: 120 };
+const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined, health: 96, chargeCycles: 120, warning: "none" };
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 

@@ -209,6 +209,7 @@ async fn reading(conn: &Connection) -> zbus::Result<Reading> {
         time_to_full: number(&display, "TimeToFull"),
         capacity: battery.as_ref().and_then(|b| number(b, "Capacity")),
         charge_cycles: battery.as_ref().and_then(|b| number(b, "ChargeCycles")),
+        warning: number(&display, "WarningLevel"),
     })
 }
 
@@ -244,6 +245,7 @@ pub struct Reading {
     pub time_to_full: Option<f64>,
     pub capacity: Option<f64>,
     pub charge_cycles: Option<f64>,
+    pub warning: Option<f64>,
 }
 
 /// The value the app is given; none where the service did not say whether there is a battery, which
@@ -254,7 +256,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
     if !r.is_present? {
         return Some(json!({
             "isPresent": false, "percentage": null, "state": null, "timeToEmpty": null,
-            "timeToFull": null, "health": null, "chargeCycles": null,
+            "timeToFull": null, "health": null, "chargeCycles": null, "warning": null,
         }));
     }
     let positive = |v: Option<f64>| v.filter(|x| *x > 0.0);
@@ -267,6 +269,15 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         Some(5) => json!("notCharging"),
         _ => Json::Null,
     };
+    // UPower's own judgement of how low it is, by its settings: 1 none, 2 discharging (of a UPS),
+    // 3 low, 4 critical, 5 the action it takes. 0 is "not known".
+    let warning = match r.warning.map(|w| w as u32) {
+        Some(1 | 2) => json!("none"),
+        Some(3) => json!("low"),
+        Some(4) => json!("critical"),
+        Some(5) => json!("action"),
+        _ => Json::Null,
+    };
     Some(json!({
         "isPresent": true,
         "percentage": r.percentage.filter(|p| (0.0..=100.0).contains(p)),
@@ -275,6 +286,7 @@ pub fn battery_value(r: &Reading) -> Option<Json> {
         "timeToFull": positive(r.time_to_full),
         "health": positive(r.capacity).map(|c| (c * 10.0).round() / 10.0),
         "chargeCycles": positive(r.charge_cycles),
+        "warning": warning,
     }))
 }
 
@@ -291,6 +303,7 @@ mod tests {
             time_to_full: Some(0.0),
             capacity: Some(91.26),
             charge_cycles: Some(212.0),
+            warning: Some(1.0),
         }
     }
 
@@ -303,7 +316,7 @@ mod tests {
         assert_eq!(
             value(&on_battery()),
             json!({ "isPresent": true, "percentage": 57.0, "state": "discharging", "timeToEmpty": 5400.0,
-                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0 })
+                    "timeToFull": null, "health": 91.3, "chargeCycles": 212.0, "warning": "none" })
         );
     }
 
@@ -329,6 +342,14 @@ mod tests {
     fn a_battery_not_said_to_be_absent_is_not_known() {
         assert_eq!(battery_value(&Reading::default()), None);
         assert_eq!(battery_value(&Reading { is_present: None, ..on_battery() }), None);
+    }
+
+    #[test]
+    fn the_services_warning_is_passed_on() {
+        for (level, word) in [(1.0, json!("none")), (2.0, json!("none")), (3.0, json!("low")), (4.0, json!("critical")), (5.0, json!("action")), (0.0, Json::Null), (9.0, Json::Null)] {
+            let v = value(&Reading { warning: Some(level), ..on_battery() });
+            assert_eq!(v["warning"], word, "{level}");
+        }
     }
 
     #[test]

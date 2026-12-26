@@ -727,6 +727,8 @@ impl Comp {
         // Nobody may have had it, as an app was opening: the feed went on
         // naming the last window then.
         self.feed_sync();
+        // (The column's piece is told of the lock itself.)
+        self.feed_area();
         self.refresh_pointer_focus();
         self.held_ends();
         self.cursor_status = CursorImageStatus::default_named();
@@ -763,6 +765,7 @@ impl Comp {
             self.give_back(had.as_ref());
         }
         self.feed_sync();
+        self.feed_area();
         // Held back until now: it may be a key of the password's.
         let caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
         self.feed_caps_lock(caps);

@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
+  (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
+  entry's fake) gives it too: `warning: "none"`.
+- **New. `notices.session` of `@rouge-kit/system`** (T1781): what is said to a session at its start
+  (the last changes before a power cut may be missing). For the desktop.
 - **New. Settings can read and change what a person said an app may do: `answersService` in
   `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
   with the switch as an example). Today one thing, notifications. Read it in a controller.
