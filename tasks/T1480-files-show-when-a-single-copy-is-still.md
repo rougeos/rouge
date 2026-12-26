@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T11:57Z
-blocked: Priority shifted to Preview feedback on T643 and T1120. The separate branch has an uncommitted Stop draft in four Files design files, with a cloned T804 dependency and matching host. Scoped types and offscreen drawings remain pending. No active preview was changed.
+updated: 2026-12-26T17:14Z
+blocked: Waiting for the real distinction between a skipped conflict and a stopped copy in T1481. Carry it into the current T797 design after review.
 parent: T797
 ---
 
@@ -25,3 +25,6 @@ In T1478 the queue acknowledged Stop within a millisecond, but the disk took ano
 - 2026-12-24T13:43Z Prepared the separate design branch at 2f1df707e. The local T804 control and matching host were cloned from T1421 for drawings only.
   - I will show Stop on running file copies, keep the request pending with the other measured rate, and distinguish a confirmed stop from Skip. The real queue reports both with the same canceled result.
 - 2026-12-26T11:57Z blocked: Priority shifted to Preview feedback on T643 and T1120. The separate branch has an uncommitted Stop draft in four Files design files, with a cloned T804 dependency and matching host. Scoped types and offscreen drawings remain pending. No active preview was changed.
+- 2026-12-26T17:14Z Reviewed the current T797 sample 5aae394c4 after the redesign. Stopping is visible while the other file still shows 38.5 MB/s. The separate archive has its own 41 MB/s rate. The single stopped file says Stopped after the simulated reply.
+  - This version labels every canceled result Stopped and has no conflict example. The older draft used a private distinction the real queue cannot recover. Keep its branch intact. Check the two outcomes together once T1481 supplies that evidence.
+- 2026-12-26T17:14Z blocked: Waiting for the real distinction between a skipped conflict and a stopped copy in T1481. Carry it into the current T797 design after review.

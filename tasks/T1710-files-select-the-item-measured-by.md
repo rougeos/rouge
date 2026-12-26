@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:10Z
+updated: 2026-12-26T17:18Z
 parent: T802
 ---
 
@@ -63,3 +63,9 @@ The request identifies the folder and item that Settings measured. Never rebuild
 - 2026-12-26T17:09Z OS confirmed the installed test will run on the first image containing Files after build 29. Prepare a requester for a generated item, initiated by a real press on the test PC. Image build 28 is on main in c58e166b8.
   - The x86_64 Kit menu check also failed after the Files checks passed. The same Files sources are running against the corrected Kit on a3b50701b in 51980320205.
 - 2026-12-26T17:10Z Preparing an offline requester and installation handoff at a3b50701b. Checking what an actual press, the installed launcher and compositor can prove independently of the hosted browser trial.
+- 2026-12-26T17:14Z The original test asker has no window or press. It cannot exercise desktop activation. The installed launcher accepts only apps directly under its own system directory with a bundle inside that app. A separate one-button TEST requester can use Kit’s public launcher API and installed module while the recipient stays the normal Files sign-in unit.
+  - A real press must call showInFiles immediately. The shown reply reports a presented row, not keyboard focus. The operator also needs a focused Files window and the exact generated highlight.
+- 2026-12-26T17:16Z The private TEST requester built twice with identical hashes against a3b50701b. Strict types, the bundle interface and syntax, six local measurement controls and four generated compositor-record checks passed. The replay and OS handoff are in build/t1710-installed. Rebuild against the exact installed source pin before use.
+  - The target remains the installed Files user unit. Check the presented row, actual keyboard focus and shown answer separately. When Files already has a browser, require the same window and process. No test PC, live press, GUI or installed launch was exercised here.
+- 2026-12-26T17:17Z Rebuilt the private requester from source in a separate folder. Its three deliverables were byte-identical and all ten fixture and focus controls passed. Sent the instructions to OS for review. The actual installed Kit pin is still needed to prepare the final requester.
+- 2026-12-26T17:18Z OS accepted the requester and will run B then A on the first installed image with the receiver. Rebuild the package from the exact Kit pin, hand over the checksums, then compare replies, visible highlights and focus.
