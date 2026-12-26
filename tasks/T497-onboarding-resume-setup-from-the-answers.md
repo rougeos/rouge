@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:11Z
+updated: 2026-12-26T20:12Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -129,3 +129,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - OS T1757 needs a way to recover an explicit offline choice, reviewed accessibility changes and pending edits before account creation. The preview and its review stay as they are.
 - 2026-12-26T20:11Z OS proposed a private progress folder cleared at account creation and validated suggestions available before the first picture (T1757). Sent the three checkbox labels to Kit and OS. A generated example with page, explicit offline choice, reviewed accessibility settings and original plus unfinished keyboard pair took 237 bytes.
   - The draft fits. How setup observes a later change to an already confirmed value is still open. The network page also depends on Q400.
+- 2026-12-26T20:12Z Kit T1772 covers applying accessibility before the first frame without a desktop session. T1774 covers typing with the chosen keyboard before entering a name or password.
+  - A live keyboard change is separate from saving it. The service can repeat a layout even when storage is full. Asked OS to distinguish a repeated answer that will survive restart.
