@@ -416,7 +416,7 @@ const PressFeedback: FC = () => {
   const [ending, setEnding] = useState<End>("once");
   const [flash, setFlash] = useState<Flash>("blink");
   const [flashTime, setFlashTime] = useState<FlashTime>("100");
-  const [actionAt, setActionAt] = useState<ActionAt>("once");
+  const [actionAt, setActionAt] = useState<ActionAt>("leaves");
   const [controlFigures, setControlFigures] = useState("Click a control to see its figures.");
   const [menuFigures, setMenuFigures] = useState("Choose from a menu to see its figures.");
   const [chosen, setChosen] = useState("nothing yet");
@@ -506,7 +506,7 @@ const PressFeedback: FC = () => {
         </Pane>
       </TopLine>
       <Figures testID="pf-control-figures">{controlFigures}</Figures>
-      <Note>A press held longer than the time ends at the release, as today, and the action always runs at the release. The sidebar is the real one: a row answers a press by its selection, and has no pressed look to hold. A segment also answers by moving the selection. The checkbox and the switch's knob do not fade with "Fade". The row that opens and the card are drawn for this page.</Note>
+      <Note>A sidebar row and a segment answer a press by moving their selection, so no press is held on them. The row that opens and the card are drawn for this page.</Note>
       <Rule role="separator" />
       <Heading>Menus</Heading>
       <Choice name="Chosen item">
@@ -532,7 +532,6 @@ const PressFeedback: FC = () => {
       </PickFlashContext.Provider>
       <Figures testID="pf-menu-figures">{menuFigures}</Figures>
       <Figures testID="pf-chosen">{`Last action: ${chosen}. "Rename…" opens a dialog.`}</Figures>
-      <Note>While an item flashes the menu takes no second choice, and Escape or a press outside changes nothing. With Reduce Motion the one blink stays: nothing moves, and it happens once.</Note>
       <MenuRoom />
       {isRenaming ? (
         <Dialog title="Rename" description="The dialog a menu item opened." confirmLabel="Rename" testID="pf-dialog" onConfirm={() => setIsRenaming(false)} onCancel={() => setIsRenaming(false)} />
