@@ -12,7 +12,7 @@
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
--fake-power (kit/system, cargo's release folder). The compositor's binary as for the painter's;
+-fake-power (kit/system; taken from target/addon, or from cargo's release folder). The compositor's binary as for the painter's;
 without one all of it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL.
 
     python3 apps/shell-notices/test/notices.py
@@ -29,7 +29,9 @@ from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E4
 from shell import window  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
-FAKES = os.path.join(KIT, "system", "target", "release")
+# Where the workflow's build job puts the stand-ins, beside the native module; else a checkout's own build.
+FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
+              if os.access(os.path.join(folder, "kit-system-fake-helper"), os.X_OK)), os.path.join(KIT, "system", "target", "release"))
 SCREEN_WIDTH, BAR_HEIGHT, COLUMN, SURFACE, CARD = 1200, 28, 392, 384, 360
 ESC, TAB, DOWN, DELETE, KEY_A, KEY_B = 1, 15, 108, 111, 30, 48
 FILES = "org.example.Files"
@@ -384,7 +386,7 @@ def main():
         else:
             print(f"UNJUDGED notices: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
     elif not all(os.access(f, os.X_OK) for f in needed):
-        check("notices.stand-ins", False, f"not all built in {os.path.relpath(FAKES, KIT)} (behaviour.sh builds them)")
+        check("notices.stand-ins", False, "not all built, in target/addon or system/target/release (the build job or behaviour.sh makes them)")
     else:
         n = Notices()
         try:
