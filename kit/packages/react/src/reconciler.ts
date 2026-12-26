@@ -6,22 +6,25 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
-import { PictureScale, setWindowScale } from "./displayScale.ts";
+import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { setFocusedField, type FieldEdit } from "./focusedField.ts";
+import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
-import type { ContentSize } from "./window.tsx";
+import type { WindowSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", image: "image" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", scene: "scene", icon: "icon", tlist: "tlist", shell_surface: "shell_surface", window: "window", image: "image" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -84,14 +87,10 @@ interface ThreadWindow {
   stats: typeof statsInit;
   /** The window closed: this thread is ending because it should. */
   windowClosed: boolean;
-  /** An app that runs without a window (window.tsx): the `<Window>` elements mounted, and
-   *  whether the backend has the window open. */
+  /** The `<Window>` elements mounted, in that order, and whether a window of the app is open: one of
+   *  theirs, or the one the process started with. */
   windows: Set<WindowClaim>;
   windowShown: boolean;
-  /** What the backend was last told the person may do with the open window (controlsNow). */
-  controlsSent: number;
-  /** The `<Window>` whose close is held while the app answers it (windowClosedByPerson). */
-  heldClose?: WindowClaim;
   /** The person closed the window the process started with before any `<Window>` had it: the
    *  next one mounted is that window, closed (T569). */
   closedUnclaimed: boolean;
@@ -106,6 +105,8 @@ interface ThreadWindow {
   /** Called once, after the next commit. */
   afterCommit: (() => void)[];
   connected: boolean;
+  /** The app's first frame has been on screen. */
+  hasDrawn: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
   /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
@@ -113,15 +114,12 @@ interface ThreadWindow {
   nextSystemMenu: number;
 }
 const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
-/** What the person may do with the window, in bits. */
-const CLOSABLE = 1;
-const MINIMIZABLE = 2;
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [], hasDrawn: false,
   systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
@@ -204,6 +202,7 @@ const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+const nextTurn = (f: () => void) => void (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(f);
 // The backend's clock, for a drag's input stages, which the backend compares with its own times.
 const clock = () => host?.now?.() ?? wall();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
@@ -221,12 +220,14 @@ let answeredInput: { n: number; received: number; handled: number; committing?: 
 let flushQueued = false;
 // The app's commands, published to the core (`cm`, docs/commands.md): read when the batch is
 // sent, so the last change of a task is what goes, once, with that task's commits.
-let commandsSource: (() => unknown) | undefined;
-let commandsSent: string | undefined;
+/** By the window they are of, and as sent by its element; those of an app without a `<Window>` by none. */
+const commandsSource = new Map<Surface | undefined, () => unknown>();
+const commandsSent = new Map<number | undefined, string>();
 // `native.focusFirst` calls waiting for the batch, and the promises waiting for their answers.
 let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: boolean) => void }[] = [];
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
+const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
 function commitDone() {
   const animate = committed && instantDepth === 0;
   pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
@@ -253,22 +254,28 @@ function sendFocusAsks() {
   }
 }
 
+function sendCommands() {
+  for (const id of [...commandsSent.keys()]) if (id !== undefined && !surfaceOf(id)) commandsSent.delete(id);
+  for (const [surface, read] of commandsSource) {
+    const id = surface && elementOf(surface);
+    // Its window has gone meanwhile.
+    if (surface && id === undefined) continue;
+    const text = JSON.stringify(read());
+    if (text === commandsSent.get(id)) continue;
+    commandsSent.set(id, text);
+    ops.push(id === undefined ? ["cm", JSON.parse(text)] : ["cm", JSON.parse(text), id]);
+  }
+  commandsSource.clear();
+}
+
 function flush(force = false) {
+  // The `<Window>` that is to be told of an early close was never open: it goes first (claimWindow).
+  if (thread.teller && thread.closedUnclaimed) return;
   if (focusAsks.length) sendFocusAsks();
   syncHandles();
   syncSizes();
-  if (commandsSource) {
-    const text = JSON.stringify(commandsSource());
-    commandsSource = undefined;
-    if (text !== commandsSent) {
-      commandsSent = text;
-      ops.push(["cm", JSON.parse(text)]);
-    }
-  }
-  const loading = isLoadingNow();
-  const controls = controlsNow();
-  const contentSize = contentSizeNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && controls === thread.controlsSent) {
+  if (commandsSource.size) sendCommands();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -289,17 +296,6 @@ function flush(force = false) {
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
-  if (loading !== loadingSent) msg.loading = loadingSent = loading;
-  if (controls !== thread.controlsSent) {
-    thread.controlsSent = controls;
-    msg.controls = { closable: (controls & CLOSABLE) !== 0, minimizable: (controls & MINIMIZABLE) !== 0 };
-  }
-  if (contentSize !== contentSizeSent) {
-    contentSizeSent = contentSize;
-    msg.content_size = JSON.parse(contentSize);
-    // In development, one that comes after the window is shown is said by the backend, which knows.
-    if (process.env.NODE_ENV !== "production") msg.tells_late_size = true;
-  }
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -325,7 +321,7 @@ function flush(force = false) {
       inputRecorder?.(full);
     });
   } else if (tracing) {
-    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded, ops: ops.length, bytes: batch.length }));
   }
   stats.commits++;
   stats.ops += ops.length;
@@ -341,22 +337,23 @@ function flush(force = false) {
   for (const cb of [...commitListeners]) cb(seq);
 }
 
-// ------------------------------------------------------------------ the window
-// An app that runs without a window (kit.runsWithoutWindow; docs/app-structure.md, "An app that
-// runs without a window") has its window open while a `<Window>` it renders is open (window.tsx).
-// The backend is told after the batch that mounts or removes the window's content, so the
-// window's first frame draws it. Any other app's window is its process's: a `<Window>` there only
-// renders its content.
+// ------------------------------------------------------------------ the windows
+// Each `<Window>` (window.tsx) that is open is a `window` element at the top of the tree, and its
+// window opens and closes with that: the backend does both from the batch that adds or removes it, and
+// reads what the app says of the window from its props. So a new window's first frame draws its content.
+// The one thing asked apart is the close of the window that a visible start opened, when the app shows
+// none (syncWindow). An app that does not run without a window (kit.runsWithoutWindow;
+// docs/app-structure.md) ends with its last one, and is not told of that close.
 
 /** A mounted `<Window>`: open while the app shows it (`isShown`) and the person has not closed it
  *  (`isClosed`). */
 export interface WindowClaim {
+  /** The app's name for it: two open ones never have the same. */
+  id: string | undefined;
+  /** Its element, while it is open: the events about its window name that. */
+  readonly element: { readonly current: HostNode | null };
   isOpen: boolean;
   isShown: boolean;
-  isLoading: boolean;
-  isClosable: boolean;
-  isMinimizable: boolean;
-  contentSize: ContentSize | undefined;
   isClosed: boolean;
   /** `onClose` has been called for the close under way. */
   isTold: boolean;
@@ -364,42 +361,67 @@ export interface WindowClaim {
   readonly gone: () => void;
   /** The person closed it: the app's `onClose`. */
   readonly told: () => void;
+  /** The person has resized it: the app's `onResizeEnd`. */
+  readonly resized: (size: WindowSize) => void;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
-/** What the backend was last told of the open window's loading state (`loading` on a batch): its
- *  first present waits a little more for content while it loads (docs/proposals/first-content.md). */
-let loadingSent = false;
-const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
-/** What the person may do with the open window (`controls` on a batch): both, with none open. In the
- *  batch of the commit that says it, so that a window that stays does from its first frame. */
-const controlsNow = () => {
-  const open = [...thread.windows].find((c) => c.isOpen);
-  return (open?.isClosable === false ? 0 : CLOSABLE) | (open?.isMinimizable === false ? 0 : MINIMIZABLE);
-};
 
-/** A start's own `--size` (packages/cli/node/launch.mjs) wins over what the app gives. */
+/** A start's own `--size` (packages/cli/node/launch.mjs) wins over what the app gives, for a window
+ *  opened with no other there. */
 const isSizeAsked = process.env.KIT_SIZE_ASKED === "1";
-/** What the backend was last told of the size the open window's content is first shown at
- *  (`content_size` on a batch, as its text): the last one before the window is shown counts
- *  (docs/proposals/window-content-size.md). */
-let contentSizeSent = "null";
-let saidBadSize = false;
-function contentSizeNow(): string {
-  const size = isSizeAsked ? undefined : [...thread.windows].find((c) => c.isOpen)?.contentSize;
-  if (!size) return "null";
-  const { width, height, isProportional } = size;
-  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) {
-    if (!saidBadSize) log(`[react] <Window initialContentSize>: ${width} by ${height} is not a size in points; the window opens at the size in the package file`);
-    saidBadSize = true;
-    return "null";
-  }
-  return JSON.stringify({ width, height, ...(isProportional ? { is_proportional: true } : {}) });
+const askedSizes = new WeakSet<HostNode>();
+
+const saidBad = new Set<string>();
+/** A size that a `<Window>` gives in its prop `prop`, when it is one; what is not is said once, and
+ *  counts as none. */
+function goodSize<T extends WindowSize>(prop: string, size: T | undefined, instead: string): T | undefined {
+  if (!size || [size.width, size.height].every((side) => Number.isFinite(side) && side > 0)) return size;
+  if (!saidBad.has(prop)) log(`[react] <Window ${prop}>: ${size.width} by ${size.height} is not a size in points; ${instead}`);
+  saidBad.add(prop);
+  return undefined;
 }
-let saidSecond = false;
+
+/** What the app says of a window, as its element has it on the wire: only what differs from a window
+ *  of which nothing is said. */
+function wireWindow(w: Props): Props {
+  const first = goodSize("initialSize", w.initialSize, "it is not used");
+  const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
+  const min = goodSize("minSize", w.minSize, "it is not used");
+  return {
+    ...(w.id != null && { id: w.id }),
+    ...(w.title != null && { title: String(w.title) }),
+    ...(w.isLoading && { loading: true }),
+    ...(w.isClosable === false && { closable: false }),
+    ...(w.isMinimizable === false && { minimizable: false }),
+    ...(first && { first_size: [first.width, first.height] }),
+    ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
+    // In development, one that comes after the window is shown is said by the backend, which knows.
+    ...(content && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
+    ...(min && { min_size: [min.width, min.height] }),
+    // Without a parent it holds nothing.
+    ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
+    ...(w.isRestorable === false && { restorable: false }),
+  };
+}
+
+/** The start's own size goes over the app's for `node`, a window's element, and over the one that the
+ *  desktop has of it. */
+function withAskedSize(node: HostNode, wire: Props): Props {
+  if (!askedSizes.has(node) || !wire.window) return wire;
+  const { first_size: _first, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  return { ...wire, window: { ...rest, restorable: false } };
+}
+
 let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
+/** The elements at the top of the tree that are in no `<Window>`: the first one draws them. */
+const loose = new Set<number>();
+let saidLoose = false;
+const addLoose = (child: Instance) => {
+  if (!(child instanceof HostNode && (child.type === "window" || child.type === "shell_surface"))) loose.add(child.id);
+};
 
 /** With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state here
  *  (docs/environment.md); the backend writes its own. */
@@ -427,70 +449,118 @@ function endCloseHold(told: boolean) {
   releaseLaunches();
 }
 
+/** Whether another `<Window>` open now has this `id`, or none as this one: said, as it is not drawn. */
+function isSecond(id: string | undefined, self?: WindowClaim): boolean {
+  if (![...thread.windows].some((c) => c !== self && c.isOpen && c.id === id)) return false;
+  log(`[react] a <Window> is not drawn: another ${id === undefined ? "without an id" : `with the id ${JSON.stringify(id)}`} is open (docs/app-structure.md, "Several windows")`);
+  return true;
+}
+
 /**
- * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
- * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed
- * before it did leaves it to the next.
+ * A `<Window>` is mounted: its claim, or undefined when it is not drawn (isSecond). After an early
+ * close (above), the first one mounted is that window, and is told it was closed, after its mount, as at any close:
+ * until then no batch goes, so that it opens nothing. The close stays the thread's until a claim has
+ * really told it: one removed before it did leaves it to the next.
  *
  * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
  * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(gone: () => void, told: () => void, isShown = true, isLoading = false, wasClosed = false, contentSize?: ContentSize): WindowClaim | undefined {
-  if (thread.windows.size > 0) {
-    if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
-    saidSecond = true;
-    return undefined;
-  }
-  const isToTell = thread.closedUnclaimed && !wasClosed;
+export function claimWindow(of: Pick<WindowClaim, "id" | "element" | "isShown" | "gone" | "told" | "resized">, wasClosed = false): WindowClaim | undefined {
+  if (of.isShown && !wasClosed && isSecond(of.id)) return undefined;
+  const isToTell = thread.closedUnclaimed && thread.teller === undefined && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, isClosed, isTold: isClosed, gone, told };
+  const claim: WindowClaim = { ...of, isOpen: of.isShown && !isClosed, isClosed, isTold: isClosed };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
-  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
+  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown: of.isShown, id: of.id });
   if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
-    queueMicrotask(() => {
-      if (thread.teller !== claim) return;
-      thread.closedUnclaimed = false;
-      gone();
-      told();
-      thread.afterCommit.push(() => endCloseHold(true));
-    });
+    queueMicrotask(() => tellEarlyClose(claim));
   }
   scheduleFlush();
   return claim;
 }
 
-/** A `<Window>`'s `isShown` changed: its window is shown or hidden, unless the person has closed
- *  it (the app removes that `<Window>` and renders a new one). */
+/** What `claim` was mounted into was closed before: it goes, and the app is told, in one commit. The
+ *  batch held for it (flush) goes after that. */
+function tellEarlyClose(claim: WindowClaim) {
+  if (thread.teller !== claim) return scheduleFlush();
+  thread.closedUnclaimed = false;
+  thread.afterCommit.push(() => endCloseHold(true));
+  const prev = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    claim.gone();
+    claim.told();
+  } finally {
+    currentPriority = prev;
+  }
+  reconciler.flushSyncWork();
+  scheduleFlush();
+}
+
+/** A `<Window>`'s `isShown` changed: its window opens or closes with its element, unless the person has
+ *  closed it (the app removes that `<Window>` and renders a new one). */
 export function showWindow(claim: WindowClaim, isShown: boolean) {
   claim.isShown = isShown;
-  claim.isOpen = isShown && !claim.isClosed;
+  const isOpen = isShown && !claim.isClosed;
+  if (isOpen && isSecond(claim.id, claim)) return claim.gone();
+  claim.isOpen = isOpen;
   scheduleFlush();
 }
 
-/** A `<Window>`'s `isLoading` changed: sent with the next batch. */
-export function loadWindow(claim: WindowClaim, isLoading: boolean) {
-  claim.isLoading = isLoading;
-  scheduleFlush();
+/** The window whose element an event names. One that names none is about the window that had no
+ *  element yet when it was sent: the first `<Window>` has it by now, if any has. */
+function claimOf(root: number | undefined): WindowClaim | undefined {
+  return [...thread.windows].find((c) => c.isOpen && (root === undefined || c.element.current?.id === root));
 }
 
-/** What the person may do with a `<Window>`'s window: sent with the next batch. */
-export function setWindowControls(claim: WindowClaim, isClosable: boolean, isMinimizable: boolean) {
-  claim.isClosable = isClosable;
-  claim.isMinimizable = isMinimizable;
-  scheduleFlush();
+/** What the app answers the launch `ask` with (launch.ts) is sent as the window that comes forward for it:
+ *  the one it names, or else the last one it has opened since that belongs to no other window (`parent`).
+ *  It is looked for once what the handlers changed is drawn: React's own task is due before the second
+ *  turn from here. */
+function launchAnswerer(ask: number) {
+  const before = new Set(thread.windows);
+  return (said: string | false | undefined) => nextTurn(() => nextTurn(() => {
+    const open = [...thread.windows].filter((c) => c.isOpen);
+    const isOpenedForIt = (c: WindowClaim) => !before.has(c) && !c.element.current?.props.window.parent;
+    const named = said === undefined ? open.filter(isOpenedForIt).at(-1) : open.find((c) => c.id === said);
+    const window = named ? { root: named.element.current?.id } : typeof said === "string" ? { window: said } : {};
+    host.request(JSON.stringify({ op: "launched", ask, ...(said === false ? { refused: true } : window) }));
+  }));
 }
 
-/** A `<Window>`'s `initialContentSize` changed: sent with the next batch. */
-export function sizeWindow(claim: WindowClaim, contentSize: ContentSize | undefined) {
-  claim.contentSize = contentSize;
-  scheduleFlush();
+/** Brings the open window with this `id` to the front, with the keyboard; one that is minimized is shown
+ *  again. False when none has that `id`: the app then renders it, which opens it in front.
+ *
+ *  Call it for what the person just did. When they are at another app by then, the window asks for
+ *  attention instead. */
+export function bringForward(id: string): boolean {
+  const claim = [...thread.windows].find((c) => c.isOpen && c.id === id);
+  if (!claim) return false;
+  // After the batch that may only now open it.
+  queueMicrotask(() => {
+    const root = claim.element.current?.id;
+    if (claim.isOpen && root !== undefined) host.request(JSON.stringify({ op: "bringForward", root }));
+  });
+  return true;
+}
+
+/** The person has let go of the edge of the window they resized: its size now. */
+function windowResizedByPerson(root: number | undefined, size: WindowSize) {
+  const prev = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    claimOf(root)?.resized(size);
+  } catch (e) {
+    log("[react] onResizeEnd handler error", (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+  }
 }
 
 /** A `<Window>` is removed: its window closes. The one that was to be told of an early close, removed
@@ -507,34 +577,35 @@ export function releaseWindow(claim: WindowClaim) {
 }
 
 function syncWindow() {
+  if (process.env.NODE_ENV !== "production" && !saidLoose && loose.size && [...thread.windows].filter((c) => c.isOpen).length > 1) {
+    log("[react] an element at the top of the tree is in no <Window>, and the app has several: it is drawn in the first (docs/app-structure.md, \"Several windows\")");
+    saidLoose = true;
+  }
   if (!keepsProcess) return;
   // The window a visible start opened waits for the app's first `<Window>`: a commit before it
   // (a first render of nothing, while the app reads its data) neither hides it nor gives away a
   // close the person makes meanwhile, which that `<Window>` is told (T569).
   if (!thread.hasClaimed) return;
-  const isWanted = [...thread.windows].some((c) => c.isOpen);
-  // A held close is answered once the `<Window>` it was for is gone or shows nothing: with another in
-  // its place the window goes on, and the backend is told so.
-  const held = thread.heldClose;
-  const isAnswer = held !== undefined && !(held.isOpen && thread.windows.has(held));
-  if (isAnswer) thread.heldClose = undefined;
-  if (isWanted === thread.windowShown && !isAnswer) return;
-  thread.windowShown = isWanted;
-  traceWindow("request", { open: isWanted });
-  host.request(JSON.stringify({ op: "window", open: isWanted }));
-  if (isWanted) holdRelease();
-  else releaseDue = true;
+  const isAnyOpen = [...thread.windows].some((c) => c.isOpen);
+  if (isAnyOpen === thread.windowShown) return;
+  thread.windowShown = isAnyOpen;
+  if (isAnyOpen) return void holdRelease();
+  // Every window that had an element went with it. What this closes is the start's, if none had it.
+  traceWindow("request", { open: false });
+  host.request(JSON.stringify({ op: "window", open: false }));
+  releaseDue = true;
 }
 
-/** The person closed the window (`windowclosed`): the window is gone, the process stays. While the
- *  app has work under way the close is held first (`asked`): the window is still there, with its
- *  content, until the app has answered (syncWindow) or was too late (`over`). */
-function windowClosedByPerson(hold?: "asked" | "over") {
-  // Answered just as it was over: what was answered comes to the backend after this.
-  if (hold === "over" && !thread.heldClose) return;
-  thread.heldClose = undefined;
-  const open = [...thread.windows].filter((c) => c.isOpen);
-  traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown, hold });
+/** The person closed the window whose element is `root` (`windowclosed`): the window is gone, the
+ *  process stays. While the app has work under way the close is held first (`asked`): the window is
+ *  still there, with its content, until the app has answered, with a commit that takes this `<Window>`
+ *  away, or was too late (`over`). */
+function windowClosedByPerson(root: number | undefined, hold?: "asked" | "over") {
+  const claim = claimOf(root);
+  traceWindow("windowclosed", { root, id: claim?.id, claims: thread.windows.size, windowShown: thread.windowShown, hold });
+  // The app took that one away meanwhile, or answered just as it was over: what it answered comes to
+  // the backend after this.
+  if (hold === "over" ? !claim?.isTold : !claim && root !== undefined) return;
   // The window shown, and no `<Window>` has it yet: the one the process started with, closed
   // before the app drew into it. The next `<Window>` mounted is told (claimWindow; the rule is
   // above endCloseHold).
@@ -543,7 +614,7 @@ function windowClosedByPerson(hold?: "asked" | "over") {
   // waited for once the app has committed without one. The start window waits for the first
   // `<Window>` (syncWindow), so this close can come after commits of nothing: the close is owed
   // to that `<Window>` all the same, and a launch after it, which asks for a window, takes it.
-  if (open.length === 0 && thread.windowShown) {
+  if (!claim && thread.windowShown) {
     thread.closedUnclaimed = true;
     if (!thread.hasCommitted) {
       holdLaunches();
@@ -554,24 +625,26 @@ function windowClosedByPerson(hold?: "asked" | "over") {
   // came before this close and was answered by the window just closed: the close stands over it.
   const dropped = dropWaitingShows();
   if (dropped) traceWindow("dropped", { launches: dropped });
-  if (hold === "asked" && open[0]) {
-    thread.heldClose = open[0];
-    open[0].isTold = true;
-    open[0].told();
+  if (hold === "asked" && claim) {
+    claim.isTold = true;
+    claim.told();
     return;
   }
   // Held for no `<Window>`: nothing answers it, so the window goes now.
   if (hold === "asked") host.request(JSON.stringify({ op: "window", open: false }));
-  thread.windowShown = false;
-  // Before the content is taken down: the commit that releases its tree may come at once.
-  releaseDue = true;
-  for (const c of open) {
-    c.isOpen = false;
-    c.isClosed = true;
-    c.gone();
-    if (!c.isTold) c.told();
-    c.isTold = true;
+  if (claim) {
+    claim.isOpen = false;
+    claim.isClosed = true;
   }
+  if (keepsProcess && ![...thread.windows].some((c) => c.isOpen)) {
+    thread.windowShown = false;
+    // Before the content is taken down: the commit that releases its tree may come at once.
+    releaseDue = true;
+  }
+  if (!claim) return;
+  claim.gone();
+  if (!claim.isTold) claim.told();
+  claim.isTold = true;
 }
 
 /** No window open nor wanted. */
@@ -622,7 +695,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144],
+  ["onSelectionChange", 262144], ["onLongPress", 524288],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -641,6 +714,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.role) w.role = p.role;
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
+  if (p["aria-description"] != null) w.description = String(p["aria-description"]);
   const checked = p["aria-checked"] ?? p.checked;
   if (checked === "mixed") { w.checked = true; w.mixed = true; }
   else if (checked != null) w.checked = !!checked;
@@ -657,10 +731,14 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
+  if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
   if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
+  if (p["aria-activedescendant"]) w.active_descendant = String(p["aria-activedescendant"]);
+  if (p.readerFocus) w.reader_focus = true;
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;
@@ -701,13 +779,15 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  if (p.window) w.window = wireWindow(p.window);
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
+    if (p.countedField) w.counted = String(p.countedField);
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
@@ -824,18 +904,109 @@ export interface KeyPress {
   /** The key was held down and came again by itself. */
   repeat: boolean;
 }
-const keyListeners = new Set<(e: KeyPress) => void>();
+interface KeyListener {
+  readonly hear: (e: KeyPress) => void;
+  readonly surface: Surface | undefined;
+}
+const keyListeners = new Set<KeyListener>();
 
-/** Listen to window-level keys; returns the function that stops listening. */
-export function addKeyListener(fn: (e: KeyPress) => void): () => void {
-  keyListeners.add(fn);
-  return () => keyListeners.delete(fn);
+/** Whether a listener for `own` hears what came to `surface`: one for none hears everything, and what
+ *  came to none is everyone's. */
+const isFor = (own: Surface | undefined, surface: Surface | undefined) => !surface || !own || own === surface;
+
+/** Listen to window-level keys; returns the function that stops listening. `surface`: the window or
+ *  the surface that the listener is for (`SurfaceContext`): it hears a key only when that one has the
+ *  keyboard. A listener for none hears every key. */
+export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  keyListeners.add(listener);
+  return () => {
+    keyListeners.delete(listener);
+  };
 }
 
-/** Hands a key that an element took on to the window, as if the element had not taken it: for a
- *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
-export function passKey(e: KeyPress) {
-  for (const l of [...keyListeners]) l(e);
+/** A key that no element of `surface` used. */
+function hearKey(e: KeyPress, surface: Surface | undefined) {
+  for (const l of [...keyListeners]) if (isFor(l.surface, surface)) l.hear(e);
+}
+
+/** Hands a key that an element took on to the window, or to the surface the element is in, as if
+ *  the element had not taken it: for a key it wants only at times (a list's Space, which is
+ *  type-select's while a name is typed). */
+export function passKey(e: KeyPress, element?: HostNode | null) {
+  let top = element ?? undefined;
+  while (top?.parent) top = top.parent;
+  hearKey(e, surfaceOf(top?.id));
+}
+
+/** Where a mouse's back or forward button asks to go. */
+export type NavigateTo = "back" | "forward";
+interface NavigateListener {
+  readonly hear: (to: NavigateTo) => void;
+  readonly surface: Surface | undefined;
+}
+const navigateListeners = new Set<NavigateListener>();
+
+/** Listen to the mouse's back and forward buttons, each as it goes down; returns the function that
+ *  stops listening. `surface`: as `addKeyListener`'s, the one the pointer is over. An app handles the
+ *  Back and Forward commands instead (@rouge-kit/commands). */
+export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  navigateListeners.add(listener);
+  return () => {
+    navigateListeners.delete(listener);
+  };
+}
+
+/** What a window tells of itself. */
+export interface WindowSignal {
+  /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
+  readonly kind: "shown" | "focus" | "blur";
+  /** Since when, in milliseconds on the wall clock (`Date.now()`). */
+  readonly ms: number;
+  /** The display said so. Without it `ms` is when the event was made, a little after the frame. */
+  readonly isConfirmed: boolean;
+}
+interface WindowSignalListener {
+  readonly hear: (signal: WindowSignal) => void;
+  readonly surface: Surface;
+}
+const windowSignalListeners = new Set<WindowSignalListener>();
+/** What each open window told last, by its element, for a listener that comes later. */
+const windowSignals = new Map<number, { shown?: WindowSignal; focus?: WindowSignal }>();
+
+/** Listen to what the window of `surface` (`SurfaceContext`) tells of itself; returns the function that
+ *  stops listening. A shell surface tells of the keyboard alone (`focus`, `blur`), after the letters
+ *  that came before it. One that comes late hears at once how things are. An app has `<Window onShown>` and
+ *  `mayConfirm()`. */
+export function addWindowSignalListener(hear: (signal: WindowSignal) => void, surface: Surface): () => void {
+  const listener = { hear, surface };
+  windowSignalListeners.add(listener);
+  for (const [root, { shown, focus }] of windowSignals) {
+    if (surfaceOf(root) !== surface) continue;
+    if (shown) hear(shown);
+    if (focus?.kind === "focus") hear(focus);
+  }
+  return () => {
+    windowSignalListeners.delete(listener);
+  };
+}
+
+function hearWindowSignal(root: number, signal: WindowSignal) {
+  const surface = surfaceOf(root);
+  if (!surface) return;
+  for (const gone of [...windowSignals.keys()].filter((id) => !surfaceOf(id))) windowSignals.delete(gone);
+  const said = windowSignals.get(root) ?? {};
+  windowSignals.set(root, signal.kind === "shown" ? { ...said, shown: signal } : { ...said, focus: signal });
+  const prev = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    for (const l of [...windowSignalListeners]) if (l.surface === surface) l.hear(signal);
+  } catch (e) {
+    log(`[react] ${signal.kind} handler error`, (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+  }
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -876,7 +1047,7 @@ function dispatch(json: string) {
     held.set(k, m);
     if (!heldTurn) {
       heldTurn = true;
-      (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { heldTurn = false; deliverHeld(); });
+      nextTurn(() => { heldTurn = false; deliverHeld(); });
     }
     return;
   }
@@ -885,7 +1056,23 @@ function dispatch(json: string) {
   // the pings that come while the app is behind would undo the merging. A frame's presentation
   // and an error concern no handler.
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
-  handle(m, true);
+  handling(inputOf(m), () => handle(m, true));
+}
+
+/** What a person presses, and so may confirm with. */
+const PRESSES = new Set(["press", "dpress", "longpress", "row", "action", "submit", "key", "keydown", "system-menu-closed"]);
+
+/** The press or the key that an event tells of, for `mayConfirm`; undefined for any other event. */
+function inputOf(m: any): Input | undefined {
+  // A menu that is held open chooses as the button is let go.
+  if (!PRESSES.has(m.t) && !(m.t === "track" && m.phase === "up" && !m.canceled)) return undefined;
+  // The system shows its menus over a window alone.
+  if (m.t === "system-menu-closed") return { early: m.early, window: "a menu of the system's" };
+  let top = nodes.get(m.id ?? m.root);
+  while (top?.parent) top = top.parent;
+  if (top?.type !== "window") return { early: m.early };
+  const id = top.props.window?.id;
+  return { early: m.early, window: id === undefined ? "the app's window" : `the window ${JSON.stringify(id)}` };
 }
 
 /** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
@@ -895,7 +1082,7 @@ function dispatch(json: string) {
 function answerInput(m: any) {
   if (m.input === undefined) return;
   const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
-  (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
+  nextTurn(() => { if (answeredInput === a) flush(); });
 }
 
 function handle(m: any, traced = false) {
@@ -909,15 +1096,27 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "focusplace") {
+    focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
+    focusPlaceAnswers.delete(m.ask);
+    return;
+  }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
-  if (m.t === "windowclosed") return windowClosedByPerson(m.hold);
+  if (m.t === "windowclosed") return windowClosedByPerson(m.root, m.hold);
+  if (m.t === "windowresized") return windowResizedByPerson(m.root, { width: m.width, height: m.height });
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
-  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
-  if (m.t === "displayscale") return setWindowScale(m.scale);
+  if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
+  if (m.t === "edits") {
+    const node = nodes.get(m.id);
+    return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
+  }
+  if (m.t === "windowshown") return hearWindowSignal(m.root, { kind: "shown", ms: m.ms, isConfirmed: m.shown === "display" });
+  if (m.t === "windowfocus") return hearWindowSignal(m.root, { kind: m.on ? "focus" : "blur", ms: m.ms, isConfirmed: true });
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -927,8 +1126,11 @@ function handle(m: any, traced = false) {
     // collection at rest is not asked from its arrival on. An action asks no window: once it is
     // handled, the collection held is due again, unless the action claimed a window.
     const wasDue = holdRelease();
-    const { t: _, ...launch } = m;
-    runLaunch(launch as Launch);
+    const { t: _, ask, ...sent } = m;
+    const launch = readLaunch(sent as SentLaunch);
+    const answer = ask === undefined ? undefined : launchAnswerer(ask);
+    // An app that takes no launches, or not yet: its window need not wait for it.
+    if (!runLaunch(launch, answer) && thread.hasCommitted) answer?.(undefined);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();
@@ -951,16 +1153,24 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key") {
+  if (m.t === "key" || m.t === "navigate") {
+    // Of a window that the app has taken away, and that is still on the screen for the next one's first
+    // frame: no one's.
+    if (m.root !== undefined && !surfaceOf(m.root)) return;
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
-      passKey(e);
-      if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
+      if (m.t === "key") {
+        const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+        hearKey(e, surfaceOf(m.root));
+      } else {
+        const surface = surfaceOf(m.root);
+        for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
+      }
+      if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {
-      log("[react] key handler error", (e as Error)?.stack ?? e);
+      log(`[react] ${m.t} handler error`, (e as Error)?.stack ?? e);
     } finally {
       currentPriority = prev;
     }
@@ -999,20 +1209,27 @@ function handle(m: any, traced = false) {
     switch (m.t) {
       case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
+      case "action": p.accessibleActions?.[m.n]?.onInvoke(); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
-        p.onChangeText?.(m.v);
-        p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
-        if (p.value !== undefined) {
-          pendingInputs.add(node);
-          setTimeout(() => {
-            // A controlled field whose value did not follow the edit (the app rejected it) is
-            // reset to the app's value, as React DOM does.
-            for (const n of pendingInputs) syncInput(n, n.props.value);
-            pendingInputs.clear();
-            flush();
-          }, 0);
+        try {
+          p.onChangeText?.(m.v);
+          p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
+        } finally {
+          // Also after a handler that threw, which refuses the edit as much as one that keeps the
+          // value does.
+          if (p.value !== undefined) {
+            pendingInputs.add(node);
+            setTimeout(() => {
+              // A controlled field whose value did not follow the edit (the app rejected it) is
+              // reset to the app's value, as React DOM does.
+              for (const n of pendingInputs) syncInput(n, n.props.value);
+              pendingInputs.clear();
+              flush();
+            }, 0);
+          }
         }
         break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
@@ -1168,7 +1385,9 @@ function send(n: Instance) {
     holdBytes(bytesOf(props));
     wire.image = wireImage(props.image); // its bytes have their number only now
   }
-  ops.push(["c", id, KINDS[type], wire]);
+  if (type === "window" && isSizeAsked && ![...nodes.values()].some((other) => other.type === "window" && other !== n)) askedSizes.add(n);
+  n.wire = withAskedSize(n, wire);
+  ops.push(["c", id, KINDS[type], n.wire]);
   if (type === "input") {
     n.nativeValue = props.value ?? props.defaultValue ?? "";
     if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
@@ -1347,6 +1566,7 @@ export const hostConfig: any = {
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
+    addLoose(child);
     send(child);
     ops.push(["a", 0, child.id, 0]);
   },
@@ -1356,6 +1576,7 @@ export const hostConfig: any = {
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    addLoose(child);
     send(child);
     ops.push(["a", 0, child.id, before.id]);
   },
@@ -1364,6 +1585,7 @@ export const hostConfig: any = {
     ops.push(["d", parent.id, child.id]);
   },
   removeChildFromContainer(_c: unknown, child: Instance) {
+    loose.delete(child.id);
     forget(child);
     ops.push(["d", 0, child.id]);
   },
@@ -1388,7 +1610,7 @@ export const hostConfig: any = {
   },
   commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
     if (type === "image") holdBytes(bytesOf(next));
-    const wire = toWire(type, next, true);
+    const wire = withAskedSize(node, toWire(type, next, true));
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
     const prevItems = node.props.items;
@@ -1505,6 +1727,7 @@ export function render(element: ReactNode) {
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
+      thread.hasDrawn = true;
       const cpu = process.cpuUsage();
       log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
     });
@@ -1581,7 +1804,10 @@ function outOfStep(message: string) {
 
 // ------------------------------------------------------------------ an error nothing caught
 // React takes the whole tree down when no boundary caught an error of a render or an effect, and
-// the window is blank. A built app only logs it, as before. In dev mode the window is never left
+// the window is blank. A built app only logs it where its window is on screen, for the person to
+// close. Where none is, as when the first render throws, it would go on as a process that nobody
+// sees: the native module ends it with status 1 and the error (appFailed, T306), unless it is a
+// program that goes on after errors (errors.ts). In dev mode the window is never left
 // so (T823): the app is mounted again from nothing, once, since what threw is often only a
 // component that kept its state from before a hot reload under code that has other hooks; and if it
 // throws again, the window shows the error (uncaught.ts) until the next hot reload, which mounts the
@@ -1589,7 +1815,11 @@ function outOfStep(message: string) {
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
   const mounted = thread.mounted;
-  if (!(globalThis as any).__kitDevMode || !mounted) return;
+  if (!(globalThis as any).__kitDevMode) {
+    if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
+    return;
+  }
+  if (!mounted) return;
   mounted.down = "blank";
   // After React is done with the tree that it takes down; a reload may have come first.
   setTimeout(() => {
@@ -1717,6 +1947,10 @@ export const native = {
    *  space. While an input method composes in the field, the text waits and goes in after what is
    *  composed. A disabled field and a secure one ignore it. */
   insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
+  /** Does an edit in a text field as the edit's key does there: Copy fills the clipboard, Paste
+   *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
+   *  with changes nothing, and a disabled field ignores them all. */
+  edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its
@@ -1742,21 +1976,25 @@ export const native = {
    *  change is made), it all happens in the frame that draws the change. */
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
+  /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of
+   *  it, and the part in view. `undefined` when nothing in the element has the focus. */
+  focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
+    new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
-  publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
+  publishCommands: (read: () => unknown, surface?: Surface) => { commandsSource.set(surface, read); scheduleFlush(); },
   /** Whether the system shows this app's menus, for the life of the process: on macOS it does
    *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
    *  window behind it (a test's renderer) is answered no, and loads nothing. */
   hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
   /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
    *  item's value or undefined; never after the function returned is called, which does not close
-   *  the menu (nothing can but the person). */
-  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+   *  the menu (nothing can but the person). `surface` (`SurfaceContext`) is the window it opens in. */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void, surface?: Surface) => {
     const id = thread.nextSystemMenu++;
     thread.systemMenus.set(id, onClose);
-    request({ op: "system-menu", id, ...menu });
+    request({ op: "system-menu", id, root: surface && elementOf(surface), ...menu });
     return () => { thread.systemMenus.delete(id); };
   },
 };

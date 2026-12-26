@@ -1,11 +1,11 @@
 ---
 id: T873
 title: Text fields: where the caret is, and an insert at the caret
-status: in-progress
+status: done
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:02Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 
 ## Done when
 
-- [ ] An app can read the caret's rectangle in the window, for a text field and a text area, scrolled and wrapped text included
-- [ ] An app can insert text at the caret: it replaces the selection, is one undo step, and tells the app of the change as typing does
-- [ ] Behaviour checks cover both, and kit/docs/changes.md says so
+- [x] An app can read the caret's rectangle in the window, for a text field and a text area, scrolled and wrapped text included
+- [x] An app can insert text at the caret: it replaces the selection, is one undo step, and tells the app of the change as typing does
+- [x] Behaviour checks cover both, and kit/docs/changes.md says so
 
 ## Log
 
@@ -60,3 +60,11 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
   - T791's 9ce552ef7 is merged (its trial passed): one head for both, 581087950 on kit/t873-caret-place. A short run on Linux tries the caret's checks five times, and twice without the repair (51387046233).
 - 2026-12-23T17:02Z The short run passed (51387046233, Linux arm64): the core's tests, the types, the caret's checks five times of five, scroll-into-view once. Without the repair the composition's check fails, twice of twice.
   - Main's 829a6291c is merged: the head for landing, with T791, is b45fdbc0b on kit/t873-caret-place. Not run on that merge itself, nor on macOS and x86_64: the joint tree's run covers them.
+- 2026-12-23T18:08Z checked: An app can read the caret's rectangle in the window, for a text field and a text area, scrolled and wrapped text included
+- 2026-12-23T18:08Z checked: An app can insert text at the caret: it replaces the selection, is one undo step, and tells the app of the change as typing does
+- 2026-12-23T18:08Z checked: Behaviour checks cover both, and kit/docs/changes.md says so
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in ac8a7b9e6. An app reads where the caret is and puts a text there as one undo step; changes.md says how.

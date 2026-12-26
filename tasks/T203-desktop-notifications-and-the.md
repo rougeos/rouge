@@ -5,9 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T16:18Z
-waiting: the owner
-preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
+updated: 2026-12-26T08:42Z
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black; Desktop: Control Center, a menu open
 ---
 
 ## Goal
@@ -161,6 +160,31 @@ Lean: 1
   - Measured: the notices in the panel move as the standard asks. For banners I corrected a fault since (the first one slid in from the edge of the screen); that correction is not measured yet.
   - To see it: Open Preview again. Clear a notice in the panel, then close the panel and press Message, next to Post.
   - Your turn: is the design right now? 'Yes' settles it; otherwise, which of the three is still off?
+- 2026-12-26T08:22Z owner: Does the panel content still blur in/out as it enters/leaves?
+- 2026-12-26T08:22Z agent, state: seen: checking it in the version you have
+- 2026-12-26T08:22Z agent: No. As the preview opens, the panel's content has no blur, coming in or leaving. It fades and grows from 96% of its size in 0.25 s, and leaves the same way in 0.2 s. Notices and banners have no blur either.
+  - I took the blur out on 23 December, when you said the panel's animations were not the standard ones: the standard has none.
+  - To compare, set the Motion switch to "With the panel's blur (before)", then close and open the panel with the clock.
+  - I recommend leaving it without blur, so the panel moves like everything else that uses the standard.
+  - Your turn: without blur, as it opens now, or with it?
+- 2026-12-26T08:24Z owner: In terms of standard animation I was talking about the motion. I do want the blur.
+- 2026-12-26T08:24Z agent, state: working on it: the panel's blur back, with the standard movement
+- 2026-12-26T08:25Z agent, iteration 10: The blur is back: the panel's content blurs as it fades, in and out. I had misread your remark of 23 December.
+  - The movement stays the standard one: 0.25 s in and 0.2 s out, 40 ms after the edge.
+  - Notices and banners still fade without a blur. A new Blur switch, next to Motion, shows them with it: choose "Notices and banners too", then clear a notice, or close the panel and press Message.
+  - I have looked at still pictures only, where a blur does not show.
+  - Close the preview and open it again to get this version.
+  - Your turn: should notices and banners blur too? And is the rest of the design right as it opens?
+- 2026-12-26T08:29Z agent: Now seen partway, in pictures taken during the movement: the panel's content blurs as it comes in and as it leaves.
+  - With the Blur switch on "Notices and banners too", a banner's text and picture blur as well, but its glass keeps a fairly sharp edge on the right for that fifth of a second. If you choose blur for banners, I will look into that edge.
+  - The two questions above stand.
+- 2026-12-26T08:30Z owner: Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit.
+  - Rest of design is good. Let's ship that for not. We'll iterate for details later.
+- 2026-12-26T08:31Z agent, state: working on it: the blur on notices and banners
+- 2026-12-26T08:31Z agent: Thank you. Notices and banners now blur as they fade, like the panel. The design is settled as the entry opens, and the next step is getting it onto main: merge, checks, then the landing.
+  - Standard entrances and exits with and without blur, for every app: passed to the Kit coordinator, because it changes the framework and not just this design.
+  - Kept for the later details: the sharp edge a banner's glass keeps on the right while the rest blurs.
+  - Nothing is needed from you.
 
 ## Done when
 
@@ -494,3 +518,45 @@ Lean: 1
   - Its row for desktop.tsx still names the two springs this branch removed. In the merge it becomes "enter-delay-40" alone, with the reason: the owner, 2026-12-23: "Let's move the delay to 40ms."
   - Read against the branch's files: nothing else in them counts as one; the rest is motion-move, motion-resize and the default entrance and exit.
   - Main is not merged now: the owner's preview stays as it is until they answer.
+- 2026-12-25T07:03Z Checked on 25 December, 07:05Z: the owner has not answered yet. The branch is unchanged (6520b100d) and the preview's native module is still there.
+  - This round's agent now takes messages as "t203-design-round": its former name is used by another agent.
+  - For the landing: main is 1537 commits ahead, with one conflict, in desktop.tsx. The battery is in the icon set now (2351a60d4, T619), so batteryGlyph.ts goes in that merge.
+  - Nothing is merged before the answer.
+- 2026-12-26T08:23Z The owner asked in the thread (2026-12-26T08:22Z): "Does the panel content still blur in/out as it enters/leaves?"
+  - Answered from the code (6520b100d, the version their preview had): no. The content plays enter-scale and exit-scale with the 40 ms delay, and the framework adds a blur only where blur-fade is named. Notices and banners name none either.
+  - The Motion switch, "With the panel's blur (before)", brings it back to compare.
+  - Recommended: no blur, as the standard. Asked that one thing: without blur, as it opens now, or with it?
+- 2026-12-26T08:25Z Tenth iteration posted: the panel's content blurs again as it fades.
+  - The owner, 2026-12-26T08:24Z: "In terms of standard animation I was talking about the motion. I do want the blur."
+  - So the standard is the movement (Appear, 0.25 s in and 0.2 s out, 40 ms behind the edge), with blur-fade on the panel's content. It is no longer an option of the Motion switch.
+  - For the landing: the panel is an exception to "Appear has no blur" to write down, with the owner's words.
+  - Asked: should notices and banners blur too? The new Blur switch shows both; as it opens, they do not.
+  - Checked: tsc clean, 10 entries rendered, 0 failed. Not checked yet: the blur partway, frame by frame.
+- 2026-12-26T08:27Z For the landing, the coordinator's word: kit/design/motion.md says that the standard names the movement, and that a blur may go with the fade; the panel is the case the owner chose. My answer of 23 December (Appear without a blur, for this panel) rested on a misreading of their remark.
+- 2026-12-26T08:29Z The tenth iteration (458541bcc), seen partway in pictures from the build machine (run passed).
+  - The panel's content blurs in both directions, on the entry itself as it opens. Its fade starts and ends as before.
+  - With the Blur switch on, a banner's text and picture blur both ways too.
+  - One flaw there: the banner's glass keeps a fairly sharp edge on its end side while the rest blurs. Not looked into: it matters only if the owner wants banners to blur. Told in the thread.
+  - Not looked at: a notice in the panel blurring as it is cleared.
+- 2026-12-26T08:31Z The owner declared the design right in the thread, 2026-12-26T08:30Z, answering the tenth iteration (458541bcc):
+  - "Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit. Rest of design is good. Let's ship that for not. We'll iterate for details later."
+  - In this change: notices and banners blur as they fade, as the panel does. Being done now.
+  - Outside this change: the standard entrance and exit with and without blur, for every app. It goes to the coordinator.
+- 2026-12-26T08:31Z The approved design is 58638730d: "Desktop: notifications and controls on black (compare)" as it opens.
+  - Notices and banners blur as they fade, in and out; the Blur switch is gone. tsc clean; 10 entries rendered, unchanged at rest but for that switch.
+  - Values: column 392 pt; edge on Move (0.4 s in, 0.3 s back); content 40 ms behind it, on Appear with a blur (0.25 s in, 0.2 s out); notices and banners the same, the rest on Resize; a 72 pt fade under a notice's buttons.
+  - Passed to the coordinator: the standard entrance and exit with and without blur, for every app.
+  - For later: a banner's glass keeps a sharp edge on its end side while it blurs.
+  - Waiting for the coordinator's word to start the landing (merge, checks, records, one workflow run).
+- 2026-12-26T08:32Z The coordinator gave its word to start the landing, the workflow run included (2026-12-26T08:32Z).
+  - T203 lands on today's classes. The named standard with and without blur is T1596, and T203 does not wait for it.
+  - Order: drop the compare-only switches; write the checks, the documents and the refinements of D207 and D210; merge main once, when the coordinator says its build is on it; then one whole kit run on the merged tree.
+  - The refinements are read by the coordinator before they land.
+- 2026-12-26T08:32Z The approved version seen partway in pictures (58638730d, build machine, run passed): a notice blurs as it leaves the panel, alone or with Clear All, and what is under it follows; the panel and banners as before.
+- 2026-12-26T08:37Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black; Desktop: Control Center, a menu open
+- 2026-12-26T08:42Z The choices not taken are out of the code (48f8be96a, pushed, no run).
+  - Gone: the switches for motion, edge, controls, sliders, fade, clock, order, dock, corners and banners, and what stood behind them: the round and square tiles, the filled bar, the layouts B and C, the notices under their app's name, the separate Control Center item, the re-centered dock, the bay.
+  - Kept: the older candidates of 18 December ("Desktop: notifications (compare)" and its cases), which this round does not touch.
+  - Compared with the approved pictures: identical to the pixel, light and dark, but for reworded captions.
+  - The entries lose "(compare)" from their names; the preview of this task follows.
+  - Found: "Desktop: Control Center, a menu open" stops the off-screen render. A tile alone with its menu open does it too; the library's own menu entries render. Looked at again after main is merged, which has reworked menus (T760, T769).

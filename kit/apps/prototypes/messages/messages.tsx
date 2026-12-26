@@ -16,9 +16,12 @@ import { native, TemplateList, when, type HostNode } from "@rouge-kit/react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { arrowUp, squarePen } from "@rouge-kit/icons";
-import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
+import { squarePen } from "@rouge-kit/icons";
+import { CommandWindow, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
+import { barMetrics, IconButton, List, SearchField, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { MESSAGES_KEYMAP, MESSAGES_MENUS } from "./commands.ts";
+import { Composer } from "./composer.tsx";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
@@ -78,6 +81,9 @@ export interface MessagesProps {
   readonly controls?: "start" | "end";
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
+  /** The window's commands, when the caller draws their menus too (the desktop prototype's menu
+   *  bar); made here otherwise (commands.ts). */
+  readonly registry?: CommandRegistry;
   readonly testID?: string;
   /** The drawn controls' presses (WindowFrame), for a desktop that holds the window. */
   readonly onClose?: () => void;
@@ -198,7 +204,7 @@ const SidePane = tiwi.view`
     layout: {
       divided: `
         bg-surface-2
-        border-r
+        border-e
         border-line-0
       `,
       unified: "",
@@ -239,23 +245,6 @@ const ComposeRow = tiwi.view`
   justify-end
   shrink-0
   px-2.5
-`;
-
-const Compose = tiwi.view`
-  flex
-  flex-row
-  items-end
-  gap-2
-  shrink-0
-  px-3
-  py-2.5
-  border-t
-  border-line-0
-`;
-
-const Field = tiwi.view`
-  grow
-  min-w-0
 `;
 
 const Empty = tiwi.view`
@@ -329,7 +318,7 @@ const HeaderTitle = tiwi.text`
 export const Messages: FC<MessagesProps> = props => {
   const {
     start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
-    controls, menuBar, testID = "messages", onClose, onMinimize, onZoom,
+    controls, menuBar, registry, testID = "messages", onClose, onMinimize, onZoom,
   } = props;
   const isFrosted = useContext(Frost);
   const db = useFakeDb();
@@ -339,6 +328,7 @@ export const Messages: FC<MessagesProps> = props => {
   const [draft, setDraft] = useState(initialDraft);
   const [typing, setTyping] = useState<number | null>(null);
   const opened = useRef(Date.now());
+  const ownRegistry = useCommandRegistry(MESSAGES_KEYMAP, MESSAGES_MENUS);
 
   const pattern = containsPattern(search);
   const conversations = useLiveQuery<Conversation>(CONVERSATIONS_SQL, [search, pattern, pattern], ["messages", "people", "conversations"]);
@@ -433,73 +423,68 @@ export const Messages: FC<MessagesProps> = props => {
   const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID} onClose={onClose} onMinimize={onMinimize} onZoom={onZoom}>
-      <Body role="none">
-        <SidePane role="none" $layout={layout}>
-          {hasCompose ? (
-            <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>
-              {/* New Message is not built yet: the button is there, and does nothing (the entry's note). */}
-              <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />
-            </ComposeRow>
-          ) : null}
-          {/* The large search field (owner, T158: "use the large textbox for search"). */}
-          <SearchBox role="none" $under={hasCompose ? "compose" : "bar"}><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></SearchBox>
-          <Conversations
-            label={strings.conversations}
-            items={items}
-            selected={open != null ? [String(open)] : []}
-            onSelectionChange={(ids) => select(ids[0] != null ? Number(ids[0]) : null)}
-            accessoryPlacement="title"
-            look="accent"
-            isInSidebar
-            emptyText={strings.noMatches}
-            testID={`${testID}-list`}
-          />
-        </SidePane>
-        {wrap(
-        <WindowContent testID={`${testID}-content`}>
-          {open == null ? (
-            <Empty role="status" aria-label={strings.noConversation} testID={`${testID}-empty`}><EmptyText>{strings.noConversation}</EmptyText></Empty>
-          ) : (
-            <Thread
-              key={open}
-              items={records}
-              keyField="id"
-              rowHeight={40}
-              shouldFollowEnd
-              listRef={threadRef}
-              $inset={isUnified ? "header" : "none"}
-              testID={`${testID}-thread`}
-              row={(m) => (
-                <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
-                  <Rest role="none">
-                    {when(m.hasStamp, <Stamp style={STAMP_TEXT}>{m.stamp}</Stamp>)}
-                    <Line role="none" $mine={m.mine.is("yes", "no")}>
-                      <Bubble role="none" $mine={m.mine.is("yes", "no")}>
-                        <BubbleText>{m.body}</BubbleText>
-                      </Bubble>
-                    </Line>
-                  </Rest>
-                </Item>
-              )}
+    <CommandWindow registry={registry ?? ownRegistry} isActive={isActive}>
+      <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID} onClose={onClose} onMinimize={onMinimize} onZoom={onZoom}>
+        <Body role="none">
+          <SidePane role="none" $layout={layout}>
+            {hasCompose ? (
+              <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>
+                {/* New Message is not built yet: the button is there, and does nothing (the entry's note). */}
+                <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />
+              </ComposeRow>
+            ) : null}
+            {/* The large search field (owner, T158: "use the large textbox for search"). */}
+            <SearchBox role="none" $under={hasCompose ? "compose" : "bar"}><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></SearchBox>
+            <Conversations
+              label={strings.conversations}
+              items={items}
+              selected={open != null ? [String(open)] : []}
+              onSelectionChange={(ids) => select(ids[0] != null ? Number(ids[0]) : null)}
+              accessoryPlacement="title"
+              look="accent"
+              isInSidebar
+              emptyText={strings.noMatches}
+              testID={`${testID}-list`}
             />
+          </SidePane>
+          {wrap(
+          <WindowContent testID={`${testID}-content`}>
+            {open == null ? (
+              <Empty role="status" aria-label={strings.noConversation} testID={`${testID}-empty`}><EmptyText>{strings.noConversation}</EmptyText></Empty>
+            ) : (
+              <Thread
+                key={open}
+                items={records}
+                keyField="id"
+                rowHeight={40}
+                shouldFollowEnd
+                listRef={threadRef}
+                $inset={isUnified ? "header" : "none"}
+                testID={`${testID}-thread`}
+                row={(m) => (
+                  <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
+                    <Rest role="none">
+                      {when(m.hasStamp, <Stamp style={STAMP_TEXT}>{m.stamp}</Stamp>)}
+                      <Line role="none" $mine={m.mine.is("yes", "no")}>
+                        <Bubble role="none" $mine={m.mine.is("yes", "no")}>
+                          <BubbleText>{m.body}</BubbleText>
+                        </Bubble>
+                      </Line>
+                    </Rest>
+                  </Item>
+                )}
+              />
+            )}
+            {isUnified ? (
+              <Header $frosted={isFrosted} role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
+                {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
+              </Header>
+            ) : null}
+            <Composer draft={draft} isDisabled={open == null} testID={testID} onChange={setDraft} onSend={send} />
+          </WindowContent>
           )}
-          {isUnified ? (
-            <Header $frosted={isFrosted} role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
-              {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
-            </Header>
-          ) : null}
-          <Compose role="none">
-            <Field role="none">
-              <TextArea isGrowing shouldReturnSubmit label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
-                isDisabled={open == null} shouldAutoFocus testID={`${testID}-field`} />
-            </Field>
-            <IconButton icon={arrowUp} label={strings.send} variant="primary" isRound isDisabled={!draft.trim() || open == null}
-              onPress={() => send(draft)} testID={`${testID}-send`} />
-          </Compose>
-        </WindowContent>
-        )}
-      </Body>
-    </WindowFrame>
+        </Body>
+      </WindowFrame>
+    </CommandWindow>
   );
 };

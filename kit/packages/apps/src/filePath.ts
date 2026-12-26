@@ -21,3 +21,9 @@ export function pathBytes(path: FilePath): Uint8Array {
   }
   return bytes;
 }
+
+/** The path or the name that bytes are: text where they are text, else the bytes. */
+export function toFilePath(bytes: Uint8Array): FilePath {
+  const text = Buffer.from(bytes).toString();
+  return Buffer.from(text).equals(bytes) ? text : bytes;
+}

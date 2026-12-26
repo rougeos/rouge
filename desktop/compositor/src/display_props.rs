@@ -166,10 +166,44 @@ fn properties<H: ResourceHandle>(dev: &impl ControlDevice, h: H) -> (Vec<Value>,
     (out, edid)
 }
 
+/// The bytes of a connector's EDID, if it has one.
+pub fn edid_of(dev: &impl ControlDevice, connector: smithay::reexports::drm::control::connector::Handle) -> Option<Vec<u8>> {
+    properties(dev, connector).1
+}
+
+const HEADER: [u8; 8] = [0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00];
+
+/// Which screen it is: its maker's three letters, its name or its product's
+/// number, and its serial number, the written one before the other. What it
+/// does not say is empty. The connector is not in it.
+pub fn screen(b: &[u8]) -> crate::places::Screen {
+    let mut out = crate::places::Screen::default();
+    if b.len() < 128 || b[..8] != HEADER {
+        return out;
+    }
+    // Five bits a letter, A is 1.
+    let id = u16::from_be_bytes([b[8], b[9]]);
+    let letters = [id >> 10 & 31, id >> 5 & 31, id & 31];
+    if letters.iter().all(|l| (1..=26).contains(l)) {
+        out.maker = letters.iter().map(|l| char::from(b'A' + *l as u8 - 1)).collect();
+    }
+    // The four descriptors: a text's has its kind in the fourth byte, and ends
+    // with a new line if it is shorter than its 13 bytes.
+    let text = |kind: u8| {
+        let d = (0..4).map(|n| &b[54 + 18 * n..72 + 18 * n]).find(|d| d[..3] == [0, 0, 0] && d[3] == kind)?;
+        let text: String = d[5..].iter().take_while(|c| **c != b'\n').filter(|c| (b' '..=b'~').contains(c)).map(|c| char::from(*c)).collect();
+        Some(text.trim().to_string()).filter(|t| !t.is_empty())
+    };
+    let number = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+    out.model = text(0xfc).unwrap_or_else(|| format!("{:04x}", u16::from_le_bytes([b[10], b[11]])));
+    out.serial = text(0xff).or_else(|| (number != 0).then(|| number.to_string())).unwrap_or_default();
+    out
+}
+
 /// What an EDID says of colour (see the module's note).
 pub fn decode_edid(b: &[u8]) -> Value {
     let mut out = json!({"size": b.len()});
-    if b.len() < 128 || b[..8] != [0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00] {
+    if b.len() < 128 || b[..8] != HEADER {
         out["error"] = json!("not an EDID base block (short, or no header)");
         return out;
     }
@@ -333,6 +367,33 @@ mod tests {
         assert_eq!(blocks[1]["eotf"], json!(["SDR", "PQ (SMPTE ST 2084)"]));
         // 50 * 2^(100/32) = 436.2
         assert_eq!(blocks[1]["max_luminance_cd_m2"], 436.2);
+    }
+
+    #[test]
+    fn a_screen_is_known_by_what_it_says_of_itself() {
+        let mut b = made();
+        // "ABC": 1, 2 and 3 in five bits each; the product 0x1234, the number 5.
+        b[8..16].copy_from_slice(&[0x04, 0x43, 0x34, 0x12, 5, 0, 0, 0]);
+        let said = |b: &[u8]| {
+            let s = screen(b);
+            assert!(s.connector.is_empty());
+            [s.maker, s.model, s.serial]
+        };
+        assert_eq!(said(&b), ["ABC", "1234", "5"]);
+        b[72..90].copy_from_slice(b"\0\0\0\xfc\0A Screen 27\n ");
+        b[108..126].copy_from_slice(b"\0\0\0\xff\0SN-0123456789");
+        assert_eq!(said(&b), ["ABC", "A Screen 27", "SN-0123456789"]);
+        // A mode's timing that looks like a text is none, and no number is none.
+        b[72] = 1;
+        b[108..126].fill(0);
+        b[12] = 0;
+        assert_eq!(said(&b), ["ABC", "1234", ""]);
+        b[8] = 0;
+        b[9] = 0;
+        assert_eq!(said(&b)[0], "");
+        for n in 0..128 {
+            assert_eq!(screen(&b[..n]), Default::default());
+        }
     }
 
     /// Short, broken or truncated blobs: what can be read, no panic.

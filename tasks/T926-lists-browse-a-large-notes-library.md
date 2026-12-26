@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:15Z
+updated: 2026-12-23T17:33Z
 parent: T496
 ---
 
@@ -36,3 +36,18 @@ The smallest case is a library with 3,000 notes and 64 loaded rows, with the sel
   - Comparing the records List makes, whose text is finished, sent 1. A changed localized title, a value inside one, rows disabled and enabled, and another row selected each sent the rows they changed and no other.
   - Measured again with untitled notes, best of at least three runs on a busy Mac: 10.8 ms and 3,000 records as it is, 4.5 ms and 1 record with the change. The page has the new table and what Apps settled.
   - The coordinator said yes to this change as step 1, on a branch of its own. The range waits until a real window is measured with it.
+- 2026-12-23T17:18Z Step 1 is on kit/t926-list-records (e504e3f8f, from the joint tree c52558028): List compares each record it makes with the one it sent, field by field, and sends those that differ. No app changes.
+  - 8 checks in packages/components/test/list-records.test.mjs: one edit sends one record, also with untitled notes; each thing a row shows is sent when it changes, alone (title, localized title, a value inside one, subtitle, icon, accessory, initials, badge and what it counts, disabled, selected); another language; and a row that is not sent again calls the handler given last.
+  - Each was seen to fail: the comparison was made too wide in 10 ways, removed, and the first handler kept. The unchanged file passes.
+  - Type check clean, 142 of 142 of the package's tests pass. One edit among 3,000 notes: 10.2 to 19.4 ms before, 4.7 to 6.1 after, 3,000 records before, 1 after (busy Mac, stand-in for the native module, no drawing).
+  - Two documents and two file headers called the interface thread the default; the worker is (D76). Repaired.
+  - Not done: a run on GitHub, and a real window measured with it.
+- 2026-12-23T17:18Z Correction: the wrong default thread stood in one document (lists.md) and three file headers (rows.rs, busy.rs, tests/bench/threads.py).
+- 2026-12-23T17:22Z Table has the same rule, on the same branch (08dc7f2f6): rows made anew at each render send only those that show something else. 4 new checks, each seen to fail; 147 of 147 of the package's tests pass.
+  - A disabled row cannot stay selected: the selection drops disabled rows, so it is never told as selected. Checked with the same item objects at each render, and seen to fail without that rule.
+  - Next: step 1 measured in a real window, before and after.
+- 2026-12-23T17:33Z Step 1 measured in a real window: one press that renames a note in view, until its frame is encoded, List before and after in turns on one hosted arm64 machine (140 edits a case, run 51393598268).
+  - 50 notes: 5.3 ms before, 3.7 after (medians). 3,000 notes: 26.2 before, 11.7 after; 95 in 100 within 28.9 and 14.0. 20,000 notes: 148.6 before, 60.8 after.
+  - So 3,000 notes now fit in a 60 Hz frame (16.7 ms). By a straight line, an edit outgrows it at about 4,700 notes.
+  - What is left at 20,000 is 51 ms in the app (query, list, React) and 9.5 ms in the frame itself. A range would take away the first and not the second.
+  - Recommended: no range for the size Notes was measured at. The design page has the figures (kit/t926-list-range).

@@ -12,6 +12,11 @@ use crate::address;
 /// What a player says is playing, as it sent it (the interface's `Metadata`).
 pub type Metadata = HashMap<String, OwnedValue>;
 
+/// The most of a text that is told apart, in bytes, and of a list, in texts: far past any line shown.
+/// Past them the length alone counts, so that a player which sends megabytes costs no more than that.
+const MAX_PART: usize = 4096;
+const MAX_LIST: usize = 64;
+
 /// A number for a text of any length, the same in every process and every build: 128-bit FNV-1a.
 /// Two texts by chance are never the same number. A player could make two that are, and would gain
 /// nothing: it names its songs and their pictures as it likes.
@@ -36,22 +41,28 @@ impl Digest {
         self.with(&[kind]).with(&(bytes.len() as u64).to_le_bytes()).with(bytes)
     }
 
+    fn text(self, text: &str) -> Digest {
+        let bytes = text.as_bytes();
+        self.with(b"s").with(&(bytes.len() as u64).to_le_bytes()).with(&bytes[..bytes.len().min(MAX_PART)])
+    }
+
     fn value(self, v: &Value) -> Digest {
         match v {
-            Value::Str(s) => self.part(b's', s.as_str().as_bytes()),
-            Value::ObjectPath(o) => self.part(b's', o.as_str().as_bytes()),
-            Value::Array(a) => a.iter().fold(self.part(b'a', &(a.len() as u64).to_le_bytes()), |d, v| d.value(v)),
+            Value::Str(s) => self.text(s.as_str()),
+            Value::ObjectPath(o) => self.text(o.as_str()),
+            Value::Array(a) => a.iter().take(MAX_LIST).fold(self.part(b'a', &(a.len() as u64).to_le_bytes()), |d, v| d.value(v)),
             Value::Value(inner) => self.value(inner),
-            // No id, title or artist: only that it is there.
+            // Neither a text nor a list: only that it is there.
             _ => self.part(b'?', b""),
         }
     }
 }
 
-/// The song: its id, title and artists, the whole of each as the player sent it, before any is cut
-/// to be shown. Its length is left out: one that comes later is the same song's.
+/// The song: its id, title, artists, album and address, each as the player sent it, before any is cut
+/// to be shown. The last two tell apart files with no title, of a player that gives one id to all. Its
+/// length is left out: one that comes later is the same song's.
 pub fn song(metadata: &Metadata) -> Digest {
-    ["mpris:trackid", "xesam:title", "xesam:artist"].iter().fold(Digest::START, |d, key| match metadata.get(*key) {
+    ["mpris:trackid", "xesam:title", "xesam:artist", "xesam:album", "xesam:url"].iter().fold(Digest::START, |d, key| match metadata.get(*key) {
         Some(v) => d.value(v),
         None => d.part(b'-', b""),
     })
@@ -125,6 +136,10 @@ mod tests {
             // The same for longer than any line shows.
             metadata(&[("xesam:title", Value::from(format!("{long}1")))]),
             metadata(&[("xesam:title", Value::from(format!("{long}2")))]),
+            // No title, and one id for every song.
+            metadata(&[("xesam:album", Value::from("A"))]),
+            metadata(&[("xesam:url", Value::from("file:///a/1"))]),
+            metadata(&[("xesam:url", Value::from("file:///a/2"))]),
         ];
         for (i, a) in songs.iter().enumerate() {
             for (j, b) in songs.iter().enumerate() {
@@ -134,6 +149,23 @@ mod tests {
         // Its length and its picture are not what it is.
         let more = metadata(&[("xesam:title", Value::from("A")), ("mpris:length", Value::from(5i64)), ("mpris:artUrl", Value::from("data:,a"))]);
         assert_eq!(song(&more), song(&songs[1]));
+    }
+
+    #[test]
+    fn so_much_of_a_text_and_of_a_list_is_told_apart() {
+        let title = |end: &str| song(&metadata(&[("xesam:title", Value::from(format!("{}{end}", "x".repeat(MAX_PART - 1))))]));
+        assert_ne!(title("1"), title("2"));
+        assert_eq!(title("x1"), title("x2"));
+        assert_ne!(title("x"), title("xx"), "its length");
+        let artists = |end: &[&str]| {
+            let list: Vec<String> = std::iter::repeat_n("x", MAX_LIST - 1).chain(end.iter().copied()).map(str::to_string).collect();
+            song(&metadata(&[("xesam:artist", Value::from(list))]))
+        };
+        assert_ne!(artists(&["1"]), artists(&["2"]));
+        assert_eq!(artists(&["x", "1"]), artists(&["x", "2"]));
+        assert_ne!(artists(&["x"]), artists(&["x", "x"]), "its length");
+        // An address is told apart whole: it can be the picture itself.
+        assert_ne!(Digest::of(&format!("{}1", "x".repeat(MAX_PART))), Digest::of(&format!("{}2", "x".repeat(MAX_PART))));
     }
 
     #[test]

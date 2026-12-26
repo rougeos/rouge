@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:08Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -27,9 +27,9 @@ It needs no second window at once (T820): the transfer window opens as the last 
 ## Done when
 
 - [x] The interface is agreed with the apps coordinator (Files) and the OS coordinator (the session's end) before any code
-- [ ] A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
+- [x] A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
 - [ ] The app is asked before it quits, on every way out but a forced one, and an app that does not answer in time is named to the person
-- [ ] The checks see each way to close and to quit, and each is seen to fail once
+- [x] The checks see each way to close and to quit, and each is seen to fail once
 
 ## Log
 
@@ -121,3 +121,62 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - The buttons never set: they stay live, and a press on minimize takes the window off the screen.
   - A Quit that does not ask: the app ends with its work under way.
   - So every rule of steps 1, 2 and 4 has now been seen to fail its check. The trial's run is stopped; its branch, kit/t858-mac-faults, never lands and may be deleted.
+- 2026-12-23T17:19Z Step 3 with the landing tree merged:
+  - The compositor's own run passed whole (d53202e55), with its new neighbours: the toolkits, the glides, the popups that fade out, the screen kept awake.
+  - The framework's run did not compile: the landing tree itself lacked a field in two places. It is repaired there; merged, pushed (eb9938dc3), and the run is started again.
+- 2026-12-23T17:25Z Steps 1, 2 and 4: the full run has passed on arm64, x86_64 and the Mac (at d33291277, before main was merged; the hosted job covers what came after).
+  - Step 3: the job that takes its rules out, one at a time, is going on the merged head. The two cases in the compositor's own frame can be judged now.
+- 2026-12-23T17:42Z Step 3 on the merged head, its rules taken out one at a time in a hosted job. As it is, 6 of 6 pass. Each rule taken out fails the check meant for it:
+  - a window in the compositor's frame told nothing, told without the buttons, or without the call after each frame: the two framed cases;
+  - told once and never taken back: all four;
+  - no frame asked for when the word changes: the case with the app's own title bar;
+  - a stuck app that keeps its word: the two stuck cases.
+  - The kit run has one red line so far, not of this change: a check of another task sits in a shard that has no compositor. The landing tree has it too; told to the coordinator with the repair.
+- 2026-12-23T17:49Z Step 3 is with the coordinator for its two outside readings (kit/t858-compositor, eb9938dc3).
+  - On arm64 and the Mac everything of it passed, the part under our compositor included. The one red line is the other task's check, which sits in the wrong shard.
+  - Not seen yet: x86_64, which does not start while an arm64 check is red. It comes with the run after the readings.
+- 2026-12-23T18:02Z The first outside reading of step 3 is in: six findings, all to be handled, as the coordinator ruled.
+  - Real: the first word that a button is off is lost if it comes while the window is drawn busy.
+  - Real, and in every app today: an answer that comes just as the framework decides that the app is stuck leaves the window drawn busy. A commit of its own.
+  - A window in the compositor's frame is told after its frame, not with it.
+  - Three smaller ones: a new app thread's word, a window that opens after one whose shape could not be told, and what is kept as told for an older compositor.
+  - Each gets its check first, seen to fail, then the repair. Main, with steps 1, 2 and 4 on it, is merged.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T18:24Z Both outside readings of step 3 are handled, in code; the full run and the job that takes each repair out are going (c9fa47edb).
+  - Seven repairs in the framework, each with a check that forces its order. Two of them are commits of their own, as they are of every app today: an answer that comes as the wait is judged too long, and a pong that answers some events (it begins the wait anew for the others; docs/threads.md says so).
+  - The second reading's own finding: a window that turned busy and back around one frame could keep a live button for good. A change of busy now asks for a frame that is drawn even with nothing changed.
+  - The compositor's run passed, with two checks more: the button's look after the client answers again, and a window that goes from the compositor's frame to its own title bar with the shape still there (the page says what it gets).
+  - The first head of these did not compile (one line of mine); nothing was taken from it.
+- 2026-12-23T18:46Z Step 3, rules taken out one at a time on a hosted runner, at c9fa47edb: as it is, 13 pass and none fail.
+  - Six of the seven repairs are shown: with each one taken out its own check fails (the word read through the busy state, the wait not read again, told after the frame, given up for good, kept as told for an older compositor, a pong that leaves the wait).
+  - One is NOT shown: with the frame asked for after busy came and went taken out, every check still passes. Read in the renderer at our pin: only its GPU painter may drop a frame whose picture did not change, in a resting window; the checks run on the software painter, which never does.
+  - Next: the same check on the GPU painter, with and without the repair. If it still passes without it, the check goes and the repair is said to be a precaution.
+- 2026-12-23T18:48Z Step 3 is on a new branch from tree D's base: kit/d-disabled-controls at ee140d03f, one signed commit. Its difference is the one both readers saw, but for one comment that lists the test hooks.
+  - The full run on the old branch (c9fa47edb): all arm64 parts and macOS pass, behaviour-2 with the new checks among them. One red line, in the test of the tool that reads GitHub's runs, not of this task; because of it x86_64 did not run.
+  - A hosted job now compiles the new branch and runs its own parts: types, the compositor's step shapes on both painters, lifetime, shape, and the unproven repair on the GPU painter.
+- 2026-12-23T19:03Z Step 3 on tree D's base, hosted job gh-51410967772 at ee140d03f: it compiles; types and clippy clean; the compositor's step shapes passes on both painters, the six new checks with it; lifetime 91 pass, shape 61 pass, none fails.
+  - The unproven repair: the check still passes without it, six times with the GPU painter asked for too. So the check and its hook are out (0beed95aa); the frame it was about stays, and its comment says that nothing shows the case.
+  - The step shapes takes 12 and 13 s now, and the check's table says so.
+  - A second job compiles 0beed95aa and runs lifetime again. It also reads the plain test of the hooks' names, whose result the first job did not print.
+- 2026-12-23T19:15Z Step 3 is ready to land: kit/d-disabled-controls at 0beed95aa, two signed commits, for tree D.
+  - Hosted job gh-51414066184 at that commit, arm64: types, the test of the hooks' names (3 of 3), the compositor and the framework compile, lifetime 90 pass and none fails.
+  - The step shapes, shape and clippy passed one commit earlier; since then only test code, a comment and one number changed.
+  - Not seen since the outside readings: x86_64. Tree D's own run shows it.
+- 2026-12-23T19:21Z A correction: a workflow run cannot show step 3 on x86_64. Our compositor is built for arm64 only there, so its checks print UNJUDGED on x86_64.
+  - A hosted x86_64 job at 0beed95aa builds the compositor itself and runs the step shapes, lifetime and shape.
+- 2026-12-23T19:34Z On x86_64 all of step 3's checks pass (hosted job gh-51417653519). One other line is red there, seen once: lifetime.sway.memory, 61.4 MB of private memory for an app kept without a window; the bound is 48.
+  - Main had 30.0 MB on x86_64 at ccb7327f2. So it came with tree D's base or with step 3, or it is rare. Next: the figure several times on both, on the same machine.
+- 2026-12-23T19:49Z The memory line on x86_64 (hosted job gh-51420374047): 12 readings with step 3 and 12 without its Rust, on one machine, all between 29.9 and 30.0 MB. Neither step 3 nor tree D's base doubles it.
+  - The single 61.4 MB is still open. Suspected: the check counted the native module's own file, linked seconds before and not yet written to the disk. A second job tests exactly that: gh-51423298938.
+- 2026-12-23T20:00Z The 61.4 MB on x86_64 is explained: the check misread, the app did not grow (hosted job gh-51423298938).
+  - The kernel counts a mapped file as private until it is on the disk, and the native module had been linked seconds before.
+  - A new copy not yet on the disk reads 61.4 to 61.6 MB, six times of six, 32 MB of it the module's file. The same copy written to the disk first reads 29.9 to 30.1 MB, six of six.
+  - Proposed to the coordinator: one line in the script that starts the checks, so that a check right after a build is not fooled.
+- 2026-12-23T20:09Z Step 3 is on main in 4b1e0e6f8: the compositor draws a close or a minimize that cannot be used as such (rouge_window_shape_v1, version 3). Read by both outside readers. Next is the sign-out dialog (T933).
+- 2026-12-23T20:09Z checked: A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
+- 2026-12-23T20:09Z checked: The checks see each way to close and to quit, and each is seen to fail once
+- 2026-12-23T20:09Z Step 3 is on main (tree D, 8297f3d5e), whole: every line of it is there.
+  - Read in tree D's runs on arm64: lifetime 90 and shape 61 pass, none fails (kit 51420238207); the compositor's step shapes passes on both painters (desktop 51420244117). A kept app holds 31.1 MB.
+  - Items 2 and 4 are ticked. Item 2: Linux by these runs, the Mac by the checks of steps 1 and 2. Item 4: each rule of steps 1 to 4 was taken out once and failed its check; one repair, the frame asked for after busy came and went, has no check and is a precaution.
+  - Item 3 stays open for its second half: an app that does not answer is not yet named to the person (T662).
+  - The x86_64 half of tree D's run is still going; it has no compositor, so of these it can only show lifetime on sway.

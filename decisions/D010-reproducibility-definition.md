@@ -1,6 +1,6 @@
 ---
 id: D10
-title: "Reproducible" means pinned inputs now, bit-for-bit as a measured goal
+title: "\"Reproducible\" means pinned inputs now, bit-for-bit as a measured goal"
 status: decided
 date: 2026-12-10
 decided_by: owner

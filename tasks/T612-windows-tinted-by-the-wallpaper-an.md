@@ -1,12 +1,11 @@
 ---
 id: T612
 title: Windows tinted by the wallpaper: an exploration for the material
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:04Z
-preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
+updated: 2026-12-23T18:10Z
 ---
 
 ## Goal
@@ -98,7 +97,7 @@ Clean room: public documentation and behavior observed from outside only; no cod
 ## Done when
 
 - [x] A note on what macOS's wallpaper tinting does, from public sources, with what could not be established
-- [ ] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- [x] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
 - [x] The owner says which candidate and strength are right, in the task's thread
 - [x] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
 
@@ -198,3 +197,10 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - In dark, Files' search field takes the tint and Messages' stays gray: the picture for the note's new open point.
   - Not tried since the last merge: dragging the entry's windows.
 - 2026-12-23T17:04Z The coordinator has d4cf328c4 in the next landing. The scratch folders of this round are removed; nothing is open on the agent's side.
+- 2026-12-23T18:08Z checked: Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- 2026-12-23T18:08Z done
+- 2026-12-23T18:10Z preview cleared
+
+## Result
+
+On main: the chrome is tinted by the wallpaper and a window's edge is a double line (D238). The design note and the canvas entries landed in 6997b4279.

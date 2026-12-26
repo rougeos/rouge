@@ -1,11 +1,11 @@
 ---
 id: T479
 title: Touchpad, stage 2: the glide and the scroll distance tried on real GTK, Qt, Chromium and Firefox windows
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:06Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -76,7 +76,7 @@ Lean: 1
 - [x] For each toolkit: fed a glide as finger deltas with the stop held back as section 7.4 says (both axes' stops in one frame, three frames of value 0, a quiet gap), does it add a glide of its own, start a new scroll, or behave; the result as a table, with what each rule of 7.4 turned out to be needed for.
 - [x] For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
 - [x] A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
-- [ ] Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
+- [x] Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
 
 ## Log
 
@@ -149,3 +149,9 @@ Lean: 1
 - 2026-12-23T12:46Z What is left is the owner's 'build both', done as T755: the distance for each toolkit works in its check, and its cost for our own first window is being measured. This task closes when T755's agent says that nothing of the study is still to be tried.
 - 2026-12-23T14:26Z The work goes on under T755 (one scroll and one glide in every app): the code is read by the coordinator, desktop run 51354134611 and kit run 51354142111 are going on 21f318ecb. This task closes when T755 lands.
 - 2026-12-23T16:06Z Nothing runs here: its last part is T755, which is written and waits for the renderer's pin to land tonight. T479 closes with it.
+- 2026-12-23T18:31Z checked: Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
+- 2026-12-23T18:31Z done
+
+## Result
+
+Closed: the trials on real GTK, Qt, Chromium and Firefox gave the values that T755 now uses, which is on main (5c0b8d2fc, f15e92d0c). Its checks run in the desktop workflow. The owner's own try on the laptop is on T755.

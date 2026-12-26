@@ -17,7 +17,10 @@
 //
 // `{"event":"evaluated"}` is written as the bundle is evaluated, so that a check can tell that
 // none of the app's code ran (T558). It carries the app's own folders, as the app finds them (T894).
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync } from "node:fs";
+//
+// A path given as bytes (T663) is written as JSON writes a Buffer, and `{"event":"odd"}` says which
+// files the app finds by them, by their numbers on the disk.
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
@@ -90,6 +93,8 @@ const App: FC = () => {
     () =>
       onLaunch((launch) => {
         note({ event: "launch", launch, release: release() });
+        const odd = launch.kind === "open" ? launch.paths.filter((path) => typeof path !== "string") : [];
+        if (odd.length > 0) note({ event: "odd", files: odd.map((path) => statSync(path).ino) });
         if (launch.kind === "action" && launch.name === "quit") {
           createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
           return;

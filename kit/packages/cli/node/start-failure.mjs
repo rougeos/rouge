@@ -10,6 +10,7 @@
 //   then ends the process with 0) nor a worker's `process.exit` (it ends only the worker) would
 //   do, and in the worker model the launcher's thread, held in the drawing loop, runs no
 //   JavaScript that could hear the worker's error (docs/threads.md, "When the app's worker ends").
+//   The worker's own words for this are in launch.mjs (`APP_WORKER`).
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 
 export function unreadable(file) {

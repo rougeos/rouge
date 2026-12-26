@@ -6,7 +6,8 @@ keyboard input in a headless session, read back through our inspect interface:
 - the clock's roll over the gold, frame by frame (lock_roll);
 - signing in and locking again in the canvas's live entry (lock_move): the desktop comes and goes,
   the password field has the keyboard while the flakes still glide, it keeps its dots until the
-  answer is there, and it is empty after a lock.
+  answer is there, and it is empty after a lock;
+- what a screen reader is told of the password field as it is typed in, over AT-SPI (lock_told).
 
 Candidate A's keyboard flow is with the other prototypes (test/behaviour.py, lock_checks). There
 is no GPU here, so the gold is its plain form: what the scene draws, and how the moves look, is
@@ -16,7 +17,7 @@ not checked.
                                                     # packages/components/test/parts/470-lock-screen.sh)
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, re, sys, tempfile, time
+import os, re, subprocess, sys, tempfile, time
 
 from PIL import Image
 
@@ -25,7 +26,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, bounds, failures, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, typed, click, wait_for  # noqa: E402
+from reading import node, walk, focused, bounds  # noqa: E402
 
 # How long the flakes glide after locking, in seconds (the entry's settled value): the field has
 # the keyboard well before that.
@@ -42,7 +45,7 @@ def lock_bar_checks(a):
     the date as one group; Left and Right in the field go through everyone, a press on a picture
     makes that person the one in the middle, and Escape goes back to the first person."""
     def named():
-        return node(a, "lock-secret-group").get("label")
+        return node(a, "lock-field").get("label")
 
     def wait_label(want, tries=16):
         for _ in range(tries):
@@ -121,6 +124,36 @@ def lock_bar():
         a.stop()
 
 
+def lock_told():
+    """A person who hears the lock screen hears each key they type (T996): the field that has the
+    keyboard is the password field of the person in the middle, it tells one dot for each letter, and
+    the letters are in nothing the app says."""
+    from atspi import Client
+    assistive = lambda state: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", state], check=state == "on", capture_output=True, timeout=10)
+    assistive("on")
+    try:
+        a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            client = Client(a.p.pid)
+            field = wait_for(lambda: client.find("Password for Ada Brennan", 40))
+            with client.events() as said:
+                click(a, "lock-field")
+                typed("letmein")
+            told = client.details(field) if field else None
+            came = [m[1] for m in (re.search(r"TextChanged \('insert', \d+, \d+, <'([^']*)'>", l) for l in said.lines) if m]
+            tree = "\n".join(client.tree(details=True))
+            letters = [l for l in [*said.lines, *tree.split("\n")] if re.search("letmein|<'[a-z]'>", l)]
+            check("lock-told.dots", told is not None and ' text="' + "\\u2022" * 7 + '"' in told and "".join(came) == "\u2022" * 7, {"field": told, "came": came})
+            check("lock-told.no-letters", "\\u2022" in tree and not letters, letters[:3])
+        finally:
+            a.stop()
+    finally:
+        assistive("off")
+
+
 def lock_roll_checks(a):
     """The lock screen's clock over the gold, its time lit by the scene (T310): the scene draws the
     time from a mask of the time's box (docs/scenes.md, "A scene around text"), so a digit drawn
@@ -179,8 +212,8 @@ def lock_move_checks(a):
     screen's field is gone. Locking: the password field is empty and has the keyboard before the
     flakes' glide ends (the owner: "It should be as soon as the UI animation is done, not the full
     animation."), the desktop is gone, and what is typed at once signs in again; locked at once,
-    while the sign-in still moves, the field has the keyboard too. Then the same over the person's
-    own wallpaper, where the desktop leaves another way."""
+    while the sign-in still moves, the field has the keyboard and is empty too. Then the same over
+    the person's own wallpaper, where the desktop leaves another way."""
     def until(pred, limit):
         # Seconds until `pred` holds, or None after `limit`.
         start = time.monotonic()
@@ -264,14 +297,24 @@ def lock_move_checks(a):
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
         kept = apart(drawn(), empty)
         check(f"lock-move.{name}.field-empty-after-the-lock", kept < 2, {"against empty, %": kept})
+        # The end of this sign-in is held (test/app/lockMove.tsx), so that the lock comes before it on
+        # a slow machine too.
+        a.inspect.act("test-hold", "press")
         took = sign_in()
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
         if took is None:
             return
-        # Locked at once, the sign-in still moving.
+        held = lambda: (node(a, "test-hold") or {}).get("label")
+        until(lambda: held() == "Sign-In Held", 4)
+        check(f"lock-move.{name}.locked-during-the-sign-in", held() == "Sign-In Held", held())
         took = lock()
-        check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
         until(lambda: not desktop(), 4)
+        # In place: the keyboard is still there, and nothing of the password that has just signed
+        # in, not even its dots.
+        time.sleep(1.2)
+        check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES and "lock-field" in focused(a), {"seconds": took, "focused": focused(a)})
+        kept = apart(drawn(), empty)
+        check(f"lock-move.{name}.field-empty-when-locked-at-once", kept < 2, {"against empty, %": kept})
 
 
 def lock_move():
@@ -286,6 +329,7 @@ def lock_move():
 
 def main():
     lock_bar()
+    lock_told()
     lock_roll()
     lock_move()
     print(f"{len(failures)} failures", flush=True)

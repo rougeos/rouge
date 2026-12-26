@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:13Z
+updated: 2026-12-23T19:11Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
 
 ## Done when
 
-- [ ] installedApps(): id, name, icon, whether it is one of the system's own; it follows an install and a removal without being asked again
-- [ ] startApp(id): the running app comes forward, another starts; the result says which, or why not, as openFile does
+- [x] installedApps(): id, name, icon, whether it is one of the system's own; it follows an install and a removal without being asked again
+- [x] startApp(id): the running app comes forward, another starts; the result says which, or why not, as openFile does
 - [ ] Which apps may read the list is written down: the names of what a person has installed are private, so an app that is not ours gets it only by the owner's word
 - [ ] The launcher's prototype and Files use it; the start is timed
 
@@ -61,3 +61,13 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
   - The same head, twice in one hosted job on arm64 (gh-51389948972). With the line written by console.error the whole part passes: answers activated in 9 ms and started, its window after 86 ms.
   - With process.stderr.write put back, those two fail with no answer, as in the run, and nothing else does.
   - Why: the check's piece of the shell runs in a worker, whose process.stderr waits for a main thread that is busy drawing. The app's answer was there all along.
+- 2026-12-23T18:34Z checked: installedApps(): id, name, icon, whether it is one of the system's own; it follows an install and a removal without being asked again
+- 2026-12-23T18:34Z checked: startApp(id): the running app comes forward, another starts; the result says which, or why not, as openFile does
+- 2026-12-23T18:34Z -
+- 2026-12-23T18:34Z Ticked from the joint tree's run 51398035679 at d6579deaa, arm64. Its x86_64 half is still going. (The entry "-" before this one is a slip of mine.)
+  - The list is apps.names of @rouge-kit/system and no function of its own: one reader, as ruled. Its name, icon and whether it is the system's own: apps.who-names-an-id, apps.what-an-id-is, and "the apps installed, by their ids, whatever the id".
+  - It follows an install and a removal: apps.a-folder-that-comes, apps.an-entry-changed, apps.an-entry-removed, apps.flatpak-apps-in-both-places, each about 0.1 s after the change.
+  - startApp: "an app is started by its id, with no file, or comes forward when it runs". Under our compositor, launch-token.app (activated, in front after 10 ms) and launch-token.app-first (started, its window after 118 ms).
+  - Left: the owner's word on who may read the list, and the launcher and Files using it.
+- 2026-12-23T18:34Z The icon's own checks in the same run, which the entry above left out: apps.the-images-icons-first, apps.whose-icon-an-app-has, apps.an-icon-that-comes-later and apps.an-icon-removed.
+- 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the list of installed apps and the start by id pass there too, none skipped.

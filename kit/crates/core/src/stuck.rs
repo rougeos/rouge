@@ -102,10 +102,14 @@ impl Stuck {
         self.reads.lock().reads.len()
     }
 
-    /// `read` on a thread named `name`, waited for within `within`, its turn included.
+    /// `read` on a thread named `name`, waited for within `within`, its turn included. With nothing left
+    /// of that it is not begun, and is [`Late::Past`]: nobody would wait for it, and it could stay for ever.
     pub fn run<T: Send + 'static>(&self, name: &str, within: Duration, read: impl FnOnce() -> T + Send + 'static) -> Result<T, Late> {
         let began = Instant::now();
         let place = self.place(if self.is_in_turn { within } else { Duration::ZERO })?;
+        if began.elapsed() >= within {
+            return Err(Late::Past);
+        }
         start(place, began, name, read)?.wait(within)
     }
 
@@ -197,6 +201,17 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
+
+    #[test]
+    fn a_read_that_nobody_has_time_for_is_not_begun() {
+        for stuck in [Stuck::default(), Stuck::in_turn()] {
+            let begun = Arc::new(AtomicUsize::new(0));
+            let b = Arc::clone(&begun);
+            assert_eq!(stuck.run("t", Duration::ZERO, move || b.fetch_add(1, Ordering::AcqRel)), Err(Late::Past));
+            std::thread::sleep(Duration::from_millis(50));
+            assert_eq!((begun.load(Ordering::Acquire), stuck.count()), (0, 0));
+        }
+    }
 
     #[test]
     fn a_read_past_its_bound_is_counted_until_it_comes_back_and_at_the_cap_none_is_begun() {
@@ -299,7 +314,7 @@ mod tests {
         let holders: Vec<_> = (0..MAX_STUCK)
             .map(|_| {
                 let (stuck, held) = (stuck.clone(), Arc::clone(&held));
-                std::thread::spawn(move || stuck.run("t", Duration::from_secs(2), move || drop(held.lock().unwrap().recv())))
+                std::thread::spawn(move || stuck.run("t", Duration::from_secs(2), move || held.lock().unwrap().recv().is_ok()))
             })
             .collect();
         while stuck.count() < MAX_STUCK {

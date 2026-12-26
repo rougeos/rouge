@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-24T06:30Z
 ---
 
 ## Goal
@@ -38,3 +38,6 @@ Who does what:
   - Tried from an app's own unit on the lab machine: the line is taken with no password and is gone when the unit stops.
   - A line of another account, or a full block, can still hold a restart. So the desktop gets one call of the base's own: T878.
   - The text is readable by every program. The guide now says: no names in it.
+- 2026-12-24T06:30Z From Apps' trial (T1280, T1282): a piece of work that starts just after another ended can be missing from the list for up to 0.9 s, because the framework limits how often it writes.
+  - What that means at a sign-out: no question is asked, and the app gets the ordinary end, with 5 seconds to stop safely (spec 34). So a copy may be stopped without a question; it is not cut in the middle of a write by the base.
+  - Asked of Kit: the limit is for a change of the text; the first line after an empty list goes at once. The image's test of this list then has that case.

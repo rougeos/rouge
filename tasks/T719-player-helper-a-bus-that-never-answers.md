@@ -1,11 +1,11 @@
 ---
 id: T719
 title: Player helper: a bus that never answers must not hold it
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:01Z
+updated: 2026-12-23T17:20Z
 ---
 
 ## Goal
@@ -58,3 +58,10 @@ Found while checking the artwork (T677), with a test bus that did just that. It 
 - 2026-12-23T17:01Z checked: A read is told by the player's number, not by its owner's name alone
 - 2026-12-23T17:01Z It is on main (0d8aab129), and its four items hold there, each by its check in kit/system/tests/player.py: a bus that never answers, the input closed at each moment of the start, a player that speaks during every read, and one that comes back on its connection.
   - The last of these is made stricter by T825: it now shows that a read had begun before the player left, and that another follows its return.
+- 2026-12-23T17:20Z done
+
+## Result
+
+On main (0d8aab129). The player's helper keeps its limits: a bus that never answers, a player that never stops changing, and it ends when its app goes.
+
+Each of the four has its check in kit/system/tests/player.py.

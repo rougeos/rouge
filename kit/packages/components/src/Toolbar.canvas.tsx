@@ -90,7 +90,7 @@ const SidebarPane = tiwi.view`
   w-[200px]
   h-full
   bg-surface-2
-  border-r
+  border-e
   border-line-0
 `;
 

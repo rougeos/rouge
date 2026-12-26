@@ -269,7 +269,7 @@
       "state": "untested",
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
-      "task": "T597"
+      "task": "T1186"
     },
     "prores": {
       "state": "untested",

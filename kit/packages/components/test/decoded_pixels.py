@@ -25,7 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures, node, out, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import wait_for  # noqa: E402
+from reading import node, out  # noqa: E402
 from images import near, read_ppm, screenshot_ppm  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 
@@ -51,6 +53,11 @@ ROOM = 64 * MIB
 KEPT = 2 * MIB
 # What a picture of 32 by 32 may take in use beside its pixels: its objects on both sides.
 SMALL_OBJECTS = 1024
+# What may be in use after 2,000 of them are gone, by the same count: 0.33 to 0.44 MiB in 60 turns.
+# Their pixels are 7.8 MiB, so one kept in ten is seen. The process's own memory is no measure of so
+# little: with two pools, as an app is started, it was 0 to 5.4 MiB higher with nothing kept, and with
+# the C library's own number 0.4 to 0.7 (20 turns). A pool that is touched may hold a whole huge page.
+SMALL_KEPT = 1 * MIB
 
 
 def private(a):
@@ -144,7 +151,9 @@ def main():
               {"in_use_each": round(each), "process_each": round(grown / 2000)})
         a.inspect.act("do-small")
         left = private(a) - before
-        check("decoded-pixels.small.gone", held(a) == had and left <= LEFT, {"held": held(a), "left_mib": round(left / MIB, 1)})
+        kept = in_use(a) - used
+        check("decoded-pixels.small.gone", held(a) == had and kept <= SMALL_KEPT and left <= ROOM + LEFT,
+              {"held": held(a), "in_use_mib": round(kept / MIB, 2), "left_mib": round(left / MIB, 1)})
 
         before, used, had, left, kept = private(a), in_use(a), held(a), [], []
         for turn in (1, 2):

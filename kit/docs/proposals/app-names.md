@@ -1,8 +1,10 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
-**Status: accepted by the kit coordinator as the direction on 2026-12-23, with the rulings of
-section 8, and built the same day. Section 10 says what was built otherwise than written here, and
-gives the numbers section 9 asks for. How it works now is in `kit/system/README.md`, "`apps`".**
+**State: built** (T613, 2026-12-23). How it works now is in
+[system/README.md](../../system/README.md), "`apps`".
+
+The kit coordinator accepted it as the direction on 2026-12-23, with the rulings of section 8.
+Section 10 says what was built otherwise than written here, and gives the numbers section 9 asks for.
 Step 1 of T613 named every app the image ships in the bar's own table
 (`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
 
@@ -270,8 +272,9 @@ What was built otherwise than written above:
   never answers stops its own folder and nothing else.
 - **Every folder is read again every five minutes.** No watch sees all that can change what a folder
   says, a folder above it replaced among them. It is the one thing done by the clock.
-- **Flatpak's folders are found by the helper itself.** The compositor starts the bar without
-  `XDG_DATA_DIRS`, so the list the session has never reaches it.
+- **Flatpak's folders are found with no variable.** The compositor starts the bar without
+  `XDG_DATA_DIRS`, so the list the session has never reaches it. What starts an app has the same rule,
+  from the same file (`crates/core/src/app_folders.rs`, T1284), so a listed app can be started.
 - **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.

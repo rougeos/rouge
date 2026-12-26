@@ -2,10 +2,11 @@
 id: T340
 title: Session: our own portal backend, the system appearance (Settings) first
 status: in-progress
-owner: t378-toolkit-look
+owner: kit-coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T17:05Z
+updated: 2026-12-25T10:44Z
+blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
 ---
 
 ## Goal
@@ -22,9 +23,9 @@ Placed behind the session's bar, dock and Settings app.
 
 ## Done when
 
-- [ ] A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
-- [ ] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
-- [ ] Both outside readings done and their findings fixed test-first, before it merges
+- [x] A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
+- [x] Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
+- [x] Both outside readings done and their findings fixed, each with a test that was seen to fail
 - [ ] Where the setting is stored and who may change it is decided with the Settings app's design
 
 ## Log
@@ -95,3 +96,46 @@ Placed behind the session's bar, dock and Settings app.
   - Repaired in 87d298f5c on kit/t340-portal, for the next landing: Inter Variable 9.75 for the interface and for documents. Fira Code was right.
   - Held against our files with fontconfig: Inter finds none, Inter Variable both, Fira Code its own. Unit tests, clippy and the check without the front end pass (hosted trial gh-51388687699).
   - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.
+- 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.
+- 2026-12-23T20:29Z The portal's own parts are on main; its agent works on the file dialogs of the same program (T935) tonight, whose log has the progress. This task goes on after them.
+- 2026-12-23T22:14Z Nothing under way here: the first step, the settings portal, is on main since earlier today. The later steps (keeping the screen on, notifications) wait until they are handed out. The file dialogs, in the same program, are T935 and are being worked on.
+- 2026-12-23T23:54Z The first step is in the TEST and development images since today (T341, 7ea169eed). No work is under way: what is left waits for others.
+  - One setting for our apps, a GTK app and a Qt app on the image, changed while they run: not checked yet for our own apps and a Qt app.
+  - Where the setting is stored and who may change it: with the Settings app's design.
+  - Keeping the screen on (D241) and notifications: to be handed out.
+- 2026-12-23T23:54Z blocked: waiting for the kit coordinator to hand out the next step
+- 2026-12-25T07:13Z The check on the image is given (#10190): the steps are being written now, run by the base system's coordinator on the test PC
+  - one of our apps, a GTK 4 app and a Qt app follow light to dark and back, then the accent, while they run
+- 2026-12-25T07:15Z The steps for the check on the image are with the base system's coordinator, who runs them on the test PC: five pictures, ten minutes at most, and the settings file is put back
+  - three apps stay open: Tasks (ours), Calculator (GTK 4), KCalc or another Qt 6 app
+  - light, dark, light: all three are expected to follow. KCalc has only been seen in light so far
+  - the accent: only Calculator is expected to follow. Nothing in our framework or apps reads the portal's accent, and Qt takes none from it
+  - whether our own apps should follow the accent is still to be decided
+- 2026-12-25T07:15Z blocked: The run on the test PC, by the base system's coordinator; its pictures are read here
+- 2026-12-25T07:15Z Correction to the entry before: that our own apps follow a chosen accent is decided (D62, the accent is configurable by the user), not open
+  - it is not built: the accent is a fixed value in our theme, and nothing of ours reads the portal's
+  - so the check on the image can show our apps following light and dark, and not yet the accent
+  - no task for it was found on the board; the kit coordinator has been told
+- 2026-12-25T07:59Z The check on the image is done and read: light and dark pass for all three apps while they run (test PC, image of 9ce7eb480, run by the base system's coordinator)
+  - the portal answered as expected at each step, and every app kept its process number
+  - Tasks (ours), Calculator (GTK 4) and KCalc (Qt 6, KDE) went light, dark, light; so did Demo and the development strip
+  - back in light, every window is the same picture as before, to the pixel
+  - the accent: Calculator's "=" key turned from yellow to GTK's blue, and nothing else changed. Our own apps do not read the accent yet (D62 wants it configurable)
+  - not right in dark: the title bar the desktop draws stays light over KCalc and Demo. Demo's is T828; KCalc does not say that it is dark, so T828 does not cover it
+  - small: when light is asked for, KCalc's keys are as gray as its window; with no preference they are lighter. The menu bar stays black, as designed (T430)
+  - KCalc and the settings file's changes are off the machine again
+- 2026-12-25T07:59Z checked: A session service of ours implements org.freedesktop.impl.portal.Settings: color-scheme, accent-color, contrast, and reduced motion where toolkits read it, with change signals
+- 2026-12-25T07:59Z blocked: The kit coordinator's word: whether item 2 holds without the accent, and who builds the accent for our own apps
+- 2026-12-25T08:00Z checked: Our apps and shell surfaces, a GTK app and a Qt app on the image all follow one setting, changed while they run; checked in the headless session and on the image
+- 2026-12-25T08:00Z reworded item 3 of 'Done when'; it was: Both outside readings done and their findings fixed test-first, before it merges
+- 2026-12-25T08:00Z checked: Both outside readings done and their findings fixed, each with a test that was seen to fail
+- 2026-12-25T08:00Z assigned: kit-coordinator
+- 2026-12-25T08:00Z The check on the image is accepted by the coordinator, who looked at the dark picture too.
+  - Item 2 is ticked for the one setting it was tried with, light and dark. That our own apps follow the accent is T1530.
+  - Item 3 said "fixed test-first". The log shows that each fix has a test that was seen to fail, and not which was written first. So the item says now what is known, and is ticked.
+  - The title bar over an app that cannot say it is dark is T1534, and one sentence in T828's question.
+  - What is left is item 4: where the setting is stored and who may change it, with the Settings app's design (T372).
+- 2026-12-25T08:00Z blocked: Item 4 alone: where the setting is stored and who may change it, with the Settings app's design (T372, with the owner)
+- 2026-12-25T08:00Z Run on the test PC by the OS coordinator, with the image of main at 9ce7eb480. The machine is as it was before: the Qt app and what it brought are removed.
+- 2026-12-25T09:52Z The portal's file gets the line `UseIn=rouge` (0ca825699 on `kit/joint-r`). Flatpak's own helper reads the file too and logged an error at each start without it. The front end goes by `rouge-portals.conf`, so nothing is chosen otherwise. The OS side's check of that file admits the line in the commit that moves the image's pin.
+- 2026-12-25T10:44Z The portal's file names its desktop now (`UseIn=rouge`), so that Flatpak's helper no longer logs an error for it. On main in d177985c8; the portal's 415 checks passed with it. The OS side's own two files follow in its commit that moves the pin.

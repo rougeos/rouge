@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:06Z
+updated: 2026-12-23T18:08Z
 waiting: the owner
 preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
 ---
@@ -123,3 +123,4 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-23T17:06Z Head 3465ebef1 is ready for the joint tree. Hosted job gh-51387230085 on it passes: build, lint, 257 unit tests, and the steps kept_awake, sandboxed, connections, activation, pieces and focus_feed on both renderers.
   - 24 faults put in on purpose on the head before the merge (a92c9601d) are each found (hosted jobs gh-51386520852, gh-51386531552, gh-51386549384).
   - Not done: a full desktop run of the new rule. The coordinator starts it on the joint tree.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

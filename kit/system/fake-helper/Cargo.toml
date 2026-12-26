@@ -1,0 +1,11 @@
+[package]
+name = "kit-system-fake-helper"
+version = "0.0.1"
+description = "kit-system with stand-in control groups and units, for the checks only"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-system = { path = "../helper" }
+kit-system-fake-artwork = { path = "../fake-artwork" }

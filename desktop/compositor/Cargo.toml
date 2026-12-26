@@ -26,6 +26,14 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # The code of our own protocols (protocols/*.xml), generated at build time;
 # the version Smithay already brings in (MIT).
 wayland-scanner = "0.31"
+# Smithay's, named for one method: a client's store can be made larger only
+# with this (behind.rs). Its own code, and no libwayland is linked.
+wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
+
+[features]
+# For the check of an app's picture shown as it is (test/scanout-check.py) and nothing else: a
+# build with it takes orders from the environment that no session's build reads.
+scanout-check = []
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.
@@ -41,7 +49,7 @@ wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 # is smithay-drm-extras, which we do not use).
 [dependencies.smithay]
 git = "https://github.com/Smithay/smithay.git"
-rev = "82b88fd40dfe0c15bf2823d20964082911909d1c"
+rev = "ffdc374943c718644d915d22828615eb45843488"
 default-features = false
 features = [
     "wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm",

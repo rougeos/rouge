@@ -5,11 +5,11 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:00Z
-blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
+updated: 2026-12-23T19:49Z
+blocked: Waiting for the owner’s review of the recovery actions and long names in iteration 2. T862 covers the faint count and Favorites label.
 waiting: the owner
 parent: T854
-preview: canvas kit/t866-files-recovery: Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
+preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
 
 ## Goal
@@ -23,6 +23,9 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T14:55Z agent, iteration 1: Folder Access shows a failed read in Documents. Try Retry to simulate access returning, or Go Up to leave the folder.
   - Compare Empty Folder with No Matches. Clear Search brings back the listing. These examples use generated files.
   - Is it clear why each view is empty and what to do next? The table headings and long filenames are still being worked on separately.
+- 2026-12-23T19:49Z agent, iteration 2: Similar Names shows three documents in a narrow window. The middle of each name shortens so you can still see the revision and extension.
+  - Folder Access, Empty Folder and No Matches now keep the Name and Kind headings above the message and actions. The samples use generated files.
+  - Can you tell the three documents apart and find the action you need when a folder fails to open?
 
 ## Done when
 
@@ -62,3 +65,24 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
   - The combined Files diff typechecks against T861 and T871 together. No matching macOS renderer for the middle cut is available. Kit supplied its separate Linux single-line comparison showing distinct revisions and extensions. The exact selected sample and tooltip remain undrawn with that cut.
   - No keyboard or behavior checks, owner preview change or thread post. Shared toolbar and sidebar grays await T862.
 - 2026-12-23T16:00Z Reviewed the before and after drawings. Keep Name and Kind in place above the recovery actions. In the separate Linux comparison cutting the middle exposed both revision numbers and the different extensions. The combined interactive preview still needs the matching Kit build.
+- 2026-12-23T19:33Z T861 and T871 have landed. In the T994 comparison I can read the two revision numbers and both extensions with or without selection. Name and Kind remain visible above Retry and Go Up. The item count and Favorites label are still faint.
+  - The comparison used Kit 171946f81 with its matching renderer. The new patch typechecks on the later main source but still needs a matching renderer. The registered preview is unchanged.
+- 2026-12-23T19:35Z Kit’s newer macOS module is being prepared by 51420128609 on b7b300fd6. Check that the module matches the main Kit inputs before drawing. No change to the registered branch or the owner’s review.
+- 2026-12-23T19:37Z Main b7b300fd6 has native input key 7adcb897d10b053364a0a898. The shared module run is 51420128609. Check by 19:54 UTC.
+- 2026-12-23T19:41Z Verified macOS module job 158886298188 completed successfully on b7b300fd6. Check the combined design offscreen against that module separately from the registered design.
+- 2026-12-23T19:43Z Preparing an isolated offscreen comparison of the same T994 design against b7b300fd6. The registered preview and pending review stay as they are.
+- 2026-12-23T19:43Z The verified macOS module from run 51420128609 matches b7b300fd6 and input 7adcb897d10b053364a0a898. Both patches apply on a detached copy and the whitespace check passes.
+  - The snapshot wrapper would run a new package installation with the local package stamp. Checking for an exact existing match before drawing.
+- 2026-12-23T19:45Z For T544 give the failure title as the accessible name and keep the explanation as a description. The offscreen comparison is separate from these checks.
+- 2026-12-23T19:45Z The JavaScript install stamp matches the lockfile at 9503a59c6. All 16 changed records on b7b300fd6 are workspace metadata or links. All 38 installed external package versions match and every omitted external package is optional.
+  - Used Node 26.15.1, all 14 Kit packages from the exact checkout and the existing external packages. Ran the offscreen snapshot command from snapshot-mac directly under the Apps lock, avoiding its installation step. No stamp edit or native build.
+- 2026-12-23T19:45Z The T994 design on b7b300fd6 drew 18 images in light and dark with the verified module. All 18 match the comparison on 171946f81 byte for byte.
+  - At 680 × 360, rev 01.pdf, rev 02.docx and rev 02.pdf stay distinct with and without a selection. Name and Kind remain above the error, opening, empty and no-match messages. The toolbar count and Favorites heading still look faint (T862).
+  - Only the isolated design was drawn. The registered branch, preview and owner review are unchanged. Keyboard, focus, retry, accessibility and installed checks follow design approval.
+- 2026-12-23T19:47Z The Files typecheck passed on b7b300fd6. The staged five-file change matches the reviewed combined design patch byte for byte. Preparing a signed local copy without changing the registered design.
+- 2026-12-23T19:47Z Signed the local design branch kit/t866-files-recovery-labels at 455423e99 on b7b300fd6. The commit matches the five reviewed Files sources, and its input key still matches the verified module. No push.
+  - The Tasks launcher can fetch the matching workflow module. It cannot see the isolated cache directly. Its normal dependency check would request a fresh JavaScript install because the new worktree has no local install stamp. Nothing was installed. The owner’s current branch and review stay unchanged.
+- 2026-12-23T19:49Z preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
+- 2026-12-23T19:49Z Reviewed the four drawings in the new focused preview and verified the signed Files diff, the native module match and the current canvas. The registered design is now 455423e99. No application update or installed check.
+  - The first Open Preview uses the usual project dependency setup and may need to fetch the verified native module in the shared cache. The owner’s window has not been opened.
+- 2026-12-23T19:49Z blocked: Waiting for the owner’s review of the recovery actions and long names in iteration 2. T862 covers the faint count and Favorites label.

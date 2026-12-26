@@ -3,17 +3,18 @@
 //! the disk; its promise settles on the JavaScript thread that asked.
 
 use std::cell::RefCell;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::fs::{
-    CopyControl, CopyError, CopyPhase, Identities, IdentityError, MoveError, OpenError, RecordError, RenameError, Side, TrashError, TrashRecord,
-    Unavailable, Which,
+    CopyControl, CopyError, CopyPhase, CreateFolderError, Identities, IdentityError, LinkTarget, MoveError, OpenError, RecordError, RenameError, Side,
+    TrashError, TrashRecord, Unavailable, Unproven, Which,
 };
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
@@ -178,7 +179,7 @@ pub struct FileFacts {
     pub ctime_ns: BigInt,
 }
 
-/// A file open for reading, closed by `close` or, if that was forgotten, when the object is
+/// A file or a folder open for reading, closed by `close` or, if that was forgotten, when the object is
 /// collected or its thread ends. Closed here and not by Node's `fs.close`, which warns in a worker
 /// (where an app runs) about a descriptor that Node did not open itself.
 #[napi]
@@ -272,6 +273,58 @@ impl Task for Open {
 #[napi]
 pub fn open_regular_file(directory: i32, name: Uint8Array) -> AsyncTask<Open> {
     AsyncTask::new(Open { directory: duplicate(directory), name: name.to_vec() })
+}
+
+/// Why there is no folder, as the package reads it: `kind` is `exists`, `unsupported`, `invalidName`,
+/// `noSpace`, `failed` (with the system's `errno`), or `unproven`, where the folder was made: without
+/// `errno` another item has its name, or none.
+#[napi(object)]
+pub struct FolderRefusal {
+    pub kind: String,
+    pub errno: Option<i32>,
+}
+
+pub struct CreateFolder {
+    directory: io::Result<OwnedFd>,
+    name: Vec<u8>,
+    mode: u32,
+}
+
+impl Task for CreateFolder {
+    type Output = std::result::Result<OpenedFile, CreateFolderError>;
+    type JsValue = Either<OpenedFile, FolderRefusal>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let made = match &self.directory {
+            Ok(fd) => kit_core::fs::create_folder(fd.as_fd(), OsStr::from_bytes(&self.name), self.mode),
+            Err(e) => Err(CreateFolderError::Other(again(e))),
+        };
+        Ok(made.and_then(|folder| match folder.metadata() {
+            Ok(facts) => Ok(OpenedFile { file: RefCell::new(Some(folder)), facts }),
+            Err(e) => Err(CreateFolderError::Unproven(Unproven::Other(e))),
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let refusal = |kind: &str, errno| Either::B(FolderRefusal { kind: kind.into(), errno });
+        Ok(match output {
+            Ok(folder) => Either::A(folder),
+            Err(CreateFolderError::Exists) => refusal("exists", None),
+            Err(CreateFolderError::Unsupported) => refusal("unsupported", None),
+            Err(CreateFolderError::InvalidName) => refusal("invalidName", None),
+            Err(CreateFolderError::NoSpace) => refusal("noSpace", None),
+            Err(CreateFolderError::Other(e)) => refusal("failed", Some(errno(&e))),
+            Err(CreateFolderError::Unproven(Unproven::OtherItem)) => refusal("unproven", None),
+            Err(CreateFolderError::Unproven(Unproven::Other(e))) => refusal("unproven", Some(errno(&e))),
+        })
+    }
+}
+
+/// JavaScript thread: makes the folder `name` in the open directory `directory` (a descriptor), only
+/// if no entry has the name, with the permissions `mode`, and opens it (kit_core::fs).
+#[napi]
+pub fn create_folder(directory: i32, name: Uint8Array, mode: u32) -> AsyncTask<CreateFolder> {
+    AsyncTask::new(CreateFolder { directory: duplicate(directory), name: name.to_vec(), mode })
 }
 
 /// The answers for the directory and then for each name, in three arrays rather than an object an
@@ -679,5 +732,78 @@ pub fn copy_without_replacing<'a>(
             });
         })
         .map_err(|e| Error::from_reason(format!("no thread for the copy: {e}")))?;
+    Ok(promise)
+}
+
+/// What a call under way shares with the one who may give it up; one that is dropped, as when its app
+/// ends, cancels it.
+#[napi]
+pub struct NativeCancel {
+    canceled: Arc<AtomicBool>,
+}
+
+#[napi]
+impl NativeCancel {
+    /// JavaScript thread.
+    #[napi(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> NativeCancel {
+        NativeCancel { canceled: Arc::default() }
+    }
+
+    /// JavaScript thread: the call does no more than it is in the middle of.
+    #[napi]
+    pub fn cancel(&self) {
+        self.canceled.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for NativeCancel {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+/// Where an entry leads, as the package gives it: `kind` is `folder` (with `path`, the names from the
+/// outer folder down), `other`, `missing`, `unknown` or `invalidName`.
+#[napi(object)]
+pub struct LinkAnswer {
+    pub kind: String,
+    pub path: Option<Vec<Uint8Array>>,
+}
+
+/// JavaScript thread: where each of the entries `names` of the open directory `directory` (a
+/// descriptor) leads, and whether that is a folder inside the open directory `within`
+/// (kit_core::fs), on a thread of its own: a disk may not answer, and Node's pool has four.
+#[napi(ts_return_type = "Promise<Array<LinkAnswer>>")]
+pub fn linked_folders<'a>(env: &'a Env, directory: i32, names: Vec<Uint8Array>, within: i32, cancel: &NativeCancel) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<Vec<LinkAnswer>, _>()?;
+    let folders = duplicate(directory).and_then(|directory| Ok((directory, duplicate(within)?)));
+    let names: Vec<OsString> = names.iter().map(|name| OsString::from_vec(name.to_vec())).collect();
+    let canceled = Arc::clone(&cancel.canceled);
+    std::thread::Builder::new()
+        .name("kit-links".into())
+        .spawn(move || {
+            let targets = match folders {
+                Ok((directory, within)) => kit_core::fs::linked_folders(directory, names, within, canceled),
+                Err(_) => vec![LinkTarget::Unknown; names.len()],
+            };
+            deferred.resolve(move |_env| {
+                Ok(targets
+                    .into_iter()
+                    .map(|target| {
+                        let (kind, path) = match target {
+                            LinkTarget::Folder(names) => ("folder", Some(names.into_iter().map(|name| OsStringExt::into_vec(name).into()).collect())),
+                            LinkTarget::Other => ("other", None),
+                            LinkTarget::Missing => ("missing", None),
+                            LinkTarget::Unknown => ("unknown", None),
+                            LinkTarget::InvalidName => ("invalidName", None),
+                        };
+                        LinkAnswer { kind: kind.into(), path }
+                    })
+                    .collect())
+            });
+        })
+        .map_err(|e| Error::from_reason(format!("no thread for the links: {e}")))?;
     Ok(promise)
 }

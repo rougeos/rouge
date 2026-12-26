@@ -83,6 +83,31 @@ if (process.argv.includes("--write")) {
     for (const k of Object.keys(ROWS)) assert.deepEqual(got[k], want[k], k);
   });
 
+  test("a part has a press and a held press, each with its own number", () => {
+    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held" })), toWire);
+    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2 }]);
+    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held"]);
+    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress and onLongPress/);
+  });
+
+  test("named actions keep their names in the props and their handlers' numbers beside the press's", () => {
+    const c = capture((r) => h("view", {
+      "aria-disabled": r.state.eq("off"), onPress: () => "press",
+      accessibleActions: [{ name: "Open", onInvoke: () => "open" }, { name: "Remove", onInvoke: () => "remove" }],
+    }), toWire);
+    assert.deepEqual(c.root.on, { press: 0, actions: [1, 2] });
+    assert.deepEqual(c.handlers.map((f) => f()), ["press", "open", "remove"]);
+    assert.deepEqual(c.root.bind, { disabled: { eq: [{ f: "state" }, { lit: "off" }] } });
+  });
+
+  test("a named action may depend on a field, and keeps its place and its name", () => {
+    const action = (isDisabled) => ({ name: "Open", isDisabled, onInvoke: () => "open" });
+    const row = (first) => capture((r) => h("view", { accessibleActions: [first(r), { name: "Remove", onInvoke: () => "remove" }] }), toWire).root;
+    const said = (root) => [root.props.accessibleActions.map((a) => a.isDisabled), root.on.actions, root.bind];
+    assert.deepEqual(said(row((r) => action(r.isShut))), [[false, undefined], [0, 1], { actionsDisabled: [{ f: "isShut" }, null] }]);
+    assert.deepEqual(said(row(() => action(true))), [[true, undefined], [0, 1], undefined], "never offered: no field is read");
+  });
+
   test("a part under a variant is made once, not once per value", () => {
     // Before T075 the walk made every part again for every value of every variant above it:
     // the cursor, under the band's 2 values and the line's 10, was made 20 times.

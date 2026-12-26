@@ -83,6 +83,9 @@ pub const SANE: i64 = 65536;
 /// The controls' block: three buttons, in points (decorations.rs draws them).
 pub const CONTROLS_W: i32 = 54;
 pub const CONTROLS_H: i32 = 14;
+/// The buttons as `set_disabled_controls` has them.
+const CLOSE_BIT: u32 = shape::Control::Close as u32;
+const MINIMIZE_BIT: u32 = shape::Control::Minimize as u32;
 
 /// A rectangle of a region, normalized: inside ±SANE, not empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -123,6 +126,10 @@ struct Asked {
     drag: Option<Vec<Rect>>,
     controls: Option<(i64, i64)>,
     dark: bool,
+    /// The buttons drawn disabled, bits of the protocol's `control`.
+    disabled: u32,
+    /// The window shows by itself that its app does not answer.
+    is_marked: bool,
 }
 
 /// Kept on the toplevel's surface, cleared with the toplevel.
@@ -157,7 +164,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(2, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(4, ShapeManagerGlobal) }
     }
 }
 
@@ -267,8 +274,18 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
-            // Since version 2: on an object of version 1 the library ends the
-            // client itself (`invalid_method`), and this is not reached.
+            // The three below are of later versions: on an older object the library ends the client itself
+            // (`invalid_method`), and they are not reached.
+            shape::Request::SetDisabledControls { controls } => {
+                if controls & !(CLOSE_BIT | MINIMIZE_BIT) != 0 {
+                    violation(res, shape::Error::BadControl as u32, "bad_control", "a control that is neither close nor minimize");
+                    return;
+                }
+                with_data(surface, |d| {
+                    d.pending.disabled = controls;
+                    d.dirty = true;
+                });
+            }
             shape::Request::SetAppearance { appearance } => {
                 let dark = match appearance {
                     WEnum::Value(shape::Appearance::Light) => false,
@@ -280,6 +297,20 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 };
                 with_data(surface, |d| {
                     d.pending.dark = dark;
+                    d.dirty = true;
+                });
+            }
+            shape::Request::SetOwnMark { mark } => {
+                let is_marked = match mark {
+                    WEnum::Value(shape::OwnMark::None) => false,
+                    WEnum::Value(shape::OwnMark::NotAnswering) => true,
+                    _ => {
+                        violation(res, shape::Error::BadMark as u32, "bad_mark", "a mark that is neither none nor not_answering");
+                        return;
+                    }
+                };
+                with_data(surface, |d| {
+                    d.pending.is_marked = is_marked;
                     d.dirty = true;
                 });
             }
@@ -300,6 +331,12 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
     }
 }
 
+/// The buttons the client asked to have drawn disabled, bits of the protocol's `control`: with a
+/// server frame too. For the drawing alone: no press is refused here (the protocol says why).
+fn disabled(tl: &ToplevelSurface) -> u32 {
+    with_data(tl.wl_surface(), |d| d.current.as_ref().map_or(0, |s| s.disabled))
+}
+
 /// A rectangle with every number brought into ±SANE (sizes into 0 to
 /// SANE), so that sums of a few of them fit in 32 bits.
 pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
@@ -313,7 +350,19 @@ pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
 /// size is the effective one (mode.rs: a window back from fullscreen or
 /// maximized is the saved size until its client follows).
 pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
-    crate::mode::effective(w, sane_rect(w.geometry()))
+    crate::mode::effective(w, own(w))
+}
+
+/// The geometry its client committed, in our points (an app drawn smaller
+/// has points of its own: app_scale.rs).
+pub fn own(w: &Window) -> Rectangle<i32, Logical> {
+    crate::app_scale::rect(sane_rect(w.geometry()), crate::app_scale::of_window(w))
+}
+
+/// The box of a window's surfaces, in our points, from the same origin as
+/// `own`'s.
+pub fn bbox(w: &Window) -> Rectangle<i32, Logical> {
+    crate::app_scale::rect_holding(sane_rect(w.bbox()), sane_rect(w.geometry()).loc, crate::app_scale::of_window(w))
 }
 
 /// A window's geometry size in points, as it is now.
@@ -404,6 +453,23 @@ impl Comp {
         Some(Rectangle::new((x as i32, top as i32).into(), (CONTROLS_W, CONTROLS_H).into()))
     }
 
+    /// The buttons drawn disabled now, bits of the protocol's `control`: none while the client does
+    /// not answer.
+    fn disabled_now(&self, w: &Window) -> u32 {
+        w.toplevel().filter(|_| self.answering(w)).map_or(0, disabled)
+    }
+
+    /// Whether the window's close button is drawn disabled.
+    pub fn is_close_disabled(&self, w: &Window) -> bool {
+        self.disabled_now(w) & CLOSE_BIT != 0
+    }
+
+    /// Whether the window shows by itself that its app does not answer: then nothing is drawn over it for
+    /// that, and its close is still sent.
+    pub fn shows_not_answering(&self, w: &Window) -> bool {
+        w.toplevel().is_some_and(|tl| with_data(tl.wl_surface(), |d| d.current.as_ref().is_some_and(|s| s.is_marked)))
+    }
+
     /// Whether a press at `pos` (global) is in a window's drag region:
     /// inside its window geometry as it is now, and its region; never while
     /// it is fullscreen.
@@ -435,6 +501,10 @@ impl Comp {
         // cut with, 0 where they stayed square.
         let drawn = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().map(|d| d.borrow().frame.drawn).unwrap_or(0);
         let radius_drawn = self.shape_radius(w).map(|_| drawn);
+        let bits = self.disabled_now(w);
+        let named = [(CLOSE_BIT, "close"), (MINIMIZE_BIT, "minimize")];
+        let marked = self.shows_not_answering(w);
+        let disabled: Vec<&str> = named.into_iter().filter(|(bit, _)| bits & bit != 0).map(|(_, name)| name).collect();
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects
@@ -443,9 +513,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "disabled": disabled, "marked": marked, "recomputes": recomputes})
         })
-        // Under our own bar only the appearance applies.
-        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "recomputes": recomputes}))
+        // Under our own bar only the appearance, the disabled buttons and the window's own mark apply.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "disabled": disabled, "marked": marked, "recomputes": recomputes}))
     }
 }

@@ -1,0 +1,62 @@
+Subject: Do not show an app the person's own font cache
+
+Flatpak mounts the person's fontconfig cache at
+/run/host/user-fonts-cache. The host's fontconfig (2.18) writes each cache
+under the names of older versions too, as links. An older library in an
+app's runtime reads it through those names and, with some sets of fonts,
+crashes: 2.17.1 knows fewer languages than 2.18 and reads past its table.
+
+So the app is always given the empty, read-only directory that is used
+when the person has no cache. The person's fonts are still shown
+(/run/host/user-fonts); an app makes its own cache of them in its own
+cache directory, once, and again when they change.
+
+Against Flatpak 1.18.6, after 0008.
+
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 1dc3fb7..e4efd05 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -1204,7 +1204,6 @@ add_font_path_args (FlatpakBwrap *bwrap)
+   gchar *path_build_tmp = NULL;
+   g_autoptr(GFile) user_font1 = NULL;
+   g_autoptr(GFile) user_font2 = NULL;
+-  g_autoptr(GFile) user_font_cache = NULL;
+   g_auto(GStrv) system_cache_dirs = NULL;
+   gboolean found_cache = FALSE;
+   int i;
+@@ -1285,25 +1284,15 @@ add_font_path_args (FlatpakBwrap *bwrap)
+                               flatpak_file_get_path_cached (user_font2));
+     }
+ 
+-  path_build_tmp = g_build_filename (g_get_user_cache_dir (), "fontconfig", NULL);
+-  user_font_cache = g_file_new_for_path (path_build_tmp);
+-  g_clear_pointer (&path_build_tmp, g_free);
+-
+-  if (g_file_query_exists (user_font_cache, NULL))
+-    {
+-      flatpak_bwrap_add_args (bwrap,
+-                              "--ro-bind", flatpak_file_get_path_cached (user_font_cache), "/run/host/user-fonts-cache",
+-                              NULL);
+-    }
+-  else
+-    {
+-      /* We ensure these directories are never writable, or fontconfig
+-         will use them to write the default cache */
+-      flatpak_bwrap_add_args (bwrap,
+-                              "--tmpfs", "/run/host/user-fonts-cache",
+-                              "--remount-ro", "/run/host/user-fonts-cache",
+-                              NULL);
+-    }
++  /* The person's own font cache is not shown: a newer fontconfig writes it
++   * under the names of older versions too, which the library in an older
++   * runtime reads and can crash on. An app makes its own cache of the fonts.
++   * The directory is there, empty and never writable, or fontconfig will use
++   * it to write the default cache. */
++  flatpak_bwrap_add_args (bwrap,
++                          "--tmpfs", "/run/host/user-fonts-cache",
++                          "--remount-ro", "/run/host/user-fonts-cache",
++                          NULL);
+ 
+   g_string_append (xml_snippet,
+                    "</fontconfig>\n");

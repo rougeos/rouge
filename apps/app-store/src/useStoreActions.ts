@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { controller } from "@rouge-kit/react";
+import {
+  appsService, appsServiceError, current, installationsOf, useSystemValue,
+  type AppJob, type callService, type OfferedApp, type ServiceResult,
+} from "@rouge-kit/system";
+import type { StoreInventoryController } from "./useStoreInventory.ts";
+import type { StoreJobsSource } from "./useStoreJobs.ts";
+
+interface Request {
+  readonly kind: "install" | "update" | "remove";
+  readonly build: Pick<OfferedApp, "id" | "source" | "commit">;
+  readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
+  /** An answer to Cancel says nothing about the outcome of the job. */
+  readonly cancelReply?: { readonly kind: "sending" } | ServiceResult<Record<string, never>>;
+  readonly isPending: boolean;
+}
+
+export interface StoreActionsController {
+  /** The last request for this app, with the build shown at the press. */
+  readonly request: Request | undefined;
+  /** The acknowledged job, while retained. Its restart flag is from completion.
+   *  For what is running now, use page.installed.openBuilds and needsRestart. */
+  readonly job: AppJob | undefined;
+  readonly install: (() => void) | undefined;
+  readonly update: (() => void) | undefined;
+  readonly remove: (() => void) | undefined;
+  readonly cancel: (() => void) | undefined;
+}
+
+function finished(job: AppJob): boolean {
+  return job.step === "done" || job.step === "failed" || job.step === "cancelled";
+}
+
+function busy(jobs: readonly AppJob[], id: string): boolean {
+  return jobs.some(job => job.appId.kind === "value" && job.appId.value === id && !finished(job));
+}
+
+// One set of requests for the lifetime of the Store's shared Watch. A
+// window owns its offer and its inventory, never another window's writes.
+export function storeRequests() {
+  const byId = new Map<string, Request>();
+  const listeners = new Set<(settled?: string) => void>();
+  let scope = new AbortController();
+  const renewed = new WeakMap<Request, string>();
+  const checks = new Map<Request, { stop: AbortController; readers: Set<() => void> }>();
+
+  function put(request: Request, settled?: string) {
+    byId.set(request.build.id, request);
+    listeners.forEach(notify => notify(settled));
+  }
+
+  return {
+    get signal() { return scope.signal; },
+    get: (id: string) => byId.get(id),
+    put,
+    subscribe(notify: (settled?: string) => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+    revise(request: Request, change: Partial<Pick<Request, "cancelReply" | "isPending">>) {
+      const latest = byId.get(request.build.id);
+      if (latest?.build !== request.build || (change.isPending === false && !latest.isPending)) return;
+      put({ ...latest, ...change }, change.isPending === false ? request.build.id : undefined);
+    },
+    // An end can reach all windows without an intervening active row.
+    // Retire a reading taken before this end and ask once across windows.
+    recheck(request: Request, end: string) {
+      if (byId.get(request.build.id) !== request || renewed.get(request) === end) return;
+      checks.get(request)?.stop.abort();
+      const next = { ...request };
+      renewed.set(next, end);
+      put(next);
+    },
+    // Share one fresh reading until the last interested page leaves.
+    verify(request: Request, call: typeof callService, ready: () => void) {
+      if (byId.get(request.build.id) !== request) return;
+      let check = checks.get(request);
+      if (!check) {
+        const stop = new AbortController();
+        const readers = new Set<() => void>();
+        check = { stop, readers };
+        checks.set(request, check);
+        void call(appsService.watch, {}, { signal: stop.signal }).then(result => {
+          if (stop.signal.aborted) return;
+          checks.delete(request);
+          if (result.kind === "done" && !busy(result.value.jobs, request.build.id)) readers.forEach(read => read());
+        });
+      }
+      check.readers.add(ready);
+      return () => {
+        check.readers.delete(ready);
+        if (!check.readers.size && checks.get(request) === check) {
+          checks.delete(request);
+          check.stop.abort();
+        }
+      };
+    },
+    close() {
+      scope.abort();
+      scope = new AbortController();
+      checks.forEach(check => check.stop.abort());
+      checks.clear();
+      byId.clear();
+    },
+  };
+}
+
+export const useStoreActions = controller(function useStoreActions(
+  store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
+): StoreActionsController {
+  const { inventory, page, restartCheckId, rereadLocal } = store;
+  const snapshot = useSystemValue(source);
+  const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
+  const id = page?.selection.id ?? restartCheckId;
+  const isCurrent = page?.isCurrent;
+  const { requests } = source;
+  const affected = useRef<Set<string> | { except?: string }>(new Set());
+  const subscribe = useCallback((notify: () => void) => requests.subscribe(settled => {
+    if (settled) {
+      const pending = affected.current;
+      if (pending instanceof Set) pending.add(settled);
+      else if (pending.except === settled) pending.except = undefined;
+    }
+    notify();
+  }), [requests]);
+  const request = useSyncExternalStore(subscribe, () => id ? requests.get(id) : undefined);
+  const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
+  const job = jobId ? jobs?.find(item => item.job === jobId) : undefined;
+  const isBusy = !id || !jobs || busy(jobs, id);
+
+  // A completion may be the first we hear about work from another window.
+  // Compare only the last Watch and collect affected apps until List starts.
+  const ended = useRef<Set<string> | undefined>(undefined);
+  const interruptions = useRef(0);
+  const reconcile = useCallback(() => {
+    affected.current = new Set();
+    rereadLocal();
+  }, [rereadLocal]);
+  useLayoutEffect(() => {
+    if (!jobs) return;
+    // A job can finish and disappear even before our first successful Watch.
+    const didReconnect = interruptions.current !== source.interruptions;
+    interruptions.current = source.interruptions;
+    if (didReconnect) affected.current = {};
+    const pending = affected.current;
+    const next = new Set<string>();
+    for (const item of jobs) {
+      if (!finished(item) || item.appId.kind !== "value") continue;
+      next.add(item.job);
+      if (ended.current?.has(item.job)) continue;
+      if (ended.current && item.appId.value === id && request?.isPending && request.reply.kind === "unknown") {
+        requests.recheck(request, item.job);
+      }
+      if (pending instanceof Set) pending.add(item.appId.value);
+      else if (pending.except === item.appId.value) pending.except = undefined;
+    }
+    ended.current = next;
+    const needsCheck = id && (pending instanceof Set ? pending.has(id) : pending.except !== id);
+    const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
+    if (shouldRead && request?.isPending && job && finished(job)) {
+      requests.revise(request, { isPending: false });
+      reconcile();
+    } else if ((didReconnect && !id) || (shouldRead && !request?.isPending)) {
+      reconcile();
+    } else if (pending instanceof Set && pending.size > (inventory?.apps.length ?? jobs.length)) {
+      // New installs need not be in our inventory. Bound the set by that
+      // inventory, keeping only an unaffected current page on overflow.
+      affected.current = { except: needsCheck ? undefined : id };
+    }
+  }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
+
+  // A missing row is normal just after acceptance. Check again if it
+  // disappears or the page, inventory or connection is renewed.
+  const reading = useMemo(() => ({}), [snapshot.kind, id, inventory, job?.job]);
+  const started = useRef(new WeakMap<Request["build"], object>());
+  useEffect(() => {
+    if (!request?.isPending || !isCurrent?.()) return;
+    if (request.reply.kind === "sending") {
+      if (!started.current.has(request.build)) started.current.set(request.build, reading);
+      return;
+    }
+    const finish = () => requests.revise(request, { isPending: false });
+    if (request.reply.kind === "unknown" || (jobId && !job && started.current.get(request.build) !== reading)) {
+      if (isBusy) return;
+      return requests.verify(request, call, () => {
+        const live = current(source);
+        if (isCurrent() && live.kind === "value" && !busy(live.value.jobs, request.build.id)) finish();
+      });
+    }
+    // Watch can report the end before the start call answers.
+    if (!jobId || (job && finished(job))) finish();
+  }, [request, jobId, job, isBusy, reading, source, call, isCurrent, requests]);
+
+  // Taking either Update or Remove must also retire the other action
+  // before React renders the pending request.
+  const ready = useRef<StoreActionsController | undefined>(undefined);
+  const take = () => {
+    if (ready.current !== actions || !isCurrent?.() || current(source) !== snapshot ||
+        !id || requests.get(id) !== request) return;
+    ready.current = undefined;
+    return requests.signal;
+  };
+  function start(app: Request["build"],
+    operation: { kind: "install" } | { kind: "update" | "remove"; installations: readonly string[] }) {
+    const signal = take();
+    if (!signal) return;
+    const { kind } = operation;
+    const build = { id: app.id, source: app.source, commit: app.commit };
+    started.current.set(build, reading);
+    requests.put({ kind, build, reply: { kind: "sending" }, isPending: true });
+    const result = operation.kind === "install" ? call(appsService.install, build, { signal }) :
+      call(appsService[operation.kind], { id: build.id, installations: operation.installations }, { signal });
+    void result.then(reply => {
+      if (signal.aborted) return;
+      const error = reply.kind === "failed" && appsServiceError(reply.error);
+      const isPending = reply.kind === "done" || reply.kind === "unknown" || error === "Changed" || error === "InImage" ||
+        (kind === "install" ? error === "AlreadyInstalled" || error === "OtherSource" : error === "NotInstalled") ||
+        (kind === "update" && (error === "SourceOff" || error === "UnknownSource"));
+      requests.put({ kind, build, reply, isPending });
+    });
+  }
+
+  const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
+  const canStart = !request?.isPending && !isBusy;
+  const canInstall = canStart && inventory?.imageApps === "known" && page?.source?.isOn && !page.installed && offer?.can === "yes";
+  const install = canInstall ? () => start(offer, { kind: "install" }) : undefined;
+
+  // The account copy can be removed even if the system inventory is
+  // incomplete or the source is off. Never take just one of its branches.
+  const copy = page?.installed;
+  const access = page?.access;
+  const hasChanged = access?.kind === "changed" || page?.offered?.kind === "changed" ||
+    (access?.kind === "failed" && appsServiceError(access.error) === "UnknownApp");
+  const installations = canStart && !hasChanged && copy?.place === "account" && copy.source && copy.commit &&
+    (!page?.selection.offer || page.selection.offer.source === copy.source) &&
+    (!offer || offer.can === "AlreadyInstalled" || offer.can === "not-known") ? installationsOf(copy) : undefined;
+  const remove = copy && installations ? () => start(copy, { kind: "remove", installations }) : undefined;
+
+  // List decides whether there is an update, even at the same commit.
+  // The service picks the newest build for each installed branch.
+  const lookError = page?.offered?.kind === "failed" && appsServiceError(page.offered.error);
+  const canUpdate = installations && inventory?.imageApps === "known" && copy?.hasUpdate.kind === "value" &&
+    copy.hasUpdate.value && lookError !== "SourceOff" && lookError !== "UnknownSource" &&
+    copy.otherBranches.kind === "value" && [copy, ...copy.otherBranches.value].every(branch =>
+      inventory.sources.some(source => source.name === branch.source && source.isOn));
+  const update = canUpdate ? () => start(copy, { kind: "update", installations }) : undefined;
+
+  const commit = page?.selection.offer?.commit ?? offer?.commit;
+  const canCancel = request?.kind === "install" && request.isPending &&
+    (!request.cancelReply || request.cancelReply.kind === "notSent") && job?.kind === "install" && job.by === "person" &&
+    job.appId.kind === "value" && job.appId.value === request.build.id &&
+    job.source === request.build.source && page?.source?.name === job.source &&
+    page.offered?.kind !== "changed" && (commit === undefined || commit === request.build.commit) &&
+    (job.step === "waiting" || job.step === "preparing" || job.step === "downloading");
+  const cancel = canCancel ? () => {
+    const signal = take();
+    if (!signal) return;
+    requests.revise(request, { cancelReply: { kind: "sending" } });
+    void call(appsService.cancel, { job: job.job }, { signal }).then(cancelReply => {
+      if (!signal.aborted) requests.revise(request, { cancelReply });
+    });
+  } : undefined;
+  const actions = { request, job, install, update, remove, cancel };
+  useLayoutEffect(() => {
+    ready.current = actions;
+    return () => { ready.current = undefined; };
+  });
+  return actions;
+});

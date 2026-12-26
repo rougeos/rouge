@@ -5,9 +5,12 @@
 // change it while it is shown. Its size is its content's on the axes the display does not decide,
 // or its declared thickness across its edge (docs/shell-surfaces.md). Only the desktop's own processes get one: elsewhere the app exits with
 // status 69 and one line saying why.
-import { useContext, useLayoutEffect, type FC, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { newSurface } from "./displayScale.ts";
 import type { CompiledStyle } from "./elements.ts";
+import type { HostNode } from "./reconciler.ts";
 import { ReservedSurfaces, type ReservedSurface } from "./reservedSurfaces.ts";
+import { mountSurface, SurfaceContext } from "./surfaces.ts";
 
 //
 // Props.
@@ -69,6 +72,11 @@ export const ShellSurface: FC<ShellSurfaceProps> = props => {
   const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
+  // What the backend tells of it reaches the components in it.
+  const element = useRef<HostNode>(null);
+  const [surface] = useState(newSurface);
+  useLayoutEffect(() => (element.current ? mountSurface(element.current.id, surface) : undefined), [surface]);
+
   // The part it is in keeps its space while the part is away (part.tsx).
   const reserved = useContext(ReservedSurfaces);
   const kept = isSpaceReserved ? JSON.stringify(shell) : undefined;
@@ -82,8 +90,8 @@ export const ShellSurface: FC<ShellSurfaceProps> = props => {
   }, [reserved, kept]);
 
   return (
-    <shell_surface shell={shell} onDismiss={onClose} testID={testID} className={className} style={style}>
-      {children}
+    <shell_surface ref={element} shell={shell} onDismiss={onClose} testID={testID} className={className} style={style}>
+      <SurfaceContext value={surface}>{children}</SurfaceContext>
     </shell_surface>
   );
 };

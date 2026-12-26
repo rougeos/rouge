@@ -220,14 +220,14 @@ fn props_decode_by_meaning() {
     assert_eq!(p.drag.as_ref().unwrap().axis, Axis::X);
     let p: Props = serde_json::from_value(json!({"role":"img","drag":{"axis":"xy"}})).unwrap();
     assert_eq!(p.role, Some(Role::Image));
-    assert_eq!(p.drag.unwrap().axis, Axis::Both);
+    assert_eq!(p.drag.as_ref().unwrap().axis, Axis::Both);
     assert_eq!(Role::parse("anything"), Role::Group);
 }
 
 #[test]
 fn bindings_interpolate_and_clamp() {
     let p: Props = serde_json::from_value(json!({"bind":[{"p":"scale","src":"s","i":[0,100],"o":[1,0.5]},{"p":"y","src":"s","i":[0,100],"o":[0,-50],"extend":true}]})).unwrap();
-    let b = p.bind.unwrap();
+    let b = p.bind.as_ref().unwrap();
     assert_eq!(interpolate(&b[0], 50.0), 0.75);
     assert_eq!(interpolate(&b[0], 500.0), 0.5);
     assert_eq!(interpolate(&b[1], 200.0), -100.0);
@@ -283,6 +283,30 @@ fn component_states_merge_in_order_and_disabled_last() {
     assert!(s.resolve(&env, States::default()).focus_visible.is_some(), "focus is painted by the backend, not merged");
     let p: Props = serde_json::from_value(json!({"expanded":true,"checked":true,"invalid":true})).unwrap();
     assert_eq!(p.states(), States { open: true, checked: true, invalid: true, ..Default::default() });
+}
+
+/// A state's part inside another's applies when the element is in both, over either alone and
+/// under the states above them, in dark and past a breakpoint too (T971).
+#[test]
+fn two_component_states_together() {
+    let s = style(json!({"fill":"#000000","open":{"fill":"#111111"},
+        "selected":{"fill":"#222222","open":{"fill":"#333333","checked":{"fill":"#444444"}}},"highlighted":{"fill":"#555555"},
+        "dark":{"selected":{"open":{"opacity":0.5}}},"lg":{"disabled":{"invalid":{"pt":3}}}}));
+    let env = Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 800.0, height: 600.0 };
+    let none = States::default();
+    let both = States { open: true, selected: true, ..none };
+    let fill = |st: States| s.resolve(&env, st).fill.unwrap().resolve(false);
+    assert_eq!(fill(States { open: true, ..none }), Color::rgb(0x111111));
+    assert_eq!(fill(States { selected: true, ..none }), Color::rgb(0x222222));
+    assert_eq!(fill(both), Color::rgb(0x333333));
+    assert_eq!(fill(States { checked: true, ..both }), Color::rgb(0x444444), "three together");
+    assert_eq!(fill(States { highlighted: true, ..both }), Color::rgb(0x555555), "a later state is over both");
+    let dark = Env { dark: true, ..env };
+    assert_eq!(s.resolve(&dark, both).opacity, Some(0.5));
+    assert_eq!(s.resolve(&dark, States { selected: true, ..none }).opacity, None);
+    let wide = Env { width: 1100.0, ..env };
+    assert_eq!(s.resolve(&wide, States { disabled: true, invalid: true, ..none }).pt, Some(3.0));
+    assert_eq!(s.resolve(&wide, States { disabled: true, ..none }).pt, None);
 }
 
 #[test]

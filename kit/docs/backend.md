@@ -65,6 +65,16 @@ inputs created, replaced, reconfigured or removed). The backend keeps the state 
 the drawing: Rune's text editors (caret, selection, composition), its live values and its
 element tree.
 
+**One tree in the program, a state for each root.** A root is a node at the top of the tree that is
+drawn on its own: a shell surface, or a window. The Rune backend keeps the tree once
+(`host.rs`, `Program`), on the drawing thread, and each surface or window has a state of its own
+(`Host`) that reads it: the root it draws, its text editors, whether it is active, its last
+environment. A batch is applied to the tree once; what it asks for (focus, scrolling, an input's
+text) is then done in the state of the root that holds the element. A program draws as many shell
+surfaces, or windows, as its tree has at the top; one whose tree says no window has one, which draws all
+that is at the top. The app's own window, made before its code runs, is drawn by the state that applies the
+batches, and each further one by a state made with it (`windows.rs`).
+
 ## What a backend must provide
 
 What the proof's host asked of Rune, and so what a second backend would have to do:
@@ -75,14 +85,14 @@ What the proof's host asked of Rune, and so what a second backend would have to 
 | The window's title bar | Open a window without its title bar when asked (`TitleBar::Hidden`): the content fills it, the elements marked `moves_window` move it, and the window's own controls sit where `window_controls` asks, its element as wide as they are ([protocol.md](protocol.md), "The window's title bar"). | On macOS `App::titlebar` with `Titlebar::traffic_lights`, set again from the view (`Cx::set_titlebar`), `Cx::titlebar_inset`, `.window_drag()` (`window.rs`). Elsewhere nothing, for now. |
 | Frame scheduling | Take a batch from another thread and apply it before the next frame; rebuild only what changed; report when a given frame is on screen. | `AppHandle::update_if`; `memo_with_hash` keyed on node versions; `Tx::after_presented`. |
 | Layout | Flex rows and columns, gap, padding, margins, fixed, fractional, full and fit sizes, min and max, grow and shrink, alignment, absolute offsets, clipping. | Rune's builders on its Taffy layout. |
-| Paint | Fills, linear gradients, borders, corner radii (each corner), one shadow, a focus ring, opacity, scale, rotation, blur, translation. A border takes room in layout, as a CSS border does: padding and content lie inside it. | Rune's builders; `border_layout` for borders (Rune's border alone draws over the padding). |
+| Paint | Fills, linear gradients, borders, corner radii (each corner), one shadow, a focus ring, opacity, scale, rotation, blur, translation. A border takes room in layout, as a CSS border does: padding and content lie inside it. A clip is of the content: a box that clips keeps its own shadow. | Rune's builders; `border_layout` for borders (Rune's border alone draws over the padding); a box that clips and casts a shadow drawn as two (`clip_box.rs`; Rune's rounded clip cuts the box's own shadow as well). |
 | Text | Shaping with size, weight, line height, tracking, monospace, italic, alignment, colour, truncation, line clamp, wrapping; a default font stack. | Rune's text (Parley). |
 | Text editing | Editable single- and multi-line fields with a caret, selection, IME composition, secure entry and a placeholder; text changed from outside without disturbing an edit in progress. | Rune's `TextEdit`, created and replaced from the core's `Effect`s; `on_input_change`, `on_submit`. |
 | Scrolling and virtualisation | Scroll views on either axis with momentum; scroll to an offset; a list of N rows of estimated height that asks for the visible rows by index. | `.scroll()`, `.scroll_x()`, `Tx::scroll_to`, `on_scroll_offset`, `virtual_rows`. |
-| Interaction states | Hover, press and focus styles painted without a rebuild; hover groups; press, double press, hover and focus callbacks; drag with a spring back. | Rune's paint states (`hover`, `pressed`, `focused`), `hover_group`, `on_press`, `on_double_press`, `on_hover_change`, `on_focus_change`, `on_drag`. |
+| Interaction states | Hover, press and focus styles painted without a rebuild; hover groups; press, double press, held press, hover and focus callbacks; drag with a spring back. | Rune's paint states (`hover`, `pressed`, `focused`), `hover_group`, `on_press`, `on_double_press`, `on_long_press`, `on_hover_change`, `on_focus_change`, `on_drag`. |
 | Animation | Springs on layout and paint changes; enter and exit transitions; shared-element morphs; looping motion; values evaluated every frame from a scroll or drag offset without a rebuild. | `.motion(Spring)`, `.transition`, `.matched`, loop specs, `Live` values with `live_opacity`, `live_scale`, `live_rotation`, `live_blur`, `live_offset` and `Tx::live_only`. |
 | Appearance | Light or dark from the platform, with an override for tests. | Rune's portal reading; `dark_override` in the backend. |
-| Accessibility | Roles, names, values, states and bounds exposed to the platform (AT-SPI on Linux), keyboard focus order. | AccessKit inside Rune; we pass role, label, checked, disabled and focusable. |
+| Accessibility | Roles, names, values, states and bounds exposed to the platform (AT-SPI on Linux), keyboard focus order. | AccessKit inside Rune; we pass role, label, description, checked, disabled and focusable. |
 | Inspect | The interface below. | Proxied to Rune's inspect socket. |
 | Overlays, template lists, surfaces | Draw the core's overlays above the content, build template rows while drawing, show frames made outside the tree. | `overlay.rs` (a portal into one overlay layer), `template.rs`, `surface.rs` (Rune's native surfaces). |
 
@@ -94,13 +104,13 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 
 | Request | Answer |
 | --- | --- |
-| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
+| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `description` (absent when none), `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
 | `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
 | `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id, on the node as it is once the app has answered the input sent before the request (T440): it first waits, up to 2 s, until the app has answered the last input it was sent and the batches it sent with that answer are applied (not the streams: `idle` below), then acts. Input held in the renderer for the app's answer (T444) is waited for too: it came first. A refusal ("target declined action") is retried while an answer is outstanding and for 200 ms after, within the 2 s, and a tree revision refused because the window still has a commit or input queued is retried 5 ms later, within the same 2 s; its error then says which: "still refused N ms after the app had answered the input before it", or "the app had not answered after N ms: the last input unanswered, B batches not applied". |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
 | `{"op":"idle","timeout":S}` | Wait until the app has answered the last input it was sent (the events a press, key or text made, not the streams a list or a drag sends: `busy.rs`, `input_made`), the batches it sent with that answer are applied and no input waits in the renderer's hold (T444), then until no animation or rebuild is pending and no image element is loading its picture, or the timeout. Held input let go sends the app its event, so the app is waited for again, up to three times. |
-| `{"op":"frames"}` | The number of frames presented so far. |
-| `{"op":"present","timeout":S}` | Draws one more frame, even with nothing changed, and answers once it is on screen: `frame` (its sequence number), `batch` (the last batch applied before it), and `shown`: `"display"` when the display system confirmed it (with `shownAt`, ms on the wall clock), `"sent"` when the platform only took it; `discarded: true` if the window hid first. A picture taken after the answer shows at least everything applied before the request: `kitapp.screenshot` asks for it before each capture, and returns the answer (T173). It sees only what the backend has applied: an app still answering an input commits later, so a check that acted waits for the app first. The software painter on Wayland answers `"sent"` until the renderer carries `patches/rune/proposed/cpu-presentation-feedback.patch`, then `"display"`. |
+| `{"op":"frames"}` | The number of frames presented so far. In a program of shell surfaces, the sum over its surfaces, one the compositor keeps off the screen included (T1194). |
+| `{"op":"present","timeout":S}` | Draws one more frame, even with nothing changed, and answers once it is on screen: `frame` (its sequence number), `batch` (the last batch applied before it), and `shown`: `"display"` when the display system confirmed it (with `shownAt`, ms on the wall clock), `"sent"` when the platform only took it, or did not confirm it within 3 s of it being drawn (said once on the app's log); `discarded: true` if the window hid first. With no answer in `timeout` seconds it is an error that says what the window's frames came to since: none at all, or skipped and why (T843). A picture taken after the answer shows at least everything applied before the request: `kitapp.screenshot` asks for it before each capture, and returns the answer (T173). It sees only what the backend has applied: an app still answering an input commits later, so a check that acted waits for the app first. The software painter on Wayland answers `"sent"` until the renderer carries `patches/rune/proposed/cpu-presentation-feedback.patch`, then `"display"`. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
 | `{"op":"reduced_motion","on":true\|false\|null}` | Tests only: draw as if the system asked for reduced motion, or did not, or follow the system again (`null`). Under it the renderer drops travel (slides, rolls, scales) and keeps a short fade. The interface cannot read the setting; nothing but tests should set it. |
@@ -108,13 +118,15 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
-| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, `opaque`, the region the window declared, and `fill`, the background the compositor paints for the marked elements, null while they paint their own), null where nothing is asked ([protocol.md](protocol.md), "The window's material"). |
+| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `shaped`, whether the app's windows are opened for our compositor's shape, and `shape`, what the window last told it (`radius`, `dark`, `controls`, the place of the compositor's controls, `disabled`, those of them that take no press, and `region`, what moves the window), null where nothing was told; `closable` and `minimizable`, whether the person may close and minimize it; `buttons`, whether macOS's close, minimize and zoom buttons take a press (null elsewhere); `drawnOn`, what draws it ("What draws a window", below); `inactive`, whether it was last drawn with its `inactive:` styles; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, `opaque`, the region the window declared, and `fill`, the background the compositor paints for the marked elements, null while they paint their own), null where nothing is asked ([protocol.md](protocol.md), "The window's material"); in an app of shell surfaces, that of each surface that has some, by its name ([shell-surfaces.md](shell-surfaces.md), "The material"); `id` and `title`, what the app calls the window (null: nothing, and it has the app's name); `windows`, the `id` of each window open, in the order they opened (null for one that has none). A field added here is named in this row and in `packages/inspect/test/windowReport.test.mjs`, with the check that judges it (T1140). |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
 that take a window take a surface: `act`, `snapshot`, `idle` and `drawn` take `"surface"`, the
 surface's name. Without one they take the one surface asked to be shown (opening or shown), and
-answer an error when none is or several are; in an app with a window, a `surface` is an error.
+answer an error when none is or several are. **In an app of several windows** (T820) the same requests,
+`tree`, `frames`, `resize`, `layout` and `window` take a window's `id` there; without one they take the
+window the person used last, and `window` lists the ids of all that are open.
 `tree` answers every surface, each with its content (below). What the renderer gives a surface
 is not all it gives a window, so:
 
@@ -183,6 +195,58 @@ What the interface would need to replace the rest: text input into a node by id 
 benchmark uses wtype, which is right for a platform test but slow and needs a compositor), a
 way to choose the painter, and the counters `stats` gives. A scroll by id and an appearance
 switch have since been added (`scroll`, `appearance`, above). The rest can be added as needed.
+
+## Which frame first showed the rows
+
+For a check that times an app's start and has to know that the frame it timed had the right listing (T1441):
+`KIT_FIRST_ROWS=FILE` writes, for each opening of each window, its first 60 drawn frames to FILE, a JSON line
+each. It is in the shipped build, so that the test PC can read an installed app. **For generated folders
+only:** the lines hold the rows' keys, which for a list of files are their names.
+
+```json
+{"window": null, "open": 1, "frame": 1, "encodedAt": 1766650000123.4, "presentedAt": 1766650000131.0,
+ "lists": [{"id": "files-table", "count": 200, "rows": [{"i": 0, "key": "new-000", "whole": true, "seen": true}]}]}
+```
+
+- `window`: null for the app's own, else `window-N`. `open`: its opening, from 1. `frame`: the renderer's
+  number for the frame, which its presentation carries too.
+- `lists`: each virtual list (a `Table`, a `List`) with an element in this frame; `count` is how many rows it
+  has in all. `rows` are the ones it built: `i` their place, `key` the record's key (a list whose rows the app
+  renders: the row element's `testID` or inspect key), `whole` false for a slot with no row in it.
+- `seen`: some of the row is inside every clip around it and inside the window, its opacity is over 0 and it
+  is not on its way out. A list builds rows past its edge: they are there with `seen` false.
+- `presentedAt` is null when the display system threw the frame away or gave no time. In our check the
+  second frame of a window's opening, drawn by the processor's painter, has none; it changes nothing on the
+  screen, which is the likely reason. A frame it never answers for has no line, unless a later one was answered.
+
+**Reading it.** The first frame of an opening with `presentedAt` set is the first the person can have seen.
+Judge its `seen` rows: none built (`rows` or `lists` empty), built and none seen, an earlier listing, or
+the one wanted. The first presented frame whose seen keys are the wanted ones is the one to time.
+
+**The clock.** Both times are wall-clock milliseconds since 1970, the caller's own on the same machine.
+`presentedAt` is the display system's time of the presentation, on its monotonic clock, carried over to the
+wall clock as the answer is read; `encodedAt` is when the drawing thread had encoded the frame, carried over
+the same way. Carrying over costs microseconds; a clock that is set between the two ends of a measurement
+moves it by as much. Where each measurement starts is the caller's: the record has no start of its own.
+
+- A cold start: the time taken just before the process is started, given to it as `KIT_LAUNCHED_AT` too, so
+  that `KIT_TRACE_LAUNCH`'s lines count from it.
+- A window of a process that runs already: the time taken just before `Activate` is called. It includes the
+  bus's way to the app.
+
+**What it cannot say.** What is over the row: an element of the window drawn on it, another window, or
+anything else the compositor puts there. What the row painted: its text and pictures are not read, nor an
+opacity or a color of something inside the row that would hide it. That the light left the screen: the time is
+the display system's word. Shell surfaces and popups of their own are not recorded, and on macOS it has not
+been checked.
+
+**Cost.** Without the variable: it is read once a process, each frame tests one flag, and the display system
+is asked about no frame on the record's account (`first-rows.off`). With it, the renderer asks about every frame the window draws, and
+the first 60 are read element by element, which makes those frames slower: time the app with
+`KIT_TRACE_LAUNCH` or the `present` request, not with this on, or say that it was on.
+
+`packages/components/test/first_rows.py` is an example: an app whose rows are right at once, come late, follow
+an earlier listing or are drawn with no opacity, cold and opened again.
 
 ## Motion
 
@@ -416,6 +480,42 @@ look (`look`). Checked by the part `active-look`, on sway and under our composit
 - **The software painter switch** is Rune's environment variable (above).
 - **Window appearance** (the light or dark signal) is read by Rune from the desktop portal.
   It would move to the host, which would push it through `request appearance`.
+
+## What draws a window
+
+Two things can: a graphics card, through Vulkan, or the renderer's own painter on the processor. An
+app does not choose. To see which one it is, ask the inspect interface's `window` request: `drawnOn`
+has `on` ("gpu", "gpu-software", "cpu", or "pending" for the first frames), `gpu`, the card's name,
+and `why`, the reason there is none. The app's log says the same in one line each time it changes:
+
+    kit: the window is drawn on: cpu; the GPU was given up: this machine has no graphics card
+
+On Linux a window opens on the processor's painter, and the card takes it over once the card is
+ready. A machine with no card is known by its device files, before any driver is loaded (T420): there
+is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads neither
+Vulkan nor Mesa's software GPU, and stays on the painter. Whatever cannot be read counts as a card,
+and Vulkan is asked.
+
+What that saves, in the demo on a machine with no card (arm64, five starts each, two pools): 148 MB
+to 117 with its share of what is shared. Most of it is the drivers' files, which all apps share, so
+each further app saves 3 to 4 MB. The first frame comes 3 ms sooner.
+
+**A card that comes late.** The device files are read as the app starts and again for each window it
+opens, never kept. So:
+
+- a window that is open stays on the painter until it closes. It works as before, and `why` still says
+  there is no card;
+- a window opened after the card came, and an app started after it, use the card.
+
+Nothing watches for a card. On our image the compositor needs it before any app starts, so a late one
+is a card plugged in while the session runs.
+
+**A frame only a GPU can draw** (the renderer's shaders, effects and masks) still takes Mesa's software
+GPU on such a machine, and loads it then. Nothing of ours asks for one there: a scene is plain
+([scenes.md](scenes.md), "Without a GPU").
+
+**The desktop's own surfaces** (a bar, a dock, a background) are not windows, and on Linux the renderer
+draws them through Vulkan only. With no card they run on the software GPU, whatever this section says.
 
 ## Platforms
 

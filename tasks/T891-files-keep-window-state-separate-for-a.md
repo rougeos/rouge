@@ -1,12 +1,11 @@
 ---
 id: T891
 title: Files — Keep window state separate for a trial installation
-status: in-progress
+status: done
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:37Z
-blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
+updated: 2026-12-24T05:06Z
 parent: T117
 ---
 
@@ -19,7 +18,7 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 ## Done when
 
 - [x] Use the application data folder identified by Kit. Reopen the existing installed window database without losing state. A trial ID and the shipped app must never write each other’s database.
-- [ ] Check generated production and trial launches, missing or inappropriate data folders and the existing headless fixtures. Verify with Kit packaging and both Linux targets before landing.
+- [x] Check generated production and trial launches, missing or inappropriate data folders and the existing headless fixtures. Verify with Kit packaging and both Linux targets before landing.
 
 ## Log
 
@@ -64,3 +63,33 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-23T16:37Z Verified hosted x86_64 gh-51382017841 at 22da54855. All 56 launch and window tests passed with no skips. Two actual development starts with a generated Home under headless Wayland reused the same private SQLite file. Both shutdowns succeeded. The installed and trial sentinels were intact.
   - No matching binary was available. The native build took 316 seconds and the input tool another six. There were eight permission warnings from orphan checks during session cleanup, after both passes.
 - 2026-12-23T16:37Z blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
+- 2026-12-24T00:47Z OS T756 landed its launcher in 87eb2f712. It sets per-app data, cache and temporary directories. A child launched outside the app gets the account directories back. Check the Files branch alongside this change before the installation trial.
+- 2026-12-24T00:51Z unblocked: T756, T883 and T894 have landed. Reconcile the production patch with current Files and its pending session work, then exercise the generated install and trial data paths again.
+- 2026-12-24T00:52Z Using 87eb2f712. Kit 7da40353c does not include the image launcher. Its Files session tests add database opens that will also need the same generated folders. Keeping the native development probe separate.
+- 2026-12-24T00:56Z Ported the nine Files files to the image launcher contract. Added the app-id step missing from the manual staging instructions. Kept the hosted development probe out of the patch.
+  - The current tests provision the data folder for the size and transfer fixtures too. Correction on 7da40353c, its extra session cases reuse the transfer fixture. Checking the same patch on both trees.
+- 2026-12-24T00:58Z Released the extra Apps lock after a 111 second wait without output from the guest. Two offscreen runs had queued behind that lock. Keeping the shared Linux build lock for the isolated run and bounding its queue wait too.
+- 2026-12-24T01:01Z The second bounded Linux queue wait expired after three minutes with all slots occupied. The nine-file patch applies cleanly to private indexes of both 87eb2f712 and 7da40353c. Running the generated Node checks and package step locally under the Apps lock, without a native start.
+- 2026-12-24T01:02Z Reproduced the old error with a generated trial declaration. It opened the shipped database. With the patch on 87eb2f712, 95 launch, state and Kit folder checks passed, 11 Linux-only cases skipped. Scoped types and source structure passed.
+  - Kit produced and checked trial folders for both target architectures using a fixture framework descriptor. Applied their real declarations to generated data and checked the installed database by inode, key, path, selection, sort and size. The launcher environment is modeled. No Flatpak or GUI started.
+- 2026-12-24T01:04Z On 7da40353c the exact patch passed 99 checks with 13 Linux-only cases skipped. Scoped types, structure for 40 sources and both trial package layouts passed again. Six fresh development processes left installed and trial files unchanged on each tree.
+  - The global OS override supplies Home separately from package metadata. The actual Flatpak mounts and IDs, headless image starts and both Linux targets still need checking. Ready for Apps review. Patch SHA-256 176f8ee2a7812ec7e7bf085503025c26be2eb34e8f1c53cb18c424c13564958b.
+- 2026-12-24T01:04Z blocked: Waiting for Apps review and joint Kit verification on Linux, including the generated installed and trial launches.
+- 2026-12-24T01:08Z Reviewed the exact nine-file patch, signed df0a06107 locally and requested inclusion in the next shared Kit run. The package checks use a fixture framework. The real launch on each target remains open.
+- 2026-12-24T01:08Z blocked: Waiting for both Linux checks and actual installed and trial launches with Kit.
+- 2026-12-24T01:14Z Kit accepted df0a06107 for the next integration branch after the panel correction.
+- 2026-12-24T02:50Z Verified that 48aa40680 in kit/joint-g0 carries the reviewed df0a06107 change. Applying the eleven Apps changes to main reproduced every Apps file at 5064ce351. The shared Linux checks are still pending.
+- 2026-12-24T04:11Z In shared Kit run 51506102329 at 02425fd8d. Applied the 17 Apps changes to main separately and matched the complete Apps source tree. Arm64 was still running at 04:08 UTC. The x86_64 jobs follow it. T1212 tracks the joint follow-up.
+- 2026-12-24T04:53Z Checked the shared tree against additional callers. The Files home and reopen checks have private data. The memory pool benchmark in Kit still passes only HOME. appFolders returned no data in that environment and accepted the private folder used by the other memory benchmark. Kit T1234 covers that separate caller.
+- 2026-12-24T04:59Z Read both ID-specific database cases in the arm64 unit log, including refusal of a missing or mismatched directory. The headless Home and reopen checks passed for ordinary and windowless startup. The packaged account trial remains a separate environment.
+- 2026-12-24T05:03Z T1238 now tracks launcher and installed account checks beyond the generated package and database tests. The stage two delivery trial in T245 still uses a stand-in.
+- 2026-12-24T05:06Z unblocked
+- 2026-12-24T05:06Z Landed as b92d5f510 on main. Compared all of apps and kit at 3687a4105 with the tested 02425fd8d8. Both match. Read the arm64 and x86_64 results of 51506102329. Each passed 630 app tests and 65 Files window checks. Two tests for an absent decoder skipped on each.
+- 2026-12-24T05:06Z checked: Check generated production and trial launches, missing or inappropriate data folders and the existing headless fixtures. Verify with Kit packaging and both Linux targets before landing.
+- 2026-12-24T05:06Z done
+
+## Result
+
+Files uses the data folder supplied for this installation. Generated packages and Linux launch checks kept the two databases separate and refused a missing or mismatched folder.
+
+T1238 follows the actual account launchers and installed trial. Kit T1234 supplies a separate data folder to the memory benchmark.

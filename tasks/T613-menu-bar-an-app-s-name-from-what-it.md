@@ -1,12 +1,11 @@
 ---
 id: T613
 title: Menu bar: an app's name from what it installed, not from a table (Files shows its id today)
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:06Z
-blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
+updated: 2026-12-23T17:20Z
 ---
 
 ## Goal
@@ -24,7 +23,7 @@ Two steps:
 
 - [x] Every app in the image shows its name in the bar; a check holds it for Files
 - [x] A design for names from installed declarations and desktop entries, read by the coordinator
-- [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+- [x] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
 
 ## Log
 
@@ -107,3 +106,11 @@ Two steps:
   - The check 'written-to-without-end' was wrong and the reader was right: 299 of 300 listings of a folder miss a file that is replaced without end, and none misses another file. The check follows a second file now, and passes in three runs of three: 1.6% of a core, a change beside it told in 3.8 s at most.
   - Not run yet: the head with main merged in, on a hosted runner. It is run once, after main is merged in again with the pin and T817's tree.
 - 2026-12-23T16:06Z Coordinator: no run of its own and no further merge of main. a25a70d75 lands from the joint tree, whose two runs have d88e555f6 in them; what came after is a comment and figures.
+- 2026-12-23T17:20Z checked: Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+- 2026-12-23T17:20Z done
+
+## Result
+
+On main (f75797a9b). The bar's names come from what is installed, for our apps and for others; the table is gone.
+
+All 14 faults put in were seen by name. Not seen yet: the names in the bar on the image, which comes with the image's next pin (T704).

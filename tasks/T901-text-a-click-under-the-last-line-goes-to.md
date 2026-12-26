@@ -1,11 +1,11 @@
 ---
 id: T901
 title: Text: a click under the last line goes to the end of the text
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -46,3 +46,11 @@ Found in T791's trial.
   - Not run: x86_64, other scales, the patch together with the six others, and the case under the last line's letters on today's renderer.
   - The branch is at 557d33885.
 - 2026-12-23T16:53Z Main (829a6291c) is merged into the branch: d8a5094e7. Not run since.
+- 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.
+- 2026-12-23T18:18Z In the joint run for the next pin (kit run 51398035679, Linux arm64), nothing of this task is red: text-foot, initial-selection, given-selection and autocorrect pass, together with the other new renderer patches.
+- 2026-12-23T18:30Z On main with the renderer's new pin (ccb7327f2).
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (0f91e1e3f and the renderer's pin): a click under the last line goes to the end of the text. 12 of 12 checks. Read in run 51398035679 on arm64 and macOS.

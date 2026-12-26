@@ -1,6 +1,9 @@
 # The desktop's one program (T809)
 
-A design; what is built is named under "The order". The owner decided on 2026-12-23 that the
+**State: partly built** (T809, D236). The program runs with the menu bar as its first part
+(`apps/shell`); the other parts and steps are under "The order".
+
+The owner decided on 2026-12-23 that the
 desktop's parts run as one program
 ([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the dock, the
 notifications, the overlays and the launcher. This page says how a part is written and started, what
@@ -75,7 +78,7 @@ render(
 
 - A package of its own in `kit/apps/`, whose main export is a component with no props.
 - It mounts its surfaces itself, one or several, and unmounts one that has nothing to show. The
-  launcher is mounted always and shows its surface only while it is open.
+  launcher's panel is always mounted and drawn, and the compositor shows it (T972).
 - Its logic is in controller hooks, so its canvas entries run over fakes, as the bar's do today.
 - It does nothing as its modules load: no file read, no socket opened. An error there is in no
   part's tree, and ends the program at every start.
@@ -86,14 +89,14 @@ render(
   and not in a callback, whose work is lost.
 
 The menu bar already is such a part. Mounted again, it loses an open menu and nothing else: the
-focused app and Caps Lock are kept beside the tree (`shellFeed.ts`), and the sound, the battery and
+focused app and Caps Lock are kept beside the tree (`apps/shell-feed`), and the sound, the battery and
 the time are read again. After a restart of the program the compositor sends the feed's state again.
 
 ### What parts share
 
 The compositor hands its feed and the system keys to a process, so the program has one of each.
-`shellFeed.ts` stays with the bar until a second part reads the feed, then moves beside
-`main.tsx`. The system helper (sound) is one process for all the parts, not one each.
+Its reader is a package of its own, `@rouge-kit/shell-feed` (`apps/shell-feed`), since a second part
+reads the feed (the launcher, T972). The system helper (sound) is one process for all the parts, not one each.
 
 Every part can then read what the feed says and take the keys. They are all ours. Code that is not
 ours never runs in this program, and neither does a web page.
@@ -230,12 +233,44 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
    it needs nothing of T808. The image changes its one file.
    Written. Killed on the workflow's arm64 runner, the bar was back on screen after 456 ms, 100 of
    them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
-2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
-   the overlays. It shows whether adding a part is one line.
-3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
-   bar no saving is expected; the saving comes with each further part.
+2. **A second part.** Done: the launcher (T972). It took one line in the program, with its imports,
+   its package among the dependencies, and a small file for the key that opens it. On the test PC,
+   killed once with both parts in it, the program had the bar back 419 ms after the compositor
+   noticed, no window moved, and the launcher opened at its key.
+3. **The memory** before and after on the test PC, by the base system's coordinator. Done
+   (2026-12-24): 340 MB for the desktop against 422, with the same three apps open. It is below,
+   under "The memory, measured".
 4. **The thread that does not answer** ends the program.
 5. **`reserves` for several surfaces**, with the dock.
+
+## The memory, measured
+
+On the test PC, which has an Nvidia card, by the base system's coordinator. In MB, shared memory
+divided among the programs that share it, with the same three apps open. Before is the image with
+the desktop at `96c357391`; the bar alone, at `829a6291c`; the bar and the launcher, at `b6fe0bf4e`.
+
+| | Before | The bar alone | The bar and the launcher |
+| --- | --- | --- | --- |
+| How long the desktop had run | 6.6 hours | 10 minutes, then 4.8 hours | 9 minutes |
+| The menu bar and the background, two programs | 214 | none | none |
+| The desktop's program | none | 114, then 119 | 117 |
+| The development strip, still a program of its own | 106 | 112, then 112 | 113 |
+| The compositor, which draws the wallpaper since T810 | 66 | 75, then 75 | 69 |
+| The painter | 32 | 35, then 35 | 35 |
+| **The desktop**, with about 4 of small helpers | **422** | **340, then 345** | **339** |
+
+- **What a second part costs.** The program took 3 MB more with the launcher in it, and 45 MB of the
+  card's own memory in place of 32. The launcher was ready and had not been opened.
+- **What the figures do not show.** Nobody worked in the sessions of the last two readings (4.8 hours,
+  9 minutes). The program's memory once the launcher has been opened was not read.
+- **Where the saving is from.** The background program is gone (T810), and with it one more copy of
+  Node, of V8 and of the card's driver. The launcher came without one.
+- **Never read the desktop's memory at the first start after an update.** When Nvidia's driver has
+  to compile our shaders, it keeps what it used for that until the process ends: a compositor with
+  no screen takes 101 MB then, and 47 when the driver finds them in its cache. The first start of
+  the new image read 450 for the desktop, and the next one 340.
+- **Nothing is built against that** (ruled). The driver keeps its cache over updates, so it happens
+  when the driver or our shaders change, and ends with that session.
 
 ## To be ruled on
 

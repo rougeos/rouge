@@ -14,3 +14,6 @@ RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge/zram-setup
 # After dev-zram0.swap has turned it off at shutdown.
 ExecStop=-/bin/sh -c 'echo 1 > /sys/block/zram0/reset'
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

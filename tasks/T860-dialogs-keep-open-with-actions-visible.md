@@ -1,11 +1,11 @@
 ---
 id: T860
 title: Dialogs — Keep Open With actions visible with many choices
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:17Z
+updated: 2026-12-23T18:08Z
 parent: T644
 ---
 
@@ -87,3 +87,8 @@ Please identify or provide a supported way to constrain the choices to the remai
   - x86_64 is still to come, in the coordinator's joint run.
 - 2026-12-23T17:17Z checked: Explain or supply the shared control behavior, including small windows, long translations and keyboard movement.
 - 2026-12-23T17:17Z checked: Verify six and nine choices with Cancel and Open Once visible and focus reachable.
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in 91f0ea560. A dialog fits a low window: its list scrolls and its buttons stay in sight.
