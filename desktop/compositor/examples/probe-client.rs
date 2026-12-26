@@ -253,6 +253,10 @@
 //!                                                whether it is shown one for one. Without either, the
 //!                                                window draws at 1 whatever it is told (`pattern`: the
 //!                                                same pattern, at 1).
+//!   card                                        the card opened for drawing (probe/card.rs): "ok
+//!                                                WHAT" or "error WHY"
+//!   draws FRAMES LOG                             the window drawn on the card FRAMES times, each on the
+//!                                                last one's callback; a line a frame to LOG
 //!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
 //!                                                and fractional scale (in 120ths) told, 0 when none came
 //!   scale-heard                                  the same without asking the compositor anything: what has come by
@@ -362,6 +366,9 @@ use std::io::Write as _;
 static UNASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The last pool file `buffer` made, for `pool-cut`.
 static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
+
+#[path = "probe/card.rs"]
+mod card;
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod shape_proto {
@@ -1470,6 +1477,8 @@ fn main() {
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
     let mut sessions = Sessions::default();
+    // The card, once opened for drawing (`card`).
+    let mut card: Option<card::Card> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -2966,6 +2975,21 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["card"] => match card::Card::open(&mut cx) {
+                Ok((opened, said)) => {
+                    card = Some(opened);
+                    format!("ok {said}")
+                }
+                Err(why) => format!("error {why}"),
+            },
+            ["draws", frames, log] => match card.as_mut() {
+                Some(card) => card.draws(&mut cx, win.as_ref().unwrap(), frames.parse().unwrap(), log).unwrap_or_else(|why| {
+                    // Heard even where nobody waits for the answer.
+                    eprintln!("draws: {why}");
+                    format!("error {why}")
+                }),
+                None => "error no card was opened (`card`)".into(),
+            },
             ["damages", n, side, step, frames @ ..] => {
                 // The window's picture again, in a new buffer, with N
                 // separate damages of SIDE pixels, one every STEP; FRAMES
