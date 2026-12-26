@@ -180,13 +180,13 @@ def kept():
 
 def two_modes():
     """A platform profile with no fast choice, on a computer without ACPI and
-    with no preference to set. The variant's drop-in opens the file there."""
+    with no preference to set. The unit's own line opens the file there."""
     device = f"{CLASS}/platform-profile/platform-profile-0"
     put(f"{device}/choices", "low-power balanced")
     put(f"{device}/profile", "balanced")
     os.rename(f"{CPU}/cpufreq", f"{MOCK}/cpufreq-aside")
     try:
-        was = unit(*made_up(f"{device}/profile"), "ReadWritePaths=-/sys/class/platform-profile")
+        was = unit(*made_up(f"{device}/profile"))
         offered = modes()
         rc, _ = call([], "org.freedesktop.DBus.Properties.Set", NAME, "ActiveProfile", "<'power-saver'>")
         saver = [rc, contents(f"{device}/profile")]

@@ -63,10 +63,12 @@ KeyringMode=private
 # Of the kernel's files it can write the platform profile's one file and the
 # processors' folder, less four parts of it that it only reads or does not use.
 # It writes cpufreq/policy*/ and cpu*/power/energy_perf_bias there; the rest of
-# cpu*/ stays open to it, as a path here cannot hold a pattern. A variant for
-# computers without ACPI names its platform profile in a drop-in.
+# cpu*/ stays open to it, as a path here cannot hold a pattern. On a computer
+# without ACPI the profile is a device's own file: systemd follows the class's
+# link to it, and opens that file alone.
 ProtectKernelTunables=yes
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+ReadWritePaths=-/sys/class/platform-profile/platform-profile-0/profile
 ReadOnlyPaths=-/sys/devices/system/cpu/smt -/sys/devices/system/cpu/cpuidle
 ReadOnlyPaths=-/sys/devices/system/cpu/intel_pstate -/sys/devices/system/cpu/amd_pstate
 ProtectKernelModules=yes
