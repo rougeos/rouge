@@ -399,3 +399,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
 | [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |
+| [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
