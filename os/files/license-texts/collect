@@ -7,8 +7,8 @@
 # TREE is `cargo tree -e normal,build --prefix none --format '{p}|{l}'` of what is built, LOCK its
 # lock file, VENDOR the folder of vendored crates, OUT the program's folder of licenses. Writes under
 # OUT/crates/NAME-VERSION/, OUT/parts/ID/ and OUT/protocols/. Stops the build when a compiled crate
-# has no license text and no line, when a line is for a version or a commit that is no longer built,
-# and when a file a line names is gone. The build sandbox has bash and coreutils only. Names come
+# has no license text and no line of its own version, when a source's or a part's line reads another
+# commit than the lock's, and when a file a line names is gone. The build sandbox has bash and coreutils only. Names come
 # from crates: every one is quoted, nothing is evaluated, and a name that would leave its folder
 # stops the build.
 set -euo pipefail
@@ -75,10 +75,9 @@ while IFS='|' read -r kind a b c d e; do
     ''|'#'*) ;;
     crate)
       name_of "$a"; name_of "$b"
-      line_of["$a $b"]="$c|$d"
-      if [ -n "${versions[$a]:-}" ] && [ -z "${built["$a $b"]:-}" ]; then
-        stop "the index has $a $b, and what is built is${versions[$a]}"
-      fi ;;
+      # The index serves several programs, which may hold one crate in two versions: a line for
+      # a version this one does not build is passed over (the check of the list finds a stale one).
+      line_of["$a $b"]="$c|$d" ;;
     source|part)
       if [ "$kind" = part ]; then id=$a; a=$b; b=$c; c=$d; d=$e; name_of "$id"; fi
       [ -n "${rev[$a]:-}" ] || continue

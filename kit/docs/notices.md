@@ -62,8 +62,8 @@ Many crates ship no license file, the renderer's among them, and some hold anoth
 or keep its text in a folder below. [`os/files/license-texts`](../../os/files/license-texts/index)
 is the index of those texts, and `collect`, beside it, puts them among the image's licenses: the
 elements that build a program run it. It stops the build for a compiled crate with no license text
-and no line, for a line about a version or commit no longer built, and for a named file that is
-gone. A text is what the crate or its source says: no copyright line is made up. Its format is at
+and no line of its version, for a line about the renderer at another commit than the one built, and
+for a named file that is gone. A text is what the crate or its source says: no copyright line is made up. Its format is at
 the top of the index. The check below reads the index too.
 
 The check also looks into the renderer's crates for a `THIRD_PARTY` file or a head of a source that
