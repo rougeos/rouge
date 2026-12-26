@@ -95,11 +95,15 @@ It reads only what is on the machine, so it also answers offline.
       "state": "on",
       "branch": "stable",
       "catalogue": {
-        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/active",
-        "asked": 1798027200
-      }
+        "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/8c1e47…64 characters…",
+        "asked": 1798027200,
+        "mark": "4c1f…32 characters…"
+      },
+      "mark": "a07b…32 characters…"
     }
-  ]
+  ],
+  "open_mark": "91d2…",
+  "sources_mark": "5e88…32 characters…"
 }}
 ```
 
@@ -170,10 +174,43 @@ For a reader written before this field, `can` is a field that is missing with it
 | `ours` | whether it is our own |
 | `state` | `on`, or `off`: turned off or removed in this account. A removed one comes back at the next sign-in |
 | `branch` | its default branch, as the account has it: Flatpak notes it when it installs or updates something. `Look` goes by the same. Missing: `not-given` |
-| `catalogue.path` | the folder of its catalogue |
+| `catalogue.path` | the folder of its catalogue: of this one alone, and gone once another is there. With `catalogue.mark` missing it may be the link that leads to the one that is there |
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
+| `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
+| `mark` | which source this is, under this name. Missing: `not-known` |
 
 `catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
+
+### Results that are kept
+
+A store that keeps what it read, from one start to the next, has to know without the network whether it still holds. Three marks say it. Each is compared and never read, and stays the same after a restart of the service or the computer and on a new system image, for as long as what it is of does.
+
+| Mark | Another one when |
+| --- | --- |
+| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. A source removed and added again as it was has the mark it had. On and off do not change it |
+| its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
+| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its default `branch` or its `title` |
+
+**Keep a source's results** while its `state` is `on` and its `mark`, `catalogue.mark` and `branch` are the ones they were read under. When one is another, read that source again; the others' results stay. **Where a mark is missing, hold that source's results back** until you have read it again: whether they hold cannot be told.
+
+- A mark is missing when the account does not have the source, or its settings or keys cannot be read. `catalogue.mark` is also missing where the catalogue does not say which it is.
+- `sources_mark_missing`: it cannot be told of all sources together. Go by each source's own.
+- A change while `List` reads is not lost: its `sources_mark` is from before the reading, so `Watch` says another.
+- Compare the two `sources_mark` as the two `open_mark`: at each word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never let an older `list` replace a newer one. Nothing is told of what changed while nobody listened, and nothing needs to be: the next `List` or `Watch` has the mark of then.
+- You read the catalogue's files yourself, all under one `path`. Note the folder's inode before you read, and look again after: if it is gone or another, `List` again and read that. Do not keep a `path` beyond the next `List`; `sources_mark` says when to make one.
+- A source's `mark` says nothing of who signs in at its address or what follows `?` in it: those are left out before it is made, so that nothing private is in it or can be tried against it. So a change of them alone is no change.
+
+```ts
+type Saved = { mark: string; catalogue: string; branch: string };
+const word = (g: Given<string, string>) => (g.kind === "value" ? g.value : undefined);
+
+function mayShow(saved: Saved, now: AppSource): "show" | "read again" | "hold back" {
+  if (!now.isOn || now.mark.kind === "missing") return "hold back";
+  if (now.catalogue.kind === "missing" || now.catalogue.value.mark.kind === "missing") return "hold back";
+  const same = saved.mark === now.mark.value && saved.catalogue === now.catalogue.value.mark.value && saved.branch === (word(now.branch) ?? "");
+  return same ? "show" : "read again";
+}
+```
 
 ### The catalogue's folder
 
@@ -415,6 +452,14 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 ## Updates by themselves
 
 They are on unless the person turns them off. The service asks the sources once a day and updates what has something to fetch, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
+
+**They stay out of the way** (D540). An app that is not open is updated at once. One that is open waits until it is closed, or until nobody uses the computer: the login service's `IdleHint` of the person's sessions says so. What apps share waits the same way while an open app uses a part of it.
+
+- The service looks once a minute while something waits, so an app's update begins within a minute of its closing. The wait outlives the service: it goes on after the next sign-in.
+- There is no time after which an app is updated regardless. **Until the desktop reports that nobody is there, an app that is never closed is updated when it is closed or at the person's own request.**
+- `Update` and `UpdateAll` that the person asks for are made at once, open or not.
+- An app that waits has no job and no word of its own: `List` says of it, as of any, that it has `update` and is `running`.
+- An app that is opened while its update downloads is updated all the same, and goes on with its old build until it is started again.
 
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}

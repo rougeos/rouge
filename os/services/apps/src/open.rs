@@ -7,8 +7,12 @@
 //! opens and reads whatever it finds: the service stays for as long as the
 //! session, and `info` holds text of an app's maker.
 
+use crate::apps::Apps;
+use crate::changed;
 use crate::flatpak::KeyFile;
+use crate::sources;
 use crate::wire::Or;
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read as _};
@@ -38,8 +42,30 @@ pub struct Running {
 
 /// The apps that are open. `not-known` when that cannot be told: see `of`.
 pub fn now() -> Or<Vec<Running>> {
+    of(&folder()?)
+}
+
+/// Flatpak's folder of the session.
+fn folder() -> Or<PathBuf> {
     let session = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()).ok_or("not-known")?;
-    of(&session.join(".flatpak"))
+    Ok(session.join(".flatpak"))
+}
+
+/// The ids of what is in use: the open apps, and of each start the runtime and
+/// the extensions that it took.
+pub fn in_use() -> Or<BTreeSet<String>> {
+    in_use_of(&folder()?)
+}
+
+/// As `in_use`, by the notes in Flatpak's folder.
+pub fn in_use_of(folder: &Path) -> Or<BTreeSet<String>> {
+    Ok(starts(folder)?.into_iter().flat_map(|s| s.uses.into_iter().chain([s.running.id])).collect())
+}
+
+/// One open start of an app, and what else it took.
+struct Start {
+    running: Running,
+    uses: Vec<String>,
 }
 
 /// What is open by the notes in Flatpak's folder, a folder for each start with
@@ -47,6 +73,10 @@ pub fn now() -> Or<Vec<Running>> {
 /// `not-known`: it cannot be listed, or a note cannot be read, is not a plain
 /// file, or there is more of it than any real one has.
 pub fn of(folder: &Path) -> Or<Vec<Running>> {
+    Ok(starts(folder)?.into_iter().map(|s| s.running).collect())
+}
+
+fn starts(folder: &Path) -> Or<Vec<Start>> {
     let entries = match std::fs::read_dir(folder) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         entries => entries.map_err(|_| "not-known")?,
@@ -68,7 +98,7 @@ pub fn of(folder: &Path) -> Or<Vec<Running>> {
 /// One start, if it is an open app. Without a pid it is not: a start writes its
 /// pid last, and one that died before has none. One that is open and whose
 /// note cannot be understood is `not-known`: never left out in silence.
-fn start(folder: &Path) -> Or<Option<Running>> {
+fn start(folder: &Path) -> Or<Option<Start>> {
     let Some(pid) = note(&folder.join("pid"), PID_MAX)? else { return Ok(None) };
     let pid = std::str::from_utf8(&pid).ok().and_then(|p| p.trim().parse::<libc::pid_t>().ok()).filter(|p| *p > 0).ok_or("not-known")?;
     // SAFETY: a number above 0 and no signal: only whether it is there.
@@ -82,12 +112,17 @@ fn start(folder: &Path) -> Or<Option<Running>> {
     // A start of a runtime alone names no app.
     let Some(id) = get("Application", "name") else { return get("Runtime", "name").map(|_| None).ok_or("not-known") };
     let branch = get("Instance", "branch").ok_or("not-known")?;
-    Ok(Some(Running { id, branch, commit: get("Instance", "app-commit").unwrap_or_default() }))
+    // `runtime/ID/ARCH/BRANCH`, and lists of `ID=commit;`.
+    let runtime = get("Application", "runtime").and_then(|r| Some(r.strip_prefix("runtime/")?.split('/').next()?.to_string()));
+    let taken = ["runtime-extensions", "app-extensions"].into_iter().filter_map(|k| get("Instance", k));
+    let extensions = taken.flat_map(|list| list.split(';').filter_map(|e| Some(e.split_once('=')?.0.to_string())).collect::<Vec<_>>());
+    let uses = runtime.into_iter().chain(extensions).collect();
+    Ok(Some(Start { running: Running { id, branch, commit: get("Instance", "app-commit").unwrap_or_default() }, uses }))
 }
 
 /// A plain file of at most `max` bytes, read without waiting for anyone. None:
 /// it is not there.
-fn note(file: &Path, max: u64) -> Or<Option<Vec<u8>>> {
+pub fn note(file: &Path, max: u64) -> Or<Option<Vec<u8>>> {
     // Without waiting: what stands there may be a pipe that nobody writes to.
     let opened = File::options().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(file);
     let file = match opened {
@@ -134,6 +169,11 @@ impl Marks {
 
     pub fn of_session() -> Marks {
         Marks::new(Box::new(|| now().map(|open| mark(&open))), EVERY)
+    }
+
+    /// Of the sources of an account, read as often.
+    pub fn of_sources(apps: Apps) -> Marks {
+        Marks::new(Box::new(move || changed::look(&apps.account, &sources::of_image(&apps.folders)).all), EVERY)
     }
 
     /// How long until the last look is old, and the next `get` looks again.

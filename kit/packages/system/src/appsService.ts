@@ -84,10 +84,12 @@ export function installationsOf(app: Pick<InstalledApp, "installation" | "otherB
 }
 
 export interface AppCatalogue {
-  /** The folder of its files, which a refresh replaces whole. */
+  /** The folder of its files: of this catalogue alone, and gone once another one is there. */
   readonly path: string;
   /** When the source last answered: seconds since 1970. */
   readonly askedAt: number;
+  /** Which catalogue it is. Only compare it. */
+  readonly mark: Given<string, never>;
 }
 
 export interface AppSource {
@@ -102,6 +104,9 @@ export interface AppSource {
    *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
   readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
+  /** Which source this is, under this name, on or off. Only compare it. Missing: it cannot be told,
+   *  so hold back what was read of it before. */
+  readonly mark: Given<string, never>;
 }
 
 export interface InstalledApps {
@@ -116,6 +121,9 @@ export interface InstalledApps {
   /** A mark of the builds that are open now. When `watch` says another one, read `list` again. Only
    *  compare it. Missing: it cannot be told, which does not mean that nothing is open. */
   readonly openMark: Given<string, never>;
+  /** One mark of all the sources, their catalogues with them. When `watch` says another one, read
+   *  `list` again. Only compare it. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 /** What else an app brings, as the machine lacks it. */
@@ -261,6 +269,8 @@ export interface AppJobs {
   readonly updates: Given<"on" | "off", "not-readable">;
   /** As `list`'s `openMark`, of this moment. */
   readonly openMark: Given<string, never>;
+  /** As `list`'s `sourcesMark`, of this moment. */
+  readonly sourcesMark: Given<string, never>;
 }
 
 const NAME = "com.rougeos.Apps";
@@ -395,6 +405,7 @@ function readInstalled(answer: unknown): InstalledApps {
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
     openMark: givenText(o, "open_mark", []),
+    sourcesMark: givenText(o, "sources_mark", []),
   };
 }
 
@@ -472,8 +483,9 @@ function readSource(item: unknown): AppSource {
     branch: givenText(o, "branch", ["not-given"]),
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
-      return { path: textOf(c.path), askedAt: countOf(c.asked) };
+      return { path: textOf(c.path), askedAt: countOf(c.asked), mark: givenText(c, "mark", []) };
     }, ["never-fetched"]),
+    mark: givenText(o, "mark", []),
   };
 }
 
@@ -581,7 +593,7 @@ function readUpdates(o: Fields): AppJobs["updates"] {
 
 function readWatch(answer: unknown): AppJobs {
   const o = fieldsOf(answer);
-  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o), openMark: givenText(o, "open_mark", []) };
+  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o), openMark: givenText(o, "open_mark", []), sourcesMark: givenText(o, "sources_mark", []) };
 }
 
 function readJob(item: unknown): AppJob {

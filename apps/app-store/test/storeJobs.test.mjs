@@ -80,7 +80,7 @@ test("two pages share one Watch, including a preempted download and a missed Wai
   assert.equal(s.view().snapshot.kind, "unknown");
   assert.equal(s.view().page, undefined);
   await stream.send([]);
-  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" }, openMark: { kind: "value", value: "one" } } });
+  assert.deepEqual(s.view().snapshot, { kind: "value", value: { jobs: [], updates: { kind: "value", value: "on" }, openMark: { kind: "value", value: "one" }, sourcesMark: { kind: "missing", reason: "not-known" } } });
   assert.deepEqual(s.view().page, []);
   const renders = s.readers[0].length;
   await stream.send([]);

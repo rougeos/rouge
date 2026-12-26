@@ -65,6 +65,7 @@ mod ffi {
         pub fn g_variant_get_string(v: *mut c_void, size: *mut usize) -> Text;
         pub fn g_variant_get_uint64(v: *mut c_void) -> u64;
         pub fn g_key_file_ref(f: File) -> File;
+        pub fn g_compute_checksum_for_data(kind: c_int, data: *const u8, length: usize) -> *mut c_char;
         pub fn g_key_file_new() -> File;
         pub fn g_key_file_to_data(f: File, length: *mut usize, e: Failure) -> *mut c_char;
         pub fn g_key_file_unref(f: File);
@@ -463,6 +464,14 @@ pub struct Related {
     pub piece: Piece,
     pub is_wanted: bool,
     pub is_partial: bool,
+}
+
+/// The SHA-256 of some bytes, in hex.
+pub fn sha256(data: &[u8]) -> String {
+    /// `G_CHECKSUM_SHA256`.
+    const SHA256: c_int = 2;
+    // SAFETY: the bytes and their length; the text given is ours.
+    unsafe { taken(ffi::g_compute_checksum_for_data(SHA256, data.as_ptr(), data.len())).unwrap_or_default() }
 }
 
 /// This machine's kind, in Flatpak's words.

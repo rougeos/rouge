@@ -30,7 +30,8 @@
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",
-          "catalogue_missing": "never-fetched"
+          "catalogue_missing": "never-fetched",
+          "mark": "0123456789abcdef0123456789abcdef"
         },
         {
           "name": "rouge-test",
@@ -39,12 +40,15 @@
           "state": "on",
           "branch_missing": "not-given",
           "catalogue": {
-            "path": "/home/u2/config/flatpak/appstream/rouge-test/x86_64/active",
-            "asked": 1798027200
-          }
+            "path": "/home/u2/config/flatpak/appstream/rouge-test/x86_64/1111111111111111111111111111111111111111111111111111111111111111",
+            "asked": 1798027200,
+            "mark": "0123456789abcdef0123456789abcdef"
+          },
+          "mark": "0123456789abcdef0123456789abcdef"
         }
       ],
-      "open_mark": "0123456789abcdef"
+      "open_mark": "0123456789abcdef",
+      "sources_mark": "0123456789abcdef0123456789abcdef"
     }
   }
 ]
