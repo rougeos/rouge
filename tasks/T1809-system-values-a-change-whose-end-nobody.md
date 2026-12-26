@@ -2,10 +2,10 @@
 id: T1809
 title: System values: a change whose end nobody heard is not called unsent, in every family
 status: queued
-owner: kit-coordinator
+owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:14Z
+updated: 2026-12-26T22:53Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ It is rare, and what a page shows is read back from the system either way. So th
 
 - 2026-12-26T22:14Z Reproduced by the apps' coordinator on the thirty-third build (T1808): a change of the appearance reached the helper, which then exited without an answer, and the writer was told unavailable. Apps read back and do not send it again.
   - Also theirs: the test stand-in (packages/system/test/fakeHelper.mjs) answers a change of one appearance setting as if it were the whole reading, so the other three are lost in a test. The real helper is not known to do that. The stand-in is put right with this task.
+- 2026-12-26T22:53Z assigned: t1774-keyboard-layout

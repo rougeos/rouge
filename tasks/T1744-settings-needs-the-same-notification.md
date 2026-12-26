@@ -5,8 +5,8 @@ status: in-progress
 owner: t1744-answers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:22Z
-blocked: Accepted at 86cf7cd48, goes in with the next build. Waits for the base's service on main: then the tests run against the real program in a hosted job, and read its own interface file in place of the copy.
+updated: 2026-12-26T22:40Z
+blocked: the run on a TEST image (OS), and a change signal in the base's service
 parent: T1733
 ---
 
@@ -45,3 +45,14 @@ Example. Settings reads an app’s answer. The app is removed and reinstalled be
 - 2026-12-26T18:12Z blocked: Accepted at 86cf7cd48, goes in with the next build. Waits for the base's service on main: then the tests run against the real program in a hosted job, and read its own interface file in place of the copy.
 - 2026-12-26T18:22Z From Apps' trial: an answer that says a word, or an app, twice is now none (not read, or not known). One new case, red with either check taken out; the package's tests on the Mac: 140, 135 passed, 0 failed, 5 skipped (Linux only).
 - 2026-12-26T18:22Z Apps tried it: 31 of 31 cases on their side (T1743). One addition from it, read and accepted: an answer that says the same thing or the same app twice is no answer (ddf5db754).
+- 2026-12-26T22:35Z unblocked
+- 2026-12-26T22:36Z The base's service is on main, and the tests now read its own interface file; the copy is gone (branch kit/t1744-real-service).
+  - The file differs from the copy in one comment: a settings save without a revision is a BadRequest. The stand-in says so too now.
+  - No change signal in the first piece: the interface has Read, Save and Forget, and no Watch. Telling Apps how to follow changes made elsewhere stays open until the base adds one; an app reads again when its window becomes active and after each save.
+  - The trial against the real program cannot run in a kit-job (no systemd in the container, and its callers are refused). Asked the coordinator how to run it.
+- 2026-12-26T22:38Z Trial file made (test/answersTrial.mjs, head fbe60b31a), as the coordinator asked: bundled to one file, for OS to run on the TEST image. On the Mac the package's tests: 142, 137 passed, 0 failed, 5 skipped; six faults of the stand-in each turn their case red. Two hosted jobs running (arm64 gh-52019278829, x86_64 gh-52019284892).
+- 2026-12-26T22:39Z The trial file is ready for the TEST image (head fbe60b31a, sha256 a316a11a8b38..., the same from both jobs).
+  - arm64 gh-52019278829 and x86_64 gh-52019284892: the package's answers tests 15 passed, 0 failed, with the trial run from the bundled file against the stand-in; with no service there the file ends non-zero with FAIL.
+  - Not yet run against the real program: that run on the TEST image is the item's proof.
+- 2026-12-26T22:40Z The trial against the real service is one file, tried against the stand-in on both types (15 of 15). OS is asked to run it on a TEST image. There is no change signal in the service yet.
+- 2026-12-26T22:40Z blocked: the run on a TEST image (OS), and a change signal in the base's service

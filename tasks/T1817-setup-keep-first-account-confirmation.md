@@ -1,11 +1,11 @@
 ---
 id: T1817
 title: Setup — Keep first account confirmation and the sign-in handoff together
-status: queued
+status: in-progress
 owner: t1817-first-account
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:38Z
+updated: 2026-12-26T22:49Z
 parent: T497
 ---
 
@@ -25,3 +25,14 @@ For example, the person confirms their recovery step. If the answer arrives, the
 
 - 2026-12-26T22:38Z assigned: t1817-first-account
 - 2026-12-26T22:38Z Taken by Kit. First a page, kit/docs/proposals/first-account.md: the interface with a worked example, every way it can end, where the password and the key are held, the stand-in for Apps. OS and Apps read it before any code; the code goes to both outside readers.
+- 2026-12-26T22:43Z started
+- 2026-12-26T22:43Z Read: spec 26 sections 6.9 and 18.4, D528, the service's code on main, the lock's design, our calls to services. The first ten lines are with the coordinator; the page is being written.
+- 2026-12-26T22:46Z The page is ready to be read: kit/docs/proposals/first-account.md on kit/t1817-first-account (ab42b6e9c). No code.
+  - One operation with eight states, each with its own moves; every way it can end; where the password and the key are held; the stand-in; the checks; three questions for OS and four for Apps.
+  - Nothing in it was tried: it is from reading the service's code and ours.
+- 2026-12-26T22:47Z The page is read and accepted (ab42b6e9c, kit/docs/proposals/first-account.md). It lands with the next build. OS has questions 1 to 3, Apps 4 to 7. No code before both have answered.
+- 2026-12-26T22:47Z blocked: OS's and Apps' answers to the page's seven questions
+- 2026-12-26T22:48Z OS has read the page: yes to its three questions. not-new on this socket ends the setup, the unit gets no core dump and no KIT_ variable, and one file beside the service's code lists every line of the socket for both sides' tests. The code goes to both outside readers. Open: Apps' four answers.
+- 2026-12-26T22:49Z unblocked
+- 2026-12-26T22:49Z Apps has read the page too: yes to its four questions. The key's page is the last press, Back asks first, the password is typed again after an undone creation, and there is no Copy button. The code begins: the operation, its hook, the stand-in and the nine checks. It goes to both outside readers before it lands.
+- 2026-12-26T22:49Z OS and Apps have agreed; their answers are in the page (bd7d7af40). The code begins on kit/t1817-first-account, by the coordinator's word.

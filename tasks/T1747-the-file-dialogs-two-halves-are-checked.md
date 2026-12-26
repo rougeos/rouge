@@ -5,7 +5,7 @@ status: in-progress
 owner: t1747-both-halves
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:54Z
+updated: 2026-12-26T22:48Z
 parent: T1718
 ---
 
@@ -21,8 +21,8 @@ Example: the framework renames the word that says "reading only". The portal the
 
 ## Done when
 
-- [ ] The two steps that join the portal service and the framework's half of the file dialogs run in a workflow on both processor types, with the framework's module of the same tree
-- [ ] Where they cannot run, the check says so as not judged, and never passes in silence; seen once
+- [x] The two steps that join the portal service and the framework's half of the file dialogs run in a workflow on both processor types, with the framework's module of the same tree
+- [x] Where they cannot run, the check says so as not judged, and never passes in silence; seen once
 
 ## Log
 
@@ -42,3 +42,11 @@ Example: the framework renames the word that says "reading only". The portal the
   - the framework renaming its word for reading only breaks nothing and stays green, since the service gives reading only for any word but 'save'.
   - The word that counts is the one for saving: renamed, 3 checks fail on arm64 and x86_64.
   - Now the one whole run, on kit/t1747-whole.
+- 2026-12-26T22:48Z T1747 whole run done, one FAIL to tell you of (not repeated). Branch to land: kit/t1747-both-halves 4755b41d6 (kit/t1747-whole 73947ca24 has the same tree; its empty commit matched no path filter, so I added a take-out [skip ci] and a put-back commit, fast-forward only).
+  - kit 52014493570: passed. Part portal-dialogs 35 PASS 0 FAIL, 25 s, arm64 and x86_64. Compositor job built rouge-portal (25 s arm64, 30 s x86_64) and handed it over; that job 2m30/2m49, build 4m45/5m28.
+  - desktop 52014493561: passed, portal job only; 486 PASS, both UNJUDGED dialogs lines.
+  - Box image arm64 1275 -> 1277 MB, x86_64 1335 -> 1336 MB (with Rust 2471, 2631). Package 1.6 MiB, install 0 s. Images built in 46+43 s (arm64) and 57+50 s; box jobs 3m04 and 3m42 once, with the push. No before-time for a build from the same day (docs have 3 min arm64, 1 min x86_64 for both).
+  - The FAIL: x86_64 behaviour-3 (does not fail the run): 'lock-move.gold.signs-in-again: {seconds: null, focused: [lock-field]}', part lock-screen. My change does not touch that part or its shard's parts; the job did install its container from scratch (new image tag), with the same packages plus gobject. arm64 behaviour-3 passed. I found no task naming it.
+- 2026-12-26T22:48Z checked: The two steps that join the portal service and the framework's half of the file dialogs run in a workflow on both processor types, with the framework's module of the same tree
+- 2026-12-26T22:48Z checked: Where they cannot run, the check says so as not judged, and never passes in silence; seen once
+- 2026-12-26T22:48Z The whole run on both types is read by the coordinator: kit 52014493570 with the new part 35 of 35 on each, desktop 52014493561 with the two steps said as not judged where they cannot run. One red line beside it, lock-move.gold.signs-in-again on x86_64, is of another part and is being repeated (gh-52019774845). The piece is in the next joint build.

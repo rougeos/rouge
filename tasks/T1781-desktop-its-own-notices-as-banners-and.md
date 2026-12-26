@@ -5,7 +5,7 @@ status: in-progress
 owner: t1781-own-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:01Z
+updated: 2026-12-26T22:48Z
 parent: T1599
 ---
 
@@ -41,3 +41,10 @@ An update that failed is told by nothing today, so it is not part of this.
   - Rust, system tests and the compositor's lock line: hosted job 52006778459 running.
   - Part 2 (banners, column list, Do Not Disturb tile, behaviour part) is being written.
 - 2026-12-26T21:01Z Coordinator's five points on part 1 done in code (critical banners after unlock, age only of seen notices, ids never reused, the session source, the setDb comment); 26 Node tests pass, the new ones seen red. Part 2 behaviour part and pictures: hosted job 52007961813.
+- 2026-12-26T22:20Z Behaviour 49 PASS, 0 FAIL (job 52013946119, before the merge of the 33rd build); Rust and lock-line faults seen red.
+  - Planted faults (52015065789) turned the behaviour checks red but four; those four checks were weak or their fault was, and are rewritten.
+  - At rest, 60 s, column closed: 1 frame and 1 timer (the clock's minute), no new table result. Node PSS 325.4 MB against main's 318.4; two more helpers (units, storage).
+  - Now: merged head in job 52017304015, then kit/t1781-whole.
+- 2026-12-26T22:34Z Merged head clean (job 52017304015: behaviour 49/0, edge 145/0, all behaviour checks seen red). Whole runs on kit/t1781-whole at 94fa5060a: kit 52018913207, desktop 52018916004.
+- 2026-12-26T22:35Z Looking for the cause of the extra wakes at rest (coordinator's ask): hosted job 52019046958 traces the desktop's program, branch and main, column closed, 30 s.
+- 2026-12-26T22:48Z Whole run 52018913207: behaviour-6 (arm64) ran no check (no cargo in test jobs, part 553 built the stand-ins with it). Fixed at ee3d563ca (build job installs the three stand-ins beside the helper); trial with cargo off PATH in hosted job 52020454407. Image builds name their programs, so no stand-in ships.
