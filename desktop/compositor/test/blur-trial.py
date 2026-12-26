@@ -203,8 +203,10 @@ def slow_table(title, rows, most):
 # units of 64 pixels of what a blur reads; `one` has half the pixels of each other scene.
 SCENES = (("one", (20,)), ("two same", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
 # The windows of `--share`: the unlike ones have the area of the equal ones of their count.
-SHARED_SCENES = (("one", (14,)), ("two equal", (14, 14)), ("two unlike", (10, 18)), ("three equal", (12, 12, 12)), ("three unlike", (8, 12, 16)),
-                 ("five equal", (8, 8, 8, 8, 8)), ("five unlike", (7, 7, 8, 9, 9)))
+# A scene's heights, where they are not all the same, are what leaves the shared picture partly empty.
+SHARED_SCENES = (("one", (14,), None), ("two equal", (14, 14), None), ("two unlike", (10, 18), None), ("three equal", (12, 12, 12), None),
+                 ("three unlike", (8, 12, 16), None), ("three of unlike heights", (12, 12, 12), (14, 10, 12)),
+                 ("five equal", (8, 8, 8, 8, 8), None), ("five unlike", (7, 7, 8, 9, 9), None))
 # A unit of height, the same in every scene.
 HEIGHT_UNITS = 14
 
@@ -219,7 +221,7 @@ class Sizes(Trial):
         for code in (29, 125):
             self.ask(cmd="test_key", code=code, state="release")
 
-    def scene(self, widths, animate=True, at=None):
+    def scene(self, widths, animate=True, at=None, heights=None):
         """A moving window behind each of the windows with a material, which lie side by side
         at scale 2, each as wide as `widths` says. What to close, and what the compositor should
         then say each blur reads."""
@@ -231,9 +233,10 @@ class Sizes(Trial):
         # What a blur reads is its window and 180 pixels (the blur's reach at 2) on every side,
         # out to a grid of 64: with these places and sizes it is exactly the units times 64.
         side = lambda units: 32 * units * times - 180
-        h, y, x, places = side(HEIGHT_UNITS), 90, 90, []
-        for units in widths:
-            places.append((x, y, side(units), h))
+        heights = heights or [HEIGHT_UNITS] * len(widths)
+        y, x, places = 90, 90, []
+        for units, high in zip(widths, heights):
+            places.append((x, y, side(units), side(high)))
             x = 90 + -(-(x + side(units) + 90 - 90) // 32) * 32
         if at:
             places = [(x, y, w, h) for (x, y), (_, _, w, h) in zip(at, places)]
@@ -275,7 +278,7 @@ class Sizes(Trial):
             close()
             raise
         # At the screen's edges a blur reads less, and what it reads is not asserted.
-        return close, None if at else sorted([64 * units * times, 64 * HEIGHT_UNITS * times] for units in widths)
+        return close, None if at else sorted([64 * units * times, 64 * high * times] for units, high in zip(widths, heights))
 
     def close_all(self, behind, probes):
         for probe in probes:
@@ -285,10 +288,10 @@ class Sizes(Trial):
             one.wait()
         hc.wait_for(lambda: not self.windows(), 10) or sys.exit("a window of the trial stayed")
 
-    def read(self, widths, seconds, share="off", with_one=True):
+    def read(self, widths, seconds, share="off", with_one=True, heights=None):
         """The steps' readings of one scene, one query round the pass, and the frames, blurs and
         pictures made while the steps were read."""
-        close, want = self.scene(widths)
+        close, want = self.scene(widths, heights=heights)
         try:
             self.ask(cmd="set_material", on=True, reblur=True, **({} if share == "off" else {"share": share}))
             time.sleep(1.0)
@@ -311,10 +314,10 @@ class Sizes(Trial):
             self.ask(cmd="set_material", on=True, reblur=False, **({} if share == "off" else {"share": "off"}))
             close()
 
-    def pictures(self, widths, at=None):
+    def pictures(self, widths, at=None, heights=None):
         """The screen with still windows, drawn each way, against each blur with its own steps:
         for each way the pixels that differ and the largest difference of a channel."""
-        close = self.scene(widths, False, at)[0]
+        close = self.scene(widths, False, at, heights)[0]
         try:
             shots = {}
             for way in ("off", "clamp", "borders"):
@@ -341,19 +344,22 @@ class Sizes(Trial):
 
     def share(self, seconds):
         print("-- the pictures, shared against each its own", flush=True)
-        for name, widths in SHARED_SCENES:
-            print(f"{name}: {self.pictures(widths)}", flush=True)
+        for name, widths, heights in SHARED_SCENES:
+            print(f"{name}: {self.pictures(widths, heights=heights)}", flush=True)
         out = self.ask(cmd="info")["output"]
         w, h = (v // 2 for v in out["size"])
         side = 32 * (2 if out["size"][0] >= 5120 else 1) * 14 - 180
         corners = [(0, 90), (w - side, h - side)]
         print(f"two at the screen's edges: {self.pictures((14, 14), corners)}", flush=True)
         for way, order in (("forwards", 1), ("backwards", -1)):
-            for name, widths in SHARED_SCENES[::order]:
-                runs = [("each its own", widths, "off"), ("shared, held", widths, "clamp"), ("shared, borders", widths, "borders")]
+            for name, widths, heights in SHARED_SCENES[::order]:
+                runs = [("each its own", widths, heights, "off"), ("shared, held", widths, heights, "clamp"), ("shared, borders", widths, heights, "borders")]
                 if len(widths) > 1:
-                    runs.append(("one of the area", (sum(widths),), "off"))
-                rows = [(label, self.read(what, seconds, share, False)) for label, what, share in runs[::order]]
+                    # One window of the area of them all, as high as the middle one of them.
+                    high = sorted(heights)[len(heights) // 2] if heights else HEIGHT_UNITS
+                    wide = sum(w * h for w, h in zip(widths, heights or [HEIGHT_UNITS] * len(widths))) // high
+                    runs.append(("one of the area", (wide,), (high,), "off"))
+                rows = [(label, self.read(what, seconds, share, False, tall)) for label, what, tall, share in runs[::order]]
                 sizes_table(f"{way}: {name}", rows)
 
     def sizes(self, seconds):
