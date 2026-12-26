@@ -14,3 +14,5 @@ in /usr/share/licenses/xwayland-satellite/.
 
 They are applied when the image is built (os/elements/rouge/xwayland-satellite.bst), so the source
 of the program in the image is that version of xwayland-satellite with these files.
+The project's tests are not part of that build: os/tests/satellite-upstream.sh runs them, at each
+move of the pin or of a patch.

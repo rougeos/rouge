@@ -14,6 +14,11 @@
 # harness, which the test of that change needs. At each move of the pin, see
 # whether it was merged.
 #
+# No test is run here: the project's own wait by the clock, and some meet a
+# fault of the program's by chance (the script's head), so they would stop an
+# image by chance. At each move of the pin or of a patch they are run by
+# os/tests/satellite-upstream.sh, which its head says how.
+#
 # Licences: its own; every vendored crate's licence files with an index, as in
 # rouge/compositor.bst (a superset of what is linked: cargo vendor takes every
 # platform's crates and the dev-dependencies too); and Open Sans (OFL-1.1),
@@ -65,22 +70,6 @@ config:
       patch -p1 --no-backup-if-mismatch -i "$p"
     done
   - cargo build --release --frozen --offline --bin xwayland-satellite --jobs "${MAXJOBS}"
-  # The project's own tests, those of the patch's drag and drop among them:
-  # each starts a real Xwayland against a compositor of the tests' own. Here
-  # they are run at every move of the pin, of the patch or of what it builds on.
-  - |
-    set -eu
-    export XDG_RUNTIME_DIR="$(mktemp -d)"
-    mkdir -p -m 1777 /tmp/.X11-unix
-    # An X server started with no authority file admits its own user by name,
-    # which this sandbox may not be able to look up, and the tests' clients are
-    # refused. The server is started as ours is (os/services/x11), with -ac.
-    shim="$(mktemp -d)"
-    printf '#!/bin/sh\nexec /usr/bin/Xwayland -ac "$@"\n' > "${shim}/Xwayland"
-    chmod 755 "${shim}/Xwayland"
-    export PATH="${shim}:${PATH}"
-    id || true; grep '^root:' /etc/passwd || echo "no root in /etc/passwd"
-    timeout 900 cargo test --release --frozen --offline --no-fail-fast --jobs "${MAXJOBS}" -- --test-threads=2
   install-commands:
   - install -Dm755 -t "%{install-root}%{bindir}" target/release/xwayland-satellite
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
