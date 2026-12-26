@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:38Z
+updated: 2026-12-26T23:27Z
 parent: T863
 ---
 
@@ -47,3 +47,8 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T22:27Z Begun: first a page with the units, their order and what a power cut leaves, then the build. It stands on the seventh joint branch, which has the installer and the first account's service.
 - 2026-12-26T22:29Z Begun on base/setup-starts from base/joint-7: the design page is written for the coordinator to read.
 - 2026-12-26T22:38Z Apps and Kit agree with the three calls: the setup signs the person in on the same connection, the stick hands its answers to the installer, and the program has one place. Their additions are with the agent; the first-account connection becomes a call of the framework (T1817).
+- 2026-12-26T22:45Z Built and pushed (base/setup-starts, two commits): the setup unit and screen rules, the account service's signin at the end, the stick's answers, a stand-in, the page os/docs/setup.md and test G26. Unit and repository checks pass here; the hosted run is under way.
+- 2026-12-26T22:51Z Added: state waits its turn, the socket's lines in os/accounts/first-account.jsonl, no core dump for the setup, more of G26. Run 52020617339 under way.
+- 2026-12-26T23:09Z Read whole by the coordinator, 5e217e1b5: no fault found. The account service's root tests are green (run 52020617242); the image's run, with the new test G26, is still building. Both outside readings are being prepared, so that they do not wait for it.
+- 2026-12-26T23:17Z The first outside reader is done. It found points that the coordinator's own reading had missed, in what happens when a step is slow or fails, and one in the test. They are judged; the second reader is still at it, and the repairs go to the agent in one message.
+- 2026-12-26T23:27Z The second outside reader is done too. Both agree on the main points, all of them about what happens when a step is slow, fails or runs twice. The agent has one list of repairs; the branch is pushed again once its image run has been read.

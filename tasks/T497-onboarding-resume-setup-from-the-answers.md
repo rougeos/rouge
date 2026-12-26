@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T22:42Z
+updated: 2026-12-26T23:51Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -145,3 +145,28 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Reviewed the proposed T1757 handoff with OS and Kit. Keep false distinct from unanswered, and treat imported choices as suggestions until confirmed. T1817 asks for one system operation from first-account confirmation through sign-in. A lost confirmation needs a fresh state reading. Only a signed-in session can start personal setup.
 - 2026-12-26T22:42Z In T1816 a fresh press after a refusal now sends one request in the trial. A lost answer still blocked a new choice. OS and Kit agree a fresh press is allowed immediately (T1820).
   - Check all three saved choices again before account creation. The service can name a different keyboard from the one the window uses. Kit added that case to T1797.
+- 2026-12-26T22:44Z Kit and OS settled the lost-reply rule in T1820. Saved describes what the current disk reading shows. Apply is available at once. Compare all three answers again before account creation. No page timer or extra service reading.
+- 2026-12-26T22:49Z Reviewed the T1817 proposal at ab42b6e9c against D528 and the T1757 setup page. The last press confirms the recovery key. The system signs in immediately. Personal setup waits for a signed-in session.
+  - Back asks before invalidating the key. After cancellation or expiry explain that it is void and require both password entries again. Do not offer Copy. Freeze submitted fields while the account is being prepared. These are proposals for the next iteration. The current preview is unchanged.
+  - T1821 passed 12 generated cases, including a delayed overwrite on another page. T1797 still needs to confirm the actual input layout.
+- 2026-12-26T22:58Z T1823 reproduced a false change when the person accepted a saved UTC value and reopened setup. Preserve an explicitly accepted value exactly. Use Etc/UTC for a new choice. Across 11 generated sessions, only six explicit saves reached Kit.
+  - The installed handoff and persistence are still unverified. T1757’s later setup description on 5e217e1b5 leaves the suggestions unchanged.
+- 2026-12-26T23:02Z I repeated T1823’s setup example on Kit’s combined branch at 0f8daa76e. The 11 generated scenarios and six explicit saves matched exactly. No installed service was involved.
+- 2026-12-26T23:17Z I replayed all 16 T1836 transitions and checked that the operation counts matched. Removing the guard failed case 15. Keep prior computer questions read-only during an account attempt. To change them from the recovery key page, first confirm leaving that attempt.
+  - After a lost confirmation Kit checks account state. Never infer a signed-in session from the end of computer setup. The trial used generated choices and the in-memory operation on separate Kit revisions. It did not touch the preview or the service.
+- 2026-12-26T23:29Z OS clarified T1757. The program is /usr/libexec/rouge-setup/program. Treat absent suggestions as version 1 with no choices. Keep every confirmed answer, including an explicit false.
+  - At startup and after a dropped connection once confirmation was sent, Kit checks the current state. Before confirmation, losing the connection returns to editing. A new attempt can report busy while the previous one is undone. Kit 46c51dc9e owns the check. Apps opens no second connection.
+- 2026-12-26T23:33Z T1843 covered a missing suggestions file and a dropped connection before or after confirmation. A deliberate new attempt can meet a busy service. Keep that reason distinct from a missing answer. I checked 14 in-memory programs with the Kit operation. They issued no computer preference writes.
+- 2026-12-26T23:39Z I repeated T1845 with 14 independent processes. Without the suggestions file, the trial restored the computer reviews, the offline choice, explicit accessibility false and an unfinished keyboard edit. Interrupting the writer before replacement kept the prior progress intact.
+  - The two staged records together occupied 8,192 bytes locally. The installed system still needs a restart and cleanup check. No account information entered these records.
+- 2026-12-26T23:41Z Kit reports changes in progress on T1817. Confirming or signing in can report a slow reply after 60 seconds. An undone attempt clears the fields. Recheck Back during account creation and the example’s form refusals with the next Kit revision.
+  - T1848 is measuring the whole database directory against the OS allowance. No format has been chosen.
+- 2026-12-26T23:45Z T1848 measured a small setup draft in the framework database. With a commit for each edit, the files exceeded 1 MiB at edit 251 even though closing left just 8 KiB. Check the whole directory while setup is open. The real write frequency and the storage format are still open.
+- 2026-12-26T23:46Z Agreed with Kit to launch the setup bundle through the image’s kit-react at the OS program entry. The package needs no additional Node. The separate processes in T1845 were a test harness only.
+  - Kit a776f1dbd changes the behavior while the account state is unavailable. After 30 seconds without an answer, wait for an explicit retry. Never start an account from an unknown state.
+- 2026-12-26T23:48Z The installed kit-react wrapper expects a package directly under the image apps folder. Its normal data folder is under the temporary Home for setup. Keep the durable computer choices under the progress path supplied by OS.
+  - In 5e217e1b5 the compositor also receives the progress directory. Its startup can write guard.json there while G26 expects only progress.json. Asked OS and Kit to verify this on the image before relying on exclusive use of that directory.
+- 2026-12-26T23:49Z OS confirmed the shared directory in T1757 and will supply ROUGE_SETUP_PROGRESS to the program. Use that alone for progress. The compositor will keep its records in memory. Leave the completion marker to OS.
+  - T1849 stayed at 140 KiB allocated for 300 edits with one writer and a checkpoint every 32 pages. An open read transaction could still hold up checkpoints. The trial refused an edit before writing and saved it once after release. Keep the 1 MiB allowance.
+- 2026-12-26T23:51Z I replayed T1850 against the revised Kit operation in a776f1dbd. All five startup cases sent zero creation requests. Let Kit manage retries. The private example exposes Back during creation and the slow state during confirmation and sign-in. Each undo has a distinct marker for clearing the fields, even if the key page never appeared.
+  - The earlier generated username needed lowercase letters for the new stand-in. With that fixture change the previous 14 results matched exactly.

@@ -1,11 +1,12 @@
 ---
 id: T1819
 title: Store — Check the catalog source before Search and Install use it
-status: queued
+status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:39Z
+updated: 2026-12-26T22:49Z
+blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
 parent: T1766
 ---
 
@@ -17,6 +18,22 @@ Use one refresh controller across Store windows. Keep another verified source us
 
 ## Done when
 
-- [ ] Review the combined change against the actual source reader. Exercise two windows, a delayed result, a failed refresh, an older service and unchanged catalog bytes after replacement. Confirm that nothing can install from a disputed result and count refresh attempts.
-- [ ] Check Store types, structure, Kit service decoding and Store tests in a clean offline install. Provide the local signed change, the test results and remaining installation steps for coordinator review.
+- [x] Review the combined change against the actual source reader. Exercise two windows, a delayed result, a failed refresh, an older service and unchanged catalog bytes after replacement. Confirm that nothing can install from a disputed result and count refresh attempts.
+- [x] Check Store types, structure, Kit service decoding and Store tests in a clean offline install. Provide the local signed change, the test results and remaining installation steps for coordinator review.
 - [ ] After OS T1765 lands, compare the combined tree and read the Store results on both Linux targets before landing. T1766 tracks the installed service separately.
+
+## Log
+
+- 2026-12-26T22:40Z started
+- 2026-12-26T22:41Z Verified all eight T1799 manifest digests and applied the patch cleanly on 044cf6c97. The Store base differs from 4504da48f by the T1789 patch. The combined Kit reader uses shared field helpers and still decodes catalogue.sourceMark as an optional observation. Checking against that actual reader and its OS examples.
+- 2026-12-26T22:42Z Clean offline runs on the combined tree passed 169 baseline and 177 candidate Store checks, 22 Kit service checks, strict Store types, nine controller checks and the workspace lock check. All four weakened copies failed on their expected assertion.
+  - Two mounted readers shared one Watch. One background Refresh failed without automatic repetition. Two deliberate retry presses shared one more attempt. The unchanged catalog needed the correct supplier and saved edition. A disputed page sent zero Install requests, and a prior completed job remained separate from source confidence.
+- 2026-12-26T22:42Z checked: Review the combined change against the actual source reader. Exercise two windows, a delayed result, a failed refresh, an older service and unchanged catalog bytes after replacement. Confirm that nothing can install from a disputed result and count refresh attempts.
+- 2026-12-26T22:42Z Signed d223e9213 locally from 044cf6c97 on kit/t1819-store-sources. The six controller and listing files and two existing test files match the reviewed patch. No dependency, UI, OS or Kit changes. Rechecking from an archive of the signed commit.
+- 2026-12-26T22:43Z Replayed the signed archive with a new offline install. 177 Store and 22 Kit service checks passed without skips, plus strict types, all nine controller checks and the workspace lock in 3.76 seconds. Four controls caught the expected regressions in 3.36 seconds.
+  - Coordinator replay is in build/t1819/README.md. Every Store window must share the jobs and refresh owners. Install still accepts source name and commit, so the client cannot detect an address change that no reader has observed. T1765 landing, the two Linux targets and the installed service check remain separate.
+- 2026-12-26T22:43Z checked: Check Store types, structure, Kit service decoding and Store tests in a clean offline install. Provide the local signed change, the test results and remaining installation steps for coordinator review.
+- 2026-12-26T22:44Z Verified the local signature and compared the eight files to the reviewed T1799 patch. My clean offline replay passed 177 Store and 22 Kit service tests, strict types, nine controller checks and the workspace lock. Each of four deliberate regressions failed the intended assertion.
+  - Asked Kit to queue only d223e9213 once OS T1765 is on main. The future Store window needs the same refresh and jobs controllers across all windows. A change unseen by every reader remains outside the client check.
+- 2026-12-26T22:44Z blocked: Waiting for OS T1765 on main, then Kit’s combined run on both Linux targets. The signed Store commit is local.
+- 2026-12-26T22:49Z Kit queued the one reviewed commit d223e9213 for the first combined build after OS T1765 lands on main. Both Linux results remain outstanding.

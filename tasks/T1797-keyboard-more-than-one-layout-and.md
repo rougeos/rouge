@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:20Z
+updated: 2026-12-26T22:41Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - [ ] A person can have several layouts and change between them by a key and in the menu bar, which shows the one in force; the locked screen and the sign-in screen offer it too
 - [ ] With a layout without Latin letters, the desktop's own shortcuts and those of our apps work by the key's place, Control-Command-Q included
 - [ ] Seen with a Russian and a Greek layout under our compositor
+
+## Log
+
+- 2026-12-26T22:41Z From Apps (T1820): before a password is typed in the first-start setup, the program wants to know which layout its keys really come through, and not only which one the locale service names. The framework can tell it from the keymap that the window was given. It is part of this task: the menu bar needs the same.
