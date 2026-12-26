@@ -1,8 +1,9 @@
 # What an app's own frame costs, and what to cut
 
-Task T1568, step 1: measured and ranked. Nothing in the framework changed but the `KIT_TRACE`
-recording, which is off unless asked for: its `trace-batch` line now also carries `at`, `encodeMs`,
-`applyMs` and `bytes`.
+Task T1568, step 1: measured and ranked. The first cut below, telling the desktop only what
+changed, is made (the renderer's pin q). The others are proposals. The measuring changed nothing in
+the framework but the `KIT_TRACE` recording, which is off unless asked for: its `trace-batch` line now
+also carries `at`, `encodeMs`, `applyMs` and `bytes`.
 
 The budget it is read against: at 120 frames a second there are 8.3 ms, the desktop keeps 4.2 of
 them, so an app has about 4 ms, processor and card together, in 99 frames of 100.
@@ -48,6 +49,8 @@ machines pick (see 3 below). One run, three rounds of each case, 36 cases, none 
 
 ## What was counted
 
+Counted before the first cut was made: what the desktop was told then is in the third and last points.
+
 - **The window's size does not change the processor's usual work.** The same tree (about 96 nodes)
   takes the same React, apply, commit and layout time at all three sizes. A list shows more rows in a
   larger window (110, 206, 317 nodes).
@@ -72,30 +75,32 @@ machines pick (see 3 below). One run, three rounds of each case, 36 cases, none 
 "Counted" is from the run above. "Read" is from the renderer's source at our pin, and not measured.
 "January" is the planned move of the renderer (`../renderer-upstream/2026-12-24.md`).
 
-### 1. A frame that is drawn whole need not be told whole
+### 1. Done: a frame drawn whole is not told whole
 
-- What the desktop needs to hear is what differs from the last picture shown, and the shapes of the
-  two frames say that. **Read, not run:** the renderer does this already, for desktop surfaces
-  (panels and popups) only: `PresentDamage`, in `rune-host/src/window/surface/damage.rs`. Frames are
-  still drawn whole; each is compared with the last one shown, and one pixel is told when nothing
-  changed.
-- Saves, for every frame drawn whole in which little changed (2 and 3 below): the desktop draws the
-  part and not the window, and a blur over the window is not made again. The app's own card time
-  stays. No picture is kept, so no memory (5120x2880 would be 56 MiB).
-- Costs: comparing and copying the frame's shapes on the processor, 128 bytes each, about 220 KB for
-  1,700. Under 0.1 ms is a guess. Upstream gave 0.53 ms a frame for its whole partial-drawing
-  planning when it turned that off for cards with their own memory; that included more.
-- Where: the renderer's. January: upstream's head (`fe9b5cfd5`, 2026-12-23) still does this for
-  desktop surfaces only, so it does not bring it.
+- A window that the card draws on Wayland compares each frame's shapes with the last one shown, each
+  shape where its scroll or loop puts it, and tells the desktop what differs, as panels and popups
+  did already. Frames are still drawn whole, and no picture is kept.
+- A frame is still told whole when that cannot be said: a window with a surface of its own, an
+  effect over a layer, a window drawn see-through as one, a change of size, and the frame after one
+  that did not reach the desktop.
+- Counted, on a hosted runner: a frame that changes nothing tells one pixel, typing 0 to 3 % of the
+  window, a flick by the wheel 21 % at 1200x800 and 5 % at 5120x2880.
+- It costs a comparison a frame, on the drawing thread: at most about 0.4 ms in the middle and
+  0.55 ms in the slowest frame in 100, for a flick in the largest window (about 2,000 shapes).
+- The `told` part of the behaviour check holds it (`packages/components/test/told.mjs`): the screen
+  after each step is the one told whole. It does not see a picture replaced in the renderer's cache
+  under the same id, or a lost frame.
+- January: upstream's head (`fe9b5cfd5`, 2026-12-23) does this for desktop surfaces only, so the
+  move has to carry it.
 
 ### 2. A frame that changes nothing is drawn whole
 
-- **Counted.** `unseen`: every frame draws 100 % of the window and tells the desktop 93 to 100 %,
-  with the reason `synthetic cold`. The desktop then draws all of it again, and any blur over it.
+- **Counted.** `unseen`: every frame draws 100 % of the window, with the reason `synthetic cold`.
+  Since cut 1 the desktop is told one pixel.
 - Why (read): the renderer keeps a picture of the last frame to draw over. A frame with nothing to
   draw never makes one, so while none exists each such frame is drawn whole. An app that has had a
   visible partial change holds one, until whole frames make the renderer let it go.
-- Saves beyond 1: the app's own card time for the window, for every such frame.
+- Saves: the app's own card time for the window, for every such frame.
 - Where: the renderer's. January: the rule is the same at upstream's head.
 
 ### 3. A small change is drawn whole on some kinds of card
