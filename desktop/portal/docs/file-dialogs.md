@@ -249,7 +249,7 @@ The service keeps one record for each request, in one place, changed by one task
 | **Files: canceled** | | ends, with 1 | ends, with 1 | |
 | **Files: `NotSupported`, `Failed`, an answer that breaks a rule, any other error of the bus** | | error | error | |
 | **Files: `Ending`** | | back to "not ready" | error | |
-| **Files ends** | error, unless it is the old one that was ending | error | error | goes on: the folder is held open |
+| **Files ends** | error, unless it is the old one that was ending, or one that was ready while the app's entry was still read: the next one is asked | error | error | goes on: the folder is held open |
 | **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
 | **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
 | **The look before it at the same disk stands still** | | | | error, at once |
@@ -361,7 +361,7 @@ The service keeps one record for each request, in one place, changed by one task
 - **The person's right to choose reading only,** for files and for folders: left at saving, changed to reading, not answered, answered with another word. No choice for an app that only shows files, one outside a sandbox, one with no entry, one that has the person's folder anyway, one of which Flatpak says nothing, and one whose entry is damaged; the journal names those of which nothing is known. An app that may only read the person's folder has the choice, and may save. An answer of Flatpak's with an error behind it. A Flatpak that hangs for four apps at the same time: each has its dialog after 5 seconds, and the next app has its choice.
 - An item that has changed: no choice comes back, and the dialog stays. Two choices, one after the other, in one dialog: the first folder is closed at once, and a late result of the first is not sent.
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
-- A Files that is quitting as the request comes: the next one gets it, and only that one. The same for a request beside it whose entry is still being read. A Files that ends as it starts. One that has given its name to a Files without dialogs, or to one that goes too.
+- A Files that is quitting as the request comes: the next one gets it, and only that one. The same for a request beside it whose entry is still being read, whether it says so or loses its name first. A Files that ends as it starts. One that has given its name to a Files without dialogs, or to one that goes too.
 - A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
 - **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry: the dialog comes after 5 seconds, without the choice, and the file is given to read only; a save beside it does not wait, Files is asked nothing over and over, and closed meanwhile the request ends at once. With four such entries, the next dialog comes after the same 5 seconds. A slow one that holds it for 0.3 seconds: the file is given to write, also for six apps at a stroke. Then they answer again, and are served.
 - 1,000 files in a folder that answers slowly: they arrive.

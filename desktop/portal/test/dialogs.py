@@ -836,20 +836,29 @@ def hands_on(desk):
     """What one Files has, and what waits, while the next one comes."""
     desk.entry("org.example.Slow", "X-Flatpak=org.example.Slow")
     desk.flatpak({"org.example.Slow": "sleep 2; echo hidden"})
-    desk.next = lambda: Files(desk, refusal="Ending")
-    asked, beside = Asked(desk, "SaveFile"), Asked(desk, app="org.example.Slow")
-    desk.until(lambda: desk.files and desk.files.dialogs)
-    ending, desk.next = desk.files, lambda: Files(desk)
-    desk.wait(0.3)
-    ending.end()
-    desk.until(lambda: desk.files is not ending and desk.files.dialogs)
-    check("a Files that quits, as the entry of one of two requests is still read: neither ends", (asked.result, beside.result, len(ending.dialogs)) == (None, None, 1), (asked.result, beside.result))
-    desk.until(lambda: len(desk.files.dialogs) == 2)
-    for one in desk.files.dialogs:
-        one.choose(desk.folder, "one.txt")
-    check("and the next one serves both", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
+    for is_name_first in (False, True):
+        desk.next = lambda: Files(desk, shows=False)
+        asked, beside = Asked(desk, "SaveFile"), Asked(desk, app="org.example.Slow")
+        desk.until(lambda: desk.files and desk.files.dialogs)
+        ending, desk.next = desk.files, lambda: Files(desk)
+        if is_name_first:
+            ending.give_up_name()
+            desk.wait(0.1)
+        ending.dialogs[0].fail("Ending")
+        desk.wait(0.3)
+        ending.end()
+        desk.until(lambda: desk.files is not ending and desk.files.dialogs)
+        when = f"a Files that quits, and {'loses its name before it says so' if is_name_first else 'says so first'}, as the entry of one of two requests is still read"
+        check(f"{when}: neither ends", (asked.result, beside.result, len(ending.dialogs)) == (None, None, 1), (asked.result, beside.result))
+        desk.until(lambda: len(desk.files.dialogs) == 2)
+        for one in desk.files.dialogs:
+            one.choose(desk.folder, "one.txt")
+        check("and the next one serves both", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
+        desk.files.end()
+        desk.files = None
+        desk.wait(1.1)  # an app is served one a second
 
-    first = desk.files
+    first = desk.files = Files(desk)
     asked, dialog = desk.show()
     desk.until(lambda: dialog.is_named)
     first.give_up_name()

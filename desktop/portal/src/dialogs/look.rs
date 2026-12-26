@@ -453,6 +453,9 @@ mod tests {
         for folder in ["/", "/usr", "/usr/share", "/etc", "/proc", "/tmp"] {
             assert!(!is_given(Path::new(folder), &home), "{folder}");
         }
+        // Home can also be reached through a disk that is mounted a second time.
+        let twice = rustix::fs::open(&home, OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).expect("Home");
+        assert!(!may_be_given(&twice, Path::new("/run/media/anna/DISK/user"), &home), "Home itself, whatever its path");
         // The account's folder can have a link above it, as /home is one to /var/home.
         let beside = Folder::new("beside");
         symlink(&account.0, beside.0.join("home")).expect("a link");

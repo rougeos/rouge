@@ -651,12 +651,14 @@ impl Dialogs {
         let is_starting = self.files.is_starting;
         let gone = std::mem::replace(&mut self.files, Files { owner, is_starting, ..Files::default() });
         self.gate.forget(|_, call| call == Call::Alive);
+        let was_ready = gone.is_ready;
         let Some(gone) = gone.owner else { return Ok(()) };
         let mut failed = Vec::new();
         for (id, open) in &mut self.requests {
             match &mut open.stage {
-                // It goes to the next one, but not for ever: not to one that ends at each start.
-                Stage::Waiting if open.old_files.take().as_ref() != Some(&gone) => failed.push(*id),
+                // It goes to the next one, but not for ever: not to one that ends at each start. What
+                // waits while this one takes requests waits for its app's entry.
+                Stage::Waiting if open.old_files.take().as_ref() != Some(&gone) && !was_ready => failed.push(*id),
                 // The bus answers for it as it goes. One that only gave its name away has a moment.
                 Stage::Asked(asked) if asked.owner == gone => {
                     (asked.is_last, asked.until) = (true, after(now, LAST_QUESTION));
