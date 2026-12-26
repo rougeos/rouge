@@ -557,6 +557,11 @@ impl Comp {
     }
 
     /// A window was moved by the person, by `by`: its modal dialogs go along.
+    /// The screens that a window and the dialogs that go along with it reach, a bit each.
+    pub fn screens_of_group(&self, w: &Window) -> u8 {
+        along(w).iter().fold(self.window_screens(w), |on, d| on | self.window_screens(d))
+    }
+
     pub fn dialogs_along(&mut self, w: &Window, by: Point<i32, Logical>) {
         if by == Point::default() {
             return;

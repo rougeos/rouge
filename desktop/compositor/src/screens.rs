@@ -2,9 +2,11 @@
 //! T985). One is made at the start; a headless compositor can add more. Whoever needs windows asks one of two questions, by its name:
 //! - **every window there is** ([`Comp::windows`]): a change of scale, the room, a window found by its
 //!   number;
-//! - **the windows in sight on a screen** ([`Comp::windows_shown`]): drawing, the pointer, the keyboard.
+//! - **the windows of a screen's pass** ([`Comp::windows_shown`]): what is drawn there and told of its
+//!   frames. A window is in the pass of each screen that any of it reaches ([`Comp::window_reach`]).
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
     ops::{Index, IndexMut},
     time::{Duration, Instant},
@@ -24,7 +26,7 @@ use smithay::{
 
 use crate::{
     render::FrameLog,
-    state::{Comp, Zone},
+    state::{Comp, WinData, Zone},
 };
 
 /// Which screen is meant: its place among the `SCREENS_MAX`, which another takes once it has gone,
@@ -114,6 +116,8 @@ pub struct ScreenState {
     pub round_shown: HashMap<u64, crate::frames::Cut>,
     /// The painter's pieces its last frame wanted (painter.rs).
     pub wanted: Vec<crate::painter::Key>,
+    /// Its pass is due, and drawn with the others that are (render.rs, `draw_due`).
+    pub is_due: bool,
 }
 
 impl ScreenState {
@@ -145,6 +149,7 @@ impl ScreenState {
             grip_tints: Default::default(),
             round_shown: HashMap::new(),
             wanted: Vec::new(),
+            is_due: false,
         }
     }
 }
@@ -297,9 +302,107 @@ impl Comp {
         self.space.elements()
     }
 
-    /// The windows in sight on `screen`, back to front. With one screen, and one desktop on it, that
-    /// is every window, those dragged past its edge too.
-    pub fn windows_shown(&self, _screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> + ExactSizeIterator {
-        self.windows()
+    /// The windows of `screen`'s pass, back to front. With one screen, and one desktop on it, that
+    /// is every window, those dragged past its edge too. With more, those that `mark_windows`
+    /// found to reach it, and those its last frame still had: a window that has left a screen is in
+    /// one more of its passes, which lets go of what that screen holds of it (its output above all,
+    /// without which it would hear of the other's frames only once a second).
+    pub fn windows_shown(&self, screen: ScreenId) -> impl DoubleEndedIterator<Item = &Window> {
+        let only = self.pass_of(screen);
+        self.windows().filter(move |w| only.is_none_or(|s| in_pass(w, s)))
     }
+
+    /// The screen whose windows a pass of `screen` asks for; none with one screen, which has all.
+    pub fn pass_of(&self, screen: ScreenId) -> Option<ScreenId> {
+        (!self.screens.is_one()).then_some(screen)
+    }
+
+    /// Before anything of a pass: which windows reach `screen`, as they are now.
+    pub fn mark_windows(&self, screen: ScreenId) {
+        if self.screens.is_one() {
+            return;
+        }
+        for w in self.windows() {
+            let reaches = self.window_screens(w) & screen.bit();
+            if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                let passes = &mut d.borrow_mut().passes;
+                passes.reaches = (passes.reaches & !screen.bit()) | reaches;
+            }
+        }
+    }
+
+    /// After a frame of `screen`: a window that no longer reaches it is in no further pass of it.
+    pub fn windows_passed(&self, screen: ScreenId) {
+        for w in self.windows() {
+            if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+                let passes = &mut d.borrow_mut().passes;
+                passes.showed = (passes.showed & !screen.bit()) | (passes.reaches & screen.bit());
+            }
+        }
+    }
+
+    /// The screens that any of a window reaches, a bit each (`ScreenId::bit`): the main one for a
+    /// window that reaches none, so that every window is some screen's.
+    pub fn window_screens(&self, window: &Window) -> u8 {
+        let Some(reach) = self.window_reach(window) else { return self.screens.ids().fold(0, |all, s| all | s.bit()) };
+        let on = self.screens.ids().filter(|&s| self.output_rect(s).overlaps(reach)).fold(0, |on, s| on | s.bit());
+        if on == 0 { self.main_screen().bit() } else { on }
+    }
+
+    /// The box of all that may be drawn of a window, in the plane: its surfaces with their
+    /// subsurfaces and popups, our bar, the shadow or the grips' tint around it, a full-screen
+    /// one's backdrop, and the pictures of its popups that are leaving. None: it has no place.
+    fn window_reach(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        let loc = self.space.element_location(window)?;
+        let geo = crate::shape::geometry(window);
+        let origin = loc - geo.loc + self.mode_offset(window);
+        let k = crate::app_scale::of_window(window);
+        let surfaces = crate::app_scale::rect_holding(
+            crate::shape::sane_rect(window.bbox_with_popups()),
+            crate::shape::sane_rect(window.geometry()).loc,
+            k,
+        );
+        let mut reach = Rectangle::new(origin + surfaces.loc, surfaces.size);
+        if let Some(backdrop) = self.mode_backdrop(window) {
+            reach = reach.merge(backdrop);
+        }
+        // Our bar, and what goes around it: a window that is zoomed or full screen has no
+        // shadow (frames.rs), so that one next to another screen is not that screen's.
+        let framed = self.frame_rect(window);
+        let around = framed.unwrap_or_else(|| Rectangle::new(loc, geo.size));
+        reach = reach.merge(around);
+        let is_shadowed = crate::mode::mode_of(window) == crate::mode::Mode::Normal
+            && (framed.is_some()
+                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).unwrap_or(0)) > 0);
+        if is_shadowed || self.grips_show {
+            let by = crate::frames::SHADOW_REACH_MAX as i32;
+            reach = reach.merge(Rectangle::new(
+                (around.loc.x.saturating_sub(by), around.loc.y.saturating_sub(by)).into(),
+                (around.size.w.saturating_add(2 * by), around.size.h.saturating_add(2 * by)).into(),
+            ));
+        }
+        if let Some(toplevel) = window.toplevel() {
+            for picture in self.leaving.places(toplevel.wl_surface()) {
+                reach = reach.merge(Rectangle::new(origin + picture.loc, picture.size));
+            }
+        }
+        Some(reach)
+    }
+}
+
+/// Which screens' passes a window is in, a bit for each.
+#[derive(Default)]
+pub struct Passes {
+    /// It reaches them, as of each one's last `mark_windows`.
+    reaches: u8,
+    /// Their last frame had it.
+    showed: u8,
+}
+
+/// Whether `screen`'s pass has the window.
+pub fn in_pass(window: &Window, screen: ScreenId) -> bool {
+    window.user_data().get::<RefCell<WinData>>().is_some_and(|d| {
+        let passes = &d.borrow().passes;
+        (passes.reaches | passes.showed) & screen.bit() != 0
+    })
 }

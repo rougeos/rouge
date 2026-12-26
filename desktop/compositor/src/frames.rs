@@ -207,7 +207,7 @@ impl Frame {
 /// one buffer of one cell for the whole compositor (the phase is the
 /// clock's, the same for every window), what it holds (the sheet's number
 /// and the phase; None: the still ring drawn in code), and whether its
-/// timer is armed.
+/// timers are armed.
 #[derive(Default)]
 pub struct Spin {
     copy: Option<SpinCopy>,
@@ -216,7 +216,8 @@ pub struct Spin {
     cursor_copy: Option<SpinCopy>,
     /// The phase of the frame being prepared (read once a frame).
     phase: u32,
-    pub timer: bool,
+    /// The screens whose next frame a timer asks for, a bit each.
+    pub timers: u8,
 }
 
 /// The shared cell: its buffer, its side in pixels, and the sheet and
@@ -294,6 +295,7 @@ impl Comp {
     /// `scale` (before each frame; asks the painter for what is missing).
     pub fn frames_prepare(&mut self, screen: ScreenId, scale: f64) {
         self.leaving_prepare();
+        self.mark_windows(screen);
         self.frame_draws.clear();
         let s120 = (scale * 120.0).round() as u32;
         // Front to back, and the pointer before them: past the number of
@@ -301,6 +303,7 @@ impl Comp {
         // furthest behind go without (T867). What is drawn over what is not
         // decided here (render.rs).
         let windows: Vec<Window> = self.windows_shown(screen).rev().cloned().collect();
+        self.screens[screen].frames.windows = windows.len();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
@@ -364,17 +367,17 @@ impl Comp {
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
-        if spinning && !self.spin.timer {
+        if spinning && self.spin.timers & screen.bit() == 0 {
             let wait = self.frame_duration(screen);
             let timer = smithay::reexports::calloop::timer::Timer::from_duration(wait);
-            self.spin.timer = self
-                .handle
-                .insert_source(timer, |_, _, state| {
-                    state.spin.timer = false;
-                    state.schedule_redraw();
-                    smithay::reexports::calloop::timer::TimeoutAction::Drop
-                })
-                .is_ok();
+            let set = self.handle.insert_source(timer, move |_, _, state| {
+                state.spin.timers &= !screen.bit();
+                state.schedule_redraw_on(screen.bit());
+                smithay::reexports::calloop::timer::TimeoutAction::Drop
+            });
+            if set.is_ok() {
+                self.spin.timers |= screen.bit();
+            }
         }
     }
 
