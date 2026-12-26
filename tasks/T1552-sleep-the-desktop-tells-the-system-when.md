@@ -1,11 +1,11 @@
 ---
 id: T1552
 title: Sleep: the desktop tells the system when nobody is there
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T13:44Z
+updated: 2026-12-26T16:53Z
 parent: T090
 ---
 
@@ -40,3 +40,13 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
   - No file, or something else in it: as never, with one line in the log.
   - Test images say never.
 - 2026-12-26T13:44Z The base system's half is settled: a file says after how many seconds without input the desktop reports that nobody is there, or never. The desktop counts from the last input, or from the end of what kept the screen on. Built after the lock with the password is on main.
+- 2026-12-26T16:15Z started
+- 2026-12-26T16:15Z Started, on top of step 3 of T426, whose connection to the login service it uses. A proposal for the case of a desktop that hangs is with the OS: watched by its unit only while it says that nobody is there.
+- 2026-12-26T16:21Z Agreed with the OS, and written on kit/t1552-nobody-there (727de03cd); the first trial runs, with seven deliberate faults.
+  - The login service is told after the time in the file, and at once after a wake that nobody follows. A new number in the file moves the wait; only an input takes back what was said.
+  - While that stands, and only then, the compositor's unit is watched: 5 minutes without a sign of life, one a minute. That a hung program is ended by it and started anew was seen with a stand-in under a real service manager.
+  - It lands after step 3 of T426, whose connection it uses.
+- 2026-12-26T16:34Z Trial gh-51974971455: 450 unit tests, and the new check green once (with the three beside it) and red once by a fault of its own: two pretended sleeps came faster than the word of the first was read. Separated. The next trial runs it five times and puts seven faults in (gh-51976026306).
+  - The words to the service manager were tried under a real one with a stand-in: watched only from the word on, off again with 0, a hung program ended and started anew.
+  - It is on the session's page as point 8 of the compositor's contract.
+- 2026-12-26T16:53Z Trial gh-51976026306: each of the seven faults is caught by the line meant for it, and 450 unit tests pass. The check was red in three of its five runs without a fault, for two faults of its own kind: a clock started after the change instead of before it, and a file read twice where a disk changes its time stamp after it was put in its place. Both repaired; ten runs in a row are under way (the next job).

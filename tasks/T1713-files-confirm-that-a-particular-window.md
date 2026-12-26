@@ -1,11 +1,11 @@
 ---
 id: T1713
 title: Files — Confirm that a particular window presented a change
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:03Z
+updated: 2026-12-26T16:56Z
 parent: T1709
 ---
 
@@ -37,3 +37,10 @@ The shared batch behavior is useful for callers timing the first change. Identif
   - Left: the generated list of the interface, x86_64 and our own desktop, which the build's whole runs cover.
 - 2026-12-26T16:03Z checked: Use two windows changed in the same batch. Check both draw orders, including the non-target drawing while the target is covered. Only the requested window can confirm presentation.
 - 2026-12-26T16:03Z checked: Explain what happens on a dropped frame, expiry, close and replacement. A lost window or an unrelated draw must not confirm the selection. Give Apps a small supported example and preserve the ordinary first-window notification.
+- 2026-12-26T16:13Z The generated list of the interface is right now: it is what the code makes (gh-51972672770). The one number that I had put in by hand was one too high. In the twenty-ninth build, whose whole runs have started.
+- 2026-12-26T16:30Z The whole runs found one line that the linter refuses (host.rs: a value that is only read as the object goes). Repaired, with no change in what it does; the linter is clean on the whole tree and the several-windows part is green (gh-51974920806). The second round of whole runs is on kit/joint-gg-6.
+- 2026-12-26T16:56Z done
+
+## Result
+
+On main in 8b0799f57. An app asks whether one of its windows has shown a change, and only that window's own drawing answers. A window that is covered, closed or gone answers that it was not shown. Whole runs: kit 51975667918 and desktop 51973559755, both processor types and macOS, no failure.

@@ -1,12 +1,11 @@
 ---
 id: T1696
 title: Motion: an entrance goes on drawing after it has ended
-status: in-progress
+status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:07Z
-blocked: Finished; waits for the coordinator's build (the twenty-ninth or the thirtieth)
+updated: 2026-12-26T16:56Z
 parent: T1596
 ---
 
@@ -65,3 +64,8 @@ Frames that show nothing new cost power, and they take time from the frames that
   - Finished on my side: 4c9cfe232 on kit/t1696-presence-end, from the joint head 143e96265. All checks ran on arm64 with the software painter; the full run is the coordinator's build.
 - 2026-12-26T16:02Z blocked: Finished; waits for the coordinator's build (the twenty-ninth or the thirtieth)
 - 2026-12-26T16:07Z The coordinator has it in the twenty-ninth build's tree.
+- 2026-12-26T16:56Z done
+
+## Result
+
+On main in 55420eff9. An entrance asks for no more frames once nothing new can be seen of it. Checked with and without blur on both processor types (kit 51975667918), and seen red without the repair.

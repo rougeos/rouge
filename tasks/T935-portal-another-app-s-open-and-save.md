@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:57Z
+updated: 2026-12-26T16:56Z
 blocked: waiting for the coordinator to take the service's half (48cd1d550) into the joint tree; the last item then waits for the framework's half of folders and rights, the notice on the screen (T1599) and the dialog in Files (T659)
 ---
 
@@ -287,3 +287,4 @@ Lean: 1
 - 2026-12-26T15:55Z The merged head 48cd1d550 is read and taken into the twenty-ninth build. Its own changes are two sentences and the line on which file offers the dialogs.
 - 2026-12-26T15:57Z The merged head 48cd1d550 is green (hosted job gh-51970649026, arm64): the portal's whole check, and both halves together with main's framework; it is with the coordinator for the joint tree
 - 2026-12-26T15:57Z blocked: waiting for the coordinator to take the service's half (48cd1d550) into the joint tree; the last item then waits for the framework's half of folders and rights, the notice on the screen (T1599) and the dialog in Files (T659)
+- 2026-12-26T16:56Z The service's half is on main in a577f74ed: what the person chose, for reading alone or for saving, reaches the app and nothing more does. Whole runs: desktop 51973559755, the portal's part 485 checks, no failure. The dialogs are still offered to nobody: that waits for the other half (T1718), for T1701, and for Files' own work.
