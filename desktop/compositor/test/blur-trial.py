@@ -6,7 +6,8 @@ A small window that draws in every refresh behind one large translucent window
 
   kept    the desktop as it is: a blur is made again when what is behind changed
   every   the kept picture off: every blur made again in every frame drawn
-  old     as `every`, the blur made the way before T1563, to be held against it
+  asks    as `every`, the driver asked for everything anew at each blur, as before T1563
+  old     as `asks`, the blur made with the last step it had before T1563 too
   none    the material off: the floor to subtract
 
 and one table of what the compositor measured (`card_times`): for each step the
@@ -49,7 +50,8 @@ _spec.loader.exec_module(hc)
 
 STEPS = ("behind", "halve", "double", "last", "picture", "frame")
 # (name, the material drawn, the kept picture off, the old last step)
-SETTINGS = (("kept", True, False, False), ("every", True, True, False), ("old", True, True, True), ("none", False, False, False))
+# Name, materials drawn, blurred in every frame, the old last step, the driver asked anew.
+SETTINGS = (("kept", True, False, False, False), ("every", True, True, False, False), ("asks", True, True, False, True), ("old", True, True, True, True), ("none", False, False, False, False))
 
 
 class Trial:
@@ -145,8 +147,8 @@ class Trial:
         behind, probe = self.open_windows()
         try:
             rows = {}
-            for name, drawn, reblur, last_step in SETTINGS:
-                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step)
+            for name, drawn, reblur, last_step, each_time in SETTINGS:
+                self.ask(cmd="set_material", on=drawn, reblur=reblur, last_step=last_step, each_time=each_time)
                 time.sleep(1.0)
                 steps, frames, blurs = self.measure("steps", seconds, fast)
                 one = self.measure("one", seconds, fast)[0]
@@ -154,7 +156,7 @@ class Trial:
             return rows
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False)
+            self.ask(cmd="set_material", on=was_drawn, reblur=False, last_step=False, each_time=False)
             self.close(behind, probe)
 
 
