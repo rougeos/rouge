@@ -25449,6 +25449,9 @@ def held_pictures(renderer, target, work):
             pr.p.kill()
             pr.close()
         stop(comp, log)
+        import re as _re
+        for l in [l for l in open(os.path.join(rt, "wayland-held.log")).read().splitlines() if "T1573DBG" in l or "WARN" in l or "not finished" in l][:12]:
+            print("    LOG " + _re.sub(r"\x1b\[[0-9;]*m", "", l)[:220], flush=True)
 
     # The start of a pass looks at what is held: with no wake at all (the check's), a picture
     # that is finished is in the next pass, which the other app's animation brings.

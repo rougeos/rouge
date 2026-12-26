@@ -7,19 +7,4 @@ cargo clippy --locked --release --all-targets -- -D warnings > /tmp/clippy.log 2
 echo "=== CLEAN"
 run held_pictures
 grep -E '^(PASS|FAIL|UNJUDGED)|Traceback|^    |Error' /tmp/run.log | head -90
-echo "=== OTHER STEPS WITH VGEM LOADED"
-run run,protocol,stage1,buffer_format
-grep -E '^(FAIL|UNJUDGED|PASS:)|Traceback|dmabuf' /tmp/run.log | head -30
-fault() { # name, file, old, new
-  echo "=== FAULT $1"
-  python3 -I -c 'import sys; p, o, n = sys.argv[1:]; s = open(p).read(); assert o in s, o; open(p, "w").write(s.replace(o, n, 1))' "$2" "$3" "$4" || { echo "fault not put in"; return; }
-  if build; then run held_pictures; grep -E '^(FAIL|PASS:)|Traceback' /tmp/run.log | head -20; fi
-  git checkout -q -- src
-}
-fault no-blocker src/ready.rs 'add_blocker(surface, self.held.all[at].ready.clone());' ''
-fault never-cleared src/ready.rs 'o.ready.signal();' ''
-fault subsurface-not-held src/ready.rs 'let Some(client) = surface.client() else { return };' 'if smithay::wayland::compositor::is_sync_subsurface(surface) { return }; let Some(client) = surface.client() else { return };'
-fault no-look-at-the-pass src/render.rs 'self.take_finished_for_pass();' ''
-fault ack-read-from-role src/mode.rs 'let acked = drawn_serial(tl);' 'let acked = with_states(tl.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.last_acked.as_ref().map(|c| c.serial))));'
-fault no-end src/ready.rs 'self.end_for_holding(&client);' ''
 echo "job done"

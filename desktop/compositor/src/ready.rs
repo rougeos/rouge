@@ -84,6 +84,9 @@ impl Comp {
             Some(BufferAssignment::NewBuffer(buffer)) => get_dmabuf(buffer).ok().cloned(),
             _ => None,
         });
+        if let Some(p) = &picture {
+            eprintln!("T1573DBG {:?} finished={} planes={}", surface.id(), is_finished(p), p.num_planes());
+        }
         let Some(picture) = picture.filter(|p| !is_finished(p)) else { return };
         let Some(client) = surface.client() else { return };
         let at = match self.held.all.iter().position(|o| o.client == client && o.picture == picture) {
