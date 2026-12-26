@@ -47,6 +47,36 @@ fn every_line_a_document_can_hold_is_read_back() {
     }
 }
 
+/// Every line of up to five of the pieces that marks are made of, as text of each kind, and as a
+/// line of a string that comes from an app.
+#[test]
+fn no_character_of_a_mark_is_lost() {
+    const PIECES: [&str; 10] = ["-", " ", "[", "]", "x", "1", ".", "\\", "  ", "a"];
+    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(1), TODO, Line::Task { level: 2, done: true }];
+    let mut lines = vec![String::new()];
+    let mut from = 0;
+    for _ in 0..5 {
+        let to = lines.len();
+        for at in from..to {
+            for piece in PIECES {
+                lines.push(format!("{}{piece}", lines[at]));
+            }
+        }
+        from = to;
+    }
+    for line in &lines {
+        for kind in kinds {
+            let d = Document { text: format!("{line}\n{line}\nend"), lines: vec![Line::Text, kind, Line::Text] };
+            let marked = Document::write(&d.text, &d.lines);
+            assert_eq!(Document::parse(&marked), d, "{line:?} as {kind:?}, written {marked:?}");
+        }
+        let given = Document::parse(&format!("Title\n{line}"));
+        let marked = Document::write(&given.text, &given.lines);
+        assert_eq!(Document::parse(&marked), given, "{line:?} from an app, written {marked:?}");
+        assert_eq!(Document::write(&Document::parse(&marked).text, &given.lines), marked, "{line:?} written twice");
+    }
+}
+
 #[test]
 fn an_offset_goes_to_the_string_and_back() {
     let marked = "Tïtle\n- one\n  10. two\n\\- three\n";
