@@ -51,6 +51,7 @@ pub mod row_keys;
 pub mod scroll_fade;
 pub mod edge_fade;
 pub mod shell;
+pub mod show_requests;
 pub mod stuck;
 pub mod style;
 pub mod styles;

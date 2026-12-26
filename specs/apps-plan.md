@@ -6,13 +6,13 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 
 ## 26 December review (T1625)
 
-1. **Protect work on disk.** Write each transfer to SQLite before the engine runs it. Derive open windows, their sidebar widths and transfer status from the database. T1637 connects a committed request and a separate claim to the current queue (T881). Keep uncertain outcomes available without assuming a transfer can resume. OS T1632 measures space for a final write on a full account (T1207).
-2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action.
-3. **Fix the active previews.** Redesign T797 around one transfer, its speed and a dock at the foot of the sidebar. Review the motion of the shared progress bar with Kit (T804). Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
-4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing, discovery and the name of the store (T508). Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
-5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
-6. **Follow the platform changes.** Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
-7. **Recover the missing reports.** Review the local days of 24 and 25 December separately (T1328, T1623).
+1. **Protect work on disk.** Write each transfer to SQLite before the engine runs it. Derive open windows, their sidebar widths and transfer status from the database. T1637 landed the request and the separate claim in c2ec25a2f. T1682 reads committed progress and uncertain results across windows. T1689 shows the two locations after an interruption (T881). Keep uncertain outcomes available without assuming a transfer can resume. OS T1632 found that a reserve file can lose the freed space to a competing writer. Review a separate preallocated database for window state (Q538, T1207). Keep transfer records in backed-up data. Kit T1694 covers the crash on a full account. T1695 confirmed that a refused claim starts no work and an unsaved result stays uncertain.
+2. **Recheck what has already shipped.** T1624 landed Kit’s approved 24 point Files rows (T642) with T1446, T1462 and T1472. Check the installed window at the new height. Files now gives its first new window the placement ID of the one closed last, independently of the folder (022b60835, T1490, D245). The staged browser in T1706 reopened at the same size and position. Check the installed one on T1711. The current launcher opens one browser. T1709 adds New Window and covers both close orders and the restore of two windows. Kit T1715 tracks a delayed Open reply that can name a replacement window. T1713 checks which window has drawn the selected row. OS T1704 updates the installed checks for Kit’s database lock. T1684 joins the desktop’s window IDs to saved folders on restart, for Kit to integrate with T1509. T1678 needs the desktop to confirm when a saved window can no longer be offered (T426, T1509). The navigation tests now wait for a visible listing (T1532). Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action. T1648 landed the watch fix in c2ec25a2f. The original timeout on a busy Mac remains unexplained.
+3. **Fix the active previews.** Redesign T797 around one transfer, its speed and a dock at the foot of the sidebar. Use the shared progress bar from T804 on the next iteration. Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
+4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing and discovery in the Store (T508). The owner has the naming comparison in T1667. Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
+5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644) with Kit’s new second choice (T1664), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Kit T1670 covers the row under the pointer. The first column alignment in T1133 matches Kit T1671 on main. Review T866 with Kit’s empty state.
+6. **Follow the platform changes.** Give Kit the first browser window’s requirements (T503). Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
+7. **Reports.** The [24 December](../reports/2026-12-24/apps.md) and [25 December](../reports/2026-12-25/apps.md) reports are back on the board (T1328, T1623).
 
 ## Order of work
 
@@ -29,12 +29,12 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
    - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
    - T1443 confirmed that an update can leave the old build open. Check the current installed list to see whether the old build has exited.
-   - The Store page rereads installed versions on return (T1375). For an exit while the page stays open (T1445), OS T1448 needs to tell Store when a new reading will reflect the change.
+   - The Store page rereads installed versions on return (T1375). T1652 covers an exit while the page stays open (T1445). Follow the open builds reported by OS T1448 through Kit T1527. A missing reading cannot confirm that an app closed.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
-   - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
+   - T1461 reproduced an understated rate after a stall. T1462 keeps the first count after the stall in the shared meter.
    - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
    - T1478 checks whether stopping one of two copies leaves both originals and reports the correct result for each destination.
    - T1480 distinguishes a pending Stop request from a confirmed stop or a skipped conflict. Keep the other copy’s rate visible.
@@ -53,23 +53,24 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 
 The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.md). An approved screen still needs its live controller, an installed launch and a check of what appears.
 
-- **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Refresh the SQLite search index in the background (T892). Compare existing catalog readers first (T1003). Verify direct screenshot loading before moving it to a registry endpoint (T893). Show Update Now and ask first if apps need to close (T1338).
+- **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Refresh the SQLite search index in the background (D538, T892). T1700 compared identical fields on generated listings. Check representative catalogs with the system library in the image before choosing a reader (T1003). T1697 kept the previous listings searchable until a complete replacement was ready. T1705 showed that two different catalogs can share the same name, path and date. OS T1707 identifies a source and its catalog offline. T1716 reused an unchanged source but could read the wrong catalog if a link changed twice during the import. T1719 checks that listings and icons come from one fixed directory whose version still matches. Kit T1699 covers a missed background change when a local write follows. Verify direct screenshot loading before moving it to a registry endpoint (T893). The Update Now controller landed in c2ec25a2f. T1708 confirmed that Update Now took over one existing automatic update on the arm64 service. Show the running group in T508 (T1338). Ask first if apps need to close.
   - T1470 traces a search and selected app on return while the catalog changes.
   - T1472 binds a press to the exact result in the current search. Use the selected source for the page even when another source offers the same app.
-- **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
+- **Settings (T498).** Connect battery, power and updates to the T372 layout. Show separate idle sleep times for battery and mains power (D430). Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
   - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
-  - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
-- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Expand an app to quit a single copy or use the group action with a count (T1148, Kit T1151).
+  - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Kit T1041 supplies the Show in Files protocol. T1710 connects the Files session to it. Compare both identities and confirm the selected row after presentation. With two windows, we need to know which one drew the row (Kit T1713).
+- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Expand an app to quit a single copy or use the group action with a count (T1148). Kit provides the launch information and actions (T1151) and the disclosure in Table (T1661).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
   - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
   - T1469 traces the selected app through a search, removal and exit.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). Defer a second recovery file (T977).
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
   - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
-- **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
+- **Cosmos (T503).** Plan a standalone browser download alongside Apple ecosystem support (D544, T1663). Review Kit’s web view proposal (T1656, T1658) against the first window. Open a page, follow a link and return using the same tab. Keep the navigation state independent of the choice between side and top tabs. Compare the two layouts with the owner and record support on Linux, macOS and Windows (D69).
+- **Onboarding (T497).** Derive progress from saved answers and explicit skips. Use [the computer’s answers](../os/docs/computer-answers.md) for language, keyboard, time zone and name. A missing list leaves progress unknown. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
 ## Files and Preview
@@ -80,12 +81,12 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 and T1052 keep a matching name and kind in an open window. D517 governs reopening.
-  - T1425 checks list, grid and column thumbnail sizes against the image’s JPEG and PNG readers while Quick Look holds the selected picture.
+  - T1425 checked thumbnail sizes with the image’s JPEG and PNG readers while Quick Look held the selected picture. T1703 followed the mounted List through the image’s decoder. At 1× and 2× the first correct thumbnail arrived in 80–83 ms from mount. Check the installed window separately.
   - T1433 measures the proposed 32 MiB thumbnail allowance as browsing switches between all three sizes.
   - T1437 checks the original before cached pixels reach a row. Use the retention policy in D533.
   - T1439 measures outstanding pixel buffers when two windows keep scrolling while the thumbnail store is slow.
   - T1442 checks that leaving a folder releases the original even when a thumbnail lookup has yet to answer.
-- **Navigate and edit.** Follow standard folders (T658), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
+- **Navigate and edit.** Follow standard folders (T658), let people replace sidebar favorites (T1690), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.
 - **Manage apps.** Before moving an app to Trash, offer to keep or delete its data (T771). The current service keeps data. Require OS T770 and Kit T1331 before offering deletion. Check that an authorized recovery copy stays on its original open file (T1155).
   - T1444 checks what the removal question can rely on when the installed version changes while an older copy is open.
   - T1446 separates support for removing data from a missing size. Keep both choices explicit when the service supports them.
@@ -100,11 +101,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 still needs the Kit window interface for Preview placement (T1367).
-- T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
-- T1388 also needs the live account storage reader (T1384, Kit T1379). Settings can calculate app totals from a separate inventory today.
+- T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.
+- T1408 covered 57 entries across 18 registered designs. When adopting T524, T658, T659, T771, T866, T875 or T1133, keep the current Files launcher. Their earlier launchers lack the desktop placement ID. T1363 handles single-line names in both directions.
+- T1388 verified the Settings calculation (T1384) on Kit’s published storage types (T1379). The live account report still depends on T803.
 - T1435 landed in efb00ccaa. Open refuses stale rows (T1427, T1432). Thumbnail reads check the original, saves stay bounded and switching folders releases the original (T1437, T1439, T1442). The image still needs the Open fix.
-- Check T1446 on the accepted Files revision. Keep the sender’s support for deleting data separate from whether its size is known.
+- T1446 keeps app data on the current service. Only offer both choices when the sender supports them. T1462 and T1472 landed alongside it in 0fbfabbdb.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
   - T1468 recovered another 651 MiB and verified all five replays. The failed viewer trial is preserved.
@@ -116,5 +117,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 ## Later work
 
 The [productivity suite](17-first-party-apps.md#productivity-suite) adds a word processor, a spreadsheet editor and a presentation app (T1635). Before choosing default formats, test whether editing and saving DOCX, XLSX and PPTX preserves the rest of each file (T1636, Q536). The order among these three apps is open.
+
+Start the video player with [local playback](17-first-party-apps.md#video-player) (T504). Then explore connecting to Plex or Jellyfin to browse a library (T1685). Keep local files usable offline.
 
 Coordinate Terminal with development environments (T507, T742), the agent manager with usage reporting and system actions (T746–T748), and the bootable USB tool with OS (T745). See the [original starting points](apps-work-log.md#starting-points-from-t387) for the remaining apps. Confirm the com.rougeos namespace before release ([D227](../decisions/D227-app-ids-under-com-rougeos.md)).

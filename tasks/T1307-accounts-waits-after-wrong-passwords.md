@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:35Z
+updated: 2026-12-26T15:27Z
 parent: T1276
 ---
 
@@ -13,15 +13,17 @@ parent: T1276
 
 Somebody who guesses passwords has to wait longer and longer, and never for ever.
 
-Two counts for each account, one for signing in and one for the lock screen, kept in the machine's own area. A count is written before the answer is given, so that cutting the power saves no try.
+One count for each account, for signing in and for the lock screen together, kept in the machine's own area. So a restart gives no new tries. A count is written before the answer is given, so that cutting the power saves no try.
 
-The numbers are the owner's: question 2 of desktop/compositor/docs/proposals/lock-and-sign-in.md, and question 4 of spec 26 section 15. It has to be there before a real person uses the sign-in screen.
+The waits are the owner's (2026-12-26, T1276): "Yes. We can be strict and follow a mac's timing. 8h max sounds reasonable." Three free tries, then 1, 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours for each one after that.
+
+The recovery key is looked at while a wait runs, too: whoever holds it does not wait. It cannot be guessed, so a wrong one is not counted. Such checks go one at a time, as every check.
 
 ## Done when
 
-- [ ] The owner has chosen the numbers
+- [x] The owner has chosen the numbers
 - [ ] Too early is refused without a check, also after a restart and after a power cut right behind a wrong try
-- [ ] A right password sets its count back; the lock screen's count never keeps somebody from signing in
+- [ ] A right password or recovery key sets the count back; only the compositor and the sign-in screen can add to it, so nobody shuts a person out from elsewhere
 - [ ] Both outside harnesses have read it
 
 ## Log
@@ -29,3 +31,12 @@ The numbers are the owner's: question 2 of desktop/compositor/docs/proposals/loc
 - 2026-12-26T12:35Z The owner settled the waits on 2026-12-26 (T1276): "Yes. We can be strict and follow a mac's timing. 8h max sounds reasonable."
   - Three free tries, then 1 minute, 5 minutes, 15 minutes, 1 hour, 3 hours, and 8 hours for each one after that. It never gives up for good. A restart begins the running wait again.
   - This replaces 30 seconds, 1, 5 and 15 minutes.
+- 2026-12-26T12:45Z reworded the goal; it was:
+  - Somebody who guesses passwords has to wait longer and longer, and never for ever.
+  - Two counts for each account, one for signing in and one for the lock screen, kept in the machine's own area. A count is written before the answer is given, so that cutting the power saves no try.
+  - The numbers are the owner's: question 2 of desktop/compositor/docs/proposals/lock-and-sign-in.md, and question 4 of spec 26 section 15. It has to be there before a real person uses the sign-in screen.
+- 2026-12-26T12:46Z reworded item 3 of 'Done when'; it was: A right password sets its count back; the lock screen's count never keeps somebody from signing in
+- 2026-12-26T12:46Z checked: The owner has chosen the numbers
+- 2026-12-26T12:46Z One count instead of two, on the desktop's proposal: the owner was told "Restarting gives no new tries", and with two counts a restart would give three.
+  - The recovery key is tried also during a wait, on its proposal. Both outside readers look at that part.
+- 2026-12-26T15:27Z OS coordinator: one measurement more for this piece: how long the lock screen waits for its connection while another program connects to the same socket again and again.

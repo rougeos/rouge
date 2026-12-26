@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, refuseUnknownFields, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["com.rougeos.Dock", "com.rougeos.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -46,6 +46,9 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
   assert.throws(() => withApp({ hasSurfaces: false }, readDeclaration), /hasSurfaces is false only/);
   assert.throws(() => withApp({ hasWindow: false, hasSurfaces: "no" }, readDeclaration), /hasSurfaces must/);
+  // Whether the canvas lists the package's entries (T1654): a field, so packaging takes it.
+  assert.throws(() => withApp({ isListedInCanvas: "no" }, readDeclaration), /isListedInCanvas must/);
+  assert.doesNotThrow(() => refuseUnknownFields("package.json", { isListedInCanvas: false }));
   // The compositor's feed, only for a piece that asks (T431).
   assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true }, readDeclaration).readsShellFeed, true);
   assert.throws(() => withApp({ readsShellFeed: true }, readDeclaration), /readsShellFeed is only for a piece/);
@@ -55,6 +58,11 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
   assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
+  // Who locks the screen, asked for on that feed (T1516).
+  const locks = { hasWindow: false, readsShellFeed: true, locksScreen: true };
+  assert.equal(withApp(locks, readDeclaration).locksScreen, true);
+  assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...locks, locksScreen: "yes" }, readDeclaration), /locksScreen must/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");

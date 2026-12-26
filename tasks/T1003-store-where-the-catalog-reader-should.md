@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:31Z
+updated: 2026-12-26T15:11Z
 parent: T508
 ---
 
@@ -40,6 +40,11 @@ Lean: 1
 - 2026-12-26T12:31Z agent: Yes, Flatpak already downloads the catalogs and uses the system AppStream library to search them. Its search combines sources and leaves out details such as the full description and icons. Our existing system reader checks one app at a time.
   - The prototype would ship with the Store. I compared two ways of packaging it too early. Those timings don’t show that we need another program.
   - I’ll compare the system library with extending our existing reader to fill the SQLite index in T892. The library understands more fields but expands the entire catalog in memory. Our two samples were about 50 and 54 MB each. I’ll leave packaging open until we measure both options.
+- 2026-12-26T14:53Z agent: Flatpak can keep downloading the catalogs. Its AppStream library can also give the Store the publisher, categories and icon sizes. The trial reader we wrote still lacks those fields.
+  - On a generated catalog of 3,428 app builds, the library used about 264 MiB while reading. Our streaming prototype used about 2 MiB. Both returned the same basic listings and SQLite kept the previous index if we canceled an update.
+  - Those figures cover only the readers. The importer still holds the whole result. I’ll keep the packaging choice open until we can compare the same fields on a published catalog with the library version in the image.
+- 2026-12-26T15:11Z agent: I extended the streaming trial to include publisher, categories, descriptions and icon sizes. Both readers returned identical details for 3,428 generated listings. The reader alone used about 2 MiB for streaming and 264 MiB for the system library. In two sets of runs the median times were 41–61 ms and 110–164 ms.
+  - The smaller cases show the cost of maintaining our own reader. Two mistakes surfaced in the prototype. The readers still disagree on language fallback and some incomplete entries. I’m keeping the choice open until we can check representative catalogs with the library version in the image.
 
 ## Done when
 
@@ -62,3 +67,15 @@ Lean: 1
   - The signed Store still needs T516 access and a way to associate each read with its matching icons across replacement. No packaging choice or installed measurement was made.
 - 2026-12-26T12:31Z Read the review against the pinned Flatpak and AppStream sources and the current Store interface. The existing system helper limits address space to 16 MiB. The two sample XML files exceed that even before parsing.
   - Compare the same per-source, per-branch fields from both readers and measure peak memory, elapsed time and cancellation through publication into SQLite. Sent to OS, Kit and the Flatpak coordinator.
+- 2026-12-26T14:43Z Started a comparison of the two catalog readers using the same sample listings. Measuring how long they take to read and publish into a scratch SQLite index, how much memory they use and what the Store would show after cancellation.
+- 2026-12-26T14:44Z Found system AppStream 1.1.3 and headers on the local arm64 Linux build machine. T989’s recorded public catalog files are absent at both original T516 paths. Looking for matching copies using the recorded hashes and checking the offline streaming build.
+- 2026-12-26T14:46Z The exact samples were cleaned up with T516. Rebuilt the unchanged T989 reader offline for arm64 Linux beside the installed AppStream 1.1.3. The OS source pin is 1.1.6.
+  - The old generated T989 stress fixture is deliberately sparse. AppStream refused it for missing essential tags. Keeping that case and preparing a valid generated catalog at the size and row count of the earlier public example.
+- 2026-12-26T14:49Z Both Linux readers found 3,428 desktop records in the same generated source of 4,900 components, 54,441,569 XML bytes. The library returns all cached icon sizes, scale, publisher, category IDs and description markup. T989 returns the first cached icon leaf, plain description and no publisher or categories.
+  - A locale check found a real difference between fr-CA and fr_CA in XML. Both matched fr-CA exactly. Only T989 normalized the underscore spelling, where the library used base French. Checking branch selection and SQLite publication next.
+- 2026-12-26T14:51Z Generated arm64 Linux trial complete. Three runs per reader on the same 54.44 MB of XML gave medians of 68 ms and 1.9 MiB for T989 versus 181 ms and 264 MiB for AppStream. Exporting fewer fields barely changed AppStream memory. Reader peaks exclude the separate importer.
+  - With the actual Store matcher, both readers kept stable and preview builds distinct across sources. The library supplied category IDs, developer and typed icons that the trial lacks. SQLite write plus commit medians were 44 and 48 ms. Rolling back at the halfway point or immediately before commit left all four previous builds visible to another connection. Successful publication replaced all 3,428 at once.
+  - Stopping the isolated reader after 10 ms took under 1 ms in these runs. Already emitted partial data was discarded. In-process cancellation, real public inputs, the shipped 1.1.6 library, target access and packaging remain open. Sent the offline replay and limits for coordinator review.
+- 2026-12-26T14:53Z Replayed the comparison with both readers and the Store’s branch selection. All 3,428 generated listings agreed on common fields. Cancellation before commit kept the previous four entries and the other source unchanged.
+  - Median reader times varied with load. Streaming took 68 and 108 ms across the two runs and the full library took 181 and 346 ms. Peak reader memory stayed near 2 and 264 MiB respectively. The separate import process still held the full reply in memory.
+- 2026-12-26T15:11Z T1700 measured identical listing fields on the large generated input, with the library using roughly 264 MiB and the expanded streaming reader about 2 MiB. Smaller inputs disagreed on locale fallback, handling missing IDs, publisher and icon names. Check the image’s library with representative data before choosing.

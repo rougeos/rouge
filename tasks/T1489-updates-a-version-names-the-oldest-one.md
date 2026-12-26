@@ -5,8 +5,8 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:24Z
-blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T15:01Z
+blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 ---
 
 ## Goal
@@ -71,3 +71,5 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - Not run: any build or update part.
 - 2026-12-26T12:24Z The second outside reading is done, and its six points that hold are repaired, read and on the joint branch. A version that must not be skipped is now itself asked what it needs first, by us before it is published and by the computer before it is installed.
   - Decided by the OS coordinator: a listed version that does not start cannot be replaced by a build made after it, for now. Only our own publishing script stands in the way, no computer does, so the way is written when the case comes.
+- 2026-12-26T13:31Z blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.

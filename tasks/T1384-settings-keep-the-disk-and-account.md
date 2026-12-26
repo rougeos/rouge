@@ -1,12 +1,11 @@
 ---
 id: T1384
 title: Settings — Keep the disk and account readings separate in the storage calculation
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T12:38Z
-blocked: The independent Settings calculations landed in 6f1f9640f. This reader still needs T1379. Both earlier jobs passed the storage checks but failed to start cargo-clippy.
+updated: 2026-12-26T13:25Z
 parent: T1129
 ---
 
@@ -19,7 +18,7 @@ Preserve a usable independent measurement when another is missing. Accept the ad
 ## Done when
 
 - [x] Cover the T1380 examples, incomplete and inconsistent sums, overflows, unavailable list, unnamed rows and an ordinary or missing reading after an administrator’s at the same totals. Preserve existing app and file examples and show no stale rows.
-- [ ] Review the change with Kit’s published types. Verify both Linux targets and compare with main before landing the nonvisual calculation. The subscription, installed check and design remain separate.
+- [x] Review the change with Kit’s published types. Verify both Linux targets and compare with main before landing the nonvisual calculation. The subscription, installed check and design remain separate.
 
 ## Log
 
@@ -41,3 +40,10 @@ Preserve a usable independent measurement when another is missing. Accept the ad
   - The check that failed was starting cargo-clippy. Neither 1.99.1 toolchain included it. The result is still red, but neither run showed a reader failure.
 - 2026-12-24T12:38Z unblocked
 - 2026-12-24T12:38Z blocked: The independent Settings calculations landed in 6f1f9640f. This reader still needs T1379. Both earlier jobs passed the storage checks but failed to start cargo-clippy.
+- 2026-12-26T13:25Z Kit 9136a6f2e and Settings 0b08482bb are on main. The calculation and test files match fdcc5eabe and the tested e9c5898f6. Both targets passed 60 Settings cases in 51946648963. I also matched all ten new disk usage cases by name on arm64 in 51950757901 and x86_64 in 51951814328.
+- 2026-12-26T13:25Z checked: Review the change with Kit’s published types. Verify both Linux targets and compare with main before landing the nonvisual calculation. The subscription, installed check and design remain separate.
+- 2026-12-26T13:25Z done
+
+## Result
+
+Settings separates immediately writable space from shared capacity. The calculations landed in 0b08482bb. Live account data from T803, the screen and a clean installed check remain separate.

@@ -1,12 +1,11 @@
 ---
 id: T1041
 title: Settings and Files — Return the outcome of showing one measured entry
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:36Z
-blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
+updated: 2026-12-26T15:26Z
 parent: T802
 ---
 
@@ -77,3 +76,14 @@ Check the smallest request that can reach Files with the exact entry under Home 
   - This branch changes nothing about menus. The fault is filed as T1584. The branch gets a whole green run before it lands; it waits for the second outside reading.
 - 2026-12-26T12:33Z Points of an outside reading, taken: each group checked in the source, a list of repairs sent to kit-coordinator before any code.
 - 2026-12-26T12:36Z The points of a second outside reading are taken: the agent's list of repairs is approved, and one check goes with each. After them it goes into one tree with the password at the lock (T1516) and the windows' return (T426), with whole runs of its own.
+- 2026-12-26T12:41Z Points of an outside reading, taken, with a check for each group; commit 7979dc523 on kit/t1041-show-in-files. Not compiled or run yet: kit-coordinator reads it first.
+- 2026-12-26T12:43Z Read and accepted by kit-coordinator; main 017dc27c9 merged (head dea53ce4e). Hosted job started: build, unit tests, clippy, types and the two behaviour parts.
+- 2026-12-26T12:56Z Head dea53ce4e green on a hosted arm64 runner: core 404+ and backend 73 tests, clippy, types, apps tests 79 pass 1 skipped, show-in-files and launches 217 PASS, 4 UNJUDGED (launches checks that need a namespace the runner does not give). Fault runs started.
+- 2026-12-26T13:13Z Head 69b64e888: show-in-files 24 of 24 PASS on the build machine; every fault of the outside reading's points was seen caught by its check (one check was repaired first, then seen to fail).
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: Files opens the folder of an item that another of our apps points at, and selects it; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- Each answer is its own: shown, not there any more, refused, or not confirmed. No path is in an error's text.
+- Still to be seen on an image: Files coming to the front by it.

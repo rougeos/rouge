@@ -66,6 +66,11 @@ const TOKEN_KEPT: Duration = Duration::from_secs(60);
 /// modifiers and releases that followed it to the same client.
 const SERIALS: usize = 16;
 
+/// The clients whose presses are kept for what they paste, at most. As one
+/// gets the keyboard the others are forgotten, so there are more than one only
+/// while they are pressed and do not get it.
+const PRESSED: usize = 16;
+
 /// Two plain keys this close are typing: no program that starts then was
 /// asked for (`Presses::launching`).
 const TYPING: Duration = Duration::from_secs(1);
@@ -138,10 +143,27 @@ struct Press<C> {
     typed: bool,
 }
 
-/// The person's presses, as far as the tokens go: the last one only.
+/// What the person last pressed in one client: whether it is given what is
+/// copied (pasted.rs).
+#[derive(Debug)]
+struct Pressed<C> {
+    client: C,
+    /// When a key or a button of it last went down or came up.
+    at: Instant,
+    /// Those that are still down, by the kernel's numbers: no button has a
+    /// key's.
+    down: Vec<u32>,
+    /// Its answers (`answer`), and since when they are counted.
+    answers: u32,
+    counted: Instant,
+}
+
+/// The person's presses: as far as the tokens go the last one only, and the
+/// last in each client for what it pastes.
 #[derive(Debug)]
 pub struct Presses<C> {
     last: Option<Press<C>>,
+    pressed: Vec<Pressed<C>>,
     count: u64,
     /// When the last press was a plain key: its time, and whether it was a
     /// Tab; never which other.
@@ -164,7 +186,7 @@ struct Closed<C> {
 
 impl<C> Default for Presses<C> {
     fn default() -> Self {
-        Self { last: None, count: 0, plain: None, closed: None, commands: 0 }
+        Self { last: None, pressed: Vec::new(), count: 0, plain: None, closed: None, commands: 0 }
     }
 }
 
@@ -211,6 +233,64 @@ impl<C: PartialEq> Presses<C> {
         self.commands
     }
 
+    /// A key that is no modifier, or a button, was sent to a client.
+    pub fn went_down(&mut self, client: C, code: u32, now: Instant) {
+        self.pressed.iter_mut().for_each(|p| p.down.retain(|c| *c != code));
+        let known = self.pressed.iter().position(|p| p.client == client).map(|i| self.pressed.remove(i));
+        let mut p = known.unwrap_or(Pressed { client, at: now, down: Vec::new(), answers: 0, counted: now });
+        (p.at, p.answers, p.counted) = (now, 0, now);
+        p.down.push(code);
+        if self.pressed.len() >= PRESSED {
+            self.pressed.remove(0);
+        }
+        self.pressed.push(p);
+    }
+
+    /// A key or a button came up, whoever is sent it.
+    pub fn went_up(&mut self, code: u32, now: Instant) {
+        self.come_up(now, |c| c == code);
+    }
+
+    /// The releases of what is held will not come (a keyboard unplugged, the
+    /// session paused).
+    pub fn all_up(&mut self, now: Instant) {
+        self.come_up(now, |_| true);
+    }
+
+    fn come_up(&mut self, now: Instant, is_up: impl Fn(u32) -> bool) {
+        for p in &mut self.pressed {
+            let held = p.down.len();
+            p.down.retain(|c| !is_up(*c));
+            if p.down.len() < held {
+                p.at = now;
+            }
+        }
+    }
+
+    /// The client gets the keyboard: what was pressed in another no longer counts.
+    pub fn only(&mut self, client: &C) {
+        self.pressed.retain(|p| p.client == *client);
+    }
+
+    /// One more answer for what was pressed in this client: false if it had `most` of them for this
+    /// press, or for this second of one that is held (a key that is held pastes again and again).
+    pub fn answer(&mut self, client: &C, most: u32, now: Instant) -> bool {
+        let Some(p) = self.pressed.iter_mut().find(|p| p.client == *client) else { return false };
+        if !p.down.is_empty() && now.saturating_duration_since(p.counted) >= Duration::from_secs(1) {
+            (p.answers, p.counted) = (0, now);
+        }
+        let has_more = p.answers < most;
+        p.answers += u32::from(has_more);
+        has_more
+    }
+
+    /// How long ago the person pressed something in this client: no time while
+    /// it is held. None: not since it got the keyboard.
+    pub fn since_press(&self, client: &C, now: Instant) -> Option<Duration> {
+        let p = self.pressed.iter().find(|p| p.client == *client)?;
+        Some(if p.down.is_empty() { now.saturating_duration_since(p.at) } else { Duration::ZERO })
+    }
+
     /// The number of the last press.
     pub fn number(&self) -> u64 {
         self.count
@@ -225,6 +305,7 @@ impl<C: PartialEq> Presses<C> {
     /// (lock.rs): no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
+        self.pressed.clear();
     }
 
     /// A dialog of `client`'s over another app's window takes the keyboard by
@@ -306,6 +387,13 @@ impl<C: PartialEq> Presses<C> {
     fn good(&self, press: u64, now: Instant, life: Duration) -> Result<(), Refusal> {
         self.stands(press, now, life)?;
         if self.last.as_ref().is_some_and(|p| p.used) { Err(Refusal::Used) } else { Ok(()) }
+    }
+
+    /// `client` asks for something that a press on it gives, other than a window:
+    /// whether the last press went to it and gave nothing yet. Now it has. (No
+    /// time limit, as a menu can be held open and let go on its line.)
+    pub fn take(&mut self, client: &C) -> bool {
+        self.last.as_mut().is_some_and(|p| p.to.as_ref() == Some(client) && !std::mem::replace(&mut p.used, true))
     }
 
     /// A token made for `press` (None: for none) is used. One press brings
@@ -850,6 +938,65 @@ mod tests {
     fn press(p: &mut Presses<u32>, to: u32, serial: u32, now: Instant) {
         p.pressed(now, STEP, Stroke::Command);
         p.sent(to, serial);
+    }
+
+    #[test]
+    fn a_client_was_pressed_until_it_loses_the_keyboard() {
+        const V: u32 = 47;
+        const LEFT: u32 = 0x110;
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let at = |s| t + Duration::from_secs(s);
+        let s = |n| Some(Duration::from_secs(n));
+        assert_eq!(p.since_press(&MAIL, t), None);
+        p.went_down(MAIL, V, t);
+        assert_eq!(p.since_press(&MAIL, at(30)), s(0), "held");
+        p.went_down(MAIL, LEFT, at(30));
+        p.went_up(V, at(31));
+        assert_eq!(p.since_press(&MAIL, at(40)), s(0), "one of the two is held");
+        p.went_up(LEFT, at(41));
+        assert_eq!(p.since_press(&MAIL, at(43)), s(2), "from its release");
+        p.went_up(LEFT, at(43));
+        assert_eq!(p.since_press(&MAIL, at(43)), s(2), "nothing of it came up");
+        // Another client's press is that one's alone.
+        p.went_down(STRIP, LEFT, at(44));
+        assert_eq!((p.since_press(&MAIL, at(44)), p.since_press(&STRIP, at(44))), (s(3), s(0)));
+        p.only(&STRIP);
+        assert_eq!((p.since_press(&MAIL, at(44)), p.since_press(&STRIP, at(44))), (None, s(0)));
+        // A key whose release never came is held where it is pressed again.
+        p.went_down(STRIP, V, at(45));
+        p.went_down(MAIL, V, at(46));
+        p.went_up(LEFT, at(46));
+        assert_eq!((p.since_press(&MAIL, at(47)), p.since_press(&STRIP, at(47))), (s(0), s(1)));
+        p.all_up(at(48));
+        assert_eq!((p.since_press(&MAIL, at(49)), p.since_press(&STRIP, at(49))), (s(1), s(3)));
+        p.forget();
+        assert_eq!((p.since_press(&MAIL, at(49)), p.since_press(&STRIP, at(49))), (None, None));
+    }
+
+    #[test]
+    fn a_press_has_so_many_answers() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        let given = |p: &mut Presses<u32>, ms| (0..10).filter(|_| p.answer(&MAIL, 3, at(ms))).count();
+        assert_eq!(given(&mut p, 0), 0, "not pressed");
+        p.went_down(MAIL, 47, t);
+        assert_eq!((given(&mut p, 0), given(&mut p, 999)), (3, 0));
+        assert_eq!((given(&mut p, 1_000), given(&mut p, 1_900)), (3, 0), "the next second it is held");
+        p.went_up(47, at(1_950));
+        assert_eq!(given(&mut p, 3_000), 0, "it is over");
+        p.went_down(MAIL, 47, at(3_100));
+        assert_eq!(given(&mut p, 3_100), 3);
+    }
+
+    #[test]
+    fn the_clients_kept_as_pressed_are_the_latest() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        for client in 0..=PRESSED as u32 {
+            p.went_down(client, 30, t);
+            p.went_down(1, 31, t);
+        }
+        assert_eq!(p.pressed.len(), PRESSED);
+        assert!(p.since_press(&0, t).is_none() && p.since_press(&1, t).is_some());
     }
 
     #[test]

@@ -1,7 +1,8 @@
 // A titled group of rows, for settings and forms: an optional title, the rows on a rounded panel
 // with a hairline between them, and an optional note under it. The look the owner saw on Settings'
 // Storage page and asked for in the library (2026-12-26, T1589; first piece of T279's forms). The
-// rows are SectionRow (sectionRow.tsx).
+// rows are SectionRow (sectionRow.tsx). The title and the note start where the rows' text does, 12 pt
+// in from the panel's edge: one left edge down a page (owner, 2026-12-26, T372).
 //
 // The section tells each row its place, so no row is told that it is the first, also when a row
 // is there only sometimes (`{hasCache && <SectionRow />}`). Arrays and fragments are opened.
@@ -39,7 +40,7 @@ const Layout = tiwi(Column)`
 `;
 
 const Title = tiwi.text`
-  px-1
+  px-3
   text-xs
   font-semibold
   text-primary
@@ -54,7 +55,7 @@ const Panel = tiwi(Column)`
 `;
 
 const Note = tiwi.text`
-  px-1
+  px-3
   text-[12px]
   leading-[16px]
   text-secondary

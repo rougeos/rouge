@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T12:15Z
+updated: 2026-12-26T15:14Z
 parent: T346
 ---
 
@@ -37,3 +37,11 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T11:32Z started
 - 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
 - 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.
+- 2026-12-26T12:48Z Local builds and VM stopped (Mac out of memory). Pushed base/x11-satellite dc0529710 with [image] [aarch64]; the element now runs the project's tests.
+- 2026-12-26T13:54Z Run 51953769831 on 6e5423c55 is green: both images, lints, the project's 30 tests in the element, X1 to X3 in G7 (x86_64). Now the drop trial in a VM.
+- 2026-12-26T14:31Z Items 1 and 2 ready on base/x11-satellite (run 51953769831 green on 6e5423c55, then a docs-only commit). Drop of a file from a GTK 3 Wayland window into a GTK 3 X11 window works, also through the file-transfer portal type. VM removed. Item 3 waits; two outside readings still due before merge.
+- 2026-12-26T14:47Z Read whole by the coordinator: the two unit templates, the check program, the page and the packaging. Both outside readings are running. A full run comes after the joint branch is on main.
+- 2026-12-26T15:09Z OS coordinator: both outside readings are in and read. The design holds; review points on the unit, the check program, the contract page and the tests went to its agent as one round of repairs.
+- 2026-12-26T15:13Z Review points repaired on base/x11-satellite (local, joint-1 merged in, not pushed). X1 to X3, extended, pass in a VM (aarch64). Waits for the joint branch to land and a full run.
+- 2026-12-26T15:14Z OS coordinator: the repairs of both outside readings are read and accepted (074e2ff11, not pushed). New with them: an app's server used to end as failed at every ordinary stop, which the test had hidden; it ends cleanly now.
+  - X1 to X3 pass in a virtual machine on the Mac with these parts laid over an older image. Next is the full run, after the joint branch has landed.

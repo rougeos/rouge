@@ -5,8 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-26T12:35Z
-blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.
+updated: 2026-12-26T15:28Z
+blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 ---
 
 ## Goal
@@ -206,3 +206,6 @@ Lean: 1
   - Also found and repaired: variant-check would have refused a variant listing rouge/esp-pieces.bst.
 - 2026-12-26T12:11Z The repairs are read and accepted by the OS coordinator and are on the joint branch. An update never goes in without the start-up pieces it needs, and a computer whose pieces were given up after two failed starts tries them again with the next version. Left: the full run, with its new step E11.
 - 2026-12-26T12:35Z The start-up pieces with their repairs are read and accepted, and merged into base/joint-1. What is left is the full run, where E11 runs for the first time.
+- 2026-12-26T13:31Z blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.

@@ -172,7 +172,7 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
-  exit-scale
+  exit-standard
 `;
 
 // The rows' column.

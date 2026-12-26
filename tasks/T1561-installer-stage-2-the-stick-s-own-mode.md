@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T12:31Z
+updated: 2026-12-26T13:56Z
 blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.
 parent: T1558
 ---
@@ -91,3 +91,5 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-26T05:00Z blocked: Finished. It waits for the second outside review (T1487) and lands after the joint branch (T1521), together with T1559.
 - 2026-12-26T11:32Z Swap size (D426) added to base/installer-stick at 15365950a; run 51941568458.
 - 2026-12-26T12:31Z Two test failures of run 51941568458 repaired at 3dd1e0218; run 51947908857.
+- 2026-12-26T13:15Z Run 51947908857 (3dd1e0218) is green. Review points repaired at e030e3156, pushed with [updates]; run to follow.
+- 2026-12-26T13:56Z Run 51952886517 (e030e3156, review points repaired) is green.

@@ -84,7 +84,6 @@ export const FilesTable: FC<FilesTableProps> = props => {
       isOpenable={isOpenable}
       selected={selected}
       sort={sort}
-      rowHeight={26}
       emptyText={emptyText}
       shouldBounce
       shouldAutoFocus

@@ -1,11 +1,11 @@
 ---
 id: T597
 title: Rebase rougeos/linux-apple onto Aurora Beta head (batched with T470 and T595)
-status: queued
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-26T07:44Z
+updated: 2026-12-26T14:24Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
 
 - [x] rougeos/linux-apple rebased onto Aurora Beta head with T470 and T595 commits on top, tagged and checked for the public-repo hardware-notes rule before push
 - [x] os/elements/variants/apple/kernel.bst updated to the new pinned commit and passes local kernel-check and variant=apple CI build
-- [ ] Bare-metal M1 boot verified: SEP derive/clear, scaled cursor at 1.75, sleep/wake, Wi-Fi/BT, Touch ID without CAP_SYS_ADMIN, and speaker-lock UID gate
+- [x] Bare-metal M1 boot verified: SEP derive/clear, scaled cursor at 1.75, sleep/wake, Wi-Fi/BT, Touch ID without CAP_SYS_ADMIN, and speaker-lock UID gate
 
 ## Log
 
@@ -80,3 +80,9 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
 - 2026-12-26T07:44Z Verified hands-free bare-metal M1 sleep/wake in RAMFS on main 5a715184c (7.4.0-rouge-apple, signed modules, rtc wakealarm):
   - s2idle passed 3/3 consecutive suspend/wake cycles with zero failures, all CPUs restored, SEP sleep/wake clean, and fresh HWRNG output on every cycle.
   - deep S2R confirmed to require on-disk aura as the Stage 1 boot object for resume handoff (USB-chainloaded over older on-disk m1n1 cold-boots back to m1n1 on deep wake); tracked with aura Stage 1 bring-up under T605/T474.
+- 2026-12-26T14:24Z Verified remaining bare-metal M1 checks on pristine main ac609ba48 (7.4.0-rouge-apple):
+  - SEP machine-secret: rouge-machine-area unlocked the LUKS2 @machine area via Apple Silicon SEP ECDH on cold boot (xart-guard=1, clear-supported=yes), and machine-secret derive passed deterministic and label-distinct verification.
+  - Scaled cursor at 1.75: switched eDP-1 to scale 1.75 (logical 1463x915) and back to 2.0 via the compositor control socket with zero apple-drm cursor or IOMMU errors.
+  - All items of the Aurora Beta kernel rebase, T470 zero-cap biometrics, and T595 speaker-lock UID gate are now verified on bare-metal M1.
+- 2026-12-26T14:24Z checked: Bare-metal M1 boot verified: SEP derive/clear, scaled cursor at 1.75, sleep/wake, Wi-Fi/BT, Touch ID without CAP_SYS_ADMIN, and speaker-lock UID gate
+- 2026-12-26T14:24Z done

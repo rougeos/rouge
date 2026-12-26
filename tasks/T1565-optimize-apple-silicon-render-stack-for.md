@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T12:37Z
+updated: 2026-12-26T15:02Z
 ---
 
 ## Goal
@@ -43,3 +43,7 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 - 2026-12-26T12:37Z Verified the aurora OpGuard display-deadline hold prototype on bare-metal M1 and dropped it: holding OpGuard alone does not prevent G13 firmware power-gating or improve GPU frame time.
   - Kept the apple-drm deadline-delivery fix (apple_crtc_next_vblank_start) as a clean standalone commit queued for the next kernel batch after independent and OS review.
   - Next on pristine main: measure whether G13 GPU DVFS ramps up automatically under 120 Hz-paced blur load (first-half-second late frames, steady-state frame time, and power/thermals) before considering any clock policy change.
+- 2026-12-26T14:17Z M1 laptop GPU DT confirmation round complete on pristine signed 7.4.0-rouge-apple; os-coordinator approved the t8103 laptop DT update.
+  - Created signed single-commit branch rouge-apple-7.4-rev5 (21e3071a55) and signed tag rouge-apple-7.4.0-rev5 on rougeos/linux-apple after independent D195/DTS review and os-coordinator pre-push read.
+  - Staged local unpushed pin branch mac/kernel-rev5 (7be15d1c9) for os/elements/variants/apple/kernel.bst, waiting for main's T217 kernel build to save.
+- 2026-12-26T15:02Z Pushed mac/kernel-rev5 (bc67acef7, strictly os/elements/variants/apple/kernel.bst -> rouge-apple-7.4.0-rev5) after main's T217 kernel build saved, and dispatched base.yml variant=apple variant-only=true (run 51965105363).

@@ -5,8 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-26T12:06Z
-blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T15:01Z
 parent: T498
 ---
 
@@ -107,3 +106,10 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-25T01:10Z Full run on 792fb9020 green: base 51691657564 (every job), accounts-root 51691657463. Accounts: 152 pass, 2 recorded, nothing else; SPC2 to SPC9 (no SPC1 row: unit tests), SPC7 and SPC7c among them; 10 stress parts pass. The merge waits only for the second outside reading (T1487).
 - 2026-12-25T02:50Z blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 - 2026-12-26T12:06Z Second reading's two points being repaired on base/j1-numbers: a removed folder counts as a change; a request no longer commits. Unit 220 passed; planted faults and the hand run under way.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T14:23Z Review points repaired, committed on base/j1-numbers (8c406f603, f87581045), not pushed. Unit 221 passed and one older memory-guard test failed under load, passing alone. SPC checks passed by hand before the last points; no hand run of the final code.
+- 2026-12-26T14:23Z The review's points are repaired and joined into the joint branch (8c406f603, f87581045). 221 unit tests pass; one older test of the memory guard failed on the loaded machine and passed alone.
+  - For readers of the space file: after a file was written just before a sign-in, sign-out, creation or removal, "shared" and "system" can say "busy" for up to about five seconds.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.

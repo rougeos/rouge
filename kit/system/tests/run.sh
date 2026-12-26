@@ -16,7 +16,7 @@ cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ;
   && echo "PASS system.cargo-test" || { echo "FAIL system.cargo-test"; failed=1; }
 # The families' checks, side by side, each with a bus and folders of its own, their time being mostly
 # waits (T1247). A new one is a name here; its lines begin `PASS name.`.
-parts=(power sound player units apps storage artwork)
+parts=(power sound levels player units apps storage artwork)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 pids=()

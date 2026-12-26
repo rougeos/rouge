@@ -32,8 +32,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Asked back by the owner (T609): what is copied is to be given at a
-    // paste only, a task of its own.
+    // The owner, T781: every app is told that something is copied, and what it
+    // is only right after the person's press in it (pasted.rs).
     ("wl_data_device_manager", All),
     // The owner, T609. (What is only selected is given to nobody: there is
     // no primary selection here.)
@@ -63,9 +63,8 @@ const TABLE: &[(&str, Rule)] = &[
     // nothing to put above another app's window.
     ("zxdg_exporter_v2", All),
     ("zxdg_importer_v2", NotApps),
-    // How its own popup leaves the screen (T769; leaving.rs). An app in a
-    // sandbox is not offered it until the owner says so: its popups go at once.
-    ("rouge_popup_exit_manager_v1", NotApps),
+    // How its own popup leaves the screen (leaving.rs). The owner, T769, D244.
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // The owner, T764, D241: while the app is seen, with its name in the menu

@@ -1,0 +1,44 @@
+---
+id: T1709
+title: Files — Open a second window and restore both in the same process
+status: in-progress
+owner: Files session agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T15:54Z
+blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
+parent: T1490
+---
+
+## Goal
+
+T1706 found that the running Files launcher can show one browser. The window database can already give two browsers independent rows. Kit T820 provides multiple windows in one process. Connect them to an explicit New Window command.
+
+Keep ordinary activation and folder Open distinct from New Window. T1684 covers the first known window in the desktop’s restore offer. Extend that path after Kit’s T1509 integration. Keep the one folder cache, transfer queue and database alive until the session ends.
+
+## Done when
+
+- [ ] Review the New Window command with the owner. Check that a new browser has a new identity, follows the last used view per T786 once available and can navigate without changing its neighbor. Keep commands with the focused window.
+- [ ] Check both close orders, closing during a read, activation and an outside Open. Only the first new window reuses the last place. Confirm that a closed controller cannot touch a replacement, and closing one browser leaves transfers and the other browser alive.
+- [ ] On restart, restore each known offered window once with its own folder, selection, size and position. Keep an unknown, missing or repeated ID from displacing another. Verify through the installed launcher on the desktop.
+
+## Log
+
+- 2026-12-26T15:28Z Confirmed the active session has one browser and no New Window command. T820 supports several windows per app. Keep T1684 with Kit’s T1509 integration and review the additional browser against that handoff.
+- 2026-12-26T15:35Z Kit T1713 tracks how to tell which window presented a change. The ordinary commit notification can be supplied by the other browser. Keep this distinct from opening a second browser.
+- 2026-12-26T15:36Z started: Tracing the supported Kit windows and restore route for New Window, focused commands, close and activation. This pass covers feasibility only.
+- 2026-12-26T15:38Z Kit accepted T1713 for build 30. The proposed presentedIn waits for the named window alone. Asked that a replacement with the same placement ID cannot finish the original wait and that an expired request can release its wait while the window stays covered.
+  - Files must still check the private row key, visit, listing and selection after the frame. The single browser in T1710 can proceed with the existing notification.
+- 2026-12-26T15:38Z Kit agreed to both requirements. The proposed presentedIn(windowId, { signal }) will release the wait on abort or close and return isShown false. Reusing a placement ID cannot confirm an earlier frame.
+- 2026-12-26T15:38Z Kit T820 gives each real Window its own keyboard and command surface. Files already owns one registry per browser. Keep the New Window handler in that browser’s command scope.
+  - The launcher at ad101cd74 still has one active browser, one pinned visit and a single lifetime. Its restore selects one row and skips later offers once a browser is open. T1509 calls for all matching windows in one commit.
+- 2026-12-26T15:42Z Generated SQLite rows on ad101cd74 plus the d80d6c263 window changes kept the two lifetimes separate in both close orders. A replacement had the last placement, a different key and an empty fresh visit. A stale write failed, and the two retained sizes reopened under the right keys.
+  - The Kit 7051073c9 test host exposed a separate Open reply race. After an accepted Open for placement P on root 1, close and Activate can put P on root 3 before Kit resolves the answer. The outgoing launched reply then names 3. This concerns bringing a window forward. T1713 covers a different question about drawing.
+- 2026-12-26T15:45Z With no replacement the delayed Open answer names the vanished placement P. Kit can keep that name for a future window within its ordinary 500 ms launch wait. Asked the coordinator to separate this case from an intended new window still waiting to mount.
+  - T786 and T875 cover view and preferred width. Schema v6 already stores width per row. New rows still start at 200 pt and List is the only live view. A last-used choice must survive removal of its row. T637 remains separate.
+- 2026-12-26T15:47Z Replayed both close orders and both Kit cases. The delayed reply named root 3 or the vanished placement P. Recorded T1715 with Kit for the reply and focus behavior. The replay observes the wire, not desktop focus.
+- 2026-12-26T15:47Z Feasibility review complete. The four isolated diagnostics repeated, including the delayed Open misdirection. No native display or installed app was run.
+  - Recommended a session with per-browser command scope, cancelable visits and private keys. Mount the known offered rows in one commit with each placement and saved size. Refresh folders independently. Keep the shared transfer queue alive when a browser closes.
+  - Still needed are command design, integration after T1509 and T1710, the Kit reply review and installed two-window checks. All three completion items remain open.
+- 2026-12-26T15:48Z blocked: Resume the launcher work on the combined T1509 and T1710 code. Kit T1713 and T1715 cover presentation and the lifetime of the Open target. Review New Window before verification.
+- 2026-12-26T15:54Z Kit accepted T1715. Files must keep the private browser it chose at Open and answer false if that browser is gone. Kit binds the ID when the handler answers. Losing that window later must not raise a replacement. A cold request for a window yet to mount can still name it.

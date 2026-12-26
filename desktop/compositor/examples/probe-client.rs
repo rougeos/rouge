@@ -57,7 +57,7 @@
 //!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
 //!                                                from the open popup) with the last press's serial;
 //!                                                `nosource`: a drag within the app; "ok"
-//!   drag-cancelled                               "cancelled N": the drags cancelled so far
+//!   drag-cancelled                               "cancelled N": the drags and copies cancelled so far
 //!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
 //!                                                `extra ... newbind` windows stay)
@@ -91,7 +91,7 @@
 //!                                                fractional: with a wp_fractional_scale_v1 object
 //!   popup ... [later] [of=NAME]                  `later`: asked for and configured, no picture yet
 //!                                                (`popup-redraw`); `of=`: out of that window (`d open`)
-//!   popup-redraw W H RRGGBB                      the popup drawn again
+//!   popup-redraw W H RRGGBB [pending]            the popup drawn again; `pending`: not committed
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
@@ -288,13 +288,25 @@
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
+//!   copy-picture N                               the same with N bytes of an image/png
+//!   copy-drop | copy-none                        what it last copied destroyed; nothing copied any more: "ok"
 //!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
 //!                                                text/plain
 //!   told-types                                   the types of the last copy or drag it was told of: "N types B bytes
-//!                                                first F", and "last L" when more than one
+//!                                                first F", "last L" when more than one, and "out of order" when
+//!                                                `types`' are
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
+//!   paste dragged                                the same for what is dragged over it, before the drop
+//!   paste picture                                the same for an image/png; `pasted` says "bytes N sum S" of it
+//!   paste older                                  the same of the copy it was told of before the last one
+//!   keep-offers D N                              D more data devices, then N copies with `types 255 63`, no
+//!                                                offer destroyed: "ok", or "dead ..." once it is cut off
+//!   offers                                       "offers N after S": how often it was told that something is copied,
+//!                                                and the serial of its last press when it last was
+//!   pastes N / pasted-all                        asks for what is copied N times: "empty E", those that have an empty
+//!                                                answer already; then "given G", those that had text once each came
 //!   drag-icon [RRGGBB W H]                       wl_data_device.start_drag with an icon (8x8 if none is said),
 //!                                                from the window, with the last button serial: "ok"
 //!   drag-draw RRGGBB W H [DX DY]                 the icon drawn again, moved by wl_surface.offset DX DY: "ok"
@@ -603,11 +615,21 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    /// The size of the picture it copied instead (`copy-picture`).
+    picture: usize,
+    copy_source: Option<WlDataSource>,
     /// More types for the next copy or drag (`types`), and those it was last told of.
     more_types: (usize, usize),
     told_types: Vec<String>,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// The one before it.
+    older: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
+    /// The same of `pastes`; what is dragged over it; and how often it was told of a copy, with its
+    /// last press's serial at the last.
+    pastings: Vec<std::io::PipeReader>,
+    drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    offers: (u32, u32),
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
@@ -616,7 +638,7 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
-    /// Drags this client started that were cancelled (`drag`).
+    /// Drags this client started that were cancelled (`drag`), and copies.
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
     kb_on: Option<wayland_client::backend::ObjectId>,
@@ -2476,13 +2498,16 @@ fn main() {
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
             }
-            ["popup-redraw", w, h, rgb] => {
+            ["popup-redraw", w, h, rgb, how @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = &popup.as_ref().expect("a popup first").surface;
                 let buf = cx.buffer(w, h, rgb);
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, w, h);
-                surface.commit();
+                // `pending`: for `popup-destroy committed`.
+                if how != ["pending"] {
+                    surface.commit();
+                }
                 cx.roundtrip();
                 "ok".into()
             }
@@ -3793,7 +3818,45 @@ fn main() {
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
                 cx.more_types(&source);
-                cx.state.copied = words.join(" ");
+                (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.state.copy_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["copy-drop"] => {
+                cx.state.copy_source.take().expect("a copy").destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["copy-none"] => {
+                cx.clipboard().1.set_selection(None, cx.state.input_serial);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-offers", devices, n] => {
+                let (mgr, dev) = cx.clipboard();
+                let seat = cx.state.seat.clone().unwrap();
+                let _more: Vec<WlDataDevice> = (0..devices.parse().unwrap()).map(|_| mgr.get_data_device(&seat, &cx.qh, ())).collect();
+                let mut r = Ok(0);
+                for _ in 0..n.parse().unwrap() {
+                    let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                    source.offer("text/plain".into());
+                    cx.state.more_types = (255, 63);
+                    cx.more_types(&source);
+                    dev.set_selection(Some(&source), cx.state.input_serial);
+                    r = cx.queue.roundtrip(&mut cx.state);
+                    if r.is_err() {
+                        break;
+                    }
+                }
+                r.map_or_else(|e| format!("dead {e}"), |_| "ok".into())
+            }
+            ["copy-picture", n] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("image/png".into());
+                cx.state.picture = n.parse().unwrap();
                 dev.set_selection(Some(&source), cx.state.input_serial);
                 cx.roundtrip();
                 "ok".into()
@@ -3812,17 +3875,26 @@ fn main() {
                 if let [_, .., last] = &t[..] {
                     r += &format!(" last {}", last.trim_end_matches('-'));
                 }
+                let is_ours = t.get(1).is_some_and(|t| t.starts_with("x/"));
+                if is_ours && t[1..].iter().enumerate().any(|(i, t)| t.trim_end_matches('-') != format!("x/{i}")) {
+                    r += " out of order";
+                }
                 r
             }
             // Asks for what is copied; `pasted` reads it, once its owner had
             // the time to send it.
-            ["paste"] => {
+            ["paste", rest @ ..] => {
                 cx.roundtrip();
-                match &cx.state.selection {
+                let offer = match rest {
+                    ["dragged"] => &cx.state.drag_offer,
+                    ["older"] => &cx.state.older,
+                    _ => &cx.state.selection,
+                };
+                match offer {
                     None => "nothing".into(),
                     Some(offer) => {
                         let (read, write) = std::io::pipe().expect("a pipe");
-                        offer.receive("text/plain".into(), write.as_fd());
+                        offer.receive(if rest == ["picture"] { "image/png" } else { "text/plain" }.into(), write.as_fd());
                         cx.state.pasting = Some(read);
                         cx.roundtrip();
                         "asked".into()
@@ -3832,11 +3904,43 @@ fn main() {
             ["pasted"] => match cx.state.pasting.take() {
                 None => "nothing".into(),
                 Some(mut read) => {
-                    let mut text = String::new();
-                    std::io::Read::read_to_string(&mut read, &mut text).expect("what is pasted");
-                    format!("text {text}")
+                    let mut got = Vec::new();
+                    std::io::Read::read_to_end(&mut read, &mut got).expect("what is pasted");
+                    match std::str::from_utf8(&got) {
+                        Ok(text) => format!("text {text}"),
+                        Err(_) => format!("bytes {} sum {}", got.len(), got.iter().map(|b| u64::from(*b)).sum::<u64>()),
+                    }
                 }
             },
+            ["offers"] => {
+                cx.roundtrip();
+                format!("offers {} after {}", cx.state.offers.0, cx.state.offers.1)
+            }
+            ["pastes", n] => {
+                cx.roundtrip();
+                let offer = cx.state.selection.clone().expect("something is copied");
+                for _ in 0..n.parse().unwrap() {
+                    let (read, write) = std::io::pipe().expect("a pipe");
+                    offer.receive("text/plain".into(), write.as_fd());
+                    drop(write);
+                    cx.roundtrip();
+                    cx.state.pastings.push(read);
+                }
+                let is_empty = |p: &&std::io::PipeReader| {
+                    let mut ask = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(*p), events: libc::POLLIN, revents: 0 };
+                    // SAFETY: one pollfd of ours, and no wait.
+                    unsafe { libc::poll(&mut ask, 1, 0) == 1 && ask.revents & libc::POLLIN == 0 }
+                };
+                format!("empty {}", cx.state.pastings.iter().filter(is_empty).count())
+            }
+            ["pasted-all"] => {
+                let given = std::mem::take(&mut cx.state.pastings).into_iter().filter(|read| {
+                    let mut text = String::new();
+                    std::io::Read::read_to_string(&mut &*read, &mut text).expect("what is pasted");
+                    !text.is_empty()
+                });
+                format!("given {}", given.count())
+            }
             ["drag-cancelled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("cancelled {}", cx.state.drag_cancelled)
@@ -4488,8 +4592,12 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
         match ev {
             // A new list begins.
             wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
-            wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
+            wayland_client::protocol::wl_data_device::Event::Selection { id } => {
+                st.offers = (st.offers.0 + 1, st.input_serial);
+                st.older = std::mem::replace(&mut st.selection, id);
+            }
             wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
+                st.drag_offer = id.clone();
                 st.dragged.0 += 1;
                 st.drag_at = (x, y);
                 if let Some(offer) = id.filter(|_| st.accepts) {
@@ -4518,7 +4626,10 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
-                std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
+                // (No byte of the picture is text's.)
+                let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
+                let what = if picture.is_empty() { st.copied.as_bytes() } else { &picture };
+                std::io::Write::write_all(&mut std::fs::File::from(fd), what).expect("what is copied");
             }
             _ => {}
         }

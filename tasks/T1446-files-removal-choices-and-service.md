@@ -1,12 +1,11 @@
 ---
 id: T1446
 title: Files removal choices and service support
-status: in-progress
+status: done
 owner: Files removal agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:08Z
-blocked: Waiting for the combined check of the same sources in T1624.
+updated: 2026-12-26T13:21Z
 parent: T771
 ---
 
@@ -41,3 +40,9 @@ Check how the current removal controller distinguishes uncertain size from permi
 - 2026-12-24T13:25Z On the explicit two-target run 51590958459, arm64 passed all 866 applicable app tests and 65 Files cases. Three first frames each showed the correct 20 rows. The second architecture started after arm64.
 - 2026-12-26T12:08Z Checked 51590958459 on 54f07c753. Both Linux targets passed 866 app tests with two skips and all 65 Files checks. Each reopening showed 20 correct rows on the first draw, three times. T1624 repeats these after the row change.
 - 2026-12-26T12:08Z blocked: Waiting for the combined check of the same sources in T1624.
+- 2026-12-26T13:21Z Both targets passed the sender and removal cases on e9c5898f6 in run 51946648963. The landed tree in 0fbfabbdb matches. The current sender can only keep data. T770 and T1331 track the remaining platform work.
+- 2026-12-26T13:21Z done
+
+## Result
+
+Files now distinguishes a sender that can remove data from one that can only keep it. A missing size never grants this ability. Landed in 0fbfabbdb.

@@ -5,9 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:02Z
+updated: 2026-12-26T13:31Z
+blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
+waiting: the owner
 parent: T103
-preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
+preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 ---
 
 ## Goal
@@ -58,6 +60,9 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - When zooming in/out, the scrollbars don't change size seamlessly.
   - Overall: good direction, but very buggy as-is.
 - 2026-12-26T11:56Z agent, state: I read your December 26 report. I’ll trace the centering and Fit glitches and scrollbar motion in the shared Kit control. Preview also needs menu commands and shortcuts for Zoom In, Zoom Out, Actual Size and Zoom to Fit.
+- 2026-12-26T13:31Z agent, iteration 7: Try View a small image, zoom out and check whether the picture stays centered. Then open the large image, zoom in, pan and press ⌘0 while it’s still gliding. Watch how the scrollbars resize.
+  - The View menu now has Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘1) and Zoom to Fit (⌘0). Linux and Mac motion trials passed. A real trackpad pinch is still unverified.
+  - Do you still see any drift or jump?
 
 ## Done when
 
@@ -148,3 +153,11 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
 - 2026-12-26T12:02Z The owner on 26 December, “Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.”
   - The motion pass still has defects. T1118 has the two zoom cases and scrollbar issue. T1120 traces the View menu and keyboard path.
+- 2026-12-26T12:45Z Preparing the four View menu items with the same commands as the toolbar and keyboard. Kit T1118 reproduced the centering and scrollbar issues. Both changes stay separate until review.
+- 2026-12-26T12:53Z View now sits beside the existing zoom controls on a separate local draft. It uses the same commands as the toolbar. Zoom to Fit keeps ⌘0 even though its checkmark replaces the shortcut label per T337.
+  - The registered sample is unchanged. The new shared motion build is still pending for the next review.
+- 2026-12-26T12:56Z Reviewed the compact light and wide dark View menus on 18b400313. Kit reproduced a 557 point shift when Fit reset a moving image and reported that the new module corrects it on Linux. A capture with the earlier build cannot confirm the Mac fix.
+- 2026-12-26T13:28Z The corrected edge return passed Kit’s trials. Combined that revision and the View menu in ce63b82ac. The old sample remains registered until the matching Mac drawing module arrives.
+- 2026-12-26T13:31Z preview: canvas kit/t643-view-menu: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+- 2026-12-26T13:31Z Checked the corrected module against the local candidate and drew the four examples at both scales. The View menu has four zoom actions, using the same commands as the toolbar. The checkmark on Zoom to Fit takes the shortcut column. Command-0 is still registered. Physical input awaits the owner.
+- 2026-12-26T13:31Z blocked: Waiting for the owner to try the updated zoom and View commands in iteration 7.
