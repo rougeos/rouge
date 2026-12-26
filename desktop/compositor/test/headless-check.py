@@ -23238,7 +23238,9 @@ def edge_ends(renderer, target, work):
         say(near[0] < near[1] and now == {"end": 0, "backs": backs + 2, "why": "lock"}, f"the lock gives it back at once, and an ask meanwhile is over: {near[0]} off the desktop and {near[1]} off the column in the first frame, {now}")
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
 
-        # The surface, and an ask that waits for it.
+        # The surface, and an ask that waits for it. (The movement is seen by now: from here on the edge is
+        # where it goes at once.)
+        d.say({"motion": "reduced"})
         takes = f"layer-keyboard {d.COLUMN} exclusive"
         draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
         # (One whose picture was taken away begins anew, and asks for the keyboard again.)
@@ -23282,7 +23284,8 @@ def edge_ends(renderer, target, work):
         pid = None
         d.desk = ShellProbe(d.listeners["desk"], 20)
         d.dress()
-        d.into()
+        places = [p for _, p in d.follow(d.say_in).values()]
+        say(places and places[-1] == d.END and set(places) <= {0, d.END}, f"what the program said of motion holds for the next one, which has not said it: {places}")
         backs = d.told()[-1]["backs"]
         # (A child of its goes on with its connection, and so with the surface.)
         pid = int(d.desk("outlive").split()[1])
@@ -28793,6 +28796,8 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
+    # T1731: 28.4 s pixman, 28.2 s gles on a hosted arm64 runner; its ends without the movement of the last half.
+    "edge": (28, 28), "edge_ends": (22, 22),
     # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
