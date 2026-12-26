@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:56Z
+updated: 2026-12-26T14:38Z
 blocked: Ready to land at b633c4a46: waits for the coordinator's twenty-eighth build.
 preview: canvas kit/t1596-standard-motion: The standard entrance and exit
 ---
@@ -63,3 +63,10 @@ T203 lands on today's classes and takes the names when they are there.
   - Not run: x86_64, macOS and the whole kit workflow, which the coordinator's joint run covers.
   - Two items left open for the coordinator: the second, as three pieces that fade without the 4% stay on the check's list with their reasons (the now playing item, the notch's title, the lock screen's note); and the last, as the apps coordinator is told when it lands.
 - 2026-12-26T13:56Z blocked: Ready to land at b633c4a46: waits for the coordinator's twenty-eighth build.
+- 2026-12-26T14:35Z started
+- 2026-12-26T14:35Z The joint run 51959417788 is red on one line, canvas.switch: the page opens in 7.88 frames (131 ms), the budget is 6.
+  - The first question: does an element with enter-standard-blur or exit-standard-blur cost anything at rest. Then the page itself. Branch kit/t1596-page-cost from the joint head; one hosted job, one thing taken away at a time.
+- 2026-12-26T14:38Z The page's cost: one hosted arm64 job is measuring (gh-51962281644, from ba8eb4ca0).
+  - Opening: the page as it is and eleven copies with one thing taken away each, five visits a copy, with every frame's time by stage.
+  - At rest: the page's twelve panels with no presence, the plain names, the blur names, an exit's blur only, and a blur that is really kept, on plain ground and on the material, while the ground under them is redrawn.
+  - Read in the renderer's source, not yet seen in a run: a blur that has ended is set to exactly 0, and only a blur above 0 gives an element a layer.

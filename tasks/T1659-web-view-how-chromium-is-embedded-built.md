@@ -1,11 +1,11 @@
 ---
 id: T1659
 title: Web view: how Chromium is embedded, built and kept up to date
-status: in-progress
+status: done
 owner: t1659-web-engine
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:09Z
+updated: 2026-12-26T14:32Z
 parent: T1656
 ---
 
@@ -58,3 +58,9 @@ This task finds the shape of our own: how large it is, where it is built, how it
 - 2026-12-26T14:04Z The sandbox trial's first results are in the page, 222bb44a3: today's way holds on our image, x86_64, with no permission added. The probe's step and the image with 16 KiB pages are still open
 - 2026-12-26T14:06Z Corrected in the page: the engine's graphics process and network service do reach the person's files, since every app gets ~/user; a page's own process does not. The probe's step passed on x86_64, and trying Chromium itself in the stricter way moved to the first build
 - 2026-12-26T14:09Z Question 8 is in the page, ebac28be2: whether the browser gets the person's files as every app does. The coordinator accepted the page; it lands today
+- 2026-12-26T14:32Z done
+
+## Result
+
+The page is on main in fd232c3db: kit/docs/proposals/web-view-engine.md. The engine is a program of its own for each app with an open page, inside that app's sandbox; nothing of it was built here.
+- What stays open: the engine itself has not been tried in the stricter sandbox. That is the first month's first step.
