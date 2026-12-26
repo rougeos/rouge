@@ -44,7 +44,7 @@ const MAX_NAME: usize = 200;
 /// The longest refusal passed on to the app.
 const MAX_DETAIL: usize = 400;
 /// How long the session manager's tool may take to set a value before it is ended and the write
-/// answered `unavailable`. It takes milliseconds against a server that answers (README.md).
+/// answered `unknown`, as it may have set it. It takes milliseconds against a server that answers (README.md).
 const TOOL_LIMIT: Duration = Duration::from_secs(2);
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const LAST_PAUSE: Duration = Duration::from_secs(60);
@@ -80,7 +80,7 @@ impl Running {
         let status = match self.child.try_wait() {
             Ok(Some(status)) => status,
             Ok(None) => return None,
-            Err(_) => return Some(json!({ "result": "unavailable" })),
+            Err(_) => return Some(json!({ "result": "unknown" })),
         };
         Some(if status.success() {
             json!({ "result": "done" })
@@ -172,7 +172,8 @@ pub fn run() {
                         w.end();
                         eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
                         let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
-                        lines::send(&answer(Some(id), json!({ "result": "unavailable", "detail": detail })));
+                        // (It may have set the value before it stopped answering.)
+                        lines::send(&answer(Some(id), json!({ "result": "unknown", "detail": detail })));
                         writing = next_write(&tx, &mut queued);
                     }
                     if restart_at.is_some_and(|at| at <= now) {

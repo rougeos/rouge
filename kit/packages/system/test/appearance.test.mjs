@@ -17,21 +17,27 @@ process.env.FAKE_HELPER_PLAN = join(dir, "plan.json");
 process.env.FAKE_HELPER_LOG = join(dir, "log.txt");
 writeFileSync(process.env.FAKE_HELPER_LOG, "");
 writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
-  lines: [{ protocol: 1, family: "appearance" }, { source: "appearance.settings", state: "value", value: { colorScheme: "dark", contrast: "very" } }],
+  lines: [{ protocol: 1, family: "appearance" }, { source: "appearance.settings", state: "value", value: { colorScheme: "dark", accentColor: "#aa0000", contrast: "very" } }],
   then: "wait",
 } }));
 
 const { current, watch, write } = await import("../src/family.ts");
 const { appearance } = await import("../src/sources.ts");
 
-test("what is not set is undefined, and a write names one key, with null for the default", async () => {
+test("what is not set is undefined, and a write names one key, with null for the default", async (t) => {
   const stop = watch(appearance.settings, () => {});
+  // Also when the test fails: a watch left behind keeps the stand-in, and the test's process, running.
+  t.after(stop);
   const end = Date.now() + 60_000;
   while (current(appearance.settings).kind !== "value" && Date.now() < end) await sleep(10);
   assert.deepEqual(current(appearance.settings).value,
-    { colorScheme: "dark", accentColor: undefined, contrast: undefined, isMotionReduced: undefined });
+    { colorScheme: "dark", accentColor: "#aa0000", contrast: undefined, isMotionReduced: undefined });
   assert.deepEqual(await write(appearance.settings, { isMotionReduced: true }), { kind: "done" });
   assert.deepEqual(await write(appearance.settings, { colorScheme: undefined }), { kind: "done" });
+  // The stand-in changes the keys that are written, and keeps the rest.
+  while (current(appearance.settings).value.colorScheme !== undefined && Date.now() < end) await sleep(10);
+  assert.deepEqual(Object.entries(current(appearance.settings).value).filter(([, set]) => set !== undefined),
+    [["accentColor", "#aa0000"], ["isMotionReduced", true]]);
   const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("appearance write "));
   assert.deepEqual(written, ['appearance write {"isMotionReduced":true}', 'appearance write {"colorScheme":null}']);
   stop();
