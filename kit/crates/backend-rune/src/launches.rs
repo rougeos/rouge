@@ -27,6 +27,7 @@ use kit_core::NodeId;
 use kit_core::apps::PressAsk;
 use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::{Event, LaunchAnswer};
+use kit_core::show_requests::Press;
 
 use crate::host::{Host, Slot};
 use crate::windows;
@@ -226,6 +227,34 @@ fn forward(asked: Asked, named: Option<Slot>) {
     }
 }
 
+/// A window that is to come forward for a request to show an item, and is not open: its name (None:
+/// the next that opens), and the request's press. Apart from the launches above: no other window is
+/// given it. It needs no end of its own: its press gives nothing once the request is over.
+static COMING: Mutex<Option<(Option<String>, Press)>> = Mutex::new(None);
+
+/// The app's code has a window come forward, for a request it is answering: the one called `named`,
+/// at once or as it opens, or with no name the one used last, or else the next that opens.
+pub(crate) fn come_forward(named: Option<String>, press: Press) {
+    let open = match &named {
+        Some(name) => windows::named().into_iter().find(|(_, called)| called.as_ref() == Some(name)).map(|(slot, _)| slot),
+        None => windows::for_a_launch().map(|(slot, _)| slot),
+    };
+    match open {
+        Some(slot) => raise(slot, press),
+        None => *COMING.lock().unwrap() = Some((named, press)),
+    }
+}
+
+/// A window comes forward for a request only with that request's own token, while it lives: with
+/// none, nothing is done, by no other token and not by the app's own right.
+fn raise(slot: Slot, press: Press) {
+    let token = press();
+    crate::trace_window("come-forward", &format!(r#""press":{}"#, token.is_some()));
+    if let (Some(token), Some(app)) = (token, windows::of_slot(slot)) {
+        app.activate(token);
+    }
+}
+
 /// A window is about to open. With no other that a launch may go to, it takes the token of one that
 /// waits for its answer: there is none it could be taken from, and the window need not wait for the
 /// app's word. A dialog of another program's window never does.
@@ -243,6 +272,10 @@ pub(crate) fn opens(slot: Slot) {
 pub(crate) fn opened(slot: Slot) {
     while let Some(a) = take_asked(|a| a.named.as_deref().is_some_and(|id| windows::is_called(slot, id))) {
         forward(a, Some(slot));
+    }
+    let coming = COMING.lock().unwrap().take_if(|(named, _)| named.as_deref().is_none_or(|id| windows::is_called(slot, id)));
+    if let Some((_, press)) = coming {
+        raise(slot, press);
     }
 }
 
@@ -373,6 +406,7 @@ pub(crate) fn made(app: &rune::AppHandle<Host>) {
 /// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
 /// good only if the person's last press was in this app.
 pub(crate) fn show(app: &rune::AppHandle<Host>) {
+    crate::trace_window("show-window", "");
     match take_token() {
         Some(t) => app.activate(t),
         None => app.open(),
