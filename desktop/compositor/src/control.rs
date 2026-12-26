@@ -1625,6 +1625,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
+        "at": [state.output_rect(screen).loc.x, state.output_rect(screen).loc.y],
         "usable": [usable.loc.x, usable.loc.y, usable.size.w, usable.size.h],
         "default": d.map(|d| d.default),
         "why": d.map(|d| d.why.clone()),
