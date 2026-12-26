@@ -1075,6 +1075,10 @@ def t_computer():
     with vm(d, "CA1") as v:
         v.login(300)
         _, new = v.run(CA_STATE)
+        # What a new computer runs with, chosen all the same: kept like any other.
+        own = '"kept": {"language": "en_US.UTF-8", "timeZone": "Etc/UTC"}'
+        _, default = v.run(f"{CA_CALL.format('locale1', 'SetLocale asb 1 LANG=en_US.UTF-8 false')}; "
+                           f"{CA_CALL.format('timedate1', 'SetTimezone sb Etc/UTC false')}; {wait_for(own)}echo \"list $(cat {CA_LIST})\"", timeout=120)
         _, calls = v.run(ca_set(*A1), timeout=120)
         _, then = v.run(wait_for(CA_ALL) + "sleep 1; " + CA_STATE)
         # A second answer to the same question, and the first one again.
@@ -1088,17 +1092,19 @@ def t_computer():
         _, back = v.run(CA_STATE) if up else (None, f"no login after the restart\n{tail(v)}")
         fn, ft, fb = esp_fields(new), esp_fields(then), esp_fields(back)
         ok = (fn.get("list", "").startswith('{"answered": [], "kept": {}, "looked": ') and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
+              and fn.get("language") == "as 0" and own in default
               and not calls.strip() and has_all(ft) and ft.get("list-mode") == "644:root"
               and all(answers(then, A1).values()) and follows == [True, True]
               and up and has_all(fb) and all(answers(back, A1).values())
               and fb.get("folder-mode") == "700:root" and fb.get("unit") == "success active")
         record("CA1", "The computer's language, keyboard, time zone and name are kept over a restart",
-               "On a new disk the list of answered questions is empty and the folder is root's alone. The four are set "
-               "through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
+               "On a new disk the list of answered questions is empty, localed names no language and the folder is root's "
+               "alone. en_US.UTF-8 and Etc/UTC, which the computer runs with already, are in the list once they are chosen. "
+               "The four are set through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
                "has all four with their values, and the zone and the name are applied at once. Another keyboard with no "
                "variant is then in the list, and the first one again after it. After a restart the three services answer "
                "the same, /etc/localtime and the running name are the kept ones, and the list has all four",
-               ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nanother keyboard and back:\n{second}\n"
+               ok, f"new:\n{new}\nits own language and zone chosen:\n{default}\ncalls: {calls or '(no error)'}\nset:\n{then}\nanother keyboard and back:\n{second}\n"
                f"after the restart:\n{back}")
         if not up:
             return
@@ -1166,7 +1172,8 @@ def t_computer():
           and g.get("running-name") == f.get("running-name") and len(refused) == 3)
     record("CA3", "With a machine area that does not open, the computer's answers are not known and none is taken",
            "The same disk started with another TPM: the login comes, the machine area is closed, there is no list (not "
-           "known, and not \"nothing answered\"), the three services answer as the image does, and a new language, time "
+           "known, and not \"nothing answered\"), the three services answer as the image does (localed names no language), "
+           "and a new language, time "
            "zone and name are each refused with an error and change nothing (localed gives no error for a keyboard it "
            "could not keep: the list, still absent, is what says so)", ok,
            f"at the start:\n{st}\nthe four calls:\n{calls}\nafter them:\n{after}")

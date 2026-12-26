@@ -34,6 +34,7 @@ The three services wait for it at a start, so they never read a file it has not 
 - A path unit does not watch while what it started runs, and does not ask later what it missed. With the program in that place, a change that came while it ended was applied only at the next one or the next start (seen once in CA1, 2026-12-26).
 - `rouge-computer-changed.service` never runs beside the program, so a change that comes during a run gives one more run after it.
 - systemd puts the watch back before it starts the next program (261.5: the first at normal priority, the second from the run queue, the lowest). So whatever came while the watch was off for this is in the folder when the program looks, however slow the machine is. A reload of systemd is another matter ("What to know").
+- The end of localed, timedated and hostnamed starts `rouge-computer-changed.service` too, about half a minute after the last call to each: one more look, for a change that the watch did not see. The program uses none of the three, so this does not go round.
 - What the program writes in the folder starts it again too, so it writes there only to put an answer right. Everything unfinished is in `kept/`, which is not watched.
 
 **What it runs as:** root, because the folder, `/etc` and the running name belong to root. It has no capability, no network and no device, and may write in those three places only.
@@ -52,7 +53,7 @@ The three services wait for it at a start, so they never read a file it has not 
 - `kept` has one value for each word in `answered`, and no other. It is what our program read from the area's files, checked and wrote through to the disk; never what a service says.
 - The language is `LANG` alone. The keyboard is as localed has it, lists too (`us,ch` with `,fr`), and `variant` is always there: `""` when there is none.
 - `looked` is when the reading that the list comes from began, in microseconds of `CLOCK_MONOTONIC`. The list is written anew after every reading, also when nothing else in it changed.
-- Do not ask the services whether a question was answered: with nothing chosen they say `en_US.UTF-8` and `UTC`.
+- Do not ask the services whether a question was answered: with nothing chosen timedated says `UTC`. localed then names no language; the computer runs in `en_US.UTF-8`.
 - Anyone may read the list (mode 0644): the values are public through the services too.
 - **No file means "not known"**, for example when the machine area did not open. It never means "nothing answered".
 - After a change, the list follows within about half a second, when only a value changed too. It is a new file each time, put in the old one's place: watch the folder, or open it again.
@@ -67,7 +68,7 @@ The three services wait for it at a start, so they never read a file it has not 
    - **Not kept:** `looked` is later than the noted time, with another value in `kept`. That one holds.
    - **Not known:** there is no later reading, or no list that can be read.
 
-- **On a new computer, choosing what the service says already is not written**: `en_US.UTF-8`, or `UTC`. The service says yes, there is no file, and the question stays unanswered. What works: for the language, send `LANGUAGE=en_US` beside `LANG=en_US.UTF-8` in the same call; for either, send another value first and then the wanted one, as two changes. (The language tried with localed 259, both ways; `UTC` read in the source of 261.5.)
+- **For UTC, offer and send `Etc/UTC`**, which `ListTimezones` has too. The bare name `UTC` is what timedated says with nothing chosen, so on a new computer it says yes to it and writes nothing.
 - **The yes of a service proves nothing**, for a keyboard above all: localed says it also when it could not write the file.
 - **Compare `looked` with a time taken in the same start of the computer**, never with a saved one: the clock begins again at each start.
 - **One change at a time**, the next only once the last has settled. A change whose answer timed out (the permission check can be slow) may still take effect, even after a later one. It stays unconfirmed until it settles, or until its service (`org.freedesktop.locale1`, `timedate1` or `hostname1`) has lost its owner on the bus.
@@ -86,11 +87,11 @@ No service lists languages or layouts, so a program reads the image:
 
 ## What to know
 
-- **With an area that does not open**, the services answer as the image does. A new language, time zone or name is refused with an error.
+- **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `kept.keyboard` in the list has it, layout and variant. A second layout that could not be written over a first one, on a full area, leaves the first one there; localed goes on naming the second until it ends for lack of work. How to tell is above, under "To know that a choice was kept".
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
 - **The network may see the image's name first:** the network starts before the area is open.
-- **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen: systemd takes the watch off and puts a new one on. It is in its file, and the next change or start applies it; until then the list has the old value, with no later reading. Measured on systemd 259: 50 of 50 lost during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
+- **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen at once: systemd takes the watch off and puts a new one on. It is in its file, and is applied and in the list once the service that wrote it has ended, about half a minute after the last call to it. Until then the outcome is "not known". Measured on systemd 259: 50 of 50 not seen during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
 - **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.
 - **The three services start even if our check failed.** That is meant: a computer whose check fails still has its name and its language.
