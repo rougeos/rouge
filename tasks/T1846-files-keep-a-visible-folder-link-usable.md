@@ -5,7 +5,7 @@ status: in-progress
 owner: Files navigation agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:40Z
+updated: 2026-12-26T23:49Z
 blocked: Await the combined revision from Kit, both Linux results and the comparison on main.
 parent: T943
 ---
@@ -35,3 +35,4 @@ Take the reviewed fix through the existing Files checks. Wait for an outstanding
   - Kit has the local commit for the next available combined run.
 - 2026-12-26T23:39Z blocked: Await the combined revision from Kit, both Linux results and the comparison on main.
 - 2026-12-26T23:40Z Kit reviewed 033266914 and queued it with T1841 for the next run of joint-34. The desktop notice check that stopped the previous run is under repair.
+- 2026-12-26T23:49Z I compared kit/joint-34b at feeeddc2d with 033266914. Both files and the patch in 530453c67 match. Kit run 52027175067 is checking the original and second refresh on both Linux targets.

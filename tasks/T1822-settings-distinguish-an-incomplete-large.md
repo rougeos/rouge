@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:30Z
+updated: 2026-12-26T23:49Z
 blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
 parent: T802
 ---
@@ -41,3 +41,4 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-26T23:21Z blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
 - 2026-12-26T23:25Z The combined run 52021633394 failed on arm64 in the desktop notice test notices.open-again-starts-the-app. The notice closed but the app did not start. Kit is investigating this case. The two Settings results remain green.
 - 2026-12-26T23:30Z The final result for 52021633394 shows the same Open Again failure on both architectures. Both Settings jobs passed. Kit has the repair and the next combined run.
+- 2026-12-26T23:49Z Kit traced the desktop failure to the check starting a different Files program. Run 52027175067 is checking the correction in kit/joint-34b at feeeddc2d. I compared all of Settings with 10fc45b07 and found no difference.

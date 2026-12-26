@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:46Z
+updated: 2026-12-26T23:51Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -164,3 +164,9 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T23:45Z T1848 measured a small setup draft in the framework database. With a commit for each edit, the files exceeded 1 MiB at edit 251 even though closing left just 8 KiB. Check the whole directory while setup is open. The real write frequency and the storage format are still open.
 - 2026-12-26T23:46Z Agreed with Kit to launch the setup bundle through the image’s kit-react at the OS program entry. The package needs no additional Node. The separate processes in T1845 were a test harness only.
   - Kit a776f1dbd changes the behavior while the account state is unavailable. After 30 seconds without an answer, wait for an explicit retry. Never start an account from an unknown state.
+- 2026-12-26T23:48Z The installed kit-react wrapper expects a package directly under the image apps folder. Its normal data folder is under the temporary Home for setup. Keep the durable computer choices under the progress path supplied by OS.
+  - In 5e217e1b5 the compositor also receives the progress directory. Its startup can write guard.json there while G26 expects only progress.json. Asked OS and Kit to verify this on the image before relying on exclusive use of that directory.
+- 2026-12-26T23:49Z OS confirmed the shared directory in T1757 and will supply ROUGE_SETUP_PROGRESS to the program. Use that alone for progress. The compositor will keep its records in memory. Leave the completion marker to OS.
+  - T1849 stayed at 140 KiB allocated for 300 edits with one writer and a checkpoint every 32 pages. An open read transaction could still hold up checkpoints. The trial refused an edit before writing and saved it once after release. Keep the 1 MiB allowance.
+- 2026-12-26T23:51Z I replayed T1850 against the revised Kit operation in a776f1dbd. All five startup cases sent zero creation requests. Let Kit manage retries. The private example exposes Back during creation and the slow state during confirmation and sign-in. Each undo has a distinct marker for clearing the fields, even if the key page never appeared.
+  - The earlier generated username needed lowercase letters for the new stand-in. With that fixture change the previous 14 results matched exactly.
