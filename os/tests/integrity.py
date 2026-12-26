@@ -4983,11 +4983,11 @@ def t_play():
              "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
              "same single process keeps the unit and the name. "
-             "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. After `rouge-session "
-             "stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
+             "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. Its window is pressed, so that it has the "
+             "keyboard. After `rouge-session stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
              "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
              "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
-             "com.rougeos.Files, with the same row in Files' database and the keyboard; Control-W on the machine's keyboard "
+             "com.rougeos.Files, with the same row in Files' database and the keyboard; a press on its close button "
              "closes it, its row goes, and the same process goes on. Then a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
@@ -6376,6 +6376,19 @@ def t_play():
             except (ValueError, IndexError):
                 return {"ok": False, "error": f"no reading: {o.strip()[-200:]}"}
             return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
+        # Files is pressed where no other window covers it, so that it has the
+        # keyboard at the end: only the window that had it may take it again.
+        seen = {w.get("app_id"): w.get("frame") or w for w in windows()}
+        covers = [f for a, f in seen.items() if a != "com.rougeos.Files"]
+        f_at = seen.get("com.rougeos.Files")
+        free = [(x, y) for y in range(f_at["y"] + f_at["height"] - 60, f_at["y"] + 60, -20)
+                for x in range(f_at["x"] + f_at["width"] - 10, f_at["x"] + 10, -10)
+                if not any(c["x"] - 10 < x < c["x"] + c["width"] + 10 and c["y"] - 10 < y < c["y"] + c["height"] + 10
+                           for c in covers)] if f_at else []
+        if free:
+            press(qsock, *free[0])
+            time.sleep(2)
+        had = [w.get("app_id") for w in windows() if w.get("focused")]
         f_left, rows_left = files_state(), rows()
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
@@ -6435,8 +6448,9 @@ def t_play():
 
         # T426: the desktop brings back the window that the Activate opened in
         # the first session and that was open at its end: one, with the same
-        # row, and the keyboard, since nobody has pressed anything. Closed with
-        # its key, it goes with its row, and Files goes on.
+        # row, and the keyboard, since it had it and nobody has pressed
+        # anything. Closed with its button, 23 points in and 22 down (Files
+        # has no key for it), it goes with its row, and Files goes on.
         end, f_back = time.time() + 60, {}
         while time.time() < end:
             f_back = files_state()
@@ -6445,23 +6459,26 @@ def t_play():
             time.sleep(2)
         time.sleep(4)
         f_back, rows_back = files_state(), rows()
-        focused = [w.get("app_id") for w in windows() if w.get("focused")]
+        back = windows()
+        focused = [w.get("app_id") for w in back if w.get("focused")]
         checks8["the window open at the session's end is back in the next one, alone, with its saved row and the keyboard"] = (
             f_left["windows_ok"] and len(f_left["windows"]) == 1 and f_back["windows_ok"] and len(f_back["windows"]) == 1
             and rows_left.get("ok") is True and len(rows_left["rows"]) == 1 and rows_back == rows_left
-            and focused == ["com.rougeos.Files"])
-        press_key(qsock, "ctrl", "w")
+            and had == focused == ["com.rougeos.Files"])
+        for w in back:
+            if w.get("app_id") == "com.rougeos.Files":
+                press(qsock, w["x"] + 23, w["y"] + 22)
         end, f_shut, rows_shut = time.time() + 20, {}, {}
         while time.time() < end:
             f_shut, rows_shut = files_state(), rows()
             if f_shut["windows_ok"] and not f_shut["windows"] and rows_shut.get("rows") == []:
                 break
             time.sleep(2)
-        checks8["closed with its key, it goes with its row, and Files goes on as the same process"] = (
+        checks8["closed with its button, it goes with its row, and Files goes on as the same process"] = (
             f_shut["windows_ok"] and f_shut["windows"] == [] and rows_shut == {"ok": True, "rows": []} and bool(pid_2)
             and f_shut.get("MainPID") == pid_2 and f_shut.get("owner_pid") == pid_2 and f_shut.get("procs", "").split() == [pid_2])
-        ev8.append(f"--- at the first session's end: {f_left['windows']}; saved windows {rows_left}\n--- in the next one: "
-                   f"{f_back}; saved windows {rows_back}; the keyboard: {focused}\n--- after Control-W: {f_shut}; saved windows {rows_shut}")
+        ev8.append(f"--- at the first session's end: {f_left['windows']}; saved windows {rows_left}; pressed at {free[:1]}, the keyboard: {had}\n--- in the next one: "
+                   f"{f_back}; saved windows {rows_back}; the keyboard: {focused}\n--- after its close button: {f_shut}; saved windows {rows_shut}")
 
         # G10 (T591): a sandboxed app's Activate, with Files running and no
         # window of it. The tests' Flatpak app, installed for the user now;
@@ -7999,8 +8016,8 @@ def x11_apps(v, qsock, user, checks, ev):
     guest("X2", "end", "B")
 
 
-def press_key(qsock, *qcodes):
-    """A press and release of the machine's keyboard: one key, or the last with the others held."""
+def press_key(qsock, qcode):
+    """A press and release of one key of the machine's keyboard."""
     import socket
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(30)
@@ -8008,8 +8025,7 @@ def press_key(qsock, *qcodes):
     with contextlib.closing(s), s.makefile("rw") as f:
         f.readline()
         events = ({"execute": "input-send-event", "arguments": {"events": [
-            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}]}}
-                  for down in (True, False) for qcode in (qcodes if down else reversed(qcodes)))
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}]}} for down in (True, False))
         for c in ({"execute": "qmp_capabilities"}, *events):
             f.write(json.dumps(c) + "\n")
             f.flush()
