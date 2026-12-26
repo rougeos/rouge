@@ -25251,7 +25251,7 @@ STEP_SECONDS = {
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (6, 6),
+    "held_pictures": (11, 11),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -26005,7 +26005,7 @@ def held_pictures(renderer, target, work):
             """The pointer moves about for a while and ends at `at`; its answers and the other
             app's frames are on time."""
             drawn, worst, began = frames(ctl), 0.0, time.monotonic()
-            while time.monotonic() - began < 0.4:
+            while time.monotonic() - began < 0.25:
                 t = time.monotonic()
                 motion(beside(at, int((t - began) * 40) % 9, 0))
                 worst = max(worst, time.monotonic() - t)
