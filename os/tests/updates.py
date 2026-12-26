@@ -2904,7 +2904,8 @@ def t_stick():
                          "root is refused", "another user is refused", "a changed disk is not installed",
                          "first run", "joins again", "one at a time", "reached the copy", "killed: failed",
                          "killed: nothing left", "killed: unfinished disk", "a new plan is taken", "installed",
-                         "the installed disk starts", "switched off", "closed: a mount fails",
+                         "the plan says the swap", "the installed disk starts", "swap made, empty and off",
+                         "switched off", "closed: a mount fails",
                          "closed: no list"]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}
@@ -2912,12 +2913,19 @@ def t_stick():
         with open(path, "wb") as f:
             # The md members too are large enough to be offered: a smaller
             # disk says "too small" and nothing of what is on it.
-            size = 24 << 30
+            # t is sold as more than 128 GB, so that it gets swap: a sparse
+            # file, which takes no room for it.
+            size = 130 * 10 ** 9 if n == "t" else 24 << 30
             f.truncate(size)
             if n == "t":
                 for off in (0, size - (1 << 20)):
                     f.seek(off)
                     f.write(os.urandom(1 << 20))
+                # Somebody's old swap, where ours will be: 8 GiB before the
+                # table's copy at the end.
+                swap_at = ((size // 512 - 33) // 2048 * 2048 - (8 << 21)) * 512
+                f.seek(swap_at + 4086)
+                f.write(b"SWAPSPACE2")
 
     def drives(names):
         out = []
@@ -2981,6 +2989,14 @@ def t_stick():
             V.note("I9", "the installed disk starts", "composefs.digest=" in line and "rouge.installer" not in line
                    and sb.strip().startswith("enabled") and digest and got == digest,
                    f"Secure Boot: {sb.strip()}; composefs {got} (the stick's: {digest}); command line: {line.strip()[-300:]}")
+            _, parts = v.run("lsblk -bnPo SIZE,PARTTYPE,PARTLABEL,FSTYPE; echo --; cat /proc/swaps")
+            table, _, on = parts.partition("\n--")
+            ours = [l for l in table.splitlines() if 'PARTLABEL="swap"' in l]
+            used = [l.split()[0] for l in on.splitlines() if l.startswith("/dev/")]
+            V.note("I9", "swap made, empty and off", len(ours) == 1 and f'SIZE="{8 << 30}"' in ours[0]
+                   and "bc2fdf53-86f8-4c70-8013-660b36e36a98" in ours[0] and 'FSTYPE=""' in ours[0]
+                   and all(u.startswith("/dev/zram") for u in used),
+                   f"partition: {ours}; swap in use: {used}")
             v.poweroff()
         finally:
             m.stop()

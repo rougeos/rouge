@@ -376,7 +376,22 @@ for name, mut in (("swap ends before the disk's end", lambda t, k: (t["partition
 ok, why = ri.check_target(disk(SDB, size=24 * GIB), RUN, 2 * GIB)
 check("swap raises the smallest disk", not ok and "2 GiB of swap" in why, why)
 check("--swap in bytes", ri.parse_args(["--follow", GOOD, "--swap", "16", "/dev/sdb"])["swap"] == 16 * GIB)
-check("no --swap is none", ri.parse_args(["--follow", GOOD, "/dev/sdb"])["swap"] == 0)
+check("no --swap leaves the size to the disk and the memory", ri.parse_args(["--follow", GOOD, "/dev/sdb"])["swap"] is None)
+# MemTotal as computers report it: a little under what is installed.
+for memory, want in ((4, 8), (7.6, 8), (8, 8), (11.4, 12), (15.4, 16), (16, 16), (31.3, 32), (32, 32), (62.8, 32)):
+    got = ri.swap_for(int(memory * GIB), 512 * 10 ** 9)
+    check(f"swap for {memory} GiB of memory", got == want * GIB, got / GIB)
+check("memory a byte over a whole number goes up", ri.swap_for(16 * GIB + 1, 512 * 10 ** 9) == 17 * GIB)
+check("none on a disk just under the limit", ri.swap_for(16 * GIB, 120 * 10 ** 9 - 512) == 0)
+check("some on a disk at the limit", ri.swap_for(16 * GIB, 120 * 10 ** 9) == 16 * GIB)
+check("and on one sold as 128 GB", ri.swap_for(64 * GIB, 128_035_676_160) == 32 * GIB)
+check("none on a 64 GB disk", ri.swap_for(64 * GIB, 64 * 10 ** 9) == 0)
+# With today's sizes every disk past the limit holds both; were the system's
+# smallest size to grow, the swap gives way.
+kept_min, ri.MIN_BYTES = ri.MIN_BYTES, 100 * GIB
+check("a disk that cannot hold both gets no swap", ri.swap_for(32 * GIB, 128 * 10 ** 9) == 0
+      and ri.check_target(disk(SDB, size=128 * 10 ** 9), RUN, ri.swap_for(32 * GIB, 128 * 10 ** 9))[0])
+ri.MIN_BYTES = kept_min
 for bad in ("0", "1.5", "129", "8G"):
     refused(f"--swap {bad}", lambda bad=bad: ri.parse_args(["--follow", GOOD, "--swap", bad, "/dev/sdb"]), "--swap takes")
 check("--without-chip", ri.parse_args(["--follow", GOOD, "--without-chip", "/dev/sdb"])["without_chip"])

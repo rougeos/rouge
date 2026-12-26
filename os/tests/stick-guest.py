@@ -5,7 +5,7 @@ root, and takes the screens' user for the calls the screens would make.
 
 It prints one line a check, "I9 <key> ok|FAIL: what", and "I9 end" last, then
 switches the machine off. Disks are told by their serials: i9-t (to install
-onto with the service), i9-c (with the command), and, made before by an
+onto with the service; large enough to get swap), i9-c (with the command), and, made before by an
 ordinary start: i9-m1 and i9-m2 (one md set), i9-l1 (an LVM group on it
 alone), i9-l2 and i9-l3 (one group over both), i9-b1 and i9-b2 (one btrfs).
 """
@@ -220,6 +220,12 @@ def main():
     say("another user is refused", why is not None, f"Probe as nobody: {why}")
 
     disk = t["id"]
+    other = found.get("i9-c", {}).get("id")
+    sizes = {}
+    for name, d in (("t", disk), ("c", other)):
+        got, why = call("Plan", disk=d)
+        sizes[name] = got["plan"]["swap_bytes"] if got else why
+    say("the plan says the swap", sizes == {"t": 8 << 30, "c": 0}, f"{sizes}")
     chosen = plan(disk)
     r = subprocess.run(["sfdisk", "-q", "--wipe", "always", f"/dev/{target}"], input="label: gpt\nsize=1G\n",
                        capture_output=True, text=True, timeout=60)

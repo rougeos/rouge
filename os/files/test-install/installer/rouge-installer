@@ -101,8 +101,8 @@ def facts(t):
                                  default=lambda v: sorted(v)))
 
 
-def options(diskseq, follow):
-    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": 0,
+def options(diskseq, follow, swap=0):
+    return {"follow": follow, "from": None, "self": True, "keys": [], "proxy": None, "swap": swap,
             "without_chip": False, "disk": f"/dev/disk/by-diskseq/{diskseq}"}
 
 
@@ -368,7 +368,8 @@ class Service:
             except (OSError, ri.Refuse) as e:
                 ri.journal(getattr(e, "detail", None) or f"{e!r}")
                 raise Error("CannotCheck", note=note("source", "The system on this stick cannot be read."))
-            sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": 0, "system_version": system_version(),
+            sent = {"plan": secrets.token_hex(16), "disk": d, "swap_bytes": ri.swap_for(machine["memory_bytes"], t["size"]),
+                    "system_version": system_version(),
                     "follows": follows, "note": d["note"]}
             self.plan = (sent, t, image)
             return {"plan": sent}
@@ -389,7 +390,8 @@ class Service:
                 ri.journal(why)
                 raise Error("DiskChanged", note=note("disk_changed",
                                                      "The disk changed after you chose it; choose it again."))
-            job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"]}
+            job = {"facts": facts(t), "diskseq": t["diskseq"], "image": image, "follows": sent["follows"],
+                   "swap": sent["swap_bytes"]}
             # Kept before the run starts: there is no moment at which a run
             # goes on and the state does not say so.
             self.runs += 1
@@ -661,7 +663,7 @@ def run(job):
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, stop_run)
     try:
-        o = options(job["diskseq"], job["follows"])
+        o = options(job["diskseq"], job["follows"], job["swap"])
         arch = os.uname().machine
         ri.TOOL.update(ri.resolve_tools(ri.TOOLS))
         ri.TOOL["keeper"] = ri.KEEPER

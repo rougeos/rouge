@@ -13,8 +13,10 @@
                   root and dev account; may be given more than once
   --proxy URL     an HTTP proxy for the registry (http://host:port); no
                   proxy setting is taken from the environment
-  --swap GIB      a swap partition of GIB GiB at the end of the disk (default:
-                  none); it is given no contents
+  --swap GIB      a swap partition of GIB GiB at the end of the disk; it is
+                  given no contents (default: on a disk of at least 120 x 10^9
+                  bytes, as much as the computer's memory, between 8 and 32
+                  GiB; on a smaller one, none)
   --without-chip  install on a computer with no security chip (TPM 2.0): the
                   key of the machine's own area is then kept on the disk
 
@@ -99,6 +101,11 @@ ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 # systems, and systemd's generator, would pick up and use: task T086).
 SWAP_TYPE = "BC2FDF53-86F8-4C70-8013-660B36E36A98"
 SWAP_MAX_GIB = 128
+# The swap made when none is asked for (D426): as much as the computer's
+# memory, between these, and none on a disk below SWAP_FROM_BYTES, which is
+# under what a disk sold as 128 GB holds.
+SWAP_AUTO_GIB = (8, 32)
+SWAP_FROM_BYTES = 120 * 10 ** 9
 # The root partition's name until the installation is whole, then "root": the
 # system finds its root by the partition's type, never by this name.
 UNFINISHED = "rouge-incomplete"
@@ -283,7 +290,8 @@ def parse_args(argv):
     if o["swap"] is not None:
         if not re.fullmatch(r"[1-9][0-9]{0,2}", o["swap"]) or int(o["swap"]) > SWAP_MAX_GIB:
             raise Refuse(f"--swap takes a whole number of GiB from 1 to {SWAP_MAX_GIB}")
-    o["swap"] = int(o["swap"] or 0) << 30
+    # None: not asked for, so swap_for decides once the disk is known.
+    o["swap"] = None if o["swap"] is None else int(o["swap"]) << 30
     for k in ("follow", "from"):
         if o[k] is not None:
             check_ref(o[k], k)
@@ -738,6 +746,22 @@ def same_description(before, now):
         if before.get(k) != now.get(k):
             return False, f"the disk changed after the question: {k} was {before.get(k)!r}, is {now.get(k)!r}"
     return True, "the same description"
+
+
+def swap_for(memory, disk):
+    """The bytes of swap for a computer with `memory` bytes (MemTotal) on a
+    disk of `disk` bytes, 0 for none.
+
+    MemTotal is the memory installed less what the firmware and the kernel keep
+    for themselves, so a 16 GB computer reports a little under 16 GiB: it is
+    rounded up to the next whole GiB. (A computer that gives a graphics
+    processor GiBs of its memory is counted without them.) A disk that cannot
+    hold the system's smallest size beside it gets none, and is not refused."""
+    if disk < SWAP_FROM_BYTES:
+        return 0
+    low, high = SWAP_AUTO_GIB
+    size = min(max(-(-memory // (1 << 30)), low), high) << 30
+    return size if MIN_BYTES + size <= disk else 0
 
 
 def plan_table(arch, swap=0, root_name=UNFINISHED):
@@ -1721,6 +1745,8 @@ def plan_for(o, arch):
     on it: (description, image). Writes nothing."""
     running = running_disks()
     t = describe(o["disk"])
+    if o["swap"] is None:
+        o["swap"] = swap_for(memory_bytes(), t["size"])
     ok, why = check_target(t, running, o["swap"])
     if not ok:
         journal(f"refused {o['disk']}: {why}; exclusive opens: {t.get('exclusive')}")

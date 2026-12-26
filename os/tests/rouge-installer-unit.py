@@ -291,7 +291,19 @@ check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_unt
 with open(tmp + "/job") as f:
     job = json.load(f)
 check("the child gets the disk's facts and nothing from the caller",
-      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows"}, job)
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap"} and job["swap"] == 0, job)
+
+# The plan's swap: from the computer's memory and the disk's size, and the run
+# is told the same.
+kept_size, disks["sdb"]["size"] = disks["sdb"]["size"], 512 * 10 ** 9
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+check("a large disk's plan has swap, at least 8 GiB", p["swap_bytes"] == 8 << 30, p)
+start()
+go("ok")
+to_end(watcher())
+with open(tmp + "/job") as f:
+    check("and the run is told the same", json.load(f)["swap"] == 8 << 30)
+disks["sdb"]["size"] = kept_size
 
 start()
 go("fail")
