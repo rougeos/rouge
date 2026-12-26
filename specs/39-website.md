@@ -111,14 +111,14 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 ## 8. Cross-area seams
 
 - **OS (`os-coordinator`):**
-  - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`) taking a short error code — requires settled domain before baking into signed images.
+  - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`, implemented in `T1712` at `4702f45ec`, path centralized in `BRAND.helpPath`) taking `?code=<CODE>` (`A`–`E` + optional version suffix) — ready to point at the final domain once `Q79` / `T1540` settles.
   - Early boot splash mark (`T217`, `D424`): 200–320 px uncompressed mark on black, never scaled.
   - `decisions/` front matter validated by `tools/decisions`; render read-only without editing records.
+  - Decision/question number range `D600`–`D699` / `Q600`–`Q699` reserved in [open-questions.md](open-questions.md).
 - **Kit (`kit-coordinator`):**
   - Source visual tokens from `kit/design/theme.css` and `kit/design/tokens.md` without drifting.
   - `T1651`: `preview: web <branch>: <route>` in `tools/task` and `kit/apps/tasks`.
-  - Canvas screenshot tooling: dedicated marketing canvas entry location + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
-  - Reserve a decision/question number range in `specs/open-questions.md` with `os-coordinator` before writing the first branding decision record.
+  - Canvas screenshot tooling: dedicated marketing canvas entry location (`kit/apps/website-shots/`, `"isListedInCanvas": false` from `T1654`, wired in `T1653`) + `--locale` support in `kit-canvas snapshot` + approved desktop renders.
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
 - **Mac (`mac-coordinator`):**
