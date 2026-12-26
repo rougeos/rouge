@@ -5,8 +5,9 @@
 // its header sits beside the lights and the toolbar's button over the sidebar (owner, 2026-12-23:
 // "add a button in the toolbar, above the sidebar, so that I can see how this now header component
 // aligns with toolbars"). The header is one of four patterns (`pattern`) in one look (`look`,
-// headerLook.ts), in a window of one of three shapes (windowShape.ts); every other part of the window
-// is the same, so they can be compared on the same pages.
+// headerLook.ts), in a window of one of four shapes (windowShape.ts); every other part of the window
+// is the same, so they can be compared on the same pages. In the Toolbar shape the header is in the
+// window's bar and the card under it (toolbarHeader.tsx), the search field there too if the look says.
 //
 // What happens on a page change: the content is the new page's at once, from its top (no
 // entrance animation, D63, components' rule 36), and the title takes the old one's place with the
@@ -20,29 +21,26 @@ import { useMemo, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { IconButton, Row, SearchField, Sidebar, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
-import { panelLeftClose } from "@rouge-kit/icons";
+import { circleQuestionMark, ellipsis, panelLeftClose } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { PAGE_KEYMAP, PAGE_MENUS } from "./commands.ts";
 import { AREAS, PAGES, pathOf, searchPages } from "./pages.ts";
 import { usePagePlace, type PagePath } from "./usePagePlace.ts";
+import type { HeaderAction } from "./actionsHeader.tsx";
+import { BackButton } from "./backButton.tsx";
 import { BackHeader } from "./backHeader.tsx";
+import { HistoryButtons } from "./historyButtons.tsx";
 import { HistoryHeader } from "./historyHeader.tsx";
 import { PageBody } from "./pageBody.tsx";
 import { PageCommands } from "./pageCommands.tsx";
-import { titleText, underHeader } from "./headerLook.ts";
+import { titleText } from "./headerLook.ts";
 import { PageHeading } from "./pageHeading.tsx";
+import { ParentButton } from "./parentButton.tsx";
 import { ParentHeader } from "./parentHeader.tsx";
 import { PathHeader } from "./pathHeader.tsx";
-import { lookInShape, shapeMetrics, type HeaderPreview } from "./windowShape.ts";
 import { SearchResults } from "./searchResults.tsx";
-
-//
-// Types.
-//
-
-/** The four patterns put to the owner: Back alone and the title (A), Back and Forward joined and
- *  the title (B), the path of crumbs (C), Back named after the parent with the title centered (D). */
-export type HeaderPattern = "back" | "history" | "path" | "parent";
+import { ToolbarHeader } from "./toolbarHeader.tsx";
+import { contentInShape, lookInShape, shapeMetrics, type HeaderPattern, type HeaderPreview } from "./windowShape.ts";
 
 //
 // Constants.
@@ -57,6 +55,12 @@ export const PATTERNS: readonly { readonly value: HeaderPattern; readonly label:
 
 /** The page's large title starts this far under the header, in points (pageHeading.tsx). */
 const HEADING_TOP = 12;
+
+/** The buttons at the end of the header in the toolbar: examples, they do nothing. */
+const ACTIONS: readonly HeaderAction[] = [
+  { id: "help", label: t`Help`, icon: circleQuestionMark },
+  { id: "more", label: t`More`, icon: ellipsis },
+];
 
 const SECTIONS: SidebarSection[] = [
   { id: "areas", items: AREAS.map((a) => ({ id: a.id, label: a.title, icon: a.icon })) },
@@ -146,8 +150,8 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   const [isTitleUnder, setTitleUnder] = useState(isInitiallyAtEnd === true);
   const [firstPage] = useState(place.path[place.path.length - 1]);
   const results = useMemo(() => searchPages(query), [query]);
-  const look = lookInShape(preview.shape, preview.look);
-  const { bar, inset } = shapeMetrics(preview.shape, look);
+  const look = lookInShape(preview);
+  const { bar, inset } = shapeMetrics(preview, look);
 
   const isSearching = query.trim() !== "";
   const page = PAGES[place.path[place.path.length - 1] ?? ""] ?? AREAS[0]!;
@@ -173,14 +177,25 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
     }
   };
 
-  const header = pattern === "back" ? (
+  const isInToolbar = preview.shape === "toolbar";
+  const isSearchInToolbar = isInToolbar && preview.toolbar.searchAt === "toolbar";
+  const parentTitle = ancestors[ancestors.length - 1]?.title;
+  const header = isInToolbar ? (
+    <ToolbarHeader look={look} toolbar={preview.toolbar} title={title} isTitleInPage={isTitleInPage}
+      way={pattern === "history" ? <HistoryButtons look={look} testID={`${testID}-header`} />
+        : pattern === "back" ? <BackButton look={look} testID={`${testID}-header-back`} />
+        : parentTitle === undefined ? null : <ParentButton look={look} parentTitle={parentTitle} isInToolbar testID={`${testID}-header-back`} />}
+      actions={preview.toolbar.hasActions ? ACTIONS : []}
+      search={isSearchInToolbar ? { label: t.string`Search Settings`, placeholder: t.string`Search`, value: query, onChange: setQuery } : undefined}
+      testID={`${testID}-header`} />
+  ) : pattern === "back" ? (
     <BackHeader look={look} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   ) : pattern === "history" ? (
     <HistoryHeader look={look} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   ) : pattern === "path" ? (
     <PathHeader look={look} ancestors={ancestors} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} onAncestor={(depth) => place.show(place.path.slice(0, depth + 1))} />
   ) : (
-    <ParentHeader look={look} parentTitle={ancestors[ancestors.length - 1]?.title} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
+    <ParentHeader look={look} parentTitle={parentTitle} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   );
 
   return (
@@ -193,16 +208,18 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
               {/* An example of a toolbar's button, to line the header up with: it does nothing. */}
               <IconButton icon={panelLeftClose} label={t`Hide Sidebar`} size="large" testID={`${testID}-toolbar-button`} />
             </ToolbarRow>
-            <SearchBox role="none">
-              <SearchField value={query} label={t`Search Settings`} placeholder={t`Search`} size="large" testID={`${testID}-search`} onChange={setQuery} />
-            </SearchBox>
+            {isSearchInToolbar ? null : (
+              <SearchBox role="none">
+                <SearchField value={query} label={t`Search Settings`} placeholder={t`Search`} size="large" testID={`${testID}-search`} onChange={setQuery} />
+              </SearchBox>
+            )}
             <Sidebar label={t`Areas`} sections={SECTIONS} selected={isSearching ? null : place.path[0] ?? null} testID={`${testID}-areas`}
               onSelect={(id) => { setQuery(""); place.show([id]); }} />
           </SidePane>
           <FullHeight role="none" style={{ mt: -bar.height, pt: inset }}>
             <WindowContent testID={`${testID}-content`}>
               <PageScroll key={pageKey} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
-                style={underHeader(look)} testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
+                style={contentInShape(preview, look)} testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
                 {look.titlePlace === "page" ? <PageHeading look={look} title={title} testID={`${testID}-heading`} /> : null}
                 {isSearching ? (
                   <SearchResults results={results} testID={`${testID}-results`} onOpen={open} />
@@ -210,8 +227,9 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
                   <PageBody page={page} testID={`${testID}-page`} onOpen={open} />
                 )}
               </PageScroll>
-              {header}
+              {isInToolbar ? null : header}
             </WindowContent>
+            {isInToolbar ? header : null}
           </FullHeight>
         </Body>
       </WindowFrame>

@@ -23,8 +23,9 @@ interface PageTitleProps {
   readonly title: string;
   /** The page's own large title is in view, so the header draws none. */
   readonly isTitleInPage: boolean;
-  /** At the header's start (after its controls), or centered on it. */
-  readonly align: "start" | "center";
+  /** At the header's start (after its controls) over all the room there is; the same, but as wide as its
+   *  text, so that what follows can give it room; or centered on the header. */
+  readonly align: "start" | "inline" | "center";
   readonly testID: string;
 }
 
@@ -42,6 +43,9 @@ const Layout = tiwi(Row)`
     align: {
       start: `
         grow
+        px-1
+      `,
+      inline: `
         px-1
       `,
       center: `
@@ -69,7 +73,7 @@ export const PageTitle: FC<PageTitleProps> = props => {
 
   return (
     <Layout role="heading" aria-label={title} $align={align} $presence={presence} testID={testID} style={headerText(look)}>
-      <CrossFade align={align} resize="instant" testID={`${testID}-text`}>{title}</CrossFade>
+      <CrossFade align={align === "center" ? "center" : "start"} resize="instant" testID={`${testID}-text`}>{title}</CrossFade>
     </Layout>
   );
 };

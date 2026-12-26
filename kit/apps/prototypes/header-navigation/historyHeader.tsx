@@ -1,13 +1,7 @@
-// Pattern B (T545): Back and Forward joined in one shape, as Files has them (the owner,
-// 2026-12-18, T184), then the page's title. They walk the places the window showed, in order:
-// an area chosen in the sidebar is a step too, so Back from an area's page goes to the area seen
-// before it. Both are drawn disabled when there is nowhere to go.
+// Pattern B (T545): Back and Forward joined (historyButtons.tsx), then the page's title.
 import type { FC } from "react";
-import { Back, Forward, useCommand } from "@rouge-kit/commands";
-import { IconButton, JoinedButtons, Row } from "@rouge-kit/components";
-import { chevronLeft, chevronRight } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
 import type { HeaderLook } from "./headerLook.ts";
+import { HistoryButtons } from "./historyButtons.tsx";
 import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
@@ -29,22 +23,10 @@ interface HistoryHeaderProps {
 
 export const HistoryHeader: FC<HistoryHeaderProps> = props => {
   const { look, title, isTitleInPage, testID } = props;
-  const back = useCommand(Back);
-  const forward = useCommand(Forward);
-
-  const isPlain = look.backFill === "plain";
-  const buttons = [
-    <IconButton key="back" size={look.controlSize} isBare={isPlain} icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />,
-    <IconButton key="forward" size={look.controlSize} isBare={isPlain} icon={chevronRight} label={forward.title} shortcut={forward.shortcut} isDisabled={!forward.isEnabled} testID={`${testID}-forward`} onPress={() => forward.invoke()} />,
-  ];
 
   return (
-    <PageHeaderBar look={look} isStartPlain={isPlain} testID={testID}>
-      {isPlain ? (
-        <Row role="group" aria-label={t`Navigation`} testID={`${testID}-navigation`}>{buttons}</Row>
-      ) : (
-        <JoinedButtons size={look.controlSize} label={t`Navigation`} testID={`${testID}-navigation`}>{buttons}</JoinedButtons>
-      )}
+    <PageHeaderBar look={look} isStartPlain={look.backFill === "plain"} testID={testID}>
+      <HistoryButtons look={look} testID={testID} />
       <PageTitle look={look} title={title} isTitleInPage={isTitleInPage} align="start" testID={`${testID}-title`} />
     </PageHeaderBar>
   );

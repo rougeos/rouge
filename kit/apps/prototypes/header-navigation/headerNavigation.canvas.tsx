@@ -1,13 +1,12 @@
 // The header navigation on the canvas (T545). The first entry is a window to use, with a panel of
 // controls at its left that changes the window's shape and the header's look as it is used
 // (headerControls.tsx). The app in it is Settings, opened on a page three levels in and long enough to
-// scroll under the header, or Messages, with the same header. The second entry has the three shapes of
-// window side by side in both apps, scrolled, in the look and the pattern the owner leans to. Each entry
-// gets a new database from the fixture when it is opened; the place each Settings window shows is a row
-// in it.
+// scroll under the header, or Messages, with the same header. The second entry has the ways to fill the
+// window's toolbar one under the other, in both apps, at the size a small window has. Each entry gets a
+// new database from the fixture when it is opened; the place each Settings window shows is a row in it.
 //
-// Knobs (for agents; the panel sets the same ones): app, shape, pattern, and look (null: the entry's
-// own). They live outside the entry, so a reload of this code keeps what the panel was set to.
+// Knobs (for agents; the panel sets the same ones): app, shape, pattern, and look and toolbar (null: the
+// entry's own). They live outside the entry, so a reload of this code keeps what the panel was set to.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -16,8 +15,8 @@ import { Messages } from "../messages/messages.tsx";
 import { FIXTURE as MESSAGES, NOW } from "../messages/fixture.ts";
 import { HeaderControls, type HeaderApp } from "./headerControls.tsx";
 import { LOOKS, type HeaderLook } from "./headerLook.ts";
-import { NavigationWindow, PATTERNS, type HeaderPattern } from "./navigationWindow.tsx";
-import { SHAPES, type WindowShape } from "./windowShape.ts";
+import { NavigationWindow, PATTERNS } from "./navigationWindow.tsx";
+import { ARRANGEMENTS, SHAPES, type HeaderPattern, type ToolbarLook, type WindowShape } from "./windowShape.ts";
 
 //
 // Constants.
@@ -33,7 +32,10 @@ const FIXTURE = `CREATE TABLE page_places (window TEXT PRIMARY KEY, stack TEXT N
 const LOOK = LOOKS.find((l) => l.id === "heading")!.look;
 const PATTERN: HeaderPattern = "parent";
 
-const NOTE = "Scroll to see what passes under the header. Try: Back, then another network with a long name; DNS Servers, one level further in; Command-[ and Command-]. What is fake: every page, value and conversation is made up; the toolbar's button over the sidebar and the two buttons in the Messages header are there to be looked at and do nothing.";
+/** What the toolbar holds first: all that the owner asked to see in it, with the title centered. */
+const TOOLBAR = ARRANGEMENTS.find((a) => a.id === "search")!.toolbar;
+
+const NOTE = "Try: Back, then another network with a long name; DNS Servers, one level further in; Command-[ and Command-]. What is fake: every page, value and conversation is made up; the button over the sidebar and the two at the end of the header are there to be looked at and do nothing.";
 
 //
 // Style.
@@ -50,7 +52,7 @@ const WindowColumn = tiwi(Column)`
 const Grid = tiwi(Row)`
   flex-wrap
   gap-10
-  w-[1488px]
+  w-[1640px]
 `;
 
 const Labelled = tiwi(Column)`
@@ -58,7 +60,7 @@ const Labelled = tiwi(Column)`
 `;
 
 const Caption = tiwi.text`
-  w-[720px]
+  w-[800px]
   text-xs
   font-semibold
   text-primary
@@ -76,18 +78,20 @@ const Note = tiwi.text`
 //
 
 const Compare: FC = () => {
-  const { app, shape, pattern, look } = useKnobs({
+  const { app, shape, pattern, look, toolbar } = useKnobs({
     app: knob<HeaderApp>("settings", ["settings", "messages"]),
-    shape: knob<WindowShape>("full", SHAPES.map((s) => s.value)),
+    shape: knob<WindowShape>("toolbar", SHAPES.map((s) => s.value)),
     pattern: knob<HeaderPattern>(PATTERN, PATTERNS.map((p) => p.value)),
     look: knob<HeaderLook | null>(null),
+    toolbar: knob<ToolbarLook | null>(null),
   });
-  const preview = { look: look ?? LOOK, shape };
+  const preview = { look: look ?? LOOK, shape, toolbar: toolbar ?? TOOLBAR };
+  const choose = (s: WindowShape) => setKnobs(s === "toolbar" && pattern === "path" ? { shape: s, pattern: PATTERN } : { shape: s });
 
   return (
     <Stage role="none">
-      <HeaderControls app={app} shape={shape} look={preview.look} pattern={pattern} testID="hn-controls"
-        onApp={(a) => setKnobs({ app: a })} onShape={(s) => setKnobs({ shape: s })} onLook={(l) => setKnobs({ look: l })} onPattern={(p) => setKnobs({ pattern: p })} />
+      <HeaderControls app={app} shape={shape} look={preview.look} toolbar={preview.toolbar} pattern={pattern} testID="hn-controls"
+        onApp={(a) => setKnobs({ app: a })} onShape={choose} onLook={(l) => setKnobs({ look: l })} onToolbar={(b) => setKnobs({ toolbar: b })} onPattern={(p) => setKnobs({ pattern: p })} />
       <WindowColumn role="none">
         {app === "messages" ? (
           <Messages headerPreview={preview} width={940} height={760} testID="hn-messages" />
@@ -103,17 +107,17 @@ const Compare: FC = () => {
 export const HeaderNavigationCompare = entry("Header navigation (compare)", () => <Compare />,
   { group: GROUP, size: [1276, 980], db: FIXTURE, now: NOW, keywords: ["back", "breadcrumbs", "settings"] });
 
-export const HeaderNavigationWindows = entry("Header navigation: three windows (compare)", () => (
+export const HeaderNavigationToolbars = entry("Header navigation: in the toolbar (compare)", () => (
   <Grid role="none">
-    {SHAPES.flatMap(({ value, label, note }) => [
-      <Labelled key={value} role="none">
+    {ARRANGEMENTS.flatMap(({ id, label, note, pattern, toolbar }) => [
+      <Labelled key={id} role="none">
         <Caption>{`${label}. ${note}`}</Caption>
-        <NavigationWindow pattern={PATTERN} preview={{ look: LOOK, shape: value }} windowId={`shape-${value}`} start={["network", "wifi", "net-home"]} width={720} height={400} isInitiallyAtEnd testID={`hn-${value}`} />
+        <NavigationWindow pattern={pattern} preview={{ look: LOOK, shape: "toolbar", toolbar }} windowId={`toolbar-${id}`} start={["network", "wifi", "net-home"]} width={800} height={400} testID={`hn-${id}`} />
       </Labelled>,
-      <Labelled key={`${value}-messages`} role="none">
+      <Labelled key={`${id}-messages`} role="none">
         <Caption>{`${label}, in Messages`}</Caption>
-        <Messages headerPreview={{ look: LOOK, shape: value }} width={720} height={400} testID={`hn-${value}-messages`} />
+        <Messages headerPreview={{ look: LOOK, shape: "toolbar", toolbar }} width={800} height={400} testID={`hn-${id}-messages`} />
       </Labelled>,
     ])}
   </Grid>
-), { group: GROUP, size: [1536, 1420], db: FIXTURE, now: NOW, keywords: ["back", "toolbar", "traffic lights", "settings"] });
+), { group: GROUP, size: [1688, 1420], db: FIXTURE, now: NOW, keywords: ["back", "toolbar", "traffic lights", "settings", "search"] });
