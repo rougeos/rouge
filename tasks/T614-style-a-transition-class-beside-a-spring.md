@@ -5,9 +5,9 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:22Z
-blocked: waiting for the owner's answer
+updated: 2026-12-26T09:53Z
 waiting: the owner
+preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
 ---
 
 ## Goal
@@ -37,6 +37,20 @@ I recommend 0.3 s: it is our standard motion for a change of size, and the panel
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T09:45Z wrote: Show me what you're talking about in a preview.
+
+## Thread
+
+- 2026-12-26T09:47Z agent, state: making a small preview: the three speeds one above the other, playing by themselves
+- 2026-12-26T09:49Z agent, state: the preview is made; checking that it plays before I say so, a few minutes
+- 2026-12-26T09:53Z agent, iteration 1: Press Open Preview: the three speeds are one above the other, and the same song changes on all three at once.
+  - what it is: on a laptop with a notch, when the song changes, the black under the notch grows for 3 seconds to show the new title, then goes back up
+  - the question is only how fast the black grows and goes back: 0.15 s as today, 0.3 s (our standard for a change of size, what I recommend) or 0.5 s
+  - it plays by itself every 5 seconds; choose "When I press" to play it with Next Song instead
+  - your turn: which of the three, or another time to try
+
 ## Done when
 
 - [x] The rule written and held by a test in both resolvers
@@ -57,3 +71,15 @@ Lean: 1
 - 2026-12-23T17:56Z asked: In the now playing prototype around the notch, the title of a new song opens out of the black for a moment. How fast should the black grow? Today it takes 0.15 s. It was written to take 0.5 s, and a fault in our styles hid that. The fault is repaired, and I kept 0.15 s so that nothing you have seen changes unasked. I recommend 0.3 s: it is our standard motion for a change of size, and the panel beside it opens in the same time. (1: 0.3 s, the standard motion for a change of size; 2: 0.15 s, as today; 3: 0.5 s, as it was first written; 4: Show me the three side by side first)
 - 2026-12-23T18:22Z checked: The rule written and held by a test in both resolvers
 - 2026-12-23T18:22Z checked: Every place that writes the pair listed with its motion before and after; nothing the owner judged changes unseen
+- 2026-12-26T09:45Z answered: Show me what you're talking about in a preview.
+- 2026-12-26T09:47Z The owner asks to see it: a design round on kit/t614-notch-title, a canvas entry with the three speeds playing the same change of song at once
+- 2026-12-26T09:49Z preview: canvas kit/t614-notch-title: Desktop: a new song's title under the notch, three speeds
+- 2026-12-26T09:49Z The preview is on kit/t614-notch-title at a87c4eb13: one entry, the three speeds one above the other, the same song changing on all three
+  - types clean, drawn off screen in light and dark
+  - a hosted run (gh-51930508972) plays it and reads the three frame by frame before it is posted
+- 2026-12-26T09:53Z The preview plays as meant, read frame by frame in a headless canvas (gh-51930508972), and is posted to the owner as iteration 1
+  - 0.15 s: 90% of the way after 99 ms, at rest after 211 ms
+  - 0.5 s: 90% after 323 ms, at rest after 709 ms
+  - 0.3 s: between the two; only its end was timed cleanly, 211 to 241 ms from 90% to rest, as a 0.3 s spring gives
+  - "When I press" stops it changing by itself, and Next Song plays one change
+  - the branch is for choosing only: the speed that is chosen replaces the $pace variants, then the checks and a run

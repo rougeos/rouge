@@ -5,8 +5,8 @@ status: in-progress
 owner: Store navigation agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:34Z
-blocked: Both Linux results and the exact Apps tree on top of T1462 are due for review by 14:12 UTC.
+updated: 2026-12-26T12:08Z
+blocked: T1624 checks the same Store code and the two-window case on current Kit.
 parent: T508
 ---
 
@@ -36,3 +36,5 @@ T1099 and T1470 found that a search can reorder an app under the pointer or keep
   - The signed combined change aa125cef1 has the same tree. Pushed kit/t1472-apps requesting both Linux targets in parallel.
 - 2026-12-24T13:32Z blocked: Both Linux results and the exact Apps tree on top of T1462 are due for review by 14:12 UTC.
 - 2026-12-24T13:34Z GitHub Actions run 51595403193 began at 13:32 UTC on aa125cef1. The Store suite now includes four regressions for source, query, reload and refresh.
+- 2026-12-26T12:08Z Read both targets on 51595403193. Each passed 871 app tests with two skips, 65 Files checks and all three 20-row openings. The x86_64 behaviour job failed answering.two. Both windows did not return to the expected state. Treat the run as failed.
+- 2026-12-26T12:08Z blocked: T1624 checks the same Store code and the two-window case on current Kit.

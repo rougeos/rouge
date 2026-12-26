@@ -967,6 +967,8 @@ The signing job is deliberately small: it receives artifacts and digests, not bu
 
 ### 7.1 Getting our key onto a user's machine
 
+**Decided (D428, 2026-12-26):** the first installer asks for this step, leads the person through it, and goes on without it after one more confirmation.
+
 | Route | How | Verdict |
 | --- | --- | --- |
 | **Firmware setup mode** (GNOME OS's way) (**recommended**) | The user clears the Secure Boot keys in firmware setup (vendor-specific menus). Our installer then writes: a new per-machine PK; KEKs (Microsoft's, so its dbx updates keep working, and ours); db (our certificate plus only the Microsoft certificates this machine needs); the current dbx. Then it turns Secure Boot on. systemd-boot can do the writing itself (`secure-boot-enroll`, keys under `/loader/keys/`), and bootc can place the files at install ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html), [bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)) | Strongest result: our key in db, no third party in the chain, PKfail's leaked keys replaced. The hard part is guiding users through vendor menus. systemd warns that leaving Microsoft's certificates out can "soft-brick" machines whose GPU or storage option ROMs need them |
@@ -1050,7 +1052,7 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 A downloaded update is to be checked four times before it can affect the machine. Each check is independent of the others.
 
 1. **Transport and content addressing. Built.** bootc pulls by digest. Each layer's digest is checked against the manifest, and composefs stores objects by their own hash.
-2. **Our image signature, before anything is staged. Not built.** The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
+2. **Our image signature, before anything is staged. Not on `main` yet** (T1546; the public test image comes first, with test keys of its own, D429). The image's `containers-policy.json` is to require our image key. Every pull obeys that file, bootc's included; bootc's default does **not** require a signature ([bootc switch](https://bootc.dev/bootc/man/bootc-switch.8.html)). `--enforce-container-sigpolicy` is not the way: bootc 1.17.6 refuses it together with `--target-imgref`, which `os/files/update/rouge-update` passes.
 3. **Version.** The update service is to refuse an image whose version or SVN is lower than the running one, so that an old, validly signed image is not taken as an update. Built by version number (D194, `os/files/update/rouge-update`); the SVN is not built.
 4. **At the next boot, the chain itself.**
    - The new UKI is signed or the firmware refuses it.

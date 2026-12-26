@@ -30,6 +30,15 @@ check's bench):
 Without --size: the connected screen's own size at 2, if it can be read, then
 2560x1600 and 5120x2880 at 2.
 
+Two and three blurred windows side by side (T1587), by the sizes of what each
+blur reads, every blur made in every frame, the wallpaper on, each set of
+windows forwards then backwards:
+
+    python3 -I test/blur-trial.py --sizes [--size 2560x1600@2 ...] [--seconds 10]
+
+Besides the steps it prints the pictures made anew a frame: those the passes
+work in, and those a blur's result is written into.
+
 It ends what it started, and puts back the settings it changed. It prints no
 name of a card or a driver.
 """
@@ -184,6 +193,148 @@ def slow_table(title, rows, most):
                   f"  core {p['cores'][0]}>{p['cores'][1]} textures {p['textures']}")
 
 
+# The windows of `--sizes`, by the sizes of what their blurs read: (name, widths). A width is in
+# units of 64 pixels of what a blur reads; `one` has half the pixels of each other scene.
+SCENES = (("one", (20,)), ("two same", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
+# A unit of height, the same in every scene.
+HEIGHT_UNITS = 14
+
+
+class Sizes(Trial):
+    def move(self, w, x, y):
+        """`w` dragged by its middle to (x, y), with Super and Ctrl, from anywhere in it."""
+        at = (w["x"] + w["width"] // 2, w["y"] + w["height"] // 2)
+        for code in (125, 29):
+            self.ask(cmd="test_key", code=code, state="press")
+        self.ask(cmd="test_drag", x=at[0], y=at[1], to_x=at[0] + x - w["x"], to_y=at[1] + y - w["y"])
+        for code in (29, 125):
+            self.ask(cmd="test_key", code=code, state="release")
+
+    def scene(self, widths):
+        """A moving window behind each of the windows with a material, which lie side by side
+        at scale 2, each as wide as `widths` says. What to close, and what the compositor should
+        then say each blur reads."""
+        out = self.ask(cmd="info")["output"]
+        if out["scale"] != 2:
+            sys.exit("--sizes: the screen's scale has to be 2")
+        # A screen as wide as 5120 takes windows of twice the units.
+        times = 2 if out["size"][0] >= 5120 else 1
+        # What a blur reads is its window and 180 pixels (the blur's reach at 2) on every side,
+        # out to a grid of 64: with these places and sizes it is exactly the units times 64.
+        side = lambda units: 32 * units * times - 180
+        h, y, x, places = side(HEIGHT_UNITS), 90, 90, []
+        for units in widths:
+            places.append((x, y, side(units), h))
+            x = 90 + -(-(x + side(units) + 90 - 90) // 32) * 32
+        if places[-1][0] + places[-1][2] > out["size"][0] // 2 - 90:
+            sys.exit(f"--sizes: the screen is too small for the windows: {places}")
+        self.ask(cmd="set_alignment", hold=0)
+        behind, probes, moving, shown = [], [], [], []
+        close = lambda: self.close_all(behind, probes)
+        try:
+            for x, y, w, h in places:
+                before = set(self.windows())
+                behind.append(subprocess.Popen([os.path.join(self.target, "examples", "test-client"), "96", "96", "d04020", "blur trial", "animate"],
+                                               env=self.env, stdout=subprocess.DEVNULL))
+                small = self.opened(before) or sys.exit("a moving window did not open")
+                at = (x + (w - 96) // 2, y + (h - 96) // 2)
+                self.move(small, *at)
+                moving.append((small["id"], at))
+            for x, y, w, h in places:
+                before = set(self.windows())
+                probes.append(hc.Probe(self.target, self.env))
+                for line in (f"toplevel {w} {h} ccffffff", f"material win rects 0 0 {w} {h} 0", "material win commit"):
+                    said = probes[-1](line)
+                    if said.startswith("(") or said.startswith("dead"):
+                        sys.exit(f"a translucent window: {said}")
+                large = self.opened(before) or sys.exit("a translucent window did not open")
+                self.move(large, x, y)
+                shown.append((large["id"], (x, y)))
+            # As asked, and in the order meant: every one, after the last was moved.
+            now = self.windows()
+            order = list(now)
+            wrong = [(i, at, (now[i]["x"], now[i]["y"])) for i, at in moving + shown if (now[i]["x"], now[i]["y"]) != at]
+            wrong += [(i, "under its window") for (i, _), (j, _) in zip(moving, shown) if order.index(i) > order.index(j)]
+            wrong += [(i, "size") for (i, _), (_, _, w, h) in zip(shown, places) if (now[i]["width"], now[i]["height"]) != (w, h)]
+            if wrong:
+                sys.exit(f"--sizes: the windows are not as meant: {wrong}")
+        except BaseException:
+            close()
+            raise
+        return close, sorted([64 * units * times, 64 * HEIGHT_UNITS * times] for units in widths)
+
+    def close_all(self, behind, probes):
+        for probe in probes:
+            probe.close()
+        for one in behind:
+            one.terminate()
+            one.wait()
+        hc.wait_for(lambda: not self.windows(), 10) or sys.exit("a window of the trial stayed")
+
+    def read(self, widths, seconds):
+        """The steps' readings of one scene, one query round the pass, and the frames, blurs and
+        pictures made while the steps were read."""
+        close, want = self.scene(widths)
+        try:
+            self.ask(cmd="set_material", on=True, reblur=True)
+            time.sleep(1.0)
+            stats = self.ask(cmd="material")["stats"]
+            if sorted(stats["regions"]) != want or stats["admitted"] != len(widths):
+                sys.exit(f"--sizes: the blurs read {stats['regions']}, meant {want} ({stats['admitted']} admitted)")
+            self.ask(cmd="card_times", mode="steps")
+            f0, s0 = hc.frames(self.ctl), self.ask(cmd="material")["stats"]
+            time.sleep(seconds)
+            f1, s1 = hc.frames(self.ctl), self.ask(cmd="material")["stats"]
+            times = self.ask(cmd="card_times")["times"]
+            one = self.measure("one", seconds, False)[0]
+            counts = {k: s1[k] - s0[k] for k in ("blurs", "working_made", "out_made")}
+            return {"times": times, "one": one, "frames": f1 - f0, "regions": want, **counts}
+        finally:
+            self.ask(cmd="card_times", mode="off")
+            self.ask(cmd="set_material", on=True, reblur=False)
+            close()
+
+    def sizes(self, seconds):
+        for way, scenes in (("forwards", SCENES), ("backwards", SCENES[::-1])):
+            rows = [(name, self.read(widths, seconds)) for name, widths in scenes]
+            sizes_table(way, rows)
+
+
+def sizes_table(title, rows):
+    line = "{:<16}" + "{:>32}" * len(rows)
+    print(f"-- {title}; ms: med/p90/p99/max (n), no p99 under 300 frames", flush=True)
+    first = rows[0][1]["times"]
+    if not first.get("why"):
+        print("card: " + ("a software painter (its times say nothing of a card)" if first["software"] else "a graphics card"))
+    print(line.format("", *(name for name, _ in rows)))
+    print(line.format("reads, px", *(" ".join(f"{w}x{h}" for w, h in r["regions"]) for _, r in rows)))
+    print(line.format("reads, Mpx sum", *(f"{sum(w * h for w, h in r['regions']) / 1e6:.3f}" for _, r in rows)))
+    for label, key in (("frames", "frames"), ("blurs", "blurs")):
+        print(line.format(label, *(r[key] for _, r in rows)))
+    for label, key in (("work made/frame", "working_made"), ("out made/frame", "out_made")):
+        print(line.format(label, *(f"{r[key] / max(r['frames'], 1):.2f}" for _, r in rows)))
+
+    def ms(series):
+        said = cell(series)
+        if series and series["n"] < 300:
+            said = f"{series['median']:.2f}/{series['p90']:.2f}/-/{series['max']:.2f} ({series['n']})"
+        return said
+
+    for key in ("cpu", "whole"):
+        print(line.format(key, *(ms(r["times"].get(key)) for _, r in rows)))
+    for step in STEPS:
+        print(line.format(step, *(ms(r["times"].get("card", {}).get(step)) for _, r in rows)))
+    print(line.format("one", *(ms(r["one"].get("card", {}).get("one")) for _, r in rows)))
+    for step in STEPS:
+        px = [r["times"].get("px", {}).get(step) for _, r in rows]
+        if any(px):
+            print(line.format(f"{step} px w/r", *("-" if not p else f"{p['written']}/{p['read'] or '-'}" for p in px)))
+    for name, r in rows:
+        for key in ("why", "skipped", "disjoint"):
+            if r["times"].get(key):
+                print(f"{name}: {key} {r['times'][key]}")
+
+
 def cell(series):
     return "-" if not series else f"{series['median']:.2f}/{series['p90']:.2f}/{series['p99']:.2f}/{series['max']:.2f} ({series['n']})"
 
@@ -240,14 +391,19 @@ def own_size():
 
 
 def headless(a):
-    sizes = a.size or list(dict.fromkeys(s for s in (own_size(), "2560x1600@2", "5120x2880@2") if s))
+    own = () if a.sizes else (own_size(),)
+    sizes = a.size or list(dict.fromkeys(s for s in (*own, "2560x1600@2", "5120x2880@2") if s))
     for spec in sizes:
         size, scale = spec.split("@")
         hc.SIZE = tuple(int(v) for v in size.split("x"))
         with tempfile.TemporaryDirectory(prefix="rouge-blur-trial-") as rt:
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": str(a.hz)}
-            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale))
+            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not a.sizes)
             try:
+                if a.sizes:
+                    print(f"\n== headless {size} at {scale}, paced at {a.hz} Hz, wallpaper on: by size", flush=True)
+                    Sizes(ctl, cenv, a.target, True).sizes(a.seconds)
+                    continue
                 t = Trial(ctl, cenv, a.target, True)
                 if a.slow:
                     slow_table(f"headless {size} at {scale}, paced at {a.hz} Hz: slow passes", t.slow(a.seconds), a.records)
@@ -280,6 +436,7 @@ def main():
     ap.add_argument("--hz", type=int, default=120, help="headless: the paced screen's rate")
     ap.add_argument("--renderer", default="auto", choices=["auto", "gles", "pixman"], help="headless")
     ap.add_argument("--seconds", type=float, default=10.0, help="each measurement's length")
+    ap.add_argument("--sizes", action="store_true", help="headless, instead: several blurred windows by the sizes of what they read")
     ap.add_argument("--slow", action="store_true", help="instead: the slow passes, traced by their parts, at the screen's pace")
     ap.add_argument("--records", type=int, default=30, help="with --slow: the most slow passes printed of a run")
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked", help="where the compositor is built")
@@ -287,6 +444,8 @@ def main():
     a.target = os.path.abspath(a.target)
     # Ended from outside, it still puts back what it changed.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    if a.sizes and not a.headless:
+        ap.error("--sizes moves windows: --headless")
     if a.headless:
         headless(a)
     elif a.socket:

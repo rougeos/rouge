@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T05:23Z
-blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
-waiting: the owner
+updated: 2026-12-26T12:01Z
 parent: T118
 preview: canvas kit/t497-app: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
 ---
@@ -29,6 +27,10 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Personal setup shows where a later user might start. It leads through appearance, apps, accounts and backup to a simulated desktop. T864 asks where the handoff belongs.
   - This preview uses invented choices and resets when closed. It never asks for your password or changes your system. The earlier saved-answer example remains separate.
   - Does the sequence feel complete for the first time you start a new computer?
+- 2026-12-26T08:23Z owner: Have another agent review the flow, some of it makes no sense here.
+  - Also, let's use the real animated background.
+  - Also, let's try with a fixed window size (the controls and content inside can change size).
+- 2026-12-26T12:01Z agent, state: A second reviewer found that the sample creates the account before recovery is confirmed and treats skipped setup steps as finished. I’ll fix both, remove the duplicate computer summary and use the animated background with a fixed window and panel.
 
 ## Done when
 
@@ -91,3 +93,10 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-24T05:17Z D528 settles the handoff at sign-in. The Personal setup sample offers one picture viewer or Ask each time, while Settings saves one installed app per type. T1245 is checking what can be applied and resumed safely. No preference is changed by the sample.
 - 2026-12-24T05:23Z In T1245 the current writer could change JPEG while PNG retained another default. An answer that arrived too late was indistinguishable from a failed write until the next read. On returning from Settings read the choices again. Do not replay a draft.
   - The example’s Ask each time has no equivalent today. One possible first version could offer Review in Settings or Skip. No change to the example or decision about grouping types.
+- 2026-12-26T11:57Z unblocked
+- 2026-12-26T11:57Z The owner requested a second reading of the full flow, the real animated background and a fixed window. Reviewing the two registered entries in order against the setup and sign-in decisions before a new design round.
+- 2026-12-26T11:59Z The registered preview at 9b5df95a0 follows the agreed order through recovery. Its sign-in page reviews four computer settings after the last chance to edit them. Personal setup inherits a simulated offline choice even when opened alone.
+  - Checking where the system takes over and what the personal summary can truthfully report.
+- 2026-12-26T12:01Z Independent review complete. The OS plan in T863 places account creation at recovery confirmation. Move the action there, keep sign-in for the new person and let only a successful sign-in open personal choices. Distinguish optional mail accounts from the local administrator.
+  - The personal summary should distinguish deferral from completed setup. Use current Settings choices for apps. Both stages already have fixed dimensions. Hold the panel and navigation steady, and let the existing gold background move.
+  - Sent detailed recommendations to Apps. Source and saved drawings only. No new preview or live checks.

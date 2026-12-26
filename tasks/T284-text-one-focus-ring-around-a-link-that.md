@@ -5,9 +5,7 @@ status: in-progress
 owner: t154-logical-borders
 area: kit
 created: 2026-12-21
-updated: 2026-12-24T07:19Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:27Z
 preview: page Before and after
 ---
 
@@ -29,6 +27,14 @@ Does the new outline look right to you?
 2. Not yet: I say what to change
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T11:51Z option 2: Not yet: I say what to change; I don't understand the "two links side by side" case. Isn't the outline to show keyboard focus? How could two links having focus at once works? But yes, the new design works.
+
+## Thread
+
+- 2026-12-26T11:53Z agent: You are right, and the case was wrong: only one link can have the keyboard's focus. The picture had forced it on two. It now shows one link with its ring beside one without. I take "the new design works" as your yes, so it goes into a coming build.
 
 ## Done when
 
@@ -56,3 +62,11 @@ Lean: 1
 - 2026-12-24T07:19Z Every corner is round now, at both scales, in light and dark. Seen by the coordinator beside the old rings; a page with both side by side is made for the owner.
 - 2026-12-24T07:19Z asked: When a link wraps over two lines and has the keyboard focus, the ring is now one outline around the whole link instead of one box per line. Open Preview shows it beside the old one: two lines, three lines, two links side by side, and right to left. Where the two lines do not touch, each keeps its own box, as you asked for only where they overlap. Does the new outline look right to you? (1: Yes, ship it; 2: Not yet: I say what to change)
 - 2026-12-24T07:19Z preview: page Before and after
+- 2026-12-26T11:51Z answered: option 2 (Not yet: I say what to change); I don't understand the "two links side by side" case. Isn't the outline to show keyboard focus? How could two links having focus at once works? But yes, the new design works.
+- 2026-12-26T11:52Z The owner's answer in the app (2026-12-26), in their words:
+  - "I don't understand the \"two links side by side\" case. Isn't the outline to show keyboard focus? How could two links having focus at once works? But yes, the new design works."
+  - The owner is right: only one link has the focus. The canvas case forced it on both, a state that cannot happen. It now focuses one link beside an unfocused one (kit/t284-one-ring). No change to the ring itself.
+- 2026-12-26T12:27Z Checks written and seen to fail (kit/t284-one-ring, head e47c48eb7), against the proposed patch on the pin pin-2026-12-26r.
+  - inline-text.mjs: one outline where the lines meet, and no square outer corner.
+  - Without the change the first fails; with the earlier square-cornered patch the second fails; with the patch both pass, at scale 1 and 2, light and dark.
+  - Hosted job gh-51945973141 passed (a trial, not a check). The kit run waits for a pin that carries the patch.

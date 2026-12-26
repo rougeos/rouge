@@ -5,9 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T17:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:41Z
 ---
 
 ## Goal
@@ -30,9 +28,13 @@ The Apps coordinator runs on Codex as well and stands still since 10:03, as far 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:36Z option 1: Gemini and a fresh Claude reader now, Codex reads it afterwards
+
 ## Done when
 
-- [ ] It is settled what stands in for the missing reading until Codex answers again
+- [x] It is settled what stands in for the missing reading until Codex answers again
 - [ ] What was merged meanwhile has had its Codex reading afterwards
 
 ## Log
@@ -46,3 +48,14 @@ Lean: 1
   - T426 (Kit): apps and windows that come back after a restart. Repairs are being made.
 - 2026-12-25T07:51Z Two more pieces wait for this answer since the question was asked: the lock screen's password check (T1516, Kit) and updates over a version in between (T1489). The App Store's notice of a restarted app (T1448) will be the next.
 - 2026-12-25T17:33Z The reading material for the second reader is ready for all nine parts, made by one script from any commit of the joint branch. The readings can start as soon as there is an answer, or when Codex is back.
+- 2026-12-26T11:36Z answered: option 1 (Gemini and a fresh Claude reader now, Codex reads it afterwards)
+- 2026-12-26T11:37Z The owner's answer: Gemini and a fresh Claude reader now, Codex reads it afterwards.
+  - Six fresh readers start now on twelve pieces: the nine on the joint branch, the apps' own passwords (T1536), the graphics card in containers (T1562) and signing out (T878).
+  - The installer (T1559, T1561) follows when its last change has passed its tests.
+  - Codex reads all of it when it is back, today at 14:24 on the Mac's clock. What it finds is repaired on main.
+- 2026-12-26T11:37Z checked: It is settled what stands in for the missing reading until Codex answers again
+- 2026-12-26T11:57Z Codex is back since 11:47Z, ten hours early, and reads all the pieces now, beside the fresh readers.
+  - Six pieces are read by the fresh readers so far: signing out, app passwords, the card in containers, the sign-in screen, the folder totals, the room and the folders on disk. Two serious points and about twenty smaller ones; each is checked in the code first, and the repairs are under way.
+  - One of them became a task of its own: a folder opens again after a power cut even when its last seconds are lost (T1621).
+- 2026-12-26T12:36Z Both second readings of the three pieces are done (2026-12-26). Their points are with the three authors. Next: the repairs, one tree, whole runs.
+- 2026-12-26T12:41Z The second reading of the installer is written

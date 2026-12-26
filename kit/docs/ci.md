@@ -448,7 +448,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
 | `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 (`menus`), 2 (`desktop`) |
 | `tables` | about 30 s | 1 |
-| `prototypes` | 92 to 96 s | 1 |
+| `prototypes` | 92 to 96 s; 278 to 299 s on 2026-12-26 (hosted), its limit 420 (T1640) | 1; 6 now |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 2 (`settled`, since T418), 1 |
 | `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s; 308 s on 2026-12-18 | 2 |
 | `caret` (the caret's height, from T048) | 24 s | 2 |

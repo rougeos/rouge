@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T07:44Z
+updated: 2026-12-26T12:37Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
   - Confirmed GPU inter-frame power-gating and lowest-clock floor are the dominant paced-120 Hz bottleneck (awake GPU already clears the 120 Hz budget including 5K uncached blur); runtime debug_flags does not override boot-time firmware delay, so fixing this requires a clean aurora kernel change (coordinated with os-coordinator).
   - Confirmed foreground thread uclamp eliminates paced CPU clock slowdown on both P- and E-cores, and preempt=full improves wakeup latency under load with zero measurable idle power cost.
 - 2026-12-26T07:44Z checked: Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
+- 2026-12-26T12:37Z Verified the aurora OpGuard display-deadline hold prototype on bare-metal M1 and dropped it: holding OpGuard alone does not prevent G13 firmware power-gating or improve GPU frame time.
+  - Kept the apple-drm deadline-delivery fix (apple_crtc_next_vblank_start) as a clean standalone commit queued for the next kernel batch after independent and OS review.
+  - Next on pristine main: measure whether G13 GPU DVFS ramps up automatically under 120 Hz-paced blur load (first-half-second late frames, steady-state frame time, and power/thermals) before considering any clock policy change.

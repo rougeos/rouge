@@ -146,6 +146,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | refined | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
 | [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
+| [D301](D301-apple-silicon-x86-containers-deferred.md) | Defer x86_64 container translation on Apple Silicon Macs | decided | 2026-12-26 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state
@@ -176,6 +177,21 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
 | [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
 | [D528](D528-first-setup-handoff.md) | Hand off first setup at sign-in | decided | 2026-12-24 |
+| [D529](D529-files-transfer-requests.md) | Record transfer requests before copying or moving files | decided | 2026-12-26 |
+| [D530](D530-files-window-views.md) | Remember the Files view and sidebar width per window | decided | 2026-12-26 |
+| [D531](D531-files-visible-selection.md) | Keep a highlight by name and kind within an open Files window | decided | 2026-12-26 |
+| [D532](D532-open-latest-matching-document.md) | Open the latest matching document in the chosen folder | decided | 2026-12-26 |
+| [D533](D533-files-thumbnail-eviction.md) | Evict older Files thumbnails by space used | decided | 2026-12-26 |
+| [D534](D534-app-data-account-switch.md) | Allow changes to app data by account | decided | 2026-12-26 |
+| [D535](D535-authorized-recovery-copy.md) | Let a recovery copy finish from the file already opened | decided | 2026-12-26 |
+| [D536](D536-folder-copy-name.md) | Give a copied folder its requested name from the start | decided | 2026-12-26 |
+| [D537](D537-productivity-suite.md) | Add word processing, spreadsheets and presentations to the first-party apps | decided | 2026-12-26 |
+| [D538](D538-store-sqlite-index.md) | Reuse the Store’s search index across launches | decided | 2026-12-26 |
+| [D539](D539-store-screenshots.md) | Serve Store screenshots through the registry | decided | 2026-12-26 |
+| [D540](D540-store-update-now.md) | Let people start app updates while using the computer | decided | 2026-12-26 |
+| [D541](D541-task-manager-quit-scope.md) | Quit one running copy or the whole app group | decided | 2026-12-26 |
+| [D542](D542-preview-document-windows.md) | Open another document in a new Preview window | decided | 2026-12-26 |
+| [D543](D543-notes-defer-recovery-file.md) | Defer a second recovery file for Notes | decided | 2026-12-26 |
 
 ### Apps
 
@@ -228,6 +244,10 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
 | [D425](D425-one-screen-when-a-computer-cannot-start.md) | A computer that cannot start says so on one screen, in plain words, with a way to get help | decided | 2026-12-26 |
 | [D426](D426-room-for-swap-is-set-aside-at-installation.md) | Room for swap is set aside when Rouge is installed, as large as the computer's memory | decided | 2026-12-26 |
+| [D427](D427-a-closed-lid-with-a-monitor-and-the-charger.md) | A laptop stays on with its lid closed while a monitor and the charger are both connected | decided | 2026-12-26 |
+| [D428](D428-the-first-installer.md) | The first installer erases one whole disk, works from one USB stick for every PC, and leads a person through protection at start-up | decided | 2026-12-26 |
+| [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
+| [D430](D430-when-an-unused-computer-sleeps.md) | A computer that nobody uses sleeps after 10 minutes on battery and 30 plugged in | decided | 2026-12-26 |
 
 ### App state and integrations
 
@@ -259,8 +279,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
 | [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
 | [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
-| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
-| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | decided | 2026-12-23 |
+| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | refined | 2026-12-23 |
+| [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | decided | 2026-12-24 |
 
@@ -398,3 +418,6 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
 | [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |
+| [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
+| [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |
+| [D246](D246-every-app-may-say-a-window-is-a-dialog.md) | Every app may say that a window is a dialog, and lend its window to the system's dialogs | decided | 2026-12-26 |

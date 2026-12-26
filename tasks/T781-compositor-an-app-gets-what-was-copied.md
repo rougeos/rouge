@@ -5,9 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T01:26Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:32Z
 ---
 
 ## Goal
@@ -43,10 +41,15 @@ I recommend counting it like any other click. You nearly always press again in t
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T12:04Z option 1: Build it, and that click counts
+- 2026-12-26T12:05Z option 1: Build it, and that click counts; But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it.
+
 ## Done when
 
 - [x] Measured with real apps (GTK, Qt, Firefox, Chromium, Electron, a terminal, an office suite, an X11 app): when each asks for the contents, and which would break
-- [ ] The owner has chosen, with those findings
+- [x] The owner has chosen, with those findings
 - [ ] Built and checked: a paste by keyboard, by a menu and by drag works at once; an app that asks at any other time gets nothing, or what the owner chose
 - [ ] Our own clipboard history (T743) and an app the person allows are provided for
 
@@ -98,3 +101,28 @@ Lean: 1
 - 2026-12-24T01:24Z checked: Measured with real apps (GTK, Qt, Firefox, Chromium, Electron, a terminal, an office suite, an X11 app): when each asks for the contents, and which would break
 - 2026-12-24T01:25Z More exactly, on the 17 apps run again with the first three adjustments: every paste by the keys was given in all 17, and seen in the text itself in the 11 whose text could be read back. For the terminals, the two picture editors and qBittorrent only the request and its answer were seen. The two remote desktops were run with one second, not five.
 - 2026-12-24T01:26Z asked: The measuring you asked for is done, and the rule works: an app gets what you copied only right after you press a key or click in it. One detail is left for you: does the click that brings a window to the front count? We tried 26 apps, among them Firefox, Chromium, Electron, LibreOffice, GIMP, Emacs, terminals and remote desktops. 22 of them ask only when you paste, nearly always within 50 thousandths of a second. In the 17 apps we ran again with the rule on, every paste by the keys was answered. What the rule stops: a web page or an Electron app that reads the clipboard by itself, on a timer or when it comes to the front. Today nobody is told when that happens. What changes for a few apps: the download app uGet opens its window for a copied link only once you press something in it. Remote desktops get the text at the paste, 3 to 7 thousandths of a second after the key. I told you before that the click that only brings a window to the front would not count. That turns out to cost real pastes. With LibreOffice behind another window, a click on its Paste button gives an error window. In apps made with Qt, such as KDE's, a right click shows Paste grayed out. I recommend counting it like any other click. You nearly always press again in that window within seconds, so leaving it out protects little. The price: an app that looks each time it comes to the front gets the copy when a click brought it there, but not when the keyboard or the dock did. "Right after" is five seconds, as a very busy computer can take that long to answer a real paste. Dragging is not touched by the rule. (1: Build it, and that click counts; 2: Build it, and only a right click that brings the window to the front counts; 3: Build it, and that click never counts; 4: Leave the clipboard as it is)
+- 2026-12-26T12:04Z answered: option 1 (Build it, and that click counts)
+- 2026-12-26T12:05Z checked: The owner has chosen, with those findings
+- 2026-12-26T12:05Z started
+- 2026-12-26T12:05Z The owner has chosen: build it, and the click that brings a window to the front counts (2026-12-26). Building starts from today's main.
+- 2026-12-26T12:05Z answered: option 1 (Build it, and that click counts); But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it.
+- 2026-12-26T12:06Z The owner added, 2026-12-26: "But also: let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it."
+  - So the apps of the measuring are tried again once the rule is built, with the real rule and not a trial program. The trial's apps are kept for that.
+- 2026-12-26T12:06Z The owner's word on it (2026-12-26): "let's do another round of review later on with the actual system implemented to make sure some apps don't suffer from it." It is an item of its own now: once the rule is on an image, the apps of the trial and a few more are used there, and the owner sees what was found.
+- 2026-12-26T12:10Z The plan of the build is with the coordinator. In short: the compositor holds the copy itself, and gives it to an app that asks right after a press in it.
+  - An app that asks at another time gets an empty answer: no error, and it goes on.
+  - It is offered the same copy again at its next press.
+  - A headless step of its own, our own text fields on our compositor, and then the trial's apps again with the real compositor.
+- 2026-12-26T12:24Z Built, and the first run is good: the new headless step passes on both renderers (arm64), with the unit tests and clippy. Not committed yet: the plan is with the coordinator.
+  - An app gets what is copied right after a key or a click in it, while either is held, and for five seconds after.
+  - At another time it gets an empty answer, and is offered the copy again just before its next press.
+  - An app's press ends when another app gets the keyboard.
+  - The older step on apps in a sandbox pasted with no press. It presses first now, and pastes a picture too; that has not run yet.
+  - The build machine has no room for the second run (14 GB free, a run needs 15).
+- 2026-12-26T12:30Z The coordinator has approved the plan. Next: a few checks more, then commit, push and one hosted run.
+  - Each check asked for: the old copy is told once that it is replaced, a copy taken back is offered to nobody, the types keep their order, and a paste between two windows of one app.
+  - Then the 17 apps by hand, in a table that can be shown.
+- 2026-12-26T12:32Z Committed and pushed: 3ff322281b on kit/t781-paste. A hosted job (gh-51948229094) runs now.
+  - It runs the steps the change touches on both renderers, the lints and the unit tests. It repeats the new step twelve times, then breaks the rule on purpose in ten ways.
+  - New checks since the last entry: an app is told once that its copy was replaced; a copy taken back or emptied is offered to nobody; the types keep their order; copy and paste between two windows of one app.
+  - A press ends when another app gets the keyboard or the screen is locked, and not while nobody has the keyboard.

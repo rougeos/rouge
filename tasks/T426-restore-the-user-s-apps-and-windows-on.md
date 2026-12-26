@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T06:22Z
+updated: 2026-12-26T12:38Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -266,3 +266,8 @@ Lean: 1
   - Next: the second outside reading, on this head.
 - 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
   - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.
+- 2026-12-26T12:31Z Step 3 has come back from the second readings. Before any repair, one page goes to the coordinator: for each point whether it holds in the source, and whether one function for what the disk is to say removes them by cause instead of one by one.
+- 2026-12-26T12:36Z The points of a second outside reading are taken. Several have one cause: what is to be on the disk is worked out in many places. Before a third round of repairs the author says whether one function can replace them.
+- 2026-12-26T12:38Z Step 3, points of an outside reading, taken: each was looked up in the source, by reading only. The analysis is with the coordinator, by message.
+  - One function that says what the disk should hold now replaces the places that decide it today; the rest are small repairs.
+  - Waiting for the coordinator's answer to five questions, among them two changes of a rule on the page. No code is changed before that.

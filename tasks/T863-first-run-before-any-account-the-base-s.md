@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:25Z
+updated: 2026-12-26T11:53Z
 ---
 
 ## Goal
@@ -142,3 +142,4 @@ The building starts the same way for both answers.
 - 2026-12-26T10:25Z The second attempt of the red job in run 51929058946 is green, G7 with it, so every job of that run has passed once.
   - Why Tasks ended in the first attempt is still not known: seen once in three G7 runs on this branch, all with the twenty-third desktop.
   - The run to land on is the next one, with main merged. It is pushed once main's own images are built.
+- 2026-12-26T11:53Z Pushed (b9f75a64c, with main and its twenty-fifth desktop): the full run to land on is 51943733127.

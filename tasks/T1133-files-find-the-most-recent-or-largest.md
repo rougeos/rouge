@@ -5,8 +5,7 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:53Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T775
 preview: canvas kit/t1133-files-details: List by name; List by modified date; List by size at minimum width
 ---
@@ -20,6 +19,9 @@ Try sorting List by modification date and size alongside Name. Keep the selectio
 - 2026-12-24T00:42Z agent, iteration 1: In Downloads, try Modified to bring the newest file to the top and Size to find the largest. Press the heading again to reverse the order. Follow the selection on Coast map 11.pdf.
   - The narrow example shows a folder without a size, an empty file with 0 bytes and a file whose size is unknown. All three examples use sample data.
   - Is the balance between the filename and the details right at the narrow width?
+- 2026-12-26T11:02Z owner: Yes that's good.
+  - Just one thing, in the Name column, it doesn't really look aligned with the icons.
+- 2026-12-26T12:02Z agent, state: I’ll correct the alignment of names and icons in the approved layout and check it against the standard 24 point rows.
 
 ## Done when
 

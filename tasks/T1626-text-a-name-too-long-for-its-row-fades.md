@@ -1,0 +1,43 @@
+---
+id: T1626
+title: Text: a name too long for its row fades at its end, in the base controls
+status: in-progress
+owner: t1593-sidebar-rows
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T12:08Z
+waiting: the owner
+parent: T315
+preview: canvas kit/t1626-name-fade: Long names: fade or ellipsis (compare)
+---
+
+## Goal
+
+Owner, 2026-12-26, on Files' sidebar (T875):
+
+"When the sidebar items are longer, we'll need a standard way to truncate, as part of the base controls. I'd like to try doing this with a fade, like in [the reference app]."
+
+The fade itself is in the framework since T315 (`truncate-fade`: only when the text is cut, at its end, 1.5 times the text's size long). No control uses it: sidebar rows, list rows and the others still end in an ellipsis.
+
+Show it in the controls first, beside today's, then make it the standard where the owner wants it. A file's name keeps its end visible (T861): that stays as it is unless the owner says otherwise.
+
+## Thread
+
+- 2026-12-26T12:08Z agent, iteration 1: Names too long for their row, ending in a fade: in sidebars, lists and tables. The switch at the top goes back to today's ellipsis.
+  - File names keep their end, as today. Menus, titles and buttons follow the same choice when it is built.
+  - your turn: 1 "Fade, in names and in the line under them" (I lean to this), 2 "Fade in names only", or 3 "Keep the ellipsis"?
+
+## Done when
+
+- [ ] A preview shows long names in a sidebar and in a list with the fade beside today's ellipsis, short names among them, light and dark, a selected row and one with a count
+- [ ] The owner's choice is the library's, in every control that cuts a name, with its checks
+- [ ] The apps are told, with an entry in kit/docs/changes.md
+
+## Log
+
+- 2026-12-26T12:03Z assigned: t1593-sidebar-rows
+- 2026-12-26T12:03Z started
+- 2026-12-26T12:06Z Trial on kit/t1626-name-fade: a canvas entry 'Long names: fade or ellipsis (compare)' with the fade behind a trial switch; no library default changes. Type check passes; no checks and no run (design round).
+  - File names that keep their end (middle cut, T861) are left as they are.
+- 2026-12-26T12:08Z preview: canvas kit/t1626-name-fade: Long names: fade or ellipsis (compare)
+- 2026-12-26T12:08Z Iteration 1 posted (branch kit/t1626-name-fade), entry 'Long names: fade or ellipsis (compare)', with three choices to look at.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T10:33Z
+updated: 2026-12-26T12:04Z
 blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
 parent: T402
 ---
@@ -57,3 +57,6 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-25T10:33Z Its test is green on the image (51765940841), and I have read it: each sandboxed app gets a secret of its own through the portal, the same one after a kill, a restart of the service and a start of the computer; another app and another person get a different one; with nobody signed in nothing is written.
   - It lands after the second outside reading, which waits for the owner's answer in T1487. After that, a real app is tried by hand on the test PC.
 - 2026-12-25T10:33Z blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:04Z The repairs from the first of the two late readings are committed (8860b87a6) and read by the OS coordinator: nothing an app hands over can hold the service up, a damaged secret has its own line in the journal, and a secret is on the disk before any app gets it.
+  - An extra trial that was asked for beside them is left out; the repair does not need it.
+  - Left: Codex's reading, then a full run and the landing.
