@@ -1,0 +1,11 @@
+# Trial (T1796): never to land.
+[workspace]
+
+[package]
+name = "trial-field"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune-edit = { git = "https://github.com/rougeos/rune", rev = "ed9fbb936f273861161a4792851949733ae46c4e" }
