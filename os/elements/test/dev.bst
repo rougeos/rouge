@@ -5,6 +5,7 @@
 # in the image), and on a machine given a key the test account dev is made
 # and signed in at every start. The product image has none of this; the
 # lint job and integrity test PD check it.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:
@@ -26,3 +27,5 @@ config:
   - install -Dm644 sshd-rouge-dev.conf "%{install-root}%{unitdir}/sshd.service.d/50-rouge-dev.conf"
   - install -Dm644 -t "%{install-root}%{kargsdir}" 90-rouge-test-credentials.toml
   - install -Dm644 sshd_config-rouge-dev.conf "%{install-root}%{sysconfdir}/ssh/sshd_config.d/50-rouge-dev.conf"
+  # No TEST or lab machine sleeps by itself (D430; files/idle-guard).
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" 60-rouge-test-no-idle-sleep.conf

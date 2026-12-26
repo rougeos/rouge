@@ -59,6 +59,8 @@ pub enum Call {
     SetUpdates { on: bool },
     /// The service's own, for `UpdateAll`: no caller can send it.
     Newer,
+    /// The service's own: the ids of all that is installed.
+    Installed,
 }
 
 impl Call {
@@ -805,7 +807,7 @@ mod tests {
 
     #[test]
     fn a_method_it_does_not_have() {
-        for method in ["Newer", "Erase", "list", ""] {
+        for method in ["Newer", "Installed", "Erase", "list", ""] {
             assert_eq!(p(&format!(r#"{{"method":"com.rougeos.Apps.{method}"}}"#)), Err(BadCall::NoSuchMethod), "{method}");
         }
     }
@@ -1162,7 +1164,7 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
-                Call::Change(Ask::Shared) | Call::Newer => "not a caller's",
+                Call::Change(Ask::Shared) | Call::Newer | Call::Installed => "not a caller's",
             };
             assert_eq!(name, call);
             for (leave, can_be_left) in parameters {

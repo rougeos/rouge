@@ -339,6 +339,7 @@ class Tap:
 
 def install(vmtest):
     """Every machine of `vmtest` from here on is timed."""
+    request_times.host_begin()  # the job's first part begins (T1679)
     VM = vmtest.VM
     if getattr(VM, "person_timed", False):
         return
@@ -393,14 +394,17 @@ def install(vmtest):
 
 # -- the judgement ---------------------------------------------------------------
 
-def judge():
+def judge(host=None):
     """(what is wrong, the table's lines, the times), of the machines since
-    the last call."""
+    the last call. `host`: how fast the machine was (request_times.host_end)."""
     records, faults = list(RECORDS), list(FAULTS)
     RECORDS.clear()
     FAULTS.clear()
     machines, SEEN["machines"] = SEEN["machines"], 0
-    bad, lines = request_times.judge(records, faults, limits=LIMITS)
+    bad, lines = request_times.judge(records, faults, limits=LIMITS, host=host)
+    if host:
+        for r in records:
+            r["host"] = host
     # A job whose machines must all be refused a start times nothing.
     bad = [b for b in bad if b != "no request's time was collected"]
     if not machines:
@@ -416,10 +420,11 @@ CRITERION = ("the slowest of each wait is within its limit (os/tests/person_time
              "reached a shell was stopped without one and without a reason")
 
 
-def report(folder):
+def report(folder, host=None):
     """Judge, and write every time so far to FOLDER/person-times.json.
-    Returns (passed, evidence)."""
-    bad, lines, records = judge()
+    `host`: the caller's reading of the machine; without one, the reading
+    since `install`. Returns (passed, evidence)."""
+    bad, lines, records = judge(host or request_times.host_end())
     TIMES.extend(records)
     with open(os.path.join(folder, "person-times.json"), "w") as f:
         json.dump(TIMES, f)

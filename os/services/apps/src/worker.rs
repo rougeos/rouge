@@ -15,6 +15,7 @@ use crate::failure::{is_offline, of_network};
 use crate::wire::{Call, Reason};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -44,6 +45,8 @@ pub enum Said {
     /// Every source was asked: the apps that have something newer, each with
     /// its source, and whether what they share has.
     Newer { apps: Vec<(String, String)>, shared: Vec<String> },
+    /// Every app of the account and of the image.
+    Installed(BTreeSet<String>),
 }
 
 /// The words of a process, a line each, as they come. Not waited for: a
@@ -153,6 +156,7 @@ pub fn work() -> Result<(), String> {
         },
         Call::Change(ask) => apps.may(ask).map_or_else(Said::Failed, Said::May),
         Call::Newer => apps.ask_all(&|| drop(say(&Said::Fetched(0)))).map_or_else(Said::Failed, |(apps, shared)| Said::Newer { apps, shared }),
+        Call::Installed => apps.ids().map_or_else(Said::Failed, Said::Installed),
         // Answered by the service itself.
         Call::Cancel { .. } | Call::Watch { .. } | Call::Settings | Call::SetUpdates { .. } => Said::Failed(Reason::Failed),
     })

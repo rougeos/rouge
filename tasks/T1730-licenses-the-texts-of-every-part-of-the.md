@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:25Z
+updated: 2026-12-26T22:29Z
 parent: T1595
 ---
 
@@ -20,8 +20,8 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 ## Done when
 
 - [ ] Each element of ours that installs something has its texts under /usr/share/licenses, or a word on why it needs none
-- [ ] A check of the build fails when a new element brings none
-- [ ] The lines of the base are in the list of T1595
+- [x] A check of the build fails when a new element brings none
+- [x] The lines of the base are in the list of T1595
 
 ## Log
 
@@ -36,3 +36,6 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 - 2026-12-26T19:23Z Kit's script and folder for the license texts of crates that bring none are built (T1738). They come with the thirty-second desktop, and our own lines and elements follow with that change of version.
 - 2026-12-26T19:51Z First build of the image with the license texts: green on x86_64 (51989779103), the product images too. A check on every element holds it from here on.
 - 2026-12-26T22:25Z Pushed base/license-texts with [image]: collect step in bootc, anvil, power, portal, secrets, power modes, idle guard and xwayland-satellite; 17 lines added to the index. Each element's step passed on its fetched sources; waiting for the hosted build.
+- 2026-12-26T22:29Z checked: A check of the build fails when a new element brings none
+- 2026-12-26T22:29Z checked: The lines of the base are in the list of T1595
+- 2026-12-26T22:29Z On main: every element that installs something brings its license texts or says why it needs none, and a check fails a new one that does neither. Left: the crates that bring no text themselves, on a branch of its own.

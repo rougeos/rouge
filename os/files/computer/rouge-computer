@@ -17,15 +17,17 @@ folder changes (rouge-computer.path):
   not leave them empty;
 - it points /etc/localtime, in memory, at the zone that is kept;
 - it gives the running system the name that is kept;
-- it writes the list of the questions already answered.
+- it writes the list of the questions already answered, with what is kept.
 
 The copy goes one way only: nothing is ever written from /etc to the area.
 
 The list is /run/rouge-computer/answered.json, for example
-{"answered": ["language", "keyboard", "timeZone", "name"]}. Anyone may read
-it: it holds no value, and the values are public through the three services.
-It is there only once the folder was read: no file means "not known", never
-"nothing answered".
+{"answered": ["language", "keyboard"], "kept": {"language": "fr_CH.UTF-8",
+"keyboard": {"layout": "ch", "variant": "fr"}}, "looked": 81234567}. What is
+kept is what the checks read from the files and took, not what a service says.
+`looked` is when that reading began, in microseconds of CLOCK_MONOTONIC. Anyone
+may read it: the values are public through the three services. It is there only
+once the folder was read: no file means "not known", never "nothing answered".
 
 os/docs/computer-answers.md has the whole of it.
 """
@@ -151,7 +153,7 @@ def check_keyboard(text):
             with open(path, encoding="utf-8", errors="replace") as f:
                 if not re.fullmatch(r"[A-Za-z0-9_-]+", variant) or not re.search(rf'\bxkb_symbols\s+"{variant}"', f.read()):
                     raise Refused(f"the layout {name!r} has no variant {variant[:60]!r}")
-    return layouts
+    return {"layout": layouts, "variant": v.get("XKBVARIANT", "")}
 
 
 def check_name(text):
@@ -186,22 +188,22 @@ def write_all(fd, data):
         data = data[n:]
 
 
-def rename2(fd, a, b, flags):
-    """renameat2 in one folder; Python has no call for it."""
+def rename2(a_fd, a, b_fd, b, flags):
+    """renameat2; Python has no call for it."""
     libc = ctypes.CDLL(None, use_errno=True)
-    if libc.renameat2(fd, os.fsencode(a), fd, os.fsencode(b), ctypes.c_uint(flags)) != 0:
+    if libc.renameat2(a_fd, os.fsencode(a), b_fd, os.fsencode(b), ctypes.c_uint(flags)) != 0:
         e = ctypes.get_errno()
         raise OSError(e, os.strerror(e), a)
 
 
-def exchange(fd, a, b):
+def exchange(a_fd, a, b_fd, b):
     """The two names change files, in one step: neither is ever missing."""
-    rename2(fd, a, b, 2)
+    rename2(a_fd, a, b_fd, b, 2)
 
 
-def rename_to_free(fd, a, b):
+def rename_to_free(a_fd, a, b_fd, b):
     """FileExistsError if there is a file `b`."""
-    rename2(fd, a, b, 1)
+    rename2(a_fd, a, b_fd, b, 1)
 
 
 def identity(s):
@@ -256,6 +258,9 @@ class Folder:
         finally:
             os.close(parent)
         # A folder of its own: the path unit does not see what changes in it.
+        # In the folder itself this writes only what puts an answer right: each
+        # write there starts it again, and one that is tried at every run, as
+        # on a full disk, would do so for ever.
         self.kept_fd = self.open("kept", self.fd)
 
     @staticmethod
@@ -266,7 +271,8 @@ class Folder:
         except FileExistsError:
             pass
         fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
-        os.fchmod(fd, 0o700)
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+            os.fchmod(fd, 0o700)
         return fd
 
     def look(self):
@@ -369,25 +375,25 @@ class Folder:
         tmp = ".new-" + name
 
         def came_out():
-            return identity(os.stat(tmp, dir_fd=self.fd, follow_symlinks=False))
+            return identity(os.stat(tmp, dir_fd=self.kept_fd, follow_symlinks=False))
         if good is None:
-            self.clear(tmp, self.fd)
-            os.rename(name, tmp, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+            self.clear(tmp, self.kept_fd)
+            os.rename(name, tmp, src_dir_fd=self.fd, dst_dir_fd=self.kept_fd)
             if came_out() != identity(bad.stat):
                 try:
-                    rename_to_free(self.fd, tmp, name)
+                    rename_to_free(self.kept_fd, tmp, self.fd, name)
                 except FileExistsError:
-                    self.clear(tmp, self.fd)    # a newer one still
+                    self.clear(tmp, self.kept_fd)    # a newer one still
                 return False
         else:
-            self.prepare(self.fd, name, good)
+            self.prepare(self.kept_fd, name, good)
             meant, restored = identity(bad.stat), True
             while True:
                 put_in = came_out()
                 try:
-                    exchange(self.fd, tmp, name)
+                    exchange(self.kept_fd, tmp, self.fd, name)
                 except FileNotFoundError:
-                    self.clear(tmp, self.fd)    # taken back meanwhile
+                    self.clear(tmp, self.kept_fd)    # taken back meanwhile
                     return False
                 if came_out() == meant:
                     break
@@ -395,10 +401,10 @@ class Folder:
                 # in: it goes back, and what went in is to come out.
                 meant, restored = put_in, False
             if not restored:
-                self.clear(tmp, self.fd)
+                self.clear(tmp, self.kept_fd)
                 return False
         self.clear(name + ".refused", self.fd)
-        os.rename(tmp, name + ".refused", src_dir_fd=self.fd, dst_dir_fd=self.fd)
+        os.rename(tmp, name + ".refused", src_dir_fd=self.kept_fd, dst_dir_fd=self.fd)
         os.fsync(self.fd)
         return True
 
@@ -475,9 +481,10 @@ def answer(folder, name, check):
 
 
 def once(folder):
-    """One look at the four files. Returns the answers that hold. Each is on
-    its own: a fault with one never keeps the others from being checked."""
-    answered = []
+    """One look at the four files. Returns the answers that hold, each word with
+    its value. Each is on its own: a fault with one never keeps the others from
+    being checked."""
+    kept = {}
     for word, name, check, apply in FILES:
         try:
             got = answer(folder, name, check)
@@ -488,14 +495,14 @@ def once(folder):
             continue
         if got is None:
             continue
-        answered.append(word)
+        kept[word] = got
         if apply:
             try:
                 apply(got)
             except OSError as e:
                 log(f"{name} holds, but not in the running system: {e}", 3)
     os.fsync(folder.fd)
-    return answered
+    return kept
 
 
 def first_of_this_start():
@@ -525,14 +532,16 @@ def run():
             last = looks == MAX_LOOKS or time.monotonic() > end
             if not first:
                 time.sleep(STILL_SECONDS)
+            looked = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
             before = folder.look()
-            answered = once(folder)
-            # Nothing starts this again for what comes while it looks: a path
-            # unit does not watch while its service runs. So the list is
-            # written before the last look.
+            kept = once(folder)
+            # What comes from here on starts this again. But whoever waits for
+            # the end of this run reads its list, so that is written before the
+            # last look.
             still = folder.look() == before
             if still:
-                write_whole(ANSWERED, (json.dumps({"answered": answered}) + "\n").encode())
+                # Also with nothing new in it: that it was looked at is news.
+                write_whole(ANSWERED, (json.dumps({"answered": list(kept), "kept": kept, "looked": looked}) + "\n").encode())
                 still = folder.look() == before
             if not still and last:
                 raise Changing
@@ -545,7 +554,7 @@ def run():
         with contextlib.suppress(OSError):
             os.unlink(ANSWERED)
         raise
-    log("answered: " + (", ".join(answered) or "nothing yet"))
+    log("answered: " + (", ".join(kept) or "nothing yet"))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 # in a #yes block, both of which os/tools/flatpak-ceiling-lint refuses
 # on a product image. The product image carries no ceiling: there, no
 # app is granted anything.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

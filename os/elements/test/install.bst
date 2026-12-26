@@ -3,6 +3,7 @@
 # image started from a USB stick. It asks for the disk's name typed back and
 # refuses the disk the system runs from. The product image does not carry
 # it; the lint job checks.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

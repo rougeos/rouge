@@ -19,15 +19,23 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 ## What our program does
 
-`rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes (`rouge-computer.path`). It:
+`rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes. It:
 
 - moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. Each answer is on its own: a bad file, a full disk or a read error with one leaves the others checked and in use;
 - keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. The two change places in one step, so the file's name is never missing: a missing one means that the answer was taken back, and the copy goes too. A question counts as not answered only when there is no good copy either;
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
-- writes the list of answered questions.
+- writes the list of answered questions, with what is kept for each.
 
 The three services wait for it at a start, so they never read a file it has not checked.
+
+**How a change starts it.** `rouge-computer.path` watches the folder and starts `rouge-computer-changed.service`, which does nothing and ends at once; its end starts the program.
+
+- A path unit does not watch while what it started runs, and does not ask later what it missed. With the program in that place, a change that came while it ended was applied only at the next one or the next start (seen once in CA1, 2026-12-26).
+- `rouge-computer-changed.service` never runs beside the program, so a change that comes during a run gives one more run after it.
+- systemd puts the watch back before it starts the next program (261.5: the first at normal priority, the second from the run queue, the lowest). So whatever came while the watch was off for this is in the folder when the program looks, however slow the machine is. A reload of systemd is another matter ("What to know").
+- The end of localed, timedated and hostnamed starts `rouge-computer-changed.service` too, about half a minute after the last call to each: one more look, for a change that the watch did not see. The program uses none of the three, so this does not go round.
+- What the program writes in the folder starts it again too, so it writes there only to put an answer right. Everything unfinished is in `kept/`, which is not watched.
 
 **What it runs as:** root, because the folder, `/etc` and the running name belong to root. It has no capability, no network and no device, and may write in those three places only.
 
@@ -36,15 +44,36 @@ The three services wait for it at a start, so they never read a file it has not 
 `/run/rouge-computer/answered.json`, for example:
 
 ```json
-{"answered": ["language", "keyboard", "timeZone", "name"]}
+{"answered": ["language", "keyboard", "timeZone", "name"],
+ "kept": {"language": "fr_CH.UTF-8", "keyboard": {"layout": "ch", "variant": "fr"},
+          "timeZone": "Europe/Zurich", "name": "marie-laptop"},
+ "looked": 81234567}
 ```
 
-- Do not ask the services whether a question was answered: with nothing chosen they say `en_US.UTF-8` and `UTC`.
-- Anyone may read the list (mode 0644). It holds no value, and the values are public through the services.
+- `kept` has one value for each word in `answered`, and no other. It is what our program read from the area's files, checked and wrote through to the disk; never what a service says.
+- The language is `LANG` alone. The keyboard is as localed has it, lists too (`us,ch` with `,fr`), and `variant` is always there: `""` when there is none.
+- `looked` is when the reading that the list comes from began, in microseconds of `CLOCK_MONOTONIC`. The list is written anew after every reading, also when nothing else in it changed.
+- Do not ask the services whether a question was answered: with nothing chosen timedated says `UTC`. localed then names no language; the computer runs in `en_US.UTF-8`.
+- Anyone may read the list (mode 0644): the values are public through the services too.
 - **No file means "not known"**, for example when the machine area did not open. It never means "nothing answered".
-- After a change, the list follows within about half a second.
-- An answer whose file cannot be read just now is not in the list either.
-- **To know that an answer is kept** (the first run, before it goes on): restart `rouge-computer.service` and wait for the job's end. If it succeeded and the word is in the list, the answer is on the disk. Restart and not start: a start would join a run that may already have had its last look.
+- After a change, the list follows within about half a second, when only a value changed too. It is a new file each time, put in the old one's place: watch the folder, or open it again.
+- An answer whose file cannot be read just now is not in the list either, and has no value.
+
+**To know that a choice was kept**, a first answer or a later one alike:
+
+1. Send nothing only if the service **and** `kept` both have the wanted value already and no earlier change is open. It is kept, and a service that is given the value it has writes nothing, so no new reading would follow. The two can differ: after a change to B that could not be written, the disk holds A while the service says B, and choosing A then has to be sent once.
+2. Otherwise note the time, send one change and wait for its answer.
+3. **Kept:** `kept` has the wanted value, and `looked` is later than the noted time. As a rule this comes within half a second.
+4. About three seconds after the answer, without that:
+   - **Not kept:** `looked` is later than the noted time, with another value in `kept`. That one holds.
+   - **Not known:** there is no later reading, or no list that can be read.
+
+- **For UTC, offer and send `Etc/UTC`**, which `ListTimezones` has too. The bare name `UTC` is what timedated says with nothing chosen, so on a new computer it says yes to it and writes nothing.
+- **The yes of a service proves nothing**, for a keyboard above all: localed says it also when it could not write the file.
+- **Compare `looked` with a time taken in the same start of the computer**, never with a saved one: the clock begins again at each start.
+- **One change at a time**, the next only once the last has settled. A change whose answer timed out (the permission check can be slow) may still take effect, even after a later one. It stays unconfirmed until it settles, or until its service (`org.freedesktop.locale1`, `timedate1` or `hostname1`) has lost its owner on the bus.
+- **Trying the same value again** after it was not kept counts only once the service has lost its owner, about half a minute after the last call to it. Until then localed and hostnamed may say yes to it without writing it, even when the disk has room again, and the outcome is "not known" (seen with localed 259; 261.5 and hostnamed read in the source).
+- **By hand or in a test**, without waiting by the clock: restart `rouge-computer.service`, wait for the job's end, and read the list. Restart and not start: a start would join a run that may already have had its last look.
 
 ## What the image can offer
 
@@ -58,11 +87,12 @@ No service lists languages or layouts, so a program reads the image:
 
 ## What to know
 
-- **With an area that does not open**, the services answer as the image does. A new language, time zone or name is refused with an error.
-- **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `keyboard` is in the list of answered questions. One case stays open: a second layout that could not be written over a first one, on a full area, looks kept until the next start.
+- **With an area that does not open**, the services answer as the image does, and localed names no language. A new language, time zone or name is refused with an error.
+- **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `kept.keyboard` in the list has it, layout and variant. A second layout that could not be written over a first one, on a full area, leaves the first one there; localed goes on naming the second until it ends for lack of work. How to tell is above, under "To know that a choice was kept".
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
 - **The network may see the image's name first:** the network starts before the area is open.
-- **A change is missed** if it lands in the few hundredths of a second between the program's last look and systemd watching the folder again, or while the computer shuts down. It is in its file all the same, and the next change or start checks and applies it.
+- **A change made while systemd reloads its units** (`systemctl daemon-reload`) is not seen at once: systemd takes the watch off and puts a new one on. It is in its file, and is applied and in the list once the service that wrote it has ended, about half a minute after the last call to it. Until then the outcome is "not known". Measured on systemd 259: 50 of 50 not seen during a reload, none of 170 that came just before one. localed asks for a reload after each new language, and answers only once it is over, so whoever sends one change at a time does not meet that one.
+- **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.
 - **The three services start even if our check failed.** That is meant: a computer whose check fails still has its name and its language.
 - **On a full disk** a bad file stays where it is when the last good copy cannot be written beside it. It does not count as answered, and the copy is tried again at the next change or start.
@@ -71,4 +101,4 @@ No service lists languages or layouts, so a program reads the image:
 - **When the machine area is closed before a shutdown** (the tests do it), our service, its watch and systemd's three services end first, so that nothing holds it open. A change made while it is closed is refused, but for the keyboard. The service that was asked then goes on refusing until it ends for lack of work, even when the area is open again.
 - **A name with spaces** ("Marie's laptop", hostnamed's pretty name) is not kept yet.
 
-Tests: `os/tests/test_computer.py`, and CA1 to CA3 in `os/tests/integrity.py`.
+Tests: `os/tests/test_computer.py`, and CA1 to CA4 in `os/tests/integrity.py`.
