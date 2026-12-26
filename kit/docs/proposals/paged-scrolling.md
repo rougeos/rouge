@@ -1,6 +1,7 @@
 # A scroll area that moves by pages (T1605)
 
-Status: proposed. Nothing is built yet. The lift's numbers wait for the owner's word in T629.
+Status: the shape is agreed with the coordinator (2026-12-26). Nothing is built yet. The lift's
+numbers wait for the owner's word in T629.
 
 The owner, 2026-12-26, in T629: "Is paginated scrolling a standard property of the core scrollview
 that we offer? If not, it should."
@@ -72,6 +73,11 @@ lift counts for 0.25 s. They were tried there on one width only, 900 points. On 
 page may be too far to drag, so I would never ask for more than 450 points. That has to be felt on a
 wide area and a narrow one before it is settled.
 
+**If the owner's answer changes the numbers,** only the numbers change, not the rule. They live in
+`kit/design/theme.css`, beside `--motion-follow`: the longest way for half a page, and the time the speed
+counts for. The scroll area and the compositor's desktops each keep a copy in their code, and a test
+holds the copies equal to that file, as one does for a window's outline today.
+
 **With `perStroke="any"`** the area glides as today, and its end is moved to the nearest stop.
 
 **A finger on a touch screen** follows the same rules.
@@ -94,6 +100,8 @@ to the area around it.
 - A plain wheel over an area that scrolls sideways goes on to the area around it, as today. With Shift
   it turns the pages. Sideways pages under an up-and-down wheel are the complaint heard most about
   GNOME's app grid ([app-grid.md](../../design/app-grid.md)). A mouse then needs the dots or the keys.
+- With Tab, the page turns with the focus. The focus ring goes with its item and is never cut while the
+  page turns, except where the item itself is still outside the area. This is a check of the build.
 - The keys work where they work today: with the focus in the area, when nothing in it takes the key. A
   grid or a list keeps its arrows.
 - **A screen reader** on macOS has "scroll by a page" as an action today, and it goes to the next stop.
@@ -155,8 +163,8 @@ I would write these as one patch that takes the rule from the framework, and sen
 write it. Then: the props on both sides, an entry in the canvas, the checks on Linux and macOS, and the
 note in `changes.md`.
 
-The desktops of T629 are drawn by the compositor, which has no scroll area. They use the same rule and
-the same numbers, written in one place each.
+The desktops of T629 are drawn by the compositor, which has no scroll area. They use the same rule, and
+their numbers come from the same place (section 3).
 
 ## 8. Left out
 
@@ -165,12 +173,12 @@ the same numbers, written in one place each.
   for all is a task of its own.
 - Turning the page while something is dragged to the edge.
 
-## 9. To agree on
+## 9. Agreed with the coordinator, 2026-12-26
 
 1. The names: `stops`, `stop`, `perStroke`, `onStop`.
 2. One wheel's click is one page, and a plain wheel does not turn sideways pages.
-3. `onStop` twice, at the choice and at rest, instead of two separate handlers.
-4. `native.show` with a motion, for the dots.
+3. One `onStop`, called at the choice and at rest, instead of two handlers.
+4. `native.show` takes `{ isAnimated: true }`, for the dots.
 
 ## Sources
 
