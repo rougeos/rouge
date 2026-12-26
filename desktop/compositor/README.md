@@ -417,22 +417,21 @@ shares no build with the renderer.
   - **The area** they round is the output less the space reserved at its top edge (the bar), with
     the output's own sides and bottom: a strip or a dock at the bottom is inside it and cut by its
     bottom corners. With nothing reserved at the top, the area is the whole output, so they can be
-    tried before there is a bar.
+    tried before there is a bar. Its end edge can be moved in (below).
   - **The curve** is the design's continuous corner, the same function as a window's (the shader
     of `render.rs`, `sd_continuous`; a unit check holds the two together), at the radius in the
     output's pixels, at any scale and either way of drawing it, on both renderers.
   - **How they are drawn**: one small picture a round corner (a square of 1.25 times the radius
     and a pixel), black with an alpha of one less the curve's coverage, over the scene. On what is
     under it, that is the picture a cut gives, on pixman and OpenGL ES alike. The pictures are
-    made once for a radius, a scale and an area, and kept: they are drawn again only where
-    something under them changed. Turning them on or off, or a change of the area, draws the
-    output once in full (every element below them moves in the scene's order); frames after
-    that are not whole ones.
+    made once for a radius and a scale, and kept: they are drawn again only where something under
+    them changed, and are moved with the area. Turning them on or off draws the output once in full
+    (every element below them moves in the scene's order); frames after that are not whole ones.
   - **Where in the scene**: above the windows, their shadows, the background and bottom layers
     and the top layer's other surfaces; under the top layer's surfaces that reserve the top edge
     (the bar, with its menus), the overlay layer and the pointer. A full-screen front window is
     drawn whole, with no corners (`drawn` false). So is the lock's cover.
-  - **Input is unchanged**: a press in the black reaches what is under it.
+  - **Input is unchanged** by a corner: a press in its black reaches what is under it.
   - **Set on a running session** through the control socket (`set_desktop_corners`, below): the
     radius in points (0 to 64; 0 or `"default"` is off) and `"all"` four corners or the `"top"`
     two. There is no session configuration for it yet: its home is the desktop's settings when
@@ -443,6 +442,49 @@ shares no build with the renderer.
     like its window. In the shrink way on pixman the picture's right and bottom edges land up to
     a pixel and a half from where OpenGL ES puts them (seen by the check, with or without the
     corners; not traced).
+- **The desktop's end edge** (T1731; `src/edge.rs`; why it is so is in
+  `kit/docs/proposals/notifications-and-controls.md`, section 7): the desktop's program may have the end
+  edge of that area moved in, to have a surface of its own beside it, and gives it back. `end` is the
+  right side today, whatever the language; a language that is written from the right will want the other,
+  and nothing is built for it.
+  - **Nothing on the desktop changes**: windows, wallpaper and dock keep their places and sizes, and are
+    seen as far as the edge. No window is told, resized or drawn anew. Beside the edge it is black, with
+    the surface over it. It is on the main screen; the others have no part in it.
+  - **The surface** is the one whose namespace the piece's file gives (`area`), made by that piece's
+    process that runs now. Another client's of that name is an ordinary one. A second one of the process
+    takes the first one's place, which is told `closed`. It lies at the screen's end, under the bar down
+    to the bottom, whatever edges and output it asks for, as wide as it asks to be, half the screen at
+    most. It has that place, its size, its scale and its frames also while the edge is away, but is not
+    seen, not under the pointer and not given the keyboard then, and a popup of its is over at once.
+  - **The movement** is the standard Move, 0.4 s in and 0.3 s back, a step a refresh of the screen's.
+    Turned round on its way it goes on from the place and the speed it has. The surface does not move:
+    the edge uncovers it, at its full size from the first frame. With reduced motion the edge is there at
+    once.
+  - **The lines** are on the piece's feed. It says `{"area":"in","end":392}`, the points from the screen's
+    end (half the screen at most), and `{"area":"back"}`. Its state line carries
+    `"area":{"end":392,"backs":2}`: where the edge is or goes, 0 for away, and how many asks are over.
+    While it is away, `"why"` says why the last one is: `asked`, `press`, `keyboard`, `lock`,
+    `fullScreen`, `surface` or `screen`. A state is never dropped, and the latest replaces one not yet
+    sent. An ask that came to nothing is seen in that `backs` went up and no line had the edge in before.
+  - **An ask waits** until the surface has a picture, asks for the keyboard exclusively and is on the top
+    or the overlay layer. A press takes back one that waits, and does what it does.
+  - **A press** beside the edge reaches the surface, or nothing where the surface is not. One on the
+    desktop or on another screen gives the edge back and does nothing else, as with a menu. The bar, the
+    overlay layer and their menus are reached as ever, and so are the surface's own, which are seen whole,
+    also over the desktop. Moving and scrolling over the desktop reach the windows as before.
+  - **The keyboard** is the surface's while the edge is in, but for a menu of the bar's while it is open.
+    Then it goes back to the window that had it, and to nobody if nobody had it. An app's open menu closes
+    as the edge goes in.
+  - **What gives it back** besides the program and a press: a surface that takes the keyboard exclusively,
+    the launcher at its key among them (`keyboard`); the lock and the main screen that goes, both at once;
+    a window over the whole screen, at once; the surface, when it goes or is not ready any more, and the
+    program that ends or is not heard any more (`surface`). While one of the first four lasts, an ask is
+    over at once. The volume and the other system keys leave the edge as it is. It never waits for the
+    program: one that hangs is seen until a press on the desktop, and no longer.
+  - **What it costs**: a frame draws what lies between the old edge and the new, and the corners. What
+    is beside the edge is in the scene all the time and says of itself which part is seen, so that
+    nothing in front of the windows comes, goes or hides them (`docs/proposals/frame-cost.md`).
+  - **Known limit**: a material of the surface's is not drawn. Behind it is black.
 - **The focused window, for the shell's pieces** (T431; `src/feed.rs`): a menu bar learns which
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
@@ -589,8 +631,8 @@ shares no build with the renderer.
       shell-piece --reserves`; `--shell-reserving CMD` is the same for a command line.
     - `shows` (optional, `yes` or `no`, default `yes`): `no` says the piece makes no surface (a
       service that only listens), so the session's start does not wait for it; it is started and
-      started again as any other. Not with `reserves = yes` or a `launcher`, which are surfaces
-      (T1505). A piece that says `no` and shows a surface all the same is served as any other.
+      started again as any other. Not with `reserves = yes`, a `launcher` or an `area`, which are
+      surfaces (T1505). A piece that says `no` and shows a surface all the same is served as any other.
     - `feed` (optional, `yes` or `no`, default `no`): the piece is handed the focused window's
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
@@ -610,6 +652,10 @@ shares no build with the renderer.
       `_`, at most 128). It is kept off the screen and shown at the launcher's key (below, "The
       launcher's panel"). One piece has it, the first that asks; another starts without, in one line
       of the log.
+    - `area` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's that
+      lies beside the desktop's area when the piece has its end edge moved in, on its feed (above, "The
+      desktop's end edge"); written as `launcher`, and not the same name. The piece also says there
+      whether motion is reduced. One piece has it, as with the launcher.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -726,8 +772,11 @@ shares no build with the renderer.
   a turning spinner over it (the painter's, or a still ring drawn in code), and a press anywhere
   in it moves it (taken out at the first motion when maximized; nothing when fullscreen); our own
   bar stays live, keys still queue to the app, and its content gets no pointer events until it
-  answers again. Reduced motion holds the spinner still; until the desktop's settings reach the
-  compositor it is read, for now, from `ROUGE_REDUCED_MOTION=1` in its environment (interim).
+  answers again. Reduced motion holds the spinner still.
+- **Reduced motion** is the person's choice as the desktop's program says it on its feed, at its start and
+  at each change: `{"motion":"reduced"}` or `{"motion":"full"}`, from the piece whose file gives an `area`
+  (T1731). It holds for everything the compositor moves, and stays when the program ends. Until it is
+  said, `ROUGE_REDUCED_MOTION=1` in the environment does.
 - **Ping and pong.** The compositor pings a window's client when the person acts on it (a press,
   a key to it, a move or resize request, a close), at most once a second a client (`PING_EVERY`),
   one ping at a time. No pong within 3 s (`PING_DELAY`, a default awaiting the owner) marks the
@@ -957,7 +1006,7 @@ shares no build with the renderer.
     motion. What was asked last holds when the popup goes, and `none` takes it back.
   - `standard` is the standard exit (D229): the spring of 0.2 s with no bounce, to 96% of the size
     about the popup's middle, over in a quarter of a second. `fade` stays in place, 180 ms, and is
-    what every popup gets with `ROUGE_REDUCED_MOTION=1`.
+    what every popup gets with reduced motion.
   - The picture is the popup as it was: its surfaces as last committed, its fill, its material with
     the blur of the last frame. It is a copy, so no buffer of the client's is kept.
   - It keeps the popup's place in its window and moves with it. It is over the popup it opened
@@ -1453,7 +1502,7 @@ shares no build with the renderer.
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
   | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
-  | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
+  | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
@@ -1599,7 +1648,7 @@ What a client can and cannot do today:
     windows. The control socket's `built` counts the sends prepared from the idle, not the line
     of an attach.
   - A piece cannot write to it (its side is shut for writing, but for those with `awake = yes`,
-    `apps = yes`, `restores = yes`, `may_lock = yes` or a `launcher`) and cannot hold the compositor:
+    `apps = yes`, `restores = yes`, `may_lock = yes`, a `launcher` or an `area`) and cannot hold the compositor:
     nothing is written blocking, and a write never raises SIGPIPE (`send` with `MSG_NOSIGNAL`).
     The compositor's own queue for a piece is at most the rest of the line being sent (at the
     start, the version line) and the latest state not yet started; a newer one replaces it, and
@@ -2995,6 +3044,16 @@ along. A picture taken away is
 answered with nothing, and it can come back. With no size of its own it has the display's. A process
 that ends while a child of it holds its connection: the panel is let go, and what that draws is no
 picture of the process that runs next, nor a panel that it makes the launcher's.
+
+Then the desktop's end edge (T1731, `edge`), with a test client as the desktop's program. The movement is
+read from the frames drawn, 20 a second so that none is missed: in each, the edge is where the standard
+Move has it as that frame began, in, back and turned round on the way, and every row is the desktop up to
+there and what lies beside it from there. At 60 a second the pixels drawn again are counted: the strip once
+and the corners. Presses beside it, on the bar, a window, the desktop and the dock; who has the keyboard;
+menus of the column's, the bar's and an app's; reduced motion; a second piece that asks. Its ends
+(`edge_ends`): the launcher's key, a prompt, a window over the whole screen, the lock, the surface, a
+program that hangs, says nonsense or ends, a press on another screen and the main screen that goes, each
+with the reason the program is told; and that it can tell an ask refused from one that came and went.
 
 Then the time an app takes to open (T455, `opening`), 1.5 s at most there, from the bar, from its menu
 and from the launcher: nobody has the keyboard and no window is active; what is typed reaches no window

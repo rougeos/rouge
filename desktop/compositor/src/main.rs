@@ -23,6 +23,7 @@ mod dialogs;
 mod disk;
 mod display_props;
 mod drag;
+mod edge;
 mod ending;
 mod entries;
 mod feed;
