@@ -450,7 +450,7 @@ impl Comp {
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let last = Last { surface, at, scale, out, tint: self.tint, parts, fill, material, room, max_side: self.max_texture };
-        let (picture, place) = self.backend.keep_popup(&last)?;
+        let (picture, place) = self.backend.keep_popup(screen, &last)?;
         if let Some(s) = self.leaving.spent.0.last_mut() {
             s.1 = pixels(place);
         }

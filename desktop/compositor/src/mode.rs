@@ -241,6 +241,16 @@ pub fn saved_of(w: &Window) -> Option<(Rectangle<i32, Logical>, Rectangle<i32, L
     with(w, |m| m.saved)
 }
 
+/// Its screen moved `by` points to the right: the place kept for it goes with it.
+pub fn shift_saved(w: &Window, by: i32) {
+    with(w, |m| {
+        if let Some((r, area)) = &mut m.saved {
+            r.loc.x += by;
+            area.loc.x += by;
+        }
+    });
+}
+
 /// The person starts resizing the window: they have chosen a size, so a
 /// crop no longer stands.
 pub fn crop_clear(w: &Window) {
@@ -842,7 +852,7 @@ impl Comp {
     /// The fullscreen window that is in front, or under the dialog in front.
     pub fn front_fullscreen(&self, screen: ScreenId) -> Option<Window> {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
-        let front = self.windows_shown(screen).next_back()?;
+        let front = self.windows_shown(screen).rev().find(|w| self.window_screen(w) == screen)?;
         if is_full(front) {
             return Some(front.clone());
         }

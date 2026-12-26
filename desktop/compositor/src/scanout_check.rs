@@ -68,7 +68,7 @@ impl Check {
 impl Comp {
     pub fn scanout_check_pass(&mut self) {
         let mut over = Vec::new();
-        if self.lock.cover().is_some() {
+        if self.lock.cover(self.scale(self.main_screen())).is_some() {
             over.push("cover".to_string());
         }
         for output in self.space.outputs() {
