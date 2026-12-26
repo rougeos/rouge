@@ -5,7 +5,7 @@ status: in-progress
 owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:22Z
+updated: 2026-12-26T17:49Z
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ So this is the list, not the texts.
 - 2026-12-26T17:21Z assigned: t1595-notices
 - 2026-12-26T17:22Z started
 - 2026-12-26T17:22Z Branch kit/t1595-notices from origin/main (ec8168156). Reading what is in the repository and what is compiled into the framework and the desktop.
+- 2026-12-26T17:49Z Branch kit/t1595-notices at 609ef9919: notices.toml, its check (kit/tests/ci/notices.py), the page kit/docs/notices.md.
+  - On a hosted runner: 32 lines, 27 lock files, 530 packages of what ships, all pass; 9 faults of 9 seen red (gh-51984390034).
+  - Merging main brought two new OS programs, and the check failed for both until they were added.
+  - The OS coordinator read the base's lines and they are in. The kit run is started.
