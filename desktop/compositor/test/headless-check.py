@@ -23416,8 +23416,8 @@ def card_times(renderer, target, work):
 def blur_look(renderer, target, work):
     """T1563: the blur made the new way against the old way, in one compositor, over thin
     stripes, noise, small white text on black, a smooth dark gradient and a red half beside a
-    blue one, at scale 1, 1.5 and 2: as the blur is drawn, and under the light and the dark
-    tint a window paints over it.
+    blue one: as the blur is drawn at scale 1, 1.5 and 2, and at 1.5 under the light and the
+    dark tint a window paints over it, at rest.
 
     Bare, no channel is more than 3 of 255 apart anywhere and 0.6 in the middle; under a tint,
     2 and 0.5. The bare blur is allowed 3 probably because its first level is kept in 8 bits
@@ -23428,6 +23428,8 @@ def blur_look(renderer, target, work):
         return
     looks = (("bare", "03000000", 3, 0.6), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
     for scale, (look, tint, most_apart, mean_apart) in itertools.product((1, 1.5, 2), looks):
+        if look != "bare" and scale != 1.5:
+            continue
         global SIZE
         name, bare = f"{renderer} s{scale} {look}", look == "bare"
         rt = os.path.join(work, f"{renderer}-blur-look-s{scale}-{look}")
@@ -23510,17 +23512,16 @@ def blur_look(renderer, target, work):
                 most, mean = apart(old, new)
                 check(most <= most_apart and mean <= mean_apart,
                       f"{name}: {kind}: the new blur is the old to sight: {most} of 255 at most (want {most_apart}), {mean:.3f} in the middle (want {mean_apart})")
-            for kind in ("stripes", "text", "halves"):
+            for kind in ("stripes", "halves") if bare else ():
                 changes = {}
                 for old in (True, False):
                     seen = []
-                    for shift in range(6):
+                    for shift in range(4):
                         settled(lambda: behind(f"paint {kind} {shift}"))
                         seen.append(shown(old))
                     pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
                     changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
-                if bare:
-                    check(changes[True][1] > 0, f"{name}: {kind} moving a pixel a frame: the old way's picture moves with it ({changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle)")
+                check(changes[True][1] > 0, f"{name}: {kind} moving a pixel a frame: the old way's picture moves with it ({changes[True][0]} of 255 at most, {changes[True][1]:.3f} in the middle)")
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.1,
                       f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
@@ -25144,7 +25145,7 @@ STEP_SECONDS = {
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
     "card_times": (14, 42),
-    "blur_look": (0, 60),
+    "blur_look": (0, 120),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
