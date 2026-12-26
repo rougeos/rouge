@@ -521,7 +521,8 @@ def refuses_uring(lines):
 
 # Not held to check_run_folder yet: units whose owner is another coordinator.
 RUN_NOT_YET = {"rouge-apple-biometrics.service", "rouge-apple-fwextract.service",
-               "rouge-apple-fwextract-isp.service", "rouge-apple-wireless-load.service"}
+               "rouge-apple-fwextract-isp.service", "rouge-apple-wireless-load.service",
+               "rouge-portal.service", "rouge-portal-gtk-style.service"}
 
 
 def check_run_folder(p, lines, bad):
