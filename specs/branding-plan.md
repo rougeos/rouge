@@ -4,9 +4,22 @@
 
 The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."
 
-So the public part of this area delivers the public website under `web/` in this repository: TanStack Start on Vite and React, deployed to Cloudflare Workers, sharing the project's visual language ([kit/design/tokens.md](../kit/design/tokens.md)) and rendering live project records directly from the repository (`decisions/`). Communications strategy and non-public launch materials remain in their separate private repository.
+The owner, 2026-12-26, on scope: "To be clear: you'll be responsible for the public marketing website. A different coordinator will be responsible for the web services/account/cloud sync work. You might have to sync on some things, but for the most part that will be out of your hands."
+
+So the public part of this area delivers the **public marketing website** under `web/` in this repository: TanStack Start on Vite and React, deployed to Cloudflare Workers, sharing the project's visual language ([kit/design/tokens.md](../kit/design/tokens.md)) and rendering live project records directly from the repository (`decisions/`). User accounts, cloud sync, backups, and web services belong to a separate coordinator; this area coordinates with them only at shared seams (domain/subdomain routing, links, and any marketing-side signup hooks). Communications strategy and non-public launch materials remain in their separate private repository.
 
 One test decides what comes next: **does it get a real, deployable site live early so the owner can iterate on design and content in seconds?**
+
+## Cross-area seams (recorded 2026-12-26)
+
+- **OS (`os-coordinator`):**
+  - Recovery `/help` page (`T1540`, `D425`): baked into signed OS images as a QR code and short URL, so its path and domain are permanent once shipped. Must render cleanly on phones with zero JavaScript and accept a short error code in the URL.
+  - Early boot splash mark (`T217`, `D424`): 200 to 320 px uncompressed mark on black, never scaled.
+  - `decisions/` front matter is checked by `tools/decisions`; read records as-is without editing record text for the site.
+  - Public-disclosure limits: do not publish test-PC GPU or laptop timing/power figures until cleared, do not publish open security issues before their fix lands on `main`, and do not name who owns the second app catalogue.
+- **Apps (`apps-coordinator`):** Use [17-first-party-apps.md](17-first-party-apps.md) for app scope; keep planned roles (`D537`, `Q536`) distinct from shipped features; coordinate approved sample-data screenshots before publishing.
+- **Mac (`mac-coordinator`):** Apple Silicon decisions live in `D300`–`D399` and hardware status in `hardware/apple/hil/SUPPORT.md`. Per `D195`, keep all Apple hardware wire-protocol and MMIO observations strictly out of public repos and pages.
+- **Web services / cloud (separate coordinator, future):** Owns accounts, cloud sync, and hosted backend services; coordinate domain/subdomain splits and any shared navigation links.
 
 ## What stands today
 
