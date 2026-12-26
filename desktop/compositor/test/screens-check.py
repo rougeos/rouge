@@ -15,6 +15,7 @@ import glob
 import importlib.util
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -88,13 +89,12 @@ class Compositor:
     """One running on `card`, asked over its control socket; ended and the card removed at the end.
     Its last lines are printed when a check failed while it ran."""
 
-    def __init__(self, target, renderer, card, switch, **env):
-        self.target, self.renderer, self.card, self.switch, self.more = target, renderer, card, switch, env
+    def __init__(self, target, renderer, card, switch, args=(), **env):
+        self.target, self.renderer, self.card, self.switch, self.args, self.more = target, renderer, card, switch, args, env
 
     def __enter__(self):
         rt = tempfile.mkdtemp()
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1", **self.more)
-        self.env = dict(env, WAYLAND_DISPLAY="wayland-s")
         env.pop("WAYLAND_DISPLAY", None)
         env.pop("ROUGE_COMPOSITOR_SCREENS", None)
         if self.switch:
@@ -102,7 +102,7 @@ class Compositor:
         self.path, self.control, self.failed = rt + "/log", rt + "/wayland-s.control", counts["FAIL"]
         self.process = subprocess.Popen(
             [f"{self.target}/rouge-compositor", "--renderer", self.renderer, "--drm-device", self.card.path, "--socket", "wayland-s",
-             "--control", "--start", "open", "--no-shell-folders", "--scale", "1", "--wallpaper", "none"],
+             "--control", "--start", "open", "--no-shell-folders", "--scale", "1", "--wallpaper", "none", *self.args],
             env=env, stdout=open(self.path, "w"), stderr=subprocess.STDOUT)
         return self
 
@@ -279,9 +279,15 @@ def asks_off_the_loop(target, renderer):
     name = f"{renderer}, a slow monitor"
     card = Card(2)
     card.plug(1, False)
-    with Compositor(target, renderer, card, True, ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS="300") as comp:
+    # Its client draws as a piece of the shell does, which may have a layer surface.
+    listener = socket.socket(socket.AF_UNIX)
+    path = os.path.join(tempfile.mkdtemp(), "shell")
+    listener.bind(path)
+    listener.listen(1)
+    shell = ("--shell", f"{target}/examples/probe-client --connect {path}")
+    with Compositor(target, renderer, card, True, shell, ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS="300") as comp:
         comp.started()
-        client = hc.Probe(target, comp.env)
+        client = hc.ShellProbe(listener)
         try:
             client("layer bar top 200 40 ff0000")
             done = []
