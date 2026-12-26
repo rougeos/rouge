@@ -35,11 +35,15 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 ## A start that fails in the running system
 
-`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image. It does nothing where a person is signed in. Otherwise `rouge-update boot failed B` writes `RougeStartFailed` (`B`, the version, the first failed unit) and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. A start that had reached `multi-user.target` is not counted. Then the computer restarts. If no entry can be renamed, `RougeStartRetries` counts, and from the third restart the loader is asked for this screen once; if no variable can be written either, the computer turns off after 5 minutes.
+One program counts in both places, `90rouge-boot-failed/rouge-boot-failed.sh`, installed for the running system as `/usr/libexec/rouge/count-failed`. It mounts the EFI partition the loader started from and, for an entry without a counter, renames it to `NAME+2-1.conf`: one try of three used. An entry the loader already counts is left as it is. It writes `RougeStartFailed` (`B` or `D`, the version, the first failed unit). It acts only on an entry of bootc's, so not on the installer's stick. If no entry can be renamed, `RougeStartRetries` counts, and from the third restart the loader is asked for this screen once; if no variable can be written either, the computer turns off after 5 minutes.
 
-A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the two shells are started by failure only, and the clearing unit has a condition on the variables.
+`emergency.service` and `rescue.service` run `/usr/libexec/rouge/boot-failed` in place of a shell, in every image: it counts (`B`) and restarts. Nobody is waited for: emergency mode stops every session. A start that had reached `multi-user.target` is restarted without being counted.
 
-In the initramfs a failure ends in dracut's emergency script, which restarts (`rd.shell=0`). Just before, the hook of `90rouge-boot-failed` counts in the same way (letter `D`): it mounts the EFI partition the loader started from, and renames the entry. It acts only on an entry of bootc's, so not on the installer's stick.
+In the initramfs a failure ends in dracut's emergency script, which restarts (`rd.shell=0`). Just before, it runs the same program as a `shutdown-emergency` hook (`D`).
+
+A later start that is good takes the counter off (the trial of [install.md](install.md)), and `rouge-boot-clear.service` notes the variables in the journal and removes them. A good computer's starts run none of this: the shells are started by failure only, and the clearing unit has a condition on the variables.
+
+A version out of tries is set aside once the other one is good, or once it has run for 10 minutes without being good.
 
 ## The words and the address
 

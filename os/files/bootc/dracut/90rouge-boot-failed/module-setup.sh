@@ -3,11 +3,11 @@
 # (T1540; see rouge-boot-failed.sh).
 
 check() {
-    require_binaries mount umount chattr || return 1
+    require_binaries mount umount chattr sync || return 1
     return 255
 }
 
 install() {
-    inst_multiple mount umount mv mkdir cat tail tr chattr sleep
+    inst_multiple mount umount mv sync mkdir cat tail tr chattr sleep
     inst_hook shutdown-emergency 50 "$moddir/rouge-boot-failed.sh"
 }

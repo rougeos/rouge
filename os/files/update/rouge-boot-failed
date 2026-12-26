@@ -1,22 +1,20 @@
 #!/bin/sh
 # A start that ended in emergency or rescue mode (T1540; emergency.service and
-# rescue.service run this in place of a shell). `rouge-update boot failed`
-# writes down what failed and counts the start; this restarts, also where that
-# program is broken. It turns the computer off only where no count can be
-# kept, so that there are no restarts without end.
+# rescue.service run this in place of a shell). The start is counted and what
+# failed written down by count-failed, the same program as in the initramfs,
+# and the computer restarts. A person's session does not outlast emergency
+# mode, so there is nobody to wait for.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
-update=${ROUGE_TEST_UPDATE:-/usr/bin/rouge-update}
+count=${ROUGE_TEST_COUNT:-/usr/libexec/rouge/count-failed}
 systemctl=${ROUGE_TEST_SYSTEMCTL:-systemctl}
-wait=${ROUGE_TEST_WAIT:-300}
 
-timeout 120 "$update" boot failed B
-case $? in
-    3) exit 0 ;;
-    4)
-        echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >/dev/console || true
-        sleep "$wait"
-        exec "$systemctl" poweroff --force
+# A start that had reached multi-user.target finished: it is not counted.
+reached=$(timeout 30 "$systemctl" show -P ActiveEnterTimestampMonotonic multi-user.target)
+case $reached in
+    '' | 0)
+        unit=$(timeout 30 "$systemctl" list-units --state=failed --plain --no-legend | { read -r first _ && printf '%s' "$first"; })
+        ROUGE_FAILED_WHERE=B ROUGE_FAILED_UNIT=$unit timeout 420 /bin/sh "$count"
+        [ $? = 4 ] && exit 4
         ;;
 esac
-echo "This computer could not finish starting. Trying again." 2>/dev/null >/dev/console || true
 "$systemctl" reboot --force || "$systemctl" reboot --force --force

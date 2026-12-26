@@ -1,15 +1,22 @@
 #!/bin/sh
-# Sourced by dracut-emergency (rd.shell=0) just before it restarts a start
-# that failed in the initrd (T1540). Count this version's try: give the entry
-# the loader started a counter with one of three tries used, as
-# `rouge-update boot failed` does in the running system, and write down what
-# failed. Where it cannot be counted, a variable counts the restarts.
+# Count a start that failed (T1540), before the computer restarts: give the
+# entry the loader started a counter with one of three tries used, and write
+# down what failed. Where it cannot be counted, a variable counts the
+# restarts. One program for both places: the initramfs sources it as
+# dracut-emergency's shutdown-emergency hook (rd.shell=0), and in the running
+# system /usr/libexec/rouge/boot-failed runs it as /usr/libexec/rouge/count-failed.
+# ROUGE_FAILED_WHERE: B, the running system; else D, the initramfs.
+# ROUGE_FAILED_UNIT: the unit that failed, where it is known.
+# It ends with status 4 where it turned the computer off.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 
 rouge_boot_failed() {
     vars=${ROUGE_TEST_EFIVARS:-/sys/firmware/efi/efivars}
     loader=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
     ours=4466e527-f888-45c4-be44-918f1fb07fb6
+    console=${ROUGE_TEST_CONSOLE:-/dev/console}
+
+    echo "This computer could not finish starting. Trying again." 2>/dev/null >"$console"
 
     # A loader variable's text (UTF-16 of ASCII, after 4 bytes of attributes).
     text() {
@@ -19,13 +26,11 @@ rouge_boot_failed() {
     # installer's stick, not another system.
     entry=$(text LoaderEntrySelected)
     case $entry in
+        */*) return 0 ;;
         bootc_*.conf) ;;
         *) return 0 ;;
     esac
-    case $entry in */*) return 0 ;; esac
     base=${entry%.conf}
-
-    echo "This computer could not finish starting. Trying again." >"${ROUGE_TEST_CONSOLE:-/dev/console}"
 
     version=
     counted=
@@ -40,7 +45,9 @@ rouge_boot_failed() {
                 [ "$key" = version ] && version=$value
             done <"$f"
             if [ "$f" = "$entries/$base.conf" ]; then
-                mv "$f" "$entries/$base+2-1.conf" && counted=yes
+                # Written out here: /boot may have the partition mounted too,
+                # and then the umount below writes nothing.
+                mv "$f" "$entries/$base+2-1.conf" && sync && counted=yes
             else
                 # The loader counted this start itself.
                 counted=yes
@@ -50,14 +57,20 @@ rouge_boot_failed() {
         [ -n "${ROUGE_TEST_ESP:-}" ] || umount "$where"
     fi
 
+    # NAME GUID TEXT [FORMAT]: a variable, in one write, attributes first.
     write() {
         var=$vars/$1-$2
         [ -e "$var" ] && chattr -i "$var" 2>/dev/null
-        # One write, attributes first.
-        printf "\007\000\000\000$3" >"$var"
+        printf "\\007\\000\\000\\000${4:-%s}" "$3" 2>/dev/null >"$var"
     }
     case $version in *[!A-Za-z0-9._-]*) version= ;; esac
-    write RougeStartFailed "$ours" "D $version"
+    unit=${ROUGE_FAILED_UNIT:-}
+    case $unit in *[!A-Za-z0-9@._\\-]*) unit= ;; esac
+    what=D
+    [ "${ROUGE_FAILED_WHERE:-}" = B ] && what=B
+    what="$what $version"
+    [ -n "$unit" ] && what="$what $(printf '%.80s' "$unit")"
+    write RougeStartFailed "$ours" "$what"
 
     [ -n "$counted" ] && return 0
     n=0
@@ -71,16 +84,18 @@ rouge_boot_failed() {
         name=
         rest=rouge-cannot-start.conf
         while [ -n "$rest" ]; do
-            tail_=${rest#?}
-            name="$name${rest%"$tail_"}\\000"
-            rest=$tail_
+            after=${rest#?}
+            name="$name${rest%"$after"}\\000"
+            rest=$after
         done
-        write LoaderEntryOneShot "$loader" "$name\000\000" && return 0
+        write LoaderEntryOneShot "$loader" "$name\\000\\000" %b && return 0
     fi
-    # No count can be kept: off, not restarts without end.
-    echo "This computer could not start. It turns itself off in 5 minutes." >"${ROUGE_TEST_CONSOLE:-/dev/console}"
+    # No count can be kept: off, not restarts without end. Forced twice, so
+    # that it does not return into the restart.
+    echo "This computer could not start. It turns itself off in 5 minutes." 2>/dev/null >"$console"
     sleep "${ROUGE_TEST_WAIT:-300}"
-    ${ROUGE_TEST_POWEROFF:-poweroff -f}
+    ${ROUGE_TEST_POWEROFF:-poweroff -f -f}
+    return 4
 }
 
 # In a subshell: nothing of this reaches the script that sourced it.

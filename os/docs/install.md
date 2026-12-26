@@ -163,7 +163,7 @@ The automatic form, `rouge-update --auto`, is what `rouge-update.timer` runs (st
 
 A version on its first starts is on trial. The boot loader tries it at most three times. It is good once a person signs in, or once the system has finished starting with its storage, its account service and its display drivers in place; the trial then ends. A start on trial that is not good 5 minutes after the kernel started is restarted, unless someone is signed in.
 
-After three starts that were not good, the computer starts the version before, by itself. Once that one has been good too, `rouge-update status` shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again). Until then nothing is installed, so that where the fault is the computer's and both versions fail, neither is set aside.
+After three starts that were not good, the computer starts the version before, by itself. Once that one has been good too (or has run for 10 minutes), `rouge-update status` shows the new version as set aside, with "did not start", and everything under "After going back" holds: it is not installed again by itself, a later version is, and `rouge-update --again` installs it anyway (on trial again). Until then nothing is installed, so that where the fault is the computer's and both versions fail, neither is set aside.
 
 A version that was good and then stops in emergency or rescue mode is counted the same way, by itself: there is no shell to sign in to, so the computer says "This computer could not finish starting. Trying again." and restarts, and after three such starts it starts the other version (T1540).
 
