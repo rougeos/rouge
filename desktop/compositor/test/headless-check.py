@@ -4540,12 +4540,14 @@ class LoginBus:
         self.before = self.unanswered = 0
         # When it was told whether nobody is there, and what.
         self.hints = []
+        self.writes = threading.Lock()
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
-        self.listener.listen(1)
+        self.listener.listen(4)
         threading.Thread(target=self.serves, daemon=True).start()
 
-    def message(self, kind, fields, signature="", body=b"", fds=()):
+    def message(self, kind, fields, signature="", body=b"", fds=(), conn=None):
+        """To the connection that asks about the login service, if no other is named."""
         pad = lambda b, n: b + bytes(-len(b) % n)
         self.serial += 1
         if signature:
@@ -4558,22 +4560,35 @@ class LoginBus:
             data = struct.pack("<I", value) if sign == "u" else (bytes([len(text)]) if sign == "g" else struct.pack("<I", len(text))) + text + b"\0"
             head = pad(head, 8) + bytes([code, 1]) + sign.encode() + b"\0" + data
         whole = pad(struct.pack("<cBBBIII", b"l", kind, 0, 1, len(body), self.serial, len(head)) + head, 8) + body
-        socket.send_fds(self.conn, [whole], list(fds))
+        with self.writes:
+            if fds:
+                socket.send_fds(conn or self.conn, [whole], list(fds))
+            else:
+                (conn or self.conn).sendall(whole)
 
     def serves(self):
+        """Each connection on a thread of its own: the compositor has one for the
+        login service and one for the locale service (layout.rs)."""
         while True:
-            self.conn, _ = self.listener.accept()
-            self.serve()
+            conn, _ = self.listener.accept()
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
 
-    def serve(self):
-        f = self.conn.makefile("rb")
+    def of_locale(self, conn, member, back):
+        """No such service, as a bus without one says it."""
+        if member == "GetAll":
+            self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.ServiceUnknown")], conn=conn)
+        else:
+            self.message(2, back, conn=conn)
+
+    def serve(self, conn):
+        f = conn.makefile("rb")
         # The greeting, line by line, until it begins.
         f.read(1)
         while (line := f.readline().strip()) != b"BEGIN":
             if not line:
                 return
             word = line.split()[0]
-            self.conn.sendall({b"AUTH": b"OK " + b"0" * 32, b"NEGOTIATE_UNIX_FD": b"AGREE_UNIX_FD"}.get(word, b"ERROR") + b"\r\n")
+            conn.sendall({b"AUTH": b"OK " + b"0" * 32, b"NEGOTIATE_UNIX_FD": b"AGREE_UNIX_FD"}.get(word, b"ERROR") + b"\r\n")
         while head := f.read(16):
             _, _, _, _, body, serial, size = struct.unpack("<cBBBIII", head)
             rest = f.read(size + -size % 8 + body)
@@ -4581,32 +4596,39 @@ class LoginBus:
             member = member and member.group(1).decode()
             back = [(5, "u", serial), (7, "s", "org.freedesktop.DBus")]
             string = lambda s: struct.pack("<I", len(s)) + s.encode() + b"\0"
-            for _ in range(self.before):
+            if b"org.freedesktop.login1" in rest:
+                self.conn = conn
+            if b"org.freedesktop.locale1" in rest:
+                self.of_locale(conn, member, back)
+                continue
+            is_login = conn is self.conn
+            for _ in range(self.before if is_login else 0):
                 self.sleeps(False, sender=":1.66")
-            if self.unanswered:
+            if self.unanswered and is_login:
                 self.unanswered -= 1
                 continue
+            reply = lambda kind, fields, *more: self.message(kind, fields, *more, conn=conn)
             if member == "Hello":
-                self.message(2, back, "s", string(self.US))
+                reply(2, back, "s", string(self.US))
             elif member == "GetNameOwner" and not self.owner:
-                self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NameHasNoOwner")])
+                reply(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NameHasNoOwner")])
             elif member == "GetNameOwner":
-                self.message(2, back, "s", string(self.owner))
+                reply(2, back, "s", string(self.owner))
             elif member == "Get" and b"PreparingForShutdown" in rest:
-                self.message(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_stopping))
+                reply(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_stopping))
             elif member == "Inhibit" and self.refuses:
-                self.message(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
+                reply(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
             elif member == "Inhibit":
                 ours, theirs = os.pipe()
                 self.asked.append([w.decode() for w in re.findall(rb"....([ -~]+)\0", rest[size + -size % 8:], re.S)])
-                self.message(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
+                reply(2, [(5, "u", serial), (7, "s", ":1.2")], "h", struct.pack("<I", 0), [theirs])
                 os.close(theirs)
                 self.lines.append(ours)
             elif member == "SetIdleHint" and b"/org/freedesktop/login1/session/auto\0" in rest[:size]:
                 self.hints.append((time.monotonic(), bool(struct.unpack("<I", rest[-4:])[0])))
-                self.message(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
+                reply(3 if self.refuses else 2, [*back, *([(4, "s", "org.freedesktop.DBus.Error.NotSupported")] if self.refuses else [])])
             else:
-                self.message(2, back)
+                reply(2, back)
 
     def signals(self, name, member, sender, signature, body):
         """To whoever asked for it, or if it is not from who it should be, to the compositor alone."""
@@ -4829,6 +4851,250 @@ def machine_sleeps(renderer, target, work):
         film.close()
         stop(comp, log)
         listener.close()
+
+
+class LocaleBus(LoginBus):
+    """`LoginBus` with the locale service on it (layout.rs), and nobody who is
+    the login service. `how` it answers: "answers", "silent" (not at all) or
+    "missing" (there is none)."""
+
+    def __init__(self, path, layout="us", variant="", how="answers"):
+        # When each question came.
+        self.layout, self.variant, self.how, self.delay, self.asks, self.locale = layout, variant, how, 0, [], None
+        super().__init__(path, owner="")
+
+    def of_locale(self, conn, member, back):
+        self.locale = conn
+        if member != "GetAll":
+            return self.message(2, back, conn=conn)
+        self.asks.append(time.monotonic())
+        if self.how == "silent":
+            return
+        if self.how == "missing":
+            return super().of_locale(conn, member, back)
+        time.sleep(self.delay)
+        text = lambda s: struct.pack("<I", len(s.encode())) + s.encode() + b"\0"
+        entries = b""
+        for name, value in (("X11Layout", self.layout), ("X11Model", "pc105"), ("X11Variant", self.variant), ("X11Options", "")):
+            entries += bytes(-len(entries) % 8) + text(name) + b"\x01s\0"
+            entries += bytes(-len(entries) % 4) + text(value)
+        self.message(2, back, "a{sv}", struct.pack("<II", len(entries), 0) + entries, conn=conn)
+
+    def changed(self, layout=None, variant="", sender=":1.40"):
+        """A word that something changed; with `layout`, after it has."""
+        if layout is not None:
+            self.layout, self.variant = layout, variant
+        name = b"org.freedesktop.locale1"
+        body = struct.pack("<I", len(name)) + name + b"\0"
+        # No values and no names: it is asked, whatever the word says.
+        body += bytes(-len(body) % 4) + struct.pack("<I", 0)
+        body += bytes(-len(body) % 8) + struct.pack("<I", 0)
+        self.message(4, [(1, "o", "/org/freedesktop/locale1"), (2, "s", "org.freedesktop.DBus.Properties"), (3, "s", "PropertiesChanged"), (7, "s", sender)],
+                     "sa{sv}as", body, conn=self.locale)
+
+    def owner_of_it(self, old, new):
+        body = b""
+        for w in ("org.freedesktop.locale1", old, new):
+            body += bytes(-len(body) % 4) + struct.pack("<I", len(w)) + w.encode() + b"\0"
+        self.message(4, [(1, "o", "/org/freedesktop/DBus"), (2, "s", "org.freedesktop.DBus"), (3, "s", "NameOwnerChanged"), (7, "s", "org.freedesktop.DBus")],
+                     "sss", body, conn=self.locale)
+
+
+def keyboard_layout(renderer, target, work):
+    """T1774: the keyboard types with the layout that the computer is set to, as
+    the locale service says it, and follows a change: in a window, under held
+    keys, at the lock's password field and in a window opened afterwards. What
+    cannot be used leaves what was there, with one line in the log. What a client
+    types is what it makes of the keys by the keymap it was given. It draws
+    nothing of its own, so with gles it returns at once."""
+    if renderer == "gles":
+        return
+    rt = os.path.join(work, renderer + "-layout")
+    tools, mine = os.path.join(rt, "bin"), os.path.join(rt, "mine")
+    for d in (rt, tools, mine, os.path.join(mine, "symbols"), os.path.join(rt, "state")):
+        os.mkdir(d, 0o700)
+    with open(os.path.join(tools, "systemctl"), "w") as f:
+        f.write("#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(tools, "systemctl"), 0o755)
+    # A layout that only a folder of our own has.
+    with open(os.path.join(mine, "symbols", "mine"), "w") as f:
+        f.write('default xkb_symbols "basic" {\n  include "us"\n};\n')
+    note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    note.bind(os.path.join(rt, "notify"))
+
+    def reads():
+        while note.recv(4096):
+            pass
+
+    threading.Thread(target=reads, daemon=True).start()
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1774)")
+    # As a session's start, which alone asks the service.
+    session = lambda bus: {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/{bus}", "STATE_DIRECTORY": os.path.join(rt, "state"),
+                           "PATH": tools + ":" + os.environ.get("PATH", ""), "XKB_CONFIG_EXTRA_PATH": mine}
+    # The keys' codes, by what they write on the American layout.
+    A, Q, W, Y, Z = (KEYS[c] for c in "aqwyz")
+
+    def told(pr):
+        w = pr("typed").split(" ", 7)
+        return types.SimpleNamespace(keymaps=int(w[1]), locked=int(w[3]), typed="" if w[5] == "-" else w[5], name=w[7])
+
+    def has(pr, name, timeout=5):
+        return bool(wait_for(lambda: told(pr).name == name, timeout))
+
+    def writes(ctl, pr, *codes, held=()):
+        told(pr)
+        press(ctl, *codes, held=held)
+        got = []
+        wait_for(lambda: got.append(told(pr).typed) or len("".join(got)) >= len(codes), 2)
+        return "".join(got)
+
+    def line(log, words):
+        with open(log, errors="replace") as f:
+            return sum(words in l for l in f)
+
+    stays = ": the keyboard's layout stays"
+    bus = LocaleBus(os.path.join(rt, "bus"), "de,us", ",intl")
+    right = "zay"
+    with lock_with(renderer, target, rt, "wayland-layout", right, session("bus")) as c:
+        log = os.path.join(rt, "wayland-layout.log")
+        win = c.win
+        got = has(win, "German"), writes(c.ctl, win, Y, Z, Q)
+        say(got == (True, "zyq"), f"at the start: the first of the service's layouts, German, with y and z exchanged: {got}")
+        t0 = time.monotonic()
+        bus.changed("fr")
+        got = has(win, "French"), time.monotonic() - t0, writes(c.ctl, win, A, Q, W)
+        say(got[0] and got[1] < 3 and got[2] == "qaz", f"a change while the window has the keyboard holds at once: {got}")
+
+        # A key and a modifier held across a change.
+        for code in (SHIFT, Y):
+            told_to(c.ctl, {"cmd": "test_key", "code": code, "state": "press"})
+        before = int(win("keys").split()[5])
+        bus.changed("de")
+        got = has(win, "German"), win("mods")
+        say(got == (True, "mods 1"), f"a change while Shift and a key are held: the window is told that Shift is still held: {got}")
+        got = writes(c.ctl, win, Z)
+        say(got == "Y", f"and a key pressed then is a capital of the new layout: {got!r}")
+        for code in (Y, SHIFT):
+            told_to(c.ctl, {"cmd": "test_key", "code": code, "state": "release"})
+        got = wait_for(lambda: win("mods") == "mods 0", 2), int(win("keys").split()[5]) - before, writes(c.ctl, win, Z)
+        # (The releases: of the z key above, then of the two that were held.)
+        say(got == (True, 3, "y"), f"both are let go: no modifier, their releases sent, and the next letter is small: {got}")
+
+        press(c.ctl, CAPS)
+        got = wait_for(lambda: told(win).locked == 2, 2), writes(c.ctl, win, A)
+        bus.changed("fr")
+        got = (*got, has(win, "French"), bool(wait_for(lambda: told(win).locked == 2, 2)), writes(c.ctl, win, Q))
+        say(got == (True, "A", True, True, "A"), f"Caps Lock stays on across a change: {got}")
+        press(c.ctl, CAPS)
+        got = wait_for(lambda: told(win).locked == 0, 2), writes(c.ctl, win, Q)
+        say(got == (True, "a"), f"and goes off at its key: {got}")
+
+        # A window opened afterwards, which also shows what the compositor counts as held.
+        later = Probe(target, c.cenv)
+        try:
+            later("toplevel 200 150 00ff00")
+            got = has(later, "French"), later("enter-keys").strip(), later("mods"), writes(c.ctl, later, A, W)
+            say(got == (True, "held", "mods 0", "qz"), f"a window opened after the change has the new keymap, and nothing is held: {got}")
+        finally:
+            later.close()
+        assert wait_for(lambda: int(win("keys").split()[3]) >= 2, 3), "the first window has the keyboard again"
+
+        # The lock's password field.
+        bus.changed("de")
+        assert has(win, "German")
+        told_to(c.ctl, {"cmd": "test_lock", "event": "sleep"})
+        assert stage_is(c.ctl, "locked")
+        bus.changed("fr")
+        got = has(win, "French")
+        # z, a, y, where a French keyboard has them.
+        press(c.ctl, W, Q, Y, ENTER)
+        got = got, stage_is(c.ctl, "open"), c.accounts.asked
+        say(got == (True, True, [right.encode()]), f"a change while the password field is there: the password typed with the new layout is the right one: {got}")
+
+        # What cannot be used.
+        n = told(win).keymaps
+
+        def refused(layout, variant, words, what):
+            asked = len(bus.asks)
+            bus.changed(layout, variant)
+            wait_for(lambda: len(bus.asks) > asked and line(log, words + stays), 3)
+            bus.changed()
+            wait_for(lambda: len(bus.asks) > asked + 1, 3)
+            time.sleep(0.4)
+            got = len(bus.asks) - asked, line(log, words + stays), told(win).keymaps - n, writes(c.ctl, win, A)
+            say(got == (2, 1, 0, "q"), f"{what}: what was there stays, asked twice and one line: {got}")
+
+        refused("mine", "", "the computer's layout cannot be compiled", "a layout that only the environment's own folder has")
+        asked = len(bus.asks)
+        bus.changed("zz")
+        wait_for(lambda: len(bus.asks) > asked, 3)
+        time.sleep(0.4)
+        got = line(log, "cannot be compiled" + stays), line(log, "symbols/zz"), told(win).keymaps - n
+        say(got == (1, 0, 0), f"a layout that does not exist: no second line, none that names it, nothing changes: {got}")
+        refused("../de", "", "the locale service's layout is not a name that is taken", "a name that is none")
+        refused("", "", "the locale service says no layout", "an empty answer")
+        bus.changed("de", "nodeadkeys,")
+        got = has(win, "German (no dead keys)")
+        say(got, f"and the next one that can be used is taken, with the first of the variants: {told(win).name}")
+
+        # The service goes, and comes with another layout and no word of a change.
+        bus.how = "missing"
+        bus.owner_of_it(":1.40", "")
+        got = bool(wait_for(lambda: line(log, "the locale service has gone" + stays), 3))
+        asked = len(bus.asks)
+        time.sleep(0.5)
+        got = got, len(bus.asks) - asked, told(win).name
+        say(got == (True, 0, "German (no dead keys)"), f"the service goes: one line, it is not asked, what was there stays: {got}")
+        bus.how, bus.layout, bus.variant = "answers", "fr", ""
+        bus.owner_of_it("", ":1.41")
+        got = has(win, "French")
+        say(got, f"it comes again: asked, and its layout is taken: {told(win).name}")
+
+        # Words without end, from another, while the answers are slow.
+        time.sleep(0.5)
+        n, asked = told(win).keymaps, len(bus.asks)
+        bus.delay = 0.1
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 2:
+            for _ in range(100):
+                bus.changed(sender=":1.66")
+            time.sleep(0.01)
+        took = time.monotonic() - t0
+        wait_for(lambda: time.monotonic() - bus.asks[-1] > 1, 15)
+        calls, most = len(bus.asks) - asked, int(took / 0.35) + 3
+        got = calls, told(win).keymaps - n
+        say(1 < calls <= most and got[1] == 0, f"a flood of words of another: {calls} questions in {took:.1f} s (at most {most}), and no keymap sent for the same answer: {got[1]}")
+        t0 = time.monotonic()
+        bus.changed("de")
+        got = has(win, "German", 3), time.monotonic() - t0
+        say(got[0], f"a change after it holds at once: {got}")
+        bus.locale.shutdown(socket.SHUT_RDWR)
+        got = bool(wait_for(lambda: line(log, "the computer's keyboard layout is not followed"), 3)), writes(c.ctl, win, Y), c.comp.poll()
+        say(got == (True, "z", None), f"the bus goes: one line, and what was there stays: {got}")
+
+    # No answer at all, and no such service: the start does not wait, and the
+    # environment's layout holds.
+    for how, words in (("silent", "the locale service does not answer"), ("missing", "the locale service is not there")):
+        bus = LocaleBus(os.path.join(rt, "bus-" + how), "de", how=how)
+        t0 = time.monotonic()
+        comp, ctl, cenv, log_file = start(renderer, target, rt, "wayland-layout-" + how,
+                                          {**session("bus-" + how), "XKB_DEFAULT_LAYOUT": "fr", "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 300 200 ff0000")
+            ready = time.monotonic() - t0
+            got = ready, has(pr, "French"), writes(ctl, pr, A, W)
+            say(ready < 5 and got[1:] == (True, "qz"), f"{how}: the start does not wait, and the environment's layout holds: {got}")
+            path = os.path.join(rt, "wayland-layout-" + how + ".log")
+            got = bool(wait_for(lambda: line(path, words + stays), 14)), line(path, words + stays), told(pr).name
+            say(got == (True, 1, "French"), f"{how}: one line, and it stays: {got}")
+            bus.how = "answers"
+            bus.changed()
+            got = has(pr, "German")
+            say(got, f"{how}: once it answers, its layout is taken: {told(pr).name}")
+        finally:
+            pr.close()
+            stop(comp, log_file)
 
 
 def windows_come_back(renderer, target, work):
@@ -24672,7 +24938,7 @@ def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=Tr
         menu("layer bar top 0 20 222222 anchor=tlr exclusive=20 keyboard=none")
         win("toplevel 300 200 ff0000")
         yield types.SimpleNamespace(
-            comp=comp, ctl=ctl, accounts=accounts, menu=menu, win=win,
+            comp=comp, ctl=ctl, cenv=cenv, accounts=accounts, menu=menu, win=win,
             logged=lambda: open(os.path.join(rt, name + ".log"), errors="replace").read(),
             told=lambda: [json.loads(l) for l in json.loads(menu("feed"))["lines"]],
             said_last=lambda word: [l[word] for l in map(json.loads, json.loads(menu("feed"))["lines"]) if word in l][-1],
@@ -28964,6 +29230,7 @@ STEP_SECONDS = {
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
     "machine_sleeps": (16, 0),
+    "keyboard_layout": (40, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
@@ -30313,7 +30580,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
