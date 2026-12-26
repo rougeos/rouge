@@ -23072,7 +23072,7 @@ def edge(renderer, target, work):
         stopped = compared(seen, turned(k, False))
         say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
             f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
-        rows = [bytes(r) for r in png_rgba(kept[0])[2]]
+        rows = [bytes(r) for r in png_rgba(kept[0])[2]] if kept else d.away
         at = d.edge_in(rows[d.ROW])
         torn = [y for y in range(d.BAR + 20, SIZE[1] - 20) if at is None or rows[y] != d.away[y][:4 * (SIZE[0] - at)] + d.inn[y][4 * (SIZE[0] - at):]]
         say(at and 60 < at < d.END and not torn, f"on its way every row is the desktop up to the edge and what lies beside it from there: {at} in, rows {torn[:5]} are not")
@@ -23330,19 +23330,20 @@ def edge_ends(renderer, target, work):
         places = [p for _, p in d.follow(d.say_in).values()]
         say(places and places[-1] == d.END and set(places) <= {0, d.END}, f"what the program said of motion holds for the next one, which has not said it: {places}")
         backs = d.told()[-1]["backs"]
-        # (A child of its goes on with its connection, and so with the surface.)
-        pid = int(d.desk("outlive").split()[1])
+        # (A child of its goes on with its connection, and so with the surface, while it is held here.)
+        old = d.desk
+        pid = int(old("outlive").split()[1])
         is_away, on = d.is_at(0, 1.5), d.window("kfocus")
         d.desk = ShellProbe(d.listeners["desk"], 20)
         now = d.told()[-1]
         say(is_away and on == "kfocus main" and now == {"end": 0, "backs": backs + 1, "why": "surface"}, f"the end of the program gives it back: {is_away}, {on}, the next one is told {now}")
         d.say_in()
         time.sleep(0.2)
-        waits = d.told()[-1]["end"], d.edge_in(d.row())
+        waits, holds = (d.told()[-1]["end"], d.edge_in(d.row())), old("pid")
         os.kill(pid, signal.SIGKILL)
         pid = None
         d.dress()
-        say(waits == (0, 0) and d.is_at(d.END), f"which does not have the last one's surface, whatever holds that one's connection: {waits}, and with its own {d.told()[-1]}")
+        say(waits == (0, 0) and holds.startswith("pid ") and d.is_at(d.END), f"which does not have the last one's surface, whatever holds that one's connection: {waits}, held by {holds}, and with its own {d.told()[-1]}")
 
         # Screens.
         d.do("test_screen_add", width=800, height=600)
