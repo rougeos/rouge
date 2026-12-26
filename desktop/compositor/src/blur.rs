@@ -99,7 +99,7 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, Color32F, Frame, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
+            Bind, Color32F, Frame, FrameContext, ImportMem, Offscreen, Renderer, Texture, TextureFilter,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
             gles::{Capability, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, ffi},
