@@ -44,6 +44,7 @@ def run(renderer, late):
                                          stdout=out, stderr=subprocess.STDOUT))
         time.sleep(1.5)
         frames, waits, colors, moved = {}, [], [], []
+        geometry = ""
         stop = time.monotonic() + 4
         i = 0
         while time.monotonic() < stop:
@@ -55,14 +56,21 @@ def run(renderer, late):
             if i % 20 == 0:
                 for at, took in hc.ask(ctl, {"cmd": "frames"}, timeout=15)["frames"]["recent"]:
                     frames[at] = took
-            if i % 50 == 0 and late >= 0:
+            if i % 7 == 0 and late >= 0:
                 w = hc.window(ctl, "org.rouge.FenceTrial")
-                if w:
-                    pic = hc.ask(ctl, {"cmd": "picture"}, timeout=15)
-                    size_w, _, rows = hc.png_rgba(pic["png"])
-                    scale = size_w / hc.SIZE[0]
-                    c = hc.pixel(rows, int((w["x"] + w["width"] / 2) * scale), int((w["y"] + w["height"] / 2) * scale))
-                    colors.append("red" if c[0] > 200 and c[1] < 60 else "green" if c[1] > 200 and c[0] < 60 else str(c))
+                o = hc.window(ctl, "org.rouge.CompositorTest")
+                if w and o:
+                    # A point of the slow window that the other one does not cover, well inside.
+                    at = next(((x, y) for y in range(int(w["y"]) + 20, int(w["y"] + w["height"]) - 20, 10)
+                               for x in range(int(w["x"]) + 20, int(w["x"] + w["width"]) - 20, 10)
+                               if not (o["x"] - 40 <= x < o["x"] + o["width"] + 40 and o["y"] - 60 <= y < o["y"] + o["height"] + 40)), None)
+                    geometry = f"slow {w['x']},{w['y']} {w['width']}x{w['height']}; other {o['x']},{o['y']} {o['width']}x{o['height']}; point {at}"
+                    if at:
+                        pic = hc.ask(ctl, {"cmd": "picture"}, timeout=15)
+                        size_w, _, rows = hc.png_rgba(pic["png"])
+                        scale = size_w / hc.SIZE[0]
+                        c = hc.pixel(rows, int(at[0] * scale), int(at[1] * scale))
+                        colors.append("red" if c[0] > 200 and c[1] < 60 else "green" if c[1] > 200 and c[0] < 60 else str(c))
             time.sleep(0.008)
         times = sorted(frames)
         gaps = [b - a for a, b in zip(times, times[1:])]
@@ -72,6 +80,7 @@ def run(renderer, late):
               f"pointer answered ms p50 {pct(waits, .5):.1f} p90 {pct(waits, .9):.1f} max {max(waits):.1f} ({len(waits)} moves, "
               f"all taken {all(moved)}); slow pictures committed {sum(l.startswith('committed') for l in said)}; "
               f"slow window in composed pictures: {dict((c, colors.count(c)) for c in set(colors))}", flush=True)
+        print("   " + geometry)
         if late >= 0 and not colors:
             print("   fence-client said:", said[-5:])
     except Exception as e:
