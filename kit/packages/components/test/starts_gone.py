@@ -54,10 +54,12 @@ def read(path):
 
 
 def why(log):
-    """The app's last line of its own, without what differs from run to run."""
+    """The app's last line of its own, or the last that names the display or the window (the app's
+    thread may print after the renderer's line), without what differs from run to run."""
     lines = [l.strip() for l in log.splitlines() if l.strip() and not l.startswith(" ") and not gone.PROTOCOL_LINE.match(l)]
     if not lines:
         return "(said nothing)"
+    lines = [l for l in lines if "OS windowing error" in l or "could not create the window" in l] or lines
     return re.sub(r"0x[0-9a-fA-F]+|\d+", "N", re.sub(r"(?<![\w])/[^\s:'\"]+", "PATH", lines[-1]))[:140]
 
 
