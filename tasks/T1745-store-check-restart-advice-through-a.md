@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:43Z
+updated: 2026-12-26T18:48Z
 blocked: Waiting for a sealed arm64 TEST image with OS T1448. All three local image records still predate open_mark. The installed notification, latency, app exit and guest shutdown remain unverified.
 parent: T1652
 ---
@@ -42,3 +42,4 @@ Use only a disposable TEST account and generated local material. Prepare the che
 - 2026-12-26T18:33Z blocked: Waiting for a sealed arm64 TEST image with OS T1448. All three local image records still predate open_mark. The installed notification, latency, app exit and guest shutdown remain unverified.
 - 2026-12-26T18:43Z Coordinator replay matched all four generated controls on 4995895dc. With the old app still open both readers advised restart. After exit neither did. The shared observer used one Watch and six each of List and Access per reader across five points.
   - Seven negative checks passed. A silent generated service released all three pending calls at deadline. The three local sealed arm64 disks still lack the service mark.
+- 2026-12-26T18:48Z Read main 4995895dc unit jobs 160747984219 and 160748317306 in 51990147267. Store passed all 152 tests on each architecture. The installed comparison still needs the sealed TEST image.

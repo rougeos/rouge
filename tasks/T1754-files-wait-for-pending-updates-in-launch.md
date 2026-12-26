@@ -1,11 +1,12 @@
 ---
 id: T1754
 title: Files — Wait for pending updates in launch and transfer tests
-status: queued
+status: in-progress
 owner: Files test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:46Z
+updated: 2026-12-26T18:50Z
+blocked: Waiting for Kit’s thirty-first build. Confirm on both architectures that the Files suite still passes and the five warnings are gone.
 parent: T1517
 ---
 
@@ -17,6 +18,20 @@ Identify which actions issue the updates. Wait for them in the tests without cha
 
 ## Done when
 
-- [ ] Reproduce the warnings and identify which actions trigger them, including any shared setup or cleanup.
-- [ ] Repeat the affected tests with no warnings. Keep the checks for window identity, queued opens and transfer results intact.
+- [x] Reproduce the warnings and identify which actions trigger them, including any shared setup or cleanup.
+- [x] Repeat the affected tests with no warnings. Keep the checks for window identity, queued opens and transfer results intact.
 - [ ] Read the Files suite on both Linux architectures. Record the results and remaining warnings.
+
+## Log
+
+- 2026-12-26T18:48Z started
+- 2026-12-26T18:48Z Main 4995895dc reproduced the five warnings again in 51990147267. Both arm64 job 160747984219 and x86_64 job 160748317306 reported Root once, Files three times and Session once. Files passed 706 tests on each, with one intentional skip.
+- 2026-12-26T18:49Z A clean Mac run reproduced Root on dismissal of the retired restore and Session on the successful transfer retry. Both tests awaited a synchronous act, leaving the next microtask outside it.
+  - The three Files warnings depend on timing. Waiting for the real Home watcher to report the new Other folder before issuing Open reproduced all three, via FolderCache.refresh in the close, navigate and session-end cases. No injected watch events or sleeps.
+- 2026-12-26T18:49Z checked: Reproduce the warnings and identify which actions trigger them, including any shared setup or cleanup.
+- 2026-12-26T18:49Z Private test-only patch keeps every assertion and creates Other before opening Home. The retired activation and retry finish in async act, as in nearby launch and transfer cases.
+  - The same watcher control went from five warnings to zero. Ten fresh focused runs passed 50/50 with no act warnings. The complete launch file on macOS passed 74 with 10 skips and no act warnings. React test renderer deprecation notices remain visible. Both Linux readings are pending.
+- 2026-12-26T18:49Z checked: Repeat the affected tests with no warnings. Keep the checks for window identity, queued opens and transfer results intact.
+- 2026-12-26T18:50Z I verified the change against main at 0ca1889d3. The generated folder watcher reproduced all five warnings before the change and none afterward. Ten further runs passed all 50 cases. The full launch file passed 74 with 10 Linux skips and no act warnings on macOS.
+  - Kit has the reviewed patch and the warning text for the thirty-first combined build. No app code changed.
+- 2026-12-26T18:50Z blocked: Waiting for Kit’s thirty-first build. Confirm on both architectures that the Files suite still passes and the five warnings are gone.
