@@ -27,4 +27,4 @@ cd "$T"
 sh desktop/compositor/test/toolkits/fetch.sh build/toolkits
 export LD_LIBRARY_PATH=$D/root/usr/lib64
 script=$1; shift
-python3 "desktop/compositor/test/typed/$script" --root build/toolkits --compositor desktop/compositor/target/release/rouge-compositor "$@"
+python3 "desktop/compositor/test/typed/$script" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor "$@"

@@ -29,3 +29,4 @@ for name in (A.only or "gtk4,qt,foot").split(","):
             if x: x.stop()
         if comp: comp.stop()
 print(f"DONE: {checked} cases", flush=True)
+raise SystemExit(0 if checked else 1)
