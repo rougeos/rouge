@@ -289,6 +289,12 @@ impl Udev {
         }
     }
 
+    /// What an app's picture may be to be shown on the screen's own plane and still be
+    /// composed when it is not (scanout.rs).
+    pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
+        on_output!(&self.head.screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
+    }
+
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
@@ -642,7 +648,14 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
-        let node = if software {
+        #[cfg(feature = "scanout-check")]
+        let stand_in = software && crate::scanout_check::is_set("CARD_NODE");
+        #[cfg(not(feature = "scanout-check"))]
+        let stand_in = false;
+        // The check's build alone: the card's own node where a software device has none.
+        let node = if stand_in {
+            DrmNode::from_path(&path).ok()
+        } else if software {
             None
         } else {
             device
@@ -895,11 +908,16 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
+        let flags = self.scanout_flags(screen);
+        #[cfg(feature = "scanout-check")]
+        self.scanout_check_pass();
         let input = scene_input!(self, screen, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared, mut fence) = (None, None, None);
         let mut layout = None;
+        // Whether an app's own picture is the screen's: then we drew nothing into it.
+        let mut direct = false;
         let result = match (&mut u.renderer, &mut u.head.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let times = card_times::frame_begin(r);
@@ -912,14 +930,17 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
+                #[cfg(feature = "scanout-check")]
+                self.scanout.check.fault(&mut c.elems);
                 if let Some(t) = &times {
                     t.begin_on(r, card_times::Step::Frame);
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
                     output
-                        .render_frame(r, elems, BG, FrameFlags::DEFAULT)
+                        .render_frame(r, elems, BG, flags)
                         .map(|f| {
+                            direct = flags.contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY) && matches!(f.primary_element, PrimaryPlaneElement::Element(_));
                             // Without usable fences, the frame must be finished
                             // before it is queued for scan-out.
                             if f.needs_sync()
@@ -1008,7 +1029,18 @@ impl Comp {
             self.cost_step("feedback", after);
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
-            let queued = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            // The check's build alone: the card's "no" at the commit, on demand. As with the real
+            // one, nothing is handed over and the feedback is dropped.
+            #[cfg(feature = "scanout-check")]
+            let refuse = self.scanout.check.queued(direct);
+            #[cfg(not(feature = "scanout-check"))]
+            let refuse = false;
+            let queued = if refuse {
+                drop(feedback);
+                Some(Err("refused by the check".to_string()))
+            } else {
+                on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")))
+            };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
@@ -1016,7 +1048,11 @@ impl Comp {
                     u.head.flip.queued(Instant::now());
                     self.launcher.queued(&states);
                     self.lock.queued();
-                    self.pass_took(screen, t, fence);
+                    // An app's picture shown says nothing of how long our drawing takes:
+                    // pace.rs goes on from the frames we composed.
+                    if !direct {
+                        self.pass_took(screen, t, fence);
+                    }
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -1028,6 +1064,14 @@ impl Comp {
                     // read (the process whose picture it showed has ended):
                     // it is read again, or every page flip would be refused.
                     let _ = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.reset_state()));
+                    // The card took an app's picture at its test and not now: composed at
+                    // once, and that window composed from then on (scanout.rs). `after_frame` is
+                    // left to that frame, as after `frame_failed`.
+                    if direct && self.scanout_refused() {
+                        tracing::warn!("queue frame: {e}: an app's picture was refused; composing instead");
+                        self.schedule_redraw();
+                        return;
+                    }
                     self.frame_failed(screen, &format!("queue frame: {e}"));
                     return;
                 }
@@ -1091,6 +1135,8 @@ impl Comp {
             self.handle.remove(t);
         }
         self.screens[screen].frames.flips += 1;
+        #[cfg(feature = "scanout-check")]
+        self.scanout.check.shown(time.into());
         if self.screens[screen].frames.first_flip_ms.is_none() {
             self.screens[screen].frames.first_flip_ms = Some(self.ms_since_start());
         }
@@ -1265,6 +1311,7 @@ impl Comp {
 
     /// The card taken back and the next frame drawn on it now, whole.
     fn take_screen(&mut self) -> Result<(), String> {
+        self.scanout.screen_changed();
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         let screen = u.head.id;
         // Activating re-reads the CRTC's state from the kernel (the console
@@ -1319,6 +1366,8 @@ impl Comp {
     /// The output set up when the session first comes to the front. The
     /// scene is the picture of its first commit: Smithay commits one as it
     /// sets an output up, and black would be seen between two sessions.
+    /// (Reached through `take_screen`, which has the advice to apps made anew: another way here
+    /// has to call `scanout.screen_changed` itself.)
     fn set_up_screen(&mut self) -> Result<(), String> {
         let t = Instant::now();
         let Backend::Udev(u) = &self.backend else { return Ok(()) };
