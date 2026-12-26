@@ -7264,6 +7264,21 @@ def check_kernel_stays(v):
            and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-kernel-stays.conf"], out)
 
 
+def check_device_memory(v):
+    """DM1, in N1's machine, which has an emulated IOMMU: every device reaches
+    only the memory its driver gave it (files/bootc/75-rouge-device-memory.toml,
+    task T1673). A kind that says "identity" would reach all of it."""
+    _, out = v.run("echo word=$(grep -c -w 'intel_iommu=on' /proc/cmdline); echo guards=$(ls /sys/class/iommu | wc -l); "
+                   "echo groups=$(ls /sys/kernel/iommu_groups | wc -l); "
+                   "echo kinds=$(cat /sys/kernel/iommu_groups/*/type | sort -u | tr '\\n' ',')")
+    s = kv(out)
+    kinds = {k for k in s.get("kinds", "").split(",") if k}
+    record("DM1", "Every device reaches only the memory its driver gave it",
+           "in a machine with an IOMMU, the signed command line switches it on, the kernel finds it and puts the devices in groups, and every group's "
+           "kind is DMA or DMA-FQ, none identity",
+           s.get("word") == "1" and int(s.get("guards") or 0) >= 1 and int(s.get("groups") or 0) >= 1 and bool(kinds) and kinds <= {"DMA", "DMA-FQ"}, out)
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -7282,7 +7297,8 @@ def t_node():
             "recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
-    with vm(d, "N1") as v:
+    # With an emulated IOMMU, for DM1.
+    with vm(d, "N1", extra_args=["-device", "intel-iommu"]) as v:
         v.login(300)
         _, out = v.run("/usr/libexec/rouge-test/node/rouge-test-node", timeout=180)
         k = kv(out)
@@ -7326,6 +7342,7 @@ def t_node():
         check_attach(v)
         check_kernel_reach(v)
         check_kernel_stays(v)
+        check_device_memory(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
@@ -8147,7 +8164,7 @@ TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its 
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program), KR1 (the kernel's log and modules by a socket) and KX1 (the running kernel stays)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program), KR1 (the kernel's log and modules by a socket), KX1 (the running kernel stays) and DM1 (devices are held to their own memory)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
