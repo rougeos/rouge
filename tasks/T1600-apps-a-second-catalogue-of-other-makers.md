@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:26Z
+updated: 2026-12-26T20:18Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ It waits for the catalogue to be online at an address that lasts.
 - 2026-12-26T14:26Z Sixteen third-party apps were tried on the test PC under the system's permissions, with nothing added.
   - Fourteen start. One needs X11 (T919). One is packed wrongly by its maker.
   - What some of them ask for and do not get, without failing: a place for passwords (now on main, T1536), an icon in the menu bar, notifications through the portal, and the drawing tablet's protocol.
+- 2026-12-26T20:18Z To build with it: when the address behind a source's name changes, the person is asked, and updates from that source wait until they answered. Today an installed app follows the name wherever it leads (from Apps' question T1773).

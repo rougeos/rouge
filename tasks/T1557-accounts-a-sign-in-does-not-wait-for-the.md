@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T20:07Z
+updated: 2026-12-26T20:19Z
 parent: T1117
 ---
 
@@ -34,3 +34,5 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T20:01Z Pushed on base/account-waits for the workflow ([image] [accounts]). Four older root tests needed a look after the change: two asserted the sharing at sign-in itself (now the pass's), one found that a full folder needs the higher threshold, one is a known device race of the build machine.
 - 2026-12-26T20:07Z Read by the coordinator: accepted in its form (735c3fc50). A request no longer waits for a resize that nobody waits for.
   - Two outside readers have it now. Asked for one more step in the test: the first sign-in of an account that was made small on a nearly full disk.
+- 2026-12-26T20:19Z Both outside readings are in, and it does not merge as it is: one repair round, in a simpler form.
+  - A sign-in takes its first room from the reserve and hardly ever has to shrink another person's folder; the background pass fills the reserve up again seconds later.

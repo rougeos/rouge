@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:15Z
+updated: 2026-12-26T20:18Z
 parent: T863
 ---
 
@@ -32,3 +32,12 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T19:15Z How the answers get across is in the installer's design already (T1558, stage 5): the stick leaves them in a small file on the new disk's start partition.
   - That file is not protected, so the first start reads each value against a fixed list and only preselects it. The setup shows it as chosen and the person goes on; it never counts as an answer by itself.
   - The computer's name is free text and is not in that design yet: it needs a rule of its own.
+- 2026-12-26T20:10Z A draft of what the setup can reach on the installed system went to Apps and Kit.
+  - Its progress: a folder of its own in the encrypted machine area, emptied once the account is made. No password and no key in it.
+  - The stick's suggestions: checked by the system before the setup starts, one small file; a missing value is unknown.
+  - The four answers: set through the services that keep them, allowed only while the computer has no account.
+  - Open: how the setup sees that a second answer to the same question was kept; the network page (waits for Q400).
+- 2026-12-26T20:11Z Apps says the draft fits, and the names of the accessibility choices are settled: largerText, moreContrast, lessMotion. A missing one and a no are two different things.
+  - Still mine: something the setup can watch to know that a repeated answer was kept, the keyboard's variant included.
+- 2026-12-26T20:18Z Watching a repeated answer: the list of answers gets the kept values too (T1775). What is in force comes from the system's own service at once; what is kept comes from that list.
+  - A person's own keyboard and language reaching their session is T1776; the desktop following the computer's keyboard is Kit's.
