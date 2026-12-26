@@ -9,6 +9,11 @@
 //! T569) is the app's to know, or a kept app's first `<Window>` would count as open with no
 //! window there, and any other app would end without its `onClosing`.
 //!
+//! After a restart, the first launch an app is given is `restore`, when the desktop has windows of
+//! its waiting (restore.rs, T426). It is asked before any launch is handed over, and again at each
+//! that comes to the running app. Until it is known, and then until the app has answered `restore`
+//! and its windows are there ([`BACK_WITHIN`] at most), launches wait here.
+//!
 //! One that only shows the app brings the window the person used last forward at once; with none open,
 //! the app decides (it renders its `<Window>`). Any other waits for the app's answer, which names the
 //! window (`Asked`, T820), half a second at most.
@@ -20,6 +25,7 @@
 //! it is never written to a log.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -30,11 +36,54 @@ use kit_core::protocol::{Event, LaunchAnswer};
 use kit_core::show_requests::Press;
 
 use crate::host::{Host, Slot};
+use crate::restore::{self, Found, Theirs};
 use crate::windows;
 
-/// The launches, the person's close and the process's `closing`, that came before the app's
-/// thread connected.
-static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
+/// What has not gone to the app yet.
+static PENDING: Mutex<Waiting> = Mutex::new(Waiting { held: Vec::new(), gate: Gate::NotAsked, session: None, has_pressed_start: false });
+/// The longest the launches after a `restore` wait for the app to have brought its windows back.
+const BACK_WITHIN: Duration = Duration::from_secs(3);
+
+struct Waiting {
+    /// The launches, the person's close and the process's `closing`, that came before the app's
+    /// thread connected, and the launches that wait for the windows to be back.
+    held: Vec<Held>,
+    gate: Gate,
+    /// The session the desktop is asked about, at each launch that comes to the running app.
+    session: Option<String>,
+    /// This process was started with a token of the person's press.
+    has_pressed_start: bool,
+}
+
+struct Held {
+    event: Event,
+    /// It came with a press of the person's.
+    is_pressed: bool,
+    /// Its token, and that it came to the running app; none: it goes as one from before the connect.
+    live: Option<Option<WaitingToken>>,
+}
+
+impl Held {
+    fn before(event: Event, is_pressed: bool) -> Held {
+        Held { event, is_pressed, live: None }
+    }
+
+    fn is_launch(&self) -> bool {
+        matches!(self.event, Event::Launch { .. })
+    }
+}
+
+/// Whether launches go to the app.
+enum Gate {
+    /// Not before the desktop has been asked.
+    NotAsked,
+    Asking,
+    /// Its answer, which came before the app's thread connected.
+    Answered(Option<Found>),
+    /// The app has `restore`, the question `number`, to answer and to draw.
+    Restoring { number: u64, is_answered: bool, brought: Sender<Theirs> },
+    Open,
+}
 /// The latest launch's activation token, for the next window shown.
 static TOKEN: Mutex<Option<WaitingToken>> = Mutex::new(None);
 /// The launches that the app has been given and not answered, in order.
@@ -136,22 +185,38 @@ pub(crate) fn forget_first_content(slot: Slot) {
 /// What waits, taken whatever became of the last thread that held it: the process's closing goes
 /// through here on its way to let the app's name go, and must not end on another's panic. Each
 /// holder leaves whole events in it.
-fn waiting() -> MutexGuard<'static, Vec<Event>> {
+fn waiting() -> MutexGuard<'static, Waiting> {
     PENDING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A launch for the app, with its activation token: sent now, or held until its thread connects.
+/// A launch for the app, with its activation token: sent now, or held until its thread connects and
+/// its windows are back.
 pub(crate) fn deliver(launch: Launch, token: Option<String>) {
     // Held while it is sent, so that one cannot pass those still waiting.
     let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
+        let is_pressed = token.is_some() || pending.has_pressed_start;
         keep_token(token);
-        pending.push(Event::Launch { launch, ask: None });
+        pending.held.push(Held::before(Event::Launch { launch, ask: None }, is_pressed));
         return;
     }
+    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
+    if matches!(pending.gate, Gate::Open) && pending.session.is_none() {
+        return hand_on(launch, token);
+    }
+    crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
+    pending.held.push(Held { is_pressed: token.is_some(), event: Event::Launch { launch, ask: None }, live: Some(token) });
+    // A running app is not told of an offer that the person has taken: it is asked.
+    if matches!(pending.gate, Gate::Open) {
+        ask_again(&mut pending);
+    }
+}
+
+/// A launch for the running app goes to it now.
+fn hand_on(launch: Launch, token: Option<WaitingToken>) {
     let ask = if launch == Launch::Activate {
-        keep_token(token);
+        keep(token);
         bring_forward();
         None
     } else {
@@ -161,10 +226,8 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
 }
 
 /// The app is asked which window a launch is answered with: the number of the question.
-fn ask(token: Option<String>, is_start: bool) -> u64 {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let number = NEXT.fetch_add(1, Ordering::Relaxed);
-    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
+fn ask(token: Option<WaitingToken>, is_start: bool) -> u64 {
+    let number = next_number();
     asked().push(Asked { number, token, went_to: None, named: None, is_start });
     let _ = std::thread::Builder::new().name("kit-launch-asked".into()).spawn(move || {
         std::thread::sleep(ANSWERED_WITHIN);
@@ -180,6 +243,138 @@ fn ask(token: Option<String>, is_start: bool) -> u64 {
     number
 }
 
+fn next_number() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+// ------------------------------------------------------------------ the windows that come back
+
+/// At the app's start, once its loop can be reached: the desktop is asked which windows of
+/// `session` wait. None: it has none to tell of, and nothing is asked then or later.
+pub(crate) fn ask_the_desktop(session: Option<String>) {
+    let mut pending = waiting();
+    pending.session = session;
+    if pending.session.is_some() {
+        ask_again(&mut pending);
+    } else {
+        pending.gate = Gate::Open;
+        advance(&mut pending);
+    }
+}
+
+fn ask_again(pending: &mut Waiting) {
+    let Some(session) = pending.session.clone() else { return };
+    pending.gate = Gate::Asking;
+    let is_asked = restore::ask(session, |found| {
+        let mut pending = waiting();
+        pending.gate = Gate::Answered(found);
+        advance(&mut pending);
+    });
+    if !is_asked {
+        pending.gate = Gate::Open;
+        advance(pending);
+    }
+}
+
+/// Hands the app what it may have now.
+fn advance(pending: &mut Waiting) {
+    if !crate::connected() {
+        return;
+    }
+    match std::mem::replace(&mut pending.gate, Gate::Open) {
+        Gate::Open | Gate::Answered(None) => release(pending),
+        Gate::Answered(Some(found)) => restore_windows(pending, found),
+        still => pending.gate = still,
+    }
+}
+
+/// The app is given `restore`, ahead of the launches that wait.
+fn restore_windows(pending: &mut Waiting, found: Found) {
+    // One that only shows the app, and that nobody pressed for: `restore` stands for it, so that
+    // no window asks to come forward.
+    pending.held.retain(|h| h.is_pressed || !matches!(h.event, Event::Launch { launch: Launch::Activate, .. }));
+    // One that was pressed for brings the window that is there forward now, as ever.
+    for held in &mut pending.held {
+        if matches!(held.event, Event::Launch { launch: Launch::Activate, .. }) && held.live.as_ref().is_some_and(Option::is_some) {
+            keep(held.live.take().flatten());
+            bring_forward();
+        }
+    }
+    let number = next_number();
+    pending.gate = Gate::Restoring { number, is_answered: false, brought: found.brought };
+    crate::trace_window("restore", &format!(r#""ask":{number},"windows":{}"#, found.windows.len()));
+    crate::emit(Event::Launch { launch: Launch::Restore { windows: found.windows }, ask: Some(number) });
+    let _ = std::thread::Builder::new().name("kit-restore-late".into()).spawn(move || {
+        std::thread::sleep(BACK_WITHIN);
+        let Some(h) = crate::HANDLE.get() else { return };
+        h.app.update_if(move |_, _| {
+            let mut pending = waiting();
+            if matches!(pending.gate, Gate::Restoring { number: n, .. } if n == number) {
+                crate::trace_window("restore-late", &format!(r#""ask":{number}"#));
+                back(&mut pending);
+            }
+            false
+        });
+    });
+}
+
+/// The app has answered `restore`, or taken too long: the desktop is told, and what waited goes on.
+/// On the drawing thread.
+fn back(pending: &mut Waiting) {
+    let Gate::Restoring { brought, .. } = std::mem::replace(&mut pending.gate, Gate::Open) else { return };
+    let _ = brought.send(crate::window_names::connection());
+    release(pending);
+}
+
+/// The desktop was told a window's name (window_names.rs): the last of an app that has answered
+/// `restore` is what it waited for.
+pub(crate) fn named() {
+    let mut pending = waiting();
+    if matches!(pending.gate, Gate::Restoring { is_answered: true, .. }) && crate::window_names::all_named() {
+        back(&mut pending);
+    }
+}
+
+/// Whether `number` answers `restore`. It is heeded then: no window comes forward for it.
+fn answered_restore(answer: u64) -> bool {
+    let mut pending = waiting();
+    match &mut pending.gate {
+        Gate::Restoring { number, is_answered, .. } if *number == answer => *is_answered = true,
+        _ => return false,
+    }
+    if crate::window_names::all_named() {
+        back(&mut pending);
+    }
+    true
+}
+
+/// What waits goes to the app, in order.
+fn release(pending: &mut Waiting) {
+    let mut is_before = false;
+    for held in std::mem::take(&mut pending.held) {
+        match (held.event, held.live) {
+            (Event::Launch { launch, .. }, Some(token)) => hand_on(launch, token),
+            (mut event, None) => {
+                is_before = true;
+                if let Event::Launch { launch, ask: number } = &mut event
+                    && *launch != Launch::Activate
+                {
+                    *number = Some(ask(None, true));
+                }
+                crate::emit(event);
+            }
+            (event, Some(_)) => crate::emit(event),
+        }
+    }
+    // What `deliver` does for a launch that is not held: a token that still waits came with one
+    // that was, and is for the window open now. (A held launch with none asks nothing here: the
+    // window it would bring forward is only now getting its first content.)
+    if is_before && TOKEN.lock().unwrap().is_some() {
+        bring_forward();
+    }
+}
+
 fn take_asked(is_it: impl Fn(&Asked) -> bool) -> Option<Asked> {
     let mut all = asked();
     let at = all.iter().position(is_it)?;
@@ -188,6 +383,9 @@ fn take_asked(is_it: impl Fn(&Asked) -> bool) -> Option<Asked> {
 
 /// The app's answer to a launch (`Request::Launched`), after the batches sent before it.
 pub(crate) fn answered(number: u64, answer: LaunchAnswer) {
+    if answered_restore(number) {
+        return;
+    }
     let slot = match &answer {
         LaunchAnswer::Root(root) => windows::slot_with(*root),
         LaunchAnswer::Named(id) => windows::named().into_iter().find(|(_, name)| name.as_ref() == Some(id)).map(|(slot, _)| slot),
@@ -304,7 +502,7 @@ pub(crate) fn send_or_hold(event: Event) {
     let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"{}""#, name(&event)));
-        pending.push(event);
+        pending.held.push(Held::before(event, false));
         return;
     }
     crate::emit(event);
@@ -313,6 +511,7 @@ pub(crate) fn send_or_hold(event: Event) {
 fn kind(launch: &Launch) -> &'static str {
     match launch {
         Launch::Activate => "activate",
+        Launch::Restore { .. } => "restore",
         Launch::Open { .. } => "open",
         Launch::Link { .. } => "link",
         Launch::Action { .. } => "action",
@@ -330,45 +529,49 @@ fn name(event: &Event) -> String {
 }
 
 /// The app's thread connects (`connect` sets where events go): what waited goes out, in order,
-/// before any launch or close that comes after.
+/// before any launch or close that comes after. The launches stay while the windows are not back
+/// (above); a close or a `closing` does not.
 pub(crate) fn connected(connect: impl FnOnce()) {
     let mut pending = waiting();
     connect();
-    let held: Vec<String> = pending.iter().map(name).collect();
+    let held: Vec<String> = pending.held.iter().map(|h| name(&h.event)).collect();
     crate::trace_window("connected", &format!(r#""window_open":{},"sent":{:?}"#, windows::is_any_open(), held));
-    for mut event in pending.drain(..) {
-        if let Event::Launch { launch, ask: number } = &mut event
-            && *launch != Launch::Activate
-        {
-            *number = Some(ask(None, true));
+    if matches!(pending.gate, Gate::Open) {
+        release(&mut pending);
+        // (Also with nothing held: a token kept without a launch.)
+        if TOKEN.lock().unwrap().is_some() {
+            bring_forward();
         }
-        crate::emit(event);
+        return;
     }
-    // What `deliver` does for a launch that is not held: a token that still waits came with one
-    // that was, and is for the window open now. (A held launch with none asks nothing here: the
-    // window it would bring forward is only now getting its first content.)
-    if TOKEN.lock().unwrap().is_some() {
-        bring_forward();
-    }
+    let (launches, others): (Vec<Held>, Vec<Held>) = std::mem::take(&mut pending.held).into_iter().partition(Held::is_launch);
+    pending.held = launches;
+    others.into_iter().for_each(|h| crate::emit(h.event));
+    advance(&mut pending);
 }
 
-/// The launches that wait for the app's thread to connect are taken back: the process ends, and their
-/// callers are told to send them again (bus.rs, `release`). False once the thread has connected: the
-/// app was handed them, and may have acted on them. A close or a `closing` that waits stays.
+/// The launches that the app's thread has not been handed are taken back: the process ends, and their
+/// callers are told to send them again (bus.rs, `release`). False once the thread has connected and
+/// none waits: the app was handed them, and may have acted on them. A close or a `closing` that
+/// waits stays.
 #[cfg(target_os = "linux")]
 pub(crate) fn take_back() -> bool {
     let mut pending = waiting();
-    if crate::connected() {
+    if crate::connected() && !pending.held.iter().any(Held::is_launch) {
         return false;
     }
-    pending.retain(|event| !matches!(event, Event::Launch { .. }));
+    pending.held.retain(|h| !h.is_launch());
     true
 }
 
 /// Keeps a launch's activation token for the next window shown; none keeps the earlier one.
 pub(crate) fn keep_token(token: Option<String>) {
-    if let Some(t) = token {
-        *TOKEN.lock().unwrap() = Some(WaitingToken::new(t, Instant::now()));
+    keep(token.map(|t| WaitingToken::new(t, Instant::now())));
+}
+
+fn keep(token: Option<WaitingToken>) {
+    if token.is_some() {
+        *TOKEN.lock().unwrap() = token;
     }
 }
 
@@ -376,7 +579,9 @@ pub(crate) fn keep_token(token: Option<String>) {
 /// process's environment once this has read it (launch.mjs), so that no program the app starts,
 /// on whichever thread and before its first window or after, is handed it.
 pub(crate) fn keep_start_token() {
-    keep_token(kit_core::launch::own_token());
+    let token = kit_core::launch::own_token();
+    waiting().has_pressed_start |= token.is_some();
+    keep_token(token);
 }
 
 /// The token that waits for the next window shown, once, if it has not waited too long.
@@ -542,13 +747,13 @@ mod tests {
     fn launches_are_taken_back_after_a_panic_with_them_in_hand() {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
-            pending.push(Event::Launch { launch: Launch::Activate, ask: None });
-            pending.push(Event::WindowClosed { root: None, hold: None });
+            pending.held.push(Held::before(Event::Launch { launch: Launch::Activate, ask: None }, false));
+            pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None }, false));
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());
         assert!(take_back());
-        let left: Vec<String> = waiting().drain(..).map(|e| name(&e)).collect();
+        let left: Vec<String> = waiting().held.drain(..).map(|h| name(&h.event)).collect();
         assert_eq!(left, ["windowclosed"]);
     }
 }
