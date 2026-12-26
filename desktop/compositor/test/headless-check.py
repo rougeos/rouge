@@ -23485,11 +23485,19 @@ def blur_look(renderer, target, work):
             shell = ShellProbe(listener)
             probes.append(shell)
             listener.close()
+            # A picture is of the last frame drawn, so each change is waited for by the frame
+            # that holds it. Nothing else is pending when one is made: the last was waited for.
             def settled(act):
+                """A change that needs no new blur, or may need none: a frame after it."""
                 f0 = frames(ctl)
                 act()
-                assert wait_for(lambda: frames(ctl) > f0, 10), "no frame drawn"
-                time.sleep(0.2)
+                assert wait_for(lambda: frames(ctl) > f0, 10, 0.005), "no frame drawn"
+
+            def made(act):
+                """A change that a blur is made for: the frame that made it."""
+                before = blurs()
+                act()
+                assert wait_for(lambda: blurs() > before, 10, 0.005), f"no blur made for this change: {before}"
 
             def opened(line):
                 pr = Probe(target, cenv)
@@ -23499,33 +23507,36 @@ def blur_look(renderer, target, work):
                 got = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
                 return pr, got
 
+            def blurs():
+                return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
+
             behind, _ = opened("toplevel 1100 700 202020")
             # Bare (03: nothing painted at all), what is seen is the blur alone.
             front, at = opened(f"toplevel 620 420 {tint}")
             front("material win rects 0 0 620 420 0")
-            front("material win commit")
+            made(lambda: front("material win commit"))
             x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"], at["x"] + at["width"], at["y"] + at["height"]))
 
-            def blurs():
-                return ask(ctl, {"cmd": "material"})["stats"]["blurs"]
-
             counted = [blurs()]
+            # The way last asked for, while the material is on.
+            asked = [None]
 
-            def taken(keep=None):
-                """The front window's part of the output, by rows."""
-                png = ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
+            def taken(keep=None, box=None):
+                """A part of the output by rows: the front window's, or `box` (x, y, width, height)."""
+                png = ask(ctl, {"cmd": "picture", "rect": box or [x0, y0, x1 - x0, y1 - y0]}, timeout=30)["png"]
                 if PICTURES[0] and keep:
                     with open(os.path.join(PICTURES[0], keep + ".png"), "wb") as f:
                         f.write(png)
-                rows = png_rgba(png)[2]
-                return [bytes(rows[y][x0 * 4:x1 * 4]) for y in range(y0, y1)]
+                return [bytes(row) for row in png_rgba(png)[2]]
 
-            def shown(old, keep=None):
+            def shown(old, keep=None, box=None):
                 """The blur by the old way or the new; a blur was made since the last one taken."""
-                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                wait = made if asked[0] not in (None, old) else settled
+                wait(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
+                asked[0] = old
                 before, counted[0] = counted[0], blurs()
                 assert counted[0] > before, f"no blur made for this picture: {before} and {counted[0]}"
-                return taken(keep)
+                return taken(keep, box)
 
             def apart(a, b):
                 """The largest and the mean difference of a color channel."""
@@ -23537,8 +23548,9 @@ def blur_look(renderer, target, work):
                 return most, total / n
 
             for kind in ("stripes", "noise", "text", "ramp", "halves"):
-                settled(lambda: behind(f"paint {kind} 0"))
+                made(lambda: behind(f"paint {kind} 0"))
                 settled(lambda: ask(ctl, {"cmd": "set_material", "on": False}))
+                asked[0] = None
                 plain = taken(f"{kind}-s{scale}-{look}-plain")
                 old, new = shown(True, f"{kind}-s{scale}-{look}-old"), shown(False, f"{kind}-s{scale}-{look}-new")
                 # What is compared is a blur of what is behind: neither black nor the content as it is.
@@ -23561,7 +23573,7 @@ def blur_look(renderer, target, work):
                 for old in (True, False):
                     seen = []
                     for shift in range(4):
-                        settled(lambda: behind(f"paint {kind} {shift}"))
+                        made(lambda: behind(f"paint {kind} {shift}"))
                         seen.append(shown(old))
                     pairs = [apart(a, b) for a, b in zip(seen, seen[1:])]
                     changes[old] = (max(p[0] for p in pairs), max(p[1] for p in pairs))
@@ -23579,9 +23591,9 @@ def blur_look(renderer, target, work):
                 for what, (rx, ry, rw, rh) in (("a strip 24 points high over the whole width", (0, 101, at["width"], 24)), ("a box of 60 by 40 points", (border - 29, 137, 60, 40))):
                     x0, y0, x1, y1 = (round(v * scale) for v in (at["x"] + rx, at["y"] + ry, at["x"] + rx + rw, at["y"] + ry + rh))
                     front(f"material win rects {rx} {ry} {rw} {rh} 0")
-                    settled(lambda: front("material win commit"))
+                    made(lambda: front("material win commit"))
                     for kind in ("stripes", "halves"):
-                        settled(lambda: behind(f"paint {kind} 1"))
+                        made(lambda: behind(f"paint {kind} 1"))
                         old, new = shown(True, f"{kind}-s{scale}-{rw}x{rh}-old"), shown(False, f"{kind}-s{scale}-{rw}x{rh}-new")
                         lit = max(max(max(r[c::4]) for r in old) for c in (0, 1, 2))
                         most, mean = apart(old, new)
@@ -23596,14 +23608,12 @@ def blur_look(renderer, target, work):
                 pr.close()
                 probes.remove(pr)
             behind, _ = opened("toplevel 800 600 202020 fullscreen")
-            x0, y0, x1, y1 = 0, 0, round(800 * scale), round(600 * scale)
-
             def put(anchor, w, h):
                 """A surface over everything, a material over all of it."""
                 r = shell(f"layer edge overlay {w} {h} {tint} anchor={anchor}")
                 assert r.startswith("configured"), r
                 shell(f"material layer:edge rects 0 0 {w} {h} 0")
-                settled(lambda: shell("material layer:edge commit"))
+                made(lambda: shell("material layer:edge commit"))
 
             def gone():
                 shell("material layer:edge destroy")
@@ -23613,23 +23623,27 @@ def blur_look(renderer, target, work):
                 return [r[x * 4 : (x + w) * 4] for r in rows[y : y + h]]
 
             kinds = ("stripes", "halves", "bands")
+            materials = (("a strip along the top", "tlr", (0, 0, 800, 24)), ("a strip along the bottom", "blr", (0, 576, 800, 24)),
+                         ("a box in the top left corner", "tl", (0, 0, 60, 40)), ("a box in the bottom right corner", "br", (740, 560, 60, 40)))
+            # The whole screen's blur where each of them will be.
             whole = {}
             put("tblr", 800, 600)
             for kind in kinds:
-                settled(lambda: behind(f"paint {kind} 1"))
-                whole[kind] = shown(True, f"{kind}-s{scale}-whole")
+                made(lambda: behind(f"paint {kind} 1"))
+                for i, (_, anchor, rect) in enumerate(materials):
+                    at, keep = [round(v * scale) for v in rect], f"{kind}-s{scale}-whole-{anchor}"
+                    whole[kind, anchor] = shown(True, keep, at) if i == 0 else taken(keep, at)
             gone()
             # The most over its bound at each edge, of each of the two comparisons: (over, most,
             # bound, what).
             worst = {}
-            for what, anchor, (rx, ry, rw, rh) in (("a strip along the top", "tlr", (0, 0, 800, 24)), ("a strip along the bottom", "blr", (0, 576, 800, 24)),
-                                                   ("a box in the top left corner", "tl", (0, 0, 60, 40)), ("a box in the bottom right corner", "br", (740, 560, 60, 40))):
+            for what, anchor, (rx, ry, rw, rh) in materials:
                 put(anchor, rw, rh)
                 at = [round(v * scale) for v in (rx, ry, rw, rh)]
                 for kind in kinds:
-                    settled(lambda: behind(f"paint {kind} 1"))
-                    old, new = (part(shown(way, f"{kind}-s{scale}-{anchor}-{'old' if way else 'new'}"), *at) for way in (True, False))
-                    there = part(whole[kind], *at)
+                    made(lambda: behind(f"paint {kind} 1"))
+                    old, new = (shown(way, f"{kind}-s{scale}-{anchor}-{'old' if way else 'new'}", at) for way in (True, False))
+                    there = whole[kind, anchor]
                     bound = 5 if bare and kind == "stripes" else most_apart
                     edges = [("whole", (0, 0, at[2], at[3]))]
                     edges += [("left", (0, 0, 2, at[3]))] if rx == 0 else []
