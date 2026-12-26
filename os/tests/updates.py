@@ -59,11 +59,13 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                architectures: taken, LEFT set aside until LATER runs, then the
                record closed, WORKS kept and LEFT dropped; B6 the updater's own
                rollback, noticed by the next --auto, which skips LATER.
-  TS (signatures) with --signature GOOD (task T1546), on two machines: what
-               is not signed by a key the images accept is staged neither by
-               rouge-update (exit 4, one sentence, nothing set aside) nor by a
-               typed bootc switch; GOOD is taken afterwards, and a version
-               signed with the second key.
+  TS (signatures) with --signature GOOD (task T1546), on three machines:
+              what is not signed by a key the images accept for their
+              repository is staged neither by rouge-update (exit 4, one
+              sentence, nothing set aside) nor by a typed bootc switch; GOOD
+              is taken afterwards; another repository needs no signature;
+              a version signed with the second key is taken, by name and by
+              an index of two architectures.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
@@ -1504,18 +1506,21 @@ REFUSALS = (
     ("sig-other", "signed with a key the image does not accept",
      ("cryptographic signature verification failed", "None of the signatures were accepted")),
     ("sig-newer", "the signed version relabelled as newer, its signature put beside it", ("Signature for digest ",)),
-    ("sig-copied", "another image's signature put beside it", ("Signature for digest ",)),
+    ("sig-elsewhere", "signed with an accepted key as another repository's", ('Signature for identity "',)),
+    ("sig-bad", "a signature that cannot be read", ("base64 decoding: illegal base64 data",)),
 )
 
 
 def t_signature(good, two="sig-two"):
-    """TS1 to TS4: the images accept two keys (task T1546). Every tag of
-    REFUSALS has the files of GOOD (which is signed with key one and differs
-    from what runs) under another manifest, so only the signature keeps it
-    from being staged. TWO is signed with key two."""
+    """TS1 to TS4: the images accept two keys (task T1546), for their own
+    repository. Every tag of REFUSALS has the files of GOOD (which is signed
+    with key one and differs from what runs) under another manifest, so only
+    the signature keeps it from being staged. TWO is signed with key two, and
+    sig-index is an index of two architectures over it."""
     from integrity import Verdicts
     V = Verdicts({"TS1": [t for t, _, _ in REFUSALS], "TS2": [t for t, _, _ in REFUSALS],
-                  "TS3": ["taken", "nothing set aside"], "TS4": ["taken", "nothing set aside"]})
+                  "TS3": ["taken", "nothing set aside", "only our repository"],
+                  "TS4": ["rouge-update", "bootc, by an index", "nothing set aside"]})
     m = Machine("TS", overlay("TS"))
     v = m.start()
     try:
@@ -1524,21 +1529,23 @@ def t_signature(good, two="sig-two"):
         for tag, what, words in REFUSALS:
             ref = f"{REGISTRY}/rouge-test:{tag}"
             _, out = v.run("C=$(journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p'); "
-                           f"rouge-update --to {ref} > /run/ts.out 2>&1; echo RC=$?; cat /run/ts.out; echo ==JOURNAL==; "
+                           f"rouge-update --to {ref} > /run/ts.out 2> /run/ts.err; echo RC=$?; cat /run/ts.out; "
+                           "echo ==ERRORS==; cat /run/ts.err; echo ==JOURNAL==; "
                            'journalctl --sync; journalctl -t rouge-update --after-cursor="$C" --no-pager -o cat',
                            timeout=1800)
             said, _, journal = out.partition("==JOURNAL==")
+            said, _, errors = said.partition("==ERRORS==")
             st = update_status(v)
             staged = staged_image(v)
-            V.note("TS1", tag, "RC=4" in said and NOT_OURS in said and "error:" not in said and "ignature" not in said
-                   and any(w in journal for w in words) and not staged and st.get("record") == "ok"
-                   and st.get("set_aside") is None,
-                   f"{what}: rouge-update --to {tag}:\n{said}\njournal:\n{journal}\nstaged {staged or 'nothing'}, "
-                   f"set aside {st.get('set_aside')}, record {st.get('record')}")
-            _, sw = v.run(f"bootc switch {ref} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+            V.note("TS1", tag, "RC=4" in [x.strip() for x in said.splitlines()] and errors.strip() == NOT_OURS
+                   and "error:" not in said and any(w in journal for w in words) and not staged
+                   and st.get("record") == "ok" and st.get("set_aside") is None,
+                   f"{what}: rouge-update --to {tag}:\n{said}\nerror output:\n{errors}\njournal:\n{journal}\n"
+                   f"staged {staged or 'nothing'}, set aside {st.get('set_aside')}, record {st.get('record')}")
+            _, sw = v.run(f"bootc switch {ref} > /run/sw.out 2>&1; echo rc=$?; cat /run/sw.out", timeout=1800)
             staged = staged_image(v)
-            V.note("TS2", tag, "rc=0" not in sw and any(w in sw for w in words) and not staged,
-                   f"{what}: bootc switch {tag}:\n{sw}\nstaged {staged or 'nothing'}")
+            V.note("TS2", tag, "rc=1" in [x.strip() for x in sw.splitlines()] and any(w in sw for w in words)
+                   and not staged, f"{what}: bootc switch {tag}:\n{sw}\nstaged {staged or 'nothing'}")
         want = layout_blobs(good)[0]
         rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:{good} 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})",
                         timeout=3600)
@@ -1548,37 +1555,49 @@ def t_signature(good, two="sig-two"):
         st = update_status(v)
         V.note("TS3", "nothing set aside", st.get("record") == "ok" and st.get("set_aside") is None
                and not st.get("history"), f"set aside {st.get('set_aside')}, history {st.get('history')}")
+        # The same unsigned image from the registry's two repositories.
+        _, out = v.run(f"for r in rouge-other rouge-test; do skopeo copy -q docker://{REGISTRY}/$r:tiny "
+                       "dir:/run/tiny-$r > /run/tiny.out 2>&1; echo $r rc=$?; cat /run/tiny.out; done", timeout=600)
+        lines = [x.strip() for x in out.splitlines()]
+        V.note("TS3", "only our repository", "rouge-other rc=0" in lines and "rouge-test rc=1" in lines
+               and "A signature was required" in out, f"an unsigned image from two repositories:\n{out}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("TS1", "harness", False, f"harness error: {e!r}")
     finally:
         m.stop()
-    m = Machine("TS2", overlay("TS2"))
-    v = m.start()
-    try:
-        v.login(300)
-        v.run(INSECURE)
-        want = layout_blobs(two)[0]
-        _, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{two} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}",
-                      timeout=3600)
-        V.note("TS4", "taken", "rc=0" in sw and staged_image(v) == want,
-               f"bootc switch {two} (key two): staged {staged_image(v) or 'nothing'}, wanted {want}\n{sw}")
-        st = update_status(v)
-        V.note("TS4", "nothing set aside", st.get("set_aside") is None, f"set aside {st.get('set_aside')}")
-        v.poweroff()
-    except Exception as e:  # noqa: BLE001
-        V.note("TS4", "harness", False, f"harness error: {e!r}")
-    finally:
-        m.stop()
+    # Key two, by the updater and by a typed bootc switch to the tag of an
+    # index: a machine each.
+    for name, check, tag, command in (("TS2", "rouge-update", two, "rouge-update --to"),
+                                      ("TS3", "bootc, by an index", "sig-index", "bootc switch")):
+        m = Machine(name, overlay(name))
+        v = m.start()
+        try:
+            v.login(300)
+            v.run(INSECURE)
+            want = layout_blobs(two)[0]
+            _, sw = v.run(f"{command} {REGISTRY}/rouge-test:{tag} > /run/sw.out 2>&1; echo rc=$?; "
+                          "tail -6 /run/sw.out", timeout=3600)
+            V.note("TS4", check, "rc=0" in [x.strip() for x in sw.splitlines()] and staged_image(v) == want,
+                   f"{command} {tag} (key two): staged {staged_image(v) or 'nothing'}, wanted {want}\n{sw}")
+            st = update_status(v)
+            V.note("TS4", "nothing set aside", st.get("set_aside") is None, f"set aside {st.get('set_aside')}")
+            v.poweroff()
+        except Exception as e:  # noqa: BLE001
+            V.note("TS4", "harness", False, f"harness error: {e!r}")
+        finally:
+            m.stop()
     for t, title, crit in (
             ("TS1", "rouge-update stages nothing that is not signed by an accepted key",
-             f"for each case `rouge-update --to` exits 4 and says only '{NOT_OURS}' (nothing of bootc's text, which is "
+             f"for each case `rouge-update --to` exits 4 and its error output is only '{NOT_OURS}' (bootc's text is "
              "in the journal with the image library's words), stages nothing and sets nothing aside"),
             ("TS2", "A typed bootc switch is refused the same way",
-             "for each case `bootc switch` fails with the image library's words and stages nothing"),
+             "for each case `bootc switch` exits 1 with the image library's words and stages nothing"),
             ("TS3", "A signed version is taken as usual after the refusals",
-             "`rouge-update --to` stages the version signed with key one; nothing is set aside and no history"),
-            ("TS4", "The second key is accepted", "`bootc switch` to the version signed with key two stages it")):
+             "`rouge-update --to` stages the version signed with key one; nothing is set aside and no history; "
+             "an unsigned image is taken from another repository of the same registry, not from ours"),
+            ("TS4", "The second key is accepted", "`rouge-update --to` the version signed with key two, and "
+             "`bootc switch` to the index over it, stage it")):
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 

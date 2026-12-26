@@ -330,22 +330,25 @@ jobs:
           done
         fi
         if [ -n "$SIGNED" ]; then
-          # Every tag is signed. Part G also takes copies of two that must be
-          # refused, and one signed with the second key.
+          # Every tag is signed. Part G also takes copies that must be
+          # refused, one signed with the second key and an index of two
+          # architectures over it, and an image with no layers, unsigned.
           chosen=()
           if [ "$PART" = G ]; then
-            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-newer:9 sig-copied:8; do
+            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
               os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
                 org.opencontainers.image.version=1.20000101."${spec#*:}"
             done
-            chosen=(sig-two=two sig-other=other sig-unsigned= sig-newer= sig-copied=)
+            os/tests/signing.py index /var/tmp/registry sig-two sig-index
+            os/tests/signing.py tiny /var/tmp/registry tiny
+            chosen=(sig-two=two sig-index=two sig-other=other sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
           fi
           t0=$(date +%s)
           os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${chosen[@]}" | tee out/signed.txt
           echo "sign_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
           if [ "$PART" = G ]; then
             os/tests/signing.py copy-signature /var/tmp/registry two sig-newer
-            os/tests/signing.py copy-signature /var/tmp/registry a sig-copied
+            os/tests/signing.py break-signature /var/tmp/registry sig-bad
           fi
         fi
         for t in a ours kernel; do

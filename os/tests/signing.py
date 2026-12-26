@@ -10,15 +10,24 @@
     signing.py relabel LAYOUT SRC DST KEY=VALUE...
                                       tag DST: the image at SRC with labels
                                       added, its layers untouched
+    signing.py index LAYOUT SRC DST   tag DST: an index of two architectures,
+                                      both naming the image at SRC
+    signing.py tiny LAYOUT TAG        tag TAG: an image with no layers
     signing.py sign LAYOUT DIR [TAG=KEY]...
                                       sign every tag of the layout with key
-                                      one; TAG=KEY names another key, TAG=
-                                      leaves it unsigned
+                                      one, an index and the images it names;
+                                      TAG=KEY names another key,
+                                      TAG=KEY@REPOSITORY signs it as that
+                                      repository's, TAG= leaves it unsigned
     signing.py copy-signature LAYOUT FROM TO
                                       put FROM's signature where TO's would be
+    signing.py break-signature LAYOUT TAG
+                                      make TAG's signature unreadable
 
 A signature is what a registry holds beside an image: the manifest tagged
-sha256-<its digest>.sig. skopeo signs on the way into a registry only, so
+sha256-<its digest>.sig. The images accept these keys for their own
+repository only; another repository on the same registry is as any other.
+skopeo signs on the way into a registry only, so
 `sign` pushes through one of its own and copies the signature tags into the
 layout that oci-registry.py serves. The guest reaches that at 10.0.2.2:5000,
 so that is the identity signed.
@@ -56,14 +65,14 @@ def keys(folder):
     for k in KEYS:
         run("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(folder, k), "--passphrase-file", empty)
     policy = {"default": [{"type": "insecureAcceptAnything"}],
-              "transports": {"docker": {GUEST: [{
+              "transports": {"docker": {f"{GUEST}/{REPOSITORY}": [{
                   "type": "sigstoreSigned",
                   "keyPaths": [f"{KEY_FOLDER}/test-{k}.pub" for k in ACCEPTED],
                   "signedIdentity": {"type": "matchRepository"}}]}}}
     with open(os.path.join(folder, "policy.json"), "w") as f:
         json.dump(policy, f, indent=1)
     with open(os.path.join(folder, "guest.yaml"), "w") as f:
-        f.write(f"docker:\n  {GUEST}:\n    use-sigstore-attachments: true\n")
+        f.write(f"docker:\n  {GUEST}/{REPOSITORY}:\n    use-sigstore-attachments: true\n")
 
 
 def variant_args(folder):
@@ -131,6 +140,38 @@ def relabel(layout, src, dst, labels):
     print(f"{dst}: {src} with {' '.join(labels)}: {digest}")
 
 
+def index(layout, src, dst):
+    desc = entry(read_index(layout), src)
+    kind = "application/vnd.oci.image.index.v1+json"
+    child = {k: v for k, v in desc.items() if k != "annotations"}
+    digest, size = put_blob(layout, {"schemaVersion": 2, "mediaType": kind, "manifests": [
+        dict(child, platform={"architecture": a, "os": "linux"}) for a in ("amd64", "arm64")]})
+    put_tag(layout, dst, {"mediaType": kind, "digest": digest, "size": size})
+    print(f"{dst}: an index naming {src}: {digest}")
+
+
+def tiny(layout, tag):
+    kind = "application/vnd.oci.image.manifest.v1+json"
+    digest, size = put_blob(layout, {"architecture": "amd64", "os": "linux",
+                                     "rootfs": {"type": "layers", "diff_ids": []}, "config": {}})
+    config = {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": digest, "size": size}
+    digest, size = put_blob(layout, {"schemaVersion": 2, "mediaType": kind, "config": config, "layers": []})
+    put_tag(layout, tag, {"mediaType": kind, "digest": digest, "size": size})
+    print(f"{tag}: an image with no layers: {digest}")
+
+
+def break_signature(layout, tag):
+    index = read_index(layout)
+    name = signature_tag(entry(index, tag)["digest"])
+    desc = entry(index, name)
+    with open(blob(layout, desc["digest"])) as f:
+        manifest = json.load(f)
+    for layer in manifest["layers"]:
+        layer["annotations"]["dev.cosignproject.cosign/signature"] = "!!!"
+    digest, size = put_blob(layout, manifest)
+    put_tag(layout, name, {"mediaType": desc["mediaType"], "digest": digest, "size": size})
+
+
 def signature_tag(digest):
     return digest.replace(":", "-") + ".sig"
 
@@ -169,18 +210,21 @@ def sign(layout, folder, chosen):
             if subprocess.run(["curl", "-fs", f"http://localhost:{PORT}/v2/"], stdout=subprocess.DEVNULL).returncode == 0:
                 break
             time.sleep(1)
+        else:
+            raise SystemExit("the signing registry does not answer")
         skopeo = ["skopeo", "--registries.d", conf, "copy", "-q", "--preserve-digests"]
         for tag in tags:
-            key = chosen.get(tag, "one")
+            key, _, repository = chosen.get(tag, "one").partition("@")
             if not key:
                 continue
             name = f"localhost:{PORT}/{REPOSITORY}"
-            run(*skopeo, "--dest-tls-verify=false", "--sign-by-sigstore-private-key",
+            run(*skopeo, "--all", "--dest-tls-verify=false", "--sign-by-sigstore-private-key",
                 os.path.join(folder, f"{key}.private"), "--sign-passphrase-file", os.path.join(folder, "empty"),
-                "--sign-identity", f"{GUEST}/{REPOSITORY}:{tag}", f"oci:{layout}:{tag}", f"docker://{name}:{tag}")
+                "--sign-identity", f"{GUEST}/{repository or REPOSITORY}:{tag}", f"oci:{layout}:{tag}",
+                f"docker://{name}:{tag}")
             sig = signature_tag(entry(read_index(layout), tag)["digest"])
             run(*skopeo, "--src-tls-verify=false", f"docker://{name}:{sig}", f"oci:{layout}:{sig}")
-            print(f"signed {tag} with key {key}", flush=True)
+            print(f"signed {tag} with key {key}{' as ' + repository if repository else ''}", flush=True)
     finally:
         subprocess.run([*podman, "rm", "-f", "rouge-sign"], stdout=subprocess.DEVNULL)
         subprocess.run([*podman[:-1], "rm", "-rf", store])
@@ -194,6 +238,12 @@ def main():
         print("\n".join(variant_args(args[0])))
     elif what == "relabel" and len(args) >= 4:
         relabel(args[0], args[1], args[2], args[3:])
+    elif what == "index" and len(args) == 3:
+        index(*args)
+    elif what == "tiny" and len(args) == 2:
+        tiny(*args)
+    elif what == "break-signature" and len(args) == 2:
+        break_signature(*args)
     elif what == "sign" and len(args) >= 2:
         sign(args[0], args[1], args[2:])
     elif what == "copy-signature" and len(args) == 3:
