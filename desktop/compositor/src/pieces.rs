@@ -365,9 +365,10 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, S
 }
 
 /// The system keys go to one piece (T555), and so do what keeps the screen on
-/// (T868), the launcher (T972), the last session's apps (T426), the order to lock (T1516) and the desktop's area (T1731): the first, in the order they start, that
-/// asks (`asked`). The others that ask start without; their names are returned,
-/// for the log.
+/// (T868), the launcher (T972), the last session's apps (T426), the order to
+/// lock (T1516) and the desktop's area (T1731): the first, in the order they
+/// start, that asks (`asked`). The others that ask start without; their names
+/// are returned, for the log.
 fn one_with<T: Default + PartialEq>(asked: fn(&mut Decl) -> &mut T, list: &mut [(u32, String, Decl)]) -> Vec<String> {
     let asking = list.iter_mut().filter_map(|(_, name, d)| Some(asked(d)).filter(|a| **a != T::default()).map(|a| (name, a)));
     asking

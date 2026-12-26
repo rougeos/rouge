@@ -56,7 +56,7 @@ pub struct DesktopCorners {
     pub top_only: bool,
     /// The pictures last made, with what they were made for.
     made: RefCell<Option<Made>>,
-    /// How many times pictures were made (a check that they are kept).
+    /// How many times pictures were made (the checks that they are kept).
     pub makes: std::cell::Cell<u64>,
 }
 
@@ -136,6 +136,7 @@ impl crate::state::Comp {
             "area": {"x": a.loc.x, "y": a.loc.y, "width": a.size.w, "height": a.size.h},
             "drawn": d.radius > 0 && !self.mode_front_fullscreen(screen),
             "square_px": side,
+            "made": d.makes.get(),
             "scale": scale,
             "radius_max": RADIUS_MAX,
         })

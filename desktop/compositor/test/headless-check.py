@@ -22810,6 +22810,501 @@ def opening_desk(renderer, target, work, name):
         stop(comp, log)
 
 
+class EdgeDesk:
+    """A desktop whose program may have its end edge moved in (edge.rs, T1731): a bar, a dock, and a
+    column 300 points wide beside the edge, which goes 340 in, so that 40 are black. A window lies
+    under all three. The other piece's file asks for the same and is refused. What the edge does is
+    read from the frames drawn, and what is said of it from the piece's feed."""
+    COLUMN, PANEL = "org.rouge.Shell.column", "org.rouge.Shell.launcher"
+    BAR, END, WIDE, ROW = 28, 340, 300, 300
+    LOGO, SPACE, KEY_A = 125, 57, 30
+
+    def __init__(self, renderer, target, work, step):
+        self.rt = os.path.join(work, f"{renderer}-{step}")
+        folder = os.path.join(self.rt, "shell.d")
+        for d in (self.rt, folder):
+            os.mkdir(d, 0o700)
+        probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+        self.listeners, self.target, self.name = {}, target, f"wayland-{step.replace('_', '-')}"
+        for order, k in ((10, "desk"), (20, "late")):
+            path = os.path.join(self.rt, f"{k}.sock")
+            self.listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.listeners[k].bind(path)
+            self.listeners[k].listen(4)
+            with open(os.path.join(folder, f"{k}.shell"), "w") as f:
+                f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\narea = {self.COLUMN}\nlauncher = {self.PANEL}\n")
+        self.comp, self.ctl, self.cenv, self.log = start(renderer, target, self.rt, self.name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+        self.probes, self.desk = [], None
+
+    def set_up(self):
+        """The two pieces, the window and the pictures with the edge away and in."""
+        self.do("set_desktop_corners", radius=12, corners="all")
+        self.desk, self.late = ShellProbe(self.listeners["desk"]), ShellProbe(self.listeners["late"])
+        self.dress()
+        self.window = Probe(self.target, self.cenv)
+        self.probes.append(self.window)
+        self.window("toplevel 500 300 013355aa")
+        w = window(self.ctl)
+        # What is pressed: the bare desktop, the window, and where the edge goes in over that window:
+        # the black and the column.
+        self.at = {"desktop": (20, 420), "window": (w["x"] + 40, w["y"] + 30), "black": (480, w["y"] + 30), "column": (600, w["y"] + 30),
+                   "bar": (300, 10), "dock": (300, SIZE[1] - 20)}
+        inside = lambda x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        assert all(inside(*self.at[k]) for k in ("window", "black", "column")) and not inside(*self.at["desktop"]) and w["y"] < self.ROW < w["y"] + 300, w
+        self.point("desktop")
+        time.sleep(0.2)
+        self.away = self.picture()
+        self.say_in()
+        assert wait_for(lambda: self.told()[-1]["end"] == self.END, 5), self.told()
+        self.rests()
+        self.inn = self.picture()
+        self.back()
+
+    def dress(self):
+        """The surfaces of the desktop's program."""
+        self.desk(f"layer bar top 0 {self.BAR} 222222 anchor=tlr exclusive={self.BAR} keyboard=none")
+        self.desk("layer dock top 200 40 664422 anchor=b keyboard=none")
+        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 anchor=tbr keyboard=exclusive")
+
+    def do(self, cmd, **words):
+        r = ask(self.ctl, {"cmd": cmd, **words}, timeout=30)
+        assert r["ok"], (cmd, words, r)
+        return r
+
+    def say(self, line, piece=None):
+        wrote = (piece or self.desk)("feed-write " + (json.dumps(line) + "\n").encode().hex())
+        assert wrote == "wrote", wrote
+
+    def say_in(self):
+        self.say({"area": "in", "end": self.END})
+
+    def told(self, piece=None):
+        """The area as the piece was told it, each change once."""
+        time.sleep(0.04)  # a state line waits 16 ms after the one before
+        r, all_ = (piece or self.desk)("feed"), []
+        for line in map(json.loads, json.loads(r)["lines"] if r.startswith("{") else []):
+            if "area" in line and line["area"] != (all_ or [None])[-1]:
+                all_.append(line["area"])
+        return all_
+
+    def picture(self):
+        return [bytes(r) for r in png_rgba(self.do("picture")["png"])[2]]
+
+    def row(self):
+        """One row of the screen, over the window, the black and the column."""
+        return bytes(png_rgba(self.do("picture", rect=[0, self.ROW, SIZE[0], 1])["png"])[2][0])
+
+    def edge_in(self, row, y=ROW):
+        """How far in the edge is in a row of a picture: right of it is what the picture with the edge
+        in has there, and left of it the desktop as it is without. None: it is not made of the two."""
+        away, inn = self.away[y], self.inn[y]
+        x = next((x for x in range(SIZE[0]) if row[x * 4:x * 4 + 4] != away[x * 4:x * 4 + 4]), SIZE[0])
+        return SIZE[0] - x if row[x * 4:] == inn[x * 4:] else None
+
+    def is_at(self, points, timeout=2.0):
+        return bool(wait_for(lambda: self.edge_in(self.row()) == points, timeout, 0.02))
+
+    def drawn(self):
+        """How many frames were drawn, and when the last one began, in seconds."""
+        f = self.do("frames")["frames"]
+        at, took = f["recent"][-1]
+        return f["drawn"], at / 1e3 - took / 1e6
+
+    def rests(self):
+        """No frame is drawn any more."""
+        wait_for(lambda: (lambda n: time.sleep(0.15) or self.drawn()[0] == n)(self.drawn()[0]), 5)
+
+    def follow(self, act, then=None, at_least=0):
+        """`act`, and each frame drawn from then on until none is: {its number: (when it began, how far
+        in the edge is in it)}. `then` is done once, as soon as a frame has the edge `at_least` in."""
+        n, seen = self.drawn()[0], {}
+        act()
+        last = time.monotonic()
+        while time.monotonic() - last < 0.35:
+            before, row = self.drawn(), self.row()
+            if before[0] == n or before[0] in seen or self.drawn() != before:
+                continue
+            seen[before[0]] = (before[1], self.edge_in(row))
+            last = time.monotonic()
+            if then and (seen[before[0]][1] or 0) >= at_least:
+                then()
+                then = None
+        return seen
+
+    def back(self):
+        self.say({"area": "back"})
+        assert self.is_at(0), (self.told(), self.edge_in(self.row()))
+        self.rests()
+
+    def into(self):
+        """The edge in, whatever became of it before."""
+        self.say_in()
+        assert self.is_at(self.END), (self.told(), self.edge_in(self.row()))
+        self.rests()
+
+    def key(self, code, state=None):
+        self.do("test_key", code=code, **({"state": state} if state else {}))
+
+    def chord(self):
+        self.key(self.LOGO, "press")
+        self.key(self.SPACE)
+        self.key(self.LOGO, "release")
+
+    def point(self, where):
+        x, y = self.at[where]
+        self.do("test_motion", x=x, y=y)
+
+    def pressed(self, where):
+        """A press and its release there: how many of the two the window and the desktop's program got."""
+        count = lambda p: int(p("pointer").split()[3])
+        x, y = self.at[where]
+        a, b = count(self.window), count(self.desk)
+        self.do("test_click", x=x, y=y)
+        return count(self.window) - a, count(self.desk) - b
+
+    def typed(self):
+        """Who gets a key: the same."""
+        count = lambda p: int(p("keys").split()[1])
+        a, b = count(self.window), count(self.desk)
+        self.key(self.KEY_A)
+        return count(self.window) - a, count(self.desk) - b
+
+    def close(self):
+        for p in self.probes:
+            p.p.kill()
+            p.close()
+        stop(self.comp, self.log)
+        for l in self.listeners.values():
+            l.close()
+
+
+def spring(left, speed, time_of_move, t):
+    """The standard Move, `t` seconds on (kit/docs/motion.md): how much is left, and the speed."""
+    rate = math.tau / time_of_move
+    push, fades = speed + rate * left, math.exp(-rate * t)
+    return (left + push * t) * fades, (speed - rate * push * t) * fades
+
+
+def edge(renderer, target, work):
+    """T1731: the end edge of the desktop's area, which the desktop's program has moved in and back
+    (edge.rs).
+    - Each frame of the movement, read from the frames: the edge is where the standard Move has it as
+      that frame begins, 0.4 s in and 0.3 s back, and from the place and the speed it has when it is
+      turned round. Beside it the column is uncovered, not moved; the rest of the desktop is as it was,
+      to the pixel; the corners go with it. With reduced motion it is there in the first frame.
+    - What is drawn again is what lies between the old edge and the new, and the corners. No window is
+      told anything.
+    - A press beside the area reaches the column or nothing; one on the desktop gives the edge back and
+      does nothing else; the bar is reached as ever, and so are menus, the column's also over the
+      desktop. An open menu goes first. The keyboard is the column's, then the window's again.
+    - Only the first piece that asks for the area has it."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1731)")
+    d = EdgeDesk(renderer, target, work, "edge")
+    try:
+        d.set_up()
+        LEFT, STRIP = 4 * (SIZE[0] - d.END), 4 * (SIZE[0] - d.WIDE)
+        configures = d.window("configures")
+        row = d.inn[d.ROW]
+        say(d.desk("layer-size") == f"size {d.WIDE} {SIZE[1] - d.BAR}" and row[LEFT:STRIP] == bytes((0, 0, 0, 255)) * (d.END - d.WIDE) and len(set(row[STRIP:])) > 20 and row[STRIP:] != d.away[d.ROW][STRIP:],
+            f"beside the edge lie black and the column, from the bar to the bottom: {d.desk('layer-size')}")
+        beside = [y for y in range(d.BAR + 20, SIZE[1] - 20) if d.inn[y][:LEFT] != d.away[y][:LEFT]]
+        say(not beside and d.inn[:d.BAR] == d.away[:d.BAR], f"the bar and the desktop up to the edge are as they were, to the pixel: rows {beside[:5]} are not")
+        corner = lambda rows, x, y: pixel(rows, x, y)
+        end = SIZE[0] - d.END - 1
+        say(all(corner(d.inn, end, y) == (0, 0, 0) != corner(d.away, end, y) for y in (d.BAR, SIZE[1] - 1)), "the area's end corners are at the edge")
+
+        # Each frame of the movement: 20 a second, so that none is missed.
+        d.do("test_screen_set", output="HEADLESS-1", refresh=20)
+        time.sleep(0.3)
+
+        def compared(seen, want):
+            """The largest difference, in points, between where the edge is and where it is to be."""
+            return max((abs(p - w) if p is not None else 999) for (_, p), w in zip(seen, want))
+
+        for act, whole, left, back in ((d.say_in, 0.4, d.END, False), (lambda: d.say({"area": "back"}), 0.3, d.END, True)):
+            got = d.follow(act)
+            seen, name = list(got.values()), "back" if back else "in"
+            # (The first frame has moved for one refresh.)
+            at = [t - seen[0][0] + 0.05 for t, _ in seen] if seen else []
+            rest = [spring(left, 0, whole, t)[0] for t in at]
+            off = compared(seen, rest if back else [left - r for r in rest]) if seen else None
+            places = [p for _, p in seen]
+            say(len(got) >= 5 and list(got) == list(range(min(got), max(got) + 1)) and off <= 1.5,
+                f"{name}: each frame has the edge where the standard Move has it as the frame begins: {places}, at most {off if off is None else round(off, 1)} off")
+            steps = [b - a for a, b in zip(places, places[1:])] if None not in places else [None]
+            say(None not in steps and all((s <= 0) if back else (s >= 0) for s in steps) and places[-1] == (0 if back else d.END) and at[-1] <= 1.75 * whole + 0.05,
+                f"{name}: never the other way, and at its place {at[-1] if at else 0:.2f} s after it set off (at most {1.75 * whole + 0.05:.2f})")
+
+        # Turned round on its way.
+        whole_picture = []
+
+        def turn():
+            d.say({"area": "back"})
+            whole_picture.append(d.picture())
+        got = d.follow(d.say_in, turn, 100)
+        seen = list(got.values())
+        times = [t - seen[0][0] + 0.05 for t, _ in seen]
+
+        def turned(k, keeps_speed):
+            """Where the edge is to be when it turns after frame k."""
+            left, speed = spring(d.END, 0, 0.4, times[k])
+            return [d.END - spring(d.END, 0, 0.4, t)[0] for t in times[:k + 1]] + [
+                spring(d.END - left, -speed if keeps_speed else 0, 0.3, t - times[k])[0] for t in times[k + 1:]]
+        offs = {k: round(compared(seen, turned(k, True)), 1) for k in range(1, min(len(seen) - 1, 7))}
+        k = min(offs, key=offs.get)
+        stopped = compared(seen, turned(k, False))
+        say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
+            f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
+        rows = whole_picture[0]
+        at = d.edge_in(rows[d.ROW])
+        torn = [y for y in range(d.BAR + 20, SIZE[1] - 20) if at is None or rows[y] != d.away[y][:4 * (SIZE[0] - at)] + d.inn[y][4 * (SIZE[0] - at):]]
+        say(at and 60 < at < d.END and not torn, f"on its way every row is the desktop up to the edge and what lies beside it from there: {at} in, rows {torn[:5]} are not")
+        say(at and all(corner(rows, SIZE[0] - at - 1, y) == (0, 0, 0) for y in (d.BAR, SIZE[1] - 1)) and rows[:d.BAR] == d.away[:d.BAR], "with the corners at the edge, and the bar whole")
+
+        # At a screen's own rate; what is drawn again, by the count of the frames.
+        d.do("test_screen_set", output="HEADLESS-1", refresh=60)
+        time.sleep(0.3)
+        side = ask(d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["square_px"]
+        makes = lambda: ask(d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["made"]
+        made, tall = makes(), SIZE[1] - d.BAR
+        for name, act, at in (("in", d.say_in, d.END), ("back", lambda: d.say({"area": "back"}), 0)):
+            d.do("frame_cost", mode="pixels", age=1)
+            n = d.drawn()[0]
+            act()
+            there = d.is_at(at)
+            d.rests()
+            n = d.drawn()[0] - n
+            p = d.do("frame_cost")["cost"]["passes"].get("output", {"frames": 0, "sum": {"changed": 0}, "most": 0})
+            d.do("frame_cost", mode="off")
+            strip, changed = d.END * tall, p["sum"]["changed"]
+            say(there and n >= 20, f"{name}: it moves with the screen's own refreshes: {n} frames at 60 a second")
+            say(p["frames"] == n and strip <= changed <= strip + n * 4 * side * side,
+                f"{name}: each frame draws what lies between the old edge and the new, and the corners, once: {changed} pixels in {n} frames, the strip is {strip}, a corner {side * side}")
+        say(makes() == made, f"the corners' pictures are kept meanwhile: made {made} times, then {makes()}")
+        say(d.window("configures") == configures, f"and no window is told anything: {configures}, then {d.window('configures')}")
+
+        # Who is pressed, and who has the keyboard.
+        say(d.typed() == (1, 0), "with the edge away the keyboard is the window's (set-up)")
+        d.into()
+        say(d.typed() == (0, 1) and d.typed() == (0, 1), "with the edge in it is the column's")
+        for where, want in (("column", (0, 2)), ("black", (0, 0)), ("bar", (0, 2))):
+            got = d.pressed(where)
+            say(got == want and d.told()[-1]["end"] == d.END and d.edge_in(d.row()) == d.END, f"a press on the {where}: {got} events for the window and the desktop's program (want {want}), and the edge stays in")
+        for where, want in (("window", (2, 0)), ("desktop", (0, 0)), ("dock", (0, 2))):
+            backs = d.told()[-1]["backs"]
+            got, gone = d.pressed(where), d.is_at(0)
+            say(got == (0, 0) and gone and d.told()[-1] == {"end": 0, "backs": backs + 1, "why": "press"}, f"a press on the {where} gives the edge back and reaches nobody: {got}, {d.told()[-1]}")
+            say(d.typed() == (1, 0), f"and the keyboard is the window's again: {d.window('kfocus')}")
+            got = d.pressed(where)
+            say(got == want, f"the next press on the {where} is an ordinary one: {got}")
+            d.pressed("window")
+            d.into()
+        say(d.window("configures") == configures, f"no window was told anything by all this: {configures}, then {d.window('configures')}")
+
+        # Menus.
+        d.point("column")
+        d.desk(f"popup-of {d.COLUMN} -80 120 60 ff0000")
+        d.at["menu"] = (SIZE[0] - d.END - 20, d.BAR + 28 + 30)
+        rows = d.picture()
+        got = d.pressed("menu")
+        say(pixel(rows, *d.at["menu"]) == pixel(rows, SIZE[0] - d.WIDE + 10, d.at["menu"][1]) == (255, 0, 0) and got == (0, 2) and d.told()[-1]["end"] == d.END,
+            f"a menu of the column's is seen whole, also over the desktop, and pressed: {got}")
+        d.desk("popup-destroy")
+        d.pressed("bar")
+        told = d.desk("popup-of bar 200 80 60 00ff00 grab last")
+        d.desk("layer-commit dock")
+        on = d.desk("kfocus")
+        d.desk("popup-destroy")
+        say(told.startswith("ok done 0") and on == "kfocus popup" and d.typed() == (0, 1) and d.told()[-1]["end"] == d.END, f"a menu of the bar's opens and has the keyboard, and then the column has it: {told}, {on}")
+        d.back()
+        told = d.desk(f"popup-of {d.COLUMN} -80 120 60 ff0000")
+        d.desk("popup-destroy")
+        say(told == "ok done 1", f"one the column opens while the edge is away is over at once: {told}")
+        d.pressed("window")
+        d.window("popup 60 60 ff00ff grab last")
+        on = d.window("kfocus")
+        d.into()
+        told = d.window("popup-done")
+        say(on == "kfocus popup" and told.startswith("done 1") and d.typed() == (0, 1), f"an app's open menu closes as the edge goes in: {on}, {told}")
+        d.window("popup-destroy")
+        d.back()
+
+        # Reduced motion, which the program says.
+        d.say({"motion": "reduced"})
+        time.sleep(0.2)
+        for name, act, at in (("in", d.say_in, d.END), ("back", lambda: d.say({"area": "back"}), 0)):
+            places = [p for _, p in d.follow(act).values()]
+            say(places and set(places) == {at}, f"with reduced motion it is there in the first frame, {name}: {places}")
+        d.say({"motion": "full"})
+        places = [p for _, p in d.follow(d.say_in).values()]
+        say(len(set(places)) > 5, f"and moves again once that is over: {len(set(places))} places")
+        d.back()
+
+        # The other piece asked for the area too.
+        with open(os.path.join(d.rt, d.name + ".log")) as f:
+            refused = f.read().count("shell piece `late`: `area` refused")
+        told = d.told(d.late)
+        d.say({"area": "in", "end": d.END}, d.late)
+        time.sleep(0.3)
+        say(refused == 1 and told == [] and d.edge_in(d.row()) == 0, f"only the first piece that asks has the area: refused {refused} time in the log, told {told}, and not heard")
+    finally:
+        d.close()
+
+
+def edge_ends(renderer, target, work):
+    """T1731: what gives the desktop's end edge back besides the program and a press (edge.rs), each
+    told by its name: the launcher's key, a prompt, a window over the whole screen, the lock, the main
+    screen that goes, the surface, and the program's end or its last word. An ask that cannot be is over
+    at once, and the program can tell it from one that came and went. A program that hangs does not hold
+    the edge: a press on the desktop, or on another screen, brings it back."""
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (T1731 ends)")
+    d = EdgeDesk(renderer, target, work, "edge_ends")
+    strip = 4 * (SIZE[0] - d.WIDE)
+    pid = None
+
+    def over(why, what, typed=(1, 0)):
+        """The edge is away, told once with that reason, and the keyboard is the window's."""
+        now = wait_for(lambda: (lambda t: t if t["end"] == 0 else None)(d.told()[-1]), 3) or d.told()[-1]
+        is_away, got = d.is_at(0), d.typed() if typed else None
+        say(now == {"end": 0, "backs": backs + 1, "why": why} and is_away and got == typed, f"{what}: {now}, the picture without it: {is_away}, a key for the window and the program: {got}")
+
+    try:
+        d.set_up()
+
+        # The launcher's key, and another surface that takes the keyboard.
+        d.desk(f"layer {d.PANEL} overlay 100 60 cc2222 anchor=t margin=40 keyboard=exclusive")
+        d.into()
+        backs = d.told()[-1]["backs"]
+        d.chord()
+        is_open = d.do("launcher")["launcher"]["open"]
+        d.is_at(0)
+        d.say_in()
+        asked = d.told()[-1]
+        d.chord()
+        say(is_open and asked == {"end": 0, "backs": backs + 2, "why": "keyboard"}, f"the launcher's key opens it and gives the edge back, and an ask meanwhile is over: {asked}")
+        say(d.typed() == (1, 0) and d.is_at(0), "the launcher closed, the keyboard is the window's")
+        d.into()
+        backs = d.told()[-1]["backs"]
+        d.late("layer prompt overlay 100 60 ffff00 anchor=t margin=40 keyboard=exclusive")
+        on = d.late("kfocus")
+        d.late("layer-destroy prompt")
+        say(on == "kfocus other", f"a prompt that comes has the keyboard: {on}")
+        over("keyboard", "and the edge is given back")
+
+        # A window over the whole screen.
+        d.into()
+        before = d.told()
+        backs = before[-1]["backs"]
+        d.window("fullscreen on")
+        gone = wait_for(lambda: d.told()[-1]["end"] == 0, 3)
+        shows = d.row()[strip:] != d.inn[d.ROW][strip:]
+        now = d.told()[-1]
+        say(gone and shows and now == {"end": 0, "backs": backs + 1, "why": "fullScreen"}, f"a window that goes over the whole screen has all of it at once: {now}")
+        n = len(d.told())
+        d.say_in()
+        time.sleep(0.6)
+        new = d.told()[n:]
+        # As the program reads it: `backs` went up, and no line had the edge in before it.
+        say(new == [{"end": 0, "backs": backs + 2, "why": "fullScreen"}] and d.row()[strip:] != d.inn[d.ROW][strip:],
+            f"an ask under it is refused, and told from one that came and went: {new}")
+        d.window("fullscreen off")
+        d.is_at(0)
+
+        # The lock.
+        d.into()
+        backs, n = d.told()[-1]["backs"], d.drawn()[0]
+        d.do("lock")
+        wait_for(lambda: d.drawn()[0] > n, 2, 0.005)
+        row, far = d.row(), lambda a, b: sum(abs(p - q) for p, q in zip(a[strip:], b[d.ROW][strip:]))
+        near = far(row, d.away), far(row, d.inn)
+        d.say_in()
+        stage_is(d.ctl, "locked", 5)
+        d.do("unlock")
+        stage_is(d.ctl, "open")
+        now = d.told()[-1]
+        say(near[0] < near[1] and now == {"end": 0, "backs": backs + 2, "why": "lock"}, f"the lock gives it back at once, and an ask meanwhile is over: {near[0]} off the desktop and {near[1]} off the column in the first frame, {now}")
+        say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
+
+        # The surface, and an ask that waits for it.
+        for change, again in ((f"layer-keyboard {d.COLUMN} none", f"layer-keyboard {d.COLUMN} exclusive"), (f"layer-unmap {d.COLUMN}", f"layer-map {d.COLUMN} {d.WIDE} 0 0122aa44"), (f"layer-destroy {d.COLUMN}", None)):
+            d.into()
+            backs = d.told()[-1]["backs"]
+            d.desk(change)
+            over("surface", f"`{change.split()[0]}` of the column gives the edge back")
+            d.say_in()
+            time.sleep(0.2)
+            waits = d.told()[-1]["end"], d.edge_in(d.row())
+            answer = d.desk(again) if again else d.dress()
+            say(waits == (0, 0) and d.is_at(d.END), f"an ask waits for it to be ready: {waits}, then {answer}, {d.told()[-1]}")
+            d.back()
+        d.into()
+        backs, closed = d.told()[-1]["backs"], d.desk("layers-closed")
+        d.desk(f"layer {d.COLUMN} top {d.WIDE} 0 0122aa44 keyboard=exclusive")
+        over("surface", f"a second surface of that name takes the first one's place ({closed}, then {d.desk('layers-closed')})")
+        d.into()
+        say(d.desk("layers-closed") != closed, "which is closed, and the new one is the column")
+
+        # The program hangs.
+        backs = d.told()[-1]["backs"]
+        pid = int(d.desk("pid").split()[1])
+        os.kill(pid, signal.SIGSTOP)
+        a = int(d.window("pointer").split()[3])
+        d.do("test_click", x=d.at["window"][0], y=d.at["window"][1])
+        is_away, on = d.is_at(0, 1.0), d.window("kfocus")
+        b = int(d.window("pointer").split()[3])
+        os.kill(pid, signal.SIGCONT)
+        pid = None
+        say(is_away and on == "kfocus main" and a == b, f"a press on the desktop brings it back from a program that hangs: {is_away}, {on}, {b - a} events for the window")
+
+        # It is not heard any more, and it ends.
+        d.into()
+        backs = d.told()[-1]["backs"]
+        d.desk("feed-write " + b"nonsense\n".hex())
+        over("surface", "a program that says nonsense is not heard any more, and the edge goes back")
+        pid = int(d.desk("pid").split()[1])
+        os.kill(pid, signal.SIGKILL)
+        pid = None
+        d.desk = ShellProbe(d.listeners["desk"], 20)
+        d.dress()
+        d.into()
+        backs = d.told()[-1]["backs"]
+        # (A child of its goes on with its connection, and so with the surface.)
+        pid = int(d.desk("outlive").split()[1])
+        is_away, on = d.is_at(0, 1.5), d.window("kfocus")
+        os.kill(pid, signal.SIGKILL)
+        pid = None
+        d.desk = ShellProbe(d.listeners["desk"], 20)
+        now = d.told()[-1]
+        say(is_away and on == "kfocus main" and now == {"end": 0, "backs": backs + 1, "why": "surface"}, f"the end of the program gives it back: {is_away}, {on}, the next one is told {now}")
+        d.dress()
+
+        # Screens.
+        d.do("test_screen_add", width=800, height=600)
+        d.away = d.picture()
+        d.into()
+        backs = d.told()[-1]["backs"]
+        d.do("test_click", x=SIZE[0] + 400, y=300)
+        over("press", "a press on another screen gives it back", None)
+        other = lambda: bytes(png_rgba(d.do("picture", output="HEADLESS-2", rect=[0, d.ROW, SIZE[0], 1])["png"])[2][0])
+        before = other()
+        d.into()
+        say(other() == before, "the other screen has no part in it")
+        backs = d.told()[-1]["backs"]
+        d.do("test_screen_remove", output="HEADLESS-1")
+        now = wait_for(lambda: (lambda t: t if t["end"] == 0 else None)(d.told()[-1]), 3)
+        time.sleep(0.3)
+        shows = d.row()[strip:] != d.inn[d.ROW][strip:]
+        say(shows and now == {"end": 0, "backs": backs + 1, "why": "screen"}, f"the main screen goes: {now}, and what lay beside the edge is not on the next one")
+        d.say_in()
+        there = wait_for(lambda: d.row()[strip:] == d.inn[d.ROW][strip:], 2)
+        say(there and d.told()[-1]["end"] == d.END, f"asked again, it goes in on the new main one: {d.told()[-1]}")
+    finally:
+        if pid:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGCONT)
+        d.close()
+
+
 def opening(renderer, target, work):
     """T455, its first landing (opening.rs): from a press in the shell that
     opens an app until the app's window, for 1.5 s at most here (5 s), nobody
@@ -29549,7 +30044,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
