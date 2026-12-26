@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. Settings can read and change what a person said an app may do: `answersService` in
+  `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
+  with the switch as an example). Today one thing, notifications. Read it in a controller.
+  - `read(app?)` gives the apps and a `revision`, or says that there is no service (`noService`, which is
+    never "not allowed") or that it was not read.
+  - `save(app, answers, { revision })` ends as `kept` (show what it gives, not what was pressed),
+    `refused` with a reason, or `notKnown`. `changed` is that something, of any app, changed since your
+    read: read again, show it, and let the person press again. Never save again by itself.
+  - Nothing tells of a change yet: read again when your window becomes active, and after each save.
+  - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
+  - The system's service is not in the image yet: until it is, every read is `noService`.
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
