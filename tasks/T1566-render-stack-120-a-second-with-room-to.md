@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T08:44Z
+updated: 2026-12-26T12:35Z
 ---
 
 ## Goal
@@ -72,3 +72,4 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
 - 2026-12-26T05:44Z The slow passes on the first real machine come by count, at even intervals, and the time is in the graphics library (T1582 looks for the call).
 - 2026-12-26T07:13Z The twenty-fourth build is on main: the second step of several screens (T985), so what a second screen costs the first can be read without one (the scene two-screens of frame-cost.py), and the last checks of T1573 and T1578, both done.
 - 2026-12-26T08:44Z The twenty-fifth build is on main: the blur's steps without the call that made some passes long (T1582), and a React list's scroll that asks for no row's key (T1581).
+- 2026-12-26T12:35Z The twenty-sixth build is on main: a fast core for the app in front (T1586), and blurred windows of different sizes (T1587).

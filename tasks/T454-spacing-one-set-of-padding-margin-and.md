@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:36Z
+updated: 2026-12-26T10:03Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: the recipes; Spacing review: buttons and fields; Spacing review: choices; Spacing review: menus and lists; Spacing review: tables; Spacing review: panels and dialogs; Spacing review: toolbars; Spacing review: feedback
 ---
@@ -190,3 +190,6 @@ Lean: 1
   - 17 entries rendered again, 0 failed, and the pictures read. The eight copies still match the library pixel by pixel.
   - Waiting for the owner: a dialog's edge (16 or 20), a menu's icon to its label (9 or 6), and the recipes as a whole.
   - After the yes, in this order (the coordinator, #8809): the names in the theme and the check that refuses other numbers, then the controls family by family, each with its pictures before and after.
+- 2026-12-26T10:03Z A place the recipes do not have: a grid of tiles (large icons over their names). Found while reviewing the dock's folder for T780.
+  - It has two users so far, Files' large icons (T777) and the folder that opens from the dock (T780), and neither look is settled with the owner.
+  - A row goes into the table once one of them is. Nothing changes in what the owner is looking at now.
