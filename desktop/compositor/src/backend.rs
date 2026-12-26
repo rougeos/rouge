@@ -633,11 +633,12 @@ impl Comp {
             }
             self.keep_home(w, before);
         }
+        // (While the layer surfaces are still in its map, so that they are among those told.)
+        self.forget_shown(screen);
         let layers: Vec<LayerSurface> = layer_map_for_output(&output).layers().cloned().collect();
         for l in &layers {
             layer_map_for_output(&output).unmap_layer(l);
         }
-        self.forget_shown(screen);
         let Some(mut gone) = self.screens.remove(screen) else { return Err("no such screen".into()) };
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);

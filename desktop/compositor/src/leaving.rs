@@ -174,6 +174,8 @@ pub struct Last<'a> {
 
 /// A popup that has gone and is still seen.
 pub struct Gone {
+    /// The screen that last showed it: its picture is of that one's pixels.
+    screen: ScreenId,
     /// Its window's surface, and the surface it opened from (the window's or another popup's).
     pub root: WlSurface,
     parent: WlSurface,
@@ -332,7 +334,7 @@ impl Leaving {
     /// What the screen that goes showed can leave no picture behind.
     pub fn screen_goes(&mut self, screen: ScreenId) {
         self.shown.retain(|s| s.screen != screen);
-        self.gone.clear();
+        self.gone.retain(|g| g.screen != screen);
     }
 }
 
@@ -472,7 +474,7 @@ impl Comp {
         };
         let middle = (mid(geo.loc.x, geo.size.w, place.loc.x, place.size.w), mid(geo.loc.y, geo.size.h, place.loc.y, place.size.h));
         let look = exit.look(Duration::ZERO);
-        Ok(Gone { root, parent, from, scale, at: place, middle, picture, exit, since: now, look, id: Id::new(), commit: CommitCounter::default() })
+        Ok(Gone { screen, root, parent, from, scale, at: place, middle, picture, exit, since: now, look, id: Id::new(), commit: CommitCounter::default() })
     }
 
     /// Before each frame: the popups dismissed since the last leave, and each leaving is as it is

@@ -3653,11 +3653,19 @@ impl WlrLayerShellHandler for Comp {
         if self.launcher_made(&layer) {
             return;
         }
-        let named = wl_output.as_ref().and_then(Output::from_resource);
-        if named.is_some() {
-            layer.user_data().insert_if_missing(|| crate::backend::NamesOutput);
-        }
-        let output = named.unwrap_or_else(|| self.screens[self.main_screen()].output.clone());
+        let output = match &wl_output {
+            None => self.screens[self.main_screen()].output.clone(),
+            Some(o) => {
+                layer.user_data().insert_if_missing(|| crate::backend::NamesOutput);
+                // One that has gone is still answered to for a while, or no longer at all:
+                // nothing would be drawn there, and it asked for no other.
+                let Some(o) = Output::from_resource(o).filter(|o| self.screens.ids().any(|s| self.screens[s].output == *o)) else {
+                    layer.layer_surface().send_close();
+                    return;
+                };
+                o
+            }
+        };
         let mut map = layer_map_for_output(&output);
         if let Err(e) = map.map_layer(&layer) {
             tracing::warn!("layer surface: {e}");
