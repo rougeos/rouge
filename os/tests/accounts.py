@@ -656,6 +656,19 @@ def part_o():
            and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
            and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
            and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
+    cut = b.ag("logcut", "u33", timeout=1200)["result"]
+    record("O33", "A folder whose log cannot be played back opens without it, and the session is told",
+           "a closed folder left as by a power cut, its log damaged: the service is killed once the log is set aside; "
+           "the next sign-in opens the folder with what was committed and without what was only in the log; the journal "
+           "has the line before and the line after; /run/rouge/notices/<uid>.json says it, readable by that account and "
+           "by no other; it is gone at sign-out and says false at the sign-in after. The log is set aside only on the "
+           "kernel's own words for it: a new kernel that words them otherwise turns this red",
+           cut.get("opened") == 0 and cut.get("damaged", 0) > 0 and cut.get("held") is True and cut.get("signin") is True
+           and cut.get("files") == [True, False] and cut.get("told") == {"last_changes_lost": True}
+           and cut.get("rights") == [0, True, "0o440"] and cut.get("read_own") == 0 and cut.get("read_other") != 0
+           and cut.get("journal") == [1, 1] and cut.get("signout") is True and cut.get("after_signout") is None
+           and cut.get("next_signin") is True and cut.get("after_next_signin") == {"last_changes_lost": False}
+           and cut.get("last_signout") is True, json.dumps(cut))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -1489,17 +1502,55 @@ LK = {
             "check needs: not available, memory; the recovery key is right; the kernel ended nothing; free again, the password is right"),
     "LK6": ("A check beside other requests", "two accounts at once are both answered; a sign-out that comes during a "
             "check waits for that check and no longer"),
+    "WT1": ("Wrong passwords wait, and a recovery key does not", "at the lock screen: three tries are free, the fourth is "
+            "too early even with the right password, also after a restart of the service; the recovery key is right "
+            "during the wait, a wrong one is not counted; a right answer sets the count back (task T1307)"),
+    "WT2": ("A wrong password is counted before it is answered", "the service killed right after the answer, and between "
+            "the count and the answer: the count is there"),
+    "WT3": ("A count goes with its account and its password", "a wipe removes it, a new account of the name starts "
+            "at none, a change of password and a repair set it back, and no password may have a recovery key's form"),
 }
 
 
 def lock_checks(b):
-    """LK1 to LK6 (task T1305), on part HC's machine."""
+    """LK1 to LK6 (task T1305) and WT1 to WT3 (T1307), on part HC's machine."""
     try:
         got = b.ag("lock")["result"]
     except Exception:  # noqa: BLE001
         got = {tid: ("error", traceback.format_exc()) for tid in LK}
     for tid in LK:
         record(tid, *LK[tid], *got.get(tid, (False, "not run")))
+
+
+FA = {
+    "FA1": ("A new computer is known as new, and only its setup screen can ask", "State says new; the socket is "
+            "rouge-setup's, 0600; another user cannot connect, root is closed without an answer; admin, size and any other "
+            "field is refused, and so is a name of the system's; nothing is made"),
+    "FA2": ("The recovery key comes before the account, and without a yes there is none", "after the key: no account "
+            "in the list, other requests answered in under 2 s, a second creation told busy; the connection dropped, another line sent, the "
+            "service killed, or another request for that name: no folder, record, note of the creation or ID range is "
+            "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
+            "to another account meanwhile: that account and both files of ID ranges are untouched"),
+    "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
+            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
+    "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
+            "that were shown, nor the password"),
+}
+
+
+def part_fa():
+    """FA1 to FA4 (task T863), on a machine without accounts."""
+    b = Box("FA")
+    b.boot()
+    try:
+        got = b.ag("first")["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in FA}
+    for tid in FA:
+        record(tid, *FA[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
 
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
@@ -3172,7 +3223,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
@@ -3188,7 +3239,9 @@ TABLE = [
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
-    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
+    # The first account (30 to 40 s of requests on a build machine, and a start; not measured on a runner yet).
+    Part("FA", part_fa, "short-9", "O", ids=numbered("FA", 4)),
     Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
