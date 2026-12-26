@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:51Z
+updated: 2026-12-26T23:00Z
 blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
 parent: T802
 ---
@@ -35,3 +35,4 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-26T22:51Z Verified the signature on 10fc45b07. I reproduced both failures on the unchanged report. On the revised archive I repeated all 62 Settings tests, strict types, three controller checks, the workspace lock and all 14 T1811 checks. No skips.
   - Kit picked the change for the next combined build. Only an empty whole reading establishes that the list is empty. This changes the report for supplied rows. The real reader and design remain separate.
 - 2026-12-26T22:51Z blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
+- 2026-12-26T23:00Z Kit run 52021633394 is checking the combined branch kit/joint-34 at 0f8daa76e. I compared all of apps/settings with the reviewed commit 10fc45b07. The two trees match. The picked change is 5e8863f0b. Results on both Linux targets and the landing remain open.
