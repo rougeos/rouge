@@ -234,11 +234,21 @@ impl Backend {
         self.each_shrink(|s| s.blur_pixman.freeze = freeze);
     }
 
-    /// The check's (headless): each pass takes `ms` longer from now on, or, `once`, the next alone.
-    pub fn set_draw_time(&mut self, ms: u64, once: bool) {
+    /// The check's (headless): each pass of `screen` (none: of every screen) takes `ms` longer
+    /// from now on, or, `once`, the next alone.
+    pub fn set_draw_time(&mut self, screen: Option<ScreenId>, ms: u64, once: bool) {
         if let Backend::Headless(h) = self {
-            *(if once { &mut h.draw_once } else { &mut h.draw_time }) = Duration::from_millis(ms);
+            for (_, head) in h.heads.iter_mut().filter(|(id, _)| screen.is_none_or(|s| s == *id)) {
+                *(if once { &mut head.draw_once } else { &mut head.draw_time }) = Duration::from_millis(ms);
+            }
         }
+    }
+
+    /// Before when no pass of `screen` begins, where the backend paces it so (a headless screen
+    /// with no refreshes of its own).
+    pub fn may_begin(&self, screen: ScreenId) -> Option<Instant> {
+        let Backend::Headless(h) = self else { return None };
+        h.heads.iter().find(|(id, _)| *id == screen).and_then(|(_, head)| head.next_refresh)
     }
 
     /// Every admitted material blurred again in each frame drawn, or not (blur.rs,
@@ -460,6 +470,11 @@ pub struct Head {
     /// next refresh and said to be shown then, as a screen with a clock of its own does it (T1390).
     flips: Option<Flips>,
     seq: u64,
+    /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N or `test_draw_time`, headless only): each pass
+    /// takes this much longer, as one with a slow blur would.
+    draw_time: Duration,
+    /// The check's: the next pass alone takes this much longer, as when a window opens.
+    draw_once: Duration,
     /// The shrink way's picture (render.rs).
     shrink: ShrinkCache,
 }
@@ -472,11 +487,6 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
-    /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N, headless only): each pass
-    /// takes this much longer, as one with a slow blur would.
-    draw_time: Duration,
-    /// The check's: the next pass alone takes this much longer, as when a window opens.
-    draw_once: Duration,
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be.
     test_node: Option<DrmNode>,
@@ -504,8 +514,6 @@ impl Headless {
             desc,
             heads: vec![(ScreenId::FIRST, head)],
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
-            draw_once: Duration::ZERO,
-            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
                 .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
                 .and_then(|path| DrmNode::from_path(path).ok()),
@@ -532,6 +540,8 @@ impl Head {
             next_refresh: None,
             flips: (std::env::var("ROUGE_COMPOSITOR_TEST_FLIPS").as_deref() == Ok("1")).then(|| Flips { epoch: Instant::now(), pending: false }),
             seq: 0,
+            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            draw_once: Duration::ZERO,
             shrink: ShrinkCache::default(),
         })
     }
@@ -907,7 +917,7 @@ impl Comp {
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         head.age = if result.is_ok() { 1 } else { 0 };
         self.screens[screen].frames.sharp = head.shrink.sharp_seen();
-        std::thread::sleep(h.draw_time + std::mem::take(&mut h.draw_once));
+        std::thread::sleep(head.draw_time + std::mem::take(&mut head.draw_once));
         // Shown at the first refresh after it is done, counted from the pass's start.
         let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
         head.next_refresh = head.flips.is_none().then(|| t + frame.mul_f64(refreshes));

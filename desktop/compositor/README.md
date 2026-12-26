@@ -1355,7 +1355,7 @@ shares no build with the renderer.
   asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
   of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
   either, and without `mode` it answers what was counted, with the layouts the screen's buffers
-  may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
+  may have. `test/frame-cost.py` reads it over nine scenes, headless or with `--read SECONDS`
   against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
   `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
   own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
