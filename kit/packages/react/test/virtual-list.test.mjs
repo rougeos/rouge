@@ -1,12 +1,13 @@
 // The rows a React list keeps mounted (T1576; src/virtualList.tsx): the visible rows and the
 // viewport either side that the renderer builds are always in them, at any height and speed, and
-// asking again gives the same window, so the list comes to rest.
+// asking again gives the same window, so the list comes to rest; and which rows it renders again.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -20,8 +21,23 @@ await build({
   external: ["react", "react/*"],
   logLevel: "error",
 });
+await build({
+  entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
+  outfile: join(dir, "react.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  logLevel: "error",
+});
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const { band, onVisible, onAsked } = await import(pathToFileURL(join(dir, "virtualList.mjs")));
+
+let tell;
+const batches = [];
+globalThis.__kitHost = { connect(onEvent) { tell = onEvent; }, apply(json) { batches.push(JSON.parse(json)); }, request: () => "null", dropBytes() {} };
+process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
+const { render, VirtualList } = await import(pathToFileURL(join(dir, "react.mjs")).href);
 
 const COUNT = 5000;
 const HEIGHTS = [1, 10, 28, 40, 50, 57, 58, 60, 80, 81, 100, 160, 300];
@@ -99,4 +115,39 @@ test("a jump asks and is answered with a window around the rows asked", () => {
     const x = onAsked([0, 120], 4000, Math.min(COUNT, 4000 + 2 * vis + 1), [0, vis], COUNT);
     assert.ok(holds(x, [4000, Math.min(COUNT, 4000 + 2 * vis + 1)]) && x[0] >= 4000 - 2 * vis, `vis ${vis}: ${x}`);
   }
+});
+
+test("a row renders again when its item or renderRow changes, and not when the window moves", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  let calls = [];
+  const draw = (item) => {
+    calls.push(item.name);
+    return h("text", null, item.name);
+  };
+  let items = Array.from({ length: 1000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+  const list = (renderRow) => h(VirtualList, { items, rowHeight: 20, getKey: (it) => it.id, renderRow });
+  render(list(draw));
+  await settle();
+  const id = batches.flatMap((b) => b.ops).find(([op, , kind]) => op === "c" && kind === "vlist")[1];
+  assert.equal(calls.length, 120, "the first window");
+
+  calls = [];
+  tell(JSON.stringify({ t: "range", id, first: 110, last: 140 }));
+  await settle();
+  const moved = band(110, 140, 0, 1000);
+  assert.deepEqual(calls, items.slice(120, moved[1]).map((it) => it.name), "the rows that came in, and no other");
+
+  calls = [];
+  items = items.map((it) => (it.id === 130 ? { ...it, name: "Changed" } : it));
+  batches.length = 0;
+  render(list(draw));
+  await settle();
+  assert.deepEqual(calls, ["Changed"]);
+  assert.ok(JSON.stringify(batches).includes("Changed"), "and it is sent");
+
+  calls = [];
+  batches.length = 0;
+  render(list((it) => h("text", null, `New ${it.name}`)));
+  await settle();
+  assert.ok(JSON.stringify(batches).includes("New Changed") && JSON.stringify(batches).includes("New Row 131"), "a new renderRow shows at once");
 });
