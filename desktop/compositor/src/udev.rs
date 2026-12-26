@@ -1,10 +1,18 @@
-//! The screen: one DRM device, its first connected connector at its
-//! preferred mode, frames driven by page flips; the seat from logind
-//! through libseat; input from libinput.
+//! The screens: one DRM device, its connected connectors at their preferred
+//! modes, frames driven by page flips; the seat from logind through libseat;
+//! input from libinput.
 //!
 //! Follows the shape of Smithay's `anvil` example (`anvil/src/udev.rs`, MIT,
 //! Copyright (c) 2017 Victor Berger and Smithay contributors) and of the
-//! earlier proof, reduced to one output: no hot-plug, no second GPU.
+//! earlier proof, reduced: no hot-plug, no second GPU.
+//!
+//! One screen, the first connector's, unless `SCREENS` is `all` (T985,
+//! docs/proposals/several-screens.md): then every connector connected at the
+//! start is a screen, the built-in panel first, and each has a
+//! `DrmCompositor` of its own where the one screen's is the library's output
+//! manager's. The manager's way of making an output ends with a commit that
+//! waits for the screen's next refresh, on the thread that draws every
+//! screen; ours queues the first frame as any other.
 //!
 //! The hand-over from the start-up picture (spec 35 section 3): the device
 //! is opened without resetting its connectors (`DrmDevice::new(fd, false)`),
@@ -30,6 +38,7 @@
 //! (T1511).
 
 use std::{
+    cell::RefCell,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -45,7 +54,7 @@ use smithay::{
         drm::{
             DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime, DrmNode,
             NodeType,
-            compositor::{FrameFlags, PrimaryPlaneElement},
+            compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
             exporter::gbm::GbmFramebufferExporter,
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
@@ -87,26 +96,70 @@ use crate::{
 };
 
 type Feedback = Option<OutputPresentationFeedback>;
-type GbmOut = DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Feedback, DrmDeviceFd>;
-type GbmManager = DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, Feedback, DrmDeviceFd>;
-type DumbOut = DrmOutput<DumbAllocator, DrmDeviceFd, Feedback, DrmDeviceFd>;
+type GbmExporter = GbmFramebufferExporter<DrmDeviceFd>;
+type GbmManager = DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmExporter, Feedback, DrmDeviceFd>;
 type DumbManager = DrmOutputManager<DumbAllocator, DrmDeviceFd, Feedback, DrmDeviceFd>;
 
-/// The screen's buffers: GBM for OpenGL ES; dumb buffers for pixman, which
+/// The environment's switch: `all` is a screen for every connected connector.
+pub const SCREENS: &str = "ROUGE_COMPOSITOR_SCREENS";
+
+/// Opaque first: nothing is behind the primary plane.
+const COLOR_FORMATS: [Fourcc; 4] = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
+
+/// A screen's output, of either kind of buffers: the manager's (the switch off), or a compositor
+/// of its own. Both are asked through `with_compositor`.
+macro_rules! output_of {
+    ($out:ident, $allocator:ty, $exporter:ty) => {
+        pub enum $out {
+            Managed(DrmOutput<$allocator, $exporter, Feedback, DrmDeviceFd>),
+            Own(RefCell<Box<DrmCompositor<$allocator, $exporter, Feedback, DrmDeviceFd>>>),
+        }
+
+        impl $out {
+            fn with_compositor<T>(&self, f: impl FnOnce(&mut DrmCompositor<$allocator, $exporter, Feedback, DrmDeviceFd>) -> T) -> T {
+                match self {
+                    Self::Managed(o) => o.with_compositor(f),
+                    Self::Own(c) => f(&mut c.borrow_mut()),
+                }
+            }
+
+            /// One of our own reads the card's state again at a session's return, as the
+            /// manager does for its own when it is activated.
+            fn reread(&self) {
+                if let Self::Own(c) = self
+                    && let Err(e) = c.borrow_mut().reset_state()
+                {
+                    tracing::warn!("reading a screen's state again: {e}");
+                }
+            }
+        }
+    };
+}
+output_of!(GbmOut, GbmAllocator<DrmDeviceFd>, GbmExporter);
+output_of!(DumbOut, DumbAllocator, DrmDeviceFd);
+
+/// The card's buffers: GBM for OpenGL ES; dumb buffers for pixman, which
 /// are linear by definition (a plane that names no modifiers, as
 /// virtio-gpu's, makes GBM allocate with an implicit one, which pixman
-/// refuses to map). No output until the session is in front (`set_up`).
-pub enum Screen {
-    Gbm { manager: GbmManager, output: Option<GbmOut> },
-    Dumb { manager: DumbManager, output: Option<DumbOut> },
+/// refuses to map). The manager owns the device; what else it was made of is
+/// kept for the compositors of our own.
+enum Card {
+    Gbm { manager: GbmManager, gbm: GbmDevice<DrmDeviceFd>, node: Option<DrmNode>, formats: FormatSet },
+    Dumb { manager: DumbManager, gbm: GbmDevice<DrmDeviceFd>, formats: FormatSet },
 }
 
-/// The same call on either kind of screen's manager.
+/// A screen's output. None until the session is in front (`Card::set_up`).
+pub enum Screen {
+    Gbm { output: Option<GbmOut> },
+    Dumb { output: Option<DumbOut> },
+}
+
+/// The same call on either kind of card's manager.
 macro_rules! on_manager {
-    ($screen:expr, |$m:ident| $body:expr) => {
-        match $screen {
-            Screen::Gbm { manager: $m, .. } => $body,
-            Screen::Dumb { manager: $m, .. } => $body,
+    ($card:expr, |$m:ident| $body:expr) => {
+        match $card {
+            Card::Gbm { manager: $m, .. } => $body,
+            Card::Dumb { manager: $m, .. } => $body,
         }
     };
 }
@@ -132,7 +185,7 @@ struct Found {
 impl Found {
     /// As the card says now: the session that was in front may have driven
     /// the connector with another CRTC since, or its screen may be gone.
-    fn again(self, drm: &DrmDevice) -> Result<Found, String> {
+    fn again(self, drm: &DrmDevice, taken: &[crtc::Handle]) -> Result<Found, String> {
         let info = drm.get_connector(self.connector, false).map_err(|e| format!("the screen's connector cannot be read: {e}"))?;
         if info.state() != connector::State::Connected {
             return Err("no screen is connected to the connector that had one at the start".into());
@@ -141,21 +194,22 @@ impl Found {
             return Err(format!("the screen that is connected now has no mode {}", mode_name(&self.mode)));
         }
         let res = drm.resource_handles().map_err(|e| format!("DRM resources: {e}"))?;
-        let crtc = crtc_for(drm, &res, &info).ok_or("no CRTC can drive the screen")?;
+        let crtc = crtc_for(drm, &res, &info, taken).ok_or("no CRTC can drive the screen")?;
         Ok(Found { crtc, ..self })
     }
 }
 
 /// The CRTC already driving this connector if there is one (keeps the
-/// picture), else the first its encoders allow.
-fn crtc_for(drm: &DrmDevice, res: &ResourceHandles, info: &connector::Info) -> Option<crtc::Handle> {
+/// picture), else the first its encoders allow; never one of `taken`, which
+/// drive other screens.
+fn crtc_for(drm: &DrmDevice, res: &ResourceHandles, info: &connector::Info, taken: &[crtc::Handle]) -> Option<crtc::Handle> {
     let current = info.current_encoder().and_then(|e| drm.get_encoder(e).ok()).and_then(|e| e.crtc());
-    current.or_else(|| {
+    current.filter(|c| !taken.contains(c)).or_else(|| {
         info.encoders()
             .iter()
             .filter_map(|&e| drm.get_encoder(e).ok())
             .flat_map(|e| res.filter_crtcs(e.possible_crtcs()))
-            .next()
+            .find(|c| !taken.contains(c))
     })
 }
 
@@ -169,14 +223,16 @@ impl Screen {
     fn is_set_up(&self) -> bool {
         on_output!(self, |_o| ()).is_some()
     }
+}
 
-    /// The first setup of an output, while the session is in front: its
-    /// buffers, the card's test of them, and a commit that shows `scene` and
-    /// returns once it is on the screen. Without a scene that commit is
-    /// black.
-    fn set_up(&mut self, renderer: &mut ScreenRenderer, found: &Found, output: &smithay::output::Output, scene: Option<Scene>) -> Result<(), String> {
-        match (self, renderer) {
-            (Screen::Gbm { manager, output: made }, ScreenRenderer::Gles(r)) => {
+impl Card {
+    /// A screen's output with the manager, the first time, while the session
+    /// is in front: its buffers, the card's test of them, and a commit that
+    /// shows `scene` and returns once it is on the screen. Without a scene
+    /// that commit is black.
+    fn set_up_managed(&mut self, screen: &mut Screen, renderer: &mut ScreenRenderer, found: &Found, output: &smithay::output::Output, scene: Option<Scene>) -> Result<(), String> {
+        match (self, screen, renderer) {
+            (Card::Gbm { manager, .. }, Screen::Gbm { output: made }, ScreenRenderer::Gles(r)) => {
                 let mut first = DrmOutputRenderElements::default();
                 if let Some(Scene::Gles(elems)) = scene {
                     first.add_output(&found.crtc, BG.into(), elems);
@@ -185,9 +241,9 @@ impl Screen {
                     .lock()
                     .initialize_output::<_, OutElem<GlesRenderer>>(found.crtc, found.mode, &[found.connector], output, None, r, &first)
                     .map_err(|e| format!("DRM output: {e:?}"))?;
-                *made = Some(new);
+                *made = Some(GbmOut::Managed(new));
             }
-            (Screen::Dumb { manager, output: made }, ScreenRenderer::Pixman(r)) => {
+            (Card::Dumb { manager, .. }, Screen::Dumb { output: made }, ScreenRenderer::Pixman(r)) => {
                 let mut first = DrmOutputRenderElements::default();
                 if let Some(Scene::Pixman(elems)) = scene {
                     first.add_output(&found.crtc, BG.into(), elems);
@@ -196,12 +252,84 @@ impl Screen {
                     .lock()
                     .initialize_output::<_, OutElem<PixmanRenderer>>(found.crtc, found.mode, &[found.connector], output, None, r, &first)
                     .map_err(|e| format!("DRM output: {e:?}"))?;
-                *made = Some(new);
+                *made = Some(DumbOut::Managed(new));
             }
             _ => return Err("renderer and screen do not match".into()),
         }
         Ok(())
     }
+
+    /// A screen's compositor of our own: the card tests its buffers, and
+    /// nothing is committed until its first frame is queued.
+    fn set_up_own(&mut self, screen: &mut Screen, found: &Found, output: &smithay::output::Output) -> Result<(), String> {
+        let failed = |e: String| format!("DRM output: {e}");
+        match (self, screen) {
+            (Card::Gbm { manager, gbm, node, formats }, Screen::Gbm { output: made }) => {
+                let device = manager.device_mut();
+                let surface = device.create_surface(found.crtc, found.mode, &[found.connector]).map_err(|e| failed(e.to_string()))?;
+                let cursor = device.cursor_size();
+                let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
+                let exporter = GbmFramebufferExporter::new(gbm.clone(), (*node).into());
+                let new = DrmCompositor::new(output, surface, None, allocator, exporter, COLOR_FORMATS, formats.iter().copied(), cursor, Some(gbm.clone()))
+                    .map_err(|e| failed(format!("{e:?}")))?;
+                *made = Some(GbmOut::Own(RefCell::new(Box::new(new))));
+            }
+            (Card::Dumb { manager, gbm, formats }, Screen::Dumb { output: made }) => {
+                let device = manager.device_mut();
+                let surface = device.create_surface(found.crtc, found.mode, &[found.connector]).map_err(|e| failed(e.to_string()))?;
+                let cursor = device.cursor_size();
+                let allocator = DumbAllocator::new(device.device_fd().clone());
+                let exporter = device.device_fd().clone();
+                let new = DrmCompositor::new(output, surface, None, allocator, exporter, COLOR_FORMATS, formats.iter().copied(), cursor, Some(gbm.clone()))
+                    .map_err(|e| failed(format!("{e:?}")))?;
+                *made = Some(DumbOut::Own(RefCell::new(Box::new(new))));
+            }
+            _ => return Err("card and screen do not match".into()),
+        }
+        Ok(())
+    }
+
+    /// An output that is not set up yet, of this card's kind.
+    fn no_screen(&self) -> Screen {
+        match self {
+            Card::Gbm { .. } => Screen::Gbm { output: None },
+            Card::Dumb { .. } => Screen::Dumb { output: None },
+        }
+    }
+}
+
+/// A connector with a monitor, as the card says.
+pub struct Monitor {
+    found: Found,
+    pub connector_name: String,
+    /// The panel's pixels, physical size (from the EDID, through the
+    /// kernel) and kind, for the default scale (scale.rs).
+    pub panel: crate::scale::Panel,
+    /// Which screen it is, by what it says of itself (its EDID).
+    pub screen: crate::places::Screen,
+}
+
+impl Monitor {
+    fn of(drm: &DrmDevice, info: &connector::Info, crtc: crtc::Handle) -> Monitor {
+        let mode = info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
+        let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
+        // A laptop's own panel: eDP, LVDS or DSI (D208's two densities).
+        let internal = is_built_in(info.interface());
+        let (w, h) = mode.size();
+        let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
+        let said = crate::display_props::edid_of(drm, info.handle()).map(|b| crate::display_props::screen(&b)).unwrap_or_default();
+        let screen = crate::places::Screen { connector: connector_name.clone(), ..said };
+        tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
+        Monitor { found: Found { connector: info.handle(), crtc, mode }, connector_name, panel, screen }
+    }
+
+    pub fn mode(&self) -> Mode {
+        Mode::from(self.found.mode)
+    }
+}
+
+fn is_built_in(interface: connector::Interface) -> bool {
+    matches!(interface, connector::Interface::EmbeddedDisplayPort | connector::Interface::LVDS | connector::Interface::DSI)
 }
 
 // One value for the life of the process: boxing a variant buys nothing.
@@ -214,7 +342,7 @@ pub enum ScreenRenderer {
 /// What the backend keeps for one screen.
 pub struct Head {
     /// Which of the compositor's screens it is: what the card's events for it are passed on as.
-    id: ScreenId,
+    pub id: ScreenId,
     pub screen: Screen,
     pub connector_name: String,
     pub mode_size: Size<i32, Physical>,
@@ -227,12 +355,39 @@ pub struct Head {
     flip_watchdog: Option<RegistrationToken>,
     /// The shrink way's picture (render.rs).
     pub shrink: ShrinkCache,
+    /// A compositor of our own that has queued no frame yet: its first is
+    /// composed with no plane but the primary, so that the format of that one
+    /// is one the card takes without the others' help.
+    is_unshown: bool,
+}
+
+impl Head {
+    fn new(id: ScreenId, screen: Screen, monitor: &Monitor) -> Head {
+        let (w, h) = monitor.found.mode.size();
+        Head {
+            id,
+            screen,
+            connector_name: monitor.connector_name.clone(),
+            mode_size: Size::from((w as i32, h as i32)),
+            found: monitor.found,
+            flip: Flip::default(),
+            flip_watchdog: None,
+            shrink: ShrinkCache::default(),
+            is_unshown: true,
+        }
+    }
 }
 
 pub struct Udev {
     pub session: LibSeatSession,
-    /// The one screen's own.
-    pub head: Head,
+    card: Card,
+    /// Each screen's own, the main screen's first. Never empty.
+    pub heads: Vec<Head>,
+    /// The monitors there at the start that are not screens yet: after the
+    /// first frame of the main one, so that it waits for no other.
+    waiting: Vec<Monitor>,
+    /// `SCREENS` is `all`: every screen has a compositor of its own.
+    own: bool,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
     /// The DRM render node of a hardware GPU; none on a software path.
@@ -252,13 +407,35 @@ pub struct Udev {
 }
 
 impl Udev {
+    /// The main screen's head.
+    pub fn main_head(&self) -> &Head {
+        &self.heads[0]
+    }
+
+    pub fn head(&self, screen: ScreenId) -> Option<&Head> {
+        self.heads.iter().find(|h| h.id == screen)
+    }
+
+    pub fn head_mut(&mut self, screen: ScreenId) -> Option<&mut Head> {
+        self.heads.iter_mut().find(|h| h.id == screen)
+    }
+
+    /// The CRTCs that drive screens other than `screen`.
+    fn taken_crtcs(&self, screen: ScreenId) -> Vec<crtc::Handle> {
+        self.heads.iter().filter(|h| h.id != screen).map(|h| h.found.crtc).collect()
+    }
+
     /// The layouts the screen's buffers may have, for the format they are made in: taken by the
     /// renderer and the primary plane both, or by one of the two alone; and the planes there
     /// are (cost.rs).
     pub fn formats(&self) -> serde_json::Value {
+        self.formats_of(self.main_head())
+    }
+
+    fn formats_of(&self, head: &Head) -> serde_json::Value {
         let ScreenRenderer::Gles(r) = &self.renderer else { return serde_json::Value::Null };
         let renderer = r.egl_context().dmabuf_render_formats();
-        on_output!(&self.head.screen, |o| o.with_compositor(|c| {
+        on_output!(&head.screen, |o| o.with_compositor(|c| {
             let code = c.format();
             let of = |set: &FormatSet| set.iter().filter(|f| f.code == code).map(|f| format!("{:#x}", u64::from(f.modifier))).collect::<std::collections::BTreeSet<_>>();
             let (ours, plane) = (of(renderer), of(&c.surface().plane_info().formats));
@@ -282,8 +459,8 @@ impl Udev {
 
     /// Said once the screen is set up, when its buffers can only be in the plain layout: every
     /// pixel then costs the memory the most it can, and nothing else shows it.
-    fn say_plain_layout(&self) {
-        let v = self.formats();
+    fn say_plain_layout(&self, head: &Head) {
+        let v = self.formats_of(head);
         if self.render_node.is_some() && v["plain_only"] == true {
             tracing::warn!("the screen's buffers are in the plain layout: the renderer and the screen share no other ({v})");
         }
@@ -292,14 +469,14 @@ impl Udev {
     /// What an app's picture may be to be shown on the screen's own plane and still be
     /// composed when it is not (scanout.rs).
     pub fn scanout_formats(&self, renderer: &FormatSet) -> Option<FormatSet> {
-        on_output!(&self.head.screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
+        on_output!(&self.main_head().screen, |o| o.with_compositor(|c| c.surface().plane_info().formats.intersection(renderer).copied().collect()))
     }
 
     /// Every connector's display properties, with the CRTC and plane we
     /// drive named (display_props.rs). Queries only.
     pub fn display_properties(&self) -> serde_json::Value {
-        let ours = on_output!(&self.head.screen, |o| (o.crtc(), o.with_compositor(|c| c.plane())));
-        let mut v = on_manager!(&self.head.screen, |m| crate::display_props::report(m.device(), ours));
+        let ours = on_output!(&self.main_head().screen, |o| o.with_compositor(|c| (c.crtc(), c.plane())));
+        let mut v = on_manager!(&self.card, |m| crate::display_props::report(m.device(), ours));
         v["active"] = serde_json::json!(self.active);
         v
     }
@@ -311,7 +488,7 @@ impl Udev {
     #[allow(deprecated)] // (Meant for those who use it in place of a render node.)
     fn has_card(&self) -> bool {
         use smithay::reexports::drm::Device;
-        let asked = on_manager!(&self.head.screen, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
+        let asked = on_manager!(&self.card, |m| m.device().generate_auth_token().and_then(|t| m.device().authenticate_auth_token(t)));
         !matches!(asked, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
     }
 
@@ -492,22 +669,24 @@ fn ms(now: Instant, then: Instant) -> u128 {
     now.saturating_duration_since(then).as_millis()
 }
 
-/// Arm the watchdog of the frame in flight, if it is not armed.
-fn arm_flip_watchdog(u: &mut Udev, handle: &LoopHandle<'static, Comp>) {
-    if u.head.flip_watchdog.is_some() || !u.head.flip.pending {
+/// Arm the watchdog of a screen's frame in flight, if it is not armed.
+fn arm_flip_watchdog(u: &mut Udev, screen: ScreenId, handle: &LoopHandle<'static, Comp>) {
+    let Some(head) = u.head_mut(screen) else { return };
+    if head.flip_watchdog.is_some() || !head.flip.pending {
         return;
     }
-    let id = u.head.id;
-    u.head.flip_watchdog = handle
-        .insert_source(Timer::from_duration(u.head.flip.watchdog_wait(Instant::now())), move |_, _, state| {
-            if let Backend::Udev(u) = &mut state.backend {
-                u.head.flip_watchdog = None;
+    head.flip_watchdog = handle
+        .insert_source(Timer::from_duration(head.flip.watchdog_wait(Instant::now())), move |_, _, state| {
+            if let Backend::Udev(u) = &mut state.backend
+                && let Some(head) = u.head_mut(screen)
+            {
+                head.flip_watchdog = None;
             }
-            state.flip_lost(id, "no page flip completion in 1 s");
+            state.flip_lost(screen, "no page flip completion in 1 s");
             TimeoutAction::Drop
         })
         .ok();
-    if u.head.flip_watchdog.is_none() {
+    if head.flip_watchdog.is_none() {
         tracing::warn!("cannot arm the page flip watchdog: tried again at the next frame asked for");
     }
 }
@@ -529,12 +708,11 @@ pub struct UdevOpen {
     render_node: Option<DrmNode>,
     renderer_desc: String,
     device_path: String,
-    found: Found,
-    pub mode: Mode,
-    pub connector_name: String,
-    /// The panel's pixels, physical size (from the EDID, through the
-    /// kernel) and kind, for the default scale (scale.rs).
-    pub panel: crate::scale::Panel,
+    /// The main screen's monitor.
+    pub main: Monitor,
+    /// The others, when `SCREENS` is `all`.
+    others: Vec<Monitor>,
+    own: bool,
 }
 
 /// GL_RENDERER of a GLES renderer ("llvmpipe (LLVM ...)", a GPU's name).
@@ -599,8 +777,9 @@ fn wait_for_cards(seat: &str) -> Result<Option<Vec<PathBuf>>, String> {
     }
 }
 
-/// Take the seat from logind, open the screen's card and pick its first
-/// connected connector at its preferred mode. None: we were ordered to end
+/// Take the seat from logind, open the screen's card and pick its connected
+/// connectors at their preferred modes: the first one, or every one when
+/// `SCREENS` is `all`. None: we were ordered to end
 /// while we waited for a card.
 pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<UdevOpen>, crate::Failure> {
     let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| crate::Failure {
@@ -690,28 +869,36 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         },
     };
 
+    let own = std::env::var(SCREENS).is_ok_and(|v| v == "all");
     let res = drm.resource_handles().map_err(|e| format!("DRM resources: {e}"))?;
-    let mut found = None;
+    let mut connected: Vec<connector::Info> = Vec::new();
     for &conn in res.connectors() {
         let Ok(info) = drm.get_connector(conn, false) else { continue };
-        if info.state() != connector::State::Connected || info.modes().is_empty() {
-            continue;
+        if info.state() == connector::State::Connected && !info.modes().is_empty() {
+            connected.push(info);
         }
-        if let Some(crtc) = crtc_for(&drm, &res, &info) {
-            found = Some((info, crtc));
+    }
+    if own {
+        // The built-in panel is the main screen.
+        connected.sort_by_key(|i| !is_built_in(i.interface()));
+    }
+    let mut monitors: Vec<Monitor> = Vec::new();
+    for info in &connected {
+        let taken: Vec<crtc::Handle> = monitors.iter().map(|m| m.found.crtc).collect();
+        let Some(crtc) = crtc_for(&drm, &res, info, &taken) else {
+            if !monitors.is_empty() {
+                tracing::warn!("no CRTC is left for the screen on {}-{}: it stays dark", info.interface().as_str(), info.interface_id());
+            }
+            continue;
+        };
+        monitors.push(Monitor::of(&drm, info, crtc));
+        if !own {
             break;
         }
     }
-    let (info, crtc) = found.ok_or("no connected connector with a usable CRTC")?;
-    let drm_mode =
-        info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
-    let connector_name = format!("{}-{}", info.interface().as_str(), info.interface_id());
-    // A laptop's own panel: eDP, LVDS or DSI (D208's two densities).
-    let internal = matches!(info.interface(), connector::Interface::EmbeddedDisplayPort | connector::Interface::LVDS | connector::Interface::DSI);
-    let (w, h) = drm_mode.size();
-    let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
-    tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
-    tracing::info!(connector = %connector_name, mode = ?drm_mode, renderer = %renderer_desc, "the screen");
+    let mut monitors = monitors.into_iter();
+    let main = monitors.next().ok_or("no connected connector with a usable CRTC")?;
+    tracing::info!(connector = %main.connector_name, mode = ?main.found.mode, renderer = %renderer_desc, "the screen");
     if behind {
         tracing::info!(renderer = %renderer_desc, "another session is in front: the renderer is made; the screen is set up and the input devices are opened when ours comes to the front");
     }
@@ -726,18 +913,10 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         render_node,
         renderer_desc,
         device_path: path.display().to_string(),
-        found: Found { connector: info.handle(), crtc, mode: drm_mode },
-        mode: Mode::from(drm_mode),
-        connector_name,
-        panel,
+        main,
+        others: monitors.collect(),
+        own,
     }))
-}
-
-impl UdevOpen {
-    /// Which screen it is, by what it says of itself (its EDID).
-    pub fn screen(&self) -> crate::places::Screen {
-        crate::display_props::edid_of(&self.drm, self.found.connector).map(|b| crate::display_props::screen(&b)).unwrap_or_default()
-    }
 }
 
 /// What to draw with when the only EGL device is a software one (a VM).
@@ -749,6 +928,11 @@ fn pixman() -> Result<PixmanRenderer, String> {
 }
 
 impl UdevOpen {
+    /// Whether every connected connector is to be a screen (`SCREENS`).
+    pub fn is_every_screen(&self) -> bool {
+        self.own
+    }
+
     /// Set up the DRM output, if the session is in front, and the event
     /// sources (page flips, the session, libinput).
     pub fn start(self, output: &smithay::output::Output, handle: &LoopHandle<'static, Comp>) -> Result<Udev, String> {
@@ -762,14 +946,12 @@ impl UdevOpen {
             render_node,
             renderer_desc,
             device_path,
-            found,
-            connector_name,
-            ..
+            main,
+            others,
+            own,
         } = self;
         let card = drm.device_id();
-        // Opaque first: nothing is behind the primary plane.
-        let color_formats = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
-        let mut screen = match &mut renderer {
+        let mut card_of = match &mut renderer {
             ScreenRenderer::Gles(r) => {
                 let allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT);
                 let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
@@ -782,7 +964,8 @@ impl UdevOpen {
                     .filter(|f| render_node.is_some() || f.modifier == Modifier::Linear)
                     .copied()
                     .collect();
-                Screen::Gbm { manager: DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats), output: None }
+                let manager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm.clone()), COLOR_FORMATS, formats.clone());
+                Card::Gbm { manager, gbm, node: render_node, formats }
             }
             ScreenRenderer::Pixman(r) => {
                 let allocator = DumbAllocator::new(drm.device_fd().clone());
@@ -792,31 +975,48 @@ impl UdevOpen {
                     .iter()
                     .map(|f| smithay::backend::allocator::Format { code: f.code, modifier: Modifier::Linear })
                     .collect();
-                Screen::Dumb { manager: DrmOutputManager::new(drm, allocator, exporter, Some(gbm), color_formats, formats), output: None }
+                let manager = DrmOutputManager::new(drm, allocator, exporter, Some(gbm.clone()), COLOR_FORMATS, formats.clone());
+                Card::Dumb { manager, gbm, formats }
             }
         };
+        let mut screen = card_of.no_screen();
         // In front, what the card refuses ends us. Only a session that is
         // behind by now, by the login service's record and not by the
         // error, waits for its turn like one that was started there.
         let mut active = session.is_active();
-        if active && let Err(e) = screen.set_up(&mut renderer, &found, output, None) {
+        let set_up = |card_of: &mut Card, screen: &mut Screen, renderer: &mut ScreenRenderer| match own {
+            true => card_of.set_up_own(screen, &main.found, output),
+            false => card_of.set_up_managed(screen, renderer, &main.found, output, None),
+        };
+        if active && let Err(e) = set_up(&mut card_of, &mut screen, &mut renderer) {
             if !crate::session::went_behind() {
                 return Err(e);
             }
             tracing::warn!("another session came to the front while the screen was set up: it is set up when ours comes back ({e})");
-            on_manager!(&mut screen, |m| m.pause());
+            on_manager!(&mut card_of, |m| m.pause());
             active = false;
         }
 
-        // The one screen there is: what the card says of it is said of this one.
-        let id = ScreenId::FIRST;
         handle
             .insert_source(drm_notifier, move |event, meta, state| match event {
-                DrmEvent::VBlank(_) => state.on_vblank(id, meta),
+                DrmEvent::VBlank(crtc) => {
+                    let Backend::Udev(u) = &state.backend else { return };
+                    // With one screen, what the card says is said of that one.
+                    let of = match u.heads.as_slice() {
+                        [one] => Some(one.id),
+                        heads => heads.iter().find(|h| h.found.crtc == crtc).map(|h| h.id),
+                    };
+                    if let Some(id) = of {
+                        state.on_vblank(id, meta);
+                    }
+                }
                 DrmEvent::Error(e) => {
                     tracing::error!("DRM: {e:?}");
-                    // A completion may never come for the frame in flight.
-                    state.flip_lost(id, "a DRM error");
+                    // A completion may never come for a frame in flight.
+                    let Backend::Udev(u) = &state.backend else { return };
+                    for id in u.heads.iter().map(|h| h.id).collect::<Vec<_>>() {
+                        state.flip_lost(id, "a DRM error");
+                    }
                 }
             })
             .map_err(|e| format!("DRM events: {e}"))?;
@@ -847,19 +1047,12 @@ impl UdevOpen {
             })
             .map_err(|e| format!("udev events: {e}"))?;
 
-        let mode_size = Size::from((found.mode.size().0 as i32, found.mode.size().1 as i32));
         let udev = Udev {
             session,
-            head: Head {
-                id,
-                screen,
-                connector_name,
-                mode_size,
-                found,
-                flip: Flip::default(),
-                flip_watchdog: None,
-                shrink: ShrinkCache::default(),
-            },
+            card: card_of,
+            heads: vec![Head::new(ScreenId::FIRST, screen, &main)],
+            waiting: others,
+            own,
             renderer,
             libinput,
             render_node,
@@ -874,7 +1067,7 @@ impl UdevOpen {
             active,
         };
         if active {
-            udev.say_plain_layout();
+            udev.say_plain_layout(udev.main_head());
         }
         Ok(udev)
     }
@@ -883,22 +1076,63 @@ impl UdevOpen {
 impl Udev {
     /// The next frame drawn in full (a change of scale).
     pub fn redraw_all(&mut self) {
-        on_output!(&self.head.screen, |o| o.reset_buffers());
-        self.head.shrink.reset();
+        for head in &mut self.heads {
+            on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_buffers()));
+            head.shrink.reset();
+        }
     }
 }
 
 impl Comp {
+    /// The monitors that were there at the start, beside the main one's, one after the other.
+    /// One that cannot be set up stays dark.
+    fn light_waiting(&mut self) {
+        loop {
+            let Backend::Udev(u) = &mut self.backend else { return };
+            if u.waiting.is_empty() {
+                return;
+            }
+            let monitor = u.waiting.remove(0);
+            let Some(id) = self.screens.free_id() else {
+                tracing::warn!("at most {} screens: {} stays dark", crate::screens::SCREENS_MAX, monitor.connector_name);
+                return;
+            };
+            let (default, why) = crate::scale::default_for(&monitor.panel);
+            let mode = monitor.mode();
+            let too_large = crate::scale::logical_refused((mode.size.w, mode.size.h), default, crate::scale::LOGICAL_MAX_SIDE).is_some();
+            let scale = if too_large { 1.0 } else { default };
+            tracing::info!("the default scale of {}: {why}", monitor.connector_name);
+            let output = crate::backend::new_output(monitor.connector_name.clone(), monitor.panel, mode, scale, (default, why), &monitor.screen);
+            let Backend::Udev(u) = &mut self.backend else { return };
+            let mut screen = u.card.no_screen();
+            if let Err(e) = u.card.set_up_own(&mut screen, &monitor.found, &output) {
+                tracing::warn!("the screen on {} stays dark: {e}", monitor.connector_name);
+                continue;
+            }
+            u.heads.push(Head::new(id, screen, &monitor));
+            if let Some(head) = u.head(id) {
+                u.say_plain_layout(head);
+            }
+            tracing::info!("a screen is added: {}, mode {}", monitor.connector_name, mode_name(&monitor.found.mode));
+            self.add_output(id, output);
+            if let Some(why) = self.logical_refusal(id, self.scale(id)) {
+                tracing::warn!("{why}: 1 instead");
+                let _ = self.set_scale(id, 1.0, None);
+            }
+            self.start_way(id, self.way(self.main_screen()));
+        }
+    }
+
     pub fn render_udev(&mut self, screen: ScreenId) {
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
             return;
         }
-        if u.head.flip.pending {
+        if u.head(screen).is_none_or(|h| h.flip.pending) {
             // The page flip's completion draws it; if none comes, the
             // watchdog does (armed when the frame was queued).
-            arm_flip_watchdog(u, &self.handle);
+            arm_flip_watchdog(u, screen, &self.handle);
             return;
         }
         let t = Instant::now();
@@ -909,6 +1143,9 @@ impl Comp {
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
         let flags = self.scanout_flags(screen);
+        let is_first = matches!(&self.backend, Backend::Udev(u) if u.own && u.head(screen).is_some_and(|h| h.is_unshown));
+        // A screen's first frame is all on its primary plane (`is_unshown`).
+        let flags = if is_first { FrameFlags::empty() } else { flags };
         #[cfg(feature = "scanout-check")]
         self.scanout_check_pass();
         let input = scene_input!(self, screen, pointer);
@@ -918,17 +1155,18 @@ impl Comp {
         let mut layout = None;
         // Whether an app's own picture is the screen's: then we drew nothing into it.
         let mut direct = false;
-        let result = match (&mut u.renderer, &mut u.head.screen) {
+        let Some(head) = u.heads.iter_mut().find(|h| h.id == screen) else { return };
+        let result = match (&mut u.renderer, &mut head.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output: Some(output), .. }) => {
                 let times = card_times::frame_begin(r);
                 let from = Instant::now();
-                let mut c = compose_gles(r, &input, &mut u.head.shrink, true);
+                let mut c = compose_gles(r, &input, &mut head.shrink, true);
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
-                    output.reset_buffers();
+                    output.with_compositor(|c| c.reset_buffers());
                 }
                 #[cfg(feature = "scanout-check")]
                 self.scanout.check.fault(&mut c.elems);
@@ -937,36 +1175,38 @@ impl Comp {
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
-                    output
-                        .render_frame(r, elems, BG, flags)
-                        .map(|f| {
-                            direct = flags.contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY) && matches!(f.primary_element, PrimaryPlaneElement::Element(_));
-                            // Without usable fences, the frame must be finished
-                            // before it is queued for scan-out.
-                            if f.needs_sync()
-                                && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
-                                && e.sync.wait().is_err()
-                            {
-                                tracing::warn!("waiting for the frame's rendering was interrupted");
-                            }
-                            // When the card is done with it (pace.rs).
-                            if let PrimaryPlaneElement::Swapchain(e) = &f.primary_element {
-                                fence = e.sync.export();
-                                use smithay::backend::allocator::Buffer;
-                                let made = e.buffer().format();
-                                layout = Some((made.code, made.modifier));
-                            }
-                            (!f.is_empty, f.states)
-                        })
-                        .map_err(|e| format!("{e:?}"))
+                    output.with_compositor(|compositor| {
+                        compositor
+                            .render_frame(r, elems, BG, flags)
+                            .map(|f| {
+                                direct = flags.contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY) && matches!(f.primary_element, PrimaryPlaneElement::Element(_));
+                                // Without usable fences, the frame must be finished
+                                // before it is queued for scan-out.
+                                if f.needs_sync()
+                                    && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                                    && e.sync.wait().is_err()
+                                {
+                                    tracing::warn!("waiting for the frame's rendering was interrupted");
+                                }
+                                // When the card is done with it (pace.rs).
+                                if let PrimaryPlaneElement::Swapchain(e) = &f.primary_element {
+                                    fence = e.sync.export();
+                                    use smithay::backend::allocator::Buffer;
+                                    let made = e.buffer().format();
+                                    layout = Some((made.code, made.modifier));
+                                }
+                                (!f.is_empty, f.states)
+                            })
+.map_err(|e| format!("{e:?}"))
+                    })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 if let Some(t) = &times {
                     card_times::frame_end(r, t, matches!(res, Ok((true, _))));
                 }
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.head.shrink);
-                    let (size, scale) = (u.head.mode_size, input.output.current_scale().fractional_scale());
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
+                    let (size, scale) = (head.mode_size, input.output.current_scale().fractional_scale());
                     crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
                     (d, st)
                 })
@@ -976,31 +1216,31 @@ impl Comp {
                 // frame's `render_frame`, which keeps no texture of them
                 // (the picture's element has no storage to scan out; the
                 // damage tracker keeps ids and commits), and it is dropped
-                // before `u.head.shrink` is used again.
+                // before `head.shrink` is used again.
                 let from = Instant::now();
-                let mut c = unsafe { compose_pixman(r, &input, &mut u.head.shrink, true) };
+                let mut c = unsafe { compose_pixman(r, &input, &mut head.shrink, true) };
                 crate::cost::step(input.cost, "compose", from);
                 let from = Instant::now();
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 if c.whole {
-                    output.reset_buffers();
+                    output.with_compositor(|c| c.reset_buffers());
                 }
                 let res;
                 (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
-                    output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
+                    output.with_compositor(|c| c.render_frame(r, elems, BG, flags & FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}")))
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
                 res.map(|(d, st)| {
-                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut u.head.shrink);
-                    let (size, scale) = (u.head.mode_size, input.output.current_scale().fractional_scale());
+                    let st = crate::render::merged(st, inner, &c.elems, &input, &mut head.shrink);
+                    let (size, scale) = (head.mode_size, input.output.current_scale().fractional_scale());
                     crate::cost::pass(input.cost, r, "output", &c.elems, (size.w, size.h).into(), scale, &st);
                     (d, st)
                 })
             }
             _ => Err("no output, or renderer and screen do not match".to_string()),
         };
-        self.screens[screen].frames.sharp = u.head.shrink.sharp_seen();
+        self.screens[screen].frames.sharp = head.shrink.sharp_seen();
         if let (Some(cost), Some((code, modifier))) = (&self.cost, layout) {
             cost.borrow_mut().buffer = Some(format!("{code:?} {:#x}", u64::from(modifier)));
         }
@@ -1029,6 +1269,7 @@ impl Comp {
             self.cost_step("feedback", after);
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
+            let Some(head) = u.head_mut(screen) else { return };
             // The check's build alone: the card's "no" at the commit, on demand. As with the real
             // one, nothing is handed over and the feedback is dropped.
             #[cfg(feature = "scanout-check")]
@@ -1039,13 +1280,15 @@ impl Comp {
                 drop(feedback);
                 Some(Err("refused by the check".to_string()))
             } else {
-                on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")))
+                on_output!(&head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")))
             };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
+            let Some(head) = u.head_mut(screen) else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
                 Ok(()) => {
-                    u.head.flip.queued(Instant::now());
+                    head.flip.queued(Instant::now());
+                    head.is_unshown = false;
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     // An app's picture shown says nothing of how long our drawing takes:
@@ -1057,13 +1300,13 @@ impl Comp {
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
                     let Backend::Udev(u) = &mut self.backend else { return };
-                    arm_flip_watchdog(u, &self.handle);
+                    arm_flip_watchdog(u, screen, &self.handle);
                 }
                 Err(e) => {
                     // The screen may have been turned off since its state was
                     // read (the process whose picture it showed has ended):
                     // it is read again, or every page flip would be refused.
-                    let _ = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.reset_state()));
+                    let _ = on_output!(&head.screen, |o| o.with_compositor(|c| c.reset_state()));
                     // The card took an app's picture at its test and not now: composed at
                     // once, and that window composed from then on (scanout.rs). `after_frame` is
                     // left to that frame, as after `frame_failed`.
@@ -1083,7 +1326,7 @@ impl Comp {
         } else {
             self.screens[screen].frames.empty += 1;
             if let Backend::Udev(u) = &mut self.backend
-                && let Some(line) = u.head.flip.empty_pass()
+                && let Some(line) = u.head_mut(screen).and_then(|h| h.flip.empty_pass())
             {
                 tracing::info!("{line}");
             }
@@ -1117,7 +1360,8 @@ impl Comp {
         };
         let shown = now.checked_sub(ago).unwrap_or(now);
         let Backend::Udev(u) = &mut self.backend else { return };
-        match on_output!(&u.head.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
+        let Some(head) = u.head_mut(screen) else { return };
+        match on_output!(&head.screen, |o| o.with_compositor(|c| c.frame_submitted()).map_err(|e| format!("{e:?}"))).unwrap_or(Ok(None)) {
             Ok(fb) => {
                 if let Some(Some(mut fb)) = fb {
                     fb.presented(time, Refresh::fixed(frame), seq, flags);
@@ -1127,11 +1371,11 @@ impl Comp {
             }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
-        u.head.flip.completed(shown);
-        if let Some(line) = u.head.flip.line() {
+        head.flip.completed(shown);
+        if let Some(line) = head.flip.line() {
             tracing::info!("{line}");
         }
-        if let Some(t) = u.head.flip_watchdog.take() {
+        if let Some(t) = head.flip_watchdog.take() {
             self.handle.remove(t);
         }
         self.screens[screen].frames.flips += 1;
@@ -1141,6 +1385,10 @@ impl Comp {
             self.screens[screen].frames.first_flip_ms = Some(self.ms_since_start());
         }
         self.refreshed(screen, shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
+        // The main screen has shown a frame: the others may be set up.
+        if screen == self.main_screen() {
+            self.light_waiting();
+        }
     }
 
     /// The frame in flight will not complete (an error, or no completion
@@ -1148,16 +1396,17 @@ impl Comp {
     /// commit sets it again, and draw.
     fn flip_lost(&mut self, screen: ScreenId, why: &str) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        let after_return = u.head.flip.back.is_some();
-        if !u.head.flip.lost() {
+        let Some(head) = u.head_mut(screen) else { return };
+        let after_return = head.flip.back.is_some();
+        if !head.flip.lost() {
             return;
         }
         let which = if after_return { ", the first frame after the session's return" } else { "" };
         tracing::warn!("page flip lost ({why}{which}): drawing again");
-        if let Some(t) = u.head.flip_watchdog.take() {
+        if let Some(t) = head.flip_watchdog.take() {
             self.handle.remove(t);
         }
-        let done = on_output!(&u.head.screen, |o| o.with_compositor(|c| {
+        let done = on_output!(&head.screen, |o| o.with_compositor(|c| {
             let _ = c.reset_state();
             c.frame_submitted().map_err(|e| format!("{e:?}"))
         }));
@@ -1207,25 +1456,25 @@ impl Comp {
                 // device that is unplugged: those events come at the loop's next
                 // turn, so no button stays down in our list.
                 u.libinput.suspend();
-                on_manager!(&mut u.head.screen, |m| m.pause());
+                on_manager!(&mut u.card, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
                 // too: its completion may never come once the console has
                 // the screen, and Smithay would hold the first frame after
                 // the return back until it did (T443). A completion that
                 // does come in the pause then finds nothing pending.
-                let in_ours = u.head.flip.paused();
-                if let Some(t) = u.head.flip_watchdog.take() {
-                    self.handle.remove(t);
+                let mut dropped = false;
+                for head in &mut u.heads {
+                    dropped |= head.flip.paused();
+                    if let Some(t) = head.flip_watchdog.take() {
+                        self.handle.remove(t);
+                    }
+                    let pending = on_output!(&head.screen, |o| o.with_compositor(|c| c.frame_submitted()).map_err(|e| format!("{e:?}")));
+                    dropped |= matches!(pending, Some(Ok(Some(_))));
+                    if let Some(Ok(Some(Some(mut fb)))) = pending {
+                        fb.discarded();
+                    }
                 }
-                let pending = on_output!(&u.head.screen, |o| o.frame_submitted().map_err(|e| format!("{e:?}")));
-                let in_smithay = matches!(pending, Some(Ok(Some(_))));
-                if let Some(Ok(Some(Some(mut fb)))) = pending {
-                    fb.discarded();
-                }
-                tracing::info!(
-                    frame_in_flight_dropped = in_ours || in_smithay,
-                    "session paused: the screen and input are given back"
-                );
+                tracing::info!(frame_in_flight_dropped = dropped, "session paused: the screen and input are given back");
                 self.keep_awake_look();
                 self.lock_on(crate::lock::Event::Away, "another session is in front");
             }
@@ -1234,7 +1483,7 @@ impl Comp {
                 if let Backend::Udev(u) = &mut self.backend
                     && !u.active
                 {
-                    u.head.flip.returned(Instant::now());
+                    u.heads[0].flip.returned(Instant::now());
                 }
                 self.resume();
             }
@@ -1258,7 +1507,7 @@ impl Comp {
             Ok(())
         } else if u.has_card() {
             self.take_screen()
-        } else if u.resume_tries == 0 && u.head.flip.since_return() < CARD_WAIT {
+        } else if u.resume_tries == 0 && u.heads[0].flip.since_return() < CARD_WAIT {
             self.resume_after(CARD_ASKED);
             return;
         } else {
@@ -1268,9 +1517,9 @@ impl Comp {
         if !u.input {
             let from = Instant::now();
             u.input = u.take_input();
-            u.head.flip.input(from, Instant::now(), u.input);
+            u.heads[0].flip.input(from, Instant::now(), u.input);
         }
-        if let Some(line) = u.head.flip.line() {
+        if let Some(line) = u.heads[0].flip.line() {
             tracing::info!("{line}");
         }
         if u.active && u.input {
@@ -1279,7 +1528,7 @@ impl Comp {
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
         if let Err(e) = &screen
-            && !u.head.screen.is_set_up()
+            && !u.heads[0].screen.is_set_up()
             && u.resume_tries >= SET_UP_TRIES
         {
             self.failure = Some(format!("the session is in front and its screen cannot be set up, after {SET_UP_TRIES} tries: {e}"));
@@ -1313,7 +1562,6 @@ impl Comp {
     fn take_screen(&mut self) -> Result<(), String> {
         self.scanout.screen_changed();
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
-        let screen = u.head.id;
         // Activating re-reads the CRTC's state from the kernel (the console
         // may have changed it) and makes the next frame a full commit.
         //
@@ -1322,81 +1570,120 @@ impl Comp {
         // end before any call on an output, so it has a statement of its
         // own. Held through a `match` on it, it blocked the compositor for
         // ever at every return of the session (T443).
-        on_manager!(&mut u.head.screen, |m| m.lock().activate(false).map_err(|e| e.to_string()))?;
-        let state = on_output!(&u.head.screen, |o| {
-            o.reset_buffers();
-            o.with_compositor(|c| {
-                let s = c.surface();
-                (s.commit_pending(), s.current_mode(), s.pending_mode())
-            })
-        });
-        u.head.flip.taken(Instant::now());
-        let Some((modeset, kernel, ours)) = state else {
+        on_manager!(&mut u.card, |m| m.lock().activate(false).map_err(|e| e.to_string()))?;
+        let mut has_states = Vec::new();
+        for head in &mut u.heads {
+            let state = on_output!(&head.screen, |o| {
+                o.reread();
+                o.with_compositor(|c| {
+                    c.reset_buffers();
+                    let s = c.surface();
+                    (s.commit_pending(), s.current_mode(), s.pending_mode())
+                })
+            });
+            has_states.push((head.id, state));
+        }
+        u.heads[0].flip.taken(Instant::now());
+        if has_states[0].1.is_none() {
             // Before the scene of its first commit is made. (If that fails, the
             // permission to open is used up all the same, and the password is
             // asked.)
             self.lock_on(crate::lock::Event::Front, "the session is in front");
-            return self.set_up_screen();
-        };
-        let kernel_state = if modeset {
-            format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(&kernel), mode_name(&ours))
-        } else {
-            "is ours: the first frame is a page flip".to_string()
-        };
-        tracing::info!(
-            "session taken back: the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
-            u.head.connector_name
-        );
-        // The shrink way's picture drawn whole at the first frame back,
-        // as the screen's buffers are.
-        u.head.shrink.reset();
+            let Backend::Udev(u) = &self.backend else { return Ok(()) };
+            if !u.own {
+                return self.set_up_screen();
+            }
+        }
+        for (id, state) in &has_states {
+            let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
+            if state.is_some() {
+                continue;
+            }
+            // A compositor of our own, not made yet: its first frame is drawn as any other.
+            let main = u.heads[0].id == *id;
+            let taken = u.taken_crtcs(*id);
+            let Some(head) = u.heads.iter().position(|h| h.id == *id) else { continue };
+            let found = on_manager!(&u.card, |m| u.heads[head].found.again(m.device(), &taken));
+            let output = self.screens[*id].output.clone();
+            let made = found.and_then(|found| {
+                u.heads[head].found = found;
+                u.card.set_up_own(&mut u.heads[head].screen, &found, &output)
+            });
+            match made {
+                Ok(()) => u.say_plain_layout(&u.heads[head]),
+                Err(e) if main => return Err(e),
+                Err(e) => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
+            }
+        }
+        let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
+        for (id, state) in &has_states {
+            let Some((modeset, kernel, ours)) = state else { continue };
+            let kernel_state = if *modeset {
+                format!("differs from ours (its mode {}, ours {}): the first frame sets the mode", mode_name(kernel), mode_name(ours))
+            } else {
+                "is ours: the first frame is a page flip".to_string()
+            };
+            let Some(head) = u.head_mut(*id) else { continue };
+            tracing::info!(
+                "session taken back: the screen activated, every buffer drawn again; the kernel's state of {} {kernel_state}",
+                head.connector_name
+            );
+            // The shrink way's picture drawn whole at the first frame back,
+            // as the screen's buffers are.
+            head.shrink.reset();
+        }
         // The card is ours. Before the frame is made: whether it shows the
         // desktop or the cover.
         self.lock_on(crate::lock::Event::Front, "the session is in front");
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
         u.active = true;
-        if let Some(t) = u.head.flip_watchdog.take() {
-            self.handle.remove(t);
+        for head in &mut u.heads {
+            if let Some(t) = head.flip_watchdog.take() {
+                self.handle.remove(t);
+            }
         }
-        self.screens[screen].dirty = true;
-        self.render(screen);
+        for (id, _) in has_states {
+            self.screens[id].dirty = true;
+            self.render(id);
+        }
         Ok(())
     }
 
-    /// The output set up when the session first comes to the front. The
-    /// scene is the picture of its first commit: Smithay commits one as it
+    /// The manager's output set up when the session first comes to the front.
+    /// The scene is the picture of its first commit: Smithay commits one as it
     /// sets an output up, and black would be seen between two sessions.
     /// (Reached through `take_screen`, which has the advice to apps made anew: another way here
     /// has to call `scanout.screen_changed` itself.)
     fn set_up_screen(&mut self) -> Result<(), String> {
         let t = Instant::now();
         let Backend::Udev(u) = &self.backend else { return Ok(()) };
-        let screen = u.head.id;
+        let screen = u.heads[0].id;
         self.before_frame(screen);
         let pointer = self.scene_pointer(screen);
         let input = scene_input!(self, screen, pointer);
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
+        let head = &mut u.heads[0];
         // Tried again without the scene, in case it is one of its elements
         // that cannot be drawn (`draw_sparing` finds which in a frame).
         let scene = (u.resume_tries == 0).then(|| match &mut u.renderer {
-            ScreenRenderer::Gles(r) => Scene::Gles(compose_gles(r, &input, &mut u.head.shrink, true).elems),
-            // SAFETY: the elements go to `set_up`, whose one frame keeps no
-            // texture of them, and are dropped there, before `u.head.shrink` is
+            ScreenRenderer::Gles(r) => Scene::Gles(compose_gles(r, &input, &mut head.shrink, true).elems),
+            // SAFETY: the elements go to `set_up_managed`, whose one frame keeps
+            // no texture of them, and are dropped there, before `head.shrink` is
             // used again.
-            ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut u.head.shrink, true) }.elems),
+            ScreenRenderer::Pixman(r) => Scene::Pixman(unsafe { compose_pixman(r, &input, &mut head.shrink, true) }.elems),
         });
-        let found = on_manager!(&u.head.screen, |m| u.head.found.again(m.device()))?;
+        let found = on_manager!(&u.card, |m| head.found.again(m.device(), &[]))?;
         let is_scene = scene.is_some();
-        u.head.screen.set_up(&mut u.renderer, &found, input.output, scene)?;
-        u.head.found = found;
+        u.card.set_up_managed(&mut head.screen, &mut u.renderer, &found, input.output, scene)?;
+        head.found = found;
+        head.flip.set_up(Instant::now());
         u.active = true;
-        u.say_plain_layout();
-        u.head.flip.set_up(Instant::now());
+        u.say_plain_layout(u.main_head());
         if is_scene {
             self.lock.queued(screen);
             self.lock.on_screen(screen);
         }
-        tracing::info!("the session is in front for the first time: the screen is set up on {}", u.head.connector_name);
+        tracing::info!("the session is in front for the first time: the screen is set up on {}", u.heads[0].connector_name);
         let (at, has_window) = (self.ms_since_start(), self.has_window());
         self.screens[screen].frames.drawn(at, t.elapsed(), has_window);
         self.screens[screen].frames.first_flip_ms.get_or_insert(at);
