@@ -35,6 +35,7 @@ OS T090 clarifies that, if the saved setting cannot be used, a one-time change r
 - 2026-12-26T19:40Z checked: Keep refusal or uncertainty about a save separate from connection errors. Check the fallback case and count changes sent. Verify explicit retries cannot create a second live subscription.
 - 2026-12-26T19:41Z Replayed in a separate folder with the same Kit and OS definitions. The prior controller failed eight of the 60 cases, including the service restart. The changed controller passed all 60, including both retry orders. The recorded restart had exactly two Watch requests across the whole session and no write. All 95 private connections closed.
 - 2026-12-26T19:41Z done
+- 2026-12-26T19:41Z Private replay and both controller-only and full review patches are in build/t1763. Run bash build/t1763/retry after. The socket is a generated stand-in using Kit’s client. Rust service behavior, actual permissions, physical sleep and Settings integration remain unverified. T372 and the original trial are unchanged.
 
 ## Result
 
