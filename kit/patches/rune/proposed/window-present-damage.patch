@@ -5,28 +5,23 @@ whole, so the compositor redrew the window, and remade what it derives from it,
 for a caret or for nothing at all. Compare each presented frame with the last
 one, as layer-shell overlays already do, and pass those rectangles with
 VK_KHR_incremental_present. Instances under a spatial node are compared where
-the node puts them, so that a scrolled list is told as its list. Frames are
+the node puts them; a node that moved since the last frame is told as the area
+that clips it, so that a flick tells its list and compares no rows. Frames are
 still drawn whole. Where something besides these decides the pixels, the whole
 window is told.
 
-diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 3fda1f4f..4fd69a9c 100644
---- a/CHANGELOG.md
-+++ b/CHANGELOG.md
-@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that
- 
- ## dev
- 
-+- **Wayland windows tell the compositor only what changed when a frame is drawn whole.** Where no kept picture is used (discrete GPUs, sizes over a policy's cap, a commit that changes nothing visible), `VK_KHR_incremental_present` now carries the rectangles that differ from the last presented frame, as layer-shell overlays already did, instead of the whole window. Frames are still drawn whole. Scrolled and moved content is compared where it stands on screen. A frame with effects under moved content, native surfaces or changed images is still told whole.
-+
- - **Web a11y: clear stale ARIA attributes on the active hidden text field and stale content/listeners/tabindex on reused mirror nodes.** `focusA11y` tracks each hidden field's active owner key (`_a11yOwnerKey`) and routes `activeText` through `syncFieldA11y` (preserving explicit `aria-label`, `aria-autocomplete`, and `data-testid` overrides without redundant DOM writes) when moving to a different field or non-editable focus-proxy control, preventing stale `aria-invalid`, `aria-required`, `aria-readonly`, `aria-disabled`, `aria-description`, `aria-roledescription`, `aria-placeholder`, `aria-current`, and `aria-multiline` attributes from leaking while preserving the current textbox's semantics when highlighting its own active descendant (clearing only `aria-keyshortcuts`). `ensureA11yNode` removes stored non-automation textbox `click`/`focus` listeners, clears `_textboxBound`, and resets `tabindex` when a reused `div` transitions away from `textbox`; `applyA11yItem` also clears stale `textContent`/`_sig` before `syncScrollContent` on transitions to `noContent` items (`image`, `progressbar`, `group`, or `scroll_x`) and removes the skip-link `tabindex="-1"` when a `div` stops having `role="main"`.
- 
- - **Windows: borderless fullscreen now covers the taskbar and clears `WS_MAXIMIZE` when entered from maximized.** `WindowFlags::to_window_styles` and fullscreen flag transitions strip `WS_MAXIMIZE` alongside `WS_OVERLAPPEDWINDOW` while fullscreen (restoring `WindowFlags::MAXIMIZED` and deferring `WS_MAXIMIZE` to `SetWindowPlacement(SW_SHOWMAXIMIZED)` on exit), and `Cloak` (plus `WindowHandle::set_concealed(false)`) re-syncs `ITaskbarList2::MarkFullscreenWindow` (`FALSE` then `TRUE`, plus `SetWindowPos(HWND_TOP)` when visible, foreground, and not always-on-bottom) after `DWMWA_CLOAK` clears and DWM flushes so Explorer demotes the taskbar behind fullscreen windows. (#9648)
+diff --git a/changelog/unreleased/wayland-window-present-damage.md b/changelog/unreleased/wayland-window-present-damage.md
+new file mode 100644
+index 00000000..7cb17d69
+--- /dev/null
++++ b/changelog/unreleased/wayland-window-present-damage.md
+@@ -0,0 +1 @@
++- **Wayland windows tell the compositor only what changed when a frame is drawn whole.** Where no kept picture is used (discrete GPUs, sizes over a policy's cap, a commit that changes nothing visible), `VK_KHR_incremental_present` now carries the rectangles that differ from the last presented frame, as layer-shell overlays already did, instead of the whole window. Frames are still drawn whole. Content that is scrolled or moving is told as the area that clips it. A frame with effects under moved content, native surfaces or changed images is still told whole.
 diff --git a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
-index d70bee45..5cb45794 100644
+index d70bee45..029c77a1 100644
 --- a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
 +++ b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
-@@ -100,6 +100,12 @@ use super::*;
+@@ -100,6 +100,14 @@ use super::*;
          timer_frame: TimerFrame::default(),
          loop_frame: LoopFrame::default(),
          damage: Default::default(),
@@ -36,14 +31,16 @@ index d70bee45..5cb45794 100644
 +        told_over: [0; 5],
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +        told_placed: Vec::new(),
++        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++        told_nodes: Vec::new(),
          presented: None,
          #[cfg(target_os = "windows")]
          covered_draw: CoveredDraw::Current,
 diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
-index 7947b7c8..6f43cbe9 100644
+index 7947b7c8..7e7bcbbc 100644
 --- a/crates/rune-host/src/window/host/create/mod.rs
 +++ b/crates/rune-host/src/window/host/create/mod.rs
-@@ -753,6 +753,12 @@ impl Host {
+@@ -753,6 +753,14 @@ impl Host {
              timer_frame: TimerFrame::default(),
              loop_frame: LoopFrame::default(),
              damage: Default::default(),
@@ -53,6 +50,8 @@ index 7947b7c8..6f43cbe9 100644
 +            told_over: [0; 5],
 +            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +            told_placed: Vec::new(),
++            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++            told_nodes: Vec::new(),
              presented: None,
              #[cfg(target_os = "windows")]
              covered_draw: CoveredDraw::Current,
@@ -159,43 +158,79 @@ index fce339cd..4d610ba6 100644
          encoded_present_frame_id,
          pose_only: false,
 diff --git a/crates/rune-host/src/window/host/render/submit.rs b/crates/rune-host/src/window/host/render/submit.rs
-index 9aab6481..05c368c1 100644
+index 9aab6481..0229f6dc 100644
 --- a/crates/rune-host/src/window/host/render/submit.rs
 +++ b/crates/rune-host/src/window/host/render/submit.rs
-@@ -2,6 +2,32 @@
+@@ -2,6 +2,68 @@
  
  use super::*;
  
 +/// `instances` where they stand on screen, for comparing: a spatial node moves and clips its
-+/// instances with no change to their bytes. What else it does to their pixels is folded into one, so
-+/// that a fade is a change too. A node moves and clips, and never turns or scales.
++/// instances with no change to their bytes. A node moves and clips, and never turns or scales.
++///
++/// A node that stands otherwise than in the last frame (a scroll, a fade) gives one instance for all
++/// of its own, over its clip, so that a flick compares no rows. Its offset and look are in that
++/// instance, so two frames of a movement always differ; the first frame at rest differs once more.
 +#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+fn place(instances: &[crate::render::Instance], nodes: &[rune_paint::SpatialNode], out: &mut Vec<crate::render::Instance>) {
-+    out.clear();
-+    out.extend_from_slice(instances);
-+    for i in out {
-+        let sid = usize::from(i.spatial_id());
-+        let Some(n) = nodes.get(sid).filter(|_| sid != 0) else { continue };
-+        let [x, y] = n.offset;
-+        i.rect[0] += x;
-+        i.rect[1] += y;
-+        i.clip = [
-+            (i.clip[0] + x).max(n.clip[0]),
-+            (i.clip[1] + y).max(n.clip[1]),
-+            (i.clip[2] + x).min(n.clip[2]),
-+            (i.clip[3] + y).min(n.clip[3]),
-+        ];
-+        let look = [n.opacity.to_bits(), n.meta, n.fade[0], n.fade[1], n.fade[2], n.fade[3]]
++fn place(
++    instances: &[crate::render::Instance],
++    nodes: &[rune_paint::SpatialNode],
++    last: &mut Vec<[u32; 7]>,
++    out: &mut Vec<crate::render::Instance>,
++) {
++    // By node: whether it stands otherwise, and whether its one instance is in `out`.
++    let mut moved = [false; rune_paint::MAX_SPATIAL_NODES];
++    let mut told = [false; rune_paint::MAX_SPATIAL_NODES];
++    for (sid, n) in nodes.iter().enumerate().take(moved.len()) {
++        let look = [n.meta, n.fade[0], n.fade[1], n.fade[2], n.fade[3]]
 +            .into_iter()
-+            .fold(0x811c_9dc5_u32, |hash, word| (hash ^ word).wrapping_mul(0x0100_0193));
-+        i.fill[0] = f32::from_bits(i.fill[0].to_bits() ^ look);
++            .fold(n.opacity.to_bits(), |hash, word| (hash ^ word).wrapping_mul(0x0100_0193));
++        let [x, y] = n.offset.map(f32::to_bits);
++        let [x0, y0, x1, y1] = n.clip.map(f32::to_bits);
++        let stands = [x, y, x0, y0, x1, y1, look];
++        moved[sid] = last.get(sid) != Some(&stands);
++        match last.get_mut(sid) {
++            Some(was) => *was = stands,
++            None => last.push(stands),
++        }
++    }
++    last.truncate(nodes.len());
++    out.clear();
++    for instance in instances {
++        let sid = usize::from(instance.spatial_id());
++        let Some(n) = nodes.get(sid).filter(|_| sid != 0) else {
++            out.push(*instance);
++            continue;
++        };
++        let mut i = *instance;
++        let [x, y] = n.offset;
++        if moved[sid] {
++            if std::mem::replace(&mut told[sid], true) {
++                continue;
++            }
++            let [x0, y0, x1, y1] = n.clip;
++            i = bytemuck::Zeroable::zeroed();
++            i.rect = [x0, y0, x1 - x0, y1 - y0];
++            i.clip = n.clip;
++            i.fill = [x, y, f32::from_bits(last[sid][6]), 1.0];
++        } else {
++            i.rect[0] += x;
++            i.rect[1] += y;
++            i.clip = [
++                (i.clip[0] + x).max(n.clip[0]),
++                (i.clip[1] + y).max(n.clip[1]),
++                (i.clip[2] + x).min(n.clip[2]),
++                (i.clip[3] + y).min(n.clip[3]),
++            ];
++        }
++        out.push(i);
 +    }
 +}
 +
  #[allow(unsafe_code)]
  #[allow(clippy::too_many_arguments)]
  #[doc(hidden)] pub fn submit_and_present_window(
-@@ -40,6 +66,8 @@ use super::*;
+@@ -40,6 +102,8 @@ use super::*;
          size,
          whole_why,
          present_rect,
@@ -204,7 +239,7 @@ index 9aab6481..05c368c1 100644
          mut capture,
          encoded_present_frame_id,
          pose_only,
-@@ -233,9 +261,36 @@ use super::*;
+@@ -233,9 +297,36 @@ use super::*;
      }
      #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
      if host.wayland && !(cfg!(all(target_os = "linux", not(feature = "test-gpu-noop"))) && frame_submission == rune_gpu::SubmissionIndex::new(0))
@@ -218,7 +253,7 @@ index 9aab6481..05c368c1 100644
 +        let changed = match told {
 +            Some((input, over)) if renderer.core.redraws_in_place(false).is_ok() => {
 +                if l.told_over != over {
-+                    l.told.reset();
++                    l.forget_told();
 +                    l.told_over = over;
 +                }
 +                let rt = host.app.rt();
@@ -226,12 +261,12 @@ index 9aab6481..05c368c1 100644
 +                if nodes.is_empty() {
 +                    l.told.plan_and_commit(&rt.instances, input)
 +                } else {
-+                    place(&rt.instances, nodes, &mut l.told_placed);
++                    place(&rt.instances, nodes, &mut l.told_nodes, &mut l.told_placed);
 +                    l.told.plan_and_commit(&l.told_placed, input)
 +                }
 +            }
 +            _ => {
-+                l.told.reset();
++                l.forget_told();
 +                None
 +            }
 +        };
@@ -239,26 +274,26 @@ index 9aab6481..05c368c1 100644
 +            damage::vulkan_present::set_present_rects(surface, rects);
 +        }
 +    } else {
-+        l.told.reset();
++        l.forget_told();
      }
      #[cfg(all(
          unix,
-@@ -388,7 +443,9 @@ use super::*;
+@@ -388,7 +479,9 @@ use super::*;
      );
      #[cfg(not(any(target_os = "macos", target_os = "windows")))]
      gpu.queue.present(frame);
 -    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage(); }
 +    if l.surface.as_ref().is_some_and(rune_gpu::Surface::take_present_uncommitted) { l.window.cancel_present_notify(); l.window.request_redraw(); renderer.core.disarm_damage();
 +        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+        l.told.reset(); }
++        l.forget_told(); }
      present_stage.end(); drop(present_wd);
      // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
      host.note_frame_texture_released();
 diff --git a/crates/rune-host/src/window/surface/win.rs b/crates/rune-host/src/window/surface/win.rs
-index e3630bed..8eb7e322 100644
+index e3630bed..527af577 100644
 --- a/crates/rune-host/src/window/surface/win.rs
 +++ b/crates/rune-host/src/window/surface/win.rs
-@@ -189,6 +189,16 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
+@@ -189,6 +189,19 @@ fn platform_monitor_id(_monitor: Option<&winit::monitor::MonitorHandle>) -> Opti
      #[doc(hidden)] pub loop_frame: LoopFrame,
      /// What its last frames changed, so the next redraws only that (`damage`).
      #[doc(hidden)] pub damage: damage::Damage,
@@ -269,9 +304,26 @@ index e3630bed..8eb7e322 100644
 +    #[doc(hidden)] pub told: damage::PresentDamage,
 +    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +    #[doc(hidden)] pub told_over: [u32; 5],
-+    /// The frame's instances where its spatial nodes put them (scratch for `told`).
++    /// The frame's instances where its spatial nodes put them (scratch for `told`), and where each
++    /// node stood in it: its offset, its clip and what else it does to pixels.
 +    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 +    #[doc(hidden)] pub told_placed: Vec<crate::render::Instance>,
++    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++    #[doc(hidden)] pub told_nodes: Vec<[u32; 7]>,
      /// The last frame presented, while the window rests.
      #[doc(hidden)] pub presented: Option<Presented>,
      /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
+@@ -271,6 +284,13 @@ impl Drop for Win {
+ }
+ 
+ impl Win {
++    /// The compositor may not have what was last recorded: the next frame drawn whole is told whole.
++    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
++    #[doc(hidden)] pub fn forget_told(&mut self) {
++        self.told.reset();
++        self.told_nodes.clear();
++    }
++
+     /// Whether this window currently encodes through an offscreen post-pass (`alpha` straight-alpha
+     /// conversion or active Wayland HDR10 BT.2020 PQ encoding).
+     #[inline]

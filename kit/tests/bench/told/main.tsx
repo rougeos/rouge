@@ -21,8 +21,7 @@ interface Shown {
   readonly isRaised?: boolean;
   readonly isDark?: boolean;
   readonly isOver?: boolean;
-  /** Changes nothing that is drawn. */
-  readonly unseen?: number;
+  readonly isHidden?: boolean;
 }
 
 //
@@ -151,6 +150,7 @@ const App: FC = () => {
   useEffect(() => {
     let last = "";
     let made = -1;
+    let held: DecodedImage | undefined;
     setInterval(() => {
       const text = readFileSync(STEP_FILE, "utf8");
       if (text === last || !text.endsWith("}")) return;
@@ -159,8 +159,10 @@ const App: FC = () => {
       if ((next.picture ?? 0) !== made) {
         made = next.picture ?? 0;
         const rgba = new Uint8Array(PICTURE.width * PICTURE.height * 4).fill(0x40 + made * 0x60);
+        // Given back before the next is made, which may then take its place in the renderer.
+        held?.release();
         const image = decodedImage({ ...PICTURE, rgba });
-        if (image.kind === "decoded") setPicture(before => (before?.release(), image.image));
+        if (image.kind === "decoded") setPicture((held = image.image));
       }
       setShown(next);
       void notifyOnNextCommit().then(() => writeSync(2, `TOLD ${n}\n`));
@@ -172,8 +174,8 @@ const App: FC = () => {
   const Mark = shown.isPatchDark ? DarkPatch : Patch;
 
   return (
-    <Window id="told" title="Told" initialSize={{ width: 560, height: 360 }} onClose={quit}>
-      <Ground aria-label={`Unseen ${shown.unseen ?? 0}`}>
+    <Window id="told" title="Told" initialSize={{ width: 560, height: 360 }} isShown={!shown.isHidden} onClose={quit}>
+      <Ground>
         <Side style={{ w: shown.isSideClosed ? 0 : 140 }}>
           {LINES.map(line => <Label key={line}>{line}</Label>)}
         </Side>

@@ -16,4 +16,6 @@ cat >"$work/package.json" <<'J'
 { "name": "told", "private": true, "type": "module", "kit": { "id": "com.rougeos.Told", "name": "Told" } }
 J
 export KIT_ADDON=${KIT_ADDON:-$kit/target/addon/kit_node_host.node}
-exec node "$work/told_check.mjs" "$out"
+# The reference: every frame told whole. A step that fails here is not fit for the check.
+RUNE_WHOLE_FRAMES=1 node "$work/told_check.mjs" "$out/whole"
+node "$work/told_check.mjs" "$out/told" "$out/whole"

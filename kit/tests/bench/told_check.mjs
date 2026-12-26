@@ -1,27 +1,27 @@
-// Whether a window tells the desktop enough (T1568): after each step the screen's picture, made from
-// what the app told, must be, to the byte, the picture after a frame told whole. The renderer hands the
-// software card's frames over in shared memory, of which the compositor copies the told part and no other,
-// so a part told too little keeps its old pixels.
+// Whether a window tells the desktop enough (T1568): the same steps are run twice, and the screen's
+// picture at rest after each step is, to the byte, what it is when every frame is told whole
+// (RUNE_WHOLE_FRAMES=1). The renderer hands the software card's frames over in shared memory, of which
+// the compositor copies the told part and no other, so a part told too little keeps its old pixels.
 //
-//   node told_check.mjs OUT
+//   node told_check.mjs OUT [WHOLE]
 //
-// Runs where told_check.sh put it. The renderer must be built with the trial's switches: RUNE_TRIAL_WHOLE
-// names a file while which exists a frame is told whole.
+// Writes a picture of each step to OUT, and compares them with the ones in WHOLE, the folder of the run
+// that told whole. Runs where told_check.sh put it: KIT_ADDON is the module, KIT_COMPOSITOR the compositor.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(process.argv[2] ?? "told");
+const WHOLE = process.argv[3] && resolve(process.argv[3]);
 const COMPOSITOR = process.env.KIT_COMPOSITOR || "rouge-compositor";
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
 mkdirSync(OUT, { recursive: true });
 const runtime = mkdtempSync(join(process.env.XDG_RUNTIME_DIR ?? OUT, "told-"));
-const socket = join(runtime, "told.control"), STEP = join(OUT, "step.json"), WHOLE = join(OUT, "whole");
-rmSync(WHOLE, { force: true });
+const socket = join(runtime, "told.control"), STEP = join(OUT, "step.json");
 
 /** One request of the compositor. A picture's bytes follow its answer's line. */
 function ask(request) {
@@ -79,15 +79,17 @@ writeFileSync(STEP, JSON.stringify({ n }));
 const out = openSync(trace, "w");
 const app = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bundle", "app.mjs"], {
   cwd: HERE, stdio: ["ignore", out, out],
-  env: { ...env, WAYLAND_DISPLAY: "told", KIT_NEW_INSTANCE: "1", STEP_FILE: STEP, RUNE_TRIAL_WHOLE: WHOLE },
+  env: { ...env, WAYLAND_DISPLAY: "told", KIT_NEW_INSTANCE: "1", STEP_FILE: STEP },
 });
 
 let window;
 const at = async (fx, fy) => ask({ cmd: "test_motion", x: window.x + Math.round(window.width * fx), y: window.y + Math.round(window.height * fy) });
+// The events carry their times, so that both runs' glides end at the same place.
+let clock = 1_000_000;
 async function flick() {
   await at(0.75, 0.8);
-  for (let i = 0; i < 6; i++) await ask({ cmd: "test_axis", source: "finger", dy: 17 });
-  await ask({ cmd: "test_axis", source: "finger", stop_y: true });
+  for (let i = 0; i < 6; i++) await ask({ cmd: "test_axis", source: "finger", dy: 17, time_us: (clock += 16_000) });
+  await ask({ cmd: "test_axis", source: "finger", stop_y: true, time_us: (clock += 16_000) });
 }
 
 const frames = async () => (await ask({ cmd: "frames" })).frames;
@@ -133,6 +135,8 @@ const STEPS = [
   ["dark to light", () => show({ isDark: false })],
   ["a scale of 1.5", () => ask({ cmd: "set_scale", scale: 1.5 })],
   ["a scale of 2", () => ask({ cmd: "set_scale", scale: 2 })],
+  ["the window hidden", () => show({ isHidden: true })],
+  ["the window shown again", () => show({ isHidden: false })],
 ];
 
 let failed = 0, ran = 0, partly = 0;
@@ -149,22 +153,14 @@ try {
     await quiet();
     const now = await frames();
     const told = now.drawn > counted.drawn ? (100 * (now.damaged_px - counted.damaged_px)) / (now.drawn - counted.drawn) / (1200 * 800) : 0;
-    const a = (await ask({ cmd: "picture" })).png;
-    // The same content again, told whole: a change of a name, which draws nothing.
-    writeFileSync(WHOLE, "");
-    await show({ unseen: n });
-    await quiet();
-    // With no frame of the desktop's the two pictures would be one, whatever the app had told.
-    if ((await frames()).drawn === now.drawn) throw new Error("the whole frame was not drawn");
-    const b = (await ask({ cmd: "picture" })).png;
-    rmSync(WHOLE);
-    const isSame = a.equals(b);
-    const isChanged = !b.equals(before);
-    console.log(`${isSame && isChanged ? "ok  " : "FAIL"} ${what}: ${isSame ? "as told whole" : "NOT as told whole"}; the screen ${isChanged ? "changed" : "DID NOT CHANGE"}; ${told.toFixed(0)} % of the screen drawn a frame`);
-    if (!isSame) writeFileSync(join(OUT, `${ran}-told.png`), a), writeFileSync(join(OUT, `${ran}-whole.png`), b);
+    const picture = (await ask({ cmd: "picture" })).png;
+    writeFileSync(join(OUT, `${ran}.png`), picture);
+    const isSame = !WHOLE || picture.equals(readFileSync(join(WHOLE, `${ran}.png`)));
+    const isChanged = !picture.equals(before);
+    console.log(`${isSame && isChanged ? "ok  " : "FAIL"} ${what}: ${!WHOLE ? "" : isSame ? "as told whole; " : "NOT as told whole; "}the screen ${isChanged ? "changed" : "DID NOT CHANGE"}; ${told.toFixed(0)} % of the screen drawn a frame`);
     if (!isSame || !isChanged) failed++;
     if (told < 60) partly++;
-    before = b;
+    before = picture;
     ran++;
   }
 } catch (error) {

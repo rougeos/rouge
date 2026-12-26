@@ -27,7 +27,7 @@ task's log, in `tasks/`.
 | `lifetime.py` | What an app that stays without a window gains, and the memory it keeps | [app-lifetime.md](../../docs/proposals/app-lifetime.md) |
 | `several_windows.sh` | What a second and a third window of an app cost, and what they do to the first one's frames. `--pack` packs it for a machine with no checkout | T820 |
 | `app_frame.sh` (`app_frame.mjs`) | What an app's own frame costs by its steps, from React to the picture, up to 5120x2880, and how much is done again. Starts its own headless compositor; `--pack` packs it for a machine with no checkout | T1568 |
-| `told_check.sh` (`told_check.mjs`) | Whether a window tells the desktop enough: after each step the screen is, to the byte, what a frame told whole gives. Needs the trial's switches in the renderer (`patches/rune/proposed/window-present-damage.patch`) | T1568 |
+| `told_check.sh` (`told_check.mjs`) | Whether a window tells the desktop enough: the steps are run twice, and after each the screen is, to the byte, what it is when every frame is told whole (`RUNE_WHOLE_FRAMES=1`) | T1568 |
 | `frame_pace.sh` (`frame_pace.mjs`) | How often the windows of an app draw, one to three of them, and what each frame waits for: the app, the card, or the desktop. `--pack` packs it for a machine with no checkout | T1377 |
 | `hmr.sh` (`hmr.py`) | Hot reload: from the save to the frame. It edits the demo and puts it back | none kept |
 | `live_writes.mjs` | What a write costs through a live query. Node alone, no session | none kept (T394) |
