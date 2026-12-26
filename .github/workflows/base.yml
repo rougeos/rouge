@@ -2524,7 +2524,7 @@ jobs:
         if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
         { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
-        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key" "$k/private/passphrase" \
+        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key.private" "$k/private/passphrase" \
           "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
         rm -rf "$k/private"
         verify | tee -a out/sign.txt

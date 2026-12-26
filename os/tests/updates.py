@@ -1415,7 +1415,7 @@ def t_between(between, newest, later):
     BETWEEN's version as one not to be skipped, which the updater then looks
     for under its number."""
     from integrity import Verdicts
-    V = Verdicts({"ST1": ["follows", "said", "nothing staged"],
+    V = Verdicts({"ST1": ["follows", "said", "nothing staged", "unsigned refused"],
                   "ST2": ["between staged", "two restarts", "runs", "newest staged by itself", "after the good mark",
                           "runs newest"],
                   "ST3": ["straight", "not looked for"]})
@@ -1434,6 +1434,14 @@ def t_between(between, newest, later):
         said = f"This update needs version {version} first, and {version} cannot be found. Nothing was changed."
         V.note("ST1", "said", rc == 1 and said in out, f"rouge-update, no tag {version}: status {rc}\n{out}")
         V.note("ST1", "nothing staged", not staged_image(v), f"staged {staged_image(v) or 'nothing'}")
+        # Published under its number, but not signed (task T1546): it is
+        # asked for a signature like any other version.
+        retag(between + "-unsigned", version)
+        rc, out = v.run("(rouge-update > /run/st1.out 2>&1; r=$?; tail -6 /run/st1.out; exit $r)", timeout=3600)
+        st = update_status(v)
+        V.note("ST1", "unsigned refused", rc == 4 and NOT_OURS in out and not staged_image(v)
+               and st.get("set_aside") is None, f"tag {version} on an unsigned image: rouge-update: status {rc}, staged "
+               f"{staged_image(v) or 'nothing'}, set aside {st.get('set_aside')}\n{out}")
         retag(between, version)
         rc, out = v.run("(rouge-update > /run/st2.out 2>&1; r=$?; grep restarts /run/st2.out; tail -4 /run/st2.out; exit $r)",
                         timeout=3600)
@@ -1484,7 +1492,8 @@ def t_between(between, newest, later):
         m.stop()
     for t, title, crit in (
             ("ST1", "A version that may not be skipped and is not published",
-             f"`rouge-update` exits 1 with the one sentence that {version} is needed and cannot be found, and stages nothing"),
+             f"`rouge-update` exits 1 with the one sentence that {version} is needed and cannot be found, and stages "
+             f"nothing; with {version} published unsigned it exits 4, and stages nothing"),
             ("ST2", "An update over a version that may not be skipped",
              f"`rouge-update` stages {between} ({version}) and says two restarts, `status --json` names the newest as still "
              f"to come; after the restart rouge-update-then.service stages the newest by itself, once that start has been "

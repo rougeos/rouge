@@ -342,7 +342,11 @@ jobs:
           # refused, one signed with the second key and an index of two
           # architectures over it, and an image with no layers, unsigned.
           chosen=()
-          if [ "$PART" = G ]; then
+          if [ "$PART" = ST ]; then
+            # ST1: the version in between, published with no signature.
+            os/tests/signing.py relabel /var/tmp/registry between between-unsigned org.rouge.test.unsigned=1
+            chosen=(between-unsigned=)
+          elif [ "$PART" = G ]; then
             for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
               os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
                 org.opencontainers.image.version=1.20000101."${spec#*:}"
