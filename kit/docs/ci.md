@@ -648,7 +648,8 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
-`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one;
+T1628: a padded area's padding kept in sight, `reveal_padding.py`)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
 `back-forward` (T548: the mouse's back and forward buttons as the app's Back and Forward) needs our
