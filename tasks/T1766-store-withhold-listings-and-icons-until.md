@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:29Z
+updated: 2026-12-26T21:39Z
 blocked: OS will announce T1765 on main after the fifth joint run. Then integrate the catalog checks, a shared refresh, and the T1793 and T1798 corrections. Both Linux targets and a separate installed check remain.
 parent: T1727
 ---
@@ -54,3 +54,5 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
   - The generated integration passed 277 tests with the proposed reader. At 21:28 UTC, 105 minutes after OS confirmed the interface, T1765 still awaited integration. Asked OS once for the current revision and timing.
 - 2026-12-26T21:29Z OS confirmed that ea024debf passed its own image test and the reader is unchanged. The fifth joint run began at 21:26 UTC. If successful, T1765 and T1722 follow. Use the announced main revision for the integration and recheck both readers with an older catalog on the installed service.
 - 2026-12-26T21:29Z blocked: OS will announce T1765 on main after the fifth joint run. Then integrate the catalog checks, a shared refresh, and the T1793 and T1798 corrections. Both Linux targets and a separate installed check remain.
+- 2026-12-26T21:39Z The private patch from T1799 (a127c31486a3) applies in one step over the ea024debf reader and 12c334088 update correction. I reran 177 Store and 22 Kit checks and verified the four failure cases.
+  - Use the same refresh controller in every window. Confirm with two readers after both dependencies land. Checks of observed changes cannot rule out a replacement the service has yet to report.

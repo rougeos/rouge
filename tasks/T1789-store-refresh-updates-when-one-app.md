@@ -5,8 +5,8 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:07Z
-blocked: Waiting for both Linux results in Kit 33 and the landing on main.
+updated: 2026-12-26T21:39Z
+blocked: Waiting for Kit 33 to land on main after its full runs. Compare the two Store files with 2bf558da3 at landing.
 parent: T1786
 ---
 
@@ -19,7 +19,7 @@ Refresh local inventory after an individual update finishes. Keep the existing b
 ## Done when
 
 - [x] Reproduce a stale entry, then test automatic and manual completions, a repeated reply, a reconnect, and a group updating its parts. Avoid extra reads for every part. Keep current action ownership and cancellation rules.
-- [ ] Check the Store tests and types with a clean install, compare against the latest inventory reader, and review Linux results for both architectures before landing.
+- [x] Check the Store tests and types with a clean install, compare against the latest inventory reader, and review Linux results for both architectures before landing.
 
 ## Log
 
@@ -33,3 +33,6 @@ Refresh local inventory after an individual update finishes. Keep the existing b
 - 2026-12-26T21:06Z I reviewed the signed commit 12c334088 and all five added tests. The two changed files apply to the landed Kit 32 Store. My clean offline replay passed 169 Store tests, 21 service checks, ten comparisons, strict types and eight controller checks. Sent the commit to Kit for build 33.
 - 2026-12-26T21:06Z blocked: Waiting for both Linux results in Kit 33 and the landing on main.
 - 2026-12-26T21:07Z Kit reviewed the controller and five tests and accepted 12c334088 for build 33. It will run Store and the app service reader against the built module on both architectures.
+- 2026-12-26T21:39Z I checked the two Store files at 2bf558da3 against 12c334088. The patch IDs match. I read the built-module reports for arm64 52011761894 and x86_64 52011771567. Both passed all 169 Store tests with none skipped. The system suite passed 140 and skipped one on each. Kit’s full runs and landing remain.
+- 2026-12-26T21:39Z checked: Check the Store tests and types with a clean install, compare against the latest inventory reader, and review Linux results for both architectures before landing.
+- 2026-12-26T21:39Z blocked: Waiting for Kit 33 to land on main after its full runs. Compare the two Store files with 2bf558da3 at landing.
