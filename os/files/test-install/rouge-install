@@ -555,13 +555,13 @@ def lvm_member(node):
 
 def partition_types(seq):
     """{number: type} of the disk's table, or None when it cannot be read."""
-    r = sh("sfdisk", "--json", seq, check=False, limit=READ_SECONDS)
-    if r.returncode:
-        return None
     try:
+        r = sh("sfdisk", "--json", seq, check=False, limit=READ_SECONDS)
+        if r.returncode:
+            return None
         return {int(re.search(r"(\d+)$", p["node"]).group(1)): p["type"].upper()
                 for p in json.loads(r.stdout)["partitiontable"]["partitions"]}
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ToolHung, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -1095,7 +1095,7 @@ def btrfs_super(node):
             os.close(fd)
     try:
         b = limited(node, read_it)
-    except OSError:
+    except (OSError, ToolHung):
         return None
     if len(b) != 4096 or b[0x40:0x48] != b"_BHRfS_M":
         return None
@@ -1746,7 +1746,9 @@ def plan_for(o, arch):
     running = running_disks()
     t = describe(o["disk"])
     if o["swap"] is None:
-        o["swap"] = swap_for(memory_bytes(), t["size"])
+        # A target that is refused for its kind has no size: check_target
+        # says what it is.
+        o["swap"] = swap_for(memory_bytes(), t.get("size", 0))
     ok, why = check_target(t, running, o["swap"])
     if not ok:
         journal(f"refused {o['disk']}: {why}; exclusive opens: {t.get('exclusive')}")

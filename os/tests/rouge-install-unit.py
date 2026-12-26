@@ -179,6 +179,34 @@ ok, why = ri.check_target(disk(trees["sdb"], sector=None), RUN)
 check("refused: the sector size cannot be read", not ok and "sector" in why, why)
 
 SDB = trees["sdb"]
+# The command's own way to the refusal, with no size of swap asked for: the
+# kind of the target is told, though nothing else can be asked of it. (The
+# facts are what describe returns for these: it ends at the kind.)
+kept = ri.describe, ri.running_disks, ri.check_image, ri.memory_bytes
+ri.running_disks, ri.check_image, ri.memory_bytes = lambda: {"sda"}, lambda o, arch: {}, lambda: 16 << 30
+for what, s_, want in (("a partition", refuse_trees["a partition"][0], "is a partition"),
+                       ("a loop device", refuse_trees["loop0"][0], "is a loop device"),
+                       ("a device-mapper device", refuse_trees["dm-0"][0], "is a device-mapper device")):
+    ri.describe = lambda path, s_=s_: ri.block_facts(s_)
+    try:
+        ri.plan_for({"disk": "/dev/x", "swap": None}, "x86_64")
+        why = "allowed"
+    except Exception as e:  # noqa: BLE001
+        why = ri.why_refused(e, "/dev/x")[0]
+    check(f"the command says why it refuses {what}", want in why, why)
+ri.describe, ri.running_disks, ri.check_image, ri.memory_bytes = kept
+# A tool that does not answer while the disk is described ends in no facts,
+# not in a failure that would hide the reason.
+kept_sh = ri.sh
+
+
+def hangs(*a, **k):
+    raise ri.ToolHung("sfdisk did not answer")
+
+
+ri.sh = hangs
+check("a table that sfdisk does not answer about is one that cannot be read", ri.partition_types("/dev/x") is None)
+ri.sh = kept_sh
 check("exactly 24 GiB may be erased", ri.check_target(disk(SDB, size=24 << 30), RUN)[0])
 for name, t, running, want in (
         ("the running disk unknown: refused", disk(SDB), set(), "cannot be told"),

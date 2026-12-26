@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import pty
+import re
 import subprocess
 import time
 
@@ -302,11 +303,19 @@ def main():
     one, other = listing(target) if rc == 0 else {}, listing(names["i9-c"]) if rc == 0 else {}
     differ = sorted(k for k in set(one) & set(other) if one[k] != other[k])
     # A few of the repository's objects are of one installation alone (their
-    # names are their contents' digests); their modes are like the others'.
+    # names are their contents' digests), and so are some of the folders that
+    # hold the metadata's room, one a chunk: the two disks differ in size.
+    # Their modes are like the others'.
     alone = sorted(set(one) ^ set(other))
-    odd = [k for k in alone if "/composefs/objects/" not in k or {**one, **other}[k] != "100644 0:0"]
+
+    def expected(k):
+        mode = {**one, **other}[k]
+        return ("/composefs/objects/" in k and mode == "100644 0:0"
+                or re.fullmatch(r"p2:metadata-room/\d+", k) is not None and mode == "40755 0:0")
+
+    odd = [k for k in alone if not expected(k)]
     say("the same modes as the command's", rc == 0 and len(one) > 100 and not differ and not odd and len(alone) < 20,
-        f"status {rc}; {len(one)} and {len(other)} files; {len(alone)} objects of one alone; differing: "
+        f"status {rc}; {len(one)} and {len(other)} files; {len(alone)} of one alone; differing: "
         f"{[(k[:120], one.get(k), other.get(k)) for k in (differ + odd)[:8]]} {'' if rc == 0 else text}")
 
 
