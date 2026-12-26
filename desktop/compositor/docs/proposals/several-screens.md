@@ -1,8 +1,8 @@
 # Several screens
 
-Design for task T985, accepted by the coordinator on 2026-12-23. Step 1 of section 10 is being built,
-in three parts, of which the first two are built; nothing else here is built. It is the base that T121 (screens do not flash) and T122
-(layouts remembered for each monitor) stand on.
+Design for task T985, accepted by the coordinator on 2026-12-23. Step 1 of section 10 is built;
+nothing else here is. It is the base that T121 (screens do not flash) and T122 (layouts remembered for
+each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
 macOS, where the connected monitors don't flash when plugging in a new one."
@@ -52,9 +52,10 @@ last empty pass, the start of the pass, the overdue callbacks' timer, when a pas
 the blur's timer, the last refresh, the frame log, the space kept for the shell (two), the last usable
 area, the rounded corners, the arrow's picture, the apps' share of the damage and the grips' tints.
 
-- **The backend's own** stay in the backend, to be put together in one struct each: in `Udev` the
-  output of the card, the connector, the mode's size, the flip in flight, its watchdog, and the blur's
-  and the shrunk picture's cache. The headless backend has the same.
+- **The backend's own** stay in the backend, together in one struct, each backend's `Head`: in
+  `Udev` the output of the card, the connector, the mode's size, the flip in flight, its watchdog, and
+  the blur's and the shrunk picture's cache. The headless backend has the same kind of thing. There is
+  one `head` today.
 - **Three hold what the last frame showed,** whichever screen it was for, so a second screen drawn in
   turn would overwrite them. They stay where they are until step 2:
   - how each window's corners were cut (`round_shown`): a frame of one screen would mark a new cut as
@@ -305,13 +306,24 @@ times are those of before it, but for one. Rounded windows on the card's painter
 they took 5.72, slower in all five runs, so a real difference. To be looked at in part 3 once
 `ScreenId::ONLY` is gone; the likely place is a lookup inside a loop over windows.
 
-**Left for part 3:**
+**Part 3** finished step 1. `Comp::output` is gone, and a screen's frames are told which screen from
+the event that starts them to the last callback. `ScreenId::ONLY` is left where a screen is made or
+asked for by name (screens.rs), and where the card's backend makes its one head.
 
-- `ScreenId::ONLY`, wherever a caller in `state.rs`, `render.rs`, `udev.rs` and `backend.rs` is not
-  told a screen yet.
-- `Comp::output` goes; the screen's struct has its output already.
+**Right with one screen, and to be changed in step 2:**
+
 - `keep()` in leaving.rs takes an empty area when its screen is gone (`unwrap_or_default`). With real
   screens that is to be a refusal.
+- `each_surface` in scale.rs walks every window and tells it the scale of the one screen asked about.
+  With two, a change of one screen's scale would tell the other's windows the wrong one: it must ask
+  each window's own screen.
+- `refresh_factors` gives every client the factor of the main screen's scale. The same holds.
+- `dismiss_popups` closes the popups of every screen, and `set_scale` changes one screen. Whether a
+  popup on another screen is to go too is to be said.
+- The backends' methods reach their one `head`. With more, each is told which.
+- `screen_at`, `window_screen`, `surface_screen`, `pointer_screen` and `main_screen` all answer with
+  the one screen. Each needs its real answer, `surface_screen` by looking through every screen's layer
+  surfaces.
 
 The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
 is chosen in one function.
