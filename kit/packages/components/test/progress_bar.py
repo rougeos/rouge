@@ -48,9 +48,11 @@ def check(name, ok, seen):
         failures.append(name)
 
 
-def record(a, act, span):
-    """The frames drawn over `span` seconds from `act`: (ms, {id: rect})."""
-    a.inspect.idle(5)
+def record(a, act, span, is_looping=False):
+    """The frames drawn over `span` seconds from `act`: (ms, {id: rect}). A loop never comes to
+    rest, so while one runs there is no idle to wait for."""
+    if not is_looping:
+        a.inspect.idle(5)
     time.sleep(0.2)
     a.inspect.call("lists", record=True)
     act()
@@ -94,7 +96,7 @@ def shares(a):
     if [w for _, w in updates] != [40, 80, 120, 160, 200, 240]:
         check("share.even", False, {"updates seen": updates})
         return
-    first = next((fill for t, fill, _ in s if t >= updates[0][0] + 40), None)
+    first = at(s, updates[0][0] + 40)
     check("share.first", first == 40, {"fill 40 ms after": first})
     start, end = updates[1][0] + 50, updates[-1][0] + 800
     gains = [(round(t - updates[0][0]), round(at(s, t + 100) - at(s, t), 2)) for t in range(int(start), int(end), 25)]
@@ -142,20 +144,22 @@ def visible(n):
 
 
 def outside_ends(a, name):
-    """Pixels just outside the track's round ends that are not the white around it."""
+    """Pixels beside and at the corners of the track's round ends that are more than the white
+    around it and the soft edge of the track's own tint (blue 244 at a corner; a segment drawn
+    there, unclipped, has none or little)."""
     path = os.path.join(OUT, name)
     a.inspect.call("snapshot", path=path)
     rows = C.read_png(path)[2]
     x, y, w, h = a.inspect.drawn("bar")["bounds"]
     s = 1  # the session's scale
     points = [(x - 2, y + 3), (x + w + 1, y + 3), (x, y), (x, y + h - 1), (x + w - 1, y), (x + w - 1, y + h - 1)]
-    return [(px, py, list(rows[int(py * s)][int(px * s)][:3])) for px, py in points if min(rows[int(py * s)][int(px * s)][:3]) < 245]
+    return [(px, py, list(rows[int(py * s)][int(px * s)][:3])) for px, py in points if min(rows[int(py * s)][int(px * s)][:3]) < 225]
 
 
 def unknown(a):
     a.action("unknown")
     time.sleep(0.5)
-    frames = record(a, lambda: None, 4.0)
+    frames = record(a, lambda: None, 4.0, is_looping=True)
     frames = [(t, n) for t, n in frames if "bar" in n and "bar-first" in n]
     span = (frames[-1][0] - frames[0][0]) if frames else 0
     empty = longest(frames, lambda n: visible(n) < 16)
