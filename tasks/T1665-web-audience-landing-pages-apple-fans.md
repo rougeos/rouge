@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T13:26Z
+updated: 2026-12-26T13:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -86,3 +86,7 @@ Questions for Sign-Off:
   - Subscription Fatigue -> Local-First & Self-Hosting: highlight local SQLite apps, equal offline setup, self-hostable sync and open restic backups.
   - Digital Minimalism & Calm Tech: lead with classic pre-Liquid-Glass clarity, zero OS ads and the Five Hard Guarantees ('nothing runs unseen').
   - Right to Repair & EU Ecodesign (Jul-Sep 2026): pair Framework 13 sleep reference and Certified Hardware with hardware longevity.
+- 2026-12-26T13:27Z Owner update (2026-12-26) on gaming and recurring trend radar:
+  - Researched how Omarchy 4.6 runs Fortnite: Epic Games launched an official Fortnite Linux beta (Dec 2026) via Proton + Easy Anti-Cheat (EAC) Linux v2 — no kernel module; requires Secure Boot + TPM 2.0 + signed/locked-down kernel + IOMMU + disabled kexec + scoped service (even SteamOS lacks Secure Boot/TPM attestation today).
+  - Because Rouge's verified-boot + TPM 2.0 + Nvidia-day-one architecture already matches EAC Linux v2's core security stack, PC gaming + dedicated Game Mode (D182 / T274) shifts from 'avoid' to a major candidate landing page (/for/gaming) once OS and Kit verify EAC Linux v2 compatibility and Game Mode — while staying honest about non-EAC kernel anti-cheat games (e.g. Valorant).
+  - Flagged to os-coordinator and kit-coordinator via agentcom; scheduled weekly Monday trend & trending-projects radar.
