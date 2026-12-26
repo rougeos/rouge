@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New, for the setup program only. The first account of a new computer: `useFirstAccount` in
+  `@rouge-kit/system/first-account`** (T1817;
+  [README](../packages/system/README.md#the-first-account-for-the-setup-program), and
+  [its page](proposals/first-account.md) with an example and every way it can end). One operation from the password
+  to the signed-in person. Its state holds the moves that are possible there.
+  - `fakeFirstAccount` in `@rouge-kit/system/first-account/testing` runs the same operation with the answers you
+    list: `fake(useAccountSetup, setup.useFirstAccount)` on a canvas entry.
+  - The sign-in at its end is not in the image yet.
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is

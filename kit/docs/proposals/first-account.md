@@ -1,7 +1,7 @@
 # The first account of a new computer, in one operation
 
-**State: a proposal, nothing built** (T1817, 2026-12-26). OS and Apps have agreed to it; what they
-answered is at the end. The code goes to outside readers.
+**State: agreed and built, not tried on the image yet** (T1817, 2026-12-26). What OS and Apps answered is at the end.
+The code is `packages/system/src/firstAccountOperation.ts`.
 
 For the setup program of a new computer ([D528](../../../decisions/D528-first-setup-handoff.md), T497, T1757). The
 account service's side is on `main` ([spec 26](../../../specs/26-account-service.md), section 6.9), but for the last
@@ -87,8 +87,9 @@ export function useFirstAccount(): FirstAccount;
   that has passed do nothing. A second press sends nothing.
 - **A late answer changes nothing.** Each `create` has a connection of its own. Once it is left, nothing that comes on
   it is read.
-- **Nothing that changes something is sent twice.** Only `state` is asked again by itself, since it is a read: every
-  second, for 30 s, while the service does not answer. After that the person asks.
+- **Nothing that changes something is sent twice.** Only `state` is asked again by itself, since it is a read: a
+  second after each try with no answer, for 30 s. After that the person asks. In `over`, where no person can, it goes
+  on until there is an answer.
 
 ### A page of the setup
 
@@ -276,7 +277,8 @@ const setup = fakeFirstAccount({
 
 ## The checks
 
-In `packages/system/test/firstAccount.test.mjs`, in Node, over a real socket. Each is seen to fail with its fault first.
+In `packages/system/test/firstAccount.test.mjs`, in Node. The rows run over a real socket and over the stand-in. What
+hangs on the order of things runs over connections that the test holds by hand. Each was seen to fail with its fault.
 
 | Name | What it holds | The fault put back |
 | --- | --- | --- |
@@ -288,7 +290,7 @@ In `packages/system/test/firstAccount.test.mjs`, in Node, over a real socket. Ea
 | `the_sign_in_follows_on_the_same_connection` | Its line and the password's bytes, counted as bytes, in one piece | Its length counted in characters |
 | `a_refusal_before_a_reset_is_read` | The service answers and closes with bytes unread, as it does for a refused name | The connection's error taken first |
 | `lines_cut_anywhere` | An answer in pieces, two in one, one too long, a word not known | Each piece read as a line |
-| `no_secret_is_told` | In every row, neither secret is in the log, an error's text or the folder | The answer's line logged |
+| `no_secret_is_told` | At each stage, whatever line comes there, neither secret is in what is logged | The answer's line logged |
 
 **On the image**, with T1757's test:
 
@@ -308,13 +310,13 @@ The full 30 minutes are run nowhere: the service's own test has them shortened, 
 **With OS**, its coordinator, 2026-12-26. Way (a) too.
 
 1. The answer `not-new` ends the setup, whoever hears it, when no sign-in is under way. One that is under way ends the
-   setup itself. So after a lost connection past `confirm` the program asks `state` until it is answered, and needs no
-   way of its own to end.
+   setup itself. So when `signin` loses its connection the program asks `state` until it is answered, and needs no way
+   of its own to end.
 2. The setup's unit has `LimitCORE=0`, no `KIT_` trace and no `KIT_INSPECT`. The image's test reads all three from the
    running process.
-3. `signin` speaks as the sign-in screen's request does: `{"step":"checking"}`, and last `{"answer":…}`. One file in
-   `os/accounts` will have every line that this socket says. The service's unit tests and ours both read it, so that
-   the stand-in cannot drift from the service.
+3. `signin` speaks as the sign-in screen's request does: `{"step":"checking"}`, and last `{"answer":…}`. One file,
+   `os/accounts/first-account.jsonl`, has every line that this socket says. The service's unit tests and ours both
+   read it, so that the stand-in cannot drift from the service.
 
 **With Apps**, its coordinator, 2026-12-26.
 
