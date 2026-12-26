@@ -221,10 +221,11 @@ fn mount_top_errno(user: &str) -> Result<PathBuf, (Option<i32>, String)> {
 /// `mount_top` for a sign-in (task T1621). A folder whose log cannot be
 /// played back does not mount: the log is then set aside, once, and the
 /// folder opens as at its last commit, without what was written after it.
-/// `mark` is run before that, to keep that the person is to be told.
-pub fn mount_top_at_sign_in(user: &str, mark: impl FnOnce() -> Res<()>) -> Res<PathBuf> {
+/// `mark` is run before that, to keep that the person is to be told. Returns
+/// where it is mounted and whether the log was set aside.
+pub fn mount_top_at_sign_in(user: &str, mark: impl FnOnce()) -> Res<(PathBuf, bool)> {
     let failed = match mount_top_errno(user).or_else(|_| mount_top_errno(user)) {
-        Ok(top) => return Ok(top),
+        Ok(top) => return Ok((top, false)),
         Err(e) => e,
     };
     // Not what a lack of room or memory, an interruption or a device in use
@@ -233,13 +234,13 @@ pub fn mount_top_at_sign_in(user: &str, mark: impl FnOnce() -> Res<()>) -> Res<P
     if failed.0.is_none_or(|e| passing.contains(&e)) || !set_log_aside(user, &failed.1, mark)? {
         return Err(failed.1);
     }
-    mount_top(user)
+    Ok((mount_top(user)?, true))
 }
 
 /// The log of `user`'s folder set aside, where it is what keeps the folder
 /// from mounting: the file system has one, and mounts without playing it
 /// back. False, with nothing written, otherwise.
-fn set_log_aside(user: &str, failed: &str, mark: impl FnOnce() -> Res<()>) -> Res<bool> {
+fn set_log_aside(user: &str, failed: &str, mark: impl FnOnce()) -> Res<bool> {
     let dev = crate::dm::node(&dm_name(user)?)?;
     let Some((log_root, generation)) = log_of(&dev)? else { return Ok(false) };
     let flags = libc::MS_RDONLY | libc::MS_NODEV | libc::MS_NOSUID;
@@ -247,7 +248,7 @@ fn set_log_aside(user: &str, failed: &str, mark: impl FnOnce() -> Res<()>) -> Re
         return Ok(false);
     }
     unmount_top(user)?;
-    mark()?;
+    mark();
     eprintln!("{user:?}: the folder's log cannot be played back and is set aside: the last changes may be missing \
                (log_root {log_root}, generation {generation}; {failed})");
     crate::util::must("btrfs", &["rescue", "zero-log", &dev])?;
@@ -2107,24 +2108,24 @@ mod tests {
             assert!(mount_top(user).is_err(), "the damaged log did not stop the mount");
             let mut marks = 0;
             if ended_between {
-                assert!(set_log_aside(user, "test", || { marks += 1; Ok(()) }).unwrap());
+                assert!(set_log_aside(user, "test", || marks += 1).unwrap());
                 assert!(!mounts::is_mounted(&stage_of(user)));
                 close(user).unwrap();
                 activate(&disk, user, &vk);
             }
-            mount_top_at_sign_in(user, || { marks += 1; Ok(()) }).unwrap();
+            let (_, set_aside) = mount_top_at_sign_in(user, || marks += 1).unwrap();
+            assert_eq!(set_aside, !ended_between);
             assert_eq!((marks, open_after(user)), (1, (true, false)));
             close(user).unwrap();
             activate(&disk, user, &vk);
-            mount_top_at_sign_in(user, || panic!("set aside again")).unwrap();
+            assert!(!mount_top_at_sign_in(user, || panic!("set aside again")).unwrap().1);
             assert_eq!(open_after(user), (true, false));
             close(user).unwrap();
             let _ = std::fs::remove_dir_all(&images);
         }
     }
 
-    // Task T1621: any other folder that does not open is not written to, nor
-    // is one whose mark cannot be kept.
+    // Task T1621: any other folder that does not open is not written to.
     #[test]
     #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_folder_that_fails_for_another_reason_is_left_byte_for_byte() {
@@ -2133,15 +2134,9 @@ mod tests {
         let user = "t1621n";
         let image = images.join(format!("{user}.home"));
         let (disk, vk) = cut_folder(&images, user);
-        activate(&disk, user, &vk);
-        damage(&crate::dm::node(&dm_name(user).unwrap()).unwrap(), 96);
+        let dev = activate(&disk, user, &vk);
+        damage(&dev, 96);
         close(user).unwrap();
-        let unkept = std::fs::read(&image).unwrap();
-        activate(&disk, user, &vk);
-        let e = mount_top_at_sign_in(user, || Err("no room for the note".into())).unwrap_err();
-        assert_eq!(e, "no room for the note");
-        close(user).unwrap();
-        assert!(std::fs::read(&image).unwrap() == unkept, "written without the mark");
         // The trees' root damaged too: it does not mount without the log
         // either.
         for log in [true, false] {

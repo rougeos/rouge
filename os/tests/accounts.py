@@ -656,6 +656,17 @@ def part_o():
            and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
            and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
            and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
+    cut = b.ag("logcut", "u33", timeout=1200)["result"]
+    record("O33", "A folder whose log cannot be played back opens without it, and the session is told",
+           "a closed folder left as by a power cut, its log damaged: the service is killed once the log is set aside; "
+           "the next sign-in opens the folder with what was committed and without what was only in the log, the "
+           "journal has one line, and /run/rouge/notices/<uid>.json says it, readable by that account and by no other; "
+           "it is gone at sign-out and at the sign-in after",
+           cut.get("opened") == 0 and cut.get("damaged", 0) > 0 and cut.get("held") is True and cut.get("signin") is True
+           and cut.get("files") == [True, False] and cut.get("told") == {"last_changes_lost": True}
+           and cut.get("rights") == [0, True, "0o440"] and cut.get("read_own") == 0 and cut.get("read_other") != 0
+           and len(cut.get("journal", [])) == 1 and cut.get("after_signout") is None
+           and cut.get("after_next_signin") is None, json.dumps(cut))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -3165,7 +3176,7 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 33, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),

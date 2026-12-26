@@ -16,6 +16,9 @@ use std::os::unix::fs::{DirEntryExt, MetadataExt, OpenOptionsExt, PermissionsExt
 use std::path::{Path, PathBuf};
 
 pub const DIR: &str = "/run/rouge/space";
+/// What a session is told of its sign-in (task T1621), one file for each
+/// account that there is something to say to.
+pub const NOTICES: &str = "/run/rouge/notices";
 /// A file whose figures did not change is written again after this long, in
 /// seconds, so that its reader sees it is current.
 const RENEW: u64 = 10;
@@ -427,6 +430,21 @@ impl Files {
         }
         self.say(fault);
     }
+}
+
+/// `<dir>/<uid>.json`, root's, readable by `gid`, saying that the last
+/// changes to the folder may be missing; no file where `lost` is false.
+pub fn notice(dir: &Path, uid: u32, gid: u32, lost: bool) -> std::io::Result<()> {
+    let path = dir.join(format!("{uid}.json"));
+    if !lost {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    std::fs::create_dir_all(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
+    put(&path, gid, json!({"last_changes_lost": true}).to_string().as_bytes())
 }
 
 /// `data` at `path`, readable by `gid` alone beside the owner, in place only

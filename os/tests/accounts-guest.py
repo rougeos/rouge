@@ -36,6 +36,7 @@ import errno
 import hashlib
 import json
 import os
+import pwd
 import random
 import re
 import shutil
@@ -2128,6 +2129,110 @@ def cmd_notes(user, other):
     res["after_next_signin"] = listed()[user]
     signout(user)
     fe("wipe", other)
+    return res
+
+
+def _damage_log(dev):
+    """The tree block at the log's address, every copy of it, overwritten, as
+    the unit test of folder.rs does (task T1621). Returns how many."""
+    with open(dev, "r+b", buffering=0) as f:
+        sb = os.pread(f.fileno(), 104, 64 << 10)
+        fsid, address = sb[32:48], sb[96:104]
+        if address == bytes(8):
+            return 0
+        at, found = 0, 0
+        while block := os.pread(f.fileno(), 1 << 20, at):
+            for o in range(0, len(block) - 4095, 4096):
+                if block[o + 32:o + 48] == fsid and block[o + 48:o + 56] == address:
+                    os.pwrite(f.fileno(), b"Z" * 4096, at + o)
+                    found += 1
+            at += len(block)
+        os.fsync(f.fileno())
+    return found
+
+
+def cmd_logcut(user):
+    """Task T1621: a closed folder whose log cannot be played back, signed in
+    through the root socket; the service killed once the log is set aside."""
+    pw = _account(user)
+    image, cut = f"{IMAGES}/{user}.home", f"/var/tmp/{user}.cut"
+    home = f"/home/{user}/user"
+
+    def signin():
+        return fe("signin", user, env={"PASSWORD": pw})[1]
+
+    signin()
+    with open(f"{home}/old", "w") as f:
+        f.write("old")
+    sh(["sync", "-f", home])
+    with open(f"{home}/last", "w") as f:
+        f.write("last")
+        f.flush()
+        os.fsync(f.fileno())
+    # The image as a power cut now would leave it, put back once closed.
+    sh(["cp", "--sparse=always", image, cut])
+    fe("signout", user)
+    sh(["dd", f"if={cut}", f"of={image}", "bs=1M", "conv=notrunc"], timeout=300)
+    os.unlink(cut)
+    opened = subprocess.run(["cryptsetup", "open", "--type", "luks2", "--key-file=-", image, "ag-logcut"],
+                            input=pw.encode(), capture_output=True, timeout=300)
+    res = {"opened": opened.returncode, "damaged": _damage_log("/dev/mapper/ag-logcut")}
+    sh(["cryptsetup", "close", "ag-logcut"])
+    since = f"@{int(time.time())}"
+
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    with open(PAUSE, "w") as f:
+        f.write(f"signin {user} 1\n")
+    t0 = time.time_ns()
+    first = {}
+    th = threading.Thread(target=lambda: first.update(reply=signin()))
+    th.start()
+    for _ in range(3000):
+        if os.path.exists(PAUSED):
+            break
+        time.sleep(0.05)
+    res["held"] = os.path.exists(PAUSED)
+    sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
+    th.join()
+    note(t0, op="signin", user=user, what="held with the log set aside, then killed")
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    for _ in range(150):
+        if fe("ping", timeout=30)[0]:
+            break
+        time.sleep(0.2)
+
+    reply = signin()
+    res["signin"] = reply.get("ok")
+    uid = pwd.getpwnam(user).pw_uid
+    notice = f"/run/rouge/notices/{uid}.json"
+
+    def told():
+        try:
+            with open(notice) as f:
+                return json.load(f)
+        except OSError:
+            return None
+
+    def read_as(who):
+        return subprocess.run(["cat", notice], user=who, group=who, extra_groups=[], capture_output=True).returncode
+
+    res["files"] = [os.path.exists(f"{home}/old"), os.path.exists(f"{home}/last")]
+    res["told"] = told()
+    st = os.stat(notice) if res["told"] else None
+    res["rights"] = [st.st_uid, st.st_gid == uid, oct(st.st_mode & 0o7777)] if st else None
+    res["read_own"], res["read_other"] = read_as(uid), read_as(65534)
+    res["journal"] = [l for l in sh(["journalctl", "-u", "rouge-accounts.service", "-o", "cat", "--since", since])[1].splitlines()
+                      if "set aside" in l]
+    fe("signout", user)
+    res["after_signout"] = told()
+    signin()
+    res["after_next_signin"] = told()
+    fe("signout", user)
+    fe("wipe", user)
     return res
 
 
@@ -4555,6 +4660,8 @@ def main():
         res = cmd_pam(*args)
     elif cmd == "pam-closing":
         res = cmd_pam_closing(*args)
+    elif cmd == "logcut":
+        res = cmd_logcut(args[0])
     elif cmd == "notes":
         res = cmd_notes(*args)
     elif cmd == "binding":

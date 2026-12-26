@@ -110,8 +110,6 @@ pub trait World {
     fn back(&mut self, user: &str);
     /// The session was shown: this person signed in. Under the lock.
     fn signed_in(&mut self, user: &str);
-    /// An answer with `last_changes_lost` was written. Under the lock.
-    fn told_lost(&mut self, user: &str);
 }
 
 /// Take back what a try did, as far as it says. False where something of it
@@ -227,11 +225,7 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         if !done {
             break 'try_it "frame";
         }
-        let mut answer = json!({"answer": "done"});
-        if reply["last_changes_lost"] == true {
-            answer["last_changes_lost"] = json!(true);
-        }
-        return Some(answer);
+        return Some(json!({"answer": "done"}));
     };
     // The sign-in screen first: it still runs behind, and the rest takes as
     // long as a session takes to stop.
@@ -451,10 +445,6 @@ impl World for System<'_> {
     fn signed_in(&mut self, user: &str) {
         own::screen_shown(user);
     }
-
-    fn told_lost(&mut self, user: &str) {
-        own::lost_was_said(user);
-    }
 }
 
 /// Gone, now or before.
@@ -493,14 +483,6 @@ fn listed(reply: &Value) -> Value {
                                                 "unsaved": u["unsaved"] == true})).collect::<Vec<_>>(),
         "last": last.map_or(Value::Null, |u| u["user"].clone()),
     })
-}
-
-/// The answer of a try to the sign-in screen. What only it can say is kept
-/// until it was written.
-fn answer_screen(w: &mut dyn World, s: &mut impl Write, user: &str, answer: &Value) {
-    if send(s, answer) && answer["last_changes_lost"] == true {
-        w.locked(user, &mut |w| w.told_lost(user));
-    }
 }
 
 fn send(s: &mut impl Write, v: &Value) -> bool {
@@ -587,7 +569,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
             });
             if let Some(answer) = answer {
                 if !check::ended(leader.as_raw_fd()) {
-                    answer_screen(&mut System { caller: Some(&s) }, &mut (&s), user, &answer);
+                    send(&mut (&s), &answer);
                 }
                 // Once answered: it is the sign-in screen that asked. The
                 // place is held until it is gone, so that no try after this
@@ -747,10 +729,6 @@ mod tests {
             assert!(self.held);
             self.does("signed in");
         }
-        fn told_lost(&mut self, _: &str) {
-            assert!(self.held);
-            self.does("told");
-        }
     }
 
     fn done(already: bool) -> Value {
@@ -786,27 +764,6 @@ mod tests {
         assert_eq!(steps, ["checking", "starting", "showing"]);
         // Noted before the folder is opened.
         assert_eq!(w.notes[0], Some(Try { user: "u".into(), open: false, started: false, signins: Some(1) }));
-    }
-
-    // Task T1621: what a sign-in has to say is said by the answer "done",
-    // and kept where that answer was not written.
-    #[test]
-    fn a_log_set_aside_is_told_with_done_and_kept_until_that_was_written() {
-        let mut reply = done(false);
-        reply["last_changes_lost"] = json!(true);
-        let (a, mut w, _) = run(fake(reply.clone(), false, ""), &HERE);
-        let a = a.unwrap();
-        assert_eq!(a, json!({"answer": "done", "last_changes_lost": true}));
-        let (mut screen, gone) = UnixStream::pair().unwrap();
-        answer_screen(&mut w, &mut screen, "u", &a);
-        assert_eq!(w.did.last(), Some(&"told"));
-        w.did.clear();
-        drop(gone);
-        answer_screen(&mut w, &mut screen, "u", &a);
-        assert!(w.did.is_empty(), "{:?}", w.did);
-        let (a, w, _) = run(fake(reply, false, "frame"), &HERE);
-        assert_eq!(a.unwrap(), json!({"answer": "failed", "at": "frame"}));
-        assert!(!w.did.contains(&"told"));
     }
 
     #[test]
