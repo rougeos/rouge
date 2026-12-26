@@ -49,8 +49,9 @@ def rects(a):
 
 def run(a):
     # (the axis's place in a rect, its size's place)
-    for area, at, size in (("held", 1, 3), ("own", 1, 3), ("side", 0, 2), ("list", 1, 3)):
-        for edge, row in (("last", 9), ("first", 0)):
+    for area, at, size in (("held", 1, 3), ("own", 1, 3), ("side", 0, 2), ("list", 1, 3), ("virtual", 1, 3)):
+        # The virtual list has six rows.
+        for edge, row in (("last", 5 if area == "virtual" else 9), ("first", 0)):
             a.action(f"show-{area}-{row}")
             a.inspect.idle(5)
             r = rects(a)
@@ -77,7 +78,7 @@ def run(a):
 
 def main():
     # On macOS the renderer chooses what draws, as in the other checks there.
-    a = App(bundle=os.path.join(HERE, "app", "dist", "revealPadding.mjs"), size="640x720",
+    a = App(bundle=os.path.join(HERE, "app", "dist", "revealPadding.mjs"), size="640x840",
             painter="shipped" if sys.platform == "darwin" else "cpu")
     try:
         a.wait_first_frame()

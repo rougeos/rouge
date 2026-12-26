@@ -1,10 +1,11 @@
 // Scroll areas whose content has padding, for the check that bringing the first or the last row
 // into view keeps that padding in sight (test/reveal_padding.py, T1628): 12 points around the rows,
 // given by a box that holds them inside the area (`held`), by the area itself (`own`), and by a box
-// in an area that scrolls sideways (`side`). And a template list padded the same (`list`), an area
+// in an area that scrolls sideways (`side`). And a template list and a virtual list padded the same (`list`,
+// `virtual`), an area
 // too short for a row and the padding twice (`tight`), and `held` taken to an offset it is given.
 import { useRef, type FC } from "react";
-import { native, render, TemplateList, type HostNode } from "@rouge-kit/react";
+import { native, render, TemplateList, VirtualList, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "../../src/index.ts";
 
@@ -15,6 +16,8 @@ import { Column, Row } from "../../src/index.ts";
 const ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const AREAS = ["held", "own", "side"] as const;
 const RECORDS = ROWS.map((n) => ({ id: String(n) }));
+/** Few enough that every row of the virtual list is built wherever it is. */
+const FEW = ROWS.slice(0, 6);
 
 //
 // Style.
@@ -59,6 +62,13 @@ const Side = tiwi.scroll`
 `;
 
 const List = tiwi(TemplateList<{ id: string }>)`
+  w-[200px]
+  h-[96px]
+  shrink-0
+  py-3
+`;
+
+const Virtual = tiwi(VirtualList<number>)`
   w-[200px]
   h-[96px]
   shrink-0
@@ -117,6 +127,10 @@ const App: FC = () => {
           <Button key={`list-${n}`} testID={`show-list-${n}`} role="button" aria-label={`show list ${n}`}
             onPress={() => native.show(list.current!, { visible: String(n) })} />
         ))}
+        {[5, 0].map((n) => (
+          <Button key={`virtual-${n}`} testID={`show-virtual-${n}`} role="button" aria-label={`show virtual ${n}`}
+            onPress={() => native.reveal(rows.current.get(`virtual-${n}`)!)} />
+        ))}
         <Button testID="show-tight-5" role="button" aria-label="show tight 5" onPress={() => native.reveal(rows.current.get("tight-5")!)} />
         <Button testID="offset-held" role="button" aria-label="offset held" onPress={() => native.show(held.current!, { offset: 30 })} />
       </Buttons>
@@ -130,6 +144,8 @@ const App: FC = () => {
         </Across>
       </Side>
       <List testID="list" listRef={list} items={RECORDS} keyField="id" rowHeight={24} row={(r) => <Line testID={`list-${r.id}`} />} />
+      <Virtual testID="virtual" items={FEW} rowHeight={24} getKey={(n) => n}
+        renderRow={(n) => <Line testID={`virtual-${n}`} ref={keep(`virtual-${n}`)} />} />
       <Tight testID="tight">{lines("tight")}</Tight>
     </Layout>
   );
