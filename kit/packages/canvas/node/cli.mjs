@@ -22,6 +22,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const KIT = resolve(here, "../../..");
 export const APP = join(KIT, "apps/canvas");
 
+// On a Mac too, the canvas shows our own menus, not the system's: our design is judged here
+// (docs/proposals/system-menus.md). Set before anything starts, so the commands below take it.
+process.env.KIT_SYSTEM_MENUS ??= "0";
+
 const argv = process.argv.slice(2);
 // The control API's commands: start a headless canvas, look, measure, adjust (control/cli.mjs;
 // kit/apps/canvas/AGENTS.md).
@@ -84,10 +88,6 @@ switch (cmd) {
       dev: join(APP, "src/main.tsx"),
       css: join(APP, "src/app.css"),
       size: opts.size ?? "1280x800",
-      // The agent canvas's window is fitted to the stage, which may be smaller than kit's
-      // default minimum (420 by 400): on Linux a window is never made smaller than the minimum it
-      // states (kit/docs/shell-surfaces.md, minSize), so it states the smallest (T410).
-      ...(process.env.KIT_CANVAS_MODE === "agent" ? { minSize: [1, 1] } : {}),
       devOptions: {
         canvasFolders: folders,
         // Fast Refresh for the canvas itself, the framework's components and every shown folder.

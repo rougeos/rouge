@@ -6,7 +6,6 @@ export const strings = {
   newMessage: "New Message",
   details: "Details",
   message: "Message",
-  send: "Send",
   you: "You",
   thread: "Messages",
   noMatches: "No Matches",

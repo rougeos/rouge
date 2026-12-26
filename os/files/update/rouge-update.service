@@ -11,3 +11,6 @@ Type=oneshot
 # --auto (T265, D185): a version this machine went back from is skipped,
 # and nothing only a person may decide is done.
 ExecStart=/usr/bin/rouge-update --auto
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

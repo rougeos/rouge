@@ -16,7 +16,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, blurred, centre, pointer  # noqa: E402
-from behaviour import check, failures, out  # noqa: E402
+from checks import check, failures  # noqa: E402
+from reading import out  # noqa: E402
 
 ROW = re.compile(r"^plain-[in]\d+$")
 
@@ -99,6 +100,7 @@ def press_checks():
             t["blur"] = time.time() * 1000
             with blurred():
                 time.sleep(0.4)
+                t["up"] = time.time() * 1000
                 pointer("up")
                 time.sleep(0.3)
         fr, t0 = frames(a, act, settle=0.5)
@@ -106,10 +108,12 @@ def press_checks():
         # nothing), so the frames before the blur show the pressed look.
         pressed = [shown(f) for f in fr if f["at"] < t["blur"]]
         after = [(round(f["at"] - t["blur"]), shown(f)) for f in fr if f["at"] >= t["blur"]]
-        # A frame is drawn after the blur, and from the first of them on the pressed look is
-        # gone; the release then activates nothing.
-        ok = bool(pressed) and bool(after) and all(c != pressed[-1] for _, c in after)
-        check("blur.press-cancelled-look", ok, {"pressed": pressed[-1:], "after_blur": after[:3]})
+        # A frame is drawn after the blur and before the release, and from the first of them on the
+        # pressed look is gone; the release then activates nothing. With none before the release,
+        # the window did not lose the focus: a fault of the session, not of the app.
+        release = round(t["up"] - t["blur"])
+        ok = bool(pressed) and bool(after) and after[0][0] < release and all(c != pressed[-1] for _, c in after)
+        check("blur.press-cancelled-look", ok, {"pressed": pressed[-1:], "after_blur": after[:3], "release": release})
         time.sleep(0.3)
         check("blur.press-cancelled-no-activation", out(a, "presses") == before, [before, out(a, "presses")])
     finally:

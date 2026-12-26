@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""tools/decisions: the index of the decision records against the records themselves.
+
+    python3 tools/decisions [FOLDER]        run it before you commit a record
+
+decisions/README.md has one row for each record: the title, the state and the date of the record's own
+header. This names every record whose row is missing or says something else, with the row to paste, and
+every header that a YAML reader would refuse. Which group a new row goes in is yours to choose.
+Python 3 standard library only.
+"""
+
+import json
+import pathlib
+import re
+import sys
+
+STATES = ("decided", "refined", "superseded")
+SHOWN = ("id", "title", "status", "date")
+
+
+def is_yaml(value):
+    """Whether a value on one line is YAML as our headers use it: a list, a text in quotation marks, or
+    a bare text with nothing in it that YAML reads as its own."""
+    if value.startswith('"'):
+        try:
+            return isinstance(json.loads(value), str)
+        except ValueError:
+            return False
+    if value.startswith("["):
+        return bool(re.fullmatch(r"\[[\w, ]*\]", value))
+    return not re.search(r"^[\]{}>|*&!%@`#,'?-]|:( |$)| #", value)
+
+
+def header(text):
+    """The fields at the top of a record, and the lines there that are not YAML."""
+    block = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    fields, wrong = {}, []
+    for line in block[1].split("\n") if block else []:
+        field = re.fullmatch(r"(?:(\w+):|  -)(?: +(.*?))? *", line)
+        value = (field and field[2]) or ""
+        if not field or not is_yaml(value):
+            wrong.append(line)
+        if field and field[1]:
+            fields[field[1]] = json.loads(value) if value.startswith('"') and is_yaml(value) else value
+    return fields, wrong
+
+
+def faults(folder):
+    lines = (folder / "README.md").read_text("utf-8").splitlines()
+    rows = {}
+    for line in lines:
+        if found := re.match(r"\| \[D\d+\]\((.*?)\)", line):
+            rows.setdefault(found[1], []).append(line)
+    for file in sorted(folder.glob("D*.md")):
+        name, own = file.name, rows.pop(file.name, [])
+        fields, wrong = header(file.read_text("utf-8"))
+        for line in wrong:
+            yield f"{name}: this line of its header is not YAML (a text with a colon in it goes in quotation marks):\n{line}"
+        if missing := [field for field in SHOWN if not fields.get(field)]:
+            yield f"{name}: its header has no {', '.join(missing)} (decisions/README.md, Format)"
+            continue
+        if fields["id"] != f"D{int(name[1:4])}":
+            yield f"{name}: its header says it is {fields['id']}"
+        if fields["status"] not in STATES:
+            yield f"{name}: its state is \"{fields['status']}\", which is none of {', '.join(STATES)}"
+        row = f"| [{fields['id']}]({name}) | {fields['title']} | {fields['status']} | {fields['date']} |"
+        if not own:
+            yield f"{name}: not in the index of decisions/README.md. Its row:\n{row}"
+        elif len(own) > 1:
+            yield f"{name}: {len(own)} rows in the index of decisions/README.md. The one to keep:\n{row}"
+        elif own[0] != row:
+            yield f"{name}: its row in decisions/README.md is not what its header says. It is:\n{own[0]}\nIt should be:\n{row}"
+    for name in rows:
+        yield f"{name}: a row in decisions/README.md, and no such record"
+
+
+def main():
+    folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parents[1] / "decisions"
+    found = list(faults(folder))
+    print("\n\n".join(found) if found else f"{len(list(folder.glob('D*.md')))} records, each with its row.")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

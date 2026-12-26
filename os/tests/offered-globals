@@ -1,0 +1,57 @@
+rouge-offered-globals 1
+# What the compositor offers, one Wayland global a line (tasks T611, T699;
+# os/docs/apps.md). Every build holds this list against the running image
+# (integrity G21) and, with no image, against the compositor's own table at
+# the commit the image is built from (os/tools/offered-globals-check).
+#
+#   name | who | ruled | present | version
+#
+# who      all       every program, an app in a sandbox included
+#          programs  every program but an app in a sandbox
+#          shell     the shell's own pieces only
+# ruled    the decision that says so (decisions/); "open" while the question
+#          is asked; "not ruled" where the owner has not ruled, with the
+#          task that added it.
+# present  always, or optional where the reason stands above the line.
+# version  the highest version anyone has looked at. A new version can bring
+#          new requests: a higher one fails G21, a lower one passes. "-" for
+#          the shell's, which no check reads.
+
+wl_compositor                           | all      | D190              | always   | 6
+wl_subcompositor                        | all      | D190              | always   | 1
+wl_shm                                  | all      | D190              | always   | 2
+wl_seat                                 | all      | D190              | always   | 10
+xdg_wm_base                             | all      | D190              | always   | 7
+# Offered only with a real graphics card (desktop/compositor/src/state.rs),
+# which the test's virtual machine has not. The version is the one in the
+# source of the pinned Smithay (ffdc374).
+zwp_linux_dmabuf_v1                     | all      | D190              | optional | 6
+
+xdg_activation_v1                       | all      | D240              | always   | 1
+wl_data_device_manager                  | all      | open (T781)       | always   | 3
+rouge_material_manager_v1               | all      | D240              | always   | 2
+zwp_pointer_gestures_v1                 | all      | D240              | always   | 3
+wp_presentation                         | all      | D240              | always   | 2
+wl_output                               | all      | D240              | always   | 4
+zxdg_output_manager_v1                  | all      | D240              | always   | 3
+wp_fractional_scale_manager_v1          | all      | D240              | always   | 1
+wp_viewporter                           | all      | D240              | always   | 1
+wp_cursor_shape_manager_v1              | all      | D240              | always   | 2
+zxdg_decoration_manager_v1              | all      | D240              | always   | 2
+org_kde_kwin_server_decoration_manager  | all      | D240              | always   | 1
+rouge_window_shape_manager_v1           | all      | D240              | always   | 4
+xdg_session_manager_v1                  | all      | D242              | always   | 1
+xdg_wm_dialog_v1                        | all      | open (T1541)      | always   | 1
+zxdg_exporter_v2                        | all      | open (T1541)      | always   | 1
+zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
+
+zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
+rouge_popup_exit_manager_v1             | programs | not ruled (T769)  | always   | 1
+# The protocol's own rule: an app in a sandbox makes no sandbox. Without this
+# one Flatpak gives an app the ordinary socket and says nothing.
+wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
+rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
+
+zwlr_layer_shell_v1                     | shell    | not ruled         | always   | -
+rouge_painter_manager_v1                | shell    | not ruled         | always   | -
+ext_idle_notifier_v1                    | shell    | D184              | always   | -

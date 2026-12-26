@@ -1,0 +1,843 @@
+//! The lock (T1360; docs/proposals/lock-and-sign-in.md, section 4). Whether
+//! the screen is locked is a state of the compositor, and of nobody else.
+//!
+//! - **The order settles it.** From the moment of the order on no client has
+//!   the keyboard or the pointer (`Lock::is_shut`). The drawing follows, on the
+//!   compositor's own clock, whatever the clients do.
+//! - **The cover** is a plain color and a padlock, drawn here from no client's
+//!   picture. While locked the desktop is not drawn at all (render.rs,
+//!   `covered`), so that nothing of it can be seen through anything.
+//! - **"Locked" is said** once a frame with the cover alone was on the screen
+//!   (`Lock::is_said`), or with no screen of ours to show one on.
+//! - **Every start is a locked one**, after a crash too, with nothing written
+//!   down about it. The first may open once: the sign-in leaves a permission
+//!   for it (`Permit`).
+//! - **Who had the keyboard** is kept as it is while a layer surface holds it
+//!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
+//!
+//! Nothing here opens the lock but `Event::Right`. Until the password is asked
+//! for (step 3 of the page), only the test tool says that (control.rs).
+//! What is typed while locked is written nowhere, not even how many keys.
+
+use std::{
+    io::Read,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use smithay::{
+    backend::{
+        allocator::Fourcc,
+        input::{ButtonState, InputTime, KeyState},
+        renderer::{
+            element::{Id, memory::MemoryRenderBuffer},
+            utils::CommitCounter,
+        },
+    },
+    input::pointer::{ButtonEvent, CursorImageStatus},
+    reexports::{
+        calloop::{
+            RegistrationToken,
+            timer::{TimeoutAction, Timer},
+        },
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
+    utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
+};
+
+use crate::screens::{SCREENS_MAX, ScreenId};
+use crate::state::{Comp, KeyFate};
+
+/// How long the cover takes to come over the desktop, and to go. (The moves of
+/// the approved look come with step 9 of the page, in the same times.)
+pub const LOCKING: Duration = Duration::from_millis(1200);
+pub const OPENING: Duration = Duration::from_millis(1000);
+
+/// The cover's color.
+pub const COLOR: [f32; 4] = [0.06, 0.06, 0.07, 1.0];
+/// The padlock's: white, this strong. And its side, in points.
+const PADLOCK: f64 = 0.7;
+const SIDE: f64 = 48.0;
+
+/// A permission further ahead than this is a mistake of whoever wrote it.
+const PERMIT_MAX: Duration = Duration::from_secs(60);
+
+/// Where the lock stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stage {
+    Open,
+    /// The cover comes over the desktop. It is locked already.
+    Locking,
+    Locked,
+    /// The cover goes. It is open already.
+    Opening,
+}
+
+/// What happens to it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Event {
+    /// Somebody asks for the lock.
+    Order,
+    /// The machine is about to sleep.
+    Sleep,
+    /// Another session comes to the front.
+    Away,
+    /// Ours comes to the front, at its start or again: the next frame is the
+    /// screen's first.
+    Front,
+    /// The right password was given.
+    Right,
+    /// The time of the move is over.
+    MoveOver,
+}
+
+impl Stage {
+    /// The table of the page. (The permission to open is not in it: `Lock::on`.)
+    fn after(self, event: Event) -> Stage {
+        use {Event::*, Stage::*};
+        match (self, event) {
+            (Open, Order) => Locking,
+            // No move back: the cover is there at once.
+            (Opening, Order) => Locked,
+            (Locking | Locked, Order) => self,
+            (_, Sleep | Away) => Locked,
+            // The screen's first frame is the cover.
+            (Locking, Front) => Locked,
+            (Open | Locked | Opening, Front) => self,
+            (Locking | Locked, Right) => Opening,
+            (Open | Opening, Right) => self,
+            (Locking, MoveOver) => Locked,
+            (Opening, MoveOver) => Open,
+            (Open | Locked, MoveOver) => self,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Open => "open",
+            Stage::Locking => "locking",
+            Stage::Locked => "locked",
+            Stage::Opening => "opening",
+        }
+    }
+}
+
+/// How the compositor starts (`--start`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Start {
+    /// Locked, but for the permission. The rule on a screen.
+    Locked,
+    /// Open, and locked by an order alone: not by a sleep, nor by another
+    /// session in front. For a session that nothing could open again, as there
+    /// is no password yet, and for the checks. It goes with step 3.
+    Open,
+}
+
+impl Start {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "locked" => Some(Start::Locked),
+            "open" => Some(Start::Open),
+            _ => None,
+        }
+    }
+}
+
+/// The permission to open once, without a password: until when, on the clock
+/// that goes on in a sleep.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Permit(Duration);
+
+impl Permit {
+    /// From what the sign-in wrote: the word `none`, or the moment in
+    /// microseconds of CLOCK_BOOTTIME.
+    pub fn parse(text: &[u8], now: Duration) -> Result<Option<Permit>, &'static str> {
+        let text = text.strip_suffix(b"\n").unwrap_or(text);
+        if text == b"none" {
+            return Ok(None);
+        }
+        if text.is_empty() || text.len() > 20 || !text.iter().all(u8::is_ascii_digit) {
+            return Err("it is neither `none` nor a time");
+        }
+        let until = std::str::from_utf8(text).ok().and_then(|t| t.parse().ok()).map(Duration::from_micros).ok_or("its time is too large")?;
+        if until > now.saturating_add(PERMIT_MAX) {
+            return Err("its time is too far ahead");
+        }
+        Ok(Some(Permit(until)))
+    }
+
+    fn is_good(self, now: Duration) -> bool {
+        now < self.0
+    }
+}
+
+/// The permission in the folder that systemd gave this start, if there is one.
+/// It is read once, here: what the file says later is worth nothing.
+pub fn permit_in(dir: &Path) -> Option<Permit> {
+    let read = || -> std::io::Result<Vec<u8>> {
+        // (Never waited for, whatever stands there.)
+        let file = std::fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open(dir.join("permit"))?;
+        let mut text = Vec::new();
+        file.take(64).read_to_end(&mut text)?;
+        Ok(text)
+    };
+    let refused = |why: &str| tracing::warn!("the permission to open is left aside, and the session starts locked: {why}");
+    match read() {
+        Ok(text) => Permit::parse(&text, since_boot()).unwrap_or_else(|why| {
+            refused(why);
+            None
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            refused(&e.to_string());
+            None
+        }
+    }
+}
+
+/// The time since the machine started, its sleeps included.
+pub fn since_boot() -> Duration {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: writes one timespec of ours. The clock is there since Linux 2.6.39.
+    let read = unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    // With no clock no permission is good.
+    if read == 0 { Duration::new(t.tv_sec as u64, t.tv_nsec as u32) } else { Duration::MAX }
+}
+
+pub struct Lock {
+    stage: Stage,
+    /// When this stage began, and how much of the cover was seen then.
+    since: Instant,
+    from: f64,
+    start: Start,
+    permit: Option<Permit>,
+    /// Whether this session has been in front, and whether it is.
+    was_in_front: bool,
+    is_in_front: bool,
+    /// The end of the move.
+    clock: Option<RegistrationToken>,
+    /// Whether a frame has the cover and nothing else: the scene made last, the
+    /// one handed to a screen, and the one that is seen. The last two, and the
+    /// screens there are, are a bit for each screen (`ScreenId::bit`).
+    made: bool,
+    there: u8,
+    queued: u8,
+    seen: u8,
+    /// Whether the log has it that this lock was seen.
+    was_said: bool,
+    cover: Cover,
+}
+
+/// The cover as the next frame has it.
+struct Cover {
+    id: Id,
+    /// Another one for each strength: the renderer draws it again.
+    commit: CommitCounter,
+    strength: f32,
+    /// The padlock, for each number of pixels to a point it was made for: the
+    /// screens may differ, and a new picture is drawn again.
+    padlocks: Vec<(f64, MemoryRenderBuffer)>,
+}
+
+/// The cover over a pass, for the scene (render.rs).
+pub struct CoverDraw<'a> {
+    pub id: &'a Id,
+    pub commit: CommitCounter,
+    /// More than 0; 1: nothing is seen through it.
+    pub strength: f32,
+    pub padlock: Option<&'a MemoryRenderBuffer>,
+    /// The padlock's side in pixels.
+    pub side: i32,
+}
+
+impl CoverDraw<'_> {
+    /// Nothing under it is to be drawn.
+    pub fn is_whole(&self) -> bool {
+        self.strength >= 1.0
+    }
+
+    /// Where the padlock is, in a pass of `size`: in its middle.
+    pub fn padlock_at(&self, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
+        Rectangle::new(Point::from(((size.w - self.side) / 2, (size.h - self.side) / 2)), (self.side, self.side).into())
+    }
+}
+
+impl Lock {
+    pub fn new(start: Start, permit: Option<Permit>) -> Self {
+        Lock {
+            stage: match start {
+                Start::Locked => Stage::Locked,
+                Start::Open => Stage::Open,
+            },
+            since: Instant::now(),
+            from: 1.0,
+            start,
+            permit,
+            was_in_front: false,
+            is_in_front: false,
+            clock: None,
+            made: false,
+            there: ScreenId::FIRST.bit(),
+            queued: 0,
+            seen: 0,
+            was_said: false,
+            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new() },
+        }
+    }
+
+    /// **Whether it is locked:** no client gets a key, the pointer or a
+    /// gesture, and the keyboard is nobody's.
+    pub fn is_shut(&self) -> bool {
+        matches!(self.stage, Stage::Locking | Stage::Locked)
+    }
+
+    /// Whether the next frame differs from this one by the cover.
+    pub fn moves(&self) -> bool {
+        matches!(self.stage, Stage::Locking | Stage::Opening)
+    }
+
+    /// Whether it may be said that the screen is locked: nothing of the desktop
+    /// is on any screen. With no screen of ours, there is none to wait for.
+    pub fn is_said(&self) -> bool {
+        self.stage == Stage::Locked && (self.is_seen() || !self.is_in_front)
+    }
+
+    fn is_seen(&self) -> bool {
+        self.seen & self.there == self.there
+    }
+
+    /// A screen is gone, or dark: there is nothing on it to wait for.
+    pub fn screen_goes(&mut self, screen: ScreenId) {
+        self.there &= !screen.bit();
+        self.queued &= !screen.bit();
+        self.seen &= !screen.bit();
+        self.say();
+    }
+
+    /// A screen is added: it has shown nothing yet.
+    pub fn screen_comes(&mut self, screen: ScreenId) {
+        self.there |= screen.bit();
+        self.queued &= !screen.bit();
+        self.seen &= !screen.bit();
+    }
+
+    /// Whether the test tool may open it: only where nothing else could.
+    pub fn opens_by_tool(&self) -> bool {
+        self.start == Start::Open
+    }
+
+    /// What `event` makes of it: the stage before, and the one now.
+    fn on(&mut self, event: Event, now: Instant, boot: Duration) -> (Stage, Stage) {
+        let was = self.stage;
+        // Another session in front counts once ours has been there: one that
+        // starts behind the sign-in screen keeps its permission.
+        let counts = match event {
+            Event::Sleep => self.start == Start::Locked,
+            Event::Away => self.start == Start::Locked && self.was_in_front,
+            _ => true,
+        };
+        let mut may_open = false;
+        match event {
+            Event::Order | Event::Sleep => self.permit = None,
+            Event::Front => {
+                may_open = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
+                (self.was_in_front, self.is_in_front) = (true, true);
+            }
+            Event::Away => self.is_in_front = false,
+            Event::Right | Event::MoveOver => {}
+        }
+        let is = match (counts, may_open) {
+            (false, _) => was,
+            (true, true) => Stage::Open,
+            (true, false) => was.after(event),
+        };
+        if is != was {
+            self.from = self.strength(now);
+        }
+        // The first frame of a screen has the whole cover, and then it goes.
+        let starts_again = event == Event::Front && is == Stage::Opening;
+        if starts_again {
+            self.from = 1.0;
+        }
+        if is != was || starts_again {
+            (self.since, self.stage) = (now, is);
+        }
+        if is != Stage::Locked {
+            self.was_said = false;
+        }
+        (was, is)
+    }
+
+    /// How much of the cover is seen, from 0 to 1.
+    fn strength(&self, now: Instant) -> f64 {
+        let ran = |of: Duration| {
+            let u = (now.saturating_duration_since(self.since).as_secs_f64() / of.as_secs_f64()).min(1.0);
+            u * u * (3.0 - 2.0 * u)
+        };
+        match self.stage {
+            Stage::Open => 0.0,
+            Stage::Locking => ran(LOCKING),
+            Stage::Locked => 1.0,
+            Stage::Opening => self.from * (1.0 - ran(OPENING)),
+        }
+    }
+
+    /// The scene is made: the cover as it is now, for `scale` pixels to a point.
+    pub fn prepare(&mut self, scale: f64) {
+        let strength = self.strength(Instant::now()) as f32;
+        let c = &mut self.cover;
+        if c.strength != strength {
+            c.strength = strength;
+            c.commit.increment();
+        }
+        if strength > 0.0 && !c.padlocks.iter().any(|(at, _)| *at == scale) {
+            // Scales that were set and left do not pile up.
+            if c.padlocks.len() >= SCREENS_MAX {
+                c.padlocks.clear();
+            }
+            c.padlocks.push((scale, padlock(scale)));
+        }
+        self.made = strength >= 1.0;
+    }
+
+    pub fn cover(&self, scale: f64) -> Option<CoverDraw<'_>> {
+        let c = &self.cover;
+        let padlock = c.padlocks.iter().find(|(at, _)| *at == scale);
+        (c.strength > 0.0).then(|| CoverDraw {
+            id: &c.id,
+            commit: c.commit,
+            strength: c.strength,
+            padlock: padlock.map(|(_, buf)| buf),
+            side: padlock.map_or(0, |(scale, _)| side(*scale)),
+        })
+    }
+
+    /// The frame of the scene made last is handed to `screen`. One with
+    /// anything of the desktop ends what was seen there now: an order that comes
+    /// before it is on the screen is not yet a locked screen.
+    pub fn queued(&mut self, screen: ScreenId) {
+        if self.made {
+            self.queued |= screen.bit();
+        } else {
+            self.queued &= !screen.bit();
+            self.seen &= !screen.bit();
+        }
+    }
+
+    /// The frame handed over last to `screen` is on it.
+    pub fn on_screen(&mut self, screen: ScreenId) {
+        self.seen = (self.seen & !screen.bit()) | (self.queued & screen.bit());
+        self.say();
+    }
+
+    /// The screens are not ours any more.
+    fn off_screen(&mut self) {
+        (self.queued, self.seen) = (0, 0);
+    }
+
+    /// The log's line, once for each lock.
+    fn say(&mut self) {
+        if self.is_said() && !std::mem::replace(&mut self.was_said, true) {
+            tracing::info!("locked: {}", if self.is_seen() { "the cover is on the screen" } else { "the session has no screen now" });
+        }
+    }
+
+    /// The control socket's `lock_state`.
+    pub fn report(&self) -> serde_json::Value {
+        serde_json::json!({
+            "stage": self.stage.name(), "shown": self.is_said(), "in_front": self.is_in_front,
+            "may_open": self.permit.is_some_and(|p| p.is_good(since_boot())),
+        })
+    }
+}
+
+impl Comp {
+    /// Something happens to the lock. Never from inside a grab.
+    pub fn lock_on(&mut self, event: Event, by: &str) {
+        // Before anything is taken: who has the keyboard now has it again after.
+        let had = self.keyboard_had();
+        let (was_shut, since) = (self.lock.is_shut(), self.lock.since);
+        let (was, is) = self.lock.on(event, Instant::now(), since_boot());
+        if event == Event::Away {
+            self.lock.off_screen();
+        }
+        if was != is {
+            tracing::info!("the lock: {} to {} ({by})", was.name(), is.name());
+        }
+        // Also for a move that starts again.
+        if self.lock.since != since {
+            self.lock_clock();
+        }
+        match (was_shut, self.lock.is_shut()) {
+            (false, true) => self.take_from_all(had),
+            (true, false) => self.give_back_to_all(),
+            _ => {}
+        }
+        self.lock.say();
+        if was != is || self.lock.moves() {
+            self.schedule_redraw();
+        }
+    }
+
+    /// The end of the move that began, by a clock of our own: no client, no
+    /// frame and no screen is waited for.
+    fn lock_clock(&mut self) {
+        if let Some(t) = self.lock.clock.take() {
+            self.handle.remove(t);
+        }
+        let of = match self.lock.stage {
+            Stage::Locking => LOCKING,
+            Stage::Opening => OPENING,
+            Stage::Open | Stage::Locked => return,
+        };
+        let timer = self.handle.insert_source(Timer::from_duration(of), |_, _, state| {
+            state.lock.clock = None;
+            state.lock_on(Event::MoveOver, "the move is over");
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(t) => self.lock.clock = Some(t),
+            // Without a clock there is no move.
+            Err(e) => {
+                tracing::warn!("the lock's move has no timer, and is left out: {e}");
+                self.lock_on(Event::MoveOver, "no move");
+            }
+        }
+    }
+
+    /// It is locked: the keyboard, the pointer and all that a client holds of
+    /// the person's input are taken, and what a press gave counts no more. The
+    /// keyboard's way is shut by now (`Comp::give_keyboard`), so that what ends
+    /// here gives it to nobody.
+    fn take_from_all(&mut self, had: Option<WlSurface>) {
+        let by = "the screen is locked";
+        self.opening_ends();
+        self.launcher_forget();
+        self.launcher_close(by);
+        // The keyboard's part of a menu before the pointer's, whose own end
+        // would put the keyboard on the menu's window (`end_menus`).
+        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
+            self.end_menus(serial, grab);
+        }
+        self.dismiss_popups(None, by);
+        self.release_input(&[], None);
+        self.cancel_hold();
+        self.key_repeat_stop();
+        (self.activating, self.bar_held, self.bar_last) = (None, None, None);
+        // The releases of the buttons held go to nobody.
+        for b in self.buttons_down.clone() {
+            self.press_kept(b);
+        }
+        self.menu_presses.clear();
+        self.held_press = None;
+        // Nothing pressed before opens or asks for anything, also after it.
+        self.recent_input.clear();
+        self.activation.forget();
+        self.leaving.forget();
+        // The keyboard and the pointer.
+        self.keyboard_to_nobody();
+        self.focus_return = had;
+        // Nobody may have had it, as an app was opening: the feed went on
+        // naming the last window then.
+        self.feed_sync();
+        self.refresh_pointer_focus();
+        self.held_ends();
+        self.cursor_status = CursorImageStatus::default_named();
+    }
+
+    /// What is held down as the screen is locked is let go now, for nobody,
+    /// and its own release is kept when it comes, also after the lock. Else the
+    /// library goes on counting it as down: a later click would hold the
+    /// pointer after its end, and the next window with the keyboard would be
+    /// told of a key it never got.
+    fn held_ends(&mut self) {
+        let time = InputTime::now();
+        let pointer = self.seat.get_pointer().unwrap();
+        for button in self.buttons_down.clone() {
+            let serial = SERIAL_COUNTER.next_serial();
+            pointer.button(self, &ButtonEvent { button, state: ButtonState::Released, serial, time });
+        }
+        pointer.frame(self);
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let held: Vec<_> = self.key_fates.iter().filter(|(_, fate)| **fate == KeyFate::Forwarded).map(|(code, _)| *code).collect();
+        for code in held {
+            keyboard.input_forward(self, code, KeyState::Released, SERIAL_COUNTER.next_serial(), time, false);
+            self.key_fates.insert(code, KeyFate::Locked);
+        }
+    }
+
+    /// It is open: the keyboard to the surface that takes it exclusively, else
+    /// to the window that had it, and the pointer to what is under it.
+    fn give_back_to_all(&mut self) {
+        if let Some(l) = self.exclusive_layer() {
+            self.focus_layer(&l);
+        } else {
+            let had = self.focus_return.take();
+            self.give_back(had.as_ref());
+        }
+        self.feed_sync();
+        // At once: a scroll may come in the same turn of the loop.
+        self.refresh_pointer_focus();
+    }
+}
+
+/// The padlock's side in pixels.
+fn side(scale: f64) -> i32 {
+    (SIDE * scale).round().max(1.0) as i32
+}
+
+/// The padlock at `scale` pixels to a point, premultiplied.
+fn padlock(scale: f64) -> MemoryRenderBuffer {
+    let n = side(scale);
+    let mut px = vec![0u8; (n * n * 4) as usize];
+    for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (i as i32 % n, i as i32 / n);
+        let at = |v: i32| (f64::from(v) + 0.5) / scale;
+        // White: every channel is the alpha.
+        p.fill((ink(at(x), at(y), scale) * PADLOCK * 255.0).round() as u8);
+    }
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None)
+}
+
+/// How much of the pixel around (`x`, `y`), in points, is the padlock: a body
+/// with round corners, and a bow over it.
+fn ink(x: f64, y: f64, scale: f64) -> f64 {
+    let dx = (x - SIDE / 2.0).abs();
+    let body = {
+        let (qx, qy) = (dx - 14.0 + 5.0, (y - 32.0).abs() - 11.0 + 5.0);
+        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - 5.0
+    };
+    // Half a ring on two legs, which end in the body.
+    let bow = {
+        let middle = if y < 15.0 { (dx.hypot(y - 15.0) - 7.75).abs() } else { (dx - 7.75).abs().hypot((y - 23.0).max(0.0)) };
+        middle - 1.75
+    };
+    (0.5 - body.min(bow) * scale).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SEC: Duration = Duration::from_secs(1);
+
+    fn at(stage: Stage, start: Start) -> Lock {
+        Lock { stage, was_in_front: true, is_in_front: true, ..Lock::new(start, None) }
+    }
+
+    #[test]
+    fn every_cell_of_the_table() {
+        use {Event::*, Stage::*};
+        let table = [
+            // The event, then what it makes of Open, Locking, Locked and Opening.
+            (Order, [Locking, Locking, Locked, Locked]),
+            (Sleep, [Locked, Locked, Locked, Locked]),
+            (Away, [Locked, Locked, Locked, Locked]),
+            (Front, [Open, Locked, Locked, Opening]),
+            (Right, [Open, Opening, Opening, Opening]),
+            (MoveOver, [Open, Locked, Locked, Open]),
+        ];
+        for (event, want) in table {
+            for (was, want) in [Open, Locking, Locked, Opening].into_iter().zip(want) {
+                let mut l = at(was, Start::Locked);
+                assert_eq!(l.on(event, Instant::now(), SEC), (was, want), "{event:?} in {was:?}");
+                assert_eq!(l.is_shut(), matches!(want, Locking | Locked));
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_is_locked_but_for_the_permission() {
+        let start = |permit: Option<Duration>, events: &[Event], boot: Duration| {
+            let mut l = Lock::new(Start::Locked, permit.map(Permit));
+            assert_eq!(l.stage, Stage::Locked);
+            for e in events {
+                l.on(*e, Instant::now(), boot);
+            }
+            l.stage
+        };
+        use {Event::*, Stage::*};
+        assert_eq!(start(None, &[Front], SEC), Locked);
+        assert_eq!(start(Some(2 * SEC), &[Front], SEC), Open);
+        // Behind another session it keeps it: that one was there first.
+        assert_eq!(start(Some(2 * SEC), &[Away, Front], SEC), Open);
+        // It lapses at its time, at a sleep and at an order.
+        assert_eq!(start(Some(2 * SEC), &[Front], 2 * SEC), Locked);
+        assert_eq!(start(Some(2 * SEC), &[Sleep, Front], SEC), Locked);
+        assert_eq!(start(Some(2 * SEC), &[Order, Front], SEC), Locked);
+        // It opens once.
+        assert_eq!(start(Some(2 * SEC), &[Front, Away, Front], SEC), Locked);
+        assert_eq!(start(Some(2 * SEC), &[Front, Order, MoveOver, Front], SEC), Locked);
+    }
+
+    #[test]
+    fn started_open_it_is_locked_by_an_order_alone() {
+        let mut l = Lock::new(Start::Open, None);
+        for e in [Event::Front, Event::Away, Event::Front, Event::Sleep] {
+            assert_eq!(l.on(e, Instant::now(), SEC).1, Stage::Open, "{e:?}");
+        }
+        assert_eq!(l.on(Event::Order, Instant::now(), SEC).1, Stage::Locking);
+        assert!(l.opens_by_tool());
+        assert!(!Lock::new(Start::Locked, None).opens_by_tool());
+    }
+
+    #[test]
+    fn what_the_permission_may_be() {
+        let now = 100 * SEC;
+        let read = |t: &str| Permit::parse(t.as_bytes(), now);
+        assert_eq!(read("none"), Ok(None));
+        assert_eq!(read("none\n"), Ok(None));
+        assert_eq!(read("115000000\n"), Ok(Some(Permit(115 * SEC))));
+        assert!(Permit(115 * SEC).is_good(now) && !Permit(115 * SEC).is_good(115 * SEC));
+        assert!(!Permit(115 * SEC).is_good(Duration::MAX));
+        // Past its time it is read, and not good.
+        assert!(!read("99000000").unwrap().unwrap().is_good(now));
+        // It is told of while it is good only.
+        let told = |until| Lock::new(Start::Locked, Some(Permit(until))).report()["may_open"].clone();
+        assert_eq!((told(Duration::MAX), told(Duration::ZERO)), (true.into(), false.into()));
+        for bad in ["", "\n", "yes", "-1", "+115000000", " 115000000", "115000000\n\n", "115.5", "160000001", "99999999999999999999", "184467440737095516160"] {
+            assert!(read(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_cover_follows_its_times() {
+        let mut l = at(Stage::Open, Start::Locked);
+        let t0 = Instant::now();
+        l.on(Event::Order, t0, SEC);
+        assert_eq!(l.strength(t0), 0.0);
+        assert!((l.strength(t0 + LOCKING / 2) - 0.5).abs() < 1e-9);
+        assert_eq!(l.strength(t0 + LOCKING), 1.0);
+        // Opened in the middle of it: from what is seen, not from the whole.
+        l.on(Event::Right, t0 + LOCKING / 2, SEC);
+        assert!((l.strength(t0 + LOCKING / 2) - 0.5).abs() < 1e-9);
+        assert_eq!(l.strength(t0 + LOCKING / 2 + OPENING), 0.0);
+        // Locked in the middle of that: whole at once.
+        l.on(Event::Order, t0 + LOCKING / 2 + OPENING / 2, SEC);
+        assert_eq!(l.strength(t0 + LOCKING / 2 + OPENING / 2), 1.0);
+        // A screen that comes while it opens has the whole cover first.
+        l.on(Event::Right, t0 + 2 * LOCKING, SEC);
+        l.on(Event::Front, t0 + 2 * LOCKING + OPENING / 2, SEC);
+        assert_eq!(l.strength(t0 + 2 * LOCKING + OPENING / 2), 1.0);
+    }
+
+    #[test]
+    fn locked_is_said_once_the_cover_was_seen() {
+        let mut l = at(Stage::Open, Start::Locked);
+        // A frame of the desktop is on the screen.
+        l.prepare(1.0);
+        l.queued(ScreenId::FIRST);
+        l.on_screen(ScreenId::FIRST);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        assert!(!l.is_said());
+        l.prepare(1.0);
+        assert!(!l.is_said(), "it is only made");
+        l.queued(ScreenId::FIRST);
+        assert!(!l.is_said(), "it is only on its way");
+        l.on_screen(ScreenId::FIRST);
+        assert!(l.is_said());
+        // With no screen there is none to wait for; the first frame back is.
+        l.on(Event::Away, Instant::now(), SEC);
+        l.off_screen();
+        assert!(l.is_said());
+        l.on(Event::Front, Instant::now(), SEC);
+        assert!(!l.is_said());
+    }
+
+    #[test]
+    fn a_frame_of_the_desktop_on_its_way_is_no_locked_screen() {
+        for event in [Event::Order, Event::Sleep] {
+            let mut l = at(Stage::Open, Start::Locked);
+            let t0 = Instant::now();
+            l.on(Event::Sleep, t0, SEC);
+            l.prepare(1.0);
+            l.queued(ScreenId::FIRST);
+            l.on_screen(ScreenId::FIRST);
+            assert!(l.is_said());
+            // It opens, and a frame of that is handed over. (The stage began
+            // half its time ago: the cover is not whole.)
+            l.on(Event::Right, t0, SEC);
+            l.since = t0.checked_sub(OPENING / 2).unwrap();
+            l.prepare(1.0);
+            l.queued(ScreenId::FIRST);
+            l.on(event, Instant::now(), SEC);
+            assert!(!l.is_said(), "that frame is still to come: {event:?}");
+            l.on_screen(ScreenId::FIRST);
+            assert!(!l.is_said(), "and it is on the screen: {event:?}");
+            l.prepare(1.0);
+            l.queued(ScreenId::FIRST);
+            assert!(!l.is_said(), "{event:?}");
+            l.on_screen(ScreenId::FIRST);
+            assert!(l.is_said(), "{event:?}");
+        }
+    }
+
+    #[test]
+    fn locked_is_said_once_every_screen_has_the_cover() {
+        let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
+        let mut l = at(Stage::Open, Start::Locked);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        l.prepare(1.0);
+        l.queued(first);
+        l.on_screen(first);
+        assert!(l.is_said());
+        // One that comes while locked has shown nothing yet.
+        l.screen_comes(second);
+        assert!(!l.is_said());
+        l.prepare(2.0);
+        l.queued(second);
+        assert!(!l.is_said(), "it is only on its way");
+        l.on_screen(second);
+        assert!(l.is_said());
+        // Each is waited for, whichever is shown first.
+        l.on(Event::Away, Instant::now(), SEC);
+        l.off_screen();
+        l.on(Event::Front, Instant::now(), SEC);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        l.prepare(2.0);
+        l.queued(second);
+        l.on_screen(second);
+        assert!(!l.is_said(), "the first has not");
+        l.prepare(1.0);
+        l.queued(first);
+        l.on_screen(first);
+        assert!(l.is_said());
+    }
+
+    #[test]
+    fn a_screen_that_goes_is_not_waited_for_and_its_place_starts_anew() {
+        let (first, second) = (ScreenId::FIRST, ScreenId::SECOND);
+        let mut l = at(Stage::Open, Start::Locked);
+        l.screen_comes(second);
+        l.on(Event::Sleep, Instant::now(), SEC);
+        l.prepare(1.0);
+        l.queued(first);
+        l.on_screen(first);
+        assert!(!l.is_said(), "the second has not shown it");
+        l.screen_goes(second);
+        assert!(l.is_said());
+        // Another in its place has shown nothing of what that one had.
+        l.screen_comes(second);
+        assert!(!l.is_said());
+        // And with none at all it is locked all the same.
+        l.screen_goes(second);
+        l.screen_goes(first);
+        assert!(l.is_said());
+    }
+
+    #[test]
+    fn the_padlock_is_in_its_square() {
+        for scale in [1.0, 1.5, 2.0] {
+            // The body, the bow, the hole under it, and the corners.
+            assert_eq!(ink(24.0, 32.0, scale), 1.0);
+            assert_eq!(ink(24.0, 7.25, scale), 1.0);
+            assert_eq!(ink(24.0, 16.0, scale), 0.0);
+            assert_eq!(ink(31.75, 18.0, scale), 1.0);
+            for (x, y) in [(0.5, 0.5), (47.5, 0.5), (0.5, 47.5), (47.5, 47.5)] {
+                assert_eq!(ink(x, y, scale), 0.0);
+            }
+        }
+        assert_eq!((side(1.0), side(1.5), side(2.0)), (48, 72, 96));
+    }
+}

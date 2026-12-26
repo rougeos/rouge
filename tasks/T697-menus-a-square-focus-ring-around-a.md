@@ -1,11 +1,11 @@
 ---
 id: T697
 title: Menus: a square focus ring around a context menu after a key press
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:22Z
+updated: 2026-12-23T11:47Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ The owner's rule is that a list with a clear selection of its own needs no outli
 ## Done when
 
 - [x] The cause named, and every other element that takes the focus without a look of its own found by a search, not by eye
-- [ ] Fixed in the library, with a picture check that fails without it, on Linux and in the macOS job's context menu
-- [ ] A run read, landed, changes.md if an app's author can notice
+- [x] Fixed in the library, with a picture check that fails without it, on Linux and in the macOS job's context menu
+- [x] A run read, landed, changes.md if an app's author can notice
 
 ## Log
 
@@ -64,3 +64,11 @@ The owner's rule is that a list with a clear selection of its own needs no outli
   - What an app gives its look: a menu bar's titles. Prototypes: the 47 lines add no new kind of control.
   - A bug found on the way, not of this task: when the app gives the selection, the list's cursor starts empty, so the first Down selects the first row and the first Up the last. Shown on selection.ts in plain Node, not in a running app. Told to the coordinator, with an offer to take it as its own task.
   - The coordinator started the macOS job on 41ca21bf7: nothing is pushed until it ends.
+- 2026-12-23T11:47Z checked: The cause named, and every other element that takes the focus without a look of its own found by a search, not by eye
+- 2026-12-23T11:47Z checked: Fixed in the library, with a picture check that fails without it, on Linux and in the macOS job's context menu
+- 2026-12-23T11:47Z checked: A run read, landed, changes.md if an app's author can notice
+- 2026-12-23T11:47Z done
+
+## Result
+
+On main at 4a7b87a6 (run 51319592573, arm64 and macOS). Menu, ContextMenu, Select, MenuBar and WebView draw no blue ring after a key press; a picture check on Linux and the macOS job's context menu hold it.

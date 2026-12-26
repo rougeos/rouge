@@ -1,8 +1,12 @@
 # An app on the framework: where it lives, how it is made, run, checked and packaged (T244)
 
+**State: partly built** (T244; decided in D203 and D204). Making, running, checking and packaging an
+app are built: [making-an-app.md](../making-an-app.md). The shared framework Flatpak and its signed
+source are T245's.
+
 A proposal for the desktop's coordinator, written 2026-12-19 before any code, so that the apps'
-coordinator has a written path on its first day. Nothing here is built. Spec 13 lists "packaging
-an app (a Node app as a Flatpak, spec 03)" as not designed; this is that design's first draft,
+coordinator has a written path on its first day. Spec 13 listed "packaging
+an app (a Node app as a Flatpak, spec 03)" as not designed; this was that design's first draft,
 with the rest of what an app needs around it.
 
 **The owner's answers (2026-12-21), recorded in [D203](../../../decisions/D203-how-our-apps-are-built-and-delivered.md)
@@ -680,6 +684,8 @@ for it. The template and Files do not need it, so the owner is asked with the fi
 - a file of `locales/` that is not named after a language, is not JSON or holds no messages.
   **It does not say whether a translation is complete:** nothing extracts an app's messages yet
   (localization's stage 4), and no app has a translation today;
+- a bundle that does not say which framework interface it needs, or `metadata` that says another
+  ([interface-number.md](../interface-number.md), "Before the download"; T427);
 - code in the bundle that comes with no license file.
 
 **What an installed app does not get yet.** Read in Flatpak 1.18.6's source and in our own code,
@@ -814,8 +820,8 @@ When this proposal's first build stage is done (T244's last item):
   package`, the experiment of section 4.
 - The system apps as image elements (with the base system's coordinator; T210 and T074's element).
 - An app on our own image from a development folder, in a VM (`kit-app dev --vm`, `--sandboxed`).
-- A data folder interface for apps (`appDataDir()` and the SQLite file in it) and portal clients
-  (file chooser first; the framework has none).
+- Portal clients (file chooser first; the framework has none). The app's own folders are built:
+  `appFolders()` in `@rouge-kit/system` (T757).
 - The interface version (section 5).
 - Localization's tooling (Q86, T165), the extra windows (spec 13's gaps), and everything a real
   app will find the framework lacks.

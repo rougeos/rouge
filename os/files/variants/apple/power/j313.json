@@ -1,0 +1,42 @@
+{
+  "id": "apple-j313",
+  "model_name": "MacBook Air (M1, 2020)",
+  "compatibles": ["apple,j313"],
+  "devices": {
+    "kbd_led_name": "kbd_backlight",
+    "panel_backlight_name": "apple-panel-bl"
+  },
+  "sampling": {
+    "als_smoothing_num": 1,
+    "als_smoothing_den": 4,
+    "lux_hysteresis_pct": 15,
+    "lux_hysteresis_min_mlux": 2000,
+    "min_change_interval_ms": 1200
+  },
+  "keyboard": {
+    "bright_off_mlux": 45000,
+    "bright_on_mlux": 30000,
+    "fade_in_ms": 350,
+    "fade_out_ms": 1200,
+    "ramp_ms": 500,
+    "min_visible_bps": 400,
+    "curve": [
+      { "lux_mlux": 0, "brightness_bps": 1800 },
+      { "lux_mlux": 8000, "brightness_bps": 5500 },
+      { "lux_mlux": 45000, "brightness_bps": 0 }
+    ]
+  },
+  "display": {
+    "fade_ms": 800,
+    "min_brightness_bps": 600,
+    "max_brightness_bps": 10000,
+    "lux_hysteresis_pct": 18,
+    "lux_hysteresis_min_mlux": 5000,
+    "min_change_interval_ms": 1500,
+    "curve": [
+      { "lux_mlux": 0, "brightness_bps": 1000 },
+      { "lux_mlux": 100000, "brightness_bps": 5200 },
+      { "lux_mlux": 3000000, "brightness_bps": 10000 }
+    ]
+  }
+}

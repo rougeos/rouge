@@ -1,12 +1,11 @@
 ---
 id: T732
 title: Files — Keep Quick Look tied to the selection in each browser and dialog
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T13:13Z
 parent: T709
 ---
 
@@ -20,7 +19,7 @@ The other views must keep their own selections and a Save draft when a caller le
 
 - [x] Derive a single item from the current committed selection and visible rows. No item survives dismissal, an empty or hidden selection, a new folder or disposal of the request.
 - [x] Exercise a browser, Open and Save together. Hold a read while the selection or caller changes, replace the entry under its name and confirm the other views remain usable. Preserve exact keys and close every handle once.
-- [ ] Review the controller against Kit’s item and cancellation contract. Keep any visual integration in the existing design tasks. Land the checked nonvisual work after the source and navigation changes.
+- [x] Review the controller against Kit’s item and cancellation contract. Keep any visual integration in the existing design tasks. Land the checked nonvisual work after the source and navigation changes.
 
 ## Log
 
@@ -53,3 +52,12 @@ The other views must keep their own selections and a Save draft when a caller le
   - Four cases require native Kit. Three exercise rename, preservation and a concurrent create. One opens exact byte names without following links. These remain for hosted checks.
 - 2026-12-23T10:57Z blocked: Verified the mount regression, interrupted render and early dismissal in both local logs for 2b8d7ef98. Waiting for hosted checks with Kit T102.
 - 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T12:15Z blocked: Workflow 51318282845 at 7dd7e526d passed 92 Files cases on each Linux architecture. Waiting only for Kit T102 on main before landing the reviewed Files work.
+- 2026-12-23T13:12Z checked: Review the controller against Kit’s item and cancellation contract. Keep any visual integration in the existing design tasks. Land the checked nonvisual work after the source and navigation changes.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed the controller for the selected Quick Look item in 3a82ed5f3. Each browser and dialog follows its own current selection, including when a previous read finishes late. Both Linux targets passed.
+
+The visible interaction is still under review in T650.

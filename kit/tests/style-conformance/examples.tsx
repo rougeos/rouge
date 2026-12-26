@@ -397,7 +397,7 @@ Object.assign(exampleCases, (() => {
   const ListPane = tiwi.view`
     w-60
     shrink-0
-    border-r
+    border-e
     border-line-0
   `;
   const Detail = tiwi(Column)`

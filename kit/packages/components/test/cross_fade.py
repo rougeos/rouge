@@ -23,7 +23,7 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.follow.*` (T532): what surrounds a cross-fade whose size changes follows it when its
   author gives the surrounding box the same spring (the core's rule: an element with no curve takes
   its parent's or a direct child's, nothing further). In a row centered in a 320 point box and
-  given `spring-settle`, the row and the word on each side of the text, and the word after a box
+  given `motion-resize`, the row and the word on each side of the text, and the word after a box
   given the spring between the text and its row, each move on the text's curve, frame by frame:
   in every frame, the share of its way it has gone is within 0.1 of the share of its way the
   text's box has grown, and at least two frames are between its rests. Without the spring
@@ -50,10 +50,10 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   layers) is inside the row; at rest a long text fills the row and a short one is whole.
   The cross-fade's box, and in `.long.tail`, `.shorter.tail`, `.longer.tail` a fixed 24 point box
   at the end of a row holding the same text (a header's title and its button), pass the row's end
-  by no more than spring-settle's own overshoot of the distance they travel (its bounce read from
-  the theme: damping ratio 1 - bounce, overshoot exp(-ratio pi / sqrt(1 - ratio^2)), 0.63% for
-  0.15) plus 0.25 pt. `.long.seeded`, `.longer.seeded`: the same row with the cross-fade's box kept
-  from shrinking (shrink-0, as before T547) passes that bound: the check sees the fault.
+  by no more than 0.25 pt: their spring, `motion-resize`, has no bounce (D229; until T291 it was
+  one that passed its rest by 0.63% of its way). `.long.seeded`, `.longer.seeded`: the same row
+  with the cross-fade's box kept from shrinking (shrink-0, as before T547) passes that bound: the
+  check sees the fault.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -70,7 +70,7 @@ Not checked here: right-to-left (the layout does not map it yet; `start` and `en
 right edges), and the motion on a GPU (the workflow draws with the software painter).
 
     python3 cross_fade.py   # in the headless session (tests/lib/session.sh). Linux only."""
-import json, math, os, re, sys, time
+import json, os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -298,26 +298,19 @@ def truncate(a):
                 check(f"cross-fade.truncate.{name}.{case}", seen["within"] == must and seen["frames"] > 0, seen)
 
 
-def settle_overshoot():
-    """The share of its travel spring-settle passes its rest by: its bounce, from the design's
-    theme (--spring-settle: duration bounce), as a damping ratio of 1 - bounce, and an
-    underdamped spring's first overshoot, exp(-ratio * pi / sqrt(1 - ratio^2))."""
-    css = open(os.path.join(KIT, "design", "theme.css")).read()
-    bounce = float(re.search(r"--spring-settle:\s*[\d.]+\s+([\d.]+)", css).group(1))
-    ratio = 1 - bounce
-    return math.exp(-ratio * math.pi / math.sqrt(1 - ratio * ratio)) if ratio < 1 else 0.0
+# How far a box may pass its row's end, in points: the frame's reading alone, as the spring it
+# moves on (motion-resize) has no bounce.
+PAST_END = 0.25
 
 
 def past_end(frames, row_id, id):
-    """How far `id`'s end passes `row_id`'s end, in any frame, against the bound: spring-settle's
-    overshoot of the distance its end travels, plus 0.25 pt for the frame's reading."""
+    """How far `id`'s end passes `row_id`'s end, in any frame, against PAST_END."""
     rows = [(f[id]["rect"][0] + f[id]["rect"][2], f[row_id]["rect"][0] + f[row_id]["rect"][2]) for _, f in frames if id in f and row_id in f]
     if not rows:
         return {"frames": 0, "within": False}
     travel = abs(rows[-1][0] - rows[0][0])
     past = max(e - r for e, r in rows)
-    bound = settle_overshoot() * travel + 0.25
-    return {"frames": len(rows), "travel": round(travel, 1), "most past the row's end": round(past, 2), "bound": round(bound, 2), "within": past <= bound}
+    return {"frames": len(rows), "travel": round(travel, 1), "most past the row's end": round(past, 2), "bound": PAST_END, "within": past <= PAST_END}
 
 
 def main():

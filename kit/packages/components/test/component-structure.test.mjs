@@ -3,7 +3,9 @@
 // file of kit/ but the ones out of scope below.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, analyzeControllers, componentFiles } from "./component-structure.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { analyze, analyzeControllers, componentFiles, kit } from "./component-structure.mjs";
 
 // Not judged, because they exercise class strings, spreads and odd shapes on purpose: Tiwi's own
 // tests (packages/style/test/), the fixture the two style resolvers are compared on
@@ -40,6 +42,19 @@ test("every component file follows the structure", () => {
     if (problems.length) bad.push(`${f}\n  ${problems.join("\n  ")}`);
   }
   assert.deepEqual(bad, [], `component files that break the structure (kit/docs/component-style.md):\n${bad.join("\n")}`);
+});
+
+test("what the tests write is not read", () => {
+  const run = join(kit, "tests/run");
+  const apps = join(kit, "../apps");
+  mkdirSync(run, { recursive: true });
+  const dirs = [mkdtempSync(join(run, "structure-")), mkdtempSync(join(apps, "create-test-structure-"))];
+  try {
+    for (const dir of dirs) writeFileSync(join(dir, "written.tsx"), "");
+    assert.deepEqual([...componentFiles(), ...componentFiles(apps)].filter((f) => f.endsWith("/written.tsx")), []);
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true });
+  }
 });
 
 // The rules themselves, on small files.

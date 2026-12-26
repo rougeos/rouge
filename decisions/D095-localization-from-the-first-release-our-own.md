@@ -1,12 +1,12 @@
 ---
 id: D95
-title: Localization ships with the first release, on an implementation of our own: English written in the code with Tr, t and t!
+title: "Localization ships with the first release, on an implementation of our own: English written in the code with Tr, t and t!"
 status: decided
 date: 2026-12-18
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D217]
 specs:
   - specs/13-app-framework.md
 ---

@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""How long a person waits for the account service, judged (task T1117).
+
+The service writes the time of every request to its own log. The accounts
+tests (accounts.py) read that log on every machine they start, before it is
+lost, and each part fails when its slowest request of a kind passes the
+limit of its kind below. What a test did to a request itself (held it,
+killed the service under it, cut the power) is left out by name and counted.
+
+    request_times.py table FILE... [--main FILE]    one table of the times in
+        the parts' request-times.json, beside those of a run of main; all
+        the times go to standard error, as one list, for the next run's table
+
+Tests without a machine: test_request_times.py.
+"""
+import json
+import sys
+
+# (kind, condition): the limit in seconds, and what was measured: 13 runs,
+# 2026-12-20 to 2026-12-24, on GitHub's x86_64 runners. A condition is
+# what a test makes happen around a request (accounts-guest.py, `condition`);
+# without a row of its own, it has the limit of the plain kind. None is above
+# 10 s without its reason.
+# The service names a slow request in its journal by the plain rows and `GIVEN`,
+# the one condition it can tell: the same numbers are in
+# os/accounts/src/slow.rs.
+AT_ONCE = "two accounts at once"
+SAME = "beside another request of the same account"
+STAY = "programs that do not end when asked"
+NEVER = "a write that never ends"
+GIVEN = "an emptied folder given back"
+MANY = "many passwords at once"
+LIMITS = {
+    ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
+    ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
+    ("passwd", ""): (8, "6.1 s, beside heavy writing; half are under 5.1 s"),
+    ("repair", ""): (10, "3.9 s"),
+    ("signout", ""): (5, "1.5 s, of a person who was writing without a pause; half are under 0.2 s"),
+    ("signout-all", ""): (10, "3.7 s: it waits for the requests under way"),
+    ("update", ""): (3, "0.9 s"),
+    ("wipe", ""): (3, "0.2 s"),
+    ("room", ""): (10, "it moves space out of the open folders"),
+    ("admin", ""): (2, "0.03 s"),
+    ("list", ""): (2, "a few ms"),
+    ("status", ""): (2, "a few ms"),
+    ("space", ""): (2, "0.07 s"),
+    ("ping", ""): (2, "under 1 ms"),
+    ("reconcile", ""): (2, "0.02 s"),
+    # One derivation, as a sign-in makes (T1305).
+    ("check", ""): (5, "2.42 s, 1.42 s in the middle of 38"),
+    # The programs have 5 s to end, then they are ended.
+    ("signout", STAY): (10, "5.5 s"),
+    ("wipe", STAY): (10, "5.3 s"),
+    # It waits for the first one, which may be a password change.
+    ("signout", SAME): (10, "5.3 s"),
+    ("update", SAME): (10, "1.0 s"),
+    # Measured with T1135's change (runs 51488384999, 51491865146 and
+    # 51491879444). Creations are made one after another, and the second waits
+    # for the first. Passwords are checked at the same time, on the same four
+    # processors.
+    ("create", AT_ONCE): (10, "7.3 s"),
+    # Both measured before T1178, with the checks side by side; since then they
+    # take turns. To be measured again before either is lowered.
+    ("passwd", AT_ONCE): (15, "11.0 s, beside a busy program"),
+    ("signin", AT_ONCE): (8, "4.7 s, beside a busy program"),
+    # Behind the other account's check (T1178's turns).
+    ("check", AT_ONCE): (8, "2.85 s"),
+    # A check at a time (T1178): behind one check of each of three other
+    # accounts.
+    ("signin", MANY): (8, "not measured on a runner yet; four checks of 1.0 to 1.65 s"),
+    # Above 10 s: the sign-out waits for the write, twice 5 s, before it takes
+    # the key away under it.
+    ("signout", NEVER): (15, "10.2 s"),
+    # Above 10 s: where the room goes to someone, the sign-out moves the
+    # folder's last blocks down for 10 s at most (T617), then closes it.
+    ("signout", GIVEN): (15, "3.2 s, of three (run 51506429826)"),
+}
+
+
+class Box:
+    """The requests of one machine, over its boots."""
+
+    def __init__(self, name):
+        self.name = name
+        self.requests, self.faults, self.unsaid = [], [], []
+        self.boot = 0
+        self.start()
+
+    def start(self):
+        """A new boot: the log and the notes start again."""
+        self.next, self.begun, self.notes, self.boot = 0, {}, [], self.boot + 1
+
+    def add(self, res):
+        """What the guest read (accounts-guest.py, `cmd_requests`)."""
+        self.next = res["next"]
+        self.notes = res["notes"]
+        self.begun.update({b[0]: b for b in res["begun"]})
+        self.unsaid = res["unsaid"]
+        for t, op, user, ok, seconds, error, step in res["ends"]:
+            self.begun.pop(t, None)
+            self.requests.append({"part": self.name, "boot": self.boot, "t": t, "op": op, "user": user, "ok": ok,
+                                  "seconds": seconds, "error": error, "step": step})
+        for r in self.requests:
+            if r["boot"] == self.boot:
+                r.update(noted(self.notes, r["t"], r["op"], r["user"], ended=True))
+
+    def end(self, cut=None):
+        """The boot is over. `cut`: (op, user) of the request the power was
+        cut under, whose line went with the machine."""
+        for t, op, user in self.begun.values():
+            out = noted(self.notes, t, op, user).get("out")
+            if out is None:
+                self.faults.append(f"boot {self.boot}: {op} of {user} began and never ended")
+            self.left(op, user, out or "never ended")
+        if cut:
+            self.left(*cut, "the power cut under it")
+        self.faults += [f"boot {self.boot}: {x}" for x in self.unsaid]
+        self.begun, self.unsaid = {}, []
+
+    def left(self, op, user, why):
+        self.requests.append({"part": self.name, "boot": self.boot, "t": 0, "op": op, "user": user, "ok": False,
+                              "seconds": None, "error": "", "out": why})
+
+
+def noted(notes, t, op, user, ended=False):
+    """What the test's notes say of the request that began at `t`. One that
+    ended before the service was killed is judged like any other."""
+    out = {}
+    for n in notes:
+        if not n["t0"] <= t <= n["t1"]:
+            continue
+        if "condition" in n:
+            out["condition"] = n["condition"]
+        elif (n["op"], n["user"]) == (op, user) and not (ended and n["what"] == "killed"):
+            out["out"] = n["what"]
+    return out
+
+
+def row(r, limits):
+    """The row of LIMITS that a request is judged by."""
+    k = (r["op"], r.get("condition", ""))
+    return k if k in limits else (r["op"], "")
+
+
+def limit(op, condition=""):
+    """The most seconds a request may take."""
+    return LIMITS[row({"op": op, "condition": condition}, LIMITS)][0]
+
+
+def times(requests):
+    """The times of `requests`, in order, without what was left out."""
+    return sorted(r["seconds"] for r in requests if r.get("out") is None)
+
+
+def middle_slowest(s):
+    return f"{s[len(s) // 2]:>8.2f} {s[-1]:>8.2f}" if s else f"{'-':>8} {'-':>8}"
+
+
+def judge(requests, faults=(), limits=None, main=None):
+    """(what is wrong, the table's lines). Nothing collected is wrong too.
+    `main`: the requests of a run of main, shown beside these, not judged."""
+    limits = LIMITS if limits is None else limits
+    bad, rows = list(faults), {}
+    for r in requests:
+        rows.setdefault(row(r, limits), []).append(r)
+    if not any(r.get("out") is None for r in requests):
+        bad.append("no request's time was collected")
+    lines = [f"{'request':<52} {'times':>5} {'middle':>8} {'slowest':>8} {'limit':>6}  "
+             + (f"{'main: middle, slowest':>21}  " if main is not None else "") + "left out"]
+    for k, rs in sorted(rows.items()):
+        name = k[0] + (f", {k[1]}" if k[1] else "")
+        most = limits.get(k, (None,))[0]
+        s = times(rs)
+        out = {}
+        for r in rs:
+            if r.get("out") is not None:
+                out[r["out"]] = out.get(r["out"], 0) + 1
+        lines.append(f"{name:<52} {len(s):>5} {middle_slowest(s)} {most if most is not None else 'none':>6}  "
+                     + (f"{middle_slowest(times(r for r in main if row(r, limits) == k)):>21}  " if main is not None else "")
+                     + ", ".join(f"{n} {w}" for w, n in sorted(out.items())))
+        if most is None:
+            bad.append(f"{name}: a kind of request with no limit")
+            continue
+        for r in rs:
+            if r.get("out") is None and r["seconds"] > most:
+                bad.append(f"{name} of {r['user']}: {r['seconds']:.1f} s, over its limit of {most} s ({r['part']}, boot {r['boot']}"
+                           + (f", refused: {r['error']}" if not r["ok"] else "") + ")"
+                           + (f", {r['step'][1]:.1f} s of it {r['step'][0]}" if r.get("step") else ""))
+    return bad, lines
+
+
+def main():
+    args = sys.argv[1:]
+    beside = None
+    if "--main" in args:
+        i = args.index("--main")
+        with open(args[i + 1]) as f:
+            beside = json.load(f)
+        del args[i:i + 2]
+    if len(args) < 2 or args[0] != "table":
+        sys.exit(__doc__)
+    requests = []
+    for p in args[1:]:
+        with open(p) as f:
+            requests += json.load(f)
+    print("\n".join(judge(requests, main=beside)[1]))
+    json.dump(requests, sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

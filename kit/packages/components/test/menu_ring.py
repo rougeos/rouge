@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tests", "lib"))
 sys.path.insert(0, HERE)
 from PIL import Image  # noqa: E402
 from kitapp import App, centre, find, pointer, screenshot  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from focusring import differ  # noqa: E402
 import rings  # noqa: E402
 

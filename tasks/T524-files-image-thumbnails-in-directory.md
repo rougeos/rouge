@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:42Z
-waiting: the owner
+updated: 2026-12-24T12:18Z
+blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -25,6 +25,9 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
   - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 - 2026-12-23T09:49Z agent: Kit put all three thumbnail edge options side by side in T642, in light and dark. Please choose the edge there once. Here the remaining question is whether the 16 pt thumbnails are useful at this size in Files.
+- 2026-12-23T11:52Z owner: Yes, still useful.
+- 2026-12-23T11:52Z agent, state: seen
+- 2026-12-23T11:53Z agent: We’ll keep the 16 pt thumbnails and the current row height. The file icon will stay in place while a picture loads or if none is available. The edge options are still in T642.
 
 ## Done when
 
@@ -207,3 +210,26 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 81ba6ae47. The image sample is unchanged.
 - 2026-12-23T11:42Z T758 kept both lookalike Linux names separate through restart. Against simulated 5 ms decodes, the 60-image warm median fell from 382 to 193 ms. With zero delay, uncached was 125 ms versus 183 ms warm. The first thumbnail was slower with the cache. A batch of 16 writes stalled for up to 190 ms. Keep storage work off the foreground thread.
   - The 30 MiB database trial used up to 31,973,376 allocated bytes. A larger file went over the 32 MiB test allowance. Keep the budget open until real helper measurements. T768 asks Kit for pixels from a single decode. The OS exclusions in T756 and app directories in T757 remain prerequisites for live storage.
+- 2026-12-23T11:53Z The owner on 2026-12-23, on the 16 pt size in the Files list, “Yes, still useful.”
+  - Keep the current icon slot and the original row height. The edge choice remains with Kit T642. Proceed with connecting visible rows in Files independently of that choice.
+- 2026-12-23T11:54Z Preparing the Files table connection in isolation with T767 and the proposed T762 display scale hook. The live session shares its folder cache with the listing, so the table can use the same source and exact entries. Keeping the existing row height, icon fallback and Kit edge behavior. No change to the registered preview or visual verification.
+- 2026-12-23T11:55Z Pausing staging before changes to the Files table to prepare the columns design for T775 and T776. T767 and the registered thumbnail sample remain separate.
+- 2026-12-23T12:02Z Resuming the independent browser table patch with the new controller from T767. Mac checks and worktree creation are paused while memory pressure is high. Staging source only in the existing build folder.
+- 2026-12-23T12:04Z Prepared an isolated five-file patch on T767. The current Files table reports visible keys to the queue. Its first column looks up ready pictures only, using the ordinary icon when missing. The 16 pt slot requests whole pixels rounded up at T762’s display scale. The canvas reader is inert and the active design branches are untouched.
+  - Replacing the whole React package with T762 initially obscured other Kit candidate APIs. Applying only its scale change on the combined candidate preserved the other APIs. Focused typechecking passed in the shared Mac slot. No live reader launch, visual checks, disk cache or edge choice.
+- 2026-12-23T12:16Z Reviewed the proposed browser connection to T767. The current design uses 16 pt list thumbnails and the focused selection accent. T642 compares icon and picture sizes and how the outline fits the image.
+  - In T775 the large icons need a fresh visible row report when switching from the list. Retire the previous keys before any new background reads.
+- 2026-12-23T12:16Z blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
+- 2026-12-23T12:44Z T711 landed in 5d5dad814, with a bounded in-memory queue and the common picture reader. This does not enable the table preview. T767 and the appearance round continue separately.
+- 2026-12-23T13:20Z blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
+- 2026-12-23T13:40Z T675 is now in the TEST and dev image definitions on main. Continue using the shared Kit picture reader. The TEST and dev results cannot establish availability in a product image.
+- 2026-12-23T14:14Z OS confirmed T756 part 1 in 4a40ef4fd. The separate cache and temporary folders are available to Flatpaks. Files ships in the image, so keep its real thumbnails in memory until part 2 and Kit T757. A temporary file for atomic replacement must be beside its destination.
+- 2026-12-23T14:27Z T854 checked the small image sample. Keep the compact row and readable fallback. Check the very thin panorama and selection edge with real images when T642 supplies the control.
+- 2026-12-23T17:25Z T934 measured 60 thumbnails of a generated 12 MP JPEG with the actual decoder. With T768 the first visit took 1.4 to 2.5 seconds and a repeat in a fresh process took 46 to 74 ms. Temporary storage and simulated native bindings limit these figures.
+  - The 2× grid used 36 times the pixels per row of the 2× list. T938 will compare retention options. No persistent cache enabled.
+- 2026-12-23T20:47Z T1030 tested 2,000 entries with 20 on screen and a separate Quick Look selection. Three natural runs accepted 36,420 thumbnails and 192 foreground images. Live pixel samples peaked at 21.584 MiB before drawing.
+  - Leave a published thumbnail available to Quick Look after its row scrolls away. The controlled trial measured native image handles with generated pixels. Integrated renderer and GPU retention are still unknown.
+- 2026-12-24T08:21Z The app folder mapping in T756 and T757 has landed. T1336 checks the two launch environments against it with generated accounts. T939 still controls retention. Real thumbnail storage remains in memory.
+- 2026-12-24T08:28Z In T1336 I replayed 32 generated visits using Kit’s current folder mapping. The trial used each app’s cache alone, stayed in memory if it could not use that cache and discarded a hit after a concurrent replacement. T939 still covers retention and size. No persistent writes in the app.
+- 2026-12-24T12:01Z In T1425 the arm64 image read a generated JPEG and PNG as thumbnails while Quick Look held the original picture. At 2× the two grid images arrived in 10 to 16 ms and the rapid return to List in 7.5 to 8.4 ms. The selected column picture used inferred bounds. The window and persistent cache are separate.
+- 2026-12-24T12:18Z I checked T1433 across all 132 processes. The 32 MiB trial included the index. Both approaches retained 31 column pictures after rereading both lists. The priority matters when returning straight to Columns or Large Icons. See T939 and spec 16.

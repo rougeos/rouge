@@ -1,11 +1,11 @@
 ---
 id: T694
 title: The apps menu shows an entry that starts nothing
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T10:56Z
+updated: 2026-12-23T12:51Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ The image carries cups.desktop, 'Manage Printing', from freedesktop-sdk. It runs
 
 ## Done when
 
-- [ ] cups.desktop is not in any image
-- [ ] The lint job refuses an image with a visible app entry whose program is not in it
+- [x] cups.desktop is not in any image
+- [x] The lint job refuses an image with a visible app entry whose program is not in it
 
 ## Log
 
@@ -29,3 +29,7 @@ The image carries cups.desktop, 'Manage Printing', from freedesktop-sdk. It runs
 - 2026-12-23T09:10Z Pushed to base/scope-and-entries; the run's lint shows it in every image.
 - 2026-12-23T10:03Z Seen in run 51294640484's lint: each x86_64 image has one entry fewer (2 in the products, 3 in the TEST image), none without its program, and the MIME cache matches.
 - 2026-12-23T10:56Z The full run 51304843662 is green: the entry is in no image, on both architectures, and the lint's new check passes in each. Ready for the coordinator.
+- 2026-12-23T12:51Z checked: cups.desktop is not in any image
+- 2026-12-23T12:51Z checked: The lint job refuses an image with a visible app entry whose program is not in it
+- 2026-12-23T12:51Z Coordinator: landed on main in 5f90945bc; cups.desktop is removed in the image's last layer, and the lint job checks the entries of the built image
+- 2026-12-23T12:51Z done

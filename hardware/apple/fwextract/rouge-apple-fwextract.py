@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from typing import NoReturn
 
 sys.dont_write_bytecode = True
 
@@ -28,14 +29,39 @@ from fwextract import (
     DEFAULT_OUTPUT_DIR,
     DEFAULT_SEALED_FIRMWARE_DIR,
     DEFAULT_SYS_ROOT,
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_PARTIAL,
+    EXIT_USAGE,
+    EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
+    TerminationRequested,
     run_extraction,
 )
 from img4 import DERError
 
 
+class _FwExtractArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser that exits with EXIT_USAGE (64) instead of 2 (EXIT_PARTIAL)."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
+
+
+def _parse_subsystem_list(parser: argparse.ArgumentParser, raw: str, flag: str) -> frozenset[str]:
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    if not names:
+        parser.error(f"{flag} requires at least one subsystem name")
+    unknown = [n for n in names if n not in EXTRACTABLE_SUBSYSTEMS]
+    if unknown:
+        valid = ", ".join(EXTRACTABLE_SUBSYSTEMS)
+        parser.error(f"{flag}: unknown subsystem(s) {', '.join(unknown)} (valid: {valid})")
+    return frozenset(names)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
+    parser = _FwExtractArgumentParser(
         prog="rouge-apple-fwextract",
         description=(
             "Read-only per-machine vendor firmware extractor for Apple Silicon Macs. "
@@ -53,12 +79,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Run full read-only extraction and validation without writing to --output-dir.",
     )
+    sel_group = parser.add_mutually_exclusive_group()
+    sel_group.add_argument(
+        "--only",
+        type=str,
+        default=None,
+        help=(
+            "Comma-separated subset of subsystems to extract and merge into --output-dir "
+            f"without touching other subsystems' files (valid: {', '.join(EXTRACTABLE_SUBSYSTEMS)})."
+        ),
+    )
+    sel_group.add_argument(
+        "--exclude",
+        type=str,
+        default=None,
+        help=(
+            "Comma-separated subsystems to exclude from extraction "
+            f"(valid: {', '.join(EXTRACTABLE_SUBSYSTEMS)})."
+        ),
+    )
     parser.add_argument(
         "--output-dir",
         "--output",
         dest="output_dir",
-        type=Path,
-        default=DEFAULT_OUTPUT_DIR,
+        type=str,
+        default=str(DEFAULT_OUTPUT_DIR),
         help=f"Staging directory for firmware_class.path (default: {DEFAULT_OUTPUT_DIR}).",
     )
     parser.add_argument(
@@ -119,7 +164,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Emit machine-readable JSON summary on stdout.",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.only is not None:
+        args.selected_subsystems = _parse_subsystem_list(parser, args.only, "--only")
+        args.merge_output = True
+    elif args.exclude is not None:
+        excluded = _parse_subsystem_list(parser, args.exclude, "--exclude")
+        remaining = frozenset(EXTRACTABLE_SUBSYSTEMS) - excluded
+        if not remaining:
+            parser.error("--exclude cannot exclude every extractable subsystem")
+        args.selected_subsystems = remaining
+        args.merge_output = False
+    else:
+        args.selected_subsystems = frozenset(EXTRACTABLE_SUBSYSTEMS)
+        args.merge_output = False
+    return args
 
 
 def _format_human(data: dict) -> str:
@@ -147,11 +206,14 @@ def _format_human(data: dict) -> str:
 
 
 def _handle_sigterm(_signum: int, _frame: object) -> None:
-    raise ExtractError("terminated by SIGTERM")
+    raise TerminationRequested("terminated by SIGTERM")
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+    try:
+        args = parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else EXIT_ERROR
     manifest_raw = args.manifest.strip()
     manifest_path = None if not manifest_raw else Path(manifest_raw)
     prev_sigterm = signal.getsignal(signal.SIGTERM)
@@ -167,23 +229,31 @@ def main(argv: list[str] | None = None) -> int:
             isc_path=args.isc_image,
             macos_path=args.macos_image,
             verify_preboot=not args.no_verify_preboot,
+            selected_subsystems=args.selected_subsystems,
+            merge_output=args.merge_output,
             dry_run=args.dry_run,
             check_only=args.check,
         )
+    except TerminationRequested as exc:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        reason = " ".join(str(exc).splitlines()).strip()
+        print(f"rouge-apple-fwextract: error: {reason}", file=sys.stderr)
+        return EXIT_ERROR
     except (ExtractError, APFSError, DERError, OSError) as exc:
         reason = " ".join(str(exc).splitlines()).strip()
         print(f"rouge-apple-fwextract: error: {reason}", file=sys.stderr)
-        return 2
+        return EXIT_ERROR
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
 
     payload = report.to_dict()
+    exit_code = report.exit_code
     hard_errors = [
         name
-        for name in ("wifi", "bluetooth", "touchid")
+        for name in EXTRACTABLE_SUBSYSTEMS
         if payload["subsystems"].get(name, {}).get("status") == "error"
     ]
-    if hard_errors:
+    if exit_code == EXIT_ERROR:
         if args.json:
             print(json.dumps(payload, indent=2, sort_keys=True))
         parts = [
@@ -191,13 +261,22 @@ def main(argv: list[str] | None = None) -> int:
             for name in hard_errors
         ]
         print(f"rouge-apple-fwextract: failed: {'; '.join(parts)}", file=sys.stderr)
-        return 1
+        return EXIT_ERROR
 
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(_format_human(payload))
-    return 0
+
+    if exit_code == EXIT_PARTIAL:
+        parts = [
+            f"{name}: {' '.join(str(payload['subsystems'][name].get('detail', '')).splitlines()).strip()}"
+            for name in hard_errors
+        ]
+        print(f"rouge-apple-fwextract: partial: {'; '.join(parts)}", file=sys.stderr)
+        return EXIT_PARTIAL
+
+    return EXIT_OK
 
 
 if __name__ == "__main__":

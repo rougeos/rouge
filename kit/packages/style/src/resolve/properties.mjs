@@ -5,6 +5,12 @@ import { evalLinear, evalNum, parseColor, round3, splitSpace, splitTop, substitu
 
 const r = (o) => ({ ok: o });
 const no = (why) => ({ no: why });
+/** An appearance or an exit by name; with a number (enter-scale-94), a size in percent. */
+const presence = (key, v) => {
+  const [name, size] = splitSpace(v);
+  if (size === undefined) return r({ [key]: name });
+  return size >= 50 && size <= 110 ? r({ [key]: `${name}-${size}` }) : no(`a size of ${size} percent (50 to 110)`);
+};
 const IGNORE = { ok: {} };
 
 /**
@@ -120,6 +126,10 @@ export function parseShadows(v) {
   return { list: out };
 }
 
+/** The pointer shapes `cursor-*` names: the core's `Cursor` (crates/core/src/surface.rs), by CSS's names. */
+const CURSORS = ["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "not-allowed", "grab", "grabbing", "col-resize", "row-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"];
+export const NO_CURSOR = `no pointer shape of this name; the kinds are ${CURSORS.join(", ")}`;
+
 /** CSS property -> mapper. A mapper returns {ok: partialStyle} or {no: reason}. */
 export const PROPS = {
   // `hidden: false` makes `md:flex` undo a base `hidden`. Every box lays out as flex here, so
@@ -222,20 +232,20 @@ export const PROPS = {
   "border-radius": radius(["tl", "tr", "br", "bl"]),
   "border-top-left-radius": radius(["tl"]), "border-top-right-radius": radius(["tr"]),
   "border-bottom-right-radius": radius(["br"]), "border-bottom-left-radius": radius(["bl"]),
-  "border-start-start-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
-  "border-start-end-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-tr-*)"),
-  "border-end-end-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-br-*)"),
-  "border-end-start-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-bl-*)"),
+  // Start and end are left and right here: the renderer swaps a right-to-left element's sides and
+  // corners, as it does its padding (padding-inline-start above; D75).
+  "border-start-start-radius": radius(["tl"]), "border-start-end-radius": radius(["tr"]),
+  "border-end-end-radius": radius(["br"]), "border-end-start-radius": radius(["bl"]),
   "border-width": borderWidth("t", "r", "b", "l"),
   "border-top-width": borderWidth("t"), "border-right-width": borderWidth("r"),
   "border-bottom-width": borderWidth("b"), "border-left-width": borderWidth("l"),
   "border-block-width": borderWidth("t", "b"), "border-inline-width": borderWidth("l", "r"),
-  "border-inline-start-width": () => no("logical borders follow the reading direction, which is not mapped (use border-l-*)"),
-  "border-inline-end-width": () => no("logical borders follow the reading direction, which is not mapped (use border-r-*)"),
+  "border-inline-start-width": borderWidth("l"), "border-inline-end-width": borderWidth("r"),
   "border-block-start-width": borderWidth("t"), "border-block-end-width": borderWidth("b"),
   "border-style": (v) => ({ solid: r({ bstyle: "solid" }), dashed: r({ bstyle: "dashed" }), none: r({ __bw: { t: 0, r: 0, b: 0, l: 0 } }), hidden: r({ __bw: { t: 0, r: 0, b: 0, l: 0 } }) }[v.trim()] ?? no(`border-style ${v.trim()}`)),
   "border-top-style": () => IGNORE, "border-right-style": () => IGNORE, "border-bottom-style": () => IGNORE, "border-left-style": () => IGNORE,
   "border-block-style": () => IGNORE, "border-inline-style": () => IGNORE,
+  "border-inline-start-style": () => IGNORE, "border-inline-end-style": () => IGNORE,
   "border-color": color("bc"),
   opacity: (v) => { const n = evalNum(v); return n ? r({ opacity: round3(n.unit === "%" ? n.n / 100 : n.n) }) : no(`opacity ${v}`); },
   // Tailwind composes one box-shadow from inset shadows, rings and shadows through variables.
@@ -260,8 +270,10 @@ export const PROPS = {
       const ring = parseShadows(sub("--tw-ring-shadow"));
       if (ring.no) return no(ring.no);
       const rr = ring.list[0];
-      // An inset ring is drawn inside the edge: offset by minus its width.
+      // An inset ring is drawn inside the edge: offset by minus its width. `ring-0` is a ring of
+      // no width, which takes away the one under it.
       if (rr) out.ring = [rr[3], rr[5] ? -rr[3] : 0, rr[4]];
+      else if (vars["--tw-ring-shadow"]) out.ring = [0, 0, "#00000000"];
     }
     return r(out);
   },
@@ -316,7 +328,7 @@ export const PROPS = {
   },
   "transition-duration": (v) => { const n = evalNum(v); return n && n.unit === "s" ? r({ __dur: n.n }) : no(`duration ${v}`); },
   "transition-timing-function": (v) => r({ __ease: v.trim() }),
-  "transition-delay": () => no("transition delays"),
+  "transition-delay": () => no("transition delays (an entrance can wait: enter-delay-40)"),
   "transition-behavior": () => IGNORE,
   animation: (v) => {
     const name = splitSpace(v)[0];
@@ -364,7 +376,7 @@ export const PROPS = {
     return no(`numeric font variants (${t.join(" ")})`);
   },
   "-webkit-font-smoothing": () => IGNORE, "-moz-osx-font-smoothing": () => IGNORE,
-  cursor: (v) => (v.trim() === "default" ? IGNORE : no("the cursor follows the element's role (only cursor-default is accepted)")),
+  cursor: (v) => (CURSORS.includes(v.trim()) ? r({ cursor: v.trim() }) : no(NO_CURSOR)),
   "user-select": (v) => r({ select: v.trim() !== "none" }),
   "-webkit-user-select": (v) => r({ select: v.trim() !== "none" }),
   "pointer-events": () => no("pointer-events"),
@@ -378,8 +390,13 @@ export const PROPS = {
   fill: () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
   // Our own utilities (utilities.css): what Tailwind lacks.
   "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
-  "--ui-enter": (v) => r({ enter: v.trim() }),
-  "--ui-exit": (v) => r({ exit: v.trim() }),
+  "--ui-enter": (v) => presence("enter", v),
+  // A time of no less than nothing (enter-delay-40, enter-delay-[40ms]), in seconds.
+  "--ui-enter-delay": (v) => {
+    const t = evalNum(v);
+    return t && (t.unit === "s" || t.n === 0) && t.n >= 0 ? r({ enter_delay: t.n }) : no(`an entrance's delay of ${v.trim()} (milliseconds, enter-delay-40, or a time, enter-delay-[40ms])`);
+  },
+  "--ui-exit": (v) => presence("exit", v),
   "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
   "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" || a === "text" ? a : parseFloat(a) }); },
   "--ui-blur-trail": (v) => r({ blur_trail: parseFloat(v) }),
@@ -408,8 +425,9 @@ export const PROPS = {
   "--ui-edge-fade-inset-s": spacing("edge_fade_inset_s"), "--ui-edge-fade-inset-e": spacing("edge_fade_inset_e"), "--ui-edge-fade-inset-t": spacing("edge_fade_inset_t"), "--ui-edge-fade-inset-b": spacing("edge_fade_inset_b"),
   "--ui-edge-fade-band-s": spacing("edge_fade_band_s"), "--ui-edge-fade-band-e": spacing("edge_fade_band_e"), "--ui-edge-fade-band-t": spacing("edge_fade_band_t"), "--ui-edge-fade-band-b": spacing("edge_fade_band_b"),
   "--ui-edge-fade-band-from-s": (v) => r({ edge_fade_band_from_s: v.trim() }), "--ui-edge-fade-band-from-e": (v) => r({ edge_fade_band_from_e: v.trim() }), "--ui-edge-fade-band-from-t": (v) => r({ edge_fade_band_from_t: v.trim() }), "--ui-edge-fade-band-from-b": (v) => r({ edge_fade_band_from_b: v.trim() }),
-  // A text cut to one line that fades at its end (utilities.css, truncate-fade).
-  "--ui-truncate": (v) => (v.trim() === "fade" ? r({ truncate: "fade" }) : no(`truncate ${v.trim()}`)),
+  // A text cut to one line that fades at its end, or whose middle is left out (utilities.css,
+  // truncate-fade and truncate-middle).
+  "--ui-truncate": (v) => (v.trim() === "fade" || v.trim() === "middle" ? r({ truncate: v.trim() }) : no(`truncate ${v.trim()}`)),
   "--ui-truncate-fade": spacing("truncate_fade"),
   // The edge fade of a scrolling element (utilities.css, scroll-fade-*).
   "--ui-fade": (v) => r({ fade: v.trim() !== "none" }),
@@ -422,6 +440,17 @@ export const PROPS = {
     return n && n.unit === "%" && n.n >= 0 && n.n <= 100 ? r({ fade_share: n.n / 100 }) : no(`fade share ${v.trim()} (a percentage)`);
   },
 };
+
+/**
+ * The properties several classes make together, through CSS variables: a ring's width and its
+ * color, a shadow and its color, a gradient's direction, colors and positions, an offset's two
+ * axes. For each, the CSS property, the variables it reads and the style properties it becomes.
+ */
+export const COMPOSED = [
+  { prop: "box-shadow", vars: /^--tw-(inset-)?(ring|shadow)/, keys: ["ring", "shadow"] },
+  { prop: "background-image", vars: /^--tw-gradient/, keys: ["grad"] },
+  { prop: "translate", vars: /^--tw-translate/, keys: ["off"] },
+];
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
 export const FAMILY_OF_PROP = [

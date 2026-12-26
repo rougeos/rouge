@@ -1,0 +1,51 @@
+Subject: [PATCH] window: a window at rest draws nothing after
+ Tx::after_presented answered
+
+Once a frame that a callback waited for was on the screen, deliver_window_after_presented was to
+arm the quiet check, which builds the next frame before a drawable is taken and presents nothing
+when its pixels are those on the screen. It called TimerFrame::quiet, which only asks whether the
+check is armed, so the next frame was drawn and presented in full, with the same pixels.
+
+On Wayland that second frame takes the window's frame callback: a change made in the callback was
+drawn a refresh later. An app that makes each change as the one before is shown came to half the
+display's rate.
+
+asked_quiet arms it. A change made in the callback, or by anything that reaches the window before
+the frame, is drawn as before: the check compares what was built. TimerFrame::quiet is now
+must_use.
+
+---
+diff --git a/changelog/unreleased/2026-12-24-after-presented-quiet.md b/changelog/unreleased/2026-12-24-after-presented-quiet.md
+new file mode 100644
+index 000000000..3d63c97db
+--- /dev/null
++++ b/changelog/unreleased/2026-12-24-after-presented-quiet.md
+@@ -0,0 +1 @@
++- **A window at rest draws nothing after `Tx::after_presented` answered (`rune-host`).** Once a frame a callback waited for was on the screen, the window drew and presented the same pixels again, because the quiet check that was to come before it was asked about and never armed. On Wayland that second frame took the window's frame callback, so a change made in the callback reached the screen one refresh later. The callback's changes are now built first, and a frame that changed nothing is not presented.
+diff --git a/crates/rune-host/src/window/host/after_presented.rs b/crates/rune-host/src/window/host/after_presented.rs
+index 4b195f7fb..03118c7ab 100644
+--- a/crates/rune-host/src/window/host/after_presented.rs
++++ b/crates/rune-host/src/window/host/after_presented.rs
+@@ -276,7 +276,9 @@ impl Host {
+             && self.life.shown()
+         {
+             if crate::window::Presented::is_valid(&w.presented) && !self.app.rt().has_pending_after_presented() && !self.app.rt().has_pending_frame_captures() {
+-                w.timer_frame.quiet();
++                // Nothing but this word asked: what the callbacks changed is built before a drawable is
++                // taken, and a frame with the same pixels is not presented again.
++                w.timer_frame.asked_quiet(crate::time::now());
+             } else {
+                 w.timer_frame.no_longer_quiet();
+             }
+diff --git a/crates/rune-host/src/window/surface/pacing.rs b/crates/rune-host/src/window/surface/pacing.rs
+index 83ee3a572..d0438f22d 100644
+--- a/crates/rune-host/src/window/surface/pacing.rs
++++ b/crates/rune-host/src/window/surface/pacing.rs
+@@ -298,6 +298,7 @@ impl TimerFrame {
+ 
+     /// Only a timer or resting app wake asked for the frame that is next to draw.
+     #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
++    #[must_use = "this only asks: `asked_quiet` is what makes the next frame a quiet one"]
+     #[doc(hidden)] pub fn quiet(&self) -> bool {
+         matches!(self, TimerFrame::QuietPending { .. } | TimerFrame::QuietLatched | TimerFrame::QuietApp)
+     }

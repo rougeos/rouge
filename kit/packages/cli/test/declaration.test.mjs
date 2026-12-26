@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
@@ -28,6 +30,16 @@ function withApp(kit, f) {
   }
 }
 
+test("an id outside our namespace is said by the build, never by a start or a package (T883)", () => {
+  withApp({ id: "org.example.NotesTrial" }, (dir) => {
+    const said = (...args) => spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" }).stderr;
+    const read = `import(${JSON.stringify(new URL("../node/declaration.mjs", import.meta.url).href)}).then((m) => m.readDeclaration())`;
+    assert.equal(said("-e", read), "");
+    // The folder has no entry file: the build says the id first, and then fails.
+    assert.match(said(fileURLToPath(new URL("../node/cli.mjs", import.meta.url)), "build"), /^kit-react build: kit\.id org\.example\.NotesTrial is outside com\.rougeos, our apps' namespace$/m);
+  });
+});
+
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});
   assert.deepEqual(withApp({ id: "com.rougeos.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "com.rougeos.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, takesSystemKeys: false, runsWithoutWindow: false });
@@ -43,6 +55,12 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
   assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
+  // The launcher's panel, told on that feed what became of it (T972).
+  const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
+  assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");
+  assert.throws(() => withApp({ ...launcher, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...launcher, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the launcher", true]) assert.throws(() => withApp({ ...launcher, launcherSurface: name }, readDeclaration), /launcherSurface must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);
@@ -126,6 +144,38 @@ test("the place an app opens files and folders in is declared by a word, and che
   for (const place of PLACES) assert.match(rust, new RegExp(`^            "${place}" => Ok\\(Within\\(`, "m"), place);
 });
 
+test("an app says with true that it only shows files, with or without kinds it opens (D239, T920)", () => {
+  const viewer = { id: "com.rougeos.Preview", opens: ["image/png"] };
+  assert.equal(withApp({ ...viewer, opensReadOnly: true }, readDeclaration).opensReadOnly, true);
+  assert.equal(withApp({ id: "com.rougeos.Mail", opensReadOnly: true }, readDeclaration).opensReadOnly, true);
+  for (const editor of [viewer, { ...viewer, opensReadOnly: false }]) assert.ok(!("opensReadOnly" in withApp(editor, readDeclaration)));
+  for (const bad of ["true", "", 1, null, ["image/png"]]) {
+    assert.throws(() => withApp({ ...viewer, opensReadOnly: bad }, readDeclaration), /kit.opensReadOnly must be true or false/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ hasWindow: false, opensReadOnly: true }, readDeclaration), /kit.opensReadOnly is for an app with a window/);
+});
+
+test("only Settings declares the links to its pages, and no app another scheme (T646)", () => {
+  const settings = { id: "com.rougeos.Settings", links: ["rouge-settings"] };
+  assert.deepEqual(withApp(settings, readDeclaration).links, ["rouge-settings"]);
+  for (const id of ["com.rougeos.Settings", "com.rougeos.Files"]) {
+    assert.throws(() => withApp({ id, links: [] }, readDeclaration), /kit.links names no scheme/, id);
+  }
+  for (const id of ["com.rougeos.Files", "com.rougeos.Settings.Other", undefined]) {
+    assert.throws(() => withApp({ id, links: ["rouge-settings"] }, readDeclaration), /kit.links: rouge-settings belongs to com.rougeos.Settings/, id);
+  }
+  for (const bad of ["https", "file", "Rouge-Settings", "rouge-settings:", "", "toString", 7, null, ["rouge-settings"]]) {
+    assert.throws(() => withApp({ ...settings, links: [bad] }, readDeclaration), /kit.links: .* is not a scheme an app may take/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ ...settings, links: "rouge-settings" }, readDeclaration), /kit.links must be a list/);
+  assert.throws(() => withApp({ ...settings, links: ["rouge-settings", "rouge-settings"] }, readDeclaration), /named twice/);
+  assert.throws(() => withApp({ ...settings, hasWindow: false }, readDeclaration), /kit.links is for an app with a window/);
+  // Nor as a kind of file it opens, which would put it in the desktop entry all the same.
+  for (const kind of ["x-scheme-handler/https", "X-Scheme-Handler/rouge-settings", "x-scheme-handler/*"]) {
+    assert.throws(() => withApp({ opens: [kind] }, readDeclaration), /is a scheme of links/, kind);
+  }
+});
+
 test("the launcher's environment follows the declaration", () => {
   const saved = { ...process.env };
   try {
@@ -156,6 +206,13 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_OPENS_WITHIN, undefined);
     applyDeclaration({ id: "com.rougeos.Files", opens: ["inode/directory"], opensWithin: "home" });
     assert.equal(process.env.KIT_OPENS_WITHIN, "home");
+    assert.equal(process.env.KIT_LINKS, undefined);
+    applyDeclaration({ id: "com.rougeos.Settings", links: ["rouge-settings"] });
+    for (const none of [{}, { links: [] }]) {
+      assert.equal((applyDeclaration({ id: "com.rougeos.Settings", links: ["rouge-settings"] }), process.env.KIT_LINKS), "rouge-settings");
+      applyDeclaration({ id: "com.rougeos.Settings", ...none });
+      assert.equal(process.env.KIT_LINKS, undefined);
+    }
     applyDeclaration({ id: "com.rougeos.Tasks" });
     assert.equal(process.env.KIT_OPENS, undefined);
     assert.equal(process.env.KIT_OPENS_WITHIN, undefined);

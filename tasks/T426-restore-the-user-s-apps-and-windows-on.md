@@ -1,11 +1,12 @@
 ---
 id: T426
 title: Restore the user’s apps and windows on restart
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:19Z
+updated: 2026-12-26T06:22Z
+blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
 ## Goal
@@ -16,9 +17,36 @@ The owner, 2026-12-21
 
 The compositor and desktop session should bring back the apps that were open and match their windows to the saved arrangement. This includes the restart after an OS update. Coordinate with OS on activation after sign-in and Apps on restoring the contents. See T412, T423, T112 and T122.
 
+## Choice
+
+Your goal: after a restart, your apps and their windows come back, as on the Mac. The design is ready and nothing is built yet.
+
+How it would work: you sign in and the desktop is there at once. The app you had in front opens first, then the others, two at a time, each window in its old place. An app that quit by a fault is not opened again by itself. If bringing the apps back makes the desktop crash, it does not try again by itself: the menu bar offers it.
+
+Four choices, each with what I recommend.
+
+When does this happen? After every end: a restart, an update, a sign-out, a crash and a power cut. The other way: not after a sign-out, which would then mean that you are done.
+
+How do you choose? A setting that is on, and a box named Open these apps again wherever the desktop asks before a restart or a sign-out. Shift held as the desktop appears leaves everything closed that once.
+
+And apps we did not make? They are opened again too, though most will not show what they had open. A missing app is worse than one that starts afresh.
+
+What do you see while an app comes back? Nothing in its place until its window is ready; its icon says that it is opening. The other way: a picture of the window as it was, as the Mac does. That keeps pictures of your windows on the disk, in your locked folder. It fits better later, with updates of an open app, which need the same pictures.
+
+1. Yes to all four
+2. Yes, but not after a sign-out
+3. Yes, with the picture of the window from the start
+4. Not yet: I will say more in the thread
+
+Lean: 1
+
+## Answer
+
+- 2026-12-24T00:21Z option 3: Yes, with the picture of the window from the start; Picture of the window, grayed out + a spinner. Like on mac.
+
 ## Done when
 
-- [ ] Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
+- [x] Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
 - [ ] Demonstrate relaunch after restart with two apps, several windows and an unfinished draft, including reachable fallback when a display is missing.
 
 ## Log
@@ -27,3 +55,214 @@ The compositor and desktop session should bring back the apps that were open and
   - From the OS coordinator, facts the design is written against: after a restart nobody is signed in and a person's folder is locked, so nothing of theirs is started before sign-in; relaunching happens in the person's session, started by the session as any app start is. That path exists today, and it is the same after an OS update's restart or a going back.
   - Open on the base's side, to name and not assume: how many apps may be started at once at sign-in before the memory rules apply (D173, D197), and whether an app relaunched this way counts as started by the person for what its sandbox may do.
   - Open on the desktop's side: which restarts count, the person's control (restore or start clean), an app that does not restore itself, other toolkits' apps, a screen that is gone.
+- 2026-12-23T23:18Z started
+- 2026-12-23T23:18Z The design is begun (t486-app-lifetime, given by the kit coordinator). First what exists: how an app keeps its state (D501, T412), T423, T112 and Q165, and the session protocol for windows.
+- 2026-12-23T23:22Z The design is written, with T423's half in it, and waits for the kit coordinator's reading: kit/docs/proposals/restoring-apps.md on kit/t426-restore-apps, 0bc022d93. Nothing is built.
+  - The desktop remembers which apps were open and where each window was; the app remembers its windows and their content; they share the window's id.
+  - The record is kept as things change, so a power cut leaves the same one as a sign-out. A restore that brings the desktop down is offered the next time, not repeated.
+  - The id travels by the public protocol for restoring windows, so other makers' apps can use it too.
+  - Four questions for the owner are at its end, each with a recommendation.
+- 2026-12-23T23:30Z The coordinator accepted the design (T423's half with it) with four points, now settled on the page:
+  - An end on purpose (a sign-out, a restart, an update, or the compositor asked to stop) takes the mark out, so only a crash or a power cut leaves it.
+  - Coming back is no way to run unseen: an app that shows no window for `restore` ends, unless it may stay as any app may, and it leaves the list.
+  - Shift is read once, as the desktop shows its first picture, and only at a sign-in.
+  - The public protocol is at version 1, in its testing stage. A breaking change comes under a new name; the compositor then offers both.
+- 2026-12-23T23:31Z checked: Propose the restart lifecycle, including which apps reopen, sign-in, missing apps or displays and failure recovery.
+- 2026-12-23T23:31Z asked: Your goal: after a restart, your apps and their windows come back, as on the Mac. The design is ready and nothing is built yet. How it would work: you sign in and the desktop is there at once. The app you had in front opens first, then the others, two at a time, each window in its old place. An app that quit by a fault is not opened again by itself. If bringing the apps back makes the desktop crash, it does not try again by itself: the menu bar offers it. Four choices, each with what I recommend. When does this happen? After every end: a restart, an update, a sign-out, a crash and a power cut. The other way: not after a sign-out, which would then mean that you are done. How do you choose? A setting that is on, and a box named Open these apps again wherever the desktop asks before a restart or a sign-out. Shift held as the desktop appears leaves everything closed that once. And apps we did not make? They are opened again too, though most will not show what they had open. A missing app is worse than one that starts afresh. What do you see while an app comes back? Nothing in its place until its window is ready; its icon says that it is opening. The other way: a picture of the window as it was, as the Mac does. That keeps pictures of your windows on the disk, in your locked folder. It fits better later, with updates of an open app, which need the same pictures. (1: Yes to all four; 2: Yes, but not after a sign-out; 3: Yes, with the picture of the window from the start; 4: Not yet: I will say more in the thread)
+- 2026-12-23T23:50Z The restore launch carries the ids of the windows that were open, in one delivery, and never reaches a running app. An empty list opens none of the old ones.
+  - A window without an id is not in the list. The app has one place for all of those, which its next window without an id takes; a chooser, Quick Look or a transfer brings no folder window back.
+  - On kit/t426-restore-apps, no run.
+- 2026-12-23T23:52Z An app that the person opens before its turn comes back at once with its restore launch, and their own launch follows as a second one (the coordinator's word, #8681). Page at 06f829195, for the seventh tree.
+- 2026-12-24T00:21Z answered: option 3 (Yes, with the picture of the window from the start); Picture of the window, grayed out + a spinner. Like on mac.
+- 2026-12-24T00:23Z -
+- 2026-12-24T00:31Z The page has the owner's answers and a section on the windows' pictures (kit/t426-restore-apps, 0ad0ac17f; design only, for the coordinator's reading):
+  - Taken at every end on purpose, and otherwise about 5 minutes old at most. One file a window, in the person's locked folder, deleted when the window is back.
+  - Shown gray with a spinner in the old place; Close takes the app off the list. After 10 s it turns into the frame alone with "taking long to open".
+  - Measured on 14 designs at a sharp display's size: at half size 0.1 to 0.3 MB on the disk and 2 to 4 ms to pack; whole, 0.3 to 0.6 MB and 7 to 11 ms. The copy out of the graphics card is not measured.
+- 2026-12-24T02:11Z Nothing to do on my side now. The page is at 372d0fc63 on kit/t426-restore-apps, for the seventh tree. It waits for the coordinator's decision record, for both outside readers, and for the owner on private windows of other makers' apps; step 1 is not begun before that.
+- 2026-12-24T02:26Z The page is on main in 2406bd2dc.
+- 2026-12-24T04:06Z blocked: waits for the answer on T1139 (which windows get a picture) and for the outside readings of the page; its steps are built on T662 and T820
+- 2026-12-24T04:06Z Nothing is being worked on here now. The page is on main and D242 is recorded.
+  - Step 1 starts when T1139 is answered, the page has been read by both outside readers, and T662 has landed.
+- 2026-12-24T04:08Z Both outside readings of the design are under way, on the version with the windows' pictures (in the seventh tree).
+- 2026-12-24T04:18Z Both outside readings of the design are done and judged by the coordinator: 29 and 24 findings, most of them taken.
+  - The page is written once more, with these changes in the main: one record a window with a state, kept by the compositor; the guard against a broken restore begins before anything is read; pictures never hold up the first frame and are bounded for each app; the app learns from the compositor which of its windows wait; closing a picture closes one window; every picture has an end.
+  - No second outside reading of the page; the code goes to both readers.
+- 2026-12-24T04:21Z unblocked
+- 2026-12-24T04:21Z Both outside readings of the page are back, and the coordinator has ruled on them in 16 points (#9355). I rewrite the page once, no code.
+  - The base system is asked for a word at every end of the session, before the first app is told to end (point 12).
+- 2026-12-24T04:28Z The page is rewritten along the coordinator's 16 points: kit/t426-restore-apps, 63ba445ed. Text only, for their reading.
+  - One record in the compositor, with a state for each window, so a second restart in the middle of the first loses nobody.
+  - The app asks the compositor which of its windows wait, so it makes no difference who starts it.
+  - The end of the session is told in three ways, settled with the base system (#9365): the login service, a call before a sign-out, and the compositor's own order to stop.
+  - Found on the way:
+  - An app's first window is committed before its code has run, so its name would come too late. The renderer needs one change there.
+  - An app needs a way to say that a window does not come back: isRestorable.
+  - Not tried yet, and marked so on the page: asking the kernel for a held Shift, and the compositor's line at the login service.
+- 2026-12-24T04:28Z blocked: waits for the kit coordinator's reading of the rewritten page, and for the answer on T1139 (which windows get a picture); its steps are built on T662 and T820
+- 2026-12-24T04:29Z The page is accepted at 63ba445ed (kit/t426-restore-apps), with what both outside readings brought.
+  - Three points for the build: nothing of the old session is drawn before the setting is known; the wait of the first window for its name is measured alone, first; the two things not tried yet are tried at the start of their step.
+  - Next: the page lands with the next tree, then step 1 (the public protocol, the places, the record).
+- 2026-12-24T04:30Z The page is accepted by the coordinator at 63ba445ed (#9373), with all nine departures. It goes into the tree after the one that is landing now.
+  - Three things hold for the build:
+  - If the record is not read within the 100 ms, nothing of the old session is drawn, not even frames: the setting and Shift are not known yet. One check with a record that reads slowly.
+  - The first window's commit that waits for the id is measured alone, before step 2: the first frame of Files and Tasks, by turns, 40 starts a side. If it costs more than a frame, the coordinator hears it first.
+  - Shift from the kernel, and the line at the login service from the user manager, are tried at the start of step 3.
+  - Order: T662 step 3 once the seventh tree is on main, then step 1 of this page.
+- 2026-12-24T04:30Z blocked: step 1 begins after T662 step 3, which waits for the seventh tree on main; the pictures also wait for the answer on T1139
+- 2026-12-24T05:05Z The page's earlier form is on main; the accepted one, 63ba445ed, comes with the next tree.
+- 2026-12-24T05:07Z The base system's half of the word before a sign-out is built (T1223, not on main yet): Ending() is called once before the first signal, has one second in all, and is never taken back. At a restart it may come after the login service's own word: the second one does nothing.
+- 2026-12-24T05:12Z started
+- 2026-12-24T05:12Z Step 1 begins (the compositor: the session protocol, the places, the record and its limits, T423) on kit/t426-places, from main.
+  - Written so far: the store of places with its shares and its unit tests, no protocol and no file in it. Next: the file and its thread, then the protocol.
+- 2026-12-24T05:19Z Step 1 is written whole and compiles for the first time in gh-51516628231 (kit/t426-places 98e638d1a), with its unit tests and its step of the headless check, windows_return.
+  - What is in it: the public session protocol; the places by app, session and name, with their shares; the file, written by a thread of its own, aside, synced and renamed; the display's maker, model and serial from what it says of itself.
+  - A window that comes back is offered its size, and keeps the place it had even if the screen was smaller in between.
+- 2026-12-24T05:29Z Step 1, second job: it builds, 317 unit tests pass, the first six checks of windows_return pass. The probe then gave a window back before its decoration, which is an error of the protocol; repaired (19260efeb), third job started.
+- 2026-12-24T05:34Z Step 1 passes on both painters (hosted job gh-51518047604): 317 unit tests, windows_return with 99 checks in about 5 s a painter.
+  - Reading its output showed four checks that could not have failed (a bar that comes late, moved since, full screen from maximized, a removed session). They are repaired, and a job now takes each part of the step out once, 16 faults.
+- 2026-12-24T06:00Z Step 1, the first whole workflow (51520036408 on 7cca26d96): Clippy and every other step pass; two faults of the check, both repaired in 5b47bd623.
+  - The check's bar had asked for no room, so that nothing moved.
+  - The check's own table of who is offered what did not have the new protocol.
+  - The 16 faults: 14 made their own checks fail. The two others (a new name of a place, placing again as the room changes) run again with the repaired check (gh-51522495169).
+- 2026-12-24T06:17Z Step 1's check is whole: 101 lines on both painters, and the last two faults are seen (gh-51523580015). It found one real fault: a window that came before the shell's first bar stayed where it was once the bar took its room; repaired in ba4255bc5. The compositor's workflow runs on that head (51524457589).
+  - Measured before step 2: what it costs that a window's first commit waits for the app's first content, which knows the window's id (gh-51523610099; one module, by turns, 40 starts a side, our compositor headless, the CPU painter).
+  - Files: +0.5 ms at scale 1, 0.0 ms at 2. Tasks: +0.8 ms at 1, +0.6 ms at 2 (from the first content to the first frame, by pairs).
+  - From the app's start: 0.0 to +1.0 ms, inside the noise.
+  - So far less than a frame. Not measured: a real graphics card, and that the switch held the commit was not looked at on its own.
+- 2026-12-24T06:28Z Step 1 is ready to be read: kit/t426-places ba4255bc5, the compositor's workflow green on both processors (51524457589), the new step on both painters.
+  - It goes to the coordinator and, through them, to both outside readers, since any app can reach it. The base system's coordinator has the head, for the state folder in the unit.
+  - Next: step 2, the window's name in the framework, on a branch of its own on top of this one.
+- 2026-12-24T06:47Z Step 1 has been read by the coordinator and by both outside readers. The protocol, the file and the shape stand; eleven repairs are asked for (what is kept when there is no more room, handles that outlive their session, a window that commits before its first picture, a write that failed), and they are made on step 1's own branch first.
+  - Step 2 is begun and waits meanwhile: the renderer's change that leaves a window's first commit to us, the framework's side, and the new isRestorable.
+- 2026-12-24T06:50Z Step 1's code read by both outside readers and by the coordinator. The protocol, the record and the shape stand. Eleven repairs go back to its agent, among them:
+  - a window with a very long name stays tied to a session that has ended;
+  - an app that commits once before its first picture loses the place it was promised;
+  - the place of an open window can be dropped while those of closed ones are kept;
+  - a terminal, which always draws another size than it was offered, can stay under a bar that comes later.
+  - Each gets a check that fails today. Step 1 goes into the tree after the next one.
+- 2026-12-24T07:13Z Step 1's eleven repairs: written and compiled; ten other steps of the compositor's check pass with them. Of windows_return the case of a window that is hidden and shown again failed, by the probe, which did not say the title again; repaired (a2a369556) and running again.
+  - Step 2, meanwhile: its tests, its behaviour part (window-names), what an app writes, and the renderer's change as a proposed patch are written on kit/t426-names, with step 1's repairs merged in (fe58105ea). Its first build is under way; nothing of it has run yet.
+- 2026-12-24T07:27Z Step 2 compiled and ran for the first time, against the renderer with the proposed patch (gh-51533703256): the part window-names 18 PASS, the package's node tests 6 PASS. The job as a whole failed: the interface list has 294 fields where the code has 295, and the unit tests stopped there, so the core's tree tests have not run yet.
+  - Two of the 18 could have passed without the window having been moved at all; they judge the move now (7e1dad968), and the run is under way again.
+  - Not shown yet: that each of these checks fails without what it is for.
+  - Step 1's repairs (a2a369556): 324 unit tests and 141 checks of windows_return pass. Faults 14 to 26 are each caught; 1 to 13 are running, and so is the new check on the sources from before the repairs.
+- 2026-12-24T07:32Z Step 1's repairs: of the 26 faults put in, 24 are caught by a named check and 2 were caught by nothing (gh-51534306605, gh-51534322738).
+  - A window with a name over 128 bytes that the session does not hold (repair 1): the check did not try a second window by that name.
+  - An open window's place that goes for want of room (repair 3), where the session says which are open: with one window open its place is back at the next write, and nothing showed. The places' own unit test did catch it.
+  - Both have a case with a real client now (14bdbabf0), which is running with those two faults. The repairs themselves are unchanged.
+  - The new check on the sources from before the repairs stopped early: it fails there for repair 2, and had reached no other. A run that goes on past each such place is under way.
+- 2026-12-24T07:43Z Step 1's repairs: all 26 faults are caught by a named check now, after two cases more (gh-51534306605, gh-51534322738, gh-51536777979).
+  - The new check on the sources from before the repairs (gh-51537472633): all 65 of its judging places were reached there, and 24 fail; two of those only because the probe had gone. Repairs 1 to 10 each have at least one that fails there.
+  - Repair 11, the file, had only plain tests, which do not compile against the old sources. Two cases with the real compositor are written for it (565edd7a4), not run yet.
+  - The desktop workflow runs on a7b25bf87.
+  - Step 2: the second run is green (gh-51536048634): window-names 18 PASS, 638 unit tests, 6 node tests, against the renderer with the proposed patch. Its faults are running.
+- 2026-12-24T07:44Z The accepted page is on main in 734413ee0.
+- 2026-12-24T07:54Z Step 1: the desktop workflow is green on a7b25bf87, on both processors (51537714618).
+  - main is merged in, over the eighth tree's head, as the coordinator said. The conflicts were three, and none changed what either side does.
+  - New: in a session that names no state folder the compositor makes its own in the person's, with the rights 0700; one with other rights, of another owner or as a link is not used. Nested and headless keep nothing without STATE_DIRECTORY. Two checks that act as a session (session_ready, the framework's session_start) have a state folder of their own for it.
+  - Two cases for the file (repair 11) and two for that folder are in windows_return.
+  - The merged head 1ef1dfbca is being compiled for the first time, with the whole step, eight faults and the old code (gh-51540250786). The desktop workflow runs once after that.
+- 2026-12-24T08:08Z Step 1 read whole by the coordinator at 1ef1dfbca (sessions, places, record, and what changed in scale, mode and state) and accepted: each of the eleven repairs is there and has a check that fails on the old code. The folder is made for the person alone, and nothing is kept outside a session.
+  - It goes into the ninth build when its desktop run on that head has ended green on both processors.
+  - For later: the sign-in screen will run the same program in a session of its own, and has no windows to keep. It must then keep nothing (T1276's step 8).
+- 2026-12-24T08:14Z Step 2 (kit/t426-names): faults tried on 11989c290, hosted job gh-51538452757.
+  - Caught by a named check: the word before an id left out, every window by one name, isRestorable left out, the id file readable by everybody, the app's first size over the one it had, --size left to the desktop.
+  - The session's id not kept: only ended the check with an error of its own. The check now judges it.
+  - A name that stays its window's until the toplevel goes: caught by nothing. There is a new check on the order of the requests (names.at-once.let-go), not run yet.
+  - Two faults had no check named for them. One now expects the app to stop (the first commit does not wait), the other a unit test (a broken id file taken as it is). Neither has been tried yet.
+  - Step 1's merged head 1ef1dfbca is merged into the branch in my worktree. Not compiled yet: its run starts once step 1 is named.
+- 2026-12-24T08:21Z Desktop run 51542053018 on 1ef1dfbca read by the coordinator: green on both processors, 5,429 checks on each in the compositor's four parts, 152 more than main's, none failed and none unjudged. windows_return ran with both painters on both.
+  - Step 1 is in the ninth build (kit/joint-i0, 424c7cddf) and lands with it.
+- 2026-12-24T08:22Z Step 1 is ready to land: kit/t426-places 1ef1dfbca, with main merged.
+  - Workflow desktop 51542053018 passed: the compositor's four parts on arm64 and x86_64, portal and touchpad on arm64.
+  - Hosted job gh-51540250786 on the same head: 339 unit tests, windows_return 153 checks on each of two painters.
+  - The report with the table of repairs 1 to 11 is with the kit coordinator.
+  - Not run yet: session_start.py with a state folder of its own. It goes into step 2's hosted job.
+- 2026-12-24T08:22Z Step 2: kit/t426-names pushed at 3b3d10a9d, with step 1's 1ef1dfbca merged. Hosted job gh-51544722949 runs on it: the compositor and windows_return, the module against the renderer's fork at pin-2026-12-24j with the proposed patch, the parts window-names and session-start, the node tests, and the unit tests of core and backend. The faults follow if it passes.
+- 2026-12-24T08:41Z Step 2: hosted job gh-51544722949 on 3b3d10a9d failed on one check, names.at-once. All else passed: windows_return 79, session-start on both painters (so session_start.py with its own state folder has now run), 6 node tests, 649 unit tests.
+  - The failure is a fault in the framework, not in the check. An app that closes a window and opens it again before the old one has gone got no name for the new one, because the old one still had it. The new window was then placed as a new one.
+  - Repaired in f6b55f435: a window that was left gives its name to the next that asks for it. If something else is shown in it, it gives the name up.
+  - Two new checks (names.while-it-goes, names.another-in-it), with a fault for each. Not run yet.
+- 2026-12-24T08:49Z Step 1 is on main in 5d97a4e88: the compositor keeps where each window was, and gives it back to an app that asks by a name; kit run 51544126181 (arm64 and macOS) and desktop run 51544130785 (both processors), read job by job.
+  - Next: step 2, the names in the framework, which needs a change in the renderer first.
+- 2026-12-24T08:57Z Step 2: hosted job gh-51547895271 on f6b55f435. names.at-once passes, names.another-in-it passes, names.while-it-goes fails; all else as before.
+  - Cause: a window that stays on the screen for another still draws what it had, so it counted as in use again and kept its name. Repaired in 83be48a71: only an open window is said to be there. The whole job and the two new faults run again on that head.
+- 2026-12-24T09:04Z Step 2: faults on f6b55f435, hosted job gh-51547921579. Now caught by a named check: a first commit that does not wait, the session's id not kept, a name that stays its window's until the toplevel goes, a broken id file taken as it is, and the old name kept for what is shown next in a window.
+  - A window that was left and keeps its name is tried again on 83be48a71, as its check failed on f6b55f435 without any fault.
+- 2026-12-24T09:11Z A correction to the log of step 1: windows_return is 76 checks on each of the two painters, 152 in all, not 153 on each. None failed (gh-51540250786).
+- 2026-12-24T09:12Z Step 2: hosted job gh-51550431634 on 83be48a71 passed: windows_return 78 (pixman), window-names 21 checks, 6 node tests, 649 unit tests. The two new faults are caught there too (gh-51550452103).
+  - Main is merged with step 1 as it landed: 5d01dc6e1. Hosted job gh-51552896936 runs on it with every behaviour part about windows, against the renderer with the proposed patch, before the report.
+- 2026-12-24T09:43Z For step 3, from the OS coordinator (on main at 803a3742d and 4f060e410): at a sign-out the account service calls Ending() on the compositor's session socket before it ends the first program. The compositor has 0.8 s to answer with an empty reply, once the record is written; after that the sign-out goes on. At a restart the login service gives that word, not the account service.
+- 2026-12-24T09:45Z Step 2: hosted job gh-51552896936 on 5d01dc6e1, 21 behaviour parts about windows: 687 checks passed, 30 failed, 1 not judged. The failures are in launches, lifetime and quit-start; launches was also stopped by its timeout.
+  - The job had built the module without the checks' hooks and had not built kit-system, which is my mistake. Several of the failures name the missing hooks themselves; for the rest it is not shown yet.
+  - The three parts run again with both, on the same head: gh-51558487415. The renderer's pin waits for that result.
+- 2026-12-24T10:00Z Step 2: hosted job gh-51558487415 passed on 5d01dc6e1: launches, lifetime and quit-start with the checks' hooks and kit-system, 298 checks passed, none failed, 4 not judged (the runner refuses the namespace they need).
+  - All 27 checks that were red in gh-51552896936 pass now, so those failures came from how that job was built.
+  - Reported to the kit coordinator, who has the code in the next tree and moves the renderer's pin.
+  - Not covered yet: x86_64, and the rest of the kit workflow with the patched renderer.
+- 2026-12-24T10:06Z Step 3, first the two trials that were asked for: the delay line at the login service from outside the login session, and Shift held since before the keyboard was opened, read from the kernel. A script and a small program for them are with the OS coordinator, who runs them on the test PC. The program is built (gh-51561608547) and not tried on a keyboard yet.
+- 2026-12-24T10:06Z Step 3 begun, as the kit coordinator asked: branch kit/t426-entries, from main with step 2 merged in. Order: the entries and their states in the record, the guard, the words at the end (Ending() on the session's socket, the login service's line, our own SIGTERM), then the question that an app asks. The reading of Shift stays behind one function until the trial on the test PC has answered.
+- 2026-12-24T10:07Z The two assumptions of step 3, tried on the test PC: a program of the person's may hold up a shut-down from their user manager and from the session's unit; and a program that opens the keyboard late is still told that Shift is down. Both hold.
+- 2026-12-24T10:08Z Step 3: both trials on the test PC hold, run by the OS coordinator. The login service gives the person a delay line for shutdown from their user manager and from a system unit that runs as them; all lines together have 5 s. The kernel says that Shift is down to a program that opens the keyboard afterwards; a machine can list several keyboards, so every one is asked and any counts.
+  - Shift counts at a real sign-in only: the permit of the session's unit says which start that is, and every other start reads the word none (T1306, T1317).
+- 2026-12-24T10:09Z Step 2 is in the eleventh build (kit/joint-k0) with the renderer's pin that has its patch. One older test of windows opened with --size expected the old words and was brought up to date there. Step 3 begins.
+- 2026-12-24T18:03Z Step 3, after the pause of the day: the whole of it compiles, and the compositor's 363 unit tests pass (hosted job gh-51565622694, arm64).
+  - The job ended red for two mistakes of the new check, not of the code: its units had names that systemd never gives, so no program counted as an app, and one expectation knew nothing of the guard's file. Both are corrected; the next job runs.
+- 2026-12-24T18:27Z Step 2 is on main in 39e005800: an app's window that is opened again is where it was; kit run 51562471688 and desktop run 51562476324, both processors and macOS, and kit run 51640088752 on the tree that landed, read job by job.
+  - Step 3 (the apps opened again after a restart) is being built.
+- 2026-12-24T18:35Z Step 3 works on the trial branch: the new check `windows_come_back` passes with its 56 cases, four times in a row (gh-51643615200, arm64), with the 363 unit tests, `windows_return` (79) and the linter.
+  - The check found one fault of the code: a program started from a terminal counted as the terminal as its first window showed. Repaired.
+  - Now each of 55 pieces of the code is taken away once, to see that the check catches it (three hosted jobs). Then the clean commits, the desktop workflow and the report.
+- 2026-12-24T19:09Z Step 3: each of 55 pieces of the code was taken away once (gh-51644957567, gh-51644973731, gh-51644989483). 50 were caught.
+  - Of the five others one was a fault of the code: an app that names no windows and went just before an end that nobody told did not count as open. Repaired, with a case of its own. Three cases of the check were made sharper; the fifth is a unit test's.
+  - These run again now (gh-51650157502).
+- 2026-12-24T19:30Z Step 3 is on `kit/t426-entries` at 36a640945, seven commits to be read one at a time, from main with step 2 and the lock (T1360) in it.
+  - The permission that the lock reads says whether the person has just signed in; it is read in one place.
+  - Two gaps closed on the way: which window had the keyboard is known also behind the lock and while the desktop's own panel has it.
+  - All 55 faults are caught now (gh-51650157502); the merged code passes its 370 unit tests and the check's 59 cases, three times (gh-51651361365).
+  - The `desktop` workflow runs: 51653003854.
+- 2026-12-24T19:34Z Kit coordinator: step 3's code (36a640945) is with an outside reader, and I have read all of it. The second reader's service is not available before 26 December. Findings come in one message.
+- 2026-12-24T19:46Z Kit coordinator: step 3 read whole, by me and by an outside reader.
+  - The shape stands. Seven points must be repaired before it lands: when the guard's mark may go, a shutdown that is taken back, how long an end may take (the OS allows 30 s, ours waited 10), a bound on windows that come and go fast, Shift at sign-in, a record that is read late, and a slow disk at a clean end.
+  - Eight small ones go with them. Five were not taken, with the reason.
+  - Its desktop run 51653003854 is red for one thing only: the check's own table of what programs are offered does not have the new protocol yet.
+- 2026-12-24T19:49Z Kit coordinator: a check of step 1 on main (windows_return) can fail by chance: it looks at the record while its last write is still under way. Seen once, on arm64, in run 51653505813; the compositor does what it should. Repaired with step 3, which can say when a write is over.
+- 2026-12-24T19:50Z Step 3 came back from its first review (kit coordinator and one outside reader): seven points before it lands, eight small ones. None needs a new design. In work.
+  - The `desktop` run 51653003854 was red for one thing: the check's own table of what each program is offered does not have the new global. Everything else passed on both types.
+- 2026-12-24T20:12Z Step 3's first review is answered in the code (on the trial branch): all seven points, the eight small ones and the three later ones, each with a check or a unit test.
+  - It builds, 376 unit tests pass and clippy is clean. The new cases of the check are running, and so is the measurement of what the bus library costs.
+  - The library now comes as the portal has it: 45 crates are new to the compositor, and none is new to the image.
+- 2026-12-24T21:13Z Step 3: the review's repairs are on the branch as readable commits, with main merged in; the whole desktop check runs now.
+  - Before it, on hosted runners: 376 unit tests, 79 cases of the step five times over, and 741 cases of the 14 steps beside it.
+  - 86 faults were put in, one at a time, and 85 are caught. The one that is not makes no difference that anybody could see.
+  - Main's new rule for an app that shows no token (T1396) met ours in the merge: a window whose app the person has just opened from the shell comes forward, though it is one that comes back. That has its own case.
+- 2026-12-24T21:27Z The repairs after the first outside review are read by the coordinator, the code whole: they are right.
+  - Still to come: the desktop run on 5bfd6b051, and the second outside reader, which waits for T1487.
+- 2026-12-24T21:31Z The desktop run on 5bfd6b051 is read whole by the coordinator (51667960261): every job passes, 6,074 checks on each processor type and none failed, the portal's 415 and the touchpad's 32. Every step of main's last run is there, and the new one, windows_come_back.
+  - The step runs with the processor's painter only: nothing in it depends on how a picture is drawn.
+  - Step 3 is ready to land but for the second outside reader (T1487).
+- 2026-12-24T21:32Z Step 3 is ready to be landed or read again: kit/t426-entries at 5bfd6b051. The desktop check is green on both processor types (run 51667960261, 6,074 checks on each).
+  - All findings of the first review are answered; the table is with the coordinator. The library for the login service adds 2.4 MB to the file and about 2 MB of memory.
+  - Not shown yet: a real sign-in with Shift held, and the first picture's time with a full record. Both need an image with this code.
+  - The second outside reader comes after this. What steps 4 and 5 must know is in the design page.
+- 2026-12-24T21:32Z Step 3 is accepted by the coordinator, with the choice made in the merge: a window that comes back, of an app that the person has just opened from the shell, comes forward. It is their own press.
+  - 86 faults were put in one at a time, and 85 are caught. The last changes nothing that anybody could see.
+  - It lands once the second outside reader has been heard (T1487). Step 4 goes to a new agent after that.
+- 2026-12-24T21:56Z assigned: kit-coordinator
+- 2026-12-24T21:56Z blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
+- 2026-12-24T22:34Z Step 3 is merged with the fourteenth build (kit/t426-on-n, 53550531c): desktop run 51676955732 on arm64 is read, 6,150 checks, the fourteenth's 6,070 and step 3's 80, no failure. It is ready to land as soon as the second outside reading is settled (T1487).
+  - Step 4, the framework's half, has its own task and an agent at work on this branch: T1509.
+- 2026-12-24T23:17Z Step 3 had never been through a kit run, and its first one, on step 4's branch (51681437881), found something: a rule of ours said that the compositor uses no library of the bus. Step 3 uses it on purpose, to hear that the machine stops.
+  - The rule was meant for apps: none of their processes holds it. It says that now, and is seen red for it. On kit/t426-on-n.
+- 2026-12-25T05:32Z Seen on the test PC after a real restart, for the step that starts the apps (step 5) and for T1490: windows did come back at their places, and Files keeps one more saved window row in its own data at each restart (41 there by now).
+  - With `restore`, Files shows the rows that the desktop names, and no others. So the old ones neither come back nor go away.
+  - Before step 5 lands, Files needs a rule for when such a row is dropped. That is the apps' side, with T1490, once the owner has answered T423.
+- 2026-12-26T05:44Z Step 3 is merged with main after the twenty-third build (8877bb58d on kit/t426-on-n).
+  - The merge starts from the fourteenth build, which the branch was made on: six places to settle, not 21.
+  - It is being compiled, with its own steps, before the second outside reading.
+- 2026-12-26T06:03Z Step 3 is merged with today's main and compiles, both lints clean (d1c862e64).
+  - Its steps and those it shares files with pass on both painters: 1,083 checks (gh-51904661261), and 329 again after a leftover function was taken out (gh-51905926276).
+  - Next: the second outside reading, on this head.
+- 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
+  - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.

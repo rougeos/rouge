@@ -1,0 +1,40 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; tasks T237, T1317): ExecStopPost= of
+# rouge-session@USER.service, as root, after every end of the compositor,
+# restarts included, and after a start that failed. With "stop" as its second
+# argument it is ExecStop=, run first: the compositor is still there, and only
+# the target is stopped, so that what hangs off it ends while it has a display.
+set -u
+# A permission to open does not outlive the start it was for.
+rm -f "/run/rouge-session/$1.permit"
+# systemd runs ExecStop= also when the compositor ended by itself with status 0:
+# EXIT_CODE says it has ended, and ExecStopPost= does it all, once. After a crash
+# it is not run.
+[ "${2:-}" != stop ] || [ -z "${EXIT_CODE:-}" ] || exit 0
+# Left by ExecStop= when its wait ran out, for the ExecStopPost= that follows:
+# a target that will not end is waited for once, not twice.
+stuck="/run/rouge-session-stuck.$1"
+waited=
+[ "${2:-}" = stop ] || { [ ! -e "$stuck" ] || waited=1; rm -f "$stuck"; }
+user=$1
+uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
+# The person's service manager may be gone, or going (a sign-out, a shutdown):
+# nothing to do then, and no process of the person is started.
+systemctl is-active --quiet "user@$uid.service" || exit 0
+# TimeoutStopSec= (10 s) holds for this whole script: the two commands below
+# are bounded to 7 and 1 s, and each is killed 1 s after that if it has not
+# left. As in session-up, timeout is root's and the output is dropped.
+as_user() {
+  limit=$1; shift
+  timeout -k 1 "$limit" setpriv --no-new-privs --reuid="$uid" --regid="$gid" --init-groups -- \
+    env -i PATH=/usr/bin XDG_RUNTIME_DIR="/run/user/$uid" "$@" >/dev/null 2>&1
+}
+# Down, and waited for, before a restart: what hangs off it (PartOf=) stops.
+[ -n "$waited" ] || as_user 7 systemctl --user stop graphical-session.target || {
+  echo "session-down: graphical-session.target was not stopped"
+  [ "${2:-}" != stop ] || : >"$stuck"
+}
+[ "${2:-}" != stop ] || exit 0
+# The socket a killed compositor left, and the session's variables.
+as_user 1 /usr/libexec/rouge-test/session/compositor-stopped ||
+  echo "session-down: the dead sockets and the variables were not all removed"

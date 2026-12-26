@@ -15,7 +15,8 @@ export interface MenuProps {
   /** The popup's accessible name (usually the trigger's). */
   readonly label: Text;
   readonly entries: MenuEntry[];
-  /** Along the trigger's bottom edge: its start (default), centre or end. */
+  /** Along the trigger's bottom edge: its start (default), centre or end. On a Mac the system's
+   *  menu always opens at the start. */
   readonly align?: "start" | "center" | "end";
   /** Previews only: open. */
   readonly isInitiallyOpen?: boolean;

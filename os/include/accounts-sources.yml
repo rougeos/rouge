@@ -90,6 +90,10 @@ sources:
     version: 3.0.10
     sha: 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79
   - kind: registry
+    name: tinyvec
+    version: 1.13.3
+    sha: fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee
+  - kind: registry
     name: typenum
     version: 1.20.1
     sha: b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20
@@ -97,6 +101,10 @@ sources:
     name: unicode-ident
     version: 1.0.27
     sha: a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563
+  - kind: registry
+    name: unicode-normalization
+    version: 0.1.26
+    sha: 75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d
   - kind: registry
     name: zmij
     version: 1.0.23

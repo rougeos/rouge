@@ -1,0 +1,52 @@
+Subject: [PATCH] text: vector colour glyphs keep their colour at soft edges
+
+`colr::rasterize` paints a COLR v0 or v1 glyph's layers in premultiplied colour and stored that in
+`Pixels`, which holds straight alpha, so it was multiplied by its alpha once more to be drawn. A pixel
+with alpha a drew as colour x a x a: a dark rim around every shape, and a translucent layer far too dark.
+
+The layer is now made straight as it is turned into bytes, in float, before anything is rounded.
+`rasterize_rgba` has two more callers, the text effects' mask and the ink measure: both read the
+alpha alone, which does not change. Bitmap colour glyphs (sbix, CBDT) were straight already.
+
+---
+diff --git a/changelog/unreleased/2026-12-23-colr-straight-alpha.md b/changelog/unreleased/2026-12-23-colr-straight-alpha.md
+new file mode 100644
+index 00000000..9557771f
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-colr-straight-alpha.md
+@@ -0,0 +1 @@
++- **Vector colour glyphs (COLR v0 and v1) keep their colour at soft edges (`rune-text-raster`).** `colr::rasterize` stored its premultiplied layer in `Pixels`, which holds straight alpha, so each partly covered or translucent pixel was multiplied by its alpha twice and drew too dark: a dark rim around every shape, on light and on dark. Bitmap colour glyphs (`sbix`, `CBDT`) were straight already and don't change.
+diff --git a/crates/rune-text-raster/src/raster/colr.rs b/crates/rune-text-raster/src/raster/colr.rs
+index 58ecb16c..fbcbaf08 100644
+--- a/crates/rune-text-raster/src/raster/colr.rs
++++ b/crates/rune-text-raster/src/raster/colr.rs
+@@ -26,7 +26,7 @@ pub fn rasterize(
+     Some((pixels, at))
+ }
+ 
+-/// Glyph `glyph` of `font` as COLR v1 or v0 RGBA8 bytes at `size` px.
++/// Glyph `glyph` of `font` as COLR v1 or v0 straight-alpha RGBA8 bytes at `size` px.
+ pub fn rasterize_rgba(
+     font: &FontRef<'_>,
+     glyph: u32,
+@@ -74,7 +74,8 @@ pub fn rasterize_rgba(
+     if !colr.paint(gid, &coords, &mut painter).ok()? {
+         return None;
+     }
+-    let rgba: Vec<u8> = painter.layers.pop()?.0.iter().flat_map(|p| p.map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
++    // The layers hold premultiplied colour, and `Pixels` takes straight alpha.
++    let rgba: Vec<u8> = painter.layers.pop()?.0.iter().flat_map(|&p| straight(p).map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect();
+     Some((rgba, Placement { left, top, width: w, height: h }))
+ }
+ 
+@@ -347,6 +348,10 @@ fn extend_t(extend: Extend, t: f32) -> f32 {
+ 
+ fn premul(c: [f32; 4]) -> [f32; 4] { [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]] }
+ 
++fn straight(c: [f32; 4]) -> [f32; 4] {
++    if c[3] <= 0.0 { [0.0; 4] } else { [c[0] / c[3], c[1] / c[3], c[2] / c[3], c[3]] }
++}
++
+ fn composite(mode: CompositeMode, src: [f32; 4], dst: [f32; 4]) -> [f32; 4] {
+     let (sa, da) = (src[3], dst[3]);
+     let over = |i: usize| src[i] + dst[i] * (1.0 - sa);

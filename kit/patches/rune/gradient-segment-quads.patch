@@ -1,0 +1,147 @@
+Subject: [PATCH] gradients: each stop segment of a linear gradient covers its own stretch only
+
+A linear gradient is drawn as one instance for each pair of stops, and each was a quad over the
+whole box. A gradient of four stops was shaded and blended three times over every pixel, twice for
+nothing: the fragment shader gives a pixel outside a segment's stretch no color.
+
+The vertex shader now narrows a segment's quad to the stretch between its two stops, a pixel wider
+at each stop that lies inside the box. For a slanted gradient the quad's two edges slant with it.
+The fragment shader is unchanged and still decides alone which segment a pixel at a stop belongs
+to, so no pixel changes. A quad that is not finite is drawn as before, as are radial and conic
+gradients and a gradient of two stops.
+
+No change in Rust and no new data for the GPU. The change is in the two copies of shader.wgsl,
+which stay the same. The uber shader's generated copies are not made again here: they were out of
+date already.
+
+Compared by picture on a software Vulkan adapter on Linux and on Metal: ramps of three, four and
+eight stops in four directions, stops at one place, boxes rounded, clipped, half turned, shrunk,
+translucent and thinner than a stretch. No pixel differs. The time it saves is not measured yet. No
+unit case is added.
+---
+ .../2026-12-23-gradient-segment-quads.md           |    1 +
+ crates/rune-paint/shaders/shader.wgsl              |   39 +++++++++++++++++++-
+ crates/rune-render-core/src/shaders/shader.wgsl    |   39 +++++++++++++++++++-
+ 3 files changed, 77 insertions(+), 2 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-23-gradient-segment-quads.md b/changelog/unreleased/2026-12-23-gradient-segment-quads.md
+new file mode 100644
+index 000000000..c5bcf75fa
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-gradient-segment-quads.md
+@@ -0,0 +1 @@
++- **Linear gradients of several stops (`rune-render-core`, `rune-paint`).** Each stop segment of a linear gradient now rasterizes only its own stretch of the box (with a 1 px apron at each open stop) instead of the whole box, so a gradient of N stops no longer shades and blends every pixel N - 1 times. The fragment stage, which decides the segment a pixel belongs to, is unchanged, and so are the pixels.
+diff --git a/crates/rune-paint/shaders/shader.wgsl b/crates/rune-paint/shaders/shader.wgsl
+index 2d287e7f3..64489968b 100644
+--- a/crates/rune-paint/shaders/shader.wgsl
++++ b/crates/rune-paint/shaders/shader.wgsl
+@@ -69,6 +69,40 @@ fn vs(i: In) -> Out {
+     return base_vs(i);
+ }
+ 
++// Where the quad of a linear gradient's stop segment has its corner: over the segment's own
++// stretch only. A gradient of many stops is one segment per pair, each on the whole box, and a
++// pixel outside a segment's stretch would be shaded and blended for nothing. The two edges the
++// gradient runs along stay at `lo` and `hi`; the other two follow the lines where `t` is t0 and
++// t1, a pixel outside them, so `fs` alone still decides which segment a pixel at a stop is in. A
++// slanted edge may pass outside the box, where `fs` covers nothing: cut at the box's edge on one
++// side only, it would leave out pixels of the stretch. A line that is outside the box at the
++// middle of the quad gives way to the box's edge, and so does an end that isn't an open stop.
++fn stretch_corner(i: In, lo: vec2<f32>, hi: vec2<f32>, corner: vec2<f32>) -> vec2<f32> {
++    let extent = abs(i.uv.xy) * (hi - lo);
++    let down = extent.y >= extent.x;
++    // Named as for a gradient that runs mostly down: `y` along it, `x` across.
++    let slope = select(i.uv.yx, i.uv.xy, down);
++    let far = select(corner.yx, corner, down) > vec2<f32>(0.5);
++    let a = select(lo.yx, lo, down);
++    let b = select(hi.yx, hi, down);
++    let center = i.rect.xy + i.rect.zw * 0.5;
++    let mid = select(center.yx, center, down);
++    let x = select(a.x, b.x, far.x);
++    var y = select(a.y, b.y, far.y);
++    // With a positive slope `t` grows down the box: the far edge is then t1's, else t0's.
++    let raw = select(i.params.x, i.params.w, far.y == (slope.y > 0.0));
++    if (raw >= 1.5 && slope.y != 0.0) {
++        let at = vec2<f32>(x, (a.x + b.x) * 0.5) - vec2<f32>(mid.x);
++        let line = vec2<f32>(mid.y) + (vec2<f32>(raw - 2.5) - slope.x * at) / slope.y;
++        if (far.y && line.y < b.y) {
++            y = max(line.x + 1.0, a.y);
++        } else if (!far.y && line.y > a.y) {
++            y = min(line.x - 1.0, b.y);
++        }
++    }
++    return select(vec2<f32>(y, x), vec2<f32>(x, y), down);
++}
++
+ fn base_vs(i: In) -> Out {
+     let corner = vec2<f32>(f32(i.vi & 1u), f32(i.vi >> 1u));
+     let pb = bitcast<u32>(i.params.y);
+@@ -136,7 +170,10 @@ fn base_vs(i: In) -> Out {
+             }
+         }
+     }
+-    let p = select(lo, hi, corner > vec2<f32>(0.5));
++    var p = select(lo, hi, corner > vec2<f32>(0.5));
++    if (kind > 10.5 && kind < 11.5 && i.uv.z == 0.0 && quad_finite) {
++        p = stretch_corner(i, lo, hi, corner);
++    }
+     var screen = p;
+     // Icon loops rotate the quad, not its atlas allocation. Local p still samples the glyph.
+     if (kind > 1.5 && kind < 2.5 && i.params.x != 0.0) {
+diff --git a/crates/rune-render-core/src/shaders/shader.wgsl b/crates/rune-render-core/src/shaders/shader.wgsl
+index 2d287e7f3..64489968b 100644
+--- a/crates/rune-render-core/src/shaders/shader.wgsl
++++ b/crates/rune-render-core/src/shaders/shader.wgsl
+@@ -69,6 +69,40 @@ fn vs(i: In) -> Out {
+     return base_vs(i);
+ }
+ 
++// Where the quad of a linear gradient's stop segment has its corner: over the segment's own
++// stretch only. A gradient of many stops is one segment per pair, each on the whole box, and a
++// pixel outside a segment's stretch would be shaded and blended for nothing. The two edges the
++// gradient runs along stay at `lo` and `hi`; the other two follow the lines where `t` is t0 and
++// t1, a pixel outside them, so `fs` alone still decides which segment a pixel at a stop is in. A
++// slanted edge may pass outside the box, where `fs` covers nothing: cut at the box's edge on one
++// side only, it would leave out pixels of the stretch. A line that is outside the box at the
++// middle of the quad gives way to the box's edge, and so does an end that isn't an open stop.
++fn stretch_corner(i: In, lo: vec2<f32>, hi: vec2<f32>, corner: vec2<f32>) -> vec2<f32> {
++    let extent = abs(i.uv.xy) * (hi - lo);
++    let down = extent.y >= extent.x;
++    // Named as for a gradient that runs mostly down: `y` along it, `x` across.
++    let slope = select(i.uv.yx, i.uv.xy, down);
++    let far = select(corner.yx, corner, down) > vec2<f32>(0.5);
++    let a = select(lo.yx, lo, down);
++    let b = select(hi.yx, hi, down);
++    let center = i.rect.xy + i.rect.zw * 0.5;
++    let mid = select(center.yx, center, down);
++    let x = select(a.x, b.x, far.x);
++    var y = select(a.y, b.y, far.y);
++    // With a positive slope `t` grows down the box: the far edge is then t1's, else t0's.
++    let raw = select(i.params.x, i.params.w, far.y == (slope.y > 0.0));
++    if (raw >= 1.5 && slope.y != 0.0) {
++        let at = vec2<f32>(x, (a.x + b.x) * 0.5) - vec2<f32>(mid.x);
++        let line = vec2<f32>(mid.y) + (vec2<f32>(raw - 2.5) - slope.x * at) / slope.y;
++        if (far.y && line.y < b.y) {
++            y = max(line.x + 1.0, a.y);
++        } else if (!far.y && line.y > a.y) {
++            y = min(line.x - 1.0, b.y);
++        }
++    }
++    return select(vec2<f32>(y, x), vec2<f32>(x, y), down);
++}
++
+ fn base_vs(i: In) -> Out {
+     let corner = vec2<f32>(f32(i.vi & 1u), f32(i.vi >> 1u));
+     let pb = bitcast<u32>(i.params.y);
+@@ -136,7 +170,10 @@ fn base_vs(i: In) -> Out {
+             }
+         }
+     }
+-    let p = select(lo, hi, corner > vec2<f32>(0.5));
++    var p = select(lo, hi, corner > vec2<f32>(0.5));
++    if (kind > 10.5 && kind < 11.5 && i.uv.z == 0.0 && quad_finite) {
++        p = stretch_corner(i, lo, hi, corner);
++    }
+     var screen = p;
+     // Icon loops rotate the quad, not its atlas allocation. Local p still samples the glyph.
+     if (kind > 1.5 && kind < 2.5 && i.params.x != 0.0) {

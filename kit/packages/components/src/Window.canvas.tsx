@@ -101,7 +101,7 @@ const SideList = tiwi.view`
   w-44
   h-full
   bg-surface-2
-  border-r
+  border-e
   border-line-0
   py-2
   pl-2
@@ -289,6 +289,18 @@ export const Controls = entry("Window controls", () => (
     <WindowFrame title="Inactive" isActive={false} width={320} height={90} />
     <WindowFrame title="Inactive, pointer over controls" isActive={false} width={320} height={90} shouldShowGlyphs />
     <WindowFrame title="A long title runs past the center to the edge before it is cut" width={320} height={90} />
+  </Stack>
+), { group: "Components/Window frame", size: "content", background: "sunken" });
+
+// A window that stays while it is the one place to see work under way (T858): what the person may not
+// do is grey, with no glyph and no press.
+export const ControlsDisabled = entry("Window controls disabled", () => (
+  <Stack>
+    <WindowFrame title="Stays" isClosable={false} isMinimizable={false} width={320} height={90} testID="stays" />
+    <WindowFrame title="Stays, pointer over controls" isClosable={false} isMinimizable={false} width={320} height={90} shouldShowGlyphs />
+    <WindowFrame title="Stays, can be minimized" isClosable={false} width={320} height={90} shouldShowGlyphs />
+    <WindowFrame title="Stays, inactive" isActive={false} isClosable={false} isMinimizable={false} width={320} height={90} />
+    <WindowFrame title="Stays, controls at the end" isClosable={false} isMinimizable={false} width={320} height={90} controls="end" />
   </Stack>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
 

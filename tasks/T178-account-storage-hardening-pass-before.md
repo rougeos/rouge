@@ -1,11 +1,12 @@
 ---
 id: T178
 title: Account storage: hardening pass before the first release
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-18T12:53Z
+updated: 2026-12-25T08:35Z
+blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
 ---
 
 ## Goal
@@ -30,3 +31,74 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-18T09:08Z assigned: os coordinator
 - 2026-12-18T12:53Z From T188: a folder whose data sits in many partly used 1 GiB chunks keeps them all when closed (a shrink does not pack chunks; a balance would, and the sign-out has no time for one).
   - To measure on a used folder, and to decide whether a bounded balance belongs somewhere (at sign-in after the mount, or in the background while open)
+- 2026-12-24T23:04Z assigned: t1482-direct-io
+- 2026-12-24T23:04Z Item 1 comes forward: the longer experiment was made beside T1482, and it says that the headroom is needed. What loses data does not wait. A design of one page comes first; the other items stay for the pass before the release.
+- 2026-12-24T23:04Z started
+- 2026-12-24T23:04Z Item 1 started: design first, no code (page in build/t178/design.md).
+- 2026-12-24T23:32Z Item 1: the experiment is done by hand (small partition) and the design page is written (build/t178/design.md, not committed).
+  - Proposed rule: a metadata chunk's room is left unallocated, asked before a folder grows or an update is let in; no repair after the fact.
+  - Waiting for the coordinator's reading before any code.
+- 2026-12-24T23:59Z Item 1 built, a commit of its own on base/direct-io, not pushed: the partition keeps a metadata chunk's room free; folders do not grow into it, and an update is let in beside it.
+  - Read on a 200 GiB partition: a take-back of 2 to 3 GiB empties whole data chunks, returned 15 to 45 s later; the pass uses that.
+  - 186 unit tests and all 65 root tests pass on the build machine; the two new root tests are red without the change. The image tests have not run with it.
+- 2026-12-25T00:01Z The reading on a 200 GiB partition is done and the change is written; the coordinator read it whole.
+  - An update still fits on a full disk, at every size of disk looked at. One rare case is refused until there is room.
+  - Asked back: one line in place of two rules, nothing of it in a sign-in's or sign-out's own time, and the numbers a person is told must be the ones that were asked for.
+- 2026-12-25T00:15Z The correction is committed (the room is kept above the reserve; only the manager's own pass takes back; the request's numbers include the room) and pushed with T1482 on base/direct-io. 186 unit tests and the 65 root tests pass before the merge; one root test failed once on the kernel log's line count and passed alone.
+- 2026-12-25T00:17Z The pause in growth after a take-back is out, a local commit on base/direct-io, not pushed while the runs go: unit tests and the two root tests of T178 pass with it. It goes out with what the outside readings bring.
+- 2026-12-25T00:28Z Item 1 gets a simpler form, after an outside reading (Gemini) and a check of its points against the code and the kernel's source.
+  - The rule as built leaned on folders having free space to give back, and touched six places. The room for the partition's own metadata becomes a file the service sets aside, and gives up when the metadata needs it.
+  - It is tried by hand first (a new partition, an aged one, full folders, during an update), then built.
+  - It leaves T1482's branch for its own, base/metadata-room, so that T1482 does not wait for it.
+- 2026-12-25T01:32Z The room as a file, tried by hand.
+  - New partition: deleting the file gives all of it back, in about 30 s.
+  - Made first and aged by updates and folders: the two copies come back at 64 and 200 GiB (8 runs of 8). At 40 GiB with 1.5 GiB it fails in most runs; with 2.5 GiB it held in 6 of 6.
+  - Made a second time on an aged partition, only when its size is unallocated: that was so in 1 run of 12, so it serves once in practice.
+  - Full folder at full writing speed, and during an update: not tried yet, waiting for the coordinator's reading.
+- 2026-12-25T01:35Z The coordinator's ruling on the trial: the file is the form.
+  - It holds 3 GiB on a disk of 50 GiB or more, and 2.5 GiB below.
+  - It is given up late, when the kernel is about to need the room, and not at half full: in between ordinary data could take what it gave back.
+  - While the metadata is short no folder grows. The higher line for folders goes; it cost people room and gave nothing back.
+  - Next: the same path at full writing speed and during an update, then the build.
+- 2026-12-25T01:36Z Ruling on the form received: the file is given up late, folders do not grow meanwhile, the folders' line stays the reserve.
+  - One more trial by hand before the build: how fast the metadata can fill, how fast the room comes back, then the whole path with full folders and during an update.
+- 2026-12-25T02:00Z Trial 3 so far.
+  - Fastest the metadata filled: about 160 B a 4 KiB write into a new folder image, 4 MiB/s on the build machine's disk and 37 MiB/s with the disk in memory.
+  - The room comes back in about 12 s with a sync every 3 s, 30 s with one sync.
+  - 40 GiB, full folders: the whole path holds with the file. The other sizes, seeds and the update case are running.
+- 2026-12-25T02:29Z Ruling changed after the trial of the whole path: the file that is given up late is dropped. Its room did not come back in time in every run.
+  - New form, to be tried by hand first: the room is made once, while the disk still has space to give, as metadata of the partition itself, and nothing has to be given up or watched afterwards.
+  - It costs less disk than the file: 1.5 GB more than today on disks up to 50 GB, 2 GB above.
+- 2026-12-25T02:57Z New form, tried by hand: the partition's metadata is given its room once, at the start, and held.
+  - On 40 and 64 GiB the room is made in under 25 s with about 2 GiB written, and stays through remounts and churn.
+  - At 40 GiB, full folders, full-speed writes and an update: no write failed (2 seeds each). 64 and 200 GiB are running.
+- 2026-12-25T04:00Z New form, by hand at 40, 64 and 200 GiB, 2 seeds, full folders with and without an update: 12 runs of 12, no write failed. The table is with the coordinator, before anything is built.
+- 2026-12-25T04:01Z assigned: t178-room
+- 2026-12-25T04:01Z The new form passes all twelve trials by hand: 40, 64 and 200 GiB, full disks, with and without an update running, two series each. It is built now.
+  - The room is made once, as metadata of the partition itself, and stays. Nothing watches it and nothing is given up later.
+  - How much, in all: 1.25 GiB on 40 GiB, 2 GiB on 64 GiB, 5 GiB on 1 TB. It is kept in two copies, so it takes twice that of the disk.
+  - A small program of its own, run at the installation, and looked at again at each start before folders open.
+- 2026-12-25T04:01Z Started on the program that gives the partition's metadata its room, on base/metadata-room.
+- 2026-12-25T04:09Z Metadata room: program, unit and element written on base/metadata-room; unit tests pass, and a first run under the unit's rights made a 40 GiB partition's room. Next: the trials.
+- 2026-12-25T04:37Z Metadata room: ten interrupted runs on 40 GiB each ended with the right total on the next start; sizes 16 GiB to 1 TB and a 100 MB/s disk measured (26 s at 40 and 64 GiB). The full-disk trials with the program are running.
+- 2026-12-25T04:57Z Metadata room built on base/metadata-room, four signed commits, not pushed. The full-disk trials with the program pass at 40 GiB (2 seeds) and 64 GiB (1 seed), with and without an update. The image test (SV15) has not run yet. For the coordinator to read.
+- 2026-12-25T04:59Z The program is read and accepted: 700 lines, one dependency, run at the installation and looked at again at each start.
+  - All six trials on full disks pass with the program itself. Ten runs interrupted at random moments were all put right by the next one.
+  - With the room there, a start loses a few milliseconds to it and nothing is written.
+  - Four small changes come before it is merged, among them a limit of 2 minutes, so that it can never hold a start for long.
+  - It then joins the pieces that land together (T1521).
+- 2026-12-25T05:03Z Metadata room: the four changes asked for are committed; unit, root and service checks pass, and the 40 GiB full-disk trial passes again.
+- 2026-12-25T05:05Z The four changes are read and merged into the joint branch (T1521), run 51729031165. The first outside reading starts.
+- 2026-12-25T05:14Z First outside reading done (Gemini): ten points taken, five not. Most of them make the program smaller and faster.
+  - A start gives it at most 60 seconds; what is left is made at the next start. An installation gives it all the time it needs.
+  - The test on the running system now also restarts the computer and checks that the room is still there.
+  - The repeat of the trials follows.
+- 2026-12-25T06:01Z The full-disk trials took 81 GB of the Mac's disk at once. From now on one test disk at a time, deleted as soon as its figures are written down, and none is started that would leave the Mac under 130 GB free.
+- 2026-12-25T06:13Z Metadata room, second round committed on base/metadata-room, not pushed: empty anchors, filler only while a chunk may be taken, a 60 s limit inside the program, test disks made with the room. Unit and root tests, 40 and 64 GiB full-disk trials, five kills and the churn trial pass. Image build and SV15 not yet run.
+- 2026-12-25T06:14Z The second round is read and accepted: all ten points of the outside reading are in, the trials on full disks pass again, and test disks get their room when they are made.
+  - One thing is still added: on a large, slow disk that did not get its room at the installation, the program would use its full minute at every start and get no further. It will notice that and not try again at a start.
+  - After that it goes onto the joint branch (T1521).
+- 2026-12-25T06:15Z Metadata room: a limited run that got nowhere is no longer tried at each start, and test GB makes the room for its grown disk in a start that is not timed. Committed on base/metadata-room, not pushed. Unit tests 14 of 14 and root tests 5 of 5 pass.
+- 2026-12-25T06:16Z blocked: Its first item is finished. It lands after the second outside reading, which waits for the owner's answer in T1487. The other items keep their place before a first release.
+- 2026-12-25T08:34Z Metadata room: the second reading's four points done, one commit on base/metadata-room, not pushed. Unit tests 16 of 16, root tests 5 of 5, service-check and its test pass. SV15 and test GB not yet run.
+- 2026-12-25T08:35Z The repairs after the second reading are read and accepted (OS coordinator, 2026-12-25). They join the pieces' joint branch (T1521) after its run in progress; test GB there makes the room through the unit, inside its own limits.

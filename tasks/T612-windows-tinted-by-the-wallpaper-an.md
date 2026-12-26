@@ -1,13 +1,11 @@
 ---
 id: T612
 title: Windows tinted by the wallpaper: an exploration for the material
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
-waiting: the owner
-preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
+updated: 2026-12-23T18:10Z
 ---
 
 ## Goal
@@ -49,13 +47,59 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - Whole picture, Strong, Chrome and Material are now what "Wallpaper tint: choose" opens on, with the double border. Its panel has a "Light edge" switch to go back.
   - The border you like went to the agent on window visibility, with these values. "Today" here is the canvas's window: a real app window has no line at all yet, and that is their task.
   - My pick: the double line, as it is. Your turn.
+- 2026-12-23T12:25Z owner: Yes, double line. Make sure you sync with the other agent that's working on that so that you guys don't clash. Let's go to ship the tint.
+- 2026-12-23T12:25Z agent, state: seen
+- 2026-12-23T12:25Z agent, state: Settled: the double line, and the tint ships. The edge lands first, with the other agent, and the tint goes on top of it, so the two do not clash. I am laying out what the real desktop needs for it now.
+- 2026-12-23T12:26Z owner: Wait: one question first: I see the outside line on the light window is very transparent. Not the case in dark mode. Can you provide context?
+- 2026-12-23T12:26Z agent, state: seen
+- 2026-12-23T12:27Z agent: It is on purpose: the outside line is black at 22% in light and at 90% in dark.
+  - Why they differ: the line only has to be darker than what is around it. In light, 22% already is, and a nearly solid black one would look like a drawn outline. In dark, everything around is almost black already, so 22% would disappear between two dark windows.
+  - macOS does the same, measured from the outside earlier: its line adds about 16% in light, and is 90 to 98% black in dark.
+  - If light's is too faint for you, it can go up. To judge it by eye, open T622's preview: it has a slider for the line in light and one in dark. My advice is to keep dark solid, and to stay under about 35% in light, where it starts to look drawn; that last number is my guess, not a measurement.
+  - Tell me or T622 the number you want, and we both use it. The line is built in T622, and the tint does not depend on it. I build nothing before you say go.
+- 2026-12-23T12:27Z agent, state: Putting three strengths of light's outside line side by side, so that you can judge it by eye here.
+- 2026-12-23T12:27Z owner: Ok ok. Let's ship like this. I'll let you know if it's a problem.
+- 2026-12-23T12:27Z agent, state: seen
+- 2026-12-23T12:27Z owner: Actually. Wait a sec.
+- 2026-12-23T12:28Z owner: Try one version with a less dark color, but less transparency too.
+- 2026-12-23T12:28Z agent, state: seen
+- 2026-12-23T12:28Z agent, state: On it: the outside line in a lighter gray and less see-through, beside the 22% black.
+- 2026-12-23T12:30Z agent, iteration 3: The version you asked for: a gray line outside the window in light, less dark and less see-through. It is on the right in "Window edge: light, today and the double line", beside the black one.
+  - Left: black at 22%, as before. Right: a dark gray (#666666) at 60%. The white line inside is the same in both, and dark mode is not changed.
+  - What changes: the gray depends less on what is behind it. Over a light window it is firmer, and over a dark wallpaper you see a line where the black one vanishes.
+  - Its one cost: over something dark the line is lighter than what is around it, so it reads as a thin gray outline. The new Night row shows that.
+  - In "Wallpaper tint: choose", the "Light line" switch has both on whole windows.
+  - My pick: the gray. The double line then shows over every wallpaper, which is what you liked in dark. Your turn: the gray, the black, or something between.
+- 2026-12-23T12:48Z owner: What does macOS do in light mode?
+- 2026-12-23T12:48Z agent, state: seen
+- 2026-12-23T12:49Z agent: In light, macOS has one faint, see-through dark line outside the window. It is close to the black one, on the left in the preview.
+  - We measured it earlier, from outside, on macOS 27 in the test machine. Below the window's bottom edge, the first pixel is 42% dark and the next one, which is only shadow, is 31%. So the line itself adds about 16%. Ours is 22%.
+  - At the top edge it is fainter still: the first pixel is about 20% dark, line and shadow together.
+  - In dark, macOS's line is nearly solid black, 90 to 98%. So it has the same difference between light and dark that you noticed in ours.
+  - What I can't tell you: whether macOS also has a light line inside the edge in light mode. We only measured that one in dark, where it is there.
+  - So the black at 22% is the macOS look. The gray is our own: firmer, and visible over a dark wallpaper, where macOS's line mostly disappears. I still prefer the gray for that reason, but if you want it to feel like macOS, take the black.
+  - Your turn: the gray, or the black?
+- 2026-12-23T12:51Z owner: Let's go for the 22% option we already had.
+- 2026-12-23T12:51Z agent, state: seen
+- 2026-12-23T12:51Z owner: Time to go ahead and ship the tinted and double line.
+- 2026-12-23T12:52Z agent, state: seen
+- 2026-12-23T12:53Z agent, state: Settled: black at 22% in light, as it was. The gray is dropped. The edge lands first, then the tint; I am building the tint's part in the compositor now.
+- 2026-12-23T12:53Z agent: Going ahead with both.
+  - The double line comes first: it is built, and in its checks now.
+  - The tint comes after it, in two pieces. The compositor paints the tinted chrome itself, so no app is ever told your wallpaper's color. That part is written and in its first checks.
+  - It then needs the compositor to draw the wallpaper itself, which another agent has designed and not started yet. Until that is in, there is no wallpaper color to tint with, so you will see the double line on the real desktop before the tint.
+  - I post here when each one is on the real desktop. Nothing for you to do.
+- 2026-12-23T16:55Z agent: The tint and the double line are both on main since tonight, with the values you chose. You see them in the next desktop image built from main; the canvas entry stays as the example to compare with.
+  - Checked so far in pictures of our compositor with a test window, light and dark, by me and the coordinator. Nobody has seen it on a real screen yet.
+  - Windows of apps not built with our framework keep an untinted gray title bar for now.
+  - Nothing to answer.
 
 ## Done when
 
 - [x] A note on what macOS's wallpaper tinting does, from public sources, with what could not be established
-- [ ] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
-- [ ] The owner says which candidate and strength are right, in the task's thread
-- [ ] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
+- [x] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- [x] The owner says which candidate and strength are right, in the task's thread
+- [x] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
 
 ## Log
 
@@ -113,3 +157,50 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - T622 lands first. Then I merge main and take my own drawing of the edge out of the prototype, or the outside line would be drawn twice.
 - 2026-12-23T11:31Z The canvas's panning fix from main (T674) is on the branch, at 2e26e5a05. The type check is clean.
   - The preview was not running, so the next Open Preview starts with it.
+- 2026-12-23T12:25Z The owner declared the design right, in the thread, 2026-12-23T12:25Z: "Yes, double line. Make sure you sync with the other agent that's working on that so that you guys don't clash. Let's go to ship the tint."
+  - Settled with the choices of 2026-12-23T06:43Z: Whole picture, Strong, Chrome, Material, and the double line in light.
+  - The edge stays T622's and lands first, as agreed.
+  - Next: what the tint asks of the compositor and the framework, as a plan for the coordinator, before anything is built.
+- 2026-12-23T12:27Z The owner, in the thread, 2026-12-23T12:26Z: "Wait: one question first: I see the outside line on the light window is very transparent. Not the case in dark mode. Can you provide context?"
+  - Answered with the reason for 22% in light and 90% in dark, macOS's own figures as T622 gave them, and T622's sliders to judge by eye. Nothing is built until they answer.
+- 2026-12-23T12:30Z Iteration 3 posted. The owner, 2026-12-23T12:27Z: "Ok ok. Let's ship like this. I'll let you know if it's a problem.", then "Actually. Wait a sec.", then at 12:28Z: "Try one version with a less dark color, but less transparency too."
+  - The version: the outside line in light in #666666 at 60%, beside black at 22%. The inside line and dark are unchanged.
+  - Read in pictures at scale 2: over a light window the gray is firmer; over the Night wallpaper it shows as a thin gray line where black at 22% vanishes.
+  - What the tint asks of the framework and the compositor is written in the note, section 7 (56fdcec33). Nothing is built until the owner has chosen the line.
+- 2026-12-23T12:39Z The framework's and the compositor's pieces are tasks now: T815 and T816.
+  - The design note's section 7 is rewritten: the compositor paints the tinted fill, and no app is told the wallpaper's color (d66a04a71).
+  - The light line is still the owner's to choose: the gray, the black, or something between.
+- 2026-12-23T12:49Z The owner, 2026-12-23T12:48Z: "What does macOS do in light mode?"
+  - Answered from the measurements in kit/design/tokens.md (T142, T155): one faint see-through dark line outside, about 16% on top of the shadow; ours is 22%. Whether it has a light line inside in light was never measured, and the answer says so.
+  - The choice, gray or black, is still open.
+- 2026-12-23T12:53Z The owner chose the light line, 2026-12-23T12:51Z: "Let's go for the 22% option we already had."
+  - Black at 22% outside in light; the white line inside and dark are unchanged. Passed to T622's agent, whose edge has that value already, and to the coordinator for the decision record.
+  - Nothing of the look is open now. What is left is T622's edge, T810, T816 and T815.
+- 2026-12-23T12:53Z The owner, 2026-12-23T12:51Z: "Time to go ahead and ship the tinted and double line."
+  - Told them the order: the double line first (T622, in its checks), then the tint, which waits for the compositor to draw the wallpaper itself (T810).
+- 2026-12-23T16:20Z preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
+- 2026-12-23T16:20Z checked: The owner says which candidate and strength are right, in the task's thread
+- 2026-12-23T16:20Z checked: What the chosen one asks of the compositor and the framework, as tasks; nothing built before
+- 2026-12-23T16:20Z The double line (T622) is on main since 5977a99ae, so the design branch no longer draws its own: main is merged in, and the tried line, its switch and the entry "Window edge: light, today and the double line" are gone. The windows there have the library's edge now.
+  - The preview opens the two entries left: "Wallpaper tint: choose" and "Wallpaper tint: the tones". The dragging of its windows moved to Draggable, as main did for all.
+  - Head ebb1c5f76, type check clean. Not looked at in a picture yet: main's workflow has not made the Mac module for the new renderer, and nothing is compiled on the Mac tonight. Until it is made, Open Preview would build it first, some minutes.
+  - Items 3 and 4 are ticked: the owner chose on 2026-12-23 ("Whole picture. Strong. Chrome. Material.", "Yes, double line", "the 22% option"), and the tasks are T622, T816 and T815.
+- 2026-12-23T16:54Z The tint (T815, 1cfe30f16) and the double line (T622) are both on main, and have been seen together in run 51379745714. The coordinator looks at those pictures before the owner is told.
+- 2026-12-23T16:55Z The owner is told in the thread, as a note that needs no answer, after the coordinator looked at the pictures: both are on main, and the next image shows them. No image built so far has the tint: the base run going now started before it landed.
+  - What is left here: the design branch lands with its two entries and the note, and a third open point asked by the coordinator goes into the note with a picture: in dark, the search field is a neutral opaque gray on the tinted bar.
+- 2026-12-23T16:56Z The coordinator's open point, the search field on a tinted bar, is in the note (section 8).
+  - The library's field has an opaque form (base) and a see-through one (light). Files and Tasks have the see-through one on their bars already; the test app's window in the pictures, and the Messages prototype, have the opaque one.
+  - The question for the round: whether a field on a window's chrome is always the see-through one.
+  - Next: the two canvas entries are looked at off-screen once main's Mac module is made, then the branch's head goes to the coordinator to land.
+- 2026-12-23T17:02Z The design branch is ready to land: d4cf328c4, main merged in, type check clean. It changes canvas files and the design note only, so it has no workflow run.
+  - Both entries were looked at off-screen with main's own Mac module: they draw as in the round, now with the library's double line.
+  - In dark, Files' search field takes the tint and Messages' stays gray: the picture for the note's new open point.
+  - Not tried since the last merge: dragging the entry's windows.
+- 2026-12-23T17:04Z The coordinator has d4cf328c4 in the next landing. The scratch folders of this round are removed; nothing is open on the agent's side.
+- 2026-12-23T18:08Z checked: Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- 2026-12-23T18:08Z done
+- 2026-12-23T18:10Z preview cleared
+
+## Result
+
+On main: the chrome is tinted by the wallpaper and a window's edge is a double line (D238). The design note and the canvas entries landed in 6997b4279.

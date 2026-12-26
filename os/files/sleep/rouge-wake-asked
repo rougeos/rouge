@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Does the .link file of a network card ask for Wake-on-LAN?
+
+udev runs it for 81-rouge-wake.rules, with the card's properties in the
+environment, and takes what it prints: "enabled" or "disabled", for the
+card's power/wakeup. os/tools/wake-holders reads .link files with it too.
+
+WakeOnLan= is read as systemd reads it: the words of every line in [Link] add
+up, over the file and then its drop-ins, "off" and an empty value each drop
+what came before, and a word it does not know asks for nothing.
+"""
+import os
+import re
+
+MODES = {"phy", "unicast", "multicast", "broadcast", "arp", "magic", "secureon"}
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def asks(properties, root="/"):
+    """properties: ID_NET_LINK_FILE and ID_NET_LINK_FILE_DROPINS, as udev
+    holds them: the second one's paths are divided by ":"."""
+    paths = [properties.get("ID_NET_LINK_FILE", "")]
+    paths += [re.sub(r"\\x([0-9a-f]{2})", lambda m: chr(int(m[1], 16)), p)
+              for p in properties.get("ID_NET_LINK_FILE_DROPINS", "").split(":")]
+    modes = set()
+    for path in filter(None, paths):
+        section = ""
+        for line in read(os.path.join(root, path.lstrip("/"))).splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                section = line
+            key, _, value = line.partition("=")
+            if section == "[Link]" and key.strip() == "WakeOnLan":
+                value = value.strip()
+                modes = set() if value in ("", "off") else modes | MODES & set(value.split())
+    return bool(modes)
+
+
+if __name__ == "__main__":
+    print("enabled" if asks(os.environ) else "disabled")

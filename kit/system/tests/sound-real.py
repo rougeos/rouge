@@ -4,6 +4,9 @@
 """
 import json, os, select, subprocess, sys, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
 HELPER = sys.argv[1]
 failed = 0
 
@@ -53,18 +56,6 @@ class Lines:
                 if found[i] is None and predicate(line):
                     found[i] = line
         return found
-
-
-def wakeups(pid):
-    out = {}
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        try:
-            with open(f"/proc/{pid}/task/{tid}/status") as f:
-                fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = int(fields["voluntary_ctxt_switches"]) + int(fields["nonvoluntary_ctxt_switches"])
-        except FileNotFoundError:
-            pass
-    return out
 
 
 def children(pid):
@@ -141,9 +132,9 @@ try:
     time.sleep(1.0)
     monitor = children(helper.pid)
     pids = [helper.pid] + monitor
-    before = {p: wakeups(p) for p in pids}
+    before = {p: switches(p) for p in pids}
     line = out.next(10.0)
-    after = {p: wakeups(p) for p in pids}
+    after = {p: switches(p) for p in pids}
     woke = {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}
     report(line is None and len(monitor) == 1 and all(n == 0 for n in woke.values()), "rest-0-wakeups",
            f"helper {woke[helper.pid]} ({len(after[helper.pid])} threads), monitor {[woke[m] for m in monitor]}")

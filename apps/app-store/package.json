@@ -1,0 +1,17 @@
+{
+  "name": "@rouge-apps/app-store",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "react-test-renderer": "19.3.1"
+  }
+}

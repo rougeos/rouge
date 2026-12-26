@@ -1,0 +1,190 @@
+#!/bin/sh
+# The record of each sleep (D166, spec 22 section 12.6):
+#
+#   rouge-sleep-record before|after|boot
+#
+# `before` marks the disk that the computer is going to sleep, `after` turns
+# the mark into one line of the history, and `boot`, at a start, turns the
+# mark of another boot into a line that says the sleep never came back.
+#
+# It runs as root and reads nothing a person controls: /sys, /proc and its own
+# two files. What the battery and the kernel say is kept only if it is a
+# number, or, for the name of what woke the computer, cleaned to a fixed set
+# of characters.
+#
+# The files are in the machine area (not on the disk in the clear: they say
+# when the computer was used). With no area they are in memory: the history
+# works, and a sleep that never comes back is not counted. The copy in
+# /run/rouge/sleep is for every program to read.
+set -u
+LC_ALL=C
+export LC_ALL
+store=/var/lib/rouge/area/services/sleep
+mark=$store/mark
+history=$store/history
+public=/run/rouge/sleep
+keep=100
+
+number() {
+    case $1 in '' | *[!0-9]*) return 1 ;; esac
+    [ "${#1}" -le 15 ]
+}
+
+# The first line of a file, or nothing.
+field() {
+    v=
+    { read -r v <"$1"; } 2>/dev/null || :
+}
+
+now() { date +%s; }
+
+successes() {
+    field /sys/power/suspend_stats/success
+    number "$v" && ok=$v || ok=
+}
+
+# Sets level (percent), energy (microwatt hours) and mains (1 or 0): the
+# computer's own batteries (scope Device is a mouse's or a keyboard's), summed.
+power() {
+    count=0 e_count=0 e_now=0 e_full=0 c_count=0 c_now=0 c_full=0 p_count=0 p_sum=0 mains=0
+    for d in /sys/class/power_supply/*; do
+        field "$d/type"
+        case $v in
+        Mains | USB*)
+            field "$d/online"
+            [ "$v" = 1 ] && mains=1
+            ;;
+        Battery)
+            field "$d/scope"
+            [ "$v" = Device ] && continue
+            field "$d/present"
+            [ "$v" = 0 ] && continue
+            count=$((count + 1))
+            field "$d/energy_now"
+            a=$v
+            field "$d/energy_full"
+            if number "$a" && number "$v"; then
+                e_count=$((e_count + 1)) e_now=$((e_now + a)) e_full=$((e_full + v))
+            fi
+            field "$d/charge_now"
+            a=$v
+            field "$d/charge_full"
+            if number "$a" && number "$v"; then
+                c_count=$((c_count + 1)) c_now=$((c_now + a)) c_full=$((c_full + v))
+            fi
+            field "$d/capacity"
+            number "$v" && p_count=$((p_count + 1)) p_sum=$((p_sum + v))
+            ;;
+        esac
+    done
+    level= energy=
+    if [ "$count" = 0 ]; then
+        mains=1
+        return
+    fi
+    [ "$e_count" = "$count" ] && energy=$e_now
+    if [ "$e_count" = "$count" ] && [ "$e_full" -gt 0 ]; then
+        level=$((e_now * 100 / e_full))
+    elif [ "$c_count" = "$count" ] && [ "$c_full" -gt 0 ]; then
+        level=$((c_now * 100 / c_full))
+    elif [ "$p_count" -gt 0 ]; then
+        level=$((p_sum / p_count))
+    fi
+}
+
+# The interrupt that ended the sleep, by the name its driver gave it. The
+# file cannot be read when there was none.
+woke_by() {
+    by=
+    field /sys/power/pm_wakeup_irq
+    number "$v" || return 0
+    field "/sys/kernel/irq/$v/actions"
+    by=$(printf %s "$v" | tr -c 'A-Za-z0-9_.:-' _ | cut -c1-32)
+}
+
+# Replace a file with what comes on standard input, so that a power cut leaves
+# the old one or the new one.
+replace() {
+    cat >"$1.new" && sync "$1.new" && mv -f "$1.new" "$1" && sync "${1%/*}"
+}
+
+add() {
+    { tail -n $((keep - 1)) "$history" 2>/dev/null; printf '%s\n' "$1"; } | replace "$history"
+}
+
+publish() {
+    [ -f "$history" ] || return 0
+    cp "$history" "$public/history.new" && chmod 0644 "$public/history.new" &&
+        mv -f "$public/history.new" "$public/history"
+}
+
+# Sets m_from, m_boot, m_ok, m_level, m_energy and m_mains from the mark.
+read_mark() {
+    m_from= m_boot= m_ok= m_level= m_energy= m_mains=
+    field "$mark"
+    # The words of the line, with no file name matched against them.
+    set -f
+    for word in $v; do
+        value=${word#*=}
+        case $word in
+        boot=*) m_boot=$(printf %s "$value" | tr -cd '0-9a-f-') ;;
+        from=*) number "$value" && m_from=$value ;;
+        ok=*) number "$value" && m_ok=$value ;;
+        level=*) number "$value" && m_level=$value ;;
+        energy=*) number "$value" && m_energy=$value ;;
+        mains=*) number "$value" && m_mains=$value ;;
+        esac
+    done
+    set +f
+}
+
+case ${1-} in
+before)
+    power
+    successes
+    field /proc/sys/kernel/random/boot_id
+    printf 'from=%s boot=%s ok=%s level=%s energy=%s mains=%s\n' \
+        "$(now)" "$v" "$ok" "$level" "$energy" "$mains" | replace "$mark"
+    ;;
+after)
+    [ -f "$mark" ] || exit 0
+    to=$(now)
+    power
+    read_mark
+    successes
+    end=woke
+    by=
+    if [ -n "$ok" ] && [ "$ok" = "$m_ok" ]; then
+        end=failed
+    else
+        woke_by
+    fi
+    status=0
+    add "v=1 from=$m_from to=$to end=$end level=$m_level,$level energy_uwh=$m_energy,$energy mains=$m_mains,$mains by=$by" || status=1
+    # The computer is awake: a mark that stayed would be read as a sleep
+    # that never ended.
+    rm -f "$mark"
+    publish || status=1
+    exit $status
+    ;;
+boot)
+    rm -f "$mark.new" "$history.new"
+    if [ -f "$mark" ]; then
+        read_mark
+        field /proc/sys/kernel/random/boot_id
+        if [ "$m_boot" != "$v" ]; then
+            # Already counted if the power went between the history and the
+            # mark's removal.
+            if [ -n "$m_from" ] && ! grep -q "^v=1 from=$m_from " "$history" 2>/dev/null; then
+                add "v=1 from=$m_from to= end=lost level=$m_level, energy_uwh=$m_energy, mains=$m_mains, by=" || exit 1
+            fi
+            rm -f "$mark"
+        fi
+    fi
+    publish
+    ;;
+*)
+    echo "usage: rouge-sleep-record before|after|boot" >&2
+    exit 2
+    ;;
+esac

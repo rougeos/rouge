@@ -1,6 +1,8 @@
 // A popover, in the window's overlay layer (components.md, sections 4 and 13; docs/overlays.md).
-// It does not move in or out: it is complete in the frame it appears and gone in the frame after
-// it closes (D70). Its controls are the regular size, also in a popover opened from a dialog
+// It appears and leaves on the standard motion (D229; the owner, 2026-12-23, T291: "For appearing
+// and leaving, yes let's move to the spring."): it has its size and its place in its first frame,
+// and it is gone for the pointer, the keys and assistive tools in the frame after it closes. Its
+// controls are the regular size, also in a popover opened from a dialog
 // (scale.ts, ControlSizeContext; the owner, 2026-12-21, T286: "in dialogs (not small popovers),
 // let's use the large controls").
 import { tiwi } from "@rouge-kit/style";
@@ -45,6 +47,8 @@ const Surface = tiwi.view`
   border-line-1
   dark:border-line-2
   shadow-menu
+  enter-scale
+  exit-scale
 `;
 
 //
@@ -57,7 +61,7 @@ export const Popover: FC<PopoverProps> = props => {
   const { label, anchor, side = "bottom", align = "center", testID, children, onClose } = props;
   const isPreview = useInPreview();
   return (
-    <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={onClose} role="dialog" aria-label={label} testID={testID}>
+    <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
       {/* Opaque: a popover opened from a control on the material is not on it (material-context.ts). */}
       <OnMaterial.Provider value={false}>
         <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>

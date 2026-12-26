@@ -5,10 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:32Z
+updated: 2026-12-24T01:10Z
 waiting: the owner
 parent: T103
-preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
+preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
 ---
 
 ## Goal
@@ -37,11 +37,27 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T08:04Z agent, iteration 4: Compare 100% at 2× simulates a 2× screen for T685. Use the switch above the picture to see the same image at one screen pixel or one point per image pixel.
   - Both show 100%. One gives a 500 × 322 pt window with narrow side margins, the other an 880 × 592 pt window. The defaults haven’t changed.
   - Please record the opening choice in T685. The title spacing, image sizes and error messages are still open for feedback here.
+- 2026-12-23T14:00Z owner: - Title: let's do 2px more.
+  - My first choice would be 1 pixel image = 1 point. But check what macOS does. Rest looks good.
+- 2026-12-23T14:00Z agent, state: seen
+- 2026-12-23T14:02Z agent, state: I’m applying the extra 2 px between the title and subtitle and checking how macOS Preview measures 100% on a 2× display. I’ll keep the rest of the design as shown.
+- 2026-12-23T14:03Z agent, iteration 5: The title and subtitle now have the extra 2 px. I’ve kept the rest as shown.
+  - Your first choice matches [Apple’s default for images](https://support.apple.com/guide/preview/if-images-or-pdfs-arent-the-correct-size-prvw15556/mac). [Preview’s image settings](https://support.apple.com/guide/preview/change-preview-settings-prvw5518ecc0/mac) specify one image pixel per screen point.
+  - Compare 100% at 2× now opens with that choice. The 864 × 540 picture occupies 864 × 540 points on either display. I checked both appearances in the simulation. The test Mac has a 1× display.
+  - The two remaining window questions are in T685. No need to repeat the spacing or scale choice there.
+- 2026-12-23T23:52Z owner: Ok. We're good here then!
+- 2026-12-23T23:53Z agent, state: Design approved. I’ll take the image and PDF windows into verification and keep the separate window choices in T685.
+- 2026-12-23T23:53Z owner: Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:54Z agent, state: I’ll keep the approved layout and add a motion pass for zoom, two-finger pinch and two-finger pan. The gestures and animation will live in Kit so other apps can use them too.
+- 2026-12-24T00:58Z agent, state: The shared Kit view passed 56 simulated checks on Linux and 13 on macOS. Zoom animates unless Reduce Motion is on. The native preview build and a physical pinch are still pending. Your approved layout remains in place.
+- 2026-12-24T01:10Z agent, iteration 6: The approved layout now uses Kit’s shared zoom and pan control. Start with View a large image in Fit. Put the pointer over the lighthouse and pinch out, then pan diagonally with two fingers. The image should move while the surrounding canvas stays still.
+  - Try a few quick presses of Zoom In, then Fit. Zoom animates unless Reduce Motion is on. Read a PDF has the same controls on three sample pages.
+  - Kit checked simulated input on Linux and macOS. A physical trackpad is still unverified. Does zoom stay where you expect, and does panning feel right at the edges?
 
 ## Done when
 
 - [x] Identify what Kit and OS can already display and what is missing for safe image and PDF viewing.
-- [ ] Review a focused design with the owner using sample content.
+- [x] Review a focused design with the owner using sample content.
 - [ ] Verify opening real local images and PDFs from a clean install on both architectures, including an unreadable item.
 
 ## Log
@@ -98,3 +114,30 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T08:04Z Apps reviewed both 2× examples. All six entries drew in both appearances and the focused type check passed. Added the comparison last. No change to app defaults.
 - 2026-12-23T11:31Z Applied only the four canvas stage sources from T674 to fix panning while zoomed. The design entries, local samples and owner windows were left intact. Checking the exact patch in each active worktree.
 - 2026-12-23T11:32Z The exact T674 canvas patch passed typecheck and was signed locally at b2cfac5a1. No change to the six design entries or open windows. Actual pinch and wheel behavior remains an owner check.
+- 2026-12-23T14:00Z Owner, 2026-12-23 14:00 UTC, on the title and the scale comparison
+  - “- Title: let's do 2px more.
+  - My first choice would be 1 pixel image = 1 point. But check what macOS does. Rest looks good.”
+  - Relayed to Apps and Kit. The scale choice still requires the requested comparison.
+- 2026-12-23T14:03Z The design now uses the original +2 px example on the shared title. One image pixel per point comes first in the scale comparison. All six entries drew in both appearances on the existing offscreen host and the focused type check passed.
+  - Apple’s Preview settings describe the image scale in screen points. Its sizing guide documents this default separately from matching print dimensions. Actual Size says nothing about the fit on first opening.
+  - The test VM has a single 1× display. The 2× picture remains a simulation. Kit has the shared title change in preparation.
+- 2026-12-23T14:03Z checked: Review a focused design with the owner using sample content.
+- 2026-12-23T14:03Z Reviewed both appearances, the point-first scale comparison, the small picture at minimum size and the PDF controls. All six entries resolve in Open Preview. The shared title adjustment is with Kit under T667.
+  - The owner’s preferred scale agrees with the documented default. The separate viewer and clean-install checks remain outstanding.
+- 2026-12-23T19:45Z T997 found a comparisonGap used by the spacing sample. Keep the example separate, use the settled T667 title gap in the product, and preserve the 500 × 320 minimum in its manifest on T910 integration.
+- 2026-12-23T23:53Z Owner, 2026-12-23, on iteration 5
+  - Ok. We're good here then!
+- 2026-12-23T23:54Z Owner, 2026-12-23, after approving the layout
+  - Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:56Z Kit T1118 covers a shared control for animated commands and two-finger zoom and pan. Apps T1120 will use it in this design round. T910 is reviewing the first window separately.
+- 2026-12-23T23:59Z Preserved the approved layout on kit/t643-preview-window at the signed local revision a14a7b9cf. The six Apps/Preview entries and original local canvas helpers remain available.
+  - View an image shows 864 × 540 points in an 880 × 592 window. View a small image centers the postcard in a 500 × 320 window. Read a PDF shows a sample in 920 × 620. T685 still owns the default PDF size.
+  - The chosen title spacing is 2 px wider than the original. At 100% each image pixel occupies one point. The comparison control stays in the local sample. T1120 uses the shared title from T667.
+- 2026-12-24T00:22Z T1120 has a sample for the approved sizes, a large image starting in Fit and a multipage document. The shared Kit control now accounts for interrupted zoom commands that return to the original position.
+  - Keep the approved preview in place until the matching Kit module can draw the new motion. No trackpad trial yet.
+- 2026-12-24T00:22Z blocked: The layout is approved. The motion iteration needs the shared T1118 control and T1120 design drawing.
+- 2026-12-24T00:34Z T1118 reports a synthetic pinch from Fit across both display scales within 0.032 pixel of its anchor. A command animated back to Fit, and diagonal pans reached all four corners. Kit is rechecking the focused canvas and correcting failed trial expectations before Apps uses the matching build. Physical gestures remain unverified.
+- 2026-12-24T01:10Z unblocked: The four motion examples use the shared T1118 Kit control. The original layout remains approved.
+- 2026-12-24T01:10Z Reviewed the four generated examples at d796f537a on Kit d434b46a3 using the stamped hosted module. The larger images were blank in the initial 2× light captures and visible on redraw. Kit saw the same snapshot issue with a plain image.
+  - The shared control passed 56 simulated checks on arm64 Linux and 13 on macOS. These do not cover a physical pinch in Preview.
+- 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF

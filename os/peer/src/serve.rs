@@ -65,13 +65,14 @@ pub(crate) fn take_activated(fd: RawFd) -> io::Result<UnixListener> {
 /// thread the service has, whatever callers do, so `TasksMax=` can be
 /// exactly one more than that number. If they cannot be made, it returns.
 ///
-/// Then for each connection, on the calling thread: the caller check
-/// ([`crate::caller`]), then a slot for the caller. A refused caller is sent
+/// Then for each connection, on the calling thread: the caller check by its
+/// control group, then a slot for the caller. A refused caller is sent
 /// `refusal` if its socket takes it at once (otherwise it gets part of it,
 /// or nothing: it never holds this thread) and the connection is closed; a
 /// caller over its limit is closed at once. Only then does the connection go
-/// to a free thread, which runs `handle` and gives the slot back when it
-/// returns (or panics). Refusals are logged sparingly (the first, then one
+/// to a free thread, which makes the check's second half (the caller's
+/// mounts; refused the same way), runs `handle` and gives the slot back when
+/// it returns (or panics). Refusals are logged sparingly (the first, then one
 /// in a hundred, with the count), so a caller cannot fill the log.
 ///
 /// The deadlines of [`crate::read_message`] and [`crate::write_message`]
@@ -87,7 +88,33 @@ pub fn serve<H>(listener: &UnixListener, slots: &Slots, refusal: Vec<u8>, handle
 where
     H: Fn(UnixStream, Caller) + Send + Sync + 'static,
 {
-    serve_with(listener, slots, refusal, |fd| crate::caller(fd), handle, &Counts::default())
+    let handle = confirmed(refusal.clone(), |fd, c| crate::second(fd, c), handle);
+    serve_with(listener, slots, refusal, |fd| crate::first(fd), handle, &Counts::default())
+}
+
+/// `handle`, behind the second sign. It runs on the thread that has the
+/// caller's slot: it reads far more than the first, and on the accepting
+/// thread one user's flood would keep everyone waiting for it.
+pub(crate) fn confirmed<C, H>(refusal: Vec<u8>, confirm: C, handle: H) -> impl Fn(UnixStream, Caller) + Send + Sync + 'static
+where
+    C: Fn(BorrowedFd<'_>, &Caller) -> Result<(), Refused> + Send + Sync + 'static,
+    H: Fn(UnixStream, Caller) + Send + Sync + 'static,
+{
+    let frame = framed(refusal);
+    let counts = Counts::default();
+    move |s, c| match confirm(s.as_fd(), &c) {
+        Ok(()) => handle(s, c),
+        Err(r) => {
+            sparingly(&counts.refused, &counts.logged, |n| format!("uid {}: {r} ({n} refused so far)", c.uid()));
+            send_now(s.as_fd(), &frame);
+        }
+    }
+}
+
+/// A message as it goes on the socket.
+fn framed(mut message: Vec<u8>) -> Vec<u8> {
+    message.push(0);
+    message
 }
 
 /// What the loop did, for the tests.
@@ -137,8 +164,7 @@ where
         }
         counts.spawned.fetch_add(1, Ordering::Relaxed);
     }
-    let mut frame = refusal;
-    frame.push(0);
+    let frame = framed(refusal);
     loop {
         let s = match listener.accept() {
             Ok((s, _)) => s,

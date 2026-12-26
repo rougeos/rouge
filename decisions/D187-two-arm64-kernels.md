@@ -1,6 +1,6 @@
 ---
 id: D187
-title: Two arm64 kernels: ours for arm64 machines in general, the Mac project's for Macs; a Mac image for development may be published on the hardware project's own start tests
+title: "Two arm64 kernels: ours for arm64 machines in general, the Mac project's for Macs; a Mac image for development may be published on the hardware project's own start tests"
 status: decided
 date: 2026-12-21
 decided_by: owner

@@ -386,12 +386,12 @@ export const Springs = entry("Springs", () => {
 }, { group: "Foundations/Motion", size: [640, 360], center: true });
 
 // A popup that fades and scales in, and fades out: `enter-scale exit-fade` with no motion of its
-// own plays on the default enter and exit curves (150 ms ease-out in, 120 ms ease-in out).
+// own plays on the default enter and exit springs, the standard's Appear (0.25 s in, 0.2 s out).
 export const Popup = entry("Popup in and out", () => {
   const cycle = useCycle(1400);
   return (
     <Stack>
-      <Controls cycle={cycle} note="enter-scale exit-fade · 150 ms in, 120 ms out" />
+      <Controls cycle={cycle} note="enter-scale exit-fade · 0.25 s in, 0.2 s out" />
       <PopupArea>
         <MenuButton>
           <Label>Options ▾</Label>

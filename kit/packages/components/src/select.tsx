@@ -91,7 +91,8 @@ const Chevron = tiwi.view`
 `;
 
 // Where the list goes when it opens (a zero-size point the overlay is placed against): the chosen
-// row's label over the trigger's label.
+// row's label over the trigger's label. It is there only while the list is open: another choice
+// moves the row it stands for, and a list that is leaving stays where it was once its point is gone.
 const Point = tiwi.view`
   absolute
   size-0
@@ -160,13 +161,14 @@ export const Select: FC<SelectProps> = props => {
           <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
         </PressableContext.Provider>
         <Chevron><Icon icon={chevronsUpDown} size={m.icon} stroke={1.75} /></Chevron>
-        <Point style={at} testID={`${key}-at`} role="none" />
+        {open ? <Point style={at} testID={`${key}-at`} role="none" /> : undefined}
       </Trigger>
       {open ? (
         <MenuList
           label={label}
           entries={options as MenuEntry[]}
           role="listbox"
+          control={key}
           overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: !hold.isHeld, restore: false }}
           initial={current || undefined}
           selected={current}

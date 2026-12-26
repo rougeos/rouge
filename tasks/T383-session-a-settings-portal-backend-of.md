@@ -1,11 +1,11 @@
 ---
 id: T383
 title: Session: a settings portal backend of ours, so other toolkits' apps get our settings and start without a wait
-status: queued
+status: done
 owner: kit coordinator (queued, not started)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:45Z
+updated: 2026-12-23T14:33Z
 ---
 
 ## Goal
@@ -25,3 +25,11 @@ Scope to settle before it starts, with the base system's coordinator: which othe
 - [ ] A settings backend of ours answers the portal in our session; a GTK 4 app and a Flatpak app start without the wait and show our font and button order
 - [ ] Its values come from the same place as our own apps' settings
 - [ ] The base system's coordinator has what the image needs
+
+## Log
+
+- 2026-12-23T14:33Z done
+
+## Result
+
+Not built as a task of its own: it is the first step of our own portal backend (T340), whose crate serves the settings on a private bus today, and the values for other toolkits are T482's. The base system's half is T341.

@@ -2,7 +2,7 @@
 // NSTableView (macOS 27, the test VM): each step's expected selection is what AppKit showed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY, key, press, prune, typeSelect } from "../src/selection.ts";
+import { EMPTY, hold, key, press, prune, take, tell, typeSelect } from "../src/selection.ts";
 
 const rows = { order: Array.from({ length: 20 }, (_, i) => String(i)) };
 const sel = (st) => [...st.selected].map(Number).sort((a, b) => a - b);
@@ -96,4 +96,38 @@ test("prune drops rows that went away; type-select finds by prefix from the curs
   assert.equal(typeSelect(r, text, "c", "ch"), "c", "a longer prefix may stay");
   assert.equal(typeSelect(r, text, "c", "cha"), "d");
   assert.equal(typeSelect(r, text, "a", "z"), null);
+});
+
+// A list whose app gives the selection, as useSelectable keeps it: a key moves the state and is
+// told to the app; `take` is each selection the app gives.
+const down = (h, mods = {}) => { const st = key(h.state, rows, "ArrowDown", mods, M); return tell(h, st, [...st.selected]); };
+
+test("a selection the app gives: the arrows go on from its last row", () => {
+  assert.deepEqual(sel(key(hold(["7"]).state, rows, "ArrowDown", {}, M)), [8]);
+  assert.deepEqual(sel(key(hold(["7"]).state, rows, "ArrowUp", {}, M)), [6]);
+  assert.deepEqual(sel(key(hold(["3", "4", "5"]).state, rows, "ArrowDown", {}, M)), [6]);
+  assert.deepEqual(sel(key(hold(["3", "4", "5"]).state, rows, "ArrowDown", { shift: true }, M)), [3, 4, 5, 6]);
+  assert.deepEqual(sel(key(hold([]).state, rows, "ArrowDown", {}, M)), [0], "nothing selected: the first row");
+});
+
+test("a selection the app changes moves the cursor, unless its row is still selected", () => {
+  const h = take(down(hold(["7"])), ["8"]);
+  assert.equal(take(h, ["8"]), h, "the same keys again, in a new array, change nothing");
+  assert.equal(take(h, ["15"]).state.cursor, "15");
+  assert.equal(take(h, ["2", "8", "12"]).state.cursor, "8");
+  assert.equal(take(h, []).state.cursor, null);
+  assert.equal(take(take(h, ["7"]), ["8"]).state.cursor, "8", "back to a row chosen before");
+});
+
+test("what the list told comes back late: the cursor stays where the keys went on to", () => {
+  let h = down(down(down(hold(["7"]))));
+  for (const late of ["8", "9", "10"]) {
+    h = take(h, [late]);
+    assert.equal(h.state.cursor, "10");
+  }
+  assert.deepEqual(h.told, []);
+  assert.equal(take(h, ["8"]).state.cursor, "8", "the app's own now");
+  let refused = hold(["7"]);
+  for (let i = 0; i < 100; i++) refused = tell(refused, refused.state, [String(i)]);
+  assert.ok(refused.told.length <= 32, "an app that gives nothing back");
 });

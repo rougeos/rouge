@@ -10,9 +10,14 @@
 //! `homed` it is instead the earlier front end over systemd-homed (spec 23,
 //! decision D114), kept buildable until the new service is accepted.
 
+#[cfg(not(feature = "homed"))]
+mod check;
 mod client;
 mod mounts;
 mod procs;
+// Its steps are taken in the shared files too; the limits are the new service's.
+#[cfg_attr(feature = "homed", allow(dead_code))]
+mod slow;
 mod util;
 
 #[cfg(feature = "homed")]
@@ -26,6 +31,10 @@ mod server;
 mod dm;
 #[cfg(not(feature = "homed"))]
 mod folder;
+#[cfg(not(feature = "homed"))]
+mod form;
+#[cfg(not(feature = "homed"))]
+mod room;
 #[cfg(not(feature = "homed"))]
 mod luks;
 #[cfg(not(feature = "homed"))]
@@ -45,7 +54,11 @@ mod subid;
 #[cfg(not(feature = "homed"))]
 mod sys;
 #[cfg(not(feature = "homed"))]
+mod turns;
+#[cfg(not(feature = "homed"))]
 mod userdb;
+#[cfg(not(feature = "homed"))]
+mod volume;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

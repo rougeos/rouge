@@ -239,16 +239,16 @@ fn classes(lit: &LitStr) -> Vec<String> {
     lit.value().split_whitespace().map(str::to_string).collect()
 }
 
-fn entry_classes(l: &Level) -> Vec<String> {
-    let mut v = Vec::new();
-    for e in &l.entries {
-        match e {
-            Entry::Bool { classes: c, .. } => v.extend(classes(c)),
-            Entry::Group { options, .. } => options.iter().for_each(|(_, c)| v.extend(classes(c))),
-            Entry::Defaults(_) => {}
-        }
-    }
-    v
+/// Each variant's classes: one list for a boolean, one for each option of a group.
+fn variant_classes(l: &Level) -> Vec<Vec<String>> {
+    l.entries
+        .iter()
+        .flat_map(|e| match e {
+            Entry::Bool { classes: c, .. } => vec![classes(c)],
+            Entry::Group { options, .. } => options.iter().map(|(_, c)| classes(c)).collect(),
+            Entry::Defaults(_) => vec![],
+        })
+        .collect()
 }
 
 fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenStream> {
@@ -306,16 +306,19 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
         for l in levels {
             let base = classes(&l.classes);
             let ctx: Vec<String> = inherited.iter().chain(base.iter()).cloned().collect();
-            let all: Vec<String> = ctx.iter().cloned().chain(entry_classes(l)).collect();
-            let all_refs: Vec<&str> = all.iter().map(String::as_str).collect();
-            let mut part = |cond: Cond, lit: &LitStr, ctx: &[String]| {
+            // Every list the base's classes are resolved in: the whole base, and each variant after it.
+            let variants = variant_classes(l);
+            let with = |v: &[String]| -> Vec<String> { ctx.iter().chain(v).cloned().collect() };
+            let all: Vec<Vec<String>> = std::iter::once(with(&[])).chain(variants.iter().map(|v| with(v))).collect();
+            let all_refs: Vec<Vec<&str>> = all.iter().map(|l| l.iter().map(String::as_str).collect()).collect();
+            let mut part = |cond: Cond, lit: &LitStr, ctx: &[String], lists: &[Vec<&str>]| {
                 let cls = classes(lit);
                 if cls.is_empty() {
                     return;
                 }
                 let refs: Vec<&str> = cls.iter().map(String::as_str).collect();
                 let ctx_refs: Vec<&str> = ctx.iter().map(String::as_str).collect();
-                let (style, issues) = r.resolve_in_context(&ctx_refs, &refs, &all_refs);
+                let (style, issues) = r.resolve_in_context(&ctx_refs, &refs, lists);
                 for i in &issues {
                     let at = lit.value().find(&i.cls).map(|p| format!(" (character {} of the string)", p + 1)).unwrap_or_default();
                     fail(syn::Error::new(lit.span(), format!("`{}`: {}{at}", i.cls, i.message)));
@@ -326,13 +329,13 @@ fn component(item: &Item, kind: &Ident, levels: &[Level]) -> syn::Result<TokenSt
                 }
                 parts.push((cond, json));
             };
-            part(Cond::Always, &l.classes, &inherited);
+            part(Cond::Always, &l.classes, &inherited, &all_refs);
             for e in &l.entries {
                 match e {
-                    Entry::Bool { name, classes } => part(Cond::Bool(name.clone()), classes, &ctx),
+                    Entry::Bool { name, classes } => part(Cond::Bool(name.clone()), classes, &ctx, &[]),
                     Entry::Group { name, options } => {
                         for (o, c) in options {
-                            part(Cond::Opt(name.clone(), o.clone()), c, &ctx)
+                            part(Cond::Opt(name.clone(), o.clone()), c, &ctx, &[])
                         }
                     }
                     Entry::Defaults(_) => {}

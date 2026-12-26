@@ -27,16 +27,16 @@ pub fn placeholder_base(dark: bool) -> Color {
     if dark { Color::WHITE } else { Color::BLACK }
 }
 
-/// The spring used by the `layout` prop when no other motion is set: duration, bounce.
-pub const LAYOUT_SPRING: (f32, f32) = (0.45, 0.2);
-/// The spring a dragged element returns to rest with, when its `drag` prop names none.
-pub const DRAG_RETURN_SPRING: (f32, f32) = (0.5, 0.35);
+/// The spring used by the `layout` prop when no other motion is set: duration, bounce. The
+/// standard's Resize (`motion-resize`; D229, kit/docs/motion.md).
+pub const LAYOUT_SPRING: (f32, f32) = (0.3, 0.0);
+/// The spring a dragged element returns to rest with, when its `drag` prop names none: the
+/// standard's Follow (`motion-follow`; D229).
+pub const DRAG_RETURN_SPRING: (f32, f32) = (0.3, 0.0);
 /// The smoothing spring on bound values (`bind`).
 pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
 /// Shortest spring a `motion` style may ask for, in seconds.
 pub const MIN_MOTION_DURATION: f32 = 0.05;
-/// How an element with an `enter` style and no motion of its own appears: the design's dialog
-/// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
 /// How a blur fade's blur trails its fade when the style does not say ([`crate::style::Style::blur_trail`]):
 /// in step, the blur is the radius × (1 − progress). The animated number and CrossFade trail by 3
 /// (`blur-trail-3`: an eighth of the radius at half opacity; T283, the owner, 2026-12-21: "We need
@@ -44,9 +44,12 @@ pub const MIN_MOTION_DURATION: f32 = 0.05;
 /// say.
 pub const BLUR_TRAIL: f32 = 1.0;
 
-pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
-/// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.
-pub const EXIT_CURVE: Curve = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
+/// How an element with an `enter` style and no motion of its own appears: the standard's Appear
+/// (`motion-appear`; D229, kit/docs/motion.md), a spring of 0.25 s with no bounce.
+pub const ENTER_CURVE: Curve = Curve::Spring { duration: 0.25, bounce: 0.0 };
+/// How an element with an `exit` style and no motion of its own leaves: Appear's way out
+/// (`motion-appear-out`), a spring of 0.2 s with no bounce.
+pub const EXIT_CURVE: Curve = Curve::Spring { duration: 0.2, bounce: 0.0 };
 /// The curve a shared-element morph (`matched`) flies on when the element has no motion of its
 /// own: duration, bounce.
 pub const MATCHED_SPRING: (f32, f32) = (0.4, 0.0);
@@ -218,6 +221,22 @@ pub fn caret_from(css: &str) -> Caret {
 /// token, so that no theme rounds them again (kit/docs/caret.md, "Selection").
 pub const SELECTION_RADIUS: f32 = 0.0;
 
+/// The highlight behind selected text that is not a field (`select-text`), where the element names
+/// none of its own (`selection:bg-*`): the design's `--color-selection`, as our fields draw it. The
+/// renderer's own is white, which cannot be seen on a light surface (T187). Read once.
+pub fn selection() -> ColorValue {
+    static SELECTION: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    *SELECTION.get_or_init(|| selection_from(DESIGN_THEME))
+}
+
+/// [`selection`] from a theme file's text; the accent at 35% where the token does not read.
+pub fn selection_from(css: &str) -> ColorValue {
+    token(css, "--color-selection:").unwrap_or_else(|| {
+        eprintln!("kit: the theme's --color-selection does not read; using the accent at 35%");
+        ColorValue::LightDark { l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
+    })
+}
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").
@@ -385,11 +404,63 @@ pub fn bar_pill_end_from(css: &str) -> CornerSmoothing {
     CornerSmoothing::from_smoothing(s)
 }
 
-/// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
+/// The light line just inside the edge of a window the compositor frames: its width, in points,
+/// as the components' frame draws it (windowFrame.tsx).
+pub const WINDOW_RIM_WIDTH: f32 = 0.5;
+
+/// That line's color, from the design tokens (`--color-window-rim`). Read once.
+pub fn window_rim() -> ColorValue {
+    static RIM: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    *RIM.get_or_init(|| window_rim_from(DESIGN_THEME))
+}
+
+/// [`window_rim`] from a theme file's text. A token that is missing or that does not read falls
+/// back to white at 90% in light and 20% in dark, and says so on standard error.
+pub fn window_rim_from(css: &str) -> ColorValue {
+    token(css, "--color-window-rim:").unwrap_or_else(|| {
+        eprintln!("kit: the theme's --color-window-rim does not read; using white at 90% and 20%");
+        ColorValue::LightDark { l: Color { r: 255, g: 255, b: 255, a: 0xe6 }, d: Color { r: 255, g: 255, b: 255, a: 0x33 } }
+    })
+}
+
+/// A material's color made opaque over the content's (`--color-window-content`), as the theme makes
+/// the window's chrome of it: for a material with nothing behind it to blur.
+pub fn over_content(c: Color, dark: bool) -> Color {
+    static CONTENT: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    let under = CONTENT.get_or_init(|| {
+        token(DESIGN_THEME, "--color-window-content:").unwrap_or_else(|| {
+            eprintln!("kit: the theme's --color-window-content does not read; using white and #040404");
+            ColorValue::LightDark { l: Color::rgb(0xffffff), d: Color::rgb(0x040404) }
+        })
+    });
+    let under = under.resolve(dark);
+    let mix = |over: u8, under: u8| ((over as u32 * c.a as u32 + under as u32 * (255 - c.a as u32) + 127) / 255) as u8;
+    Color { r: mix(c.r, under.r), g: mix(c.g, under.g), b: mix(c.b, under.b), a: 255 }
+}
+
+/// The value of the color token written `key` in a theme file's text.
+fn token(css: &str, key: &str) -> Option<ColorValue> {
+    css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).and_then(|(v, _)| theme_color(v.trim()))
+}
+
+/// A theme colour, or `light-dark(a, b)` of two, each written `#hex` or `rgb(r g b / a)`; other
+/// forms are not read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {
         let (l, d) = inner.split_once(',')?;
-        return Some(ColorValue::LightDark { l: Color::parse_hex(l.trim())?, d: Color::parse_hex(d.trim())? });
+        return Some(ColorValue::LightDark { l: one_color(l.trim())?, d: one_color(d.trim())? });
     }
-    Color::parse_hex(v).map(ColorValue::Fixed)
+    one_color(v).map(ColorValue::Fixed)
+}
+
+/// `#hex`, `rgb(r g b)` or `rgb(r g b / a)`, with `a` from 0 to 1.
+fn one_color(v: &str) -> Option<Color> {
+    let Some(inner) = v.strip_prefix("rgb(").and_then(|v| v.strip_suffix(')')) else {
+        return Color::parse_hex(v);
+    };
+    let (rgb, a) = inner.split_once('/').unwrap_or((inner, "1"));
+    let a = a.trim().parse::<f32>().ok().filter(|a| (0.0..=1.0).contains(a))?;
+    let mut parts = rgb.split_whitespace().map(|p| p.parse::<u8>().ok());
+    let c = Color { r: parts.next()??, g: parts.next()??, b: parts.next()??, a: (a * 255.0).round() as u8 };
+    parts.next().is_none().then_some(c)
 }

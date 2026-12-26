@@ -12,14 +12,15 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, node
+from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
+
+# The components' first: the bench has a launches.py of its own.
+sys.path[:0] = [str(KIT / "packages/components/test"), str(KIT / "tests/bench")]
+from bench import proc_cpu_ms
 from launches import owner_pid, pause
 from lifetime import sway_close
 from painter import wait_for
-
-sys.path.insert(0, str(KIT / "tests/bench"))
-from bench import proc_cpu_ms
 
 ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
@@ -52,7 +53,7 @@ def shipping_entry(root, home):
     # Measure idle work without the polling used by our in-process driver.
     bundle = str(APP / "dist/app.mjs")
     app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
-              env={"HOME": str(root)})
+              env=launch_env(root))
     pid = app.p.pid
     try:
         assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
@@ -68,7 +69,7 @@ def shipping_entry(root, home):
 
     # Session end preserves the open row. Every subsequent user close must
     # retire only the new row while leaving this exact saved window intact.
-    app = App(bundle=bundle, cwd=APP, size=None, env={"HOME": str(root)})
+    app = App(bundle=bundle, cwd=APP, size=None, env=launch_env(root))
     try:
         app.wait_first_frame()
         app.wait_sockets()
@@ -99,7 +100,7 @@ def activate(root, windowless):
     outside = root / "external-folder"
     outside.mkdir()
     bundle = str(APP / "dist/app.mjs")
-    with patch.dict(os.environ, HOME=str(root)):
+    with patch.dict(os.environ, launch_env(root)):
         os.environ.pop("KIT_NEW_INSTANCE", None)
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=["--windowless"] if windowless else ["--files", str(work)],
@@ -251,7 +252,7 @@ def run(root):
     saved = shipping_entry(root, home)
     app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size=None,
               args=["--windowless"],
-              env={"HOME": str(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
+              env={**launch_env(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
     pid = app.p.pid
     events = root / "events"
 

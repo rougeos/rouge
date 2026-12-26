@@ -14,7 +14,9 @@ The owner chose a trial with native Kit rows and a separately updated test Flatp
 
 [Settings offers common choices and a searchable list of file types](../decisions/D506-choosing-default-apps.md) (T572, T645). A person can set a default without first locating an example file. Files can change the same preference.
 
-Apps can invite someone to a specific choice. For example, a PDF reader can link directly to the PDF setting. Opening that page never changes the default by itself. The launch interface is still to be designed in T646.
+On a press by the person, an installed app can [invite them to a page in Settings](../decisions/D234-an-app-invites-to-a-page-of-settings.md) (T646). For example, a PDF reader can link directly to the PDF setting. The invitation cannot name an app to choose. Only the person can change the default inside Settings. The requesting app learns only whether the invitation was delivered.
+
+The first page is `apps.defaults`. The same handler receives the first invitation and later ones (T998). Resolve a requested file type, browser or mail choice through the system’s list (T999). Use the local name for a recognized type. Never display text supplied in the link. Ignore an unknown page. If the type is missing or unknown, show the page without selecting a type. A slow answer to an earlier request must leave a newer selection alone.
 
 ## Who owns the page
 

@@ -169,6 +169,12 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
     Some(t)
 }
 
+/// From or to this size in percent. Under 90 the renderer has to be told that it is meant.
+fn scale_by(percent: u16) -> rune::Transition {
+    let t = rune::Transition::scale(f32::from(percent) / 100.0);
+    if percent < 90 { t.allow_small_scale() } else { t }
+}
+
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
@@ -184,6 +190,13 @@ fn effect(t: Transition) -> Option<rune::Transition> {
         // In from the bottom edge, out through the top; and the reverse.
         Transition::RollUp => roll(rune::Edge::Bottom),
         Transition::RollDown => roll(rune::Edge::Top),
+        Transition::ScaleBy(n) => scale_by(n),
+        // Leaving, it fades: the renderer fades every removal, and its blur follows that fade.
+        Transition::Zoom(n) => {
+            let mut t = scale_by(n);
+            t.insertion.opacity = 1.0;
+            t
+        }
         Transition::Unknown => return None,
     })
 }
@@ -332,8 +345,15 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.hidden(true)
     }
     // Paint
+    // A material in a popup's surface, which has nothing under it to blur: the compositor blurs
+    // behind it, or it is painted opaque (popups.rs).
+    #[cfg(feature = "overlay-surfaces")]
+    let popup = crate::popups::blur_behind();
+    #[cfg(not(feature = "overlay-surfaces"))]
+    let popup: Option<bool> = None;
+    let is_solid = s.bblur.is_some() && popup == Some(false);
     if let Some(c) = &s.fill {
-        e = e.fill(cv(c, dark))
+        e = e.fill(if is_solid { color(kit_core::theme::over_content(c.resolve(dark), dark)) } else { cv(c, dark) })
     }
     // An empty gradient is `bg-none`: no image.
     if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
@@ -389,7 +409,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(b) = s.blur {
         e = e.blur(b)
     }
-    if let Some(b) = s.bblur {
+    if let Some(b) = s.bblur.filter(|_| popup.is_none()) {
         e = match s.bsat {
             Some(k) if k != 1.0 => e.backdrop_blur(rune::BackdropBlur::new(b).saturate(k)),
             _ => e.backdrop_blur(b),
@@ -528,6 +548,10 @@ fn fade_em(s: &Style, inh: &Inherited) -> f32 {
     }
 }
 
+/// The letters a clamp with the middle cut keeps at the text's end: a revision and an extension
+/// ("rev 2.pdf"). Where they do not fit a line, the text is cut at its end.
+const CLAMP_TAIL: usize = 10;
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -546,6 +570,10 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
         // given in points and the renderer takes it in ems of the text's size.
         Some(Truncate::Fade) => e = e.truncate_fade_width(fade_em(s, inh)),
+        // One line, the ellipsis in its middle where it is cut, between whole graphemes; the
+        // element keeps the whole text (its name, a copy). A box narrower than what is left
+        // clips it, with no `clip` of ours.
+        Some(Truncate::Middle) => e = e.truncate_middle(),
         Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
@@ -566,14 +594,17 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
-        // cut, in place of the ellipsis.
+        // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
+        // ellipsis: an even split over two lines can cut into the revision.
         e = match s.truncate {
             Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
+            Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle_with(rune::text::MiddleTruncate::tail(CLAMP_TAIL)),
             _ => e.wrap_anywhere().max_lines(n),
         }
     }
     if s.select == Some(true) {
-        e = e.selectable(true)
+        let highlight = s.sel.unwrap_or_else(theme::selection);
+        e = e.selectable(true).selection_color(color(highlight.resolve(dark)))
     }
     e
 }
@@ -623,5 +654,145 @@ mod tests {
     fn a_press_of_another_hue_or_more_transparent_has_no_shade() {
         assert_eq!(press_shade(c(0xf0, 0xb1, 0, 255), c(0, 0x80, 0xff, 255)), None);
         assert_eq!(press_shade(c(0, 0, 0, 56), c(0, 0, 0, 38)), None);
+    }
+}
+
+/// `border-s`, `border-e` and the logical corners are written as left and right
+/// (`kit-style-resolve`), so a right-to-left element must draw them on the other side.
+#[cfg(test)]
+mod direction_tests {
+    use kit_core::style::Style;
+    use rune::render::cpu_boot::CpuPainter;
+    use rune::{App, AppSpec, Cx, Direction, El, Env, RendererKind, col};
+    use serde_json::json;
+
+    const SIDE: u32 = 40;
+
+    struct Subject {
+        direction: Direction,
+        style: Style,
+    }
+
+    fn view(s: &Subject, _: &mut Cx<Subject>) -> El {
+        col().w_full().h_full().dir(s.direction).child(super::apply(col(), &s.style, false))
+    }
+
+    /// The style's pixels, RGBA, in a box of `SIDE` points at scale 1.
+    fn pixels(style: serde_json::Value, direction: Direction) -> Vec<u8> {
+        rune::credentials::scoped_headless(|| {
+            let style: Style = serde_json::from_value(style).unwrap();
+            let init = || Subject { direction: Direction::Ltr, style: Style::default() };
+            let spec = AppSpec::<Subject>::new("direction", (SIDE as f32, SIDE as f32), init, view);
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((SIDE as f32, SIDE as f32), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.set_transparent(true);
+            rt.update(move |s, _| *s = Subject { direction, style });
+            rt.frame(0.0);
+            rt.frame(0.0);
+            let mut out = vec![0; (SIDE * SIDE * 4) as usize];
+            assert!(CpuPainter::new(1).paint_runtime(&mut rt, (SIDE, SIDE), &mut out).is_ok());
+            out
+        })
+    }
+
+    fn alpha(p: &[u8], x: u32, y: u32) -> u8 {
+        p[((y * SIDE + x) * 4 + 3) as usize]
+    }
+
+    #[test]
+    fn an_end_border_is_on_the_right_and_on_the_left_right_to_left() {
+        // What `border-e-4` resolves to: the widths are top, right, bottom, left.
+        let style = json!({"w": 40, "h": 40, "bws": [0, 4, 0, 0], "bc": "#000000"});
+        let ltr = pixels(style.clone(), Direction::Ltr);
+        assert_eq!((alpha(&ltr, 1, 20), alpha(&ltr, 38, 20)), (0, 255));
+        let rtl = pixels(style, Direction::Rtl);
+        assert_eq!((alpha(&rtl, 1, 20), alpha(&rtl, 38, 20)), (255, 0));
+    }
+
+    #[test]
+    fn a_start_corner_is_rounded_on_the_left_and_on_the_right_right_to_left() {
+        // What `rounded-ss-[16px]` resolves to: top left, top right, bottom right, bottom left.
+        let style = json!({"w": 40, "h": 40, "corners": [16, 0, 0, 0], "fill": "#000000"});
+        let ltr = pixels(style.clone(), Direction::Ltr);
+        assert_eq!((alpha(&ltr, 1, 1), alpha(&ltr, 38, 1)), (0, 255));
+        let rtl = pixels(style, Direction::Rtl);
+        assert_eq!((alpha(&rtl, 1, 1), alpha(&rtl, 38, 1)), (255, 0));
+    }
+}
+
+/// Where one line stands (`kit/patches/rune/one-line-starts-by-the-interface.patch`, T1363): with no
+/// direction around it, a right-to-left line that fits begins at the left. What an element around
+/// it says, and what lays out its own way, stays. The components' pictures hold the rest
+/// (`test/text_edge.py`); `El::dir`, by-paragraph text and byte order are said from Rust only.
+#[cfg(test)]
+mod text_edge_tests {
+    use rune::render::cpu_boot::CpuPainter;
+    use rune::{Align, App, AppSpec, Cx, Direction, El, Env, RendererKind, TextStyle, col, text};
+
+    const W: u32 = 200;
+    const H: u32 = 60;
+    const NAME: &str = "\u{5d3}\u{5d5}\u{5d7}";
+
+    fn view(s: &fn(El) -> El, _: &mut Cx<fn(El) -> El>) -> El {
+        s(col().w_full().h_full())
+    }
+
+    fn line(content: &str) -> El {
+        text(content.to_string()).font(TextStyle::new(14.0, 400.0))
+    }
+
+    /// The room left and right of the ink `subject` draws in a box `W` points wide, at scale 1.
+    fn room(subject: fn(El) -> El) -> (u32, u32) {
+        rune::credentials::scoped_headless(|| {
+            let spec = AppSpec::<fn(El) -> El>::new("edge", (W as f32, H as f32), || |e| e, view);
+            let mut rt = App::new(spec).presence_opt_in(true).headless_runtime((W as f32, H as f32), Env::new(false, 1.0));
+            rt.set_renderer_kind(RendererKind::Cpu);
+            rt.set_transparent(true);
+            rt.update(move |s, _| *s = subject);
+            rt.frame(0.0);
+            rt.frame(0.0);
+            let mut out = vec![0; (W * H * 4) as usize];
+            assert!(CpuPainter::new(1).paint_runtime(&mut rt, (W, H), &mut out).is_ok());
+            let inked: Vec<u32> = (0..W).filter(|x| (0..H).any(|y| out[((y * W + x) * 4 + 3) as usize] > 64)).collect();
+            (inked[0], W - 1 - inked[inked.len() - 1])
+        })
+    }
+
+    #[track_caller]
+    fn assert_left(name: &str, subject: fn(El) -> El) {
+        let (left, right) = room(subject);
+        assert!(left < 8 && right > 100, "{name}: {left} left, {right} right");
+    }
+
+    #[track_caller]
+    fn assert_right(name: &str, subject: fn(El) -> El) {
+        let (left, right) = room(subject);
+        assert!(right < 8 && left > 100, "{name}: {left} left, {right} right");
+    }
+
+    #[test]
+    fn a_line_with_no_direction_around_it_stands_by_the_interface() {
+        assert_left("Latin", |e| e.child(line("abc")));
+        assert_left("right to left", |e| e.child(line(NAME)));
+        assert_right("set to the end", |e| e.child(line(NAME).align(Align::End)));
+    }
+
+    #[test]
+    fn what_has_a_direction_or_lays_out_its_own_way_stands_where_it_did() {
+        assert_right("in a right-to-left element", |e| e.child(col().dir(Direction::Rtl).child(line(NAME))));
+        assert_right("Latin in a right-to-left element", |e| e.child(col().dir(Direction::Rtl).child(line("abc"))));
+        assert_left("in a left-to-right element", |e| e.child(col().dir(Direction::Ltr).child(line(NAME))));
+        assert_right("by paragraph", |e| e.child(line(NAME).dir_by_paragraph()));
+        assert_left("byte order", |e| e.child(line(NAME).text_byte_order(true)));
+        assert_right("wrapped", |e| e.child(line(NAME).wrap()));
+    }
+
+    #[test]
+    fn a_one_line_field_stands_by_its_own_text() {
+        fn field(content: &str) -> El {
+            rune::text_input(&rune::TextEdit::new(content), TextStyle::new(14.0, 400.0)).single_line()
+        }
+        assert_right("right to left", |e| e.child(field(NAME)));
+        assert_left("Latin", |e| e.child(field("abc")));
     }
 }

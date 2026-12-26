@@ -3,11 +3,13 @@
 import { render } from "@rouge-kit/react";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { openSqliteSync } from "@rouge-kit/react/platform";
-import { Template } from "./template.tsx";
+import { AppWindow } from "./appWindow.tsx";
 import { NOTES_TABLE } from "./useNotes.ts";
+import { WINDOWS_TABLE } from "./useWindowSize.ts";
 
 const db = new LiveDb(openSqliteSync(":memory:"));
 db.raw.exec(NOTES_TABLE);
+db.raw.exec(WINDOWS_TABLE);
 setDb(db);
 
-render(<Template isAppWindow testID="template" />);
+render(<AppWindow />);

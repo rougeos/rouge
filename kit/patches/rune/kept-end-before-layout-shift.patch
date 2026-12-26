@@ -1,0 +1,156 @@
+diff --git a/crates/rune-runtime/src/runtime/frame/motion.rs b/crates/rune-runtime/src/runtime/frame/motion.rs
+index d2322ade..58def6b8 100644
+--- a/crates/rune-runtime/src/runtime/frame/motion.rs
++++ b/crates/rune-runtime/src/runtime/frame/motion.rs
+@@ -274,6 +274,9 @@ impl RuntimeCore {
+             self.commit_for(app, &follow_tx, crate::runtime::CommitWhy::LAYOUT);
+             self.apply_keeps(app);
+             self.step_scroll(0.0);
++            if std::mem::take(&mut self.scroll.end_kept) {
++                self.build_kept_end_cold(app);
++            }
+             if std::mem::take(&mut self.scroll.clamp_pending)
+                 && !self.commit.virtuals.is_empty()
+                 && self.virtual_viewport_uncovered()
+@@ -405,6 +408,9 @@ impl RuntimeCore {
+         let scroll_clamped = std::mem::take(&mut self.scroll.clamp_pending);
+         self.settle_stick_bottom_stops(app);
+         scroll_anim |= self.step_glide_reveal(app);
++        if std::mem::take(&mut self.scroll.end_kept) {
++            self.build_kept_end_cold(app);
++        }
+         // A hand scroll can stop before a launch reaches the visible window.
+         // Release its offscreen row even when there is no further scroll.
+         let release = pruned && self.commit.virtuals.iter().any(|(path, v)| self.motion.launches().has_expired_pin(path, v));
+diff --git a/crates/rune-runtime/src/runtime/frame/motion/cold.rs b/crates/rune-runtime/src/runtime/frame/motion/cold.rs
+index 3af01421..88872050 100644
+--- a/crates/rune-runtime/src/runtime/frame/motion/cold.rs
++++ b/crates/rune-runtime/src/runtime/frame/motion/cold.rs
+@@ -58,6 +58,24 @@ impl RuntimeCore {
+         self.commit.sync_scene_gauge(&self.scene);
+     }
+ 
++    /// A viewport was taken to its end (`El::keep_end_in_view`) after the layout built the rows
++    /// around where it was before. Builds the rows at the end in the same frame, so that none is
++    /// drawn empty; building them measures them, which can move the end again.
++    #[cold]
++    #[inline(never)]
++    #[doc(hidden)] pub fn build_kept_end_cold(&mut self, app: &mut dyn AppDriver) {
++        for _ in 0..crate::runtime::layout_read::PASSES {
++            if !self.virtual_viewport_uncovered() {
++                break;
++            }
++            self.commit_uncovered_virtual_scroll_cold(app);
++            self.step_scroll(0.0);
++            if !std::mem::take(&mut self.scroll.end_kept) {
++                break;
++            }
++        }
++    }
++
+     #[cold]
+     #[inline(never)]
+     #[doc(hidden)] pub fn invalidate_resident_cache_idle_cold(&mut self) {
+diff --git a/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs b/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
+index 0542f706..c5f0cf0a 100644
+--- a/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
++++ b/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
+@@ -287,6 +287,7 @@ impl RuntimeCore {
+             }
+             let id = self.tree.node(i).id;
+             let axes = self.tree.node(i).scroll_axes;
++            let laid_y = self.scroll.scrolls.get_mut(&id).and_then(|st| st.laid_y.take());
+             let shared_t_stop = self
+                 .scroll
+                 .scrolls
+@@ -364,6 +365,7 @@ impl RuntimeCore {
+                 sp.stick_bottom && axes.y() && self.tree.node(i).stick_bottom_stop.is_some();
+             let keep_end = axes.y() && !sp.stick_bottom && self.tree.node(i).scroll_edges.keep_end;
+             let mut scrolled_motion = false;
++            let mut end_kept = false;
+             let Some((was_pinned, was_direct, prev_max, handled_stop)) =
+                 self.scroll.scrolls.get_mut(&id).map(|st| {
+                     let was_direct = st.mode.hand().direct;
+@@ -377,16 +379,21 @@ impl RuntimeCore {
+                     let prev_max = st.max;
+                     st.max = overflow.max(0.0);
+                     // `El::keep_end_in_view`: at rest at its end, it stays at its end through a
+-                    // change of its extent, in this frame.
++                    // change of its extent, in this frame. Where it was is read before the layout
++                    // moved the offset with the rows (they wrap anew at another width): moved, a
++                    // list at its end reads as past it or short of it, and one short of its end
++                    // by as much as at it.
++                    let was_at = laid_y.filter(|&(_, to)| to == st.offset).map_or(st.offset, |(from, _)| from);
+                     if keep_end
+                         && !was_direct
+                         && matches!(st.mode, ScrollMode::Rest(_))
+                         && !st.coast_elastic[1]
+                         && prev_max.is_finite()
+                         && (st.max - prev_max).abs() > 1e-6
+-                        && st.offset >= prev_max - 1.0
+-                        && st.offset <= prev_max + 1e-6
++                        && was_at >= prev_max - 1.0
++                        && was_at <= prev_max + 1e-6
+                     {
++                        end_kept = (st.max - st.offset).abs() > 1e-6;
+                         st.offset = st.max;
+                         st.note_source(crate::ScrollSource::Programmatic);
+                     }
+@@ -396,6 +403,7 @@ impl RuntimeCore {
+             else {
+                 continue;
+             };
++            self.scroll.end_kept |= end_kept;
+             if scrolled_motion {
+                 self.scroll.scroll_motion_frame = frame_id;
+             }
+diff --git a/crates/rune-runtime/src/runtime/scroll/offset.rs b/crates/rune-runtime/src/runtime/scroll/offset.rs
+index 4a24d7d2..6a9896f4 100644
+--- a/crates/rune-runtime/src/runtime/scroll/offset.rs
++++ b/crates/rune-runtime/src/runtime/scroll/offset.rs
+@@ -547,6 +547,8 @@ impl ScrollState {
+         self.offset = next;
+         let actual = self.offset - before;
+         if actual.abs() > 1e-6 {
++            let from = self.laid_y.filter(|&(_, to)| to == before).map_or(before, |(from, _)| from);
++            self.laid_y = Some((from, next));
+             self.note_anchor_shift(actual);
+             self.note_source(crate::ScrollSource::Programmatic);
+         }
+diff --git a/crates/rune-runtime/src/runtime/scroll/requests.rs b/crates/rune-runtime/src/runtime/scroll/requests.rs
+index 757afd1a..c1deb4f7 100644
+--- a/crates/rune-runtime/src/runtime/scroll/requests.rs
++++ b/crates/rune-runtime/src/runtime/scroll/requests.rs
+@@ -75,6 +75,9 @@ use crate::machine::{Attempt, Effects};
+     /// Outer-frame ID (`FrameState::last_outer_frame_id`) stamped on any scroll motion or landing.
+     #[doc(hidden)] pub scroll_motion_frame: u64,
+     #[doc(hidden)] pub clamp_pending: bool,
++    /// `El::keep_end_in_view` moved a viewport to its end since this was last taken: the rows there
++    /// may not be built yet.
++    #[doc(hidden)] pub end_kept: bool,
+     #[doc(hidden)] pub has_tx_watch: bool,
+     #[doc(hidden)] pub tell_followups: u8,
+     #[doc(hidden)] pub scoped_anchors_skipped: bool,
+@@ -107,6 +110,7 @@ impl ScrollTables {
+             stop_reanchor: Vec::new(),
+             scroll_motion_frame: 0,
+             clamp_pending: false,
++            end_kept: false,
+             has_tx_watch: false,
+             tell_followups: 0,
+             scoped_anchors_skipped: false,
+diff --git a/crates/rune-runtime/src/runtime/types.rs b/crates/rune-runtime/src/runtime/types.rs
+index 742a1ebd..e8a7f619 100644
+--- a/crates/rune-runtime/src/runtime/types.rs
++++ b/crates/rune-runtime/src/runtime/types.rs
+@@ -243,6 +243,10 @@ impl GlideTo {
+     #[doc(hidden)] pub user_scrolling: bool,
+     /// Net keep/anchor/fold-hold vertical scroll shift (points) committed during the current frame.
+     #[doc(hidden)] pub frame_keep_y: f64,
++    /// The vertical offset before and after the layout moved it with a virtual list's rows
++    /// ([`ScrollState::shift_anchor`]), since the last `step_scroll`. Holds only while the offset
++    /// is still the second: anything else that moved it since has the last word.
++    #[doc(hidden)] pub laid_y: Option<(f64, f64)>,
+     /// Whether any hand, wheel, glide, momentum, or touch scroll moved this viewport on the frame.
+     #[doc(hidden)] pub frame_scroll_motion: bool,
+     /// Whether an in-flight `Tx::fling` momentum or elastic edge return owns `[x, y]` with

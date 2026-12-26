@@ -96,7 +96,7 @@ Text shrinks with everything else, to 9.75 px. So GTK's font has to be raised by
 
 What it blurs or breaks:
 
-- **Sharpness.** GTK 4 draws at fractional scales (since 4.12) and stayed sharp at 1 and 2 (T; [display-scale.md](display-scale.md)). **GTK 3 knows only whole scales**: it draws at 1 or 2 and the compositor shrinks it, so its text and lines go soft (T, visible in `gtk3-C`). It does not bind the fractional scale protocol at all (T).
+- **Sharpness.** GTK 4 draws at fractional scales (since 4.12) and stayed sharp at 1 and 2 (T; [display-scale.md](../../compositor/docs/proposals/display-scale.md)). **GTK 3 knows only whole scales**: it draws at 1 or 2 and the compositor shrinks it, so its text and lines go soft (T, visible in `gtk3-C`). It does not bind the fractional scale protocol at all (T).
 - **Everything shrinks, not only controls.** Icons go from 16 to 12 px, smaller than ours. Images, a document's page, a map, a web page in GNOME Web all show at 0.75. The raised font brings back the interface text, and a document's text if it follows the setting; nothing brings back the rest.
 - **1-pixel lines** land on fractions of a device pixel: 0.75 at scale 1, 1.5 at scale 2. How GTK rounds them was not measured (U).
 - **Hit areas** shrink with the controls, to about ours (25.5). That is right for a pointer, but small for a touch screen.

@@ -18,6 +18,7 @@ one command at a time:
     ag.py crashscan SINCE             service crashes in this boot's journal
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
+    ag.py requests FROM               the service's own times of the requests since byte FROM of its log
 
 The test state (passwords, recovery keys, the files written and their
 hashes, recent requests per user) lives in /run/ag/state.json; the
@@ -28,6 +29,8 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import collections
+import contextlib
 import errno
 import hashlib
 import json
@@ -41,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 AG = "/run/ag"
 STATE = f"{AG}/state.json"
@@ -212,6 +216,108 @@ def inflight(text, op, user, t_start):
         elif e.get("event") == "end":
             ended.add(e.get("started"))
     return any(t not in ended for t in started)
+
+
+# What a test did to requests, for os/tests/request_times.py, which judges the
+# time of each one (T1117). A line a time: {"t0", "t1": ns; "op", "user": the
+# request it held or killed, "what"} or {"t0", "t1", "condition"}.
+NOTES = f"{AG}/request-notes"
+
+
+def note(t0, **kw):
+    """From `t0` (time.time_ns()) until now, this test did `kw`."""
+    with LOCK, open(NOTES, "a") as f:
+        f.write(json.dumps({"t0": t0, "t1": time.time_ns(), **kw}) + "\n")
+
+
+@contextlib.contextmanager
+def condition(name):
+    """The requests made meanwhile have the limits of this condition."""
+    t0 = time.time_ns()
+    try:
+        yield
+    finally:
+        note(t0, condition=name)
+
+
+def log_entries(text):
+    """The entries of the service's log; what cannot be read, as text. An
+    image from before T1117's second stage can have two on a line, with an
+    empty one after it."""
+    for line in text.splitlines():
+        while line:
+            try:
+                e, end = json.JSONDecoder().raw_decode(line)
+            except ValueError:
+                e, end = line, len(line)
+            yield e
+            line = line[end:]
+
+
+def ops_log(start=0):
+    """The service's log from byte `start` on; a line still being written is
+    for the next time."""
+    try:
+        with open(OPS_LOG, "rb") as f:
+            f.seek(start)
+            text = f.read()
+    except FileNotFoundError:
+        return b""
+    return text[:text.rfind(b"\n") + 1]
+
+
+def cmd_requests(start):
+    """The service's log of requests from byte `start` on: the ends, as
+    [started, op, user, ok, seconds, error, longest step], and the starts with
+    no end yet, as [started, op, user]. The host judges the times: the log is
+    in memory and goes with the machine."""
+    text = ops_log(start)
+    ends, begun = [], {}
+    for e in log_entries(text.decode("utf-8", "replace")):
+        if isinstance(e, str):
+            ends.append([0, "a line that cannot be read", "", False, 0, e[:100], None])
+        elif e.get("event") == "start":
+            begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
+        elif e.get("event") == "end":
+            begun.pop(e["started"], None)
+            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80],
+                         max(e.get("steps", {}).items(), key=lambda s: s[1], default=None)])
+    try:
+        with open(NOTES) as f:
+            notes = [json.loads(line) for line in f]
+    except FileNotFoundError:
+        notes = []
+    return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
+
+
+def journal_of_slow():
+    """The lines in which the service names a slow request (os/accounts/src/slow.rs)."""
+    out = subprocess.run(["sh", "-c", "journalctl --sync && journalctl -b -u rouge-accounts -p warning -o cat --no-pager"],
+                         capture_output=True, text=True, timeout=10, check=True).stdout
+    return [line for line in out.splitlines() if ": slow, " in line]
+
+
+def unsaid():
+    """What is wrong with those lines. Both logs are read again before it
+    counts: a request can end between the two readings."""
+    for pause in (0, 1, 1, 1):
+        time.sleep(pause)
+        try:
+            wrong = differ(ops_log().decode("utf-8", "replace"), journal_of_slow())
+        except subprocess.SubprocessError as e:
+            wrong = [f"the journal was not read: {e} {e.stderr or ''}"]
+        if not wrong:
+            break
+    return wrong
+
+
+def differ(log, journal):
+    """Each request of `log` over the limit in its entry has a line in
+    `journal`, and no other has."""
+    want = collections.Counter(f'"{e["op"]}" "{e["user"]}": slow, {e["seconds"]:.1f} s (limit {e["limit"]} s)' for e in log_entries(log)
+                               if isinstance(e, dict) and e.get("limit") and e["seconds"] > e["limit"])
+    said = collections.Counter(": ".join(line.split(": ")[:2]) for line in journal)
+    return [f"not in the journal: {x}" for x in want - said] + [f"in the journal only: {x}" for x in said - want]
 
 
 def frozen(cgroup, timeout=2.0):
@@ -770,6 +876,8 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             if fe("ping", timeout=30)[0]:
                 break
             time.sleep(0.2)
+    if step or interrupt in ("kill", "frontend"):
+        note(t_start, op=kind, user=user, what=f"held at step {step}" if step else "killed")
     if kind == "signout" and ok:
         check_closed(user, f"op-{opid}")
     save()
@@ -1152,7 +1260,8 @@ def cmd_rereview():
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         prop["fd_ready"] = fdr.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
-        ok, reply, _ = fe("signout", "u12")
+        with condition("programs that do not end when asked"):  # u13's, which hold the folder's mounts
+            ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
         prop["signout1_reply"] = {k: reply.get(k) for k in KEYS}
         look("after_signout")
@@ -1213,7 +1322,8 @@ def cmd_rereview():
             stuck_size = str(e)
         prop["stuck_writing"] = prop["stuck_ready"] == "writing" and stuck.poll() is None and stuck_size == 0
         t1 = time.time()
-        ok, reply, _ = fe("signout", "u12", timeout=300)
+        with condition("a write that never ends"):
+            ok, reply, _ = fe("signout", "u12", timeout=300)
         prop["signout2"] = [ok, reply.get("error")]
         prop["signout2_seconds"] = round(time.time() - t1, 1)
         prop["signout2_reply"] = {k: reply.get(k) for k in KEYS}
@@ -1486,6 +1596,7 @@ def cmd_needsrepair():
     with open(PAUSE, "w") as f:
         f.write(f"passwd {u} 2\n")
     out = {}
+    t0 = time.time_ns()
     th = threading.Thread(target=lambda: out.update(r=fe("passwd", u, env={"PASSWORD": pw, "NEWPASSWORD": new})))
     th.start()
     for _ in range(3000):
@@ -1503,6 +1614,7 @@ def cmd_needsrepair():
     res["killslot"] = [k.returncode, k.stderr[-300:]]
     subprocess.run(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"], check=False)
     th.join()
+    note(t0, op="passwd", user=u, what="held at step 2, then killed")
     for p in (PAUSE, PAUSED):
         if os.path.exists(p):
             os.unlink(p)
@@ -1920,6 +2032,281 @@ def cmd_signoutfail(user):
     return res
 
 
+# T617: what a sign-out gives back, on a users' partition of 20 GiB.
+
+GB_FILES, GB_KEEP, GB_EACH = 64, 8, 64 << 20
+GIVES_BACK = "an emptied folder given back"
+
+
+def _emptied(user):
+    """The open folder of USER filled with 4 GiB that do not compress, then
+    emptied but for the 512 MiB written last: what is left lies in the last
+    chunks of its file system, with little below. What is left is recorded
+    (`verify_files`)."""
+    files = S["users"][user]["files"]
+    d = f"/home/{user}/user/ag-gb"
+    shutil.rmtree(d, ignore_errors=True)
+    for rel in [r for r in files if r.startswith("user/ag-gb/")]:
+        del files[rel]
+    os.sync()
+    os.makedirs(d)
+    for i in range(GB_FILES):
+        data = os.urandom(GB_EACH)
+        with open(f"{d}/f{i}", "wb") as f:
+            f.write(data)
+        if i >= GB_FILES - GB_KEEP:
+            files[f"user/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
+    os.sync()
+    for i in range(GB_FILES - GB_KEEP):
+        os.unlink(f"{d}/f{i}")
+    os.sync()
+    save()
+
+
+def _shrinking():
+    """Whether a `btrfs` program is resizing a folder now."""
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/cmdline", "rb") as f:
+                    if b"\0filesystem\0resize\x001:" in f.read():
+                        return True
+            except OSError:
+                continue
+    return False
+
+
+def _in(user, ctx):
+    """Sign USER in; every recorded file whole, the rule kept."""
+    ok, _, reply = signin(user, passwords_of(user))
+    if not ok:
+        event("fail1-cannot-sign-in", user=user, ctx=ctx, reply=reply)
+        return {"ok": False, "error": reply.get("error")}
+    return {"ok": True, "files_whole": verify_files(user, ctx), "rule": rule_holds(ctx),
+            **{k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size", "already")}}
+
+
+def _gb_signout(user):
+    ok, reply, secs = signout(user)
+    return {"ok": ok, "client_seconds": round(secs, 2), **{k: reply.get(k) for k in ("error", "outcome", "shrink", "image_allocated")}}
+
+
+def cmd_pam_closing(user):
+    """The account step of PAM, as pam_exec runs it, before a sign-out of USER,
+    while one is held and after it (task T1317: no session begins in a folder
+    that is closing)."""
+    def account():
+        return subprocess.run(["rouge-accounts", "pam"], env={**os.environ, "PAM_USER": user, "PAM_TYPE": "account"},
+                              capture_output=True, text=True, timeout=120).returncode
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    res, out = {"open": account()}, {}
+    with open(PAUSE, "w") as f:
+        f.write(f"signout-space {user} 1")
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 60
+    while time.time() < end and t.is_alive() and not os.path.exists(PAUSED):
+        time.sleep(0.05)
+    res["held"] = os.path.exists(PAUSED)
+    res["closing"] = account()
+    if os.path.exists(PAUSE):
+        os.unlink(PAUSE)
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    t.join(180)
+    res["signout"], res["closed"] = out, account()
+    return res
+
+
+def cmd_gb_ready(user):
+    """USER's folder open and emptied. A command of its own before a power
+    cut: the host keeps the record of the files, and takes it from the guest
+    only when a command ends."""
+    if not is_open(user):
+        _in(user, "GB-ready")
+    _emptied(user)
+    return True
+
+
+def _while_leaving(user, what, stops=False):
+    """USER, whose folder is emptied, signed out; WHAT is called at a random
+    moment while a resize of the sign-out runs, and STOPS the service or not.
+    Returns both results."""
+    out, t_start = {}, time.time_ns()
+    t = threading.Thread(target=lambda: out.update(_gb_signout(user)))
+    t.start()
+    end = time.time() + 30
+    while time.time() < end and t.is_alive() and not _shrinking():
+        time.sleep(0.002)
+    time.sleep(random.uniform(0.1, 0.6))
+    r = {"running": _shrinking()}
+    t0 = time.time()
+    r["result"] = what()
+    r["seconds"] = round(time.time() - t0, 2)
+    t.join(120)
+    r["signout"] = out
+    if stops:
+        note(t_start, op="signout", user=user, what="killed")
+    note(t_start, condition=GIVES_BACK)
+    return r
+
+
+def _second_layout(user):
+    """USER's folder, open, made one of the second layout by hand (task T783;
+    os/tests/trash-guest.py says what it is), with a file in its Trash; then
+    signed out and in, so that the service opens it as such."""
+    uid, top = S["users"][user]["uid"], "/run/ag/top"
+    os.makedirs(top, mode=0o700, exist_ok=True)
+    subprocess.run(["mount", "-o", "nosuid,nodev", f"/dev/mapper/{mapped(user)[0]}", top], check=True)
+    try:
+        v = f"{top}/home/user"
+        names = os.listdir(v)
+        os.mkdir(f"{v}/.new")
+        for n in names:
+            os.rename(f"{v}/{n}", f"{v}/.new/{n}")
+        os.rename(f"{v}/.new", f"{v}/files")
+        for d in ("trash", "trash/files", "trash/info"):
+            os.mkdir(f"{v}/{d}")
+        data = os.urandom(1 << 20)
+        with open(f"{v}/trash/files/kept", "wb") as f:
+            f.write(data)
+        S["users"][user]["trash"] = hashlib.sha256(data).hexdigest()
+        for d in ("files", "trash", "trash/files", "trash/info", "trash/files/kept"):
+            os.chown(f"{v}/{d}", uid, uid)
+        os.chown(v, 0, uid)
+        os.chmod(v, 0o750)
+        os.setxattr(v, "trusted.rouge.layout", b"2")
+    finally:
+        subprocess.run(["umount", top], check=True)
+    _gb_signout(user)
+    save()
+    return _in(user, "GB-second")
+
+
+def _trash_whole(user):
+    """Whether the file in USER's Trash, if the folder has one, is as written;
+    the folder signed in."""
+    want = S["users"][user].get("trash")
+    try:
+        with open(f"/home/.volume/{S['users'][user]['uid']}/trash/files/kept", "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest() == want
+    except OSError:
+        return False
+
+
+def cmd_gb_alone(user):
+    """One account on the machine: its sign-out only cuts the empty end."""
+    res = {"grow": _grow_root_partition(), "created": new_space_user(user), "signin": _in(user, "GB-alone")}
+    _emptied(user)
+    res["accounts"] = sorted(n for n in os.listdir(IMAGES) if n.endswith(".home"))
+    res["signout"] = _gb_signout(user)
+    check_closed(user, "GB-alone")
+    res["again"] = _in(user, "GB-alone-again")
+    return res
+
+
+def _words_of_signout(user):
+    """USER signed out; meanwhile the word that `list` gives for the account,
+    each change of it once, and the one that `status` gives at the first
+    "closing"."""
+    res = {"words": []}
+    t = threading.Thread(target=lambda: res.update(_gb_signout(user)))
+    while True:
+        ended = t.ident is not None and not t.is_alive()
+        word = next((u["state"] for u in fe("list")[1].get("users", []) if u["user"] == user), None)
+        if res["words"][-1:] != [word]:
+            res["words"].append(word)
+            if word == "closing":
+                res["status"] = fe("status", user)[1].get("state")
+        if ended:
+            return res
+        if t.ident is None:
+            t.start()
+
+
+def cmd_gb_back(user, other):
+    """A second account exists, signed out: the same folder, as it was left,
+    is given back at its person's sign-out; the person signs in right after."""
+    res = {"created": new_space_user(other)}
+    with condition(GIVES_BACK):
+        res["signout"] = _words_of_signout(user)
+    check_closed(user, "GB-back")
+    res["again"] = _in(user, "GB-back-again")
+    _gb_signout(user)
+    s = res["second"] = {"created": res["created"], "signin": _in(other, "GB-second-first"), "layout": None}
+    s["layout"] = _second_layout(other)
+    _emptied(other)
+    with condition(GIVES_BACK):
+        s["signout"] = _words_of_signout(other)
+    check_closed(other, "GB-second")
+    s["again"] = _in(other, "GB-second-again")
+    s["trash"] = _trash_whole(other)
+    return res
+
+
+def cmd_gb_during(user, other):
+    """While a sign-out gives back: another person signs in; the service is
+    restarted; its process is killed. The first person signs in after each."""
+    kill = ["systemctl", "kill", "--kill-whom=main", "-s", "KILL", "rouge-accounts.service"]
+    res = {}
+    for name, stops, what in (("signin", False, lambda: _in(other, "GB-other")),
+                              ("restart", True, _restart_service),
+                              ("killed", True, lambda: subprocess.run(kill, check=False).returncode == 0
+                               and any(time.sleep(0.2) or fe("ping", timeout=30)[0] for _ in range(150)))):
+        cmd_gb_ready(user)
+        r = _while_leaving(user, what, stops)
+        r["again"] = _in(user, f"GB-{name}")
+        res[name] = r
+    return res
+
+
+def cmd_gb_cut(user):
+    """Tell the host to cut the power while a sign-out gives back (after
+    gb-ready)."""
+    def cut():
+        mark(f"GB CUT running={int(_shrinking())} end")
+        time.sleep(60)
+    return _while_leaving(user, cut)
+
+
+def cmd_gb_off(user):
+    """Switch the machine off, the ordinary way, while a sign-out gives back
+    (after gb-ready)."""
+    def off():
+        mark(f"GB OFF running={int(_shrinking())} end")
+        with open("/dev/console", "w") as f:  # the machine's own: its time is judged from here (person_times.py)
+            f.write("\nperson-times: order off\n")
+        subprocess.run(["systemctl", "poweroff"], check=False)
+        time.sleep(120)
+    return _while_leaving(user, off)
+
+
+def cmd_gb_after(user):
+    """After the power cut: the folder opens, every file is whole, the rule
+    holds, and the kernel says nothing against either file system."""
+    res = {"signin": _in(user, "GB-power")}
+    res["trash"] = _trash_whole(user)
+    res["folder"] = (svc_space().get("open") or {}).get(user)
+    r = subprocess.run(["btrfs", "scrub", "start", "-B", "-r", f"/home/{user}/user"], capture_output=True, text=True)
+    res["scrub"] = {"code": r.returncode, "out": (r.stdout + r.stderr)[-600:]}
+    j = subprocess.run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], capture_output=True, text=True).stdout
+    res["kernel"] = [l for l in j.splitlines() if re.search(r"BTRFS (error|critical)|I/O error|forced readonly|Transaction aborted", l)][:10]
+    return res
+
+
+def cmd_gb_wipe(user):
+    """USER, signed in to a folder of the second layout, wiped with another
+    account on the machine."""
+    volume = f"/home/.volume/{S['users'][user]['uid']}"
+    res = {"open": is_open(user), "accounts": sorted(n for n in os.listdir(IMAGES) if n.endswith(".home")),
+           "second mount": [os.path.ismount(volume)]}
+    ok, reply, secs = fe("wipe", user)
+    res["second mount"].append(os.path.lexists(volume))
+    return {**res, "ok": ok, "client_seconds": round(secs, 2), "error": reply.get("error"), "shrink": reply.get("shrink")}
+
+
 def cmd_imagesize():
     """What one OS image takes on the partition (to size the system reserve,
     spec 26 section 10): the users' partition's use, and the stores that
@@ -2313,10 +2700,11 @@ def part_a(rounds):
 
     t0 = time.time()
     ts = [threading.Thread(target=worker) for _ in range(2)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
+    with condition("two accounts at once"):
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
     # Every user's files, once more at the end.
     for user in users:
         ok, which, reply = signin(user, passwords_of(user))
@@ -2933,10 +3321,11 @@ def part_d(pairs):
 
         ta = threading.Thread(target=go, args=("a", a))
         tb = threading.Thread(target=go, args=("b", b))
-        ta.start()
-        tb.start()
-        ta.join()
-        tb.join()
+        with condition("beside another request of the same account"):
+            ta.start()
+            tb.start()
+            ta.join()
+            tb.join()
         st = stats[kind]
         st["pairs"] += 1
         oks = [results["a"][0], results["b"][0]]
@@ -3062,7 +3451,8 @@ def part_e(n):
                 stats["running_at_signout"][k] += 1
         if i < 3:
             stats.setdefault("first_starts", []).append({"started": started, "seen": seen})
-        ok, reply, secs = signout(user)
+        with condition("programs that do not end when asked"):
+            ok, reply, secs = signout(user)
         stats["signouts"] += 1
         if not ok:
             stats["failed"] += 1
@@ -3142,6 +3532,628 @@ def cmd_empty_records():
     return {"removed": removed}
 
 
+# --- the password check of the lock screen (T1305) ------------------------------------
+
+CHECK = "/run/rouge/accounts-check"
+
+# The stand-in for the compositor (`lead`, told what to do a line at a time on
+# its standard input), and the other callers (`probe`, `flood`).
+LEADER = r'''
+import json, os, signal, socket, subprocess, sys, time
+CHECK = "/run/rouge/accounts-check"
+
+def connect():
+    s = socket.socket(socket.AF_UNIX)
+    # A connect that waits for room, as the compositor's has to: one that does
+    # not fails while others fill the queue.
+    s.connect(CHECK)
+    s.settimeout(30)
+    return s
+
+def read(s):
+    got = b""
+    while not got.endswith(b"\n"):
+        try:
+            b = s.recv(200)
+        except socket.timeout:
+            return {"answer": "nothing in 30 s"}
+        except OSError:
+            b = b""
+        if not b:
+            return {"answer": "closed"}
+        got += b
+    return json.loads(got)
+
+# `took` is this side's time, from `t0` (before the connect, where it made
+# one); `seconds` is the service's own word in a wrong or early answer.
+def check(s, password, t0=None):
+    data = password.encode()
+    t0 = t0 or time.time()
+    try:
+        s.sendall(b'{"op":"check","length":%d}\n' % len(data) + data)
+    except OSError:
+        pass
+    r = read(s)
+    r["took"] = round(time.time() - t0, 3)
+    return r
+
+def probe(password):
+    t0 = time.time()
+    try:
+        s = connect()
+    except OSError as e:
+        return {"answer": "no connection", "errno": e.errno}
+    return check(s, password, t0)
+
+def other(password, *wrap):
+    r = subprocess.run([*wrap, sys.executable, __file__, "probe"], input=password.encode(), capture_output=True, timeout=60)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"answer": "no result", "stderr": r.stderr.decode(errors="replace")[-300:]}
+
+def lead():
+    s = None
+    # A sign-out's SIGTERM ends this process at once, but not while it has a
+    # request to answer: then only once the answer is printed.
+    busy, ending = False, False
+
+    def end(*_):
+        nonlocal ending
+        ending = True
+        if not busy:
+            os._exit(0)
+
+    signal.signal(signal.SIGTERM, end)
+    for line in sys.stdin.buffer:
+        c = json.loads(line)
+        do, busy = c["do"], True
+        t0 = time.time()
+        if do == "check":
+            if s is None:
+                s = connect()
+            r = check(s, c["password"], t0)
+        elif do == "close":
+            if s is not None:
+                s.close()
+            s, r = None, {}
+        elif do == "second":
+            t = connect()
+            r = read(t)
+        elif do == "child":
+            r = other(c["password"])
+        elif do == "sandbox":
+            r = other(c["password"], "bwrap", "--dev-bind", "/", "/", "--tmpfs", "/tmp", "--unshare-all")
+        elif do == "flood":
+            # From children of this process, so inside its session's scope; a
+            # new connection of this one is made and asked meanwhile.
+            floods = [subprocess.Popen([sys.executable, __file__, "storm", "8"], stdout=subprocess.PIPE) for _ in range(4)]
+            time.sleep(1)
+            if s is not None:
+                s.close()
+            t0 = time.time()
+            s = connect()
+            r = {"check": check(s, c["password"], t0), "under_way": all(f.poll() is None for f in floods)}
+            r["made"] = [json.loads(f.communicate(timeout=60)[0])["made"] for f in floods]
+            with open("/proc/self/cgroup") as f:
+                r["cgroup"] = f.read().strip()
+        elif do == "stall":
+            if s is None:
+                s = connect()
+            t0 = time.time()
+            s.sendall(b'{"op":"check","length":20}\nhalf')
+            r = read(s)
+            r["took"], s = round(time.time() - t0, 3), None
+        print(json.dumps(r), flush=True)
+        busy = False
+        if ending:
+            os._exit(0)
+
+def flood(count, held):
+    open_, made, refused = [], 0, 0
+    t0 = time.time()
+    while made < count:
+        s = connect()
+        made += 1
+        if len(open_) < held:
+            open_.append(s)
+        else:
+            s.close()
+    for s in open_:
+        refused += read(s)["answer"] == "closed"
+    print(json.dumps({"made": made, "held": len(open_), "closed_by_the_service": refused, "seconds": round(time.time() - t0, 2)}))
+
+def storm(seconds):
+    made, end = 0, time.time() + seconds
+    while time.time() < end:
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(CHECK)
+        s.close()
+        made += 1
+    print(json.dumps({"made": made, "seconds": seconds}))
+
+if sys.argv[1] == "lead":
+    lead()
+elif sys.argv[1] == "probe":
+    print(json.dumps(probe(sys.stdin.buffer.read().decode())))
+elif sys.argv[1] == "silent":
+    print(json.dumps(read(connect())))
+elif sys.argv[1] == "storm":
+    storm(int(sys.argv[2]))
+else:
+    flood(int(sys.argv[2]), int(sys.argv[3]))
+'''
+
+# Holds memory in place until its standard input ends, so that less is free
+# than a check needs, and more than nothing.
+HOG = r'''
+import ctypes, mmap, sys
+libc = ctypes.CDLL(None, use_errno=True)
+open("/proc/self/oom_score_adj", "w").write("1000")
+def free():
+    return next(int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable:"))
+held = []
+while free() > 460:
+    n = min(free() - 420, 64) << 20
+    m = mmap.mmap(-1, n)
+    at = ctypes.c_char.from_buffer(m)
+    if libc.mlock(ctypes.c_void_p(ctypes.addressof(at)), ctypes.c_size_t(n)) != 0:
+        sys.exit(f"mlock: errno {ctypes.get_errno()}")
+    held.append((m, at))
+print(free(), flush=True)
+sys.stdin.read()
+'''
+
+
+@contextlib.contextmanager
+def closed_folder_allowed(user):
+    """A session may begin while `user`'s folder is closed: the image's
+    rouge-signin refuses that (T1317; O31 checks it), so where the folder is
+    closed its account line is set aside, for this long. Where it is open the
+    image's own file is on the way."""
+    if is_open(user):
+        yield
+        return
+    path = "/etc/pam.d/rouge-signin"
+    with open(path) as f:
+        image = f.read()
+    with open(path, "w") as f:
+        f.write(re.sub(r"(?m)^account\s.*$", "account  required  pam_permit.so", image))
+    try:
+        yield
+    finally:
+        with open(path, "w") as f:
+            f.write(image)
+
+
+class Leader:
+    """A stand-in for the compositor: the leader of a session of rouge-signin."""
+
+    count = 0
+
+    def __init__(self, user, pam="rouge-signin"):
+        Leader.count += 1
+        self.unit = f"lk-{Leader.count}-{user}"
+        with closed_folder_allowed(user):
+            self.p = subprocess.Popen(["systemd-run", "-q", "--pipe", "--wait", "--collect", f"--unit={self.unit}",
+                                       f"--property=User={user}", f"--property=PAMName={pam}", "--setenv=XDG_SESSION_CLASS=user",
+                                       "--setenv=XDG_SESSION_TYPE=tty", "python3", f"{AG}/leader.py", "lead"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            # PAM has had its say once the login service shows the session.
+            end = time.monotonic() + 30
+            while not self.session() and self.p.poll() is None and time.monotonic() < end:
+                time.sleep(0.1)
+
+    def send(self, do, password=""):
+        self.p.stdin.write(json.dumps({"do": do, "password": password}).encode() + b"\n")
+        self.p.stdin.flush()
+
+    def answer(self):
+        line = self.p.stdout.readline()
+        return json.loads(line) if line else {"answer": "the stand-in ended"}
+
+    def do(self, do, password=""):
+        self.send(do, password)
+        return self.answer()
+
+    def session(self):
+        """What the login service says of the session this process leads."""
+        pid = sh(["systemctl", "show", "-P", "MainPID", self.unit])[1].strip()
+        for sid in sh(["loginctl", "list-sessions", "--no-legend"])[1].split("\n"):
+            if not sid.strip():
+                continue
+            f = dict(l.split("=", 1) for l in sh(["loginctl", "show-session", sid.split()[0], "-p", "Leader", "-p", "Service",
+                                                  "-p", "Name"])[1].split("\n") if "=" in l)
+            if f.get("Leader") == pid:
+                return f
+        return {}
+
+    def stop(self):
+        with contextlib.suppress(OSError):
+            self.p.stdin.close()
+        try:
+            self.p.wait(30)
+        except subprocess.TimeoutExpired:
+            sh(["systemctl", "stop", self.unit])
+
+
+def sh(cmd, timeout=120):
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, r.stdout + r.stderr
+
+
+def lock_account(user, password):
+    """A new account; returns its recovery key."""
+    ok, reply, _ = fe("create", user, "--size", "512M", env={"NEWPASSWORD": password})
+    if not ok:
+        raise RuntimeError(f"create {user}: {reply}")
+    # The kernel lets the image's loop device go a moment after the answer.
+    # Waited for here, so that account_state() does not find it once.
+    end = time.monotonic() + 10
+    while sh(["losetup", "-j", f"{IMAGES}/{user}.home"])[1].strip() and time.monotonic() < end:
+        time.sleep(0.1)
+    return reply["recovery_key"]
+
+
+def account_state(user):
+    """What a check must leave as it was."""
+    image = f"{IMAGES}/{user}.home"
+    with open(image, "rb") as f:
+        head = hashlib.sha256(f.read(16 << 20)).hexdigest()
+    area = {}
+    for d, _, files in os.walk(AREA):
+        for n in files:
+            with open(os.path.join(d, n), "rb") as f:
+                area[os.path.join(d, n)] = hashlib.sha256(f.read()).hexdigest()
+    return {"header": head, "image_mtime": os.stat(image).st_mtime_ns, "area": area, "open": is_open(user),
+            "mapped": mapped(user), "loops": sh(["losetup", "-j", image])[1].strip()}
+
+
+def answered(r, want, most=5, **more):
+    """Whether `r` is the answer `want`, within the limit of a check."""
+    return r.get("answer") == want and all(r.get(k) == v for k, v in more.items()) and r.get("took", 0) <= most
+
+
+# Where each of a LUKS2 header's two copies has its JSON.
+HEADER_COPIES = {"first": 4096, "second": 16384 + 4096}
+
+
+def damaged(say, lead, pw, which):
+    """One copy of the header damaged: read from the other, and not mended."""
+    image, at = f"{IMAGES}/lk1.home", HEADER_COPIES[which]
+    with open(image, "r+b") as f:
+        f.seek(at)
+        whole = f.read(8)
+        f.seek(at)
+        f.write(b"damaged!")
+    try:
+        before = account_state("lk1")
+        got = lead.do("check", pw)
+        after = account_state("lk1")
+        say(f"the {which} header copy damaged", [got, before == after], answered(got, "right") and before == after)
+    finally:
+        with open(image, "r+b") as f:
+            f.seek(at)
+            f.write(whole)
+
+
+def killed(say, lead, pw):
+    """The service killed while it has the image open for a check."""
+    image = f"{IMAGES}/lk1.home"
+    t0 = time.time_ns()
+    lead.send("check", pw)
+    loop, deadline = "", time.time() + 20
+    while not loop and time.time() < deadline:
+        loop = sh(["losetup", "-j", image])[1].split(":")[0]
+        time.sleep(0.02)
+    read_only = ""
+    if loop:
+        with open(f"/sys/block/{os.path.basename(loop)}/ro") as f:
+            read_only = f.read().strip()
+    sh(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"])
+    got = lead.answer()
+    note(t0, op="check", user="lk1", what="killed")
+    # It comes back by itself, and nothing of the check is left.
+    lead.do("close")
+    deadline = time.time() + 30
+    while not fe("ping")[0] and time.time() < deadline:
+        time.sleep(0.2)
+    left = sh(["losetup", "-j", image])[1].strip()
+    again = lead.do("check", pw)
+    say("the service killed during a check", [loop, read_only, got, left, again],
+        read_only == "1" and got["answer"] == "closed" and not left and answered(again, "right", most=10))
+
+
+def lk1(say):
+    pw = "lk1-pass word"
+    rk = lock_account("lk1", pw)
+    lead = Leader("lk1")
+
+    def answers(what, signed_in):
+        before = account_state("lk1")
+        got = {"right": lead.do("check", pw), "wrong": lead.do("check", pw + "x"), "recovery": lead.do("check", rk),
+               "right_again": lead.do("check", pw)}
+        say(f"{what}: answers", got, answered(got["right"], "right") and answered(got["wrong"], "wrong")
+            and answered(got["recovery"], "right") and answered(got["right_again"], "right"))
+        after = account_state("lk1")
+        if signed_in:
+            # The open folder writes to its image by itself.
+            del before["image_mtime"], after["image_mtime"]
+        say(f"{what}: unchanged", [before, after], before == after and after["open"] == signed_in
+            and bool(after["loops"]) == signed_in)
+
+    try:
+        answers("signed out", False)
+        say("session", lead.session(), lead.session().get("Service") == "rouge-signin")
+        for which in HEADER_COPIES:
+            damaged(say, lead, pw, which)
+        killed(say, lead, pw)
+        ok, reply, _ = fe("signin", "lk1", env={"PASSWORD": pw})
+        say("a sign-in", reply, ok)
+        # A session of a signed-in person, begun by the image's own file.
+        lead.stop()
+        lead = Leader("lk1")
+        say("session, folder open", lead.session(), lead.session().get("Service") == "rouge-signin")
+        sh(["sync"])
+        answers("signed in", True)
+    finally:
+        lead.stop()
+        fe("signout", "lk1")
+
+
+def lk2(say):
+    pw, pw2 = "lk2-first", "lk2-second"
+    lock_account("lk2a", pw)
+    lock_account("lk2b", pw2)
+    lead, other = Leader("lk2a"), Leader("lk2b")
+    pam = "systemd-run0" if os.path.exists("/usr/lib/pam.d/systemd-run0") else "login"
+    elsewhere = Leader("lk2a", pam)
+    try:
+        first = lead.do("check", pw)
+        say("the leader (the control)", first, answered(first, "right"))
+        refused = {
+            "a child of the leader": lead.do("child", pw),
+            "a sandbox of the leader's": lead.do("sandbox", pw),
+            "a second connection of the leader": lead.do("second"),
+            "the leader of a session of another PAM service": elsewhere.do("check", pw),
+        }
+        say("that session", elsewhere.session(), elsewhere.session().get("Service") == pam)
+        probe = ["python3", f"{AG}/leader.py", "probe"]
+        mine = ["systemd-run", "-q", "--user", "-M", "lk2a@", "--pipe", "--wait", "--collect"]
+        r = subprocess.run(["python3", f"{AG}/leader.py", "silent"], capture_output=True, timeout=60)
+        refused["root, writing nothing"] = json.loads(r.stdout)
+        for who, cmd in [("root", probe),
+                         ("a program of the person's in their service manager", mine + probe),
+                         ("a system unit of the person's", ["systemd-run", "-q", "--pipe", "--wait", "--collect", "-p", "User=lk2a"] + probe),
+                         ("a sandbox in a unit named as a Flatpak app's", mine + ["--unit=app-flatpak-org.example.Lock-1", "bwrap", "--dev-bind",
+                                                                       "/", "/", "--unshare-all"] + probe)]:
+            r = subprocess.run(cmd, input=pw.encode(), capture_output=True, timeout=60)
+            try:
+                refused[who] = json.loads(r.stdout)
+            except ValueError:
+                refused[who] = {"answer": "no result", "stderr": r.stderr.decode(errors="replace")[-300:]}
+        for who, r in refused.items():
+            say(who, r, r.get("answer") == "closed")
+        theirs = other.do("check", pw)
+        say("another account's leader, with this password", theirs, answered(theirs, "wrong"))
+        own = other.do("check", pw2)
+        say("that leader with its own", own, answered(own, "right"))
+        again = lead.do("check", pw)
+        say("the leader still", again, answered(again, "right"))
+    finally:
+        for x in (lead, other, elsewhere):
+            x.stop()
+
+
+def service_cost():
+    base = "/sys/fs/cgroup/system.slice/rouge-accounts.service"
+    with open(f"{base}/cpu.stat") as f:
+        cpu = next(int(l.split()[1]) for l in f if l.startswith("usage_usec"))
+    with open(f"{base}/memory.current") as f:
+        memory = int(f.read())
+    with open(f"{base}/pids.current") as f:
+        tasks = int(f.read())
+    with open(f"{base}/pids.peak") as f:
+        return {"cpu_us": cpu, "memory": memory, "tasks": tasks, "peak": int(f.read())}
+
+
+def lk3(say):
+    pw = "lk3-pass"
+    lock_account("lk3", pw)
+    lead = Leader("lk3")
+    mine = ["systemd-run", "-q", "--user", "-M", "lk3@", "--pipe", "--wait", "--collect", "python3", f"{AG}/leader.py"]
+    try:
+        first = lead.do("check", pw)
+        say("before", first, answered(first, "right"))
+        before = service_cost()
+        rc, out = sh(mine + ["flood", "1000", "100"])
+        after = service_cost()
+        r = json.loads(out.strip().splitlines()[-1])
+        cost = {"flood": r, "cpu_ms": (after["cpu_us"] - before["cpu_us"]) // 1000,
+                "memory_grown_kib": (after["memory"] - before["memory"]) // 1024, "tasks": [before["tasks"], after["tasks"]],
+                "tasks_at_most": [before["peak"], after["peak"]]}
+        # A connection that is refused is closed, never read and costs no thread.
+        say("1,000 connections of another program", cost, r["closed_by_the_service"] == r["held"] == 100
+            and after["tasks"] <= before["tasks"] + 1 and after["peak"] <= max(before["peak"], before["tasks"] + 1))
+        before = service_cost()
+        flood = subprocess.Popen(mine + ["storm", "8"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(1)
+        lead.do("close")
+        during = lead.do("check", pw)
+        under_way = flood.poll() is None
+        # The new connection is silent from here.
+        quiet = time.time()
+        say("the leader connects and checks during a flood", [during, under_way], answered(during, "right") and under_way)
+        out = flood.communicate(timeout=120)[0]
+        say("that flood", [out.strip()[-300:], {"cpu_ms_with_the_check": (service_cost()["cpu_us"] - before["cpu_us"]) // 1000}],
+            flood.returncode == 0)
+        inside = lead.do("flood", pw)
+        say("a flood from inside the session's scope", inside, answered(inside.get("check", {}), "right") and inside.get("under_way")
+            and "/session-" in inside.get("cgroup", ""))
+        quiet = time.time()
+        time.sleep(max(0, 12 - (time.time() - quiet)))
+        later = lead.do("check", pw)
+        say("its connection silent for over 10 s", later, answered(later, "right"))
+        stalled = lead.do("stall")
+        say("half a password, and silence", stalled, stalled["answer"] == "closed" and 8 <= stalled["took"] <= 15)
+        again = lead.do("check", pw)
+        say("connected again", again, answered(again, "right"))
+    finally:
+        lead.stop()
+
+
+def lk4(say):
+    # The same text three ways: é composed or not, and another space.
+    def ways(word):
+        return f"{word}-caf\u00e9 x", f"{word}-cafe\u0301 x", f"{word}-cafe\u0301\u00a0x"
+
+    def both(lead, what, word, want="right"):
+        got = [lead.do("check", p) for p in ways(word)]
+        say(what, got, all(r.get("answer") == want for r in got))
+
+    rk = lock_account("lk4", ways("one")[2])
+    lead = Leader("lk4")
+    try:
+        both(lead, "after creation", "one")
+        ok, reply, _ = fe("signin", "lk4", env={"PASSWORD": ways("one")[1]})
+        say("a sign-in", reply, ok)
+        ok, reply, _ = fe("passwd", "lk4", env={"PASSWORD": ways("one")[1], "NEWPASSWORD": ways("two")[1]})
+        say("a change", reply, ok)
+        lead.stop()
+        fe("signout", "lk4")
+        lead = Leader("lk4")
+        both(lead, "after the change", "two")
+        both(lead, "the old one", "one", "wrong")
+        slot = next(k["slot"] for k in fe("status", "lk4")[1]["keys"] if k["kind"] == "password")
+        rc, out = sh(["cryptsetup", "luksKillSlot", "-q", f"{IMAGES}/lk4.home", str(slot)])
+        gone = lead.do("check", ways("two")[0])
+        say("the password slot gone", [rc, out, gone], rc == 0 and gone.get("reason") == "repair")
+        ok, reply, _ = fe("repair", "lk4", env={"RECOVERYKEY": rk, "NEWPASSWORD": ways("three")[2]})
+        say("a repair", reply, ok)
+        both(lead, "after the repair", "three")
+    finally:
+        lead.stop()
+
+
+def memory_now():
+    with open("/proc/meminfo") as f:
+        free = next(int(l.split()[1]) // 1024 for l in f if l.startswith("MemAvailable:"))
+    with open("/proc/vmstat") as f:
+        return {"free_mib": free, "ended_for_memory": next(int(l.split()[1]) for l in f if l.startswith("oom_kill "))}
+
+
+def lk5(say):
+    pw = "lk5-pass"
+    rk = lock_account("lk5", pw)
+    with open(f"{AG}/hog.py", "w") as f:
+        f.write(HOG)
+    lead = Leader("lk5")
+    hog, swaps = None, []
+    try:
+        first = lead.do("check", pw)
+        say("before", first, answered(first, "right"))
+        # Without swap, so that only what is free counts.
+        swaps = [l.split()[0] for l in sh(["systemctl", "list-units", "--type=swap", "--state=active", "--plain",
+                                           "--no-legend"])[1].splitlines() if l.strip()]
+        sh(["systemctl", "stop", *swaps] if swaps else ["true"])
+        with open("/proc/swaps") as f:
+            left = f.read().splitlines()[1:]
+        say("swap off", [swaps, left], not left)
+        before = memory_now()
+        hog = subprocess.Popen(["python3", f"{AG}/hog.py"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        held = hog.stdout.readline().strip()
+        during = memory_now()
+        got = {"right": lead.do("check", pw), "wrong": lead.do("check", pw + "x"), "recovery": lead.do("check", rk)}
+        after = memory_now()
+        say("with too little memory", [before, held, during, got, after],
+            during["free_mib"] < 576 and answered(got["right"], "unavailable", reason="memory")
+            and answered(got["wrong"], "unavailable", reason="memory") and answered(got["recovery"], "right"))
+        say("no program ended", [before, after, hog.poll()], after["ended_for_memory"] == before["ended_for_memory"]
+            and hog.poll() is None)
+        hog.stdin.close()
+        hog.wait(60)
+        hog = None
+        freed = lead.do("check", pw)
+        say("the memory free again", freed, answered(freed, "right"))
+    finally:
+        if hog:
+            hog.kill()
+            hog.wait(60)
+        if swaps:
+            sh(["systemctl", "start", *swaps])
+        lead.stop()
+
+
+def lk6(say):
+    pw, pw2 = "lk6-first", "lk6-second"
+    lock_account("lk6a", pw)
+    lock_account("lk6b", pw2)
+    ok, reply, _ = fe("signin", "lk6a", env={"PASSWORD": pw})
+    say("signed in", reply, ok)
+    a, b = Leader("lk6a"), Leader("lk6b")
+    try:
+        with condition("two accounts at once"):
+            warm = [a.do("check", pw), b.do("check", pw2)]
+            a.send("check", pw)
+            b.send("check", pw2)
+            got = [a.answer(), b.answer()]
+        say("two accounts at once", warm + got, all(answered(r, "right", most=8) for r in warm + got))
+        # Held before its derivation, with the account's lock: the sign-out
+        # waits for it and no longer.
+        t0 = time.time_ns()
+        with open(PAUSE, "w") as f:
+            f.write("check lk6a 1")
+        sent = time.time()
+        a.send("check", pw)
+        deadline = time.time() + 20
+        while not os.path.exists(PAUSED) and time.time() < deadline:
+            time.sleep(0.05)
+        out = {}
+        with condition("beside another request of the same account"):
+            t = threading.Thread(target=lambda: out.update(zip(("ok", "reply", "seconds"), fe("signout", "lk6a"))))
+            t.start()
+            time.sleep(1)
+            waiting = t.is_alive()
+            note(t0, op="check", user="lk6a", what="held by the test")
+            released = time.time()
+            os.unlink(PAUSED)
+            check = a.answer()
+            t.join(120)
+        took = round(time.time() - released, 2)
+        held = round(released - sent, 2)
+        say("a sign-out during a check", [waiting, check, out, held, took], waiting and answered(check, "right", most=10)
+            and held <= 6 and out.get("ok") is True and not is_open("lk6a") and took <= 10)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(PAUSED)
+        for x in (a, b):
+            x.stop()
+
+
+def cmd_lock(*only):
+    with open(f"{AG}/leader.py", "w") as f:
+        f.write(LEADER)
+    os.chmod(f"{AG}/leader.py", 0o644)
+    results = {}
+    for tid, part in [("LK1", lk1), ("LK2", lk2), ("LK3", lk3), ("LK4", lk4), ("LK5", lk5), ("LK6", lk6)]:
+        if only and tid not in only:
+            continue
+        lines, ok = [], []
+
+        def say(what, got, passed):
+            ok.append(bool(passed))
+            lines.append(f"{'ok  ' if passed else 'FAIL'} {what}: {json.dumps(got, default=str)}")
+
+        t0 = time.time()
+        try:
+            part(say)
+        except Exception:  # noqa: BLE001
+            say("harness", traceback.format_exc()[-1500:], False)
+        lines.append(f"{time.time() - t0:.0f} s")
+        results[tid] = [all(ok) and bool(ok), "\n".join(lines)]
+    return results
+
+
 def main():
     if sys.argv[1] in ("_stuckwrite", "_mmapread", "_fdread"):
         sys.exit({"_stuckwrite": _stuckwrite, "_mmapread": _mmapread, "_fdread": _fdread}[sys.argv[1]](*sys.argv[2:]))
@@ -3165,6 +4177,8 @@ def main():
         res = cmd_pwcheck(*args)
     elif cmd == "pam":
         res = cmd_pam(*args)
+    elif cmd == "pam-closing":
+        res = cmd_pam_closing(*args)
     elif cmd == "binding":
         res = cmd_binding()
     elif cmd == "hostile":
@@ -3181,8 +4195,13 @@ def main():
         res = cmd_diskuse(args[0])
     elif cmd == "largedisk":
         res = cmd_largedisk(args[0])
+    elif cmd.startswith("gb-"):
+        res = {"gb-alone": cmd_gb_alone, "gb-back": cmd_gb_back, "gb-during": cmd_gb_during, "gb-ready": cmd_gb_ready, "gb-cut": cmd_gb_cut, "gb-off": cmd_gb_off, "gb-after": cmd_gb_after,
+               "gb-wipe": cmd_gb_wipe}[cmd](*args)
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
+    elif cmd == "lock":
+        res = cmd_lock(*args)
     elif cmd == "crossuser":
         res = cmd_crossuser(*args)
     elif cmd == "sharedwritable":
@@ -3207,6 +4226,9 @@ def main():
         res = cmd_crashscan(args[0])
     elif cmd == "empty-records":
         res = cmd_empty_records()
+    elif cmd == "requests":
+        res = cmd_requests(int(args[0]))
+        res["unsaid"] = unsaid()
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":

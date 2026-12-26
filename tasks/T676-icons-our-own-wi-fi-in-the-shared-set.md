@@ -1,11 +1,11 @@
 ---
 id: T676
 title: Icons: our own Wi-Fi in the shared set, with its signal levels
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:21Z
+updated: 2026-12-23T13:01Z
 preview: canvas kit/t676-wifi-icon: Wi-Fi icon
 ---
 
@@ -28,9 +28,9 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
 
 ## Done when
 
-- [ ] wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
-- [ ] wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
-- [ ] The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
+- [x] wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
+- [x] wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
+- [x] The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
 
 ## Log
 
@@ -53,3 +53,20 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
 - 2026-12-23T11:18Z Correction to the entry above: the proof run did not start. The remote machine refused it, with 14 GB of free disk where a run needs 15. Nothing of the renderer's side has been compiled or tested yet.
 - 2026-12-23T11:18Z Asked the kit coordinator for the workflow run in place of the remote one. Waiting for the answer.
 - 2026-12-23T11:21Z The kit coordinator started the full workflow run on 9cb08d562. Nothing is pushed to the branch until it ends.
+- 2026-12-23T11:40Z The run's one red so far was in the canvas entry, not in the icon: the picture check took the rounded corners of the accent selection for the first and last rows' text. The words are centered.
+  - The entry is fixed and pushed (bd045a639): the selected row's accent as the owner saw it, and a list of networks at rest, no longer cut at its end.
+  - The macOS job and the build are green, and the icon's tones pass on the run's scale 1 pictures.
+  - A proof run is now going on the remote machine for what that run did not reach: scale 2, the prototypes and the Tasks app.
+- 2026-12-23T11:50Z The workflow run ended: every arm64 part is green but the entry's row, already fixed. x86_64 did not run, since an arm64 job had failed.
+  - The proof run on the remote machine is second in the line.
+- 2026-12-23T11:51Z The kit coordinator merged main into the branch (f60af7a66) and started the full run of the joint branch that holds it. The remote proof run is stopped: that run draws the same pictures.
+  - The branch is not pushed to until it ends.
+- 2026-12-23T13:01Z checked: wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
+- 2026-12-23T13:01Z checked: wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
+- 2026-12-23T13:01Z checked: The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
+- 2026-12-23T13:01Z done
+
+## Result
+
+On main as dd8f9593d: our own Wi-Fi drawing is the Wi-Fi icon everywhere, with two bars, one bar, none lit, and off. Unlit bars are drawn at 30%, as the owner approved.
+Green on arm64, x86_64 and macOS; the coordinator looked at it in light and dark, in the icon's own page and in the Control Center tiles.

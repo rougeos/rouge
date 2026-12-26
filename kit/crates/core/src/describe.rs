@@ -172,12 +172,16 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
-    // As the wire has it: true for an ellipsis, false for neither, "fade".
+    if let Some(c) = s.cursor {
+        put("cursor", json!(c));
+    }
+    // As the wire has it: true for an ellipsis, false for neither, "fade", "middle".
     if let Some(t) = s.truncate {
         put("truncate", match t {
             Truncate::Off => json!(false),
             Truncate::Ellipsis => json!(true),
             Truncate::Fade => json!("fade"),
+            Truncate::Middle => json!("middle"),
         });
     }
     if let Some(x) = s.truncate_fade {
@@ -201,6 +205,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(t) = s.enter {
         put("enter", json!(format!("{t:?}")));
+    }
+    if let Some(d) = s.enter_delay {
+        put("enterDelay", json!(d));
     }
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
@@ -294,12 +301,13 @@ pub fn node_json(tree: &Tree, ov: &Overrides, key: &str, env: &Env) -> Result<Va
         "kind": n.kind.name(),
         "role": p.role.map(|r| r.name()),
         "label": p.label,
+        "description": p.description,
         "text": p.text,
         "states": states,
         "src": src(&n.raw),
         "path": path,
         "children": n.children.iter().map(|c| brief(tree, *c)).collect::<Vec<_>>(),
-        "declared": {"tw": n.raw.get("tw").cloned().unwrap_or(Value::Null), "style": n.raw.get("style").cloned().unwrap_or(Value::Null)},
+        "declared": {"tw": n.sent_classes(), "style": n.raw.get("style").cloned().unwrap_or(Value::Null)},
         "style": style_json(&resolved, env.dark),
         "font": {"size": ts.size, "weight": ts.weight, "lineHeight": ts.line_height_pt(), "letterSpacing": ts.tracking.unwrap_or(0.0), "mono": ts.mono, "italic": ts.italic},
         "env": {"dark": env.dark, "window": [env.width, env.height]},

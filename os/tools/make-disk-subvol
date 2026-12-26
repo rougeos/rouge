@@ -91,6 +91,9 @@ PY
 }
 verify_objects "warm"
 sync
+# Freed blocks become holes, so they are not compressed with the disk (T322).
+# The disk is whole without this: a failure is said, and the install goes on.
+fstrim "${target}" || echo "make-disk-subvol: fstrim failed; the disk is whole, only larger once compressed" >&2
 umount "${target}"
 losetup -d "${dev}"
 sync; echo 3 > /proc/sys/vm/drop_caches

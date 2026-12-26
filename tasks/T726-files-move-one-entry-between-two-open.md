@@ -1,11 +1,11 @@
 ---
 id: T726
 title: Files — Move one entry between two open folders without replacing anything
-status: in-progress
+status: done
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:27Z
+updated: 2026-12-23T12:47Z
 parent: T641
 ---
 
@@ -19,7 +19,7 @@ This is a reusable file operation within existing access. It does not set Trash 
 
 - [x] Accept exact entry names including Linux bytes. Preserve the current single-directory operation. Distinguish an occupied destination, another volume, a missing source and unsupported operation. Never fall back to replacement or copy and delete.
 - [x] Check a regular file, a folder, a concurrent collision and exact byte names with generated data on Linux. Include a cross-volume refusal where available.
-- [ ] Verify the change on both architectures and tell Apps the interface, results and landed revision.
+- [x] Verify the change on both architectures and tell Apps the interface, results and landed revision.
 
 ## Log
 
@@ -43,3 +43,10 @@ This is a reusable file operation within existing access. It does not set Trash 
   - Pushed: 1d50f40bd, with main merged and the correction to the open. That correction is not compiled yet: it is for the joint run with T727, which the kit coordinator starts.
 - 2026-12-23T11:27Z checked: Accept exact entry names including Linux bytes. Preserve the current single-directory operation. Distinguish an occupied destination, another volume, a missing source and unsupported operation. Never fall back to replacement or copy and delete.
 - 2026-12-23T11:27Z checked: Check a regular file, a folder, a concurrent collision and exact byte names with generated data on Linux. Include a cross-volume refusal where available.
+- 2026-12-23T12:31Z The joint run 51322407810 passed on both architectures, macOS with it: the last fix (a removed destination folder told apart from a missing entry) is compiled and checked there for the first time. Landing is the coordinator's.
+- 2026-12-23T12:47Z checked: Verify the change on both architectures and tell Apps the interface, results and landed revision.
+- 2026-12-23T12:47Z done
+
+## Result
+
+On main as 65b18af5a: moveWithoutReplacing moves one entry between two open folders and never replaces, copies or follows a link out. Read green on arm64 and x86_64; the apps coordinator has the interface and the revision.

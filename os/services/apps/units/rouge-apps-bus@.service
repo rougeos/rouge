@@ -1,0 +1,45 @@
+# What rouge-apps needs of the two buses: one errand on its standard input,
+# one answer. It is apart so that nothing that reads what a source sends has
+# the session's bus, which is a way out of any unit. There are three errands
+# (src/bus.rs), and nothing of a source's in them but an app's id.
+[Unit]
+Description=What the apps service needs of the buses
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/rouge-apps/rouge-apps --bus
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+# Of the person's: the socket of the session's bus. And the folder of the
+# portals' permissions, to read: `flatpak permission-reset` takes the names of
+# their tables from there, and has the portals' own service change them.
+ProtectHome=tmpfs
+BindReadOnlyPaths=%t/bus -%h/config/xdg/data/flatpak/db
+Environment=XDG_DATA_HOME=%h/config/xdg/data
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16
+RuntimeMaxSec=10

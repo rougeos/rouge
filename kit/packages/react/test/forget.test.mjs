@@ -37,8 +37,14 @@ globalThis.__kitHost = {
 const { render, stats, HostNode } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
 // React removes a subtree in its commit and visits each of its host nodes afterwards, in the
-// passive effects it flushes after the commit: a few turns of the event loop.
-const settle = () => new Promise((r) => setTimeout(r, 30));
+// passive effects it flushes after the commit: some turns of the event loop, more on a busy
+// machine. So a test waits for the count it expects; the limit is only for giving up.
+const GIVE_UP_MS = 30_000;
+async function counts(expected, what = "the nodes in the map") {
+  const end = performance.now() + GIVE_UP_MS;
+  while (stats.nodes !== expected && performance.now() < end) await new Promise((r) => setImmediate(r));
+  assert.equal(stats.nodes, expected, what);
+}
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
 const live = () => {
@@ -55,6 +61,10 @@ const Page = () =>
       h("view", { key: i },
         h("view", { onPress: () => i },
           h("text", null, `Row ${i}`)))));
+/** The page's nodes: its root, and three a row. */
+const PAGE = 1 + 50 * 3;
+/** The nodes that stay: the app's view and its line of text. */
+const KEPT = 2;
 
 let setShown;
 const App = () => {
@@ -65,35 +75,28 @@ const App = () => {
 
 test("a removed subtree's host nodes are all forgotten, its root and every descendant", async () => {
   render(h(App));
-  await settle();
-  const before = stats.nodes;
-  assert.ok(before >= 2, `the kept part is mounted (${before} nodes)`);
+  await counts(KEPT, "the kept part is mounted");
 
   setShown(true);
-  await settle();
-  assert.equal(stats.nodes, before + 1 + 50 * 3, "the page's nodes are in the map while it is shown");
+  await counts(KEPT + PAGE, "the page's nodes are in the map while it is shown");
 
   setShown(false);
-  await settle();
-  assert.equal(stats.nodes, before, "the map is back to what it held before the page, exactly");
-  assert.equal(live(), before, "and no host node of the page is still alive");
+  await counts(KEPT, "the map is back to what it held before the page, exactly");
+  assert.equal(live(), KEPT, "and no host node of the page is still alive");
 });
 
 test("thirty shows and removals leave the map where it started", async () => {
-  const before = stats.nodes;
   for (let i = 0; i < 30; i++) {
     setShown(true);
-    await settle();
+    await counts(KEPT + PAGE);
     setShown(false);
-    await settle();
+    await counts(KEPT);
   }
-  assert.equal(stats.nodes, before);
-  assert.equal(live(), before);
+  assert.equal(live(), KEPT);
 });
 
 test("unmounting the whole tree forgets every host node", async () => {
   render(null);
-  await settle();
-  assert.equal(stats.nodes, 0);
+  await counts(0);
   assert.equal(live(), 0);
 });

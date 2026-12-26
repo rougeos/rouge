@@ -15,16 +15,20 @@ query gets for the line's script (queries.py), one of the first families fc-matc
 line's characters (with the language the renderer gives the line: ja for kana, ko for Hangul,
 zh-CN for Han alone when no language is set), or the family we intend (lines.json). Each is
 copied out to a file of its own (face_file), into a folder that the candidate's fontconfig lists
-alone (fonts_conf).
+alone (fonts_conf). The app's own file for the line's script (--script-fonts; D232) is a candidate
+too: the first run is given it as the launcher gives it, and no other run is.
 
 It needs python3, node, fc-list, fc-match and libfontconfig, and a Wayland session the app can open a window in.
 No Pillow: the pictures are read here.
 
     probe.py --bundle dist/fontProbe.mjs --out DIR [--cli kit-react.mjs] [--jobs 4]
-             [--interface-fonts A.ttf:B.ttf] [--code-fonts C.ttf] [--only he,ar]
+             [--interface-fonts A.ttf:B.ttf] [--code-fonts C.ttf] [--script-fonts Hang=D.ttf]
+             [--only he,ar]
 
 --only draws those lines alone, so that their script's fallback is the first the app loads (with
-the whole page, an emoji line loads the symbol families, DejaVu Sans among them, first).
+the whole page, an emoji line loads the symbol families, DejaVu Sans among them, first). `forms` is
+the line of Han characters, whose regional forms are named without any candidate.
+--language gives the app a language (a BCP 47 tag) from its start.
 
 Writes DIR/report.txt (one row a line and weight), DIR/report.json, DIR/page.png (the first run's
 window) and DIR/lines/*.png (each line as first drawn). Exit status 0 when every line was named,
@@ -54,6 +58,8 @@ LANG = {"ja": "ja", "zh-hans": "zh-CN", "zh-hant": "zh-CN", "ko": "ko"}
 # The renderer's own fontconfig query for each line (queries.py): LANG:SCRIPT.
 ASKS = {"ja": "ja:Hira", "zh-hans": "zh-CN:Hani", "zh-hant": "zh-CN:Hani", "ko": "ko:Hang",
         "ar": "Arab", "he": "Hebr", "th": "Thai", "hi": "Deva"}
+# The lines whose script our apps may have a file of their own for (KIT_FONT_SCRIPTS): its tag.
+OWN = {"ko": "Hang", "th": "Thai"}
 # Characters no font is asked for (joiners, variation selectors): left out of the coverage query.
 NO_FONT = {0x200D, 0xFE0E, 0xFE0F}
 SIZE = "1000x440"
@@ -78,16 +84,19 @@ def line_call(path, req, timeout=30):
 
 
 class App:
-    """One start of the probe app, with `fontconfig` as its fontconfig file (None: the system's)."""
+    """One start of the probe app, with `fontconfig` as its fontconfig file (None: the system's) and
+    `scripts` as its files for one script each (KIT_FONT_SCRIPTS)."""
 
-    def __init__(self, args, appdir, run_dir, name, fontconfig):
+    def __init__(self, args, appdir, run_dir, name, fontconfig, scripts=""):
         os.makedirs(run_dir, exist_ok=True)
         self.sock = os.path.join(run_dir, f"{name}.sock")
         if os.path.exists(self.sock):
             os.remove(self.sock)
-        env = dict(os.environ, KIT_INSPECT=self.sock, KIT_TITLE=f"font-probe {name}")
+        env = dict(os.environ, KIT_INSPECT=self.sock, KIT_TITLE=f"font-probe {name}", KIT_FONT_SCRIPTS=scripts)
         if args.only:
             env["FONT_PROBE_ONLY"] = args.only
+        if args.language:
+            env["FONT_PROBE_LANGUAGE"] = args.language
         if args.interface_fonts:
             env["KIT_FONT_INTERFACE"] = args.interface_fonts
         if args.code_fonts:
@@ -132,11 +141,11 @@ class App:
 
 
 def han_forms(drawn):
-    """Which language's forms the Han line with no language is drawn in: the first three
-    characters of each fp-forms line (the same three, at the same place) compared pixel for
-    pixel with the line that has none."""
+    """Which languages' forms the Han line with nothing beside it is drawn in, and which it is not:
+    the first three characters of each fp-forms line (the same three, at the same place) compared
+    pixel for pixel with the line that has them alone. None when it was not drawn."""
     if "fp-forms-none" not in drawn:
-        return "Han forms: not drawn\n"
+        return None
     w, h, bpp, rows = drawn["fp-forms-none"]
     x0, x1 = w, -1
     for r in rows:
@@ -148,7 +157,14 @@ def han_forms(drawn):
     none = part(drawn["fp-forms-none"])
     same = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and part(drawn[f"fp-forms-{f['key']}"]) == none]
     other = [f["key"] for f in FORMS[1:] if f"fp-forms-{f['key']}" in drawn and f["key"] not in same]
-    return (f"Han with no language ({FORMS[0]['text']}): drawn in the forms of {', '.join(same) or 'none of ' + ', '.join(other)}"
+    return same, other
+
+
+def forms_said(forms, language):
+    if forms is None:
+        return "Han forms: not drawn\n"
+    same, other = forms
+    return (f"Han with {'the language ' + language if language else 'no language'} ({FORMS[0]['text']}): drawn in the forms of {', '.join(same) or 'none of ' + ', '.join(other)}"
             f"{'; unlike ' + ', '.join(other) if same and other else ''} (the same characters beside kana, bopomofo, Hangul)\n")
 
 
@@ -295,6 +311,16 @@ def faces_covering(text):
     return out
 
 
+def own_faces(scripts):
+    """The app's own files for one script each, by the script's tag, as faces."""
+    out = {}
+    for tag, file in (entry.split("=", 1) for entry in scripts.split(":") if entry):
+        family = fc(["fc-scan", "--format", "%{family[0]}\n", file]).splitlines()[0]
+        out[tag] = {"file": file, "index": 0, "family": family, "style": "variable", "weight": "variable",
+                    "width": "", "slant": "", "spacing": ""}
+    return out
+
+
 def fontconfig_says(key, text):
     pat = f":charset={charset(text)}" + (f":lang={LANG[key]}" if key in LANG else "")
     first = fc(["fc-match", "--format", "%{family[0]}\t%{style[0]}\t%{file}\t%{index}", pat]).strip()
@@ -399,7 +425,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--interface-fonts", default=None)
     ap.add_argument("--code-fonts", default=None)
+    ap.add_argument("--script-fonts", default=os.environ.get("KIT_FONT_SCRIPTS", ""))
     ap.add_argument("--only", default=None, help="these lines alone (keys, comma-separated): a script whose fallback is the first the app loads")
+    ap.add_argument("--language", default=None, help="the app's language (a BCP 47 tag)")
     args = ap.parse_args()
     global LINES
     if args.only:
@@ -418,6 +446,7 @@ def main():
 
     # The candidates, by line.
     by_line, candidates, said = {}, {}, {}
+    own = own_faces(args.script_fonts)
     for l in LINES:
         pat, first, families = fontconfig_says(l["key"], l["text"])
         asked = renderer_asks(l["key"])
@@ -425,7 +454,7 @@ def main():
         covering = [f for f in faces_covering(l["text"]) if upright(f)]
         wanted = set(families[:FAMILIES_SORTED]) | {l["intended"]} | ({asked["family"]} if asked else set())
         files = {f["file"] for f in covering if f["family"] in wanted}
-        mine = [f for f in covering if f["file"] in files]
+        mine = [f for f in covering if f["file"] in files] + [own[t] for t in [OWN.get(l["key"])] if t in own]
         by_line[l["key"]] = mine
         for f in mine:
             k = key(f)
@@ -438,11 +467,13 @@ def main():
     json.dump([dict(f, run=n) for n, f in enumerate(candidates.values())], open(os.path.join(out, "faces.json"), "w"), indent=1)
 
     # The app as it starts.
-    first = App(args, appdir, runs, "as-started", None)
+    first = App(args, appdir, runs, "as-started", None, args.script_fonts)
     try:
         first.ready()
         first.call("snapshot", path=os.path.join(out, "page.png"))
-        extra = [] if args.only else [f"fp-mixed-{w}" for w in WEIGHTS] + [f"fp-forms-{f['key']}" for f in FORMS]
+        extra = [] if args.only else [f"fp-mixed-{w}" for w in WEIGHTS]
+        if not args.only or "forms" in args.only.split(","):
+            extra += [f"fp-forms-{f['key']}" for f in FORMS]
         drawn = pictures(first, ids + extra, lines_dir)
     finally:
         first.stop()
@@ -513,7 +544,7 @@ def main():
             rows.append((l["name"], str(w), drawn_in, how,
                          os.path.basename(face["file"]) + (f"#{face['index']}" if face["index"] else ""),
                          asked_family(said, l), l["intended"], is_intended))
-    forms = "" if args.only else han_forms(drawn)
+    forms = han_forms(drawn)
     head = ("line", "weight", "drawn in", "how sure", "file", "the renderer's query gets", "intended", "as intended")
     widths = [max(len(r[i]) for r in rows + [head]) for i in range(len(head))]
     text = "\n".join("  ".join(c.ljust(widths[i]) for i, c in enumerate(r)) for r in [head] + rows)
@@ -525,9 +556,9 @@ def main():
         if r:
             text += f"the renderer asks fontconfig, {l['key']} ({r['query']}): {r['family']}; faces kept: {', '.join(r['kept'])}" + (f"; cut: {', '.join(r['cut'])}" if r["cut"] else "") + "\n"
         text += f"fc-match, {l['key']} ({s['pattern'][:60]}...): {s['first']}; sorted: {', '.join(s['sorted'][:6])}\n"
-    text += forms
+    text += forms_said(forms, args.language)
     open(os.path.join(out, "report.txt"), "w").write(text)
-    json.dump({"rows": report, "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
+    json.dump({"rows": report, "forms": forms and dict(zip(("same", "other"), forms)), "faces_tried": len(candidates)}, open(os.path.join(out, "report.json"), "w"), indent=1)
     print(text, flush=True)
     return 0 if named == len(rows) else 1
 

@@ -63,6 +63,8 @@ The list, with the reason for each option, is in `os/tools/kernel-required-optio
 - **Accounts:** `BLK_DEV_DM`, `DM_CRYPT`, `CRYPTO_AES`, `CRYPTO_XTS`, `CRYPTO_USER_API_HASH`, `CRYPTO_USER_API_SKCIPHER`, `KEYS`.
 - **Memory:** `SWAP`, `ZRAM`, `ZRAM_BACKEND_ZSTD`.
 - **Apps:** `FUSE_FS`.
+- **Programs kept apart:** `SECURITY_YAMA`, with yama in `CONFIG_LSM` (only a parent may attach to a running program).
+- **Hardware:** `USB_UAS` (as a module, it must be in the initramfs for a root on such a drive) and the wired network drivers `TIGON3` and `AQTION`.
 - **Wanted, not required:** `ZSWAP`, `SECURITY_LOCKDOWN_LSM`, `MODULE_SIG`, a TPM driver (`TCG_TPM` with `TCG_TIS` or `TCG_CRB`), `PSTORE` and `EFI_VARS_PSTORE` for crash logs, the virtio drivers in a VM, `IKCONFIG_PROC`, `DEBUG_INFO_BTF`, `BPF_LSM` and, on arm64, `DYNAMIC_FTRACE_WITH_DIRECT_CALLS` (systemd's BPF LSM programs: without BTF they do not load, without the trampolines they load but do not attach).
 - **For podman's default network:** `TUN`, `NETFILTER`, `NF_TABLES` with `NFT_CT`, `NFT_NAT`, `NFT_MASQ`, `NFT_FIB_INET` (and IPv4, IPv6), `NFT_REJECT` (and inet), `NFT_LIMIT`, `NF_CONNTRACK_MARK` (netavark's `ct mark` rules), `VETH`, `BRIDGE`. Without the fib and reject expressions, `podman run` fails with "nftables error ... Could not process rule"; `--network none` and `--network host` still work.
 - **A clock:** an RTC driver for the machine (`RTC_DRV_PL031` on QEMU's virt machine, `RTC_DRV_EFI` from the firmware). Without one the system starts at the build's time, and every TLS connection fails (certificates "not yet valid") until the time is set.

@@ -17,11 +17,11 @@
 
     Anything a painter sends that it was not asked for, or that is not what it was asked, is a
     protocol error (the codes below): the compositor logs one line and the painter is
-    disconnected. The shell's rule for starting a process again (a few times a minute, then
-    left stopped) is what bounds a painter that keeps doing it. Two things are not errors: a
-    failed request, and an answer to a question this painter was asked that is already closed
-    (it timed out, a hello closed it, or it was answered already), which is dropped: a painter
-    cannot tell a timeout from its own slowness. Serials belong to a painter: one asked of an
+    disconnected. The shell's rule for starting a process again (after a longer wait each
+    time, up to 30 s) is what bounds a painter that keeps doing it. Two things are not errors: a
+    failed request, and an answer to a question this painter was asked that is already closed (a
+    hello closed it, it was answered already, or nobody wants the piece any more), which is
+    dropped: a painter cannot tell a timeout from its own slowness. Serials belong to a painter: one asked of an
     earlier painter is never asked of this one.
 
     The compositor copies each picture into its own memory at once and releases the buffer.
@@ -63,11 +63,13 @@
 
         The compositor shows one set at a time. A hello naming another set than the one shown
         starts that set coming: the compositor asks for every piece shown now, and switches to
-        the new set, all at once, when every one of them has come as a picture. If nothing is
-        shown, the switch is at once. A failed, a question left unanswered for 5 seconds, or a
-        piece the compositor has no room for abandons the coming set; the one shown stays, and
-        nothing more is asked until the next hello. While a set is coming, nothing is asked for
-        the one shown. A new hello replaces a coming set; a hello naming the set shown cancels
+        the new set, all at once, when every one of them is answered: come as a picture, or
+        refused. If nothing is shown, the switch is at once. A piece is refused by a failed, by a
+        question left unanswered for 5 seconds, or when the compositor has no room for it: the
+        compositor draws its own fallback for it, and does not ask this painter for it again for
+        that set. A picture that comes after its 5 seconds is still used. A set of which every
+        piece shown was refused does not replace a set that is shown. While a set is coming,
+        nothing is asked for the one shown. A new hello replaces a coming set; a hello naming the set shown cancels
         it. Each hello closes every open question.
       </description>
       <arg name="set" type="string" summary="the set's name"/>
@@ -89,9 +91,9 @@
 
     <request name="failed">
       <description summary="a piece cannot be painted">
-        For the set shown, the compositor draws its own fallback for that piece and does not
-        ask for it again while it stays shown or until another painter binds; for a coming
-        set, the set is abandoned. reason is logged, escaped and cut to 256 bytes.
+        The compositor draws its own fallback for that piece, and does not ask this painter for
+        it again for the same set (the last 192 refused are remembered). reason is logged,
+        escaped and cut to 256 bytes.
       </description>
       <arg name="serial" type="uint"/>
       <arg name="reason" type="string"/>

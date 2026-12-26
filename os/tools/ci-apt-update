@@ -10,19 +10,39 @@
 #
 # So: every file under /etc/apt/sources.list.d that names no ubuntu.com
 # host is set aside (moved to /etc/apt/sources.set-aside, not deleted), then
-# the lists are fetched, three tries, 20 s apart. Exits non-zero only when
-# Ubuntu's own sources could not be fetched three times.
+# the lists are fetched, three tries, two minutes each at most. After a try
+# that failed or ran out, the next server of the runner's list comes first.
+# Exits non-zero only when Ubuntu's own sources could not be fetched three
+# times. To install packages, call ci-apt-install, which calls this.
 #
 # Called by its path from the checkout's root, after the job's checkout. A
 # job with a default working folder names it in full,
 # "$GITHUB_WORKSPACE/os/tools/ci-apt-update": the desktop workflow failed in
 # 0 s with exit 127 for two hours on 2026-12-21 for a relative path.
 #
-#   os/tools/ci-apt-update        (uses sudo unless it is root)
+#   os/tools/ci-apt-update                 (uses sudo unless it is root)
+#   os/tools/ci-apt-update --next-server   (only moves the first server of
+#                                           the runner's list to its end)
 set -u
 
 SUDO=sudo
 [ "$(id -u)" = 0 ] && SUDO=
+
+# The runner image lists Ubuntu's servers in one file, a line each with a
+# priority: "http://azure.archive.ubuntu.com/ubuntu/<tab>priority:1".
+MIRRORS=${CI_APT_MIRRORS:-/etc/apt/apt-mirrors.txt}
+next_server() {
+  [ -f "$MIRRORS" ] && [ "$(grep -c '^http' "$MIRRORS")" -gt 1 ] || return 0
+  grep '^http' "$MIRRORS" | awk '
+    { url[NR] = $1 }
+    END { for (i = 1; i <= NR; i++) printf "%s\tpriority:%d\n", url[i % NR + 1], i }' \
+    | $SUDO tee "$MIRRORS.new" >/dev/null && $SUDO mv "$MIRRORS.new" "$MIRRORS"
+  echo "ci-apt-update: the first server is now $(head -1 "$MIRRORS" | cut -f1)"
+}
+if [ "${1:-}" = --next-server ]; then
+  next_server
+  exit 0
+fi
 
 $SUDO mkdir -p /etc/apt/sources.set-aside
 for f in /etc/apt/sources.list.d/*; do
@@ -36,14 +56,15 @@ done
 try=1
 while :; do
   # Without this option apt-get update exits 0 when a source fails.
-  if $SUDO apt-get update -q -o APT::Update::Error-Mode=any; then
+  if $SUDO timeout -k 10 120 apt-get update -q -o APT::Update::Error-Mode=any; then
     exit 0
   fi
   if [ "$try" -ge 3 ]; then
     echo "ci-apt-update: Ubuntu's package lists could not be fetched, three tries" >&2
     exit 1
   fi
-  echo "ci-apt-update: apt-get update failed (try $try of 3); again in 20 s"
+  echo "ci-apt-update: apt-get update failed or ran out of time (try $try of 3); again in 20 s"
   try=$((try + 1))
+  next_server
   sleep 20
 done

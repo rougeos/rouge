@@ -25,6 +25,7 @@ const decimal = new Intl.NumberFormat("en");
 export const ENGLISH: LanguageRules = {
   plural: (n, type) => (type === "ordinal" ? ordinal : cardinal).select(n),
   number: (n, fn) => (fn === "integer" ? integer : decimal).format(n),
+  isRightToLeft: false,
 };
 
 // Letters with marks that Latin fonts carry (Latin-1 and Latin Extended-A), so that pseudo text

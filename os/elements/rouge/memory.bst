@@ -7,8 +7,8 @@
 #   settings (50-rouge-memory.conf).
 # - A user's session: drop-ins for the user manager's standard slices.
 #   session.slice holds the desktop's own services and is never a candidate
-#   for systemd-oomd; app.slice holds apps, one scope each, and is the only
-#   group systemd-oomd ends things in; each app's scope has a tasks limit.
+#   for systemd-oomd; app.slice holds apps, one scope or service each, and is
+#   the only group systemd-oomd ends things in; each has a tasks limit.
 #   The desktop installs its compositor and shell as user services in
 #   session.slice (spec 32 section 2.1).
 #
@@ -39,3 +39,4 @@ config:
   - install -Dm644 session.slice.conf "%{install-root}%{userunitdir}/session.slice.d/50-rouge.conf"
   - install -Dm644 app.slice.conf "%{install-root}%{userunitdir}/app.slice.d/50-rouge.conf"
   - install -Dm644 app-scope.conf "%{install-root}%{userunitdir}/app-.scope.d/50-rouge.conf"
+  - install -Dm644 app-service.conf "%{install-root}%{userunitdir}/app-.service.d/50-rouge.conf"

@@ -1,11 +1,11 @@
 ---
 id: T519
 title: Image: ship the launch files of an app that runs without a window, the system apps' list, and their test (D225)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T13:30Z
 ---
 
 ## Goal
@@ -113,3 +113,4 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 - 2026-12-23T05:03Z Coordinator: the tool's commit (e68793a1, os/tools/mac-vm test ID) is read whole: a named test on a copy of the disk, a slot of the shared lock held while its VM runs, the download's temporary file under the VM's folder. On the combined branch base/next-1223; it changes nothing a workflow runs
 - 2026-12-23T05:16Z Coordinator: a measurement for the desktop's T590, on the lab PC (dev image 1.20261223.3262, a running session, KIT_TRACE_LAUNCH=1 by a runtime drop-in, removed after): Files' unit from systemd's start to the bus name owned, 84 and 80 ms with the page cache dropped, 36 ms warm. Nothing prints the first commit or first frame; the desktop adds a trace line, and G8 prints it once it is in a pin
 - 2026-12-23T06:05Z Coordinator: the Mac VM tool's named tests (test G1, G7) land on main as their own merge (fde8d401)
+- 2026-12-23T13:30Z done

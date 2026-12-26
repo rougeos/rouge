@@ -1,0 +1,12 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test.Ceil.GetsAll",
+      "place": "account",
+      "source": "rouge-test",
+      "branch": "stable",
+      "commit": "3333333333333333333333333333333333333333333333333333333333333333",
+      "access_missing": "rules-not-readable"
+    }
+  }
+]

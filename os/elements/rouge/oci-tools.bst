@@ -19,6 +19,8 @@ variables:
 config:
   install-commands:
   - install -Dm755 normalize-layers.py "%{install-root}%{libexecdir}/rouge/normalize-layers"
+  # Dates that follow from content: font folders, GStreamer plugins.
+  - install -Dm755 content-dates.py "%{install-root}%{libexecdir}/rouge/content-dates"
   # Which firmware the kernel can use, and the image's check of it
   # (rouge/firmware.bst, include/oci-image.yml).
   - install -Dm755 firmware.py "%{install-root}%{libexecdir}/rouge/firmware"

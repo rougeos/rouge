@@ -1,38 +1,20 @@
 // The rename that never replaces, through the package and the native module (the operation's own
-// checks are Rust's: crates/core/src/fs.rs). Everything happens in a fresh folder under the
-// system's temporary folder, removed at the end. Run with Node's type stripping.
-import { after, test } from "node:test";
+// checks are Rust's: crates/core/src/fs.rs). Everything happens in fresh folders (folder.mjs),
+// removed at the end. Run with Node's type stripping.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2 } from "node:crypto";
-import { closeSync, constants, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { open, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { renameWithoutReplacing } from "../src/index.ts";
+import { folder, hex } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
 const { reason, skip } = needsNative("renameWithoutReplacing");
-const root = mkdtempSync(join(tmpdir(), "kit-fs-test-"));
-after(() => rmSync(root, { recursive: true, force: true }));
 
 test("the native module has the operation", { skip }, () => assert.equal(reason, undefined));
-
-/** A new folder, opened as the Files app opens one. */
-async function folder(t) {
-  const path = mkdtempSync(join(root, "d-"));
-  const handle = await open(path, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
-  t.after(() => handle.close());
-  const bytes = (name) => Buffer.concat([Buffer.from(path + "/"), Buffer.from(name)]);
-  return {
-    path, handle,
-    write: (name, text) => writeFileSync(bytes(name), text, { flag: "wx" }),
-    read: (name) => readFileSync(bytes(name), "utf8"),
-    // Hexadecimal: a name need not be text.
-    names: () => readdirSync(path, { encoding: "buffer" }).map((n) => n.toString("hex")).sort(),
-  };
-}
-const hex = (...names) => names.map((n) => Buffer.from(n).toString("hex")).sort();
 
 test("a file and a folder, by a handle and by a descriptor", { skip }, async (t) => {
   const d = await folder(t);

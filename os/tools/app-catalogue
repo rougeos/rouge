@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""app-catalogue: what a store shows of an app of ours, in the files Flatpak
+builds a source's catalogue from, files/share/app-info (task T669;
+os/docs/app-delivery.md).
+
+    app-catalogue icons APP ID                      at build time
+    app-catalogue entry APP ID VERSION DATE OUT     at publishing
+    app-catalogue released ENTRY                    prints "VERSION DATE"
+
+APP is a folder laid out as a Flatpak is made from one (`export/`, `files/`).
+icons draws the app's SVG icon into the PNGs of 64 and 128 pixels, with
+rsvg-convert. entry writes the compressed catalogue entry to OUT, from the
+app's metainfo and the release given to it; it draws nothing. Both check the
+SVG first. The same input gives the same bytes.
+
+Everything read here may be another author's: a plain sentence and status 1
+is the answer to anything that is not as it should be.
+"""
+import datetime
+import gzip
+import os
+import re
+import struct
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from xml.parsers import expat
+
+SIZES = (64, 128)
+ICONS = "files/share/app-info/icons/flatpak"
+
+
+class Refused(Exception):
+    pass
+
+
+def read(app, path, what):
+    try:
+        with open(os.path.join(app, path), "rb") as f:
+            return f.read()
+    except OSError:
+        raise Refused(f"has no {what} ({path})") from None
+
+
+def parse(data, what, element=None, text=None):
+    """The XML of `data`, with no document type (so no entity of its own or of
+    a file) and no stylesheet; `element` and `text` are called as it is read."""
+    def refuse_doctype(*_):
+        raise Refused(f"{what} declares a document type, which is not allowed")
+
+    def refuse_stylesheet(target, _):
+        if target == "xml-stylesheet":
+            raise Refused(f"{what} names a stylesheet outside itself")
+
+    p = expat.ParserCreate()
+    p.StartDoctypeDeclHandler = refuse_doctype
+    p.ProcessingInstructionHandler = refuse_stylesheet
+    if element:
+        p.StartElementHandler = element
+    if text:
+        p.CharacterDataHandler = text
+    try:
+        p.Parse(data, True)
+        return ET.fromstring(data)
+    except (expat.ExpatError, ET.ParseError) as e:
+        raise Refused(f"{what} is not well-formed XML: {e}") from None
+
+
+def drawing(app, app_id):
+    """The app's SVG icon, checked: square, and naming nothing outside itself."""
+    data = read(app, f"export/share/icons/hicolor/scalable/apps/{app_id}.svg", "icon")
+    css = []
+    roots = []
+
+    def outside(value):
+        if re.search(r"@import|url\(\s*[\"']?(?!\s*[\"']?(#|data:))", value):
+            raise Refused("has an icon that names an outside file")
+
+    def element(name, attributes):
+        if not roots:
+            roots.append((name, attributes))
+        for key, value in attributes.items():
+            if key.split(":")[-1] == "href" and not value.strip().startswith(("#", "data:")):
+                raise Refused("has an icon that names an outside file")
+            outside(value)
+
+    parse(data, "its icon", element, css.append)
+    outside("".join(css))
+    name, a = roots[0]
+    if name.split(":")[-1] != "svg":
+        raise Refused("has an icon that is not an SVG drawing")
+    width, height = (a.get(k, "").strip() for k in ("width", "height"))
+    box = re.split(r"[\s,]+", a["viewBox"].strip()) if "viewBox" in a else None
+    square = width == height and (width or box)
+    if box:
+        square = square and len(box) == 4 and box[2] == box[3] and re.fullmatch(r"\d*\.?\d+", box[2]) and float(box[2]) > 0
+    if not square:
+        raise Refused("has an icon that is not square")
+    return data
+
+
+def check_png(data, size):
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR" or struct.unpack(">II", data[16:24]) != (size, size):
+        raise Refused(f"has an icon of {size} pixels that is not a PNG of {size} by {size}")
+
+
+def icons(app, app_id):
+    svg = drawing(app, app_id)
+    for size in SIZES:
+        folder = os.path.join(app, ICONS, f"{size}x{size}")
+        os.makedirs(folder, exist_ok=True)
+        out = os.path.join(folder, f"{app_id}.png")
+        # From standard input: the renderer is given no folder, so it loads no file.
+        subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-f", "png", "-o", out], input=svg, check=True)
+        with open(out, "rb") as f:
+            check_png(f.read(), size)
+
+
+def entry(app, app_id, version, date, out):
+    if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+~_-]*", version):
+        raise Refused(f"is given the version '{version}', which is not one")
+    try:
+        if datetime.date.fromisoformat(date).isoformat() != date:
+            raise ValueError
+    except ValueError:
+        raise Refused(f"is given the date '{date}', which is not a day as YYYY-MM-DD") from None
+    drawing(app, app_id)
+    for size in SIZES:
+        check_png(read(app, f"{ICONS}/{size}x{size}/{app_id}.png", f"icon of {size} pixels"), size)
+    component = parse(read(app, f"export/share/metainfo/{app_id}.metainfo.xml", "metainfo"), "its metainfo")
+    if component.tag != "component":
+        raise Refused("has a metainfo that is not one <component>")
+    named = [(e.text or "").strip() for e in component.findall("id")]
+    if named != [app_id]:
+        raise Refused(f"has a metainfo with another app's id: {', '.join(named) or 'none'}")
+    for tag in ("name", "summary", "description"):
+        e = component.find(tag)
+        if e is None or not "".join(e.itertext()).strip():
+            raise Refused(f"has a metainfo with no {tag}")
+    # These are ours to say, and Flatpak's (the bundle).
+    for e in [e for e in component if e.tag in ("icon", "releases", "bundle")]:
+        component.remove(e)
+    for size in SIZES:
+        ET.SubElement(component, "icon", type="cached", width=str(size), height=str(size)).text = f"{app_id}.png"
+    ET.SubElement(ET.SubElement(component, "releases"), "release", version=version, date=date)
+    components = ET.Element("components", version="1.0", origin="flatpak")
+    components.append(component)
+    xml = ET.tostring(components, encoding="UTF-8", xml_declaration=True)
+    with open(out, "wb") as f:
+        f.write(gzip.compress(xml, mtime=0))
+
+
+def released(path):
+    with gzip.open(path) as f:
+        release = ET.parse(f).find("component/releases/release")
+    print(release.get("version"), release.get("date"))
+
+
+def main(argv):
+    commands = {"icons": (icons, 2), "entry": (entry, 5), "released": (released, 1)}
+    command, count = commands.get(argv[0] if argv else "", (None, None))
+    if len(argv) - 1 != count:
+        print("usage: app-catalogue icons APP ID | entry APP ID VERSION DATE OUT | released ENTRY", file=sys.stderr)
+        return 2
+    try:
+        command(*argv[1:])
+    except Refused as e:
+        print(f"app-catalogue: {argv[2]} {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

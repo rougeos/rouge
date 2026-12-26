@@ -215,7 +215,7 @@ const SceneSide = tiwi.view`
   w-[144px]
   h-full
   bg-surface-2
-  border-r
+  border-e
   border-line-0
 `;
 

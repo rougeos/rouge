@@ -57,6 +57,15 @@ test("the piece that takes the system keys says so after its feed (T555)", () =>
   assert.doesNotMatch(shellPiece({ hasWindow: false, name: "Menu bar", readsShellFeed: true }, { name: "menu-bar", installed: "/opt/bar" }), /keys/);
 });
 
+test("the piece with the launcher names its panel as the compositor knows it (T972)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher" };
+  const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
+  const keys = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("=")[0].trim());
+  assert.deepEqual(keys, ["command", "order", "reserves", "feed", "keys", "launcher"]);
+  assert.match(text, /^launcher = com\.rougeos\.Shell\.launcher$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, launcherSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^launcher/m);
+});
+
 test("an app with a window gets no piece", () => {
   assert.throws(() => shellPiece({ hasWindow: true }, { name: "tasks", installed: "/opt/tasks" }), /has a window/);
   assert.throws(() => shellPiece({}, { name: "tasks", installed: "/opt/tasks" }), /has a window/);

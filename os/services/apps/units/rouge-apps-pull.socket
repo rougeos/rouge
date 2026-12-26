@@ -1,0 +1,22 @@
+# The first half of an install or an update, which rouge-apps asks for
+# (rouge-apps-pull@.service). In the folder of the service's own socket.
+[Unit]
+Description=Apps are downloaded (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/pull
+SocketMode=0600
+DirectoryMode=0700
+# One at a time. A second one is closed at once, and rouge-apps tries again.
+Accept=yes
+MaxConnections=1
+# A burst makes the socket wait and never breaks it, as in
+# rouge-apps-rules.socket.
+PollLimitIntervalSec=1s
+PollLimitBurst=100
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

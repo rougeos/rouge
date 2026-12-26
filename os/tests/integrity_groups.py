@@ -5,7 +5,7 @@ integrity.yml runs the tests of os/tests/integrity.py as parallel jobs, one
 per group below, then one verdict job. Every test in integrity.TESTS must be
 in exactly one group: a test in no group would never run, so `plan` refuses
 it (and integrity.py runs the groups' tests, in this order, when run alone).
-Adding a test is one entry in GROUPS (and in NEEDS if it needs a disk that
+Adding a test is one line in GROUPS, with its note above it (and in NEEDS if it needs a disk that
 not every job makes; in NO_TEST_DISK if it does not need the TEST disk).
 
     integrity_groups.py plan [--only T1,T2] [--half all|test|product]
@@ -23,9 +23,10 @@ ended. --half keeps the groups of one half; the default, all, keeps every
 group (a run by hand). The once-per-run checks go to one group of the whole
 selection, so to one half only.
 
-Group times measured on base runs of 2026-12-17 (seconds of tests; each job
-also spends about 10 minutes preparing the runner, sealing and installing).
-Keep the longest group's tests well under 20 minutes.
+A group's job spends 5 to 8 minutes preparing the runner, sealing and
+installing, and more where it seals more than one image. Keep a job under
+about 15 minutes, preparation included: split a group that grows past it
+(T1491).
 """
 import argparse
 import json
@@ -35,31 +36,159 @@ import sys
 # Run order within a group matters: B0 records the baseline that E1 and T10
 # compare with, so B0 comes first in its group, before them.
 GROUPS = {
+    # One test a line, its note above it, so that two branches that each add a
+    # test touch no line in common (task T1389).
+    #
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
-    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308)
-    # An update from main's image, and the machine area's migration (T260):
-    # its own job, as it seals and installs main's image too.
-    "machine": ["U3", "MS1", "MS2", "MS3"],  # MS3: one boot, a crash with and without machine-secret (T362)
-    "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
-    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
-    "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
-    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7), and Files in that session (G8, T519), and kit-system in it (G9, T571), and a sandboxed app's launch to Files in its second session (G10, T591)
-    "memory": ["M1", "D1", "D3", "N1", "F1", "DL1"],               # F1: the font preferences (T373); one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); N1: one boot, Node (T231); DL1 to DL3: one boot, an app of ours from a signed repository (T245)
+    # 342 s of tests and 274 s; it also needs the image B disk.
+    "boot": [
+        # The untouched disk: the baseline.
+        "B0",
+        # Start-up: nothing waits for the network and only our units are enabled;
+        # the timings are recorded.
+        "S1",
+        # State kept or lost across a reboot (spec 21's T9).
+        "E1",
+        # A tamper test, numbered as in spec 21 section 9.1.
+        "T10",
+        # Update and factory reset; also records U2.
+        "U1",
+    ],
+    # Split from boot (T1491): 393 s of tests in base run 51564142537.
+    "sleep": [
+        # A sleep cycle.
+        "SL1",
+        # A sleep that gets stuck.
+        "SL2",
+        # The ESP's check hung, failed, and the ESP dirty after a reset (T308);
+        # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
+        "S2",
+    ],
+    # An update from main's image, and the machine area's migration (T260).
+    "update": [
+        # An update from main's image keeps the machine area and an account:
+        # a job of its own, as it seals two images more and installs main's
+        # (T1491: 94 s of tests after 11 to 17 minutes of preparation).
+        "U3",
+    ],
+    "machine": [
+        # The machine area through machine-secret, and its migration.
+        "MS1",
+        # A variant's keeper through the hook.
+        "MS2",
+        # A keeper that crashes leaves no core dump (T362): one boot, a crash
+        # with and without machine-secret.
+        "MS3",
+        # BT1 to BT3 (T896): a Bluetooth device stays paired over a restart, one
+        # that was only near is not remembered, and Bluetooth works without the
+        # machine area. Three starts, 81 s in run 51381556377.
+        "BT1",
+        # UPower's battery history over a restart, and with no machine area
+        # (T1537): three starts.
+        "BH1",
+        # A restart while a person is signed in closes their folder in time
+        # (T878): two starts, 54 s in run 51476908076.
+        "LV1",
+        # The clock service stops at once though its lookup gets no answer
+        # (T1193): one boot.
+        "CK1",
+        # The compositor's word before a sign-out, and at a restart (T1223):
+        # two starts.
+        "LV3",
+    ],
+    # The product images only, no TEST disk; 157 s, job 793 s (before PD).
+    "product": [
+        # The product image; also records P1 and P2.
+        "P0",
+        # The image rouge-nvidia.
+        "PN",
+        # The product image refuses the development door.
+        "PD",
+    ],
+    # 989 s of tests, job 1310 s.
+    "tamper-1": [
+        # Tamper tests of spec 21 section 9.1.
+        "T1",
+        "T4",
+        "T2",
+        "T8",
+        # The fs-verity reproduction.
+        "V1",
+        # The record of each sleep, and the wake list (D166): three starts.
+        # Here and not in sleep, which took 11.5 minutes without it (run
+        # 51753638440) against this group's 9.4, to keep both under 15.
+        "SR1",
+    ],
+    # 762 s; this job also checks that sealing is deterministic.
+    "tamper-2": [
+        # Tamper tests of spec 21 section 9.1.
+        "T3",
+        "T7",
+        "T5",
+        "T6",
+        # A sleep that hangs, and a power cut.
+        "SL3",
+        # A power cut does not count as a failed try on the TPM (T1548): four
+        # starts and three cuts, 67 s in run 51780172959. Here and not in
+        # machine, which took 16.2 minutes with it.
+        "TT1",
+    ],
+    "graphics": [
+        # Anvil and the test clients on a virtual screen; records G1 and G2.
+        "G1",
+        # A signed-in user's session with ours (spec 34); records G3, G4 and G5.
+        "G3",
+        # Anvil in a user's session, by option.
+        "G6",
+    ],
+    # Split from graphics (T1491): 470 s of tests in base run 51564142537.
+    "play": [
+        # The play set and the painter in a session with ours (T299). The same
+        # machine records, after G7: Files (G8, T519), kit-system (G9, T571),
+        # a sandboxed app's launch to Files (G10, T591), the picture helper
+        # (G11, T675), what an app of the image starts (G12, T657), who may set
+        # the keyboard's light (G13, T896), the picture of the song that plays
+        # (G14, T882), the power modes (G15, T899), rouge-power (G17, T601), a
+        # sandboxed app that keeps the screen on (G18, T1119), and what our
+        # compositor offers and keeps there (G19, T426), and what it offers against the list in the
+        # repository (G21, T611).
+        "G7",
+    ],
+    "memory": [
+        # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
+        "M1",
+        # The development door (also records D2): two starts of the dev image.
+        "D1",
+        # The dev image with no TPM (T260): four starts.
+        "D3",
+        # Node (T231): one boot.
+        "N1",
+        # The font preferences and caches (T373).
+        "F1",
+        # An app of ours from a signed repository (T245): one boot; records DL1
+        # to DL5.
+        "DL1",
+    ],
     # PC (records PC, PA, PE): five starts of TEST, eight of the product, 295 s
     # in base run 50915238670. A group of its own since T320: it needs the
     # product image, which comes later than the TEST image, and in memory it
     # held that whole group back.
-    "credentials": ["PC"],
+    "credentials": [
+        # What reaches the product image from outside its signed UKI (T218).
+        "PC",
+    ],
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
-# Tests that boot only the product images (with P0, P1 and P2): a group made
-# only of these does not seal or install the TEST image (task T084).
-NO_TEST_DISK = {"P0", "PN", "PD"}
+# Tests that boot no installed TEST disk of this run: those of the product
+# images (with P0, P1 and P2; task T084), and U3, which boots main's image and
+# seals this run's only as image B (T1491). A group made only of these does
+# not seal or install the TEST image.
+NO_TEST_DISK = {"P0", "PN", "PD", "U3"}
 
 # The group whose job also does the once-per-run checks (sealing twice for
 # determinism, lint of the sealed image, the disk layout); if it is not asked

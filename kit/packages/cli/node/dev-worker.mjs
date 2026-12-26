@@ -107,7 +107,11 @@ globalThis.__scheduleRefresh = () => {
     armSaveTiming();
     const t = Date.now();
     // A hot reload lands at once: a remounted component must not replay its entrance.
+    // If an error had taken the app's tree down, or this reload does, the app is mounted again after
+    // it (reconciler.ts, "an error nothing caught").
+    const reloaded = globalThis.__kitWindow?.mounted?.reloading?.();
     const r = kit.instantly(() => RefreshRuntime.performReactRefresh());
+    reloaded?.();
     out({ event: "refresh", updated: r?.updatedFamilies?.size ?? 0, stale: r?.staleFamilies?.size ?? 0, ms: Date.now() - t });
     // For a host that waits for an update to reach the components (the canvas's control API).
     globalThis.__kitRefreshed?.({ at: t, updated: r?.updatedFamilies?.size ?? 0 });
@@ -120,10 +124,15 @@ function reactRefreshForRunner() {
     name: "react-refresh-for-runner",
     enforce: "pre",
     async transform(code, id) {
-      // The app's own components, not its entry module (which renders once).
-      if (!refreshDirs.some((d) => id.startsWith(d)) || id.includes("/node_modules/") || !id.endsWith(".tsx") || id === entry) return null;
+      // The app's own components, not its entry module (which renders once), and its hooks in plain
+      // TypeScript (an app's controllers, useName.ts): React is told each hook's own hooks, so a
+      // component whose hook calls others now starts anew. Untold, it kept its state under the new
+      // code, threw, and the window went blank (T823). Such a file does not take its own update:
+      // the components that import it do.
+      const isHook = id.endsWith(".ts") && !id.endsWith(".d.ts") && /\buse[A-Z]/.test(code);
+      if (!refreshDirs.some((d) => id.startsWith(d)) || id.includes("/node_modules/") || !(id.endsWith(".tsx") || isHook) || id === entry) return null;
       const r = await transformWithOxc(code, id, { jsx: REFRESH_JSX, sourcemap: true });
-      const accept = bubble?.test(id) ? "" : `if (import.meta.hot) { import.meta.hot.accept(() => globalThis.__scheduleRefresh()); }`;
+      const accept = isHook || bubble?.test(id) ? "" : `if (import.meta.hot) { import.meta.hot.accept(() => globalThis.__scheduleRefresh()); }`;
       const footer = `
 function __kit_reg(type, id) { globalThis.__RefreshRuntime.register(type, ${JSON.stringify(id)} + " " + id); }
 function __kit_sig() { return globalThis.__RefreshRuntime.createSignatureFunctionForTransform(); }

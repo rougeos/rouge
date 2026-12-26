@@ -1,6 +1,6 @@
 ---
 id: D87
-title: The camera and the microphone never run unseen: the desktop shows when an app uses them
+title: "The camera and the microphone never run unseen: the desktop shows when an app uses them"
 status: decided
 date: 2026-12-17
 decided_by: owner

@@ -94,6 +94,7 @@ test("the previewer reads a canvas preview's state and a page's address under bu
   const root = mkdtempSync(join(tmpdir(), "preview-test-"));
   try {
     const p = previewerFor(root);
+    const now = Math.floor(Date.now() / 1000);
     const canvas = parsePreview("canvas kit/a: X");
     const page = parsePreview("page P");
     assert.deepEqual(p.status("T017", canvas), { state: "closed" });
@@ -103,14 +104,19 @@ test("the previewer reads a canvas preview's state and a page's address under bu
     assert.deepEqual(p.status("T017", page), { state: "ready", host: "claude.ai" });
     assert.deepEqual(p.status("T018", page), { state: "missing" });
     const status = (s) => writeFileSync(join(root, "build", "preview", "T017", "status.json"), JSON.stringify(s));
-    status({ state: "building", branch: "kit/a", pid: process.pid, since: 100, estimate: 120 });
-    assert.deepEqual(p.status("T017", canvas), { state: "building", since: 100, estimate: 120 });
+    status({ state: "building", branch: "kit/a", pid: process.pid, since: now, estimate: 120 });
+    assert.deepEqual(p.status("T017", canvas), { state: "building", since: now, estimate: 120 });
     // another branch's window, or a process that is gone: closed
     assert.deepEqual(p.status("T017", parsePreview("canvas kit/b: X")), { state: "closed" });
-    status({ state: "open", branch: "kit/a", pid: 999999 });
+    status({ state: "open", branch: "kit/a", pid: 999999, since: now });
     assert.deepEqual(p.status("T017", canvas), { state: "closed" });
-    status({ state: "open", branch: "kit/a", pid: process.pid });
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: now });
     assert.deepEqual(p.status("T017", canvas), { state: "open" });
+    // the window's number, given since to a program that started after the record was written
+    status({ state: "open", branch: "kit/a", pid: process.pid, since: now - 3600 });
+    assert.deepEqual(p.status("T017", canvas), { state: "closed" });
+    status({ state: "closed", branch: "kit/a", since: now });
+    assert.deepEqual(p.status("T017", canvas), { state: "closed" });
     status({ state: "failed", branch: "kit/a", reason: "no worktree has kit/a checked out" });
     assert.deepEqual(p.status("T017", canvas), { state: "failed", reason: "no worktree has kit/a checked out" });
   } finally {

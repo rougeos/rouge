@@ -99,12 +99,18 @@ fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> 
 }
 
 /// The full check of a secret (spec 26 section 18.1), for every sign-in and
-/// every password check: tried on the record's password slot, then its
-/// recovery slot, never on a slot the record does not name; the image must
+/// every password check: tried on the record's recovery slot, then its
+/// password slot, never on a slot the record does not name; the image must
 /// be this account's. Returns the slot and the volume key.
+///
+/// The recovery slot first (T1135): it costs milliseconds, so the recovery key
+/// does not wait for a password's derivation, nor need its 512 MiB. A slot that
+/// cannot be tried does not keep the other from signing in; its error is
+/// returned when no slot opens.
 pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, VolumeKey)> {
     let active = keys.active_slots()?;
-    for kind in [KIND_PASSWORD, KIND_RECOVERY] {
+    let mut failed = None;
+    for kind in [KIND_RECOVERY, KIND_PASSWORD] {
         for k in rec.keys.iter().filter(|k| k.kind == kind && active.contains(&k.slot)) {
             match keys.volume_key(k.slot, secret) {
                 Ok(vk) => {
@@ -114,16 +120,30 @@ pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, V
                     return Err(IMAGE_MISMATCH.to_string());
                 }
                 Err(e) if e.starts_with(BAD_PASSWORD) => continue,
-                Err(e) => return Err(e),
+                Err(e) => failed = failed.or(Some(e)),
             }
         }
     }
-    Err(format!("{BAD_PASSWORD}: no key slot of {} accepts it", rec.user_name))
+    Err(failed.unwrap_or_else(|| format!("{BAD_PASSWORD}: no key slot of {} accepts it", rec.user_name)))
+}
+
+/// Whether `secret` is right for `user`'s account, and nothing else (task
+/// T1305): the full check on an image opened to be read. Nothing is written,
+/// opened or recovered. A secret that no slot accepts while the password slot
+/// is gone or changed is NeedsRepair: no password can be checked there.
+pub fn check(ctx: &Ctx, user: &str, secret: &[u8]) -> Res<()> {
+    let rec = record_of(ctx, user)?;
+    let keys = ctx.images.open_to_read(user)?;
+    match authenticate(&rec, &*keys, secret) {
+        Ok(_) => Ok(()),
+        Err(e) if e.starts_with(BAD_PASSWORD) && !password_intact(&rec, &*keys)? => Err(NEEDS_REPAIR.to_string()),
+        Err(e) => Err(e),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kdf {
-    /// argon2id, about a second.
+    /// argon2id with the fixed numbers of luks.rs, about a second.
     Password,
     /// PBKDF2 at the minimum: the secret is 256 random bits.
     Recovery,
@@ -162,6 +182,8 @@ pub trait Images {
     /// "absent": recovery decides what to drop on this answer.
     fn exists(&self, user: &str) -> Res<bool>;
     fn open(&self, user: &str) -> Res<Box<dyn Keys>>;
+    /// The same, to read: nothing done through it can change the image.
+    fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>>;
     /// Make `<user>.home.new`: copy-on-write off, `size` bytes, sparse, the
     /// header region allocated.
     fn begin(&self, user: &str, size: u64) -> Res<()>;
@@ -1005,8 +1027,13 @@ pub mod tests {
         open_devs: RefCell<std::collections::BTreeSet<String>>,
         /// Every lookup of an image fails (an I/O error on /home).
         lookup_fails: Cell<bool>,
+        /// Every password slot is refused its turn (turns.rs).
+        busy: Cell<bool>,
         /// The next this many image opens fail (a passing I/O error).
         open_fails: Cell<u32>,
+        /// The slots tried so far, and one whose derivation fails.
+        tried: RefCell<Vec<u32>>,
+        slot_fails: Cell<Option<u32>>,
         /// Every image's header is damaged: libcryptsetup finds no LUKS2.
         not_luks: Cell<bool>,
         /// Names in the images folder changed since its last `fsync`: their
@@ -1059,6 +1086,10 @@ pub mod tests {
             Ok(self.disk.with(&self.user, |i| i.slots.keys().copied().collect()))
         }
         fn volume_key(&self, slot: u32, secret: &[u8]) -> Res<VolumeKey> {
+            self.disk.tried.borrow_mut().push(slot);
+            if self.disk.slot_fails.get() == Some(slot) {
+                return Err(format!("slot {slot}: injected: cannot allocate memory"));
+            }
             self.disk.with(&self.user, |i| {
                 if i.slots.get(&slot).map(|s| s.as_slice()) == Some(secret) {
                     Ok(VolumeKey::new(i.vk.clone()))
@@ -1067,7 +1098,10 @@ pub mod tests {
                 }
             })
         }
-        fn add_slot(&self, slot: u32, vk: &[u8], secret: &[u8], _: Kdf) -> Res<()> {
+        fn add_slot(&self, slot: u32, vk: &[u8], secret: &[u8], kdf: Kdf) -> Res<()> {
+            if kdf == Kdf::Password && self.disk.busy.get() {
+                return Err(crate::turns::BUSY.into());
+            }
             crate::store::crash::point()?;
             self.disk.tick()?;
             self.disk.with(&self.user, |i| {
@@ -1138,6 +1172,9 @@ pub mod tests {
     pub struct Imgs(pub Rc<Disk>);
 
     impl Images for Imgs {
+        fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
+            self.open(user)
+        }
         fn names(&self) -> Res<Vec<String>> {
             let mut v: Vec<String> = self.0.imgs.borrow().iter().filter(|(_, i)| i.finished).map(|(n, _)| n.clone()).collect();
             v.sort();
@@ -1736,6 +1773,23 @@ pub mod tests {
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().slot(KIND_RECOVERY), Some(1));
     }
 
+    // T1135: the recovery key signs in without the password slot's derivation,
+    // and one slot that cannot be tried does not keep the other out.
+    #[test]
+    fn a_slot_that_fails_keeps_no_other_from_signing_in() {
+        let b = Bed::new("slot-fails");
+        let rk = b.account("u1", "pw");
+        let rec = b.area.read_record("u1").unwrap().unwrap();
+        let (password, recovery) = (rec.password_slot().unwrap(), rec.slot(KIND_RECOVERY).unwrap());
+        b.disk.slot_fails.set(Some(password));
+        b.disk.tried.borrow_mut().clear();
+        assert_eq!(full(&b, "u1", &rk).unwrap(), recovery);
+        assert_eq!(*b.disk.tried.borrow(), [recovery], "the password slot was tried for the recovery key");
+        assert!(full(&b, "u1", "pw").unwrap_err().contains("cannot allocate memory"), "not reported as a wrong password");
+        b.disk.slot_fails.set(Some(recovery));
+        assert_eq!(full(&b, "u1", "pw").unwrap(), password);
+    }
+
     // Coordinator's condition 2 for the binding: at every interruption point
     // of a password change, and of the recovery after it, the password that
     // wins passes the full check (volume key and fingerprint), the recovery
@@ -1789,6 +1843,30 @@ pub mod tests {
     // account's (another volume key), an old slot of the right image (a
     // restored copy), and a slot added with the right volume key but not in
     // the record are all refused.
+    #[test]
+    fn a_check_says_whether_the_secret_is_right_and_writes_nothing() {
+        let b = Bed::new("check");
+        let rk = b.account("u1", "pw1");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        // An unfinished change is left for a request that may write.
+        let cut = At { op: "passwd", step: 2, check: None };
+        assert!(passwd(&b.ctx(&imgs, &cut), "u1", b"pw1", b"pw2").is_err());
+        let writes = b.disk.calls.get();
+        let intent = format!("{:?}", b.area.read_intent("u1").unwrap());
+        assert_eq!(check(&c, "u1", b"pw1"), Ok(()));
+        assert_eq!(check(&c, "u1", rk.as_bytes()), Ok(()));
+        assert!(check(&c, "u1", b"pw2").unwrap_err().starts_with(BAD_PASSWORD), "a slot the record does not name");
+        assert!(check(&c, "u2", b"pw1").unwrap_err().ends_with("u2: no such account"));
+        assert_eq!((b.disk.calls.get(), format!("{:?}", b.area.read_intent("u1").unwrap())), (writes, intent));
+        assert!(b.disk.open_devs.borrow().is_empty());
+        // The password slot gone: no password can be checked, the recovery
+        // key still can.
+        b.disk.with("u1", |i| i.slots.remove(&0));
+        assert_eq!(check(&c, "u1", b"pw1"), Err(NEEDS_REPAIR.to_string()));
+        assert_eq!(check(&c, "u1", rk.as_bytes()), Ok(()));
+    }
+
     #[test]
     fn only_the_accounts_own_image_and_slots_pass() {
         let b = Bed::new("bind");
@@ -2852,6 +2930,36 @@ pub mod tests {
             repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
             assert!(!needs_repair(&c, "u1").unwrap());
             assert_eq!(begin_request(&c, "u1", false), Ok(None));
+            settled(&b, "u1", "rep-pw").unwrap();
+        }
+    }
+
+    // T1178: a creation or a repair given up at its first password slot, with
+    // its intent written, is a failure like any other.
+    #[test]
+    fn a_creation_or_repair_given_up_for_its_turn_is_recovered() {
+        let b = Bed::new("busy-create");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        b.disk.busy.set(true);
+        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+        assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
+        recover(&c, "u2").unwrap();
+        assert!(b.disk.imgs.borrow().get("u2").is_none() && b.disk.open_devs.borrow().is_empty());
+        assert!(b.area.read_record("u2").unwrap().is_none() && b.area.read_intent("u2").unwrap().is_none());
+
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("busy-repair-{wiped}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            let rk = needing_repair(&b, wiped);
+            b.disk.busy.set(true);
+            assert_eq!(repair(&c, "u1", rk.as_bytes(), b"rep-pw"), Err(crate::turns::BUSY.to_string()));
+            let _ = recover(&c, "u1");
+            assert!(needs_repair(&c, "u1").unwrap());
+            assert!(full(&b, "u1", &rk).is_ok());
+            b.disk.busy.set(false);
+            repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
             settled(&b, "u1", "rep-pw").unwrap();
         }
     }

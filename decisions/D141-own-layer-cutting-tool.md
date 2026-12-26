@@ -1,7 +1,7 @@
 ---
 id: D141
 title: The image is cut into layers by our own tool, inspired by chunkah
-status: refined
+status: decided
 date: 2026-12-15
 decided_by: owner
 supersedes: []

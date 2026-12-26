@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use kit_core::NodeId;
 use kit_core::paragraph::{Paragraph, Stretch};
-use kit_core::protocol::{Event, PressMods};
+use kit_core::protocol::Event;
 use kit_core::role::Role;
 use kit_core::style::{Env, Inherited, TextStyle};
 use kit_core::theme;
@@ -23,9 +23,11 @@ const LINK_PAD: f32 = 2.0;
 
 /// Builds paragraph `id`, whose own text look is `look` and font `font`.
 pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: Env) -> El {
-    let resolve = |n: NodeId| h.overrides.effective_style(&h.tree, n, &env);
-    let p = Paragraph::build(&h.tree, id, look, &resolve);
+    let (tree, overrides) = (h.tree(), h.overrides());
+    let resolve = |n: NodeId| overrides.effective_style(&tree, n, &env);
+    let p = Paragraph::build(&tree, id, look, &resolve);
     let dark = env.dark;
+    crate::script_fonts::prepare(&p.text);
     let mut e = text(p.text.clone()).font(paint::text_style(font));
     let spans: Vec<Span> = p.stretches.iter().filter_map(|s| span(s, look, font, dark)).collect();
     let mut styles: Vec<SpanStyle> = Vec::new();
@@ -92,10 +94,9 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             // The text's own focus ring is the links' business: the element is focusable only
             // for them.
             .link_menu(false)
-            .on_link(move |_h: &mut Host, key: &str, tx: &mut Tx| {
+            .on_link(move |h: &mut Host, key: &str, tx: &mut Tx| {
                 if let Some(&id) = links.get(key) {
-                    let m = tx.mods();
-                    emit(Event::Press { id, mods: PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
+                    emit(Event::Press { id, mods: crate::view::press_mods(h, tx, tx.press_clicks()) });
                 }
                 tx.live_only();
             });

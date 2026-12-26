@@ -1,0 +1,22 @@
+# Three errands on the buses, which rouge-apps asks for
+# (rouge-apps-bus@.service). In the folder of the service's own socket.
+[Unit]
+Description=What the apps service needs of the buses (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/bus
+SocketMode=0600
+DirectoryMode=0700
+# A process for each errand. rouge-apps asks for two at a time at the most.
+Accept=yes
+MaxConnections=4
+# A burst makes the socket wait and never breaks it, as in
+# rouge-apps-rules.socket.
+PollLimitIntervalSec=1s
+PollLimitBurst=100
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

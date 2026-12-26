@@ -5,9 +5,13 @@
 //!
 //! Secrets are passed in memory, never on a command line or in a file.
 
+use crate::slow::timed;
 use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH, NOT_LUKS};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
+
+/// The step of a request that tries a secret on a key slot: its derivation.
+const OPENING: &str = "opening a key slot";
 
 type Cd = *mut c_void;
 
@@ -35,6 +39,9 @@ struct ParamsLuks2 {
 }
 
 const CRYPT_ANY_SLOT: c_int = -1;
+/// The numbers are used as they are given: libcryptsetup measures nothing and
+/// fits nothing to the machine's memory or processors (init_pbkdf_type in its
+/// lib/utils_pbkdf.c).
 const CRYPT_PBKDF_NO_BENCHMARK: u32 = 1 << 1;
 /// Activation flags: none. In particular not CRYPT_ACTIVATE_ALLOW_DISCARDS
 /// (1 << 3): no discard reaches the image through the mapping, so no trim by
@@ -47,6 +54,56 @@ const CRYPT_TOKEN_EXTERNAL: c_int = 4;
 const CRYPT_TOKEN_EXTERNAL_UNKNOWN: c_int = 5;
 const LUKS2_KEYSLOTS: u32 = 32;
 const LUKS2_TOKENS: c_int = 32;
+
+/// A key slot's derivation: how much work one try of its secret costs.
+struct Derivation {
+    kind: &'static CStr,
+    passes: u32,
+    memory_kib: u32,
+    threads: u32,
+}
+
+/// A password's slot, the same on every computer (task T1135, spec 26
+/// section 4). A slot that exists keeps its own numbers, whatever they are,
+/// until its password is next changed.
+///
+/// With the flag, libcryptsetup writes these numbers or fails: it lowers none
+/// to fit the machine (`init_pbkdf_type` in its lib/utils_pbkdf.c, 2.8.9), and
+/// the tests that read a new slot's header would show a later version that does
+/// (`a_new_password_slot_has_the_fixed_numbers`; O2 and O4 in the image).
+///
+/// Until T1135 cryptsetup measured the machine at every new password and chose
+/// the passes for about one second. That took 2.7 s of the 5.1 s of a creation
+/// and of the 5.7 s of a password change on GitHub's x86_64 runner. With this
+/// memory and these threads it chose 11 passes on the lab PC (24 processors),
+/// 5 or 6 on the x86_64 runner and 11 to 14 on the aarch64 ones (4 processors
+/// each).
+///
+/// 12 is no less than what the lab PC, a real computer, had, and about one
+/// second there. One derivation takes 1.03 s on it, 1.65 s on the x86_64
+/// runner, 0.9 and 1.0 s on two aarch64 ones. A sign-in makes one of them, a
+/// creation two, a password change three.
+///
+/// Each takes the 512 MiB for as long as it runs, on a small computer too
+/// (`MemoryMax` in own/rouge-accounts.service).
+const PASSWORD: Derivation = Derivation { kind: c"argon2id", passes: 12, memory_kib: PASSWORD_KIB, threads: 4 };
+/// The memory one password derivation takes.
+pub(crate) const PASSWORD_KIB: u32 = 512 * 1024;
+
+/// For a key that is random, at cryptsetup's minimum: a recovery key's slot
+/// (256 bits), and the digest by which the header knows its volume key (512
+/// bits). A slow derivation adds nothing to either, and the record's own check
+/// of the volume key (`vk_check`) is one SHA-256.
+const RANDOM: Derivation = Derivation { kind: c"pbkdf2", passes: 1000, memory_kib: 0, threads: 0 };
+
+impl Derivation {
+    /// As libcryptsetup takes it. With `time_ms` at 0 it refuses the numbers
+    /// if the flag is ever lost, instead of measuring the machine again.
+    fn pbkdf(&self) -> PbkdfType {
+        PbkdfType { kind: self.kind.as_ptr(), hash: c"sha256".as_ptr(), time_ms: 0, iterations: self.passes,
+                    max_memory_kb: self.memory_kib, parallel_threads: self.threads, flags: CRYPT_PBKDF_NO_BENCHMARK }
+    }
+}
 
 struct Lib {
     init: unsafe extern "C" fn(*mut Cd, *const c_char) -> c_int,
@@ -179,6 +236,12 @@ fn pass_err(what: &str, r: c_int) -> String {
     }
 }
 
+/// Every derivation takes the turn but one known to be cheap: the header is
+/// the image's, not ours to trust.
+fn memory_hard(header: &serde_json::Value, slot: u32) -> bool {
+    header["keyslots"][slot.to_string()]["kdf"]["type"].as_str() != Some("pbkdf2")
+}
+
 /// One LUKS2 image, its header loaded. The image is the open file the
 /// caller found (never a name looked up again): libcryptsetup sees it only
 /// through a loop device made from that file.
@@ -207,6 +270,7 @@ impl Drop for Device {
 
 /// The loop device for `image`, and the path libcryptsetup is given.
 fn backing(image: &std::fs::File, name: &str) -> Res<(Option<std::fs::File>, String)> {
+    // A file opened only for reading gets a device that cannot be written.
     let (dev, path) = crate::sys::loop_from(image, name)?;
     Ok((Some(dev), path))
 }
@@ -299,8 +363,13 @@ impl Device {
         let path = name;
         let (t, c, m) = (cstr("LUKS2")?, cstr("aes")?, cstr("xts-plain64")?);
         let (lab, sub) = (cstr(label)?, cstr("rouge-home")?);
+        // For the volume key's digest. With none given, cryptsetup measures the
+        // machine for it (PBKDF2_digest_store in its
+        // lib/luks2/luks2_digest_pbkdf2.c): about 1 s for a new folder, and
+        // 0.06 s more at each later check of its volume key.
+        let digest = RANDOM.pbkdf();
         let mut params = ParamsLuks2 {
-            pbkdf: std::ptr::null(),
+            pbkdf: &digest,
             integrity: std::ptr::null(),
             integrity_params: std::ptr::null(),
             data_alignment: 0,
@@ -337,11 +406,13 @@ impl Device {
     pub fn activate(&self, name: &str, secret: &[u8]) -> Res<u32> {
         let l = lib()?;
         let n = cstr(name)?;
+        // Any slot may be tried, so a turn whatever the slots are.
+        let _turn = self.turn()?;
         // SAFETY: valid cd, name and secret buffer.
-        let r = unsafe {
+        let r = timed(OPENING, || unsafe {
             (l.activate_by_passphrase)(self.cd, n.as_ptr(), CRYPT_ANY_SLOT, secret.as_ptr().cast(), secret.len(),
                                        ACTIVATE_FLAGS)
-        };
+        });
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
@@ -362,22 +433,33 @@ impl Device {
         Ok(())
     }
 
-    fn set_kdf(&self, kdf: Kdf) -> Res<()> {
+    /// The turn for one derivation that takes much memory (turns.rs), for the
+    /// account whose image this is.
+    fn turn(&self) -> Res<crate::turns::Turn<'static>> {
+        crate::turns::take(self.path.split('.').next().unwrap_or_default())
+    }
+
+    /// Whether trying a secret on `slot` takes that turn.
+    fn memory_hard(&self, slot: u32) -> Res<bool> {
+        Ok(memory_hard(&self.header()?, slot))
+    }
+
+    /// Add slot `slot` for `secret`, with the numbers `d`.
+    fn add(&self, slot: u32, volume_key: &[u8], secret: &[u8], d: &Derivation) -> Res<()> {
         let l = lib()?;
-        let (argon, pbkdf2, sha) = (cstr("argon2id")?, cstr("pbkdf2")?, cstr("sha256")?);
-        let p = match kdf {
-            // cryptsetup benchmarks argon2id to about one second, within
-            // 512 MiB and 4 threads.
-            Kdf::Password => PbkdfType { kind: argon.as_ptr(), hash: sha.as_ptr(), time_ms: 1000, iterations: 0,
-                                         max_memory_kb: 512 * 1024, parallel_threads: 4, flags: 0 },
-            // 256 random bits: a slow derivation adds nothing.
-            Kdf::Recovery | Kdf::Fast => PbkdfType { kind: pbkdf2.as_ptr(), hash: sha.as_ptr(), time_ms: 0, iterations: 1000,
-                                                     max_memory_kb: 0, parallel_threads: 0, flags: CRYPT_PBKDF_NO_BENCHMARK },
-        };
-        // SAFETY: the struct and its strings outlive the call.
-        let r = unsafe { (l.set_pbkdf_type)(self.cd, &p) };
+        let _turn = (d.memory_kib > 0).then(|| self.turn()).transpose()?;
+        // SAFETY: the struct outlives the call, its strings the program.
+        let r = unsafe { (l.set_pbkdf_type)(self.cd, &d.pbkdf()) };
         if r < 0 {
             return Err(err("crypt_set_pbkdf_type", r));
+        }
+        // SAFETY: valid buffers of the given lengths.
+        let r = timed("writing a key slot", || unsafe {
+            (l.keyslot_add_by_volume_key)(self.cd, slot as c_int, volume_key.as_ptr().cast(), volume_key.len(),
+                                          secret.as_ptr().cast(), secret.len())
+        });
+        if r < 0 {
+            return Err(err(&format!("add key slot {slot} to {}", self.path), r));
         }
         Ok(())
     }
@@ -427,10 +509,11 @@ impl Keys for Device {
         // Zeroed when dropped, on every path.
         let mut buf = VolumeKey::new(vec![0u8; 128]);
         let mut size = 128usize;
+        let _turn = self.memory_hard(slot)?.then(|| self.turn()).transpose()?;
         // SAFETY: buf holds `size` bytes; the secret buffer is valid.
-        let r = unsafe {
+        let r = timed(OPENING, || unsafe {
             (l.volume_key_get)(self.cd, slot as c_int, buf.bytes_mut().as_mut_ptr().cast(), &mut size, secret.as_ptr().cast(), secret.len())
-        };
+        });
         if r < 0 {
             return Err(pass_err(&format!("slot {slot}"), r));
         }
@@ -491,24 +574,25 @@ impl Keys for Device {
     }
 
     fn add_slot(&self, slot: u32, volume_key: &[u8], secret: &[u8], kdf: Kdf) -> Res<()> {
-        let l = lib()?;
-        self.set_kdf(kdf)?;
-        // SAFETY: valid buffers of the given lengths.
-        let r = unsafe {
-            (l.keyslot_add_by_volume_key)(self.cd, slot as c_int, volume_key.as_ptr().cast(), volume_key.len(),
-                                          secret.as_ptr().cast(), secret.len())
-        };
-        if r < 0 {
-            return Err(err(&format!("add key slot {slot} to {}", self.path), r));
+        match kdf {
+            Kdf::Password => self.add(slot, volume_key, secret, &PASSWORD),
+            Kdf::Recovery | Kdf::Fast => self.add(slot, volume_key, secret, &RANDOM),
         }
-        Ok(())
     }
 
     fn opens(&self, slot: Option<u32>, secret: &[u8]) -> Res<Option<u32>> {
         let l = lib()?;
         let s = slot.map(|s| s as c_int).unwrap_or(CRYPT_ANY_SLOT);
+        let hard = match slot {
+            Some(s) => self.memory_hard(s)?,
+            None => {
+                let header = self.header()?;
+                self.active_slots()?.into_iter().any(|s| memory_hard(&header, s))
+            }
+        };
+        let _turn = hard.then(|| self.turn()).transpose()?;
         // SAFETY: with no name, libcryptsetup only checks the passphrase.
-        let r = unsafe { (l.activate_by_passphrase)(self.cd, std::ptr::null(), s, secret.as_ptr().cast(), secret.len(), 0) };
+        let r = timed(OPENING, || unsafe { (l.activate_by_passphrase)(self.cd, std::ptr::null(), s, secret.as_ptr().cast(), secret.len(), 0) });
         if r == -libc::EPERM || r == -libc::ENOENT {
             return Ok(None);
         }
@@ -521,7 +605,7 @@ impl Keys for Device {
     fn destroy_slot(&self, slot: u32) -> Res<()> {
         let l = lib()?;
         // SAFETY: valid cd.
-        let r = unsafe { (l.keyslot_destroy)(self.cd, slot as c_int) };
+        let r = timed("removing a key slot", || unsafe { (l.keyslot_destroy)(self.cd, slot as c_int) });
         if r < 0 {
             return Err(err(&format!("destroy key slot {slot} of {}", self.path), r));
         }
@@ -554,7 +638,7 @@ impl Keys for Device {
     }
 
     fn sync(&self) -> Res<()> {
-        self.image.sync_all().map_err(|e| format!("fsync {}: {e}", self.path))
+        timed("syncing the header", || self.image.sync_all()).map_err(|e| format!("fsync {}: {e}", self.path))
     }
 }
 
@@ -570,19 +654,18 @@ pub fn deactivate(name: &str) -> Res<()> {
     Ok(())
 }
 
-/// Real libcryptsetup on an image file, where the library is installed (the
-/// build machine of the image does not run these; a developer machine with
-/// cryptsetup's library does). Header operations need no privileges.
+/// Real libcryptsetup on an image file, where the library is installed. The
+/// image's build has it and says so with ROUGE_NEED_CRYPTSETUP
+/// (os/elements/rouge/accounts.bst): there a missing library is a failure.
+/// Header operations need no privileges.
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn have_lib() -> bool {
-        if lib().is_err() {
-            eprintln!("libcryptsetup.so.12 not found: skipped");
-            return false;
-        }
-        true
+        let r = lib();
+        assert!(r.is_ok() || std::env::var_os("ROUGE_NEED_CRYPTSETUP").is_none(), "{:?}", r.err());
+        r.is_ok()
     }
 
     #[test]
@@ -628,6 +711,237 @@ mod tests {
         assert_eq!(dev.opens(Some(2), b"pw-two").unwrap(), Some(2));
         let uuid = dev.uuid();
         assert_eq!(uuid.len(), 36);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The numbers of slot `slot`, as the header has them.
+    fn numbers(dev: &Device, slot: u32) -> (String, u64, u64, u64) {
+        let kdf = &dev.header().unwrap()["keyslots"][slot.to_string()]["kdf"];
+        (kdf["type"].as_str().unwrap().into(), kdf["time"].as_u64().unwrap(), kdf["memory"].as_u64().unwrap(), kdf["cpus"].as_u64().unwrap())
+    }
+
+    /// What a password's slot has: written out, so that a change of the
+    /// constant is a change here too.
+    fn fixed() -> (String, u64, u64, u64) {
+        ("argon2id".into(), 12, 524_288, 4)
+    }
+
+    /// A slot as cryptsetup's measuring could make it before T1135, on a small
+    /// computer.
+    const BEFORE: Derivation = Derivation { kind: c"argon2id", passes: 5, memory_kib: 64 * 1024, threads: 2 };
+
+    /// An image of ours in `dir`, with no slot yet: its path and volume key.
+    fn image(dir: &std::path::Path) -> (String, Vec<u8>, Device) {
+        let p = dir.join("x.home");
+        std::fs::File::create(&p).unwrap().set_len(32 << 20).unwrap();
+        let path = p.to_str().unwrap().to_string();
+        let vk = crate::store::random(64).unwrap();
+        let dev = Device::format_path(&path, &vk, "u1").unwrap();
+        (path, vk, dev)
+    }
+
+    // T1178: a password's slot waits for the turn, a recovery key's does not.
+    #[test]
+    fn a_password_derivation_waits_for_the_turn() {
+        use std::time::Duration;
+        if !have_lib() {
+            return;
+        }
+        let d = crate::store::temp_dir("turn");
+        let (_, vk, dev) = image(&d);
+        dev.add_slot(0, &vk, b"pw", Kdf::Password).unwrap();
+        dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
+        let held = crate::turns::take("other").unwrap();
+        let (done, ended) = std::sync::mpsc::channel();
+        // On a thread of its own, so that a wait that should not be fails
+        // the test instead of hanging it.
+        let h = std::thread::spawn(move || {
+            dev.volume_key(1, b"recovery").unwrap();
+            assert_eq!(dev.opens(Some(1), b"recovery"), Ok(Some(1)));
+            dev.add_slot(2, &vk, b"recovery two", Kdf::Recovery).unwrap();
+            done.send(()).unwrap();
+            dev.volume_key(0, b"pw").unwrap();
+            done.send(()).unwrap();
+        });
+        ended.recv_timeout(Duration::from_secs(20)).expect("a recovery key's slot waited for the turn");
+        assert_eq!(ended.recv_timeout(Duration::from_secs(8)), Err(std::sync::mpsc::RecvTimeoutError::Timeout), "derived without the turn");
+        drop(held);
+        ended.recv_timeout(Duration::from_secs(60)).unwrap();
+        h.join().unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn only_a_slot_known_to_be_cheap_needs_no_turn() {
+        let h = serde_json::json!({"keyslots": {"0": {"kdf": {"type": "argon2id"}}, "1": {"kdf": {"type": "pbkdf2"}},
+                                                "2": {"kdf": {"type": "scrypt"}}, "3": {}}});
+        assert_eq!([0, 1, 2, 3, 4].map(|s| memory_hard(&h, s)), [true, false, true, true, true]);
+    }
+
+    // T1135: nobody waits for a measurement of the machine.
+    #[test]
+    fn nothing_is_measured() {
+        for d in [&PASSWORD, &RANDOM] {
+            let p = d.pbkdf();
+            assert_eq!((p.flags & CRYPT_PBKDF_NO_BENCHMARK, p.time_ms, p.iterations), (CRYPT_PBKDF_NO_BENCHMARK, 0, d.passes));
+        }
+        if !have_lib() {
+            return;
+        }
+        let d = crate::store::temp_dir("luks-measured");
+        let (_, _, dev) = image(&d);
+        assert_eq!(dev.header().unwrap()["digests"]["0"]["iterations"], 1000, "the volume key's digest");
+        // Without the flag libcryptsetup refuses the numbers: it has no time
+        // to measure for.
+        let mut p = PASSWORD.pbkdf();
+        p.flags = 0;
+        // SAFETY: as in Device::add.
+        assert_eq!(unsafe { (lib().unwrap().set_pbkdf_type)(dev.cd, &p) }, -libc::EINVAL);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    // T1135: the numbers of a new slot are the constant's.
+    #[test]
+    fn a_new_password_slot_has_the_fixed_numbers() {
+        if !have_lib() {
+            return;
+        }
+        let d = crate::store::temp_dir("luks-numbers");
+        let (path, vk, dev) = image(&d);
+        dev.add_slot(0, &vk, b"pw-one", Kdf::Password).unwrap();
+        drop(dev);
+        // Read back from disk.
+        let dev = Device::open_path(&path).unwrap();
+        assert_eq!(numbers(&dev, 0), fixed());
+        assert_eq!(dev.volume_key(0, b"pw-one").unwrap().bytes(), vk.as_slice());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// One account's finished image, by its path (no loop device, so no
+    /// privileges needed): what a password change asks for.
+    struct OneImage(String);
+
+    impl crate::steps::Images for OneImage {
+        fn open_to_read(&self, user: &str) -> Res<Box<dyn Keys>> {
+            self.open(user)
+        }
+        fn open(&self, _: &str) -> Res<Box<dyn Keys>> {
+            Ok(Box::new(Device::open_path(&self.0)?))
+        }
+        fn exists(&self, _: &str) -> Res<bool> {
+            Ok(true)
+        }
+        fn names(&self) -> Res<Vec<String>> {
+            unreachable!()
+        }
+        fn unfinished(&self) -> Res<Vec<String>> {
+            unreachable!()
+        }
+        fn begin(&self, _: &str, _: u64) -> Res<()> {
+            unreachable!()
+        }
+        fn format(&self, _: &str, _: &[u8]) -> Res<Box<dyn Keys>> {
+            unreachable!()
+        }
+        fn populate(&self, _: &str, _: &crate::record::Record, _: &[u8]) -> Res<Vec<String>> {
+            unreachable!()
+        }
+        fn commit(&self, _: &str) -> Res<()> {
+            unreachable!()
+        }
+        fn remove(&self, _: &str) -> Res<()> {
+            unreachable!()
+        }
+        fn remove_unfinished(&self, _: &str) -> Res<bool> {
+            unreachable!()
+        }
+        fn close(&self, _: &str) -> Res<bool> {
+            unreachable!()
+        }
+    }
+
+    /// Give the image the volume key's digest an older folder can have:
+    /// PBKDF2 at 20,000 iterations, worked out here because libcryptsetup
+    /// makes one only at its minimum or by measuring.
+    fn older_digest(path: &str, vk: &[u8]) {
+        use hmac::{Hmac, KeyInit, Mac};
+        let hmac = |data: &[u8]| -> [u8; 32] {
+            let mut m = <Hmac<sha2::Sha256> as KeyInit>::new_from_slice(vk).unwrap();
+            m.update(data);
+            m.finalize().into_bytes().into()
+        };
+        let base64 = |b: &[u8]| -> String {
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            b.chunks(3).flat_map(|c| {
+                let n = (0..3).fold(0, |n, i| n << 8 | u32::from(*c.get(i).unwrap_or(&0)));
+                (0..4).map(move |i| if i > c.len() { '=' } else { A[(n >> (18 - 6 * i) & 63) as usize] as char })
+            }).collect()
+        };
+        let salt = [7u8; 32];
+        let mut u = hmac(&[&salt[..], &1u32.to_be_bytes()].concat());
+        let mut digest = u;
+        for _ in 1..20_000 {
+            u = hmac(&u);
+            digest.iter_mut().zip(u).for_each(|(d, x)| *d ^= x);
+        }
+        edit_header(path, |j| {
+            let d = &mut j["digests"]["0"];
+            (d["iterations"], d["salt"], d["digest"]) = (20_000.into(), base64(&salt).into(), base64(&digest).into());
+        });
+    }
+
+    // T1135: a folder made with other numbers opens as before, keeps them
+    // while its password is the same, and gets the fixed ones when it changes.
+    #[test]
+    fn an_older_folder_opens_and_gets_the_numbers_at_a_password_change() {
+        use crate::record::{Key, Record, KIND_PASSWORD, KIND_RECOVERY};
+        use crate::steps::{authenticate, begin_request, passwd, update, vk_check, Ctx, NoHook};
+        if !have_lib() {
+            return;
+        }
+        let d = crate::store::temp_dir("luks-older");
+        let area = crate::store::Area::open(&d.join("accounts")).unwrap();
+        let (path, vk, dev) = image(&d);
+        dev.add(0, &vk, b"pw-old", &BEFORE).unwrap();
+        dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
+        drop(dev);
+        older_digest(&path, &vk);
+        let dev = Device::open_path(&path).unwrap();
+        let key = |slot, kind: &str| Key { slot, kind: kind.into(), fp: dev.fingerprint(slot).unwrap() };
+        area.write_record(&Record {
+            user_name: "u1".into(), uid: 1000, gid: 1000, real_name: "U".into(), admin: true, luks_uuid: dev.uuid(),
+            vk_check: vk_check(&dev.uuid(), &VolumeKey::new(vk.clone())), keys: vec![key(0, KIND_PASSWORD), key(1, KIND_RECOVERY)],
+            generation: 1, provisional: false,
+        }).unwrap();
+        drop(dev);
+        let images = OneImage(path.clone());
+        let ctx = Ctx { area: &area, images: &images, hook: &NoHook, key: area.key().unwrap() };
+        let record = || area.read_record("u1").unwrap().unwrap();
+        let signs_in = |secret: &[u8]| {
+            let dev = Device::open_path(&path).unwrap();
+            authenticate(&record(), &dev, secret).map(|(slot, key)| (slot, key.bytes() == vk.as_slice()))
+        };
+
+        begin_request(&ctx, "u1", false).unwrap();
+        assert_eq!(signs_in(b"pw-old").unwrap(), (0, true));
+        update(&ctx, "u1", |r| r.real_name = "Other".into()).unwrap();
+        let digest = |dev: &Device| ["iterations", "salt", "digest"].map(|k| dev.header().unwrap()["digests"]["0"][k].clone());
+        let dev = Device::open_path(&path).unwrap();
+        assert_eq!(numbers(&dev, 0), ("argon2id".to_string(), 5, 65_536, 2), "a record change makes no slot");
+        let before = digest(&dev);
+        assert_eq!(before[0], 20_000);
+        drop(dev);
+
+        passwd(&ctx, "u1", b"pw-old", b"pw-new").unwrap();
+        begin_request(&ctx, "u1", false).unwrap();
+        let n = record().password_slot().unwrap();
+        let dev = Device::open_path(&path).unwrap();
+        assert_eq!((dev.active_slots().unwrap(), numbers(&dev, n)), (vec![1, 2], fixed()));
+        assert_eq!(digest(&dev), before, "the volume key's digest is as it was made");
+        drop(dev);
+        assert_eq!(signs_in(b"pw-new").unwrap(), (2, true));
+        assert_eq!(signs_in(b"recovery").unwrap(), (1, true));
+        assert!(signs_in(b"pw-old").unwrap_err().starts_with(BAD_PASSWORD));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

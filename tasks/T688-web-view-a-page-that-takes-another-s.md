@@ -1,11 +1,11 @@
 ---
 id: T688
 title: Web view: a page that takes another's place is told its size
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:11Z
+updated: 2026-12-23T11:45Z
 ---
 
 ## Goal
@@ -45,3 +45,11 @@ Found by the agent of T642 while fixing the same fault in pictures (T672).
 - 2026-12-23T11:11Z Full run 51314572915 on 96ec8eef6, arm64: behaviour-4 is green, 483 PASS and 0 FAIL, and the check's 16 lines all pass.
   - The two that failed before: a new surface is told its box once, as it ends up ([[100],[100],[120]]), and a first one that is back is told only what changed ([[100,130],[100],[60]]).
   - macOS, conformance and unit-pictures are green too. behaviour-1 to -3 are running, and x86_64 comes after them.
+- 2026-12-23T11:43Z Run 51314572915 on 96ec8eef6 is green on arm64, x86_64 and macOS, its logs read: 0 FAIL in the eight behaviour jobs, all 16 checks of surfaces pass on both architectures.
+  - Unjudged: 4 on arm64 and 20 on x86_64, all in behaviour-2 and none of this change's (launch checks that need a user namespace; on x86_64 those that need the compositor). Told the coordinator it is ready to land.
+- 2026-12-23T11:43Z For the landing: the only conflict with today's main is kit/docs/changes.md, where the entries of T693, T691 and T688 are all kept. The branch stays at the head the run judged.
+- 2026-12-23T11:45Z done
+
+## Result
+
+On main at f68e1b5f (run 51314572915, green on both architectures and macOS). A web view's surface is told its size once when it is new, and only what changed when it comes back.

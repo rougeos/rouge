@@ -1,0 +1,42 @@
+---
+id: T893
+title: Store — Loading screenshots from an app listing
+status: in-progress
+owner: Apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T15:37Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T508
+---
+
+## Goal
+
+Some listings point to screenshots on a publisher’s server. Loading one can tell that server which app someone viewed. The current design uses local examples.
+
+Decide how to show screenshots before enabling any remote loading. The Store can still show catalog text and local artwork without fetching a screenshot.
+
+## Choice
+
+Should opening an app page contact that app’s screenshot host?
+
+I recommend showing artwork that came with the catalog automatically. For other screenshots, show a Load Screenshots button with the host name. That keeps browsing private until the person chooses to load the pictures.
+
+We could also serve copies from our own infrastructure, which takes hosting and update work.
+
+1. Load third-party screenshots only on request.
+2. Show only artwork already in the catalog.
+3. Serve screenshots from our own infrastructure.
+4. Load directly from the publisher when the app page opens.
+
+Lean: 1
+
+## Done when
+
+- [ ] Decide when screenshots may be requested and from whom. Record the implications for privacy, offline pages and the Store’s network access.
+
+## Log
+
+- 2026-12-23T15:37Z started
+- 2026-12-23T15:37Z asked: Should opening an app page contact that app’s screenshot host? I recommend showing artwork that came with the catalog automatically. For other screenshots, show a Load Screenshots button with the host name. That keeps browsing private until the person chooses to load the pictures. We could also serve copies from our own infrastructure, which takes hosting and update work. (1: Load third-party screenshots only on request.; 2: Show only artwork already in the catalog.; 3: Serve screenshots from our own infrastructure.; 4: Load directly from the publisher when the app page opens.)

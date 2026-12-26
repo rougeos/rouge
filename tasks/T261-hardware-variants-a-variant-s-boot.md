@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T04:01Z
+updated: 2026-12-25T03:32Z
+blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.
 ---
 
 ## Goal
@@ -152,3 +153,51 @@ Lean: 1
   - a hang is counted through its loader's boot watchdog, stated as following from the watchdog case;
   - a power cut during a first try is expected to count and is not yet measured (its next hands-on pass, M5).
   - Enough to build our side on: the selector skips a pending bundle once the count is 1 or more, and our OS retries a skipped bundle once before giving it up. Stage 2 still waits for T270
+- 2026-12-24T10:25Z Taken up again. It waited for T270, which has been on main since 2026-12-21; nobody had told this task.
+  - Stage 1 and stage 2 are built on base/esp-pieces and not merged. Loose files of T270's trials are in its folder, and their final form is on main.
+  - The Mac coordinator is asked whether the agreed form still stands, what a Mac lacks without it, and how urgent it is. Then it is placed in the plan.
+- 2026-12-24T10:27Z The Mac coordinator's answer: the agreed form stands. The folder's name on the EFI partition is to be declared by the variant, not fixed, so that newer Macs fit too.
+  - Without it a Mac gets no newer second-stage loader and no newer device tree with an image update.
+  - Nothing of the Mac's is held up by it in the next two days; it is needed before the first Mac that installs to its own disk and updates from there (T474).
+  - Placed in the plan after T905. An agent starts on it when T905 or T1178 has landed.
+- 2026-12-24T18:12Z started
+- 2026-12-24T18:12Z Branch base/boot-pieces (from main): stages 1 and 2 brought over as two cherry-picks, conflicts with today's main resolved; 27 boot-piece and 24 variant-check unit tests pass on the Mac. Not pushed. Writing the stage 3 design page.
+- 2026-12-24T18:13Z Stage 3 design page sent to the coordinator (build/t261/design.md); waiting for its answer before building.
+- 2026-12-24T18:18Z The Mac coordinator's rules for its selector are agreed and go into the variant guide: which bundle it starts, what it reports as skipped, and that a retry is really started. The design page is accepted; stage 3 is being built.
+- 2026-12-24T18:26Z Stage 3 built as agreed and pushed to base/boot-pieces: create-and-delete bundles, confirm at boot-complete.target, one retry, rollback follows the image, room reckoned first, element rouge/esp-pieces.bst; 41 unit tests and the updater's self-test pass on the Mac. base.yml carries the branch trigger line. Waiting for the full run.
+- 2026-12-24T18:32Z Read by the coordinator at 46796cfec: the form is right. One point before the merge: at shutdown the bundle that started the computer is never deleted, also when an older version is installed again. Four small ones beside it. Both outside readings are running.
+- 2026-12-24T18:35Z Review round 1: the five points are in one local commit (not pushed); 47 unit tests, the updater's self-test and service-check pass.
+  - waiting for the outside readings; the run on 46796cfec goes on
+- 2026-12-24T18:42Z The outside reading is judged (one of two; the other harness is out of usage until 26 December). Two points must be done: installing a version again after a going back must bring its bundle first, and a retry must not need room for three. The rest makes the program shorter: no change of mount flags, one place that writes, an update held back first and let go when its bundle is there.
+  - Open with the Mac coordinator: whether an image's kernel also starts on the bundle of the image before it, and how far back both promises reach.
+- 2026-12-24T18:42Z Settled with the Mac coordinator: both promises are given. A new kernel also starts on the bundle before it, as far as an update; until 1.0 over one release, from 1.0 on over six months. A change that cannot keep that goes out in two releases.
+  - What holds an old computer to the release in between is not built: a task of its own.
+- 2026-12-24T18:49Z Review round 2 done in one commit, main merged, not pushed yet: 54 unit tests and the updater's self-test pass.
+  - waiting for the run on 46796cfec to end, also for part E's measured time
+- 2026-12-24T20:25Z Run 51643604558 on 46796cfec (stage 3, before the reviews): all green, VM test of the bundle included. Part E 14.3 min, its test step 6 min.
+  - round 2 is not pushed yet: told the coordinator the expected time of part E first
+- 2026-12-24T20:25Z Run 51643604558 is green: 241 tests pass, 6 recorded as always, none failed. The new part E takes 14 minutes with its preparation, less than the other groups, so it stays one part. The second round is read by the OS coordinator and accepted; it goes up next with one full run. The merge waits for T1487.
+- 2026-12-24T20:26Z Round 2 pushed (37dd54795), full run 51661288065 started.
+- 2026-12-24T21:05Z Run 51661288065: part E is red in E4 and E7 to E10; E1 to E3, E5, E6 and the power cuts pass. With its agent.
+- 2026-12-24T21:05Z Run 51661288065 part E red. E4 is the test (the stand-in selector was not seen by rouge-update's call), fixed locally. E7 to E10 are one fault of the program: a start deletes the bundle it started on, then refuses every write until the next restart.
+  - rule sent to the coordinator; nothing pushed
+- 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
+- 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
+- 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.
+- 2026-12-24T22:10Z Run 51669691622 on dbbc26c33: part E green; one red test, LV3 (sign-out took 3.4 s where nothing listens on the compositor's socket). Image contents unchanged since 37dd54795, where it passed; looks like a slow moment on the runner. Not rerun; asked the coordinator. build/t261/vm (about 12 GB) kept until green.
+- 2026-12-24T22:12Z Run 51669691622, LV3: the compositor's call was over at once, the first program told to end 16 ms later; the 3.4 s are all after that. Nine other runs: 164 to 291 ms. Not this change; cause not recorded.
+  - a slow sign-out now leaves its journal and the pressure in LV3's evidence (test only, local)
+- 2026-12-24T22:32Z LV3 repair is one local commit, b578fcf13 on base/lv3-repair (not pushed). Planted in a VM: a date that waits was ended 10 of 10, bash's own write 0 of 10; 50 of 50 without planting showed no fault on either.
+- 2026-12-25T00:10Z origin/main (T1317, T1495, T1491) merged and pushed (2d3fa1aad): the run the merge rests on has started.
+- 2026-12-25T01:25Z Run 51691765782 on 2d3fa1aad: 254 passed, 6 recorded, 1 failed (C-cuts, cut 5). The check at start shortened the pending bundle being written; the confirmed one was whole, nothing else touched. Comes with leaving out the sync flag, not with the merge.
+  - a test change is committed locally, not pushed; waiting for the coordinator
+- 2026-12-25T01:27Z The run on 2d3fa1aad is read: one red, a bundle that was being written when the power went, shortened by the partition's check at the next start. It still had its marker, and the confirmed bundle was whole.
+  - Decided: the check may shorten a bundle that has its marker, never a confirmed one or any other file. The sync flag stays out.
+  - The two units get WantsMountsFor=/boot, so that the partition's check comes first. Not RequiresMountsFor=: /boot is let go after two idle minutes, and that stop would carry over to the unit whose stop is the write.
+- 2026-12-25T02:59Z Cut test: a shortened pending bundle is allowed (coordinator), sync flag stays out; 40 cuts in a local aarch64 VM: every confirmed bundle whole, nothing shortened (CI had 1 in about 15).
+  - both units WantsMountsFor=/boot, not Requires (idle unmount would run the write): check done before the program in every start; unit stays active over boot.mount's idle stop; start time unchanged (multi-user median 4.1 s with, 4.4 s without)
+  - pushed with [updates]
+- 2026-12-25T03:00Z Correction: multi-user median without the line is 4.2 s, not 4.4 (8 and 9 interleaved starts).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a ([updates]): green, 33 passed, 0 failed; part E 14.8 min, 5 cuts with nothing shortened. The full run before the merge is still to come (after T1487).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a counted by the coordinator; the units' change and the cut test's rule read and accepted.
+- 2026-12-25T03:32Z blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.

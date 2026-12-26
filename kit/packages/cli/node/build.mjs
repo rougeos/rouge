@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { interfaceLine } from "./interface-line.mjs";
 
 export async function bundle({ entry, outfile, css, metafile = false, write = true }) {
   const t0 = performance.now();
@@ -19,7 +20,8 @@ export async function bundle({ entry, outfile, css, metafile = false, write = tr
     jsxImportSource: "@rouge-kit/react",
     define: { "process.env.NODE_ENV": '"production"' },
     external: ["bun:sqlite", "bun:jsc", "node:*"],
-    banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+    // The first line says which interface the bundle was built for; the launcher reads it.
+    banner: { js: interfaceLine() + "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
     plugins: [styleCompilerEsbuild({ css: css && resolve(css), root: dirname(resolve(entry)) })],
     logLevel: "warning",
     metafile,

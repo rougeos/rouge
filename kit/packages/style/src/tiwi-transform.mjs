@@ -53,21 +53,35 @@ export function pickInContext(both, own, ctx) {
   return out;
 }
 
-/** Every class a styled template names, base and variants: for the "no effect" check. */
-function allClassesOf(n) {
-  const out = baseClassesOf(n);
-  const strs = (v) => (v?.type === "Literal" && typeof v.value === "string" ? v.value : v?.type === "TemplateLiteral" && !v.expressions.length ? v.quasis[0].value.cooked ?? "" : null);
+/** The class strings of a styled template's variants, each as its classes. */
+function variantClassesOf(n) {
+  const out = [];
+  const add = (v) => {
+    const text = v?.type === "Literal" && typeof v.value === "string" ? v.value : v?.type === "TemplateLiteral" && !v.expressions.length ? v.quasis[0].value.cooked ?? "" : null;
+    if (text != null) out.push(tokens(text).map((t) => t.cls));
+  };
   for (const e of n.quasi.expressions) {
     if (e.type !== "ObjectExpression") continue;
     for (const p of e.properties) {
       if (p.type !== "Property") continue;
-      const s = strs(p.value);
-      if (s != null) out.push(...tokens(s).map((t) => t.cls));
-      else if (p.value.type === "ObjectExpression") for (const g of p.value.properties) { const t = strs(g.value); if (t != null) out.push(...tokens(t).map((x) => x.cls)); }
+      if (p.value.type === "ObjectExpression") for (const g of p.value.properties) add(g.value);
+      else add(p.value);
     }
   }
   return out;
 }
+
+/**
+ * Whether a class sets nothing alone and changes nothing in any of the lists it is compiled in
+ * (`shadow-red-200` with no shadow, `from-50%` with no gradient): Tailwind would draw nothing
+ * either, so it is a mistake. `res` resolves a list of classes.
+ */
+export function isIdle(cls, lists, res) {
+  const alone = res([cls]);
+  if (Object.keys(alone.style).length || alone.issues.length) return false;
+  return lists.every((list) => eq(res(list).style, res(list.filter((c) => c !== cls)).style));
+}
+export const IDLE = "has no effect: alone and with the classes it is compiled with it sets nothing (a color, a width or a position whose shadow, ring or gradient is missing, or is written in another variant or another string: write them together)";
 
 const defaultIndex = createModuleIndex();
 
@@ -100,8 +114,12 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
   const at = (offset) => ({ file: id, ...lineCol(code, offset) });
   const report = (offset, level, cls, message) => diagnostics.push({ ...at(offset), level, cls, message });
 
-  /** Compiles one class string (absolute offset `start`) in the context `ctx`; returns a token. */
-  const compile = (text, start, ctx, all) => {
+  /**
+   * Compiles one class string (absolute offset `start`) in the context `ctx`; returns a token.
+   * `lists`: for a string of the base, every list its classes are compiled in (the whole base's,
+   * and each variant's after it); a variant's are its own only.
+   */
+  const compile = (text, start, ctx, lists) => {
     const toks = tokens(text);
     if (!toks.length) return null;
     const classes = toks.map((t) => t.cls);
@@ -119,15 +137,8 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
     const both = res([...ctx, ...classes]).style;
     const base = res(ctx).style;
     const style = pickInContext(both, own.style, base);
-    // A class with no effect alone or with every class of the component (`shadow-red-200`
-    // with no shadow anywhere): Tailwind would draw nothing either, so it is a mistake.
     for (const t of toks) {
-      if (inContext.some((i) => i.cls === t.cls)) continue;
-      const alone = res([t.cls]);
-      if (Object.keys(alone.style).length || alone.issues.length) continue;
-      const rest = all.filter((c) => c !== t.cls);
-      if (!Object.keys(pickInContext(res([...rest, t.cls]).style, {}, res(rest).style)).length)
-        report(start + t.at, "error", t.cls, `${t.cls}: has no effect: alone and with this component's other classes it sets nothing (a colour without its shadow, ring or gradient, or the reverse)`);
+      if (!inContext.some((i) => i.cls === t.cls) && isIdle(t.cls, lists ?? [[...ctx, ...classes]], res)) report(start + t.at, "error", t.cls, `${t.cls}: ${IDLE}`);
     }
     const tok = `\u0000${hash}:${n++}`;
     table[tok] = style;
@@ -160,7 +171,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
       }
     }
     const ctx = [...inherited, ...baseClassesOf(node)];
-    const all = [...inherited, ...allClassesOf(node)];
+    const lists = [ctx, ...variantClassesOf(node).map((v) => [...ctx, ...v])];
     if (name) known.set(name, ctx);
     // A base segment is resolved with what comes before it (the base component's classes and the
     // earlier segments); a variant with all of the base.
@@ -170,7 +181,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
       if (!raw.length) continue;
       // The element's span is its raw text (ESTree); check, as parsers differ on this.
       const start = code.slice(q.start, q.start + raw.length) === raw ? q.start : code.indexOf(raw, q.start);
-      const tok = compile(q.value.cooked ?? "", start, [...prior], all);
+      const tok = compile(q.value.cooked ?? "", start, [...prior], lists);
       prior.push(...tokens(q.value.cooked ?? "").map((t) => t.cls));
       s.overwrite(start, start + raw.length, tok ? JSON.stringify(tok).slice(1, -1) : "", { contentOnly: true });
     }
@@ -188,7 +199,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
         if (key === "$defaultVariants") continue;
         if (isStr(p.value)) {
           const { text, start } = strOf(p.value);
-          s.overwrite(p.value.start, p.value.end, JSON.stringify(compile(text, start, ctx, all) ?? ""), { contentOnly: true });
+          s.overwrite(p.value.start, p.value.end, JSON.stringify(compile(text, start, ctx) ?? ""), { contentOnly: true });
         } else if (p.value.type === "ObjectExpression") {
           for (const g of p.value.properties) {
             if (g.type !== "Property" || g.computed || !isStr(g.value)) {
@@ -196,7 +207,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
               continue;
             }
             const { text, start } = strOf(g.value);
-            s.overwrite(g.value.start, g.value.end, JSON.stringify(compile(text, start, ctx, all) ?? ""), { contentOnly: true });
+            s.overwrite(g.value.start, g.value.end, JSON.stringify(compile(text, start, ctx) ?? ""), { contentOnly: true });
           }
         } else report(p.value.start, "error", "", `variant "${key}" is neither a class string nor a group of class strings`);
       }

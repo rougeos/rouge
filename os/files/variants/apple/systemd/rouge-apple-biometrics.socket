@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# /usr/lib/systemd/system/rouge-apple-biometrics.socket
+#
+# Root-only socket for the Apple Silicon Touch ID Varlink service
+# (com.rougeos.Biometrics). Its folder is the socket's alone: never
+# RuntimeDirectory= of the service, which systemd deletes on service stop.
+[Unit]
+Description=Rouge Apple Silicon Biometrics Service (socket)
+
+[Socket]
+ListenStream=/run/rouge-apple-biometrics/socket
+SocketMode=0600
+DirectoryMode=0755
+# One service for all connections; it threads them itself.
+Accept=no
+
+[Install]
+WantedBy=sockets.target

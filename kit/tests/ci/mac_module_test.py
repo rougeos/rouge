@@ -7,7 +7,7 @@ of GitHub and nothing is compiled.
 
     python3 kit/tests/ci/unittest-lines.py ci.mac-module kit/tests/ci/mac_module_test.py
 """
-import hashlib, json, os, platform, re, shutil, subprocess, tempfile, unittest, zipfile
+import hashlib, json, os, platform, pwd, re, shutil, subprocess, tempfile, unittest, zipfile
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEV = os.path.join(KIT, "apps/canvas/dev")
@@ -17,6 +17,7 @@ NODE = "kit_node_host.node"
 GH = """#!/usr/bin/env bash
 # gh api repos/rougeos/rouge/PATH [...]: the file of that name in $ANSWERS, noted in $ANSWERS/asked
 p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
+echo "$HOME" >> "$ANSWERS/homes"
 f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
 exec cat "$f"
 """
@@ -249,6 +250,15 @@ class Fetch(Case):
         self.kept()
         self.assertEqual(self.fetch().returncode, 0)
 
+    def test_fetch_asks_from_the_persons_home(self):
+        # An app of ours gives what it starts another HOME, and `gh` has no sign-in there: a press on
+        # Open Preview in the Tasks app compiled for four minutes instead of fetching.
+        self.kept()
+        self.env["HOME"] = self.build
+        self.assertEqual(self.fetch().returncode, 0)
+        with open(os.path.join(self.answers, "homes")) as f:
+            self.assertEqual(set(f.read().split()), {pwd.getpwuid(os.getuid()).pw_dir})
+
     def test_fetch_none(self):
         json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
         self.refused("kept none")
@@ -473,6 +483,30 @@ echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/
         said = self.build_mac()
         self.assertIn("it waits for 2 builds", said)
         self.assertIn("t1 (compiling, asked 12 min ago), t2 (waiting, asked 1 min ago)", said)
+
+
+class BothSystems(unittest.TestCase):
+    """Every check of kit.yml's macOS job runs on macOS 27 too, as the same step (T1034)."""
+
+    def test_checks_run_on_both_systems(self):
+        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
+        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        steps = first[first.index("- name: Hand the module"):first.index("- name: Keep the renderer build")]
+        steps = re.findall(r"^    - (.*)$", steps, re.M)
+        self.assertGreater(len(steps), 10)
+        self.assertEqual([s for s in steps if not s.startswith("&mac-")], [], "a check has no name to share it by")
+        self.assertEqual(re.findall(r"^    - \*(mac-\S+)$", second, re.M), [s[1:] for s in steps])
+
+    def test_both_run_the_node_we_ship(self):
+        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
+        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        for job, step in (first, "&node"), (second, "*node"):
+            steps = re.findall(r"^    - (.*)$", job, re.M)
+            self.assertEqual(steps[1], step, "Node comes right after the checkout, before a step that runs it")
+        ci = os.path.join(os.path.dirname(WORKFLOW), "..", "..", "kit", "tests", "ci")
+        version = re.search(r"^node_version=(\S+)$", open(os.path.join(ci, "setup-fedora.sh")).read(), re.M).group(1)
+        self.assertIn(f"node-v{version}-darwin-arm64.tar.xz", open(os.path.join(ci, "node-mac")).read(),
+                      "node-mac's sha256 is another version's than the container's Node")
 
 
 class Workflow(unittest.TestCase):

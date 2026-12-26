@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! `rouge-biometrics-apple`: Zero-dependency Apple Silicon Touch ID D-Bus
-//! service (`io.rouge.Biometrics`) speaking directly to Linux 7.4.0's
-//! `/dev/sep-bio` v5 ioctl interface.
+//! `rouge-biometrics-apple`: Root-only Apple Silicon Touch ID Varlink service
+//! (`com.rougeos.Biometrics`) backed directly by Linux 7.4.0's `/dev/sep-bio` v5
+//! ioctl interface and `rouge-peer`.
 
-pub mod auth;
 pub mod backend;
-pub mod biometrics;
-pub mod daemon;
-pub mod dbus;
+pub mod protocol;
+pub mod service;
 pub mod uapi;

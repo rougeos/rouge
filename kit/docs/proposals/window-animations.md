@@ -1,5 +1,8 @@
 # Windows opening and closing: research for a trial page
 
+**State: a study** (T146, 2026-12-18), with a canvas page to try it on. No window has an animation
+from it.
+
 This is the research behind T146, a canvas page on which window open and close animations can be
 tried and tuned. The owner asked for "something inspired by iOS 27 where we have a subtle 3D effect
 where the top of the window arrives first", and for the design to be understood before anything

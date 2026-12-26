@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:51Z
+updated: 2026-12-23T16:44Z
 blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item
 ---
 
@@ -273,3 +273,5 @@ Lean: 1
   - The product's list waits for the review. This task stays open for its item 3 only
 - 2026-12-22T00:51Z assigned: coordinator
 - 2026-12-22T00:51Z blocked: No agent is on it. The mechanism is on main; the one open item is the trial with three real Flathub apps under the ceiling (M9). It waits for a slot after the containers work; the core-apps trial ran two Flathub apps under the ceiling on 2026-12-22 (T288), which is not this item
+- 2026-12-23T16:44Z OS coordinator: item 3. Calculator, Firefox and mpv run on the lab PC's desktop under the ceiling, each with its window.
+  - The Electron app waits for our own file dialog (the portal service, T341): its chooser is what is to be judged, and it is judged once, with the dialog that ships.

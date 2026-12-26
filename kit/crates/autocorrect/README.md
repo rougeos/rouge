@@ -4,9 +4,9 @@ The rule that corrects a typed word, its word lists and their loader (T343, stag
 in [docs/proposals/autocorrect.md](../../docs/proposals/autocorrect.md), the choice of lists in
 [docs/proposals/autocorrect-data.md](../../docs/proposals/autocorrect-data.md) and D216). It
 names no renderer and no dictionary: the caller says which words the user's dictionary accepts.
-In kit that is the renderer's `rune::spell::accepted_in`, a function our fork does not carry yet
-([patches/rune/proposed/spell-accepted-in.patch](../../patches/rune/proposed/spell-accepted-in.patch)).
-Nothing calls this crate yet: a field asks for corrections from stage 3.
+In kit that is the renderer's `rune::spell::accepted_in`, one of our patches
+([patches/rune/spell-accepted-in.patch](../../patches/rune/spell-accepted-in.patch)). The backend
+calls this crate (`crates/backend-rune/src/autocorrect.rs`).
 
 ## The rule
 

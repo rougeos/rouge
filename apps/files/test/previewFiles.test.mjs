@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openRegularFile } from "@rouge-kit/fs";
 import { loadHost } from "@rouge-kit/react/platform";
+import { folderRows } from "../src/folderRows.ts";
 import { FolderCache } from "../src/folderCache.ts";
 
 let native = !!process.env.CI;
@@ -222,4 +223,123 @@ test("Kit opens exact byte names inside a byte-named folder, never a link at the
   await rm(raw);
   fs.symlinkSync(other, raw);
   await assert.rejects(cache.openForQuickLook(path, entry, signal));
+});
+
+const identified = identity => ({ kind: "identified", identity });
+
+test("selection evidence uses only exact listed names and never opens the selected files", async t => {
+  const { cache, path, signal, files } = await fixture(t);
+  const selected = [pdf, "missing", photo];
+  const parent = Uint8Array.of(3);
+  const items = [Uint8Array.of(2), Uint8Array.of(4)];
+  let borrowed;
+  const proof = await cache.observeSelection({ path, selected }, signal, async (handle, names) => {
+    assert.deepEqual(names, [pdf, photo]);
+    borrowed = handle;
+    assert.equal((await handle.stat()).isDirectory(), true);
+    return { directory: identified(parent), entries: items.map(identified) };
+  });
+  assert.deepEqual(proof, { parent, items: [items[0], undefined, items[1]] });
+  assert.equal(borrowed.fd, -1);
+  assert.equal(files.length, 0);
+});
+
+test("an unproven folder or a response of the wrong length cannot identify any selection", async t => {
+  const { cache, path, signal } = await fixture(t);
+  const state = { path, selected: [pdf] };
+  const valid = identified(Uint8Array.of(1));
+  for (const directory of [
+    { kind: "failed", code: "EACCES" }, { kind: "unavailable", reason: "fileSystem" }, identified(new Uint8Array()),
+  ]) {
+    assert.equal(await cache.observeSelection(state, signal, async () => ({ directory, entries: [valid] })), undefined);
+  }
+  for (const entries of [[], [valid, valid]]) {
+    assert.equal(await cache.observeSelection(state, signal, async () => ({ directory: valid, entries })), undefined);
+  }
+});
+
+test("a missing or unproven entry does not shift identities onto another name", async t => {
+  const { cache, path, signal } = await fixture(t);
+  const selected = [pdf, "gone", "note", photo];
+  const parent = Uint8Array.of(1);
+  const same = Uint8Array.of(0, 255, 1);
+  for (const unknown of [
+    { kind: "missing" }, { kind: "unavailable", reason: "otherMount" },
+    { kind: "invalidName" }, { kind: "failed", code: "EIO" },
+  ]) {
+    const result = await cache.observeSelection({ path, selected }, signal, async (_, names) => {
+      assert.deepEqual(names, [pdf, "note", photo]);
+      return { directory: identified(parent), entries: [identified(same), unknown, identified(same)] };
+    });
+    assert.deepEqual(result, { parent, items: [same, undefined, undefined, same] });
+  }
+});
+
+test("repeated identity checks do not scan or reorder the prepared listing", async t => {
+  const { cache, path, signal } = await fixture(t);
+  const listing = cache.get(path);
+  const previous = folderRows(listing, "descending", "");
+  const entries = listing.entries;
+  let reads = 0;
+  Object.defineProperty(listing, "entries", { get() { reads++; return entries; } });
+  for (const name of [pdf, photo, pdf]) {
+    const identify = t.mock.fn(async () => ({
+      directory: identified(Uint8Array.of(1)), entries: [{ kind: "missing" }],
+    }));
+    await cache.observeSelection({ path, selected: [name] }, signal, identify);
+    assert.deepEqual(identify.mock.calls[0].arguments[1], [name]);
+  }
+  assert.equal(reads, 0);
+  assert.equal(folderRows(listing, "descending", ""), previous);
+});
+
+test("a replacement before identity capture invalidates the listing even before a watch event", async t => {
+  const { cache, path, signal, dir } = await fixture(t);
+  await rename(join(dir, photo), join(dir, "elsewhere"));
+  await writeFile(join(dir, photo), "replacement");
+  await utimes(dir, 1, 1);
+  const identify = t.mock.fn();
+  assert.equal(await cache.observeSelection({ path, selected: [photo] }, signal, identify), undefined);
+  assert.equal(identify.mock.callCount(), 0);
+});
+
+for (const change of ["same name", "parent", "cancel", "close"]) {
+  test(`a change during identity capture drops the result and closes the directory: ${change}`, async t => {
+    const { cache, path, dir, files } = await fixture(t);
+    const cancel = new AbortController();
+    let borrowed;
+    const result = await cache.observeSelection({ path, selected: [pdf] }, cancel.signal, async handle => {
+      borrowed = handle;
+      if (change === "parent") {
+        await rename(dir, dir + "-old");
+        await mkdir(dir);
+        await writeFile(join(dir, pdf), "new");
+      } else if (change === "same name") {
+        await rename(join(dir, pdf), join(dir, "elsewhere"));
+        await writeFile(join(dir, pdf), "new");
+        await utimes(dir, 1, 1);
+      } else if (change === "cancel") {
+        cancel.abort();
+      } else {
+        cache.close();
+      }
+      return { directory: identified(Uint8Array.of(1)), entries: [identified(Uint8Array.of(2))] };
+    });
+    assert.equal(result, undefined);
+    assert.equal(borrowed.fd, -1);
+    assert.equal(files.length, 0);
+  });
+}
+
+test("selection uses the byte key beside its literal escape", { skip: process.platform !== "linux" }, async t => {
+  const { cache, path, signal, dir, refresh } = await fixture(t);
+  await writeFile(Buffer.concat([Buffer.from(dir + "/"), Buffer.of(255)]), "");
+  await writeFile(join(dir, "\\xFF"), "");
+  await refresh(null);
+  let observed;
+  await cache.observeSelection({ path, selected: ["\0ff", "\\xFF"] }, signal, async (_, names) => {
+    observed = names;
+    return { directory: identified(Uint8Array.of(1)), entries: names.map(() => ({ kind: "missing" })) };
+  });
+  assert.deepEqual(observed, [Buffer.of(255), "\\xFF"]);
 });

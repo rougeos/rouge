@@ -1,0 +1,422 @@
+# Open and Save for another app: what passes between this service and Files
+
+The design page of T935. An app asks to open or save a file, this service takes the request, Files shows the dialog, and the answer goes back. **This service's half is built** (`src/bus.rs`, `src/dialogs.rs` and `src/dialogs/`) and checked with a stand-in for Files (section 10). Files' half is not, and the image does not offer the dialogs yet. Apps, the kit coordinator, T625's agent and both outside readers have read this page; their findings are worked in.
+
+It builds on [kit/docs/proposals/file-dialogs.md](../../../kit/docs/proposals/file-dialogs.md) (T625), and does not repeat it: why this service stands in between (its sections 1 and 2; the owner's choice, D521), how a hung Files is told from a slow person (4), and how the dialog is tied to the asking window (7). Here: the messages, their limits, who may send them, how a file is handed over, and what the app learns.
+
+How sure each statement is:
+
+- **Decided**: by the owner or a coordinator, with the reference.
+- **Read**: in the source of the portal's front end at the image's version (xdg-desktop-portal 1.22.1), or of the toolkit named. Not tried.
+- **Tried**: seen on 2026-12-23 with a real front end and stand-ins (section 9 of the page above).
+- Everything else is **proposed** here.
+
+## 1. A request, from end to end
+
+1. The app calls `OpenFile`, `SaveFile` or `SaveFiles` on the portal's front end. A sandboxed app has no other way.
+2. The front end calls the same method on this service, with a path that stands for the request.
+3. The service checks the caller and the limits, records the request, and has the bus start Files if it does not run. It waits for Files' name.
+4. It calls `Choose` on Files. Files shows a dialog and answers when the person is done. There is no time limit on the person.
+5. Files answers with the open folder and the items chosen in it. The service looks at each item once more.
+6. The service answers the front end with addresses. The front end gives the app access to them.
+
+The service draws nothing, reads none of the person's files, and gives no access itself.
+
+## 2. What the front end does by itself
+
+Read, unless it says otherwise. These shape the rest.
+
+| What it does | What follows for us |
+| --- | --- |
+| It takes **addresses** (`file:`) from the service, never descriptors | The service hands over the kernel's own path, with every byte that an address cannot hold written as `%` and two digits |
+| A file it cannot open or register is left out, and the app is still told "done" (0) | The service checks first that the person can read each one. For `SaveFiles` the names and the answers would no longer match: so it is not offered (section 4) |
+| With `writable` left out, it gives the right to write | The service always says it for an Open |
+| If a file is to be writable and the person cannot write it, registering it fails | `writable` is said only when the person can write every file chosen |
+| For a save it always gives the right to write, and to read | An app that replaces a file can read what was in it |
+| It turns an app's own path into the real one for `current_folder` and `current_file`. Any other path goes through as the app wrote it | Where a dialog begins can be the app's idea, in any folder. So Files shows the whole place of a save (section 4) |
+| Byte texts (`current_folder`, `current_file`, `files`) end with a zero byte | It is taken off before anything is measured or compared |
+| The app's `Close` waits for this service's answer | `Close` is answered at once, whatever Files does |
+| It asks Flatpak about each file, one after another, before it answers the app | Many files take time after the person has confirmed: to be measured, and the reason for a limit |
+
+## 3. Who may ask
+
+**This service's `FileChooser` interface** answers one caller: the connection that owns `org.freedesktop.portal.Desktop` at that moment. Anyone else gets the error for an interface that is not there. The same holds for `Close` on a request, which is another interface at another path.
+
+- **This is decided where a message is read from the bus,** before it can wait in the dialogs' queue. The same holds for answers: only one that is waited for, from the connection that was asked or from the bus itself, comes in. So nobody else can fill that queue, and hold up the other interfaces with it.
+
+- A sandboxed app cannot send to this name at all: the permission ceiling keeps the `org.freedesktop.impl.portal` names from it.
+- The check keeps mistakes out. It does not hold against a program of the person's outside a sandbox, and nothing here can: such a program can read the person's files without asking. The rule is [os/docs/service.md](../../../os/docs/service.md)'s, "Who is calling".
+- **A request belongs to that one connection.** When it goes away, all its requests end (section 6). A new front end cannot answer for the old one.
+- **A change to the older page:** it also asks for the front end's own unit. A program of the person can put itself in any unit's group (measured, same page), so that check would promise more than it holds.
+
+**Files' interface** answers one caller too: the owner of this service's name. The framework also refuses a sandboxed caller, as it does for launches.
+
+**Which app asks** is the front end's word. For a sandboxed app it is reliable. An app outside a sandbox can claim any id, and may have none; the dialog then names no app. The id is one plain name: with a slash, a zero byte, or as `.` or `..` it counts as none.
+
+## 4. The messages to Files
+
+Files' own bus name, `com.rougeos.Files`, at `/com/rougeos/Files`, the interface `com.rougeos.FileDialogs1`:
+
+```
+Choose (s id, s kind, a{sv} request) -> (s outcome, a{sv} answer)
+Close  (s id)
+Alive  () -> (a(su) requests)
+```
+
+- **`Choose`** is answered when the person is done, or when Files cannot go on. It opens no ordinary window and is no launch.
+- **`Close`** takes the dialog away, or keeps it from appearing. Answered at once, also for an id that is not known.
+- **`Alive`** gives every request that Files has been sent and has not answered, and for each a number: where it is.
+  - 0: Files prepares the dialog. Nothing is on the screen yet, or Files has not begun.
+  - 1: the person has the dialog. Its first picture is on the screen, and it is up. That stays so while it reads a folder, matches a filter, or `pinChoice` compares: the person can cancel.
+  - 2: Files hands over. The dialog has closed, and the answer is on its way. If it was not taken and the dialog comes back, it is 1 again.
+  - Files' own code says only whether the person has the dialog. The framework's half says 2 for a no once `pinChoice` was called for the request, or once it has said 1 for it. One word for "not yet" and "not any more" hid a dialog that was confirmed between two questions (found by an outside reader).
+  - The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests. When that code breaks off, the framework's half answers with what it knows itself.
+- **The id** is text that is never used twice: a random part made when the service starts, and a number. Files compares it whole and reads nothing in it.
+
+**None of the three starts Files.** The service has the bus start it first and waits until it owns its name. So a request that is closed while Files starts was never sent. Files is then one connection, the name's owner at that moment, and every message of the request goes to that connection, marked not to start anything.
+
+**If the name gets another owner, or none, that Files has ended,** also when its connection stays:
+
+- What it has gets 2 seconds, for an answer that is on its way. Then it ends with an error, and that connection gets the `Close`.
+- Meanwhile only that connection counts for it. What the next Files answers to `Alive` says nothing about it.
+- A request whose dialog the person had is not handed on to the next Files.
+
+**All three go out on one connection, in order,** so Files never gets a `Close` before its request. For that to help, the framework's half records a request as it takes `Choose` off the bus, before it queues or passes on anything.
+
+**`Close` ends the call too.** The framework's half answers the waiting `Choose` at once, by itself, and takes the hold off the asking window, also when Files' own code answers nothing any more. It does the same when this service's name goes away.
+
+### The request
+
+`kind` is `open`, `save` or `saveSeveral`. A key that does not apply, or that the app did not give, is left out.
+
+| Key | Type | Kinds | What it is | Limit |
+| --- | --- | --- | --- | --- |
+| `app` | `s` | all | the asking app's id | 255 bytes |
+| `parent` | `s` | all | the asking window's handle, `wayland:...`, as it came | 256 bytes; any other form is left out |
+| `modal` | `b` | all | whether the dialog holds the asking window; yes when left out | |
+| `title`, `accept` | `s` | all | the app's own words; in `accept` without the mark (`_`) before a key's letter | cleaned, and cut at 256 bytes |
+| `folder` | `ay` | open, save | where to begin. A hint: it may be missing | 4,095 bytes, or left out |
+| `picks` | `s` | open | `files` or `folders` | |
+| `several` | `b` | open | whether more than one may be chosen; no when left out | |
+| `filters` | `a(sa(us))` | open, save | as the portal has them: a name, then patterns (0) and MIME types (1) | 256 filters, 2,048 entries in all, 255 bytes an entry; each filter's name cleaned, and cut at 256 bytes |
+| `filter` | `u` | open, save | which filter to begin with: its place in `filters`, counted from 0 | |
+| `name` | `s` | save | the suggested name. The portal has it as text only | one name, 255 bytes, or left out |
+| `file` | `ay` | save | the file that is being saved again | 4,095 bytes, or left out |
+| `names` | `aay` | saveSeveral | the names the app wants to save | 1 to 1,000, each one name of at most 255 bytes, none twice |
+
+- **Byte texts** lose one zero byte at their end, if they have it, before anything else. The limits count what is left, and a zero byte anywhere else makes it wrong.
+- **One name** is not empty, not `.` or `..`, and holds no slash and no zero byte.
+- **Texts are cleaned** before they are sent: no line breaks, no control characters, nothing that turns the direction of writing around. They are shown as the app's words.
+- **What is only a hint is left out** when it is wrong. What the request cannot do without (`filters`, `names`) ends the request when it is past its limit.
+- **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, and filters as a word of their own. The framework's half answers `NotSupported` to anything else, a kind or a key it does not know included, before Files' code sees the request. A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one item, and an answer with one is right. So where Files cannot show several, of files or of folders, it gets the request without that word. Files and the service can also be of different versions.
+- **Filters have to be in the first version.** Most apps send them, so until Files can show them, most requests are refused. An empty list is no filter. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked. Matching a pattern takes at most its length times the name's (T940, T942): no pattern can hold Files up.
+- **Which filter comes first:** the one in `filter`. Left out: the first of the list. An app may name one filter and send an empty list, to apply that one always: it then goes to Files as a list of one, with `filter` 0. One that is not in the app's own list is left out (the front end refuses such an app already; read).
+- **A name that is not text** can come in `file` and in `names`, which are bytes. In a Save dialog whose field holds text only, such a file leaves the field empty, in the right folder: the person types a name, and nothing is saved under a changed name unseen. `saveSeveral` has to carry the bytes.
+- **The app's extra menus** (`choices`) are not sent. The service answers each with the value the app wants to begin with; if it names none, with the first of its list; for a check mark, which has no list, with `false`.
+- **Several names to save (`SaveFiles`) are not offered at first** (decided, the kit coordinator): the front end can lose which answer belongs to which name (section 2). The service ends such a request at once. When it comes, the folder that the app names in it is dropped, for every app.
+- **The whole place of a save is on the screen**, before the person confirms, when the app named the folder (decided, the kit coordinator). A name alone does not say that a file would go to a folder of settings.
+- **No key and no click confirms in the first 500 ms** (decided, the kit coordinator) after the dialog is shown, and again after it gets the keyboard without a press on it. A key that was already down does not count. Otherwise an app could wait for a Return in its own window, ask, and have the next Return confirm a dialog nobody has seen.
+- **The arguments of a message are at most 512 KB,** whatever the single limits add up to. Both halves refuse more.
+  - This service takes 511 KB from the front end, for what it adds itself (the id, and some words) must fit too.
+  - It measures a message where it is read from the bus, by the length in its first 16 bytes. A longer one is read past without being kept, and gets an error. Our bus library would hold up to 128 MB first (read), and it lets us put that reading in its place (read).
+  - The header has the same limit by itself. Past it nobody can be answered, for the header says who asked.
+- **The answer to the front end has no such limit.** It can be some 13 MB: 1,000 addresses, in which each byte of a path can be three.
+
+### The answer
+
+`outcome` is `chosen` or `canceled`. With `chosen`:
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `folders` | `ah` | the folders the items are in, each held open (`O_PATH`: it leads to the folder, and lists nothing). **One** at first; never more than 16, which is what our bus carries in one message |
+| `items` | `a(uayutt)` | for each item: which folder, its name, what is there, and its device and inode |
+| `filter` | `u` | the filter that was in use, counted as in the request. Left out if the request had none, or if it is not one of them |
+
+- **The order** of the items is the order in which the app gets them.
+- **An empty name** is the folder itself. It is right only where folders were asked for.
+- **What is there:** 0, nothing yet; 1, the item that device and inode name; 2, an item on a file system whose numbers name nothing for long (FAT, exFAT, some network folders). For 0 and 2 the numbers are 0. The service takes a 2 only where the file system is not one of those with lasting numbers (btrfs, ext4, XFS, tmpfs). One that does not say what it is counts as one of those.
+- **At most 1,000 items.** The dialog has to say so before the person confirms.
+- **An answer that breaks one of these rules** ends the request with an error. A `filter` past the end of the list is only passed over.
+
+| Kind | Items |
+| --- | --- |
+| `open`, files | one, or several if the request allows it; all are plain files |
+| `open`, folders | the same with folders |
+| `save` | exactly one. Not there yet, or a plain file that the person has agreed to replace |
+| `saveSeveral` (later) | one for each of `names`, in the same order and in one folder. Files may have changed a name; no two are the same, also when capitals are not counted. For each one that is there already, the person has agreed to replace it |
+
+**Why a folder is sent open, and the items in it by number.** A name alone can come to mean another file. An open folder cannot come to mean another folder. An open descriptor for each item would say which file is meant, but a message on our bus carries 16 (its default; to be read on the image), and a person can choose more pictures than that.
+
+Device and inode are **a check against a mistake, and no proof**: ext4, XFS and tmpfs give a number again at once to the next file. They only cover the moment between Files and this service. What proves an item over the time a person takes is compared before that, in Files (section 5).
+
+**Errors** of `Choose`, each `com.rougeos.FileDialogs1.Error.` and:
+
+| | Said by | What the service does |
+| --- | --- | --- |
+| `NotSupported` | the framework's half, before Files' code sees anything | the request ends |
+| `Ending` | the framework's half, when Files is quitting and has not begun with the request. Once it has, it is `Failed`: a person who quits Files does not want it back | waits until that Files is gone, starts the next one and sends it the request, within the same 30 seconds |
+| `Failed` | either half, for everything else | the request ends |
+
+The asking app is told the same for all that end it. The log says which one it was.
+
+### For Apps
+
+- **Several items** are one ordered list. The first version needs one folder only. More than one is there for a list that shows files of several folders, such as recent files or a search.
+- **Several names to save** are a request of their own, `saveSeveral`, with one folder for all of them, and come later.
+- **A folder itself, or one selected in it:** both are one item (the empty name, or the folder's name). Which of the two the button means is the dialog's to make clear.
+- **Files gives no descriptor.** It gives the framework's half the folder, the names and what it knew of each item, byte for byte; that half opens the folder, compares, and sends.
+- **The types** that Files' code uses are in the older page, section 3 (T625).
+
+## 5. How a chosen file is handed over
+
+**In Files, while the dialog is still open.** Files asks for what proves an item (`identifyEntries`) as its row is selected, and never first at the confirmation. When the person confirms, it hands the folder, the names and those identities to the framework's half (`pinChoice`). That half opens the folder anew, compares, and says which items are now another file or gone, **before the dialog closes**. Whether Files then stops or goes on with what is there now is the owner's to say (T929); the messages are the same either way.
+
+| What | Who has it | From | Until |
+| --- | --- | --- | --- |
+| The identity of the shown folder and of each selected item | Files | the item is selected | it is no longer selected, or the dialog closes |
+| The choice: the open folder; for each item its name, device and inode | the framework's half | `pinChoice` has compared | the answer is sent, a new choice takes its place, Files gives it back, the request ends, or `choose` settles without it |
+| The same, from the message | this service | the answer comes | the look ends |
+
+- **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
+- **A new name that is there by now** counts as changed.
+- **`pinChoice` has the look's times** (below), counted in the same steps: 5 seconds in which it got no further, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
+- **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
+- **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
+- **From the selection on, and not before** (decided, the kit coordinator): what a person chose is what they selected, not what was drawn before that. Taking the identity of every row as the folder is listed would cover that time too. It is done only if a folder of 10,000 rows shows that it costs nothing one can see.
+
+**In the service, when the answer comes.** It asks the kernel for the folder's real path. Then it looks at each item through the open folder, following no link:
+
+- What Files sent open is a folder, has not been deleted, and the path leads to it.
+- The item is a plain file, or a folder where folders were asked for, with the device and inode that Files gave, if it gave any. For a new name: nothing is there.
+- The person can read it. For a save, the person can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
+- The number of items fits the request.
+
+**A folder that is moved in this moment** is still the folder the person chose, and the file belongs in it. So the app gets the place it has now, and that is no error (accepted; asked by an outside reader).
+
+If one of these fails, the whole request ends with an error. An answer is never given in part.
+
+**A link is never what is chosen.** A program that can write in a folder can put a link there that is named like a document and leads to a file it may not read itself. So:
+
+- **A link to a file** cannot be chosen in the first version. Its row is there and disabled, in an Open and in a Save, and its name cannot be replaced by a save.
+- **A link to a folder** is a row like any other, and to open it walks into the real folder (decided, the kit coordinator; T947). The dialog then shows that folder's name and place, and what is chosen there is an ordinary item of it. With such a link alone selected, the dialog's button walks in too; with several rows and a link among them it is disabled. So a link is never in an answer.
+- **Still to build** (Apps): today the list knows only that a row is a link, not what it leads to. Until it does, no link is chosen or walked through. `pinChoice` and the look refuse a link in any case.
+
+**How the look is made:**
+
+- **It runs on a thread of its own,** and so does every other question to a disk. If no thread can be had, the request ends with an error; nothing else does.
+- **It ends after 5 seconds in which it got no further,** and after 30 in all. The folder is one step, and then each item. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
+- **One look at a time for one mount,** and four in all. The mount's number is read from the kernel, without asking the disk. The next one waits its turn, as long as the one before it gets on; its own 30 seconds run meanwhile. When that one stands still for 5 seconds, what waits behind it ends too, and from then on every further look there ends at once with an error, until the disk answers.
+- **When all four stand still, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
+- **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, on a thread of its own. No entry: the app has not said it. An entry that cannot be read: reading only. The same when four others are being read at that moment.
+- **A choice waits for the entry, one second at most** after its look, and is then given for reading only. Without that wait an app got its file to read only for no reason, when the answer overtook the reading (seen once, on a busy machine). Nothing waits where the entry decides nothing: a save, or a file the person cannot write.
+
+**Folders are off at first,** until the owner has said what an app may do with one (section 11). When they come, some are never given to an app, whatever the answer (decided, the kit coordinator): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
+
+**The front end** then gives the app access, by folder and name (read). That is what lets an editor save by putting a new file in the old one's place.
+
+**Sandboxed apps wait for the front end's last step.** It is the base system's part (T341), and has to be shown on the image before they are served.
+
+### How long each descriptor lives
+
+| | Opened by | Closed |
+| --- | --- | --- |
+| The folder, in the framework's half | `pinChoice`, as the person confirms | as in the table above |
+| The copy in the service | the bus | when the look ends: 30 seconds at most, or when a disk that did not answer does |
+| The copy in an answer that comes too late | the bus | as the message is dropped, unread |
+
+- Nothing is held open for this while the person chooses. So a request that is canceled, closed or lost leaves no descriptor behind.
+- The app never gets a descriptor of ours.
+- If a descriptor cannot be sent, the request fails like any other.
+
+## 6. The life of a request
+
+The service keeps one record for each request, in one place, changed by one task. A request ends once: whatever comes after that is dropped.
+
+| | Files is not ready | Files is at work on it | The person has the dialog | The answer is looked at |
+| --- | --- | --- | --- | --- |
+| **The app closes it, or ends** | ends; nothing is ever sent | ends | ends | ends; the answer is dropped |
+| **The front end goes away** | the same | the same | the same | the same |
+| **Files: chosen** | | the look begins | the look begins | |
+| **Files: canceled** | | ends, with 1 | ends, with 1 | |
+| **Files: `NotSupported`, `Failed`, an answer that breaks a rule, any other error of the bus** | | error | error | |
+| **Files: `Ending`** | | back to "not ready" | error | |
+| **Files ends** | error, unless it is the old one that was ending | error | error | goes on: the folder is held open |
+| **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
+| **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
+| **The look before it at the same disk stands still** | | | | error, at once |
+| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error. Then 1 s for the app's entry: reading only |
+
+**When a request ends, all of it goes:** the front end's call is answered, the waiting `Choose` is given up, descriptors are closed, and the request's path is free again. If Files had it and did not end it itself, Files gets `Close`.
+
+**Files is ready** when it has answered `Alive` for the first time, not when it has its name. If the bus says at once that it cannot start Files, the request ends at once.
+
+**After `Ending`,** the service notes which connection said it and waits until that one has lost the name. Only then does it have the bus start Files: earlier, the bus would find the old one still there and start nothing. The answer and the loss of the name can come in either order.
+
+**`Ending` can be said to `Alive` too,** by a Files that quits with the question open. It counts the same for what waits, and what Files has gets answers of its own. Any other error to `Alive` from a Files that has said `Ending` ends nothing.
+
+**It is not waited for without end.** One that still has its name after 5 seconds is asked again: a person can take back that they quit it.
+
+**A Files that hangs** is known as such from the 15 seconds until it answers any `Alive`, or until another Files has the name. For one that has never answered, still starting, it is 30 seconds.
+
+- The last question stays open, also when no request waits. Its answer clears the mark.
+- A new request meanwhile sends nothing but that question, if none is open, and ends after 2 seconds without an answer. So nothing piles up in Files.
+
+**And in every state:**
+
+- **The bus calls `Choose` and `Alive` carry no time limit,** and that is said in the code: bus libraries commonly end a call after 25 seconds by themselves. What ends a request is this table alone.
+- **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits.
+- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 17 of them at most, and an answer to one counts for those before it.
+- **The 10 seconds begin** when the service first hears a 2, whatever it heard before.
+- **`Close` goes to the connection that has the request,** also when Files' name is another one's by now.
+- **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
+- **The front end's call is always answered,** also after `Close`, so that nothing waits there.
+- **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once. So two names that a program outside a sandbox makes up can fill all 16: accepted, for the person sees the dialogs.
+- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
+- **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
+- **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
+- **A bus that takes nothing for 10 seconds** ends this program, and it is started again. Until then nothing of it could go on: no answer, no end, no question.
+- **The other interfaces go on.** This one has its own task and its own state, and shares no lock with the settings portal. All that waits (Files, the disk) is off the thread that answers. That is one thread, as today.
+
+## 7. When it ends without a file
+
+| | The app is told | The person sees |
+| --- | --- | --- |
+| The person cancels or closes the dialog | 1 | the dialog closes |
+| Files hangs | 2, after 20 s at most: 15 s from the next question | the dialog stays until Files goes on or is quit |
+| Files crashes | 2, at once | the dialog disappears |
+| Files does not start, or shows no dialog | 2, after 30 s at most | nothing ever appears |
+| The chosen file cannot be handed over | 2 | the dialog has closed already |
+| Too many or too many at once, or a request that breaks a rule or is not served | 2, at once | nothing |
+
+**The app is told, and most apps will not say so.** The portal has one number for all of this, 2, and no room for a reason. GTK 3, GTK 4, Qt 6 and Firefox each treat 2 exactly as a cancel (read in their sources, 2026-12-23): GTK 4 even reports "Dismissed by user". So D504's "an error, not silence" holds on the bus and not on the screen.
+
+**Proposed: the desktop says it itself**, in one short notice that names the app and what to do: "Firefox asked for a file, but Files is not responding. Try again." It is shown for every row above but the first and the last: never for what an app can bring about by itself. There is one at a time, and no second one about the same app within a minute. This is a question for the owner (section 11). Until there is something to show it with, it is a line in the journal.
+
+## 8. What an app learns, and what it keeps
+
+**A sandboxed app that gets a file:**
+
+- It gets a path of its own, such as `/run/user/1000/doc/1a2b3c4d/Report.pdf`. It sees that file's name, and nothing else of its folder.
+- **It can find out the real path** (read): the front end's document store tells an app the full path of each file it was given. So the app learns the names of the folders above it, the person's account name among them. Nothing in this service can keep that back.
+- If the app may see the folder anyway, it gets the plain path.
+- For a save, it gets the name the person settled on. If that replaces a file, it can read the old one first.
+- It gets the filter in use, as it sent it, letter for letter: apps compare it with their own. The cleaned name is for the screen alone. It also gets a value for each of its own extra menus, the one it wanted to begin with.
+
+**When a cancel is too late** (read): once the service has answered the front end, the app gets the access, also if it closes the request in the same moment. The person has confirmed by then. Before that, a close wins, and nothing is given.
+
+**It keeps the access** (read): through a restart of the app and of the machine, until somebody takes it back. Nothing in the desktop shows or takes back such access today.
+
+**What it is not told:**
+
+- why a request ended, beyond "canceled" or "ended";
+- whether the folder or file it suggested exists;
+- what the person looked at, tried, or left out.
+
+**An app outside a sandbox** gets the plain path, and could read the file anyway.
+
+## 9. Threats
+
+- **What this service can do that the asking app cannot:** make the front end give the app a file. So it answers only with what Files sent for that one request, looked at once more, and only while the request is open.
+- **What the asking app controls:** every value in the request's table, and when it closes. All are bounded, before and after they are read; texts are cleaned; none goes into the log. None is used as a path here: `folder` and `file` go to Files as hints.
+- **An app that asks again and again** is slowed (section 6), and can still show dialogs without end. Each one names the app, and quitting the app ends them.
+- **An app that leads the person to a wrong place:** a dialog that opens in a folder of settings with a name filled in, or that takes a Return meant for the app. Against it: the whole place is shown, and nothing confirms in the first 500 ms.
+- **An app that closes a request as the person confirms** gets nothing if the close comes before the service's answer (section 8).
+- **An answer for another request.** The bus ties each answer to its call. That the choice in it is this request's own is held by the framework's half: a choice belongs to the request it was made for, and is refused in any other.
+- **What Files controls:** which files are given. Files runs as the person and can read all of them, so it is trusted with the choice. The look (section 5) holds it to the request's kind and number, and keeps a mistake in it from giving more than one confirmed choice.
+- **Another program in the chosen folder** can replace the item before the look. Where the numbers show it, the request ends with an error. Where a file system gives none that last, or has given a number again, it is not seen.
+- **When it cannot tell** (the look fails, the caller's connection cannot be matched): no.
+
+**Who can hold up whom:**
+
+- **All of it is read from one connection.** A flood of any kind slows down every caller, and stops none (measured, section 10).
+- **At most 32 messages** wait for the dialogs' task, all of them the front end's, the bus's, or Files' answers (section 3). Past them nothing more is read from the bus until it has caught up. It waits for nothing itself but the bus.
+
+## 10. Checks
+
+**The service's half, with a stand-in for Files and the real front end** (`test/dialogs.py`, and the unit tests beside the code). What is not covered yet is said behind the list.
+
+- Open one file and several; save a new name and over a file. Later a folder, the shown folder itself, and several names. The app gets exactly these, in order.
+- Names of files and of folders that are not text, with spaces, `%`, `#` and `?`, and of 255 bytes. A folder's path of 4,095 bytes. Each with a zero byte at its end, without it, and with one in the middle.
+- Canceled; closed before Files runs, while it starts, before it has registered (as the very last request), with the dialog up, at the same moment as the confirmation, during the look, and right behind the request. The same path used again at once: the second request succeeds.
+- The front end ends, and another takes its name, in each column of section 6.
+- Two requests that look the same, at the same time, with different choices: each app gets its own.
+- The extra menus: a first value that is not the first of its list, and a check mark with no list. A filter with a name too long for the screen, and one filter with an empty list: both come back as they were sent.
+- A dialog shown just before the 30 seconds end: it stays.
+- A Files that hangs, crashes, never starts, never shows the dialog, never ends handing over, loses one request of two, or never settles after a `Close`. One that hangs just before a `Close`: the asking window is free again. The next request works, also after a hang that ended while no request waited.
+- Below the bus library: a Files that answers twice, late, or to another call.
+- An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
+- A file the person cannot write, a new name in a folder they cannot write, a file they may use only through a group, and an app that only shows files.
+- An item that has changed: no choice comes back, and the dialog stays. Two choices, one after the other, in one dialog: the first folder is closed at once, and a late result of the first is not sent.
+- A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
+- A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
+- A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
+- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry: the choice waits a second, and is given to read only. With Files gone meanwhile it is given too, and closed meanwhile it ends at once. A slow one that holds it for 0.3 seconds: the file is given to write. Then they answer again, and are served.
+- 1,000 files in a folder that answers slowly: they arrive.
+- **A flood,** in the real unit: messages of 50 MB, and requests that are closed at once, as fast as they go. Another app's request goes through, and memory, threads and descriptors stay within the unit's limits.
+- A request that stays open past 25 seconds, and past two minutes.
+- The settings portal answers as fast as before during all of it. No descriptor, no open call and no thread is left at the end, but for a look at a disk that is still dead.
+- Each check is seen to fail with its cause put in.
+
+**Both halves together, with no display** (`test/dialogs.py --files`, the step `framework`): one file and several, a save under a new name and over a file, a folder whose name is no text, a filter, a cancel and a `Close`. A folder asked for, which Files does not serve. A file replaced after `pinChoice` has compared it and before the look. The service ends with two dialogs open and is started again. Files stands still and goes on, and Files is killed.
+
+**Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
+
+**With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
+
+- **The front end goes by the two files alone.** With the dialogs named it offers them, and its start does not start Files. The first request does.
+- **An app in a sandbox** (bubblewrap, with what Flatpak writes about it) opened two files, wrote to one, and saved under a new name and over a file. It saw nothing else of the folder. A file the person cannot write it could only read. 1,000 files took 0.9 s, the reading included.
+- **A GTK 4 app outside a sandbox** asks for our dialogs by itself, with no setting, as soon as they are named. Until then it shows its own. Told to use portals only, as it does in a sandbox, it showed nothing at all until then, and no error either.
+- **Named, and no Files:** the app hears 2 at once. **Named, and a Files that does not serve them:** nothing appears for 30 seconds, then 2. GTK shows no dialog of its own in either case.
+
+So the two lines go into the image in the same change as a Files that serves the dialogs, and never before it.
+
+**What an installed app does until then** (tried on 2026-12-23 with published Flatpak apps on hosted machines: Flatpak 1.18.6 as released, the front end 1.22.1, access to the home folder taken away). First with the two files as the image has them, `FileChooser` not named:
+
+| | At Open and at Save, the person sees | In the app's log |
+| --- | --- | --- |
+| **GTK 4** (Text Editor) | nothing: no dialog and no error | nothing about it |
+| **Qt 6** (KWrite) | Qt's own dialog, on the sandbox's empty home folder. A file saved there is gone once the app has ended | one line: the version of `FileChooser` could not be read |
+| **GTK 3** (gedit) | its own dialog, the same empty folder and the same loss | nothing about it |
+| **GTK 3 through `GtkFileChooserNative`** (a few lines of our own in gedit's sandbox) | nothing. The program then aborts on an assertion in GTK: when it lets go of the dialog, by GTK's source | the assertion |
+
+Then with `FileChooser` named in both, and a stand-in for Files that chooses:
+
+- Text Editor and KWrite open the chosen file and save in Documents. The lines through `GtkFileChooserNative` are given both files.
+- **gedit still shows its own dialog, and what it saves is still lost.** It never asks the portal, so serving the dialogs does not repair such an app. A clean exit loses the file as a forced stop does: closed by its own button, gedit ended with code 0, and the file was neither in the home folder nor in a new start of the app (three times each). What the system does with a file that an app writes in its sandbox's home is open, and is the base system's. How many published apps do as gedit does was not counted.
+
+Not covered by this trial: the image, whose Flatpak has patches of ours and a permission ceiling; our compositor (it ran in another one); x86_64; the real Files. Text Editor and KWrite were ended with `flatpak kill` alone.
+
+**Only the image can show:** Flatpak's own proxy and the permission ceiling in between (the ceiling of the TEST image lists `FileChooser` already), this service within its unit, and Files started by its own.
+
+**With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. One app that does not ask the portal, such as gedit: what becomes of a file it saves. The cases of the older page's section 9 for the asking window come with T664.
+
+**On the image, before the dialogs are offered:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries. Tried in a Linux machine of ours, not yet on the image, with the program confined by its unit's lines (2026-12-23):
+
+- The path and the rights are the person's: what they can write is found writable, though the service's own view of the home folder is read-only. A file they may use only through a group, too, and one mounted after the service started.
+- **With `PrivateTmp=yes` no file in `/tmp` could be given:** the service has another folder of that name. So the line is out of the unit. The folder is still read-only for the service.
+
+**To measure, each part by itself** (decided, the kit coordinator): starting Files, preparing the dialog, handing over, the look, the front end's part, the delivery. For 1, 100, 1,000 and 3,000 files. A photo app's whole folder and Mail with five drafts are the cases for the limits. And what one waiting request costs at rest.
+
+## 11. Open
+
+| | Whose | Lean |
+| --- | --- | --- |
+| **A folder that a person picks for an app:** what may the app do with what is in it? D239 left it open, and D190 allows folders through this dialog. Off until this is answered | the owner | Read and save everything in it, as with a file. The folders of section 5 are never given |
+| **Who says that a dialog failed,** as most apps will not (section 7) | the owner | The desktop, in a short notice |
+| **A file replaced between the choice and the access** | the owner, T929 | Stop, in the dialog |
+| **Access that stays:** where a person sees and takes back the files an app was given | the kit coordinator to place | Settings, beside the app's other permissions |
+| **The front end's last step** (section 5) | the OS coordinator, T341 | |
+| **A dialog when the person quits Files** | Apps | The dialogs end with it, with 2 |
+| **The numbers** of sections 4 and 6, the 1,000 first of all: whole camera folders hold more | set by measurement, with T659 | |
+
+**Left out at first:** folders, several names to save, the app's extra menus in the dialog, and Open With (it is a request of its own, T625).
+
+## 12. Who builds what
+
+| | Who |
+| --- | --- |
+| This service's half: the interface, the records, the look | T935 |
+| The framework's half in Files: the three messages, the signal for each request, `pinChoice` | T625's agent, once this page is accepted |
+| The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
+| The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
+| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |

@@ -11,4 +11,4 @@ if (process.platform !== "linux") {
 
 // The launcher can also start Files without a window to warm Home.
 const home = homedir();
-await startFiles(join(home, "user"), await openFilesDb(home));
+await startFiles(join(home, "user"), await openFilesDb());

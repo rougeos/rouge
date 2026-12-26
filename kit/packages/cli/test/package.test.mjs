@@ -55,6 +55,7 @@ const contents = (out) => {
 };
 const read = (out, path) => readFileSync(join(out, path), "utf8");
 
+const INTERFACE = JSON.parse(readFileSync(join(KIT, "packages/cli/interface/version.json"), "utf8")).version;
 const SAMPLE = app();
 const PACKAGE = await packaged(SAMPLE);
 
@@ -77,6 +78,9 @@ version=0123456789ab-26.08
 add-ld-path=lib
 no-autodownload=false
 autodelete=false
+
+[Rouge Framework]
+needs=${INTERFACE}
 `);
   assert.equal(read(PACKAGE, "files/bin/start"), `#!/bin/sh\nexec /app/lib/kit/bin/kit-run /app/lib/app "$@"\n`);
   assert.deepEqual(readdirSync(join(PACKAGE, "files/lib/kit")), []);
@@ -113,6 +117,22 @@ test("Files, a real app: the kinds it opens are in its entry", async () => {
   assert.doesNotMatch(entry, /DBusActivatable/);
 });
 
+test("a viewer's entry says that it only shows files, under its own id and a trial's, on both architectures (D239, T920)", async () => {
+  const kinds = ["image/png", "application/pdf"];
+  const [viewer, editor] = [true, undefined].map((opensReadOnly) => app((pkg) => { Object.assign(pkg.kit, { opens: kinds, opensReadOnly }); }));
+  for (const arch of ["x86_64", "aarch64"]) {
+    for (const id of [undefined, "org.example.SampleTrial"]) {
+      const [says, without] = await Promise.all([viewer, editor].map(async (dir) => {
+        const out = fresh("out");
+        await packageApp({ dir, out, framework: FRAMEWORK, arch, id });
+        return read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`);
+      }));
+      assert.match(says, /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
+      assert.equal(says.replace("X-Rouge-OpensReadOnly=true\n", ""), without);
+    }
+  }
+});
+
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
   const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
@@ -134,8 +154,11 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.id = "com.rougeos.Sample.Devel"; }, /com\.rougeos\.Sample\.Devel: an id of ours has exactly three parts/],
     [(p) => { p.kit.id = "com.rougeos.test.Sample"; }, /an id of ours has exactly three parts/],
     [(p) => { p.kit.colour = "red"; }, /kit\.colour is not a field of the declaration/],
+    [(p) => { p.kit.opensReadonly = true; }, /kit\.opensReadonly is not a field of the declaration/],
+    [(p) => { p.kit.opensReadOnly = "true"; }, /kit\.opensReadOnly must be true or false/],
     [(p) => { p.kit.permissions = ["network"]; }, /no permission can be declared yet/],
     [(p) => { p.kit = { id: p.kit.id, name: "Sample", hasWindow: false }; }, /a piece of the desktop/],
+    [(p) => { Object.assign(p.kit, { id: "com.rougeos.Settings", links: ["rouge-settings"] }); }, /kit\.links: a link reaches an app that ships in the image/],
     [(p) => { delete p.kit.name; }, /kit\.name is missing/],
     [(p) => { p.kit.name = "Sample\nExec=sh"; }, /kit\.name holds a line break/],
     [(p) => { delete p.kit.summary; }, /kit\.summary is missing/],
@@ -174,6 +197,48 @@ test("an id of another author's may have more than three parts", async () => {
   }
 });
 
+test("a trial build takes another id, every name of the app follows it, and its name says that it is a trial", async () => {
+  const id = "org.example.SampleTrial";
+  const out = fresh("out");
+  assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id }), id);
+  // What the start reads its bus name, its window's id and title, and its folders from: the declaration.
+  const [own, trial] = [SAMPLE, join(out, "files/lib/app")].map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
+  assert.deepEqual(trial, { ...own, kit: { ...own.kit, id, name: "Sample (Trial)" } });
+  assert.equal(readDeclaration(join(out, "files/lib/app")).id, id);
+  assert.match(read(out, `export/share/applications/${id}.desktop`), /^Name=Sample \(Trial\)$/m);
+  assert.match(read(out, `export/share/metainfo/${id}.metainfo.xml`), /<name>Sample \(Trial\)<\/name>/);
+  // The same package but for the id and that word: in the paths and in the text, nowhere the app's own id.
+  const swap = (s) => s.replaceAll("com.rougeos.Sample", id);
+  const [a, b] = [contents(PACKAGE), contents(out)];
+  assert.deepEqual(Object.keys(b).sort(), Object.keys(a).map(swap).sort());
+  for (const path of Object.keys(a)) {
+    if (!lstatSync(join(PACKAGE, path)).isFile() || path === "files/lib/app/package.json") continue;
+    assert.equal(read(out, swap(path)).replace(" (Trial)", ""), swap(read(PACKAGE, path)), path);
+  }
+  for (const path of Object.keys(b)) if (lstatSync(join(out, path)).isFile()) assert.ok(!read(out, path).includes("com.rougeos.Sample"), path);
+  // The app's own folder is as it was, and the check knows which id it looks for.
+  assert.equal(readDeclaration(SAMPLE).id, "com.rougeos.Sample");
+  const framework = readFramework(FRAMEWORK);
+  assert.throws(() => checkPackage({ dir: SAMPLE, out, framework, arch: "x86_64" }), /names the app org\.example\.SampleTrial, not com\.rougeos\.Sample/);
+});
+
+test("a trial build under an id of ours, or one that is no id, is refused, and nothing is written", async () => {
+  for (const [id, why] of [["com.rougeos.SampleTrial", /outside com\.rougeos/], ["com.rougeos.Sample.Devel", /outside com\.rougeos/], ["Sample", /fewer than three/], ["", /not a string/]]) {
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id }), why);
+    assert.ok(!existsSync(out), id);
+  }
+  // `--id` with nothing after it is a mistake, never the app's own id.
+  const cut = fresh("out");
+  const ran = spawnSync(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "package", "--framework", FRAMEWORK, "--arch", "x86_64", "--out", cut, "--id"], { cwd: SAMPLE, encoding: "utf8" });
+  assert.equal(ran.status, 1);
+  assert.match(ran.stderr, /kit-react package: --id /);
+  assert.ok(!existsSync(cut));
+  // Only the namespace itself is ours, not every id that begins with the same letters.
+  const out = fresh("out");
+  assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id: "com.rougeostrial.Sample" }), "com.rougeostrial.Sample");
+});
+
 test("the command's own arguments are refused, each with its reason", async () => {
   const give = (args) => packageApp({ dir: SAMPLE, out: fresh("out"), framework: FRAMEWORK, arch: "x86_64", ...args });
   await assert.rejects(give({ arch: undefined }), /--arch : name one of x86_64, aarch64/);
@@ -204,6 +269,10 @@ test("the check refuses a package that is not what the declaration gives, each b
     ["another id in the metainfo", swap(info, "<id>com.rougeos.Sample<", "<id>com.rougeos.Other<"), /metainfo\.xml names the app com\.rougeos\.Other/],
     ["another id in package.json", swap("files/lib/app/package.json", '"com.rougeos.Sample"', '"com.rougeos.Other"'), /package\.json names the app com\.rougeos\.Other/],
     ["one more permission", swap("metadata", "sockets=wayland;", "sockets=wayland;session-bus;"), /metadata is not what the declaration gives/],
+    ["a later interface than the bundle's", swap("metadata", `needs=${INTERFACE}`, "needs=9.9"), new RegExp(`needs the interface 9\\.9, and its bundle was built for ${INTERFACE.replace(".", "\\.")}`)],
+    ["no word of the interface", swap("metadata", `needs=${INTERFACE}\n`, ""), /metadata does not say which interface the app needs/],
+    ["a bundle of another interface", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, "// kit-interface 9.9\n"), /and its bundle was built for 9\.9/],
+    ["a bundle that does not say", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, ""), /app\.mjs does not say which framework interface/],
     ["another command", swap(entry, "Exec=start", "Exec=sh"), /\.desktop is not what/],
     ["a file outside the layout", (out) => { writeFileSync(join(out, "files/bin/extra"), ""); chmodSync(join(out, "files/bin/extra"), 0o644); }, /files\/bin\/extra is a file outside the layout/],
     ["a folder outside the layout", (out) => mkdirSync(join(out, "export/share/dbus-1")), /export\/share\/dbus-1 is a folder outside/],

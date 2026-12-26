@@ -1,0 +1,486 @@
+# After a restart, the apps and their windows come back (T426, T423)
+
+**Status: a design. Nothing of it is built.** The owner accepted it on 2026-12-24, with the windows' pictures from
+the start (their answers are at the end; D242). Two outside readers have read it since, and this version has what
+came of that, as the kit coordinator ruled.
+
+The owner, 2026-12-21: "The compositor should also be able to restore apps and their windows on restart, like
+macOS does."
+
+How claims are marked: **(R)** read in our code or our documents; **(S)** read in the public protocol's own text;
+**(W)** reported on the web, not checked; **(A)** assumed, not tried.
+
+## In short
+
+- **Each side remembers its own part.** The desktop knows which windows were open and where. The app knows what was
+  in them (D501). They share one thing: the window's `id`.
+- **The compositor keeps one record, with a state for each window:** still waiting, being started, here, set aside.
+  So a second restart in the middle of the first loses nobody.
+- **The desktop looks as it did, at once.** Each window's last picture stands in its place, gray and with a
+  spinner, until the window is there. The desktop never waits for one.
+- **The app in front comes back first,** the others after it, two at a time. One that hangs holds up the others for
+  3 s and no longer.
+- **A restore that brings the desktop down is not repeated by itself.** It is offered in the menu bar.
+- **An app asks the compositor which of its windows wait.** So it makes no difference who starts it.
+- **Names travel by the public protocol for this,** so apps of other makers that use it come back in their places.
+
+## The record
+
+| What | Until |
+| --- | --- |
+| **Entries:** each window that is open or is to come back, with its state, its place, its order from front to back, and whether it had the keyboard | the window closes, or its state ends it (below) |
+| **Places:** where a window was, by app, session and name, also of closed ones | the app's share is full ("Limits"), or the app has it forgotten |
+| **The room for windows** on each display, less the bar and the dock | it changes |
+| **The setting,** as the desktop's program last told it | it changes |
+
+What was in a window is the app's own, in its database.
+
+- **One small file in the person's own folder,** in the state folder. The compositor alone writes it. The folder is
+  locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
+- **It holds app ids, session ids, names and numbers.** Never a title or a path.
+- **It is written off the compositor's thread:** at most every 2 s while something changes, and always once more
+  after the last change. Aside, synced, then renamed. At an end it is written and synced before the compositor
+  leaves.
+- **After a crash or a power cut it is the same as after a sign-out, but for the last seconds.**
+- **The app is the one whose sandbox or unit the connection comes from,** as in [app-states.md](app-states.md)
+  (T662), and never the id that a window claims.
+
+### The states
+
+| State | It means | On the screen | At the next sign-in |
+| --- | --- | --- | --- |
+| waiting | its app's turn has not come | its picture | it comes back |
+| starting | its app is being started, or has asked for its windows | its picture | it comes back |
+| here | the window is open | the window | it comes back |
+| set aside | it did not come back by itself this time | nothing; the menu bar offers it | it is offered again |
+| dismissed | the person closed its picture | nothing | it is gone |
+| failed | its app ended or could not start, or 60 s went by | nothing; the icon says why (T662) | it is gone |
+
+- **An app is on the list for as long as it has an entry.** It leaves with its last window, with a quit, or with a
+  fault. Its places stay, so Open brings its windows back where they were.
+- **A window that comes after all is here,** whatever its entry was.
+- **The compositor decides, the desktop's program does.** The compositor says on the feed which apps to start now.
+  The program starts them and reports what became of each. When the program dies, its next one is told the same
+  again. A second start does no harm: an app is one unit, and the start itself carries nothing.
+- **What is set aside is offered as "Open the apps you had",** until the person takes the offer or dismisses it, and
+  for 7 days at most. Then its pictures go too. Opening other apps meanwhile changes nothing in it.
+
+### When the session ends
+
+The compositor is told before the first app is. It then notes what is open, stops a restore that is under way, takes
+the last pictures, writes, and answers, all within 1 s.
+
+| The end | Who tells it |
+| --- | --- |
+| A restart or a shutdown, whoever asks: the menu, `systemctl reboot`, an update | the login service. The compositor holds a line of its own there ("delay"), and nothing is stopped until it lets go, for 5 s at most |
+| A sign-out, from the menu or by `rouge-accounts signout` | the account service, before its first signal: `com.rougeos.Session.Ending()` on `$XDG_RUNTIME_DIR/rouge-compositor/session`. It waits 1 s |
+| `loginctl terminate-session`, `rouge-session stop` | the order to stop that the compositor gets itself, while the apps still run |
+| A forced restart, or the user manager stopped by hand | nobody. Everything stops side by side |
+| A crash, a power cut | nobody |
+
+These come from the base system's coordinator, by reading, and go into the image's tests.
+
+- **What closes during an end changes neither entries nor places.** Nor is an app's `onClose` called by it: an app
+  that is ended gets `onClosing("ended")` **(R)**. So its database keeps its windows.
+- **When nobody told it,** an app that went in the 5 s before the compositor was itself asked to stop counts as
+  open, unless the compositor saw the person close it. One that the person quit in those 5 s comes back once.
+- **Taken back:** the login service says so before anything was stopped, and the record goes on. After a sign-out's
+  word there is no way back. If the compositor is still there 10 s later, it goes on recording, and sets aside the
+  windows that went.
+- **The word must come from the login service itself:** the compositor compares the sender. The socket is the
+  person's alone; a program of theirs that calls it stops the recording for 10 s, and no more.
+- **The box's answer** ("Open these apps again") comes from the desktop's program as the person confirms. Without
+  the tick, the end leaves places and no entries.
+
+## Coming back
+
+1. **Before the desktop's first picture,** a thread writes the guard ("When it goes wrong"), reads the record, and
+   unpacks pictures from the front to the back. Shift, the setting and the guard are settled before anything of the
+   old session is drawn.
+2. **The first picture waits for that 100 ms at most.** What is ready is in it. The other pictures come in as they
+   are done, a few a frame, and until then the frame alone stands in their place.
+3. **The app that was in front is started,** then the others in their order, two at a time. The next one waits for
+   the one before until its window shows or it ends, and for 3 s at most. Two that hang do not count any more after
+   that.
+4. **Each is started as any app is, by its id.** Its icon says "opening" (T662).
+5. **Our framework asks the compositor which windows wait,** and hands the app one launch, `restore` (below). Apps
+   of other makers show what they show.
+6. **Each window takes the place of its picture,** there and in the order. A window that the person has opened or
+   used since is in front of all pictures.
+
+- **How long:** our first start on the image took about 0.8 s **(R)**. With ten apps that is about 5 s in all by
+  calculation, the first of them after 1 s. To be measured.
+- **When memory is short,** no further app is started, and what waits is set aside at once, with its pictures. The
+  sign for it is the memory guard's to give, which is not built (D173, D197).
+- **An app whose turn has not come after 2 minutes** is set aside. So no picture waits for ever for a program that
+  never starts it.
+
+### What the person does meanwhile
+
+| The person | What happens |
+| --- | --- |
+| opens an app before its turn | it has its turn at once, by asking. Its windows come back, and the person's launch follows as its second one |
+| opens a file with an app that is not back | the same, wherever they open it from. An app of another maker gets the file alone, and its windows take their places as they come |
+| closes a picture | that one window does not come back. If its app was told of it already, the window is asked to close before it is shown, and shown after all if it is still there after 1 s |
+| presses a picture elsewhere | the picture takes the press and hands it to nobody |
+| types | the keys go to nobody. It does not count as going elsewhere |
+| signs out again | the restore stops. What was waiting comes back the next time |
+| unplugs a display | pictures and windows are placed again ("Places and sizes") |
+
+A window closed as a picture before its app started stays in the app's database, since the app never heard of it.
+The app does not show it for `restore`; what it does with such rows later is its own rule, as in Files (T1113).
+
+### The keyboard
+
+A window that nobody asked for has the keyboard only when nobody has it (T455). A restore follows that rule:
+
+- **Only the window that had the keyboard may take it,** and only while nobody has it.
+- **Not once the person has gone elsewhere:** opened an app, pressed something, or used a shortcut of the desktop.
+  Typing at nobody is not that, nor is a press on that window's own picture.
+- **It is handed over with no key down,** so that no window gets the end of a key that began before it.
+- No window that comes back asks for attention.
+
+### Shift at sign-in
+
+Held, it leaves the apps closed this once, and they are set aside.
+
+- **It is read as the compositor opens the keyboards,** before the first picture. It has to be down then. Down as
+  Return is pressed is not enough, since a password can end in a capital.
+- The library for input tells nothing of a key that went down before **(A)**. The kernel can be asked which keys are
+  down, on the keyboard that we have just been given **(A)**. That is tried before it is relied on.
+- **Only a sign-in reads it.** An unlock starts no app, and neither does a compositor that comes back after its own
+  end.
+- A mistake costs nothing: the menu bar has the offer.
+
+## Places and sizes
+
+**The size.** The compositor offers the kept one, the window's own smallest and largest size hold, and what the app
+then draws is taken as it is and brought within reach. With no kept place it is the app's `initialSize` (T565).
+
+| The window was | How it comes back |
+| --- | --- |
+| maximized | to today's room. The room is in the record, so the first picture has it before the bar is there |
+| full screen | its picture stands at its ordinary place, then the window is full screen |
+| minimized (once that exists, D202) | minimized. It has no picture |
+| a dialog of another window | not by itself. It neither gives nor takes a place |
+
+**The display.**
+
+- **It is known by its maker, model and serial number.** When two say the same, or one says nothing, the connector
+  decides, as in [several-screens.md](../../../desktop/compositor/docs/proposals/several-screens.md).
+- **Two places are kept:** the one the window had, and the one it has now because its display is gone. When the
+  display is back, the window goes back, unless the person has moved it since.
+- **On another display** the window opens within reach, fitted if the room is smaller, by the rule that a change of
+  scale follows today (T361).
+- **This is looked at again at every change of the displays,** during a restore too, for pictures and for windows
+  that have been offered a size and not drawn yet.
+- The compositor drives one display today **(R)**. The identity is kept from the first day; the move back comes with
+  several displays (T121, T122).
+
+## The picture of each window
+
+The owner, 2026-12-24: "Picture of the window, grayed out + a spinner. Like on mac."
+
+**What is seen.** The compositor draws the window's last picture in its old place, gray, with a spinner.
+
+- **The frame around it is ours,** with the app's icon from the start. The picture is the app's own drawing and can
+  look like anything, as an open window can. How the frame and the gray look belongs to a design round.
+- **With no picture, the frame alone:** the window's shape, gray, with the icon and the spinner.
+- **The picture keeps its proportions.** If the window's place has another shape today, the rest of it is gray.
+- **It lies among the windows,** in their old order, under the bar and all else that is the desktop's.
+- **It has one control, Close.** No list of windows has it, and a screen reader hears from the icon that the app is
+  opening.
+
+**How it ends:**
+
+| When | What happens |
+| --- | --- |
+| its window has its first frame | in that very frame the picture is gone and its place is the window's, presses too. A fade may be drawn over that (T1116), but it is only seen |
+| the app has answered `restore`, and did not draw this window | it goes |
+| 10 s after its app's start | the frame alone, behind every open window, with "Photos is taking long to open" |
+| 60 s after its app's start | it goes, and the icon says the rest |
+| the app ends, or cannot be started | it goes, and the icon says why |
+
+The times run from the start and nothing makes them longer. Drawing any window ends no other window's picture.
+
+**When it is taken:**
+
+- **As the session ends:** one of every window that changed since its last. One that is not done in time keeps its
+  older picture.
+- **For a crash or a power cut:** a window that changed is pictured again once it has rested for 5 s, at most every
+  5 minutes. One that never rests is pictured then as it is; a new one after a minute.
+- **So a picture is about 5 minutes old, as a rule.** That is what we aim at and no promise: a capture can be late.
+- A window that did not change is not pictured again, and an idle machine does nothing.
+- **One capture is under way at a time,** and each window has at most one that waits: a newer one takes its place.
+  The copy is made with a frame, and packed and written elsewhere at the lowest priority.
+
+**What it costs to keep one fresh.** Measured on a hosted arm64 runner, with 14 of our own designs drawn at a sharp
+display's size (zstd, level 1; gh-51472651873). They are designs of the desktop and not real windows, most of them
+2976 by 1956 pixels, the size of a large one:
+
+| Kept at | In memory | On the disk | To pack | To unpack |
+| --- | --- | --- | --- | --- |
+| full size | 23 MB | 0.3 to 0.6 MB | 7 to 11 ms | 5 to 7 ms |
+| half | 6 MB | 0.1 to 0.3 MB | 2 to 4 ms | 1 to 2 ms |
+
+- **Half it is.** It lies under gray, and twenty windows then take 120 MB for the moments after sign-in.
+- **A window that changes all day** is pictured 96 times in 8 hours: about 30 MB written and half a second of one
+  processor, by calculation.
+- **Photographs hardly pack.** A window full of them can take 4 MB at half size, by estimate.
+- Not measured: the copy out of the graphics card, and what it takes from a frame. It is measured before anything
+  else of this step, and the 5 minutes follow from it.
+
+**Where it is, and for how long:**
+
+- **In a folder beside the record,** in the person's own folder. Only the person can read it.
+- **Its file is named by a number of ours,** used once and written in the window's entry. Nothing of an app's is in
+  the name. An entry with no picture, or with one that is missing, has the frame alone.
+- **One thread does all of the files' work, in order.** It hands each picture back, and the compositor takes it only
+  if that entry still wants that very one. A close, a password field, "hidden from captures" and the setting turned
+  off make it unwanted; then it is deleted, also when it was being written at that moment.
+- **It is deleted** when its window is back or closed, when its entry ends, and when the setting is turned off. With
+  the setting off, or without the tick in the box, there are none.
+- **At sign-in,** after the first picture, every file that no entry names is deleted.
+
+**What is never pictured:**
+
+- The lock screen, and anything else of the desktop's own. Menus, and dialogs.
+- A window that does not come back (below).
+- **A window that is hidden from captures** ([hidden-from-captures.md](hidden-from-captures.md), T1139). An older
+  picture is deleted as the mark is set. A password field of ours is covered in every picture.
+- An app that shows secrets as plain text, a terminal above all, has to choose: with the mark, its windows come back
+  as gray frames.
+- **Of an app that cannot say it,** which is every app of another maker today: with the owner ("Open"). A browser's
+  private window looks to us exactly like any other (measured, T1139). The frame alone is what is built until the
+  answer.
+
+## What an app of ours writes
+
+```ts
+type Launch =
+  | …
+  | { readonly kind: "restore"; readonly windows: readonly string[] };
+```
+
+- **`windows` holds the `id`s of the windows to bring back,** all in one launch, so that the app draws them in one
+  commit. An `id` that it no longer knows is passed over. ([app-lifetime.md](app-lifetime.md) had reserved a launch
+  for each window.)
+- **The app brings back those and no others.** Its other rows are left as they are: they may still be on offer.
+- **An app with one window** needs no `id` and shows its window. The list is then empty.
+- **An app that keeps a row for each open window** has little to write: it shows for `restore` the rows that the list
+  names.
+- **It is the app's first launch.** It comes to a running app only when the person presses "Open the apps you had"
+  and some of its windows are among them.
+- **A window that is not to come back says so:** `<Window isRestorable={false}>`, for a chooser, Quick Look or a
+  transfer. One with a `parent` never does. An app with only such windows open is not started again. Leaving out the
+  `id` cannot say it, because two windows without one count as the same window (T820).
+- **An `id` is never used again for something else.** Else yesterday's picture of one document stands where another
+  opens. It is no path and no name of a file. Files makes a random one for each window (T1113).
+- **An `id` holds from the window's first picture.** With another `id` it is another window
+  ([several-windows.md](several-windows.md), section 3). One that is first given later is not taken, and a line in
+  development says so.
+- **An app that shows no window for `restore` gains nothing by it.** It ends, unless it may run without a window as
+  any app may (D173, D225). Coming back is no way to run unseen from sign-in.
+
+### How `restore` reaches it
+
+**The framework asks the compositor,** on the app's own connection and before it hands over any launch: do windows of
+this app wait, in its session? The compositor knows whose connection it is, so nobody has to say it, and no app in a
+sandbox can ask for another.
+
+- **Every start gives the same:** the desktop's, the dock's, a file opened from another app, and Files' own at
+  sign-in with no window.
+- **The first to ask has them.** Their entries turn from waiting to starting, so the desktop does not start the app
+  again.
+- **When none wait,** or what waits is set aside, there is no `restore`, and the app gets its launch as today.
+- **The start's own `activate` is taken in** when no press came with it: `restore` stands for it. Without that, the
+  app would be asked to come forward and would ask for attention.
+- **The next launch waits until `restore` is done:** the app's handler has answered, as for any launch, and what it
+  drew is there. After 3 s it is handed over all the same. So a file opened early finds its window and is not opened
+  twice.
+- **The answer also goes back to the compositor.** What the app did not draw is over, and no picture waits for it.
+- **It costs one question and answer** while the app's code still loads. An app cannot open a window before the
+  compositor answers anyway, so there is no time limit on it. Under another compositor the question does not exist.
+- It is a small protocol of ours beside the public one, which has no list to ask for **(S)**. A program outside a
+  sandbox can pose as any app (D183), and would learn the names of its windows.
+
+## The window's name (T423)
+
+The public protocol `xdg-session-management` is made for this. We use it as it is, in the compositor and in the
+framework, by its text of December 2026 **(S)**:
+
+- An app has a session, with an id that the compositor makes and the app keeps. It names each window in it.
+- **The key is the app, the session and the name.** A new session of the app finds nothing of the old one.
+- Our framework keeps the session's id in a file in the app's `data` folder (D513), `.window-session`. An app without
+  that folder is placed as new. It asks no other desktop for a session until that was tried there.
+- KWin 6.7 and Mutter 51 are listed with it. GTK has it from 4.24 and Qt from 6.10, neither switched on for every
+  app; Chromium has it behind a flag; Firefox not yet **(W)**. Our apps get it on those desktops too.
+
+| What an app does | What it gets |
+| --- | --- |
+| asks for a session with no id, an unknown one, or another app's | a new session. The three look the same to it |
+| asks for one that another connection of the same app has | the session. The other connection is told that it was replaced, and its windows stay as they are |
+| asks twice on one connection | the protocol's error (`in_use`) |
+| **restores** a window by a name that we know | "restored", then its size and its place, before it draws |
+| restores one that we do not know | the same as adding it, and no "restored" |
+| restores after its first commit | the error `already_mapped` |
+| **adds** a window under a name that we know | the error `name_in_use`, also when that window is closed. So our framework only ever restores |
+| restores or adds a name that an open window has | the same error |
+| **removes** a name | it is forgotten: place, picture and entry. If the window is open, it stays, and does not come back |
+| removes the session | all of it is forgotten |
+| renames a window | its place and its picture stay |
+| gives a reason ("launch", "recover", "session restore") | nothing. What comes back is in our record, not in the app's word |
+| sends a name longer than our limit | no error, and nothing is remembered |
+
+- **The size comes after the first, empty commit.** The window is made, named and committed with nothing in it. Then
+  it is told its size, and draws. "Restored" may not come, so nobody may wait for it.
+- **The renderer sends that commit as it makes the window, and an app's first window is made before its code has
+  run (R).** So the name comes too late there. Our fork needs one change: the first window's commit waits until the
+  app has said its `id` (`first-commit-hold.patch`, [the notes](../../patches/rune/README.md)). It costs a question
+  and an answer after the first render: 0 to 1 ms to the first frame, measured on 2026-12-24.
+- **An app with a session names what comes back.** A window without a name is then left out, from its first moment,
+  and has neither picture nor frame. Our framework gives the window without an `id` a name of its own,
+  `window`, and the others their `id` with `id/` before it, so that no `id` can be that one. It takes the word off
+  again where the desktop hands an `id` back.
+- **A name is free again** as its window closes, or as the app lets go of the object that stands for it. An app that
+  closes a window and opens it again at once needs the second: the old window lives a moment longer.
+- **One sentence can be read in two ways:** a name "previously granted to another" window is an error **(S)**. We
+  take that as a window that is still open. Should another compositor mean closed ones too, an app of ours that opens
+  a window again there would be ended. That is tried under KWin and Mutter before our apps use the protocol there.
+- **Its version is 1,** in the testing stage. A change that breaks it comes under a new name **(S)**; we then offer
+  both for as long as apps ask for the first. The record is ours, so no place is lost.
+- Smithay does not have it **(R)**. It is ours to write, as the others were.
+
+## Limits
+
+Any app can make windows, names and sessions without end. So each has a share, and all together have a limit. The
+numbers are proposed.
+
+| What | One app | All together |
+| --- | --- | --- |
+| A name | 128 bytes | |
+| Sessions known | 16 | |
+| Places, those of open windows included | 64 | 500 |
+| Pictures on the disk | 16, and 50 MB | 200 MB |
+| Pictures unpacked at sign-in | 16 | 256 MB, from the front; the rest have the frame alone |
+| One picture | half of its display's pixels each way | |
+| Captures | one that waits for each window, and 20 in 5 minutes, the session's end aside | one under way |
+
+- **They hold for what is unpacked.** The picture's size stands at the head of the file and is checked first; the
+  unpacking stops at that size.
+- **An app that fills its share loses its own oldest.** When all together are full, the app that was used longest ago
+  loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way.
+- **Past 200 MB of pictures,** the app with the most loses its oldest. No app is told whether it has a picture.
+
+## When it goes wrong
+
+**The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before the record
+is opened, a picture unpacked or an app started. If it cannot be written, nothing comes back by itself.
+
+- **The first mark: a restore is under way.** It goes 60 s after the last entry has settled, when none is waiting or
+  starting any more. If it is there at the next start, the restore went wrong, and everything is set aside. One crash
+  is enough.
+- **The second mark: the compositor runs.** If it is there at the next start, the last one ended by a fault, or the
+  machine went down. Three of those within 10 minutes, and everything is set aside, however long after a restore they
+  came.
+- **"Open the apps you had" sets the first mark too.**
+- **An end on purpose takes both out,** as the last thing that is written. So a person who restarts half a minute
+  after signing in finds the apps back. What an earlier failure set aside stays aside, since that is in the record.
+
+| What | What happens |
+| --- | --- |
+| An app is not installed any more | it failed. Its pictures go |
+| An app ends by a fault as it comes back | it failed, and its icon says so (T662). Nothing starts it again for its windows |
+| An app hangs as it comes back | the others go on after 3 s. Its picture follows the table above, and its icon has Force Quit |
+| The desktop's program dies on the way | the compositor starts it again, and tells it again what is to be started |
+| The compositor dies, with no restore under way | every app ends with it. It comes back, and so do the apps, as after a restart |
+| An app's old program is still ending then | its start waits for that, as any start does. If it is still there after 10 s, its windows failed. We never end it ourselves |
+| The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
+| A picture is missing or cannot be read | the frame alone |
+| The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
+| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next |
+| The disk is full | the last record that was written stays. The next change tries again |
+
+## Other makers' apps
+
+- They are started again if they are installed apps. A program started by hand in a terminal is not, nor is a
+  development copy of an app of ours.
+- They get a plain start, with no file. What they show is their own affair; browsers bring their own pages back.
+- **With the protocol,** each window goes to its place.
+- **Without it,** one place is kept for the app: that of the window used last. The app's first window that belongs to
+  no other gets the place and never the size, since it may be a splash or a question. The others are placed as new.
+
+## What does not come back
+
+- Menus, dialogs and what the pointer was doing (D501).
+- An app with a status icon and no window: whether it starts at sign-in is its own permission (D173).
+- Development environments and agents: their own service brings them back **(R)**.
+- What runs inside a terminal: that is the Terminal app's to design.
+
+## For the base system
+
+- **The word before a sign-out** (above), and the image's tests of all the ends. Agreed with the base's coordinator
+  on 2026-12-24.
+- **The line at the login service** is the compositor's to hold. It has no connection to a bus today **(R)**: this is
+  its first, on a thread of its own. That it may take the line from the user manager, outside the login session, is
+  not tried **(A)**.
+- **An app that comes back counts as started by the person,** as a proposal. It was open, and they left it open. It
+  gets no permission it did not have, and it carries no press.
+
+## Updating an app behind a picture (T112)
+
+The same parts serve it later. The app's entries are set to waiting, it ends, and it starts again under its pictures.
+What T112 adds is the app's word that it can be stopped now, and when to do it.
+
+## How it is built
+
+The code of steps 1 and 3 goes to both outside readers, since any app can reach it.
+
+1. **The compositor:** the protocol, the places, the record and its limits (T423).
+2. **The framework:** a window's name and the session's id, the change on our fork, `isRestorable`. From here a
+   window that is opened again is where it was.
+3. **The compositor:** the entries and their states, the guard, the words at the end, and the question that an app
+   asks.
+4. **The framework:** the question, `restore`, and the launches that wait for it.
+5. **The desktop's program:** the starts, the offer, the setting, the box.
+6. **The pictures.** Their look comes from a round with the owner before it.
+7. **The proof the task asks for:** two apps, several windows, an unfinished draft, a restart, and the same again with
+   a display missing.
+
+It stands on several windows in one app (T820), on T662's list of apps for steps 3 and 5, and on T1116 for a fade.
+
+**The checks,** besides the proof. Each is seen to fail once:
+
+- The compositor and the desktop's program are killed, one at a time, before and after every write and every change of
+  a state.
+- A second end in the middle of a restore. Shift, then an app opened, then the offer.
+- An app that ends the compositor after 1 s, and one that does it after 61 s.
+- An app that makes hundreds of names, windows and sessions; names that hold a path; a picture file with a false size.
+- A picture closed before its app starts, while it starts, and as its window comes. A password field that appears
+  while a capture is being packed: nothing of it stays on the disk.
+- A file opened with an app before its turn, from Files and from the dock.
+- A display taken away between a window's size and its first frame.
+- The time to the desktop's first picture with no record and with a full one: at most 100 ms apart.
+
+## The owner's answers
+
+2026-12-24, to the four questions in T426: "Yes, with the picture of the window from the start". With it:
+"Picture of the window, grayed out + a spinner. Like on mac."
+
+1. **After which ends does everything come back?** After all of them: a restart, an update, a sign-out, a crash and a
+   power cut.
+2. **How does the person choose?** A setting that is on, a box "Open these apps again" wherever the desktop asks
+   before a restart or a sign-out, which remembers the last choice, and Shift held at sign-in to come back to an empty
+   desktop once.
+3. **Do apps of other makers start again as well?** Yes, though most cannot show what they had open. An app that is
+   missing is worse than one that opens afresh.
+4. **What is seen while an app comes back?** The picture of each window. The recommendation was nothing in its place
+   at first, and the picture later, with T112. The owner chose the picture from the start.
+
+## Open
+
+With the owner:
+
+- **Which windows of other makers' apps are pictured** (T1139). Such an app cannot say that a window is private. Both
+  outside readers advise the frame alone for those apps.
+- Whether a window that was closed comes back to its place (T423).

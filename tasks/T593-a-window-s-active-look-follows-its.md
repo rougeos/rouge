@@ -1,11 +1,11 @@
 ---
 id: T593
 title: A window's active look follows its activated state on Wayland
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:26Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
 
 ## Done when
 
-- [ ] The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
-- [ ] The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
-- [ ] Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
+- [x] The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
+- [x] The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
+- [x] Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
 
 ## Log
 
@@ -50,3 +50,22 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
   - It is the patch's fault: it told 'inactive' at the first frame's callback, and in that run sway sent the callback before the activated state.
   - Fixed in 440c39569: at that callback the patch asks the display server for an answer (wl_display.sync) and waits for it, since anything already owed comes before.
   - Not compiled yet. A remote job will open the window 80 times on sway with the old patch and with the new one.
+- 2026-12-23T11:46Z The fix is run and passes: remote job 20261223-113018-30fd on 440c39569.
+  - Corrected: the fault was no rare race. With the patch as pinned, 80 of 80 windows opened in front on sway were told inactive first, since sway always sends the first frame's callback before the activated state.
+  - With the fix 0 of 80. The part active-look passes twice, 10 lines each, on sway and under our compositor; the parts beside it give 118 PASS and no failure.
+  - Head 9aa888f03 with main merged in (conflicts in two documents only). The merged code is not compiled yet.
+  - Waiting for the coordinator's new pin and its hosted run.
+- 2026-12-23T12:02Z The corrected patch is on the fork's work branch window-activated-2 (ee439e169). It goes into one pin with T668, T684 and T766, so that the renderer moves once; one hosted run judges all four (#5454).
+- 2026-12-23T13:42Z Nothing is left to do on the branch (9aa888f03). It waits for the renderer's one pin shared with T668, T684 and T766, and for that hosted run, which would also be the first to compile it with today's main.
+- 2026-12-23T13:42Z Main merged in again: 697f1f718, [skip ci]. T511's first step had landed, and the branch no longer merged by itself (changes.md and the backend's lib.rs; both sides kept).
+  - By T511's document a new window without a token still takes the keyboard, so what the check expects holds. Its second step will change that.
+  - Not compiled since the merge; the shared pin's run would be the first.
+- 2026-12-23T15:24Z Nothing changed: it is done on its branch and waits for the shared renderer pin, which now has every part it waited for from my side (T624's head went to the coordinator).
+- 2026-12-23T16:32Z checked: The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
+- 2026-12-23T16:32Z checked: The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
+- 2026-12-23T16:32Z checked: Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
+- 2026-12-23T16:32Z done
+
+## Result
+
+A window's active look follows its activated state on Wayland. On main with the renderer's pin (46d500b7d); the check passes under our compositor and under a second one, in kit run 51367326535 on arm64, macOS and x86_64.

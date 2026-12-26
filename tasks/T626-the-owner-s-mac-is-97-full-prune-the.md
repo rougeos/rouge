@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:12Z
+updated: 2026-12-25T00:46Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 
 ## Done when
 
-- [x] Each area has said what it freed; free space is above 300 GiB or the owner knows why not
+- [ ] Each area has said what it freed; free space is above 300 GiB or the owner knows why not
 - [x] My own stale VM disks, merged worktrees and review folders are removed
-- [ ] A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
+- [x] A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
 
 ## Log
 
@@ -45,3 +45,11 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 - 2026-12-23T05:58Z checked: My own stale VM disks, merged worktrees and review folders are removed
 - 2026-12-23T05:58Z Coordinator: removed three more folders of my finished tasks (the 16k-pages trial, the variants proposal's scratch, a proof's leftovers: 10.5 GB) and the default-apps reading's VM (5.5 GB). Not removed because I cannot name its owner: build/vm (a UTM machine of 2026-12-18, 7.2 GB, and downloads of 2026-12-10); no task names it
 - 2026-12-23T06:12Z Coordinator: the apps coordinator's inventory: nothing removed on its side (3.99 GiB of reproducible outputs and 2.77 GiB of archives kept with their proofs). The volume has 458 GiB free
+- 2026-12-24T18:23Z checked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
+- 2026-12-24T18:25Z unchecked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
+- 2026-12-24T18:25Z unchecked: Each area has said what it freed; free space is above 300 GiB or the owner knows why not
+- 2026-12-24T18:38Z Read again: 228 GB free, 88 % full. The build folder shows 776 GB, but the framework's compile folders in it are clones of one another: removing ten of them (230 GB by count) freed about 7 GB.
+  - Kit has built what keeps them from coming back. Kit's question to the owner about three old machines and Docker's unused part frees the most, up to 190 GB.
+  - Not found: what took the 230 GB since the 22nd. The size of OrbStack's own disk image cannot be read from here.
+- 2026-12-24T18:38Z checked: A command lists the build folder by owner and size, and agents/machines.md says what a finished task may leave
+- 2026-12-25T00:46Z 175 GB free at 00:46Z (213 at 23:25Z). What grew: two new disk images for the laptop's reading (24 GB) and the trials of two OS agents, which remove theirs. Mac was told which older images could go; T1488 is the larger part, with the owner.
