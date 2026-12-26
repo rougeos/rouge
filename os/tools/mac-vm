@@ -750,7 +750,7 @@ def cmd_test_graphics(args):
 
 REPO = "rougeos/rouge"
 # On the app repository's disk, beside the repository (as in integrity.yml).
-GUEST_SCRIPTS = ("os/tools/app-publish", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
+GUEST_SCRIPTS = ("os/tools/app-publish", "os/tools/app-catalogue", "os/tests/app-delivery-guest.py", "os/tests/app-data-apart.py",
                  # For --stock-platform alone: its checks, and the framework's call for pictures.
                  "os/tests/stock-platform.py", "kit/packages/pictures/src/helper.ts")
 DELIVERY_SCRIPTS = GUEST_SCRIPTS + ("os/tests/integrity.py", "os/tools/vmtest.py", "os/tools/mac-vm")

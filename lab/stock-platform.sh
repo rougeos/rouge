@@ -59,7 +59,7 @@ clean() {
 trap clean EXIT
 
 ssh 'mkdir -p /run/apprepo && zstd -d -c | tar -C /run/apprepo -xf -' < "$got/$name.tar.zst"
-for f in os/tools/app-publish os/tests/app-delivery-guest.py os/tests/app-data-apart.py os/tests/stock-platform.py kit/packages/pictures/src/helper.ts; do
+for f in os/tools/app-publish os/tools/app-catalogue os/tests/app-delivery-guest.py os/tests/app-data-apart.py os/tests/stock-platform.py kit/packages/pictures/src/helper.ts; do
   ssh "cat > /run/apprepo/$(basename "$f")" < "$root/$f"
 done
 ssh 'chmod 755 /run/apprepo/app-publish'

@@ -300,7 +300,7 @@ jobs:
           # own, with room for what the tests write (never kept: snapshot).
           sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
           zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
-          sudo cp os/tools/app-publish os/tests/app-delivery-guest.py os/tests/app-data-apart.py /var/tmp/apprepo/
+          sudo cp os/tools/app-publish os/tools/app-catalogue os/tests/app-delivery-guest.py os/tests/app-data-apart.py /var/tmp/apprepo/
           sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
           sudo rm -rf /var/tmp/apprepo apprepo
         fi
