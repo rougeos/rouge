@@ -182,7 +182,7 @@ thread_local! {
 /// A drawn frame: the offsets of the recorded scroll areas, when one of them moved.
 pub(crate) fn frame(rt: &Runtime<Host>) {
     let Some(r) = rec() else { return };
-    for view in crate::zoom_view::recorded() {
+    for view in crate::zoom_view::recorded(rt) {
         let _ = r.out.send(serde_json::json!({ "k": "zoom", "t": t(r), "enc": SEQ.get(), "view": view }).to_string());
     }
     let found: Vec<Option<String>> = r.keys.iter().map(|k| resolve(rt, k)).collect();

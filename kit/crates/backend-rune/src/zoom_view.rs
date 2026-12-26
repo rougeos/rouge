@@ -41,8 +41,9 @@ struct Element {
     scale: Live<f32>,
     place: Live<[f32; 2]>,
     fix: Live<[f32; 2]>,
-    /// What is scrolled, as last told.
+    /// What is scrolled, as last told, and what moved it.
     offset: [f32; 2],
+    source: ScrollSource,
     /// The offset last asked for, so that one the renderer gives otherwise is not asked for again.
     asked: Option<[f32; 2]>,
     /// The content as last drawn, in window points.
@@ -66,6 +67,7 @@ impl Element {
             place: Live::new([0.0; 2]),
             fix: Live::new([0.0; 2]),
             offset: [0.0; 2],
+            source: ScrollSource::None,
             asked: None,
             drawn: Live::new([0.0; 4]),
             is_held: false,
@@ -232,7 +234,7 @@ fn scrolled(k: (bool, NodeId), pos: &ScrollPos) {
     let mut all = elements();
     let Some(e) = all.get_mut(&k) else { return };
     let by = [0, 1].map(|i| pos.offset[i] - e.offset[i]);
-    e.offset = pos.offset;
+    (e.offset, e.source) = (pos.offset, pos.source);
     if by != [0.0; 2] {
         if matches!(pos.source, ScrollSource::None | ScrollSource::Programmatic) {
             let fix = e.fix.get();
@@ -417,15 +419,26 @@ fn wait() {
 }
 
 /// Each view as the frame just drawn shows it, for the recorder of frames (scroll_record.rs): the
-/// content's rectangle and the view's as the renderer drew them, and what is scrolled.
-pub(crate) fn recorded() -> Vec<Value> {
+/// content's rectangle, the view's and its bars' thumbs as the renderer drew them (each with its
+/// opacity, the one down the side first), and what is scrolled.
+pub(crate) fn recorded(rt: &rune::Runtime<Host>) -> Vec<Value> {
     let sh = shared();
-    elements()
-        .iter()
-        .filter(|((is_window, _), _)| *is_window)
+    let all = elements();
+    let shown: Vec<_> = all.iter().filter(|((is_window, _), _)| *is_window).collect();
+    if shown.is_empty() {
+        return Vec::new();
+    }
+    let drawn = rt.elements();
+    let thumb = |key: &str, bar: &str| {
+        let ends = [&crate::scroll_bar::area_key(key), "/", bar, "/thumb-slot"].concat();
+        drawn.iter().find(|d| d.path.ends_with(&ends)).map(|d| json!([d.rect, d.opacity * d.layer_opacity]))
+    };
+    shown
+        .into_iter()
         .map(|((_, id), e)| {
             json!({"key": e.key, "content": e.drawn.get(), "view": sh.rects.get(id).map(|r| r.get()), "offset": e.offset,
-                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at()})
+                "pinched": e.view.is_pinched(), "scale": e.view.scale(), "at": e.view.at(), "fix": e.fix.get(), "source": format!("{:?}", e.source),
+                "bars": [thumb(&e.key, "scroll-bar"), thumb(&e.key, "scroll-bar-x")]})
         })
         .collect()
 }
