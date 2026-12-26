@@ -3129,6 +3129,11 @@ size.
 - **Unchanged**: blurs of 1.58 pixels and more, blurred backdrops, and everything a graphics card draws
   (it has a kernel of its own for small blurs, and no jump).
 - **Limits**: around one pixel the text is sharper than the card's, with a slight halo.
+- **Measured** (a hosted arm64 runner, a panel of 640 by 300 points on a spring of 6 s, scale 1): the
+  text's sharpness at the end of the entrance goes from 95 to 98 % of the settled picture's between two
+  pictures, where it went from 3 to 98 %. Drawing a frame takes 51 ms with a blur under 1.58 pixels (48
+  before), 5 ms with one next to nothing (48 before), and the same 58 ms with a wider one. At scale 2:
+  200 ms (188 before), 20 ms (188 before) and 229 ms (227 before).
 - **Tests**: none in the renderer, and its own are not run. In the framework, the canvas entry "Small
   blurs, at rest" shows a panel of text at 0 to 2 points; no check looks at it yet.
 - **Upstream**: a candidate.
