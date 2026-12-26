@@ -1,6 +1,6 @@
 // What a pane shows when it has nothing in it (T951): a title, one sentence, and where they help an
-// icon and one action. Two looks, for the owner to choose from; the one chosen becomes the
-// library's control and the prop `look` goes.
+// icon and one action. The quiet look, which the owner chose, in two spacings: the first round's and
+// a roomier one. The one chosen becomes the library's control, and the prop `spacing` goes.
 import type { FC, ReactNode } from "react";
 import { Column, Icon } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
@@ -12,23 +12,27 @@ import { PaneLoading } from "./paneLoading.tsx";
 // Types.
 //
 
-export type EmptyStateLook = "quiet" | "titled";
+export type EmptyStateSpacing = "first" | "roomier";
 
 //
 // Constants.
 //
 
-const ICON = { quiet: { size: 32, stroke: 1.25 }, titled: { size: 48, stroke: 1 } };
+const ICON_SIZE = 32;
+const ICON_STROKE = 1.25;
 
 //
 // Props.
 //
 
 interface EmptyStateProps {
-  readonly look: EmptyStateLook;
+  readonly spacing: EmptyStateSpacing;
   readonly title: Text;
   /** One sentence: what will be here, or how to get something here. */
   readonly description: Text;
+  /** Where the sentence wraps, so that its lines come out about equally long. Worked out by hand for
+   *  this prototype: the toolkit cannot balance lines yet. Undefined: lines as full as they can be. */
+  readonly balancedWidth: number | undefined;
   readonly icon?: IconData;
   /** It is not known yet whether there is anything: a busy sign after a moment, never the texts. */
   readonly isLoading?: boolean;
@@ -46,8 +50,19 @@ const Layout = tiwi(Column)`
   justify-center
   w-full
   h-full
-  px-5
-  py-6
+
+  ${{
+    spacing: {
+      first: `
+        px-5
+        py-6
+      `,
+      roomier: `
+        px-6
+        py-8
+      `,
+    },
+  }}
 `;
 
 const Glyph = tiwi.view`
@@ -55,32 +70,20 @@ const Glyph = tiwi.view`
   text-tertiary
 
   ${{
-    look: {
-      quiet: `mb-2`,
-      titled: `mb-3`,
+    spacing: {
+      first: `mb-2`,
+      roomier: `mb-3`,
     },
   }}
 `;
 
 const Title = tiwi.text`
+  max-w-[300px]
+  text-sm
   font-semibold
+  text-secondary
   text-center
   whitespace-normal
-
-  ${{
-    look: {
-      quiet: `
-        max-w-[300px]
-        text-sm
-        text-secondary
-      `,
-      titled: `
-        max-w-[340px]
-        text-xl
-        text-primary
-      `,
-    },
-  }}
 `;
 
 const Description = tiwi.text`
@@ -91,9 +94,9 @@ const Description = tiwi.text`
   whitespace-normal
 
   ${{
-    look: {
-      quiet: `mt-1`,
-      titled: `mt-1.5`,
+    spacing: {
+      first: `mt-1`,
+      roomier: `mt-1.5`,
     },
   }}
 `;
@@ -102,9 +105,9 @@ const Action = tiwi.view`
   max-w-full
 
   ${{
-    look: {
-      quiet: `mt-3`,
-      titled: `mt-4`,
+    spacing: {
+      first: `mt-3`,
+      roomier: `mt-5`,
     },
   }}
 `;
@@ -114,19 +117,19 @@ const Action = tiwi.view`
 //
 
 export const EmptyState: FC<EmptyStateProps> = props => {
-  const { look, title, description, icon, isLoading, testID, children } = props;
+  const { spacing, title, description, balancedWidth, icon, isLoading, testID, children } = props;
 
   if (isLoading) {
     return <PaneLoading shouldWait testID={`${testID}-loading`} />;
   }
   return (
-    <Layout role="status" aria-label={title} testID={testID}>
+    <Layout $spacing={spacing} role="status" aria-label={title} testID={testID}>
       {icon !== undefined && (
-        <Glyph role="none" $look={look}><Icon icon={icon} size={ICON[look].size} stroke={ICON[look].stroke} /></Glyph>
+        <Glyph role="none" $spacing={spacing}><Icon icon={icon} size={ICON_SIZE} stroke={ICON_STROKE} /></Glyph>
       )}
-      <Title $look={look} testID={`${testID}-title`}>{title}</Title>
-      <Description $look={look} testID={`${testID}-description`}>{description}</Description>
-      {children !== undefined && <Action role="none" $look={look} testID={`${testID}-action`}>{children}</Action>}
+      <Title testID={`${testID}-title`}>{title}</Title>
+      <Description $spacing={spacing} style={balancedWidth === undefined ? undefined : { w: balancedWidth }} testID={`${testID}-description`}>{description}</Description>
+      {children !== undefined && <Action role="none" $spacing={spacing} testID={`${testID}-action`}>{children}</Action>}
     </Layout>
   );
 };
