@@ -1,0 +1,438 @@
+# Everything whose notice Settings has to show, but for crates and npm packages, which are read
+# from the lock files named below. A list, not the texts. What goes on it, and the command that
+# prints the packages: kit/docs/notices.md. Checked by kit/tests/ci/notices.py.
+#
+# [[notice]] fields
+#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps)
+#   text       files of this repository that hold the license or notice text
+#   elsewhere  where the text lies, when it is not in this repository
+#   files      what the notice is for, when it is files of this repository
+#   decision   the decision that allows a license outside the set of kit/system/tests/spdx.py
+#   undecided  true: no decision allows it yet; the check says so and does not fail
+#   image      what the image does not carry yet, and the task for it
+#   ships      false: not in anything we ship (kept here because its text is in the repository)
+
+# The framework and the desktop.
+
+[[notice]]
+name = "Rouge's own code"
+license = "MIT"
+used = "everything we ship"
+keeper = "kit"
+text = [
+    "LICENSE",
+    "os/picture-helper/LICENSE",
+    "os/services/apps/LICENSE",
+    "os/services/audio-dsp/LICENSE",
+    "os/services/example/LICENSE",
+    "os/services/power/LICENSE",
+    "os/services/secrets/LICENSE",
+    "hardware/apple/biometrics/LICENSE",
+    "hardware/apple/fwextract/LICENSE",
+    "hardware/apple/hil/LICENSE",
+    "hardware/apple/sep/LICENSE",
+]
+
+[[notice]]
+name = "Inter"
+license = "OFL-1.1"
+used = "the interface font, on the image and in every app; a copy is also inside the native module"
+keeper = "kit"
+text = ["kit/fonts/files/Inter-LICENSE.txt"]
+files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Italic.ttf"]
+decision = "D97"
+
+[[notice]]
+name = "Fira Code"
+license = "OFL-1.1"
+used = "the code font, on the image and in every app"
+keeper = "kit"
+text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
+files = ["kit/fonts/files/FiraCode-VF.ttf"]
+decision = "D97"
+
+[[notice]]
+name = "Inter Thai, cut and named Rouge System"
+license = "OFL-1.1"
+used = "Thai text"
+keeper = "kit"
+text = ["kit/fonts/files/RougeSystemThai-LICENSE.txt"]
+files = ["kit/fonts/files/RougeSystemThai.ttf"]
+decision = "D232"
+
+[[notice]]
+name = "Pretendard, cut and named Rouge System"
+license = "OFL-1.1"
+used = "Korean text"
+keeper = "kit"
+text = ["kit/fonts/files/RougeSystemKorean-LICENSE.txt"]
+files = ["kit/fonts/files/RougeSystemKorean.ttf"]
+decision = "D232"
+
+[[notice]]
+name = "Lucide icons"
+license = "ISC"
+used = "icons, in every app's bundle"
+keeper = "kit"
+text = ["kit/packages/icons/LICENSE-lucide"]
+files = ["kit/packages/icons/src/index.ts"]
+
+[[notice]]
+name = "Tailwind CSS theme"
+license = "MIT"
+used = "colors and sizes, in the native module and in app bundles"
+keeper = "kit"
+text = ["kit/crates/style-resolve/assets/LICENSE-tailwindcss"]
+files = ["kit/crates/style-resolve/assets/tailwind-theme.css"]
+image = "not yet: T1738"
+
+[[notice]]
+name = "Tiwi (vendored, with a patch)"
+license = "MIT"
+used = "styled components, in every app's bundle"
+keeper = "kit"
+text = ["kit/packages/style/vendor/tiwi/LICENSE"]
+
+[[notice]]
+name = "Rune, the renderer (our fork)"
+license = "MIT"
+used = "inside the native module"
+keeper = "kit"
+text = ["kit/patches/rune/NOTICE"]
+elsewhere = "our fork rougeos/rune, the file LICENSE at its root; kit/patches/rune/NOTICE names it"
+image = "not yet: T1738"
+
+[[notice]]
+name = "winit, as patched in the renderer"
+license = "Apache-2.0"
+used = "inside the native module"
+keeper = "kit"
+text = ["kit/patches/rune/NOTICE"]
+elsewhere = "the crate's own files"
+
+[[notice]]
+name = "Chromium pointer pictures, in the renderer"
+license = "BSD-3-Clause"
+used = "inside the native module (the pointers of middle-click scrolling)"
+keeper = "kit"
+elsewhere = "our fork rougeos/rune, the file THIRD_PARTY_NOTICES.md at its root"
+image = "not yet: T1738"
+
+[[notice]]
+name = "Unicode character data, as tables in the renderer"
+license = "Unicode-3.0"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the heads of the renderer's table files"
+image = "not yet: T1738"
+
+[[notice]]
+name = "Unicode character data in the crate regex-syntax"
+license = "Unicode-3.0"
+used = "inside programs that use it"
+keeper = "kit"
+elsewhere = "the crate's src/unicode_tables/LICENSE-UNICODE"
+image = "not yet: T1738"
+
+[[notice]]
+name = "The spin lock inside the crate tracing-core"
+license = "MIT"
+used = "inside programs that use it"
+keeper = "kit"
+elsewhere = "the crate's src/spin/LICENSE"
+image = "not yet: T1738"
+
+[[notice]]
+name = "Wayland protocol descriptions in the crate wayland-protocols"
+license = "MIT"
+used = "inside the native module and the compositor"
+keeper = "kit"
+elsewhere = "the crate's protocols/COPYING and the head of each protocol"
+image = "not yet: T1738 (the native module); the compositor: no task"
+
+[[notice]]
+name = "The session management protocol"
+license = "MIT"
+used = "inside the compositor and the native module"
+keeper = "kit"
+text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
+image = "not yet: no task"
+
+[[notice]]
+name = "Code taken from Smithay's examples"
+license = "MIT"
+used = "inside the compositor"
+keeper = "kit"
+elsewhere = "the heads of the files; Smithay's license text is with the compositor's crates"
+files = [
+    "desktop/compositor/src/grabs.rs",
+    "desktop/compositor/src/state.rs",
+    "desktop/compositor/src/udev.rs",
+]
+
+[[notice]]
+name = "Google Books Ngram word frequencies (English, German)"
+license = "CC-BY-3.0"
+used = "autocorrect"
+keeper = "kit"
+text = ["kit/crates/autocorrect/data/NOTICE"]
+files = ["kit/crates/autocorrect/data/en.words.gz", "kit/crates/autocorrect/data/de.words.gz"]
+decision = "D221"
+
+[[notice]]
+name = "List of Dirty, Naughty, Obscene, and Otherwise Bad Words (Shutterstock)"
+license = "CC-BY-4.0"
+used = "autocorrect"
+keeper = "kit"
+text = ["kit/crates/autocorrect/data/NOTICE"]
+files = ["kit/crates/autocorrect/data/en.never", "kit/crates/autocorrect/data/de.never"]
+decision = "D221"
+
+[[notice]]
+name = "Tatoeba sentences"
+license = "CC-BY-2.0-FR"
+used = "test data of autocorrect"
+keeper = "kit"
+text = ["kit/crates/autocorrect/tests/data/NOTICE"]
+decision = "D221"
+ships = false
+
+# The base system, by group (the lines are the OS coordinator's). On the image, their texts are
+# under /usr/share/licenses.
+
+[[notice]]
+name = "Everything of freedesktop-sdk in the image (firmware, fonts, codecs, Python among it)"
+license = "per component"
+used = "the base"
+keeper = "os"
+elsewhere = "/usr/share/licenses/freedesktop-sdk/<component>/ on the image (a generated list: ls); Mesa's under /usr/lib/*/GL/default/share/licenses/; some firmware beside its files; Python packages in their .dist-info"
+decision = "D018"
+
+[[notice]]
+name = "The Linux kernel"
+license = "GPL-2.0-only"
+used = "the base"
+keeper = "os"
+elsewhere = "the kernel's sources"
+decision = "D018"
+image = "not yet: T1730"
+
+[[notice]]
+name = "bootc, with our patches"
+license = "MIT OR Apache-2.0"
+used = "updates"
+keeper = "os"
+text = ["os/files/bootc/patches/NOTICE"]
+elsewhere = "/usr/share/licenses/rouge/bootc on the image"
+
+[[notice]]
+name = "Flatpak, with our patches"
+license = "LGPL-2.1-or-later"
+used = "apps"
+keeper = "os"
+text = ["os/patches/flatpak/NOTICE", "os/patches/flatpak/COPYING"]
+elsewhere = "/usr/share/licenses/rouge/flatpak on the image"
+decision = "D423"
+
+[[notice]]
+name = "Node.js"
+license = "MIT"
+used = "runs the framework's apps"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge/nodejs on the image"
+
+[[notice]]
+name = "power-profiles-daemon"
+license = "GPL-3.0-or-later"
+used = "power modes"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge/power-modes on the image"
+undecided = true
+
+[[notice]]
+name = "Nvidia's driver files"
+license = "Nvidia proprietary"
+used = "images for Nvidia cards"
+keeper = "os"
+elsewhere = "/usr/share/licenses/nvidia-driver on the image"
+decision = "D156"
+
+[[notice]]
+name = "Nvidia's open kernel modules"
+license = "MIT OR GPL-2.0-only"
+used = "images for Nvidia cards"
+keeper = "os"
+elsewhere = "/usr/share/licenses/nvidia-open-gpu-kernel-modules on the image"
+
+[[notice]]
+name = "anvil, Smithay's example compositor, as patched"
+license = "MIT"
+used = "the test image"
+keeper = "os"
+text = ["os/graphics-test/patches/NOTICE"]
+ships = false
+
+# The Apple Silicon variant.
+
+[[notice]]
+name = "The kernel for Apple Silicon (our fork)"
+license = "GPL-2.0-only"
+used = "the Apple variant"
+keeper = "mac"
+elsewhere = "our fork rougeos/linux-apple"
+decision = "D195"
+image = "not read: T1730"
+
+[[notice]]
+name = "AVD video decoder firmware"
+license = "MIT"
+used = "the Apple variant"
+keeper = "mac"
+elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
+
+# Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
+# the framework's: the lines above and the root lock below.
+
+# Licenses outside the set that one package has, each with the decision that allows it there.
+[[package_license]]
+package = "rune-text-fonts"
+license = "MIT AND OFL-1.1"
+decision = "D97"
+# The crate's OFL part is Inter.
+
+# Every lock file of the repository, and whether what it locks is in something we ship. `args` are
+# cargo's own: the packages and features that the image builds.
+
+[[packages]]
+lock = "package-lock.json"
+ships = true
+keeper = "kit"
+
+[[packages]]
+lock = "kit/Cargo.lock"
+ships = true
+keeper = "kit"
+args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell"]
+
+[[packages]]
+lock = "kit/system/Cargo.lock"
+ships = true
+keeper = "kit"
+args = ["-p", "kit-system", "-p", "kit-artwork"]
+
+[[packages]]
+lock = "desktop/compositor/Cargo.lock"
+ships = true
+keeper = "kit"
+
+[[packages]]
+lock = "desktop/portal/Cargo.lock"
+ships = true
+keeper = "kit"
+
+[[packages]]
+lock = "os/accounts/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/layerkeep/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/picture-helper/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/apps/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/audio-dsp/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/power/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/services/secrets/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "hardware/apple/biometrics/Cargo.lock"
+ships = true
+keeper = "mac"
+args = ["--no-default-features"]
+
+[[packages]]
+lock = "hardware/apple/sep/Cargo.lock"
+ships = true
+keeper = "mac"
+args = ["--no-default-features"]
+
+[[packages]]
+# Tools. Its library, glide, is built into the compositor, whose lock holds what it needs.
+lock = "desktop/touchpad/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
+lock = "desktop/web-runtime-eval/sandbox-probe/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
+# Draws the cursor theme; only our own drawings come out of it.
+lock = "kit/design/cursors/tools/package-lock.json"
+ships = false
+keeper = "kit"
+
+[[packages]]
+lock = "kit/tests/bench/autocorrect/dictcheck/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
+# Built into the services, whose locks hold what it needs; this one is its tests'.
+lock = "os/peer/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+# The test image only.
+lock = "os/services/example/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+lock = "os/graphics-test/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+lock = "os/tests/fixtures/cargo-source/ws/Cargo.lock"
+ships = false
+keeper = "os"
+
+[[packages]]
+lock = "tools/agentcom/Cargo.lock"
+ships = false
+keeper = "kit"
+
+[[packages]]
+# The website, which is not part of the system.
+lock = "web/package-lock.json"
+ships = false
+keeper = "kit"
+
+[[packages]]
+lock = "web/dev/preview-app/package-lock.json"
+ships = false
+keeper = "kit"

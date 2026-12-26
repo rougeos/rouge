@@ -13,48 +13,12 @@ table of the same shape (the families' costs) is not a crate.
 """
 import json, os, re, subprocess, sys, tomllib
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from spdx import has_allowed_choice
+
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
-ALLOWED = re.compile(r"^(MIT|MIT-0|Apache-2\.0|ISC|BSD-[0-9]-Clause|0BSD|Unicode-3\.0|Unicode-DFS-2016)$")
 failed = []
-
-
-def has_allowed_choice(expr):
-    """True when the SPDX expression can be taken under an allowed licence: an OR offers a choice,
-    an AND needs both, a WITH exception does not change the licence it is on."""
-    tokens = re.findall(r"\(|\)|[A-Za-z0-9.+-]+", expr)
-    pos = 0
-
-    def primary():
-        nonlocal pos
-        if tokens[pos] == "(":
-            pos += 1
-            v = disjunction()
-            pos += 1  # ")"
-            return v
-        name = tokens[pos]
-        pos += 1
-        if pos < len(tokens) and tokens[pos] == "WITH":
-            pos += 2
-        return bool(ALLOWED.match(name.rstrip("+")))
-
-    def conjunction():
-        nonlocal pos
-        v = primary()
-        while pos < len(tokens) and tokens[pos] == "AND":
-            pos += 1
-            v = primary() and v
-        return v
-
-    def disjunction():
-        nonlocal pos
-        v = conjunction()
-        while pos < len(tokens) and tokens[pos] == "OR":
-            pos += 1
-            v = conjunction() or v
-        return v
-
-    return disjunction()
 
 
 with open(os.path.join(root, "Cargo.lock"), "rb") as f:
