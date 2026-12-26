@@ -28,6 +28,8 @@ rouge-example            850     services/example/example.bst
 rouge-apple-biometrics   851     variants/apple/biometrics.bst
 rouge-apple-fwextract    852     variants/apple/fwextract.bst
 rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
+# 855 is rouge-setup's, the setup screen of a new computer: its line comes
+# with its element, services/setup/setup.bst (T1561).
 rouge-apps               person   services/apps/apps.bst
 rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst

@@ -38,6 +38,12 @@ pub struct Record {
     pub gid: u32,
     pub real_name: String,
     pub admin: bool,
+    /// The person's own language (`fr_CH.UTF-8`), keyboard layout (`ch`) and
+    /// its variant (`fr`, or empty), as the first setup asked them. None: the
+    /// computer's.
+    pub language: Option<String>,
+    pub layout: Option<String>,
+    pub variant: Option<String>,
     pub luks_uuid: String,
     /// SHA-256 of the image's volume key (spec 26 section 18.1), hex: the
     /// image a secret opens must be this account's. Empty in a record made
@@ -167,6 +173,41 @@ pub fn valid_real_name(s: &str) -> bool {
     s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
 }
 
+/// The longest of the three below.
+pub const LOCALE_MAX: usize = 128;
+
+/// One name in them: only its form is checked, since whether the image has it
+/// can change with an update.
+fn locale_part(s: &str, more: &[u8]) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphanumeric()) && !s.contains("..")
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || more.contains(&b))
+}
+
+/// A language, as LANG has it.
+pub fn valid_language(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && locale_part(s, b"_-.@")
+}
+
+/// Keyboard layouts, as localed has them in XKBLAYOUT: one, or a list with
+/// commas.
+pub fn valid_layout(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && s.split(',').all(|l| locale_part(l, b"_-"))
+}
+
+/// Their variants, as in XKBVARIANT, in the same order: a layout may have none.
+pub fn valid_variant(s: &str) -> bool {
+    s.len() <= LOCALE_MAX && s.split(',').all(|v| v.is_empty() || locale_part(v, b"_-"))
+}
+
+/// Null, or absent from a record made before it was kept.
+fn locale_name(v: &Value, k: &str, valid: fn(&str) -> bool) -> Res<Option<String>> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if valid(s) => Ok(Some(s.clone())),
+        _ => Err(format!("record: bad {k}")),
+    }
+}
+
 fn real_name(v: &Value) -> Res<String> {
     let n = text(v, "realName")?;
     if !valid_real_name(&n) {
@@ -183,6 +224,7 @@ impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
+               "language": self.language, "layout": self.layout, "variant": self.variant,
                "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
 
@@ -197,6 +239,9 @@ impl Record {
             gid: id32(v, "gid")?,
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            language: locale_name(v, "language", valid_language)?,
+            layout: locale_name(v, "layout", valid_layout)?,
+            variant: locale_name(v, "variant", valid_variant)?,
             luks_uuid: text(v, "luksUuid")?,
             vk_check: digest_field(v, "vkCheck", false)?,
             keys: keys_from(v.get("keys"))?,
@@ -288,6 +333,9 @@ impl Record {
             uid: id32(id, "uid")?,
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
+            language: None,
+            layout: None,
+            variant: None,
             luks_uuid: luks_uuid.to_string(),
             vk_check: digest_field(id, "vkCheck", true)?,
             keys: {
@@ -357,6 +405,9 @@ pub fn sample(name: &str) -> Record {
         gid: 1000,
         real_name: format!("{name} Example"),
         admin: true,
+        language: Some("fr_CH.UTF-8".into()),
+        layout: Some("ch".into()),
+        variant: Some("fr".into()),
         luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
         vk_check: "a".repeat(64),
         keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: "b".repeat(64) },
@@ -428,7 +479,7 @@ mod tests {
         }
         let mut recs: Vec<Value> = Vec::new();
         for (k, v) in [("uid", json!(4294967296u64)), ("uid", json!(-1)), ("gid", json!(1u64 << 40)), ("keys", json!([{"slot": 1u64 << 33, "kind": "password"}])),
-                       ("keys", json!("x")), ("realName", json!("a:b")), ("realName", json!("a\nb")), ("userName", json!("../x")),
+                       ("keys", json!("x")), ("realName", json!("a:b")), ("language", json!("fr\nX=1")), ("layout", json!("")), ("layout", json!(7)), ("variant", json!("..")), ("realName", json!("a\nb")), ("userName", json!("../x")),
                        ("realName", json!("x".repeat(10000)))] {
             let mut j = good.to_json();
             j[k] = v;
@@ -437,6 +488,20 @@ mod tests {
         for j in &recs {
             let r = std::panic::catch_unwind(|| Record::from_json(j));
             assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_language_and_a_keyboard_have_localeds_forms() {
+        let cases: [(fn(&str) -> bool, &[&str], &[&str]); 3] = [
+            (valid_language, &["C", "C.UTF-8", "fr_CH.UTF-8", "ca_ES.UTF-8@valencia"], &["", "-x", ".", "..", "a..b", "fr CH", "fr,de", "é"]),
+            (valid_layout, &["us", "fr,us", "in-kan"], &["", ",", "us,", ",us", "-us", "us,-x", "..", "ch(fr)", "a b"]),
+            (valid_variant, &["", "fr", ",oss", "oss,", "T3,,dvorak-alt-intl"], &["-x", "fr,_x", "..", "a.b", "(fr)", "a\n"]),
+        ];
+        for (valid, good, bad) in cases {
+            good.iter().for_each(|s| assert!(valid(s), "{s:?}"));
+            bad.iter().for_each(|s| assert!(!valid(s), "{s:?}"));
+            assert!(valid(&"a".repeat(LOCALE_MAX)) && !valid(&"a".repeat(LOCALE_MAX + 1)));
         }
     }
 

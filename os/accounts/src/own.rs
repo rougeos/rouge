@@ -9,6 +9,7 @@
 //! finished or undone; at start-up every one is, before the socket opens.
 
 use crate::check::{self, Answer};
+use crate::first;
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
 use crate::greet;
@@ -25,7 +26,7 @@ use crate::sys;
 use crate::tries;
 use crate::turns;
 use crate::steps::Hook;
-use crate::steps::{self, Ctx, Images, NewAccount, Res};
+use crate::steps::{self, Created, Ctx, Images, NewAccount, NotDone, Res};
 use crate::store::{Area, Note};
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
@@ -117,6 +118,7 @@ fn user_lock(name: &str) -> Arc<Mutex<()>> {
 
 /// (the step in which a request waits for it)
 const USERS_LOCK: &str = "waiting for the user's lock";
+const ADMINS_LOCK: &str = "waiting for the administrators' lock";
 
 fn admin_lock() -> &'static Mutex<()> {
     static L: Mutex<()> = Mutex::new(());
@@ -189,14 +191,14 @@ fn recovered(done: &str) {
 
 /// Run `f` with the user's lock held, after recovering the user, and
 /// recover again if it fails (spec 26 section 8).
-fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
+fn with_user<T>(name: &str, f: impl FnOnce() -> Res<T>) -> Res<T> {
     with_user_as(name, false, f)
 }
 
 /// With `despite_repair`, a request still runs when the user's intent is
 /// one recovery will not act on by itself (spec 26 section 6.1): sign-in
 /// (the recovery key passes the full check), sign-out and wipe.
-fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
+fn with_user_as<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>) -> Res<T> {
     let ul = user_lock(name);
     let _u = slow::lock(USERS_LOCK, &ul);
     with_user_locked(name, despite_repair, f)
@@ -221,7 +223,7 @@ fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStre
     with_user_locked(name, despite_repair, f)
 }
 
-fn with_user_locked(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
+fn with_user_locked<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>) -> Res<T> {
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
     match steps::begin_request(&ctx(), name, despite_repair) {
@@ -296,17 +298,24 @@ fn password(req: &Value, key: &str) -> Result<Formed, String> {
     Ok(Formed::new(need(req, key)?))
 }
 
-/// The same for one that is being set: short enough that every way of typing
-/// it is one a check takes. (An empty one is refused as no password at all.)
+/// The same for one that is being set.
 fn new_password(req: &Value, key: &str) -> Result<Formed, String> {
     let formed = password(req, key)?;
-    if tries::is_recovery_key(formed.bytes()) {
+    fit_to_set(formed.bytes())?;
+    Ok(formed)
+}
+
+/// Whether a password in its one form may be set, else why not: not a recovery
+/// key's form, and short enough that every way of typing it is one a check
+/// takes. (An empty one is refused as no password at all.)
+pub(crate) fn fit_to_set(password: &[u8]) -> Result<(), String> {
+    if tries::is_recovery_key(password) {
         return Err("a password must not have the form of a recovery key".to_string());
     }
-    if formed.bytes().len() > form::NEW_MAX {
+    if password.len() > form::NEW_MAX {
         return Err(format!("a password is at most {} bytes", form::NEW_MAX));
     }
-    Ok(formed)
+    Ok(())
 }
 
 /// The longest a check waits for the account's lock and then its turn.
@@ -384,18 +393,46 @@ fn answer_of(r: &Res<()>) -> Answer {
 fn op_create(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = new_password(req, "password")?;
-    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
-    let (sys_names, sys_ids) = crate::record::system_names_and_ids();
-    if sys_names.iter().any(|n| n == name) {
-        return Err(format!("{name} is a name the system uses"));
-    }
-    if !crate::record::valid_real_name(s(req, "real_name").unwrap_or(name)) {
-        return Err("a display name is at most 256 characters, with no control character and no colon".into());
-    }
     let size = match s(req, "size") {
         Some(t) => parse_size(t)?,
         None => partition_size(),
     };
+    let _a = slow::lock(ADMINS_LOCK, admin_lock());
+    let t0 = Instant::now();
+    let made = make_account(|c, a| {
+        give_lines(a.user, a.uid)?;
+        slow::timed(MAKING, || steps::create(c, a))
+    }, NewAccount {
+        user: name,
+        uid: 0,
+        real_name: s(req, "real_name").unwrap_or(name),
+        admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
+        language: None,
+        layout: None,
+        variant: None,
+        size,
+        password: pw.bytes(),
+    })?;
+    let mut v = json!({"user": name, "uid": made.record.uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
+    // Moved, not copied: the answer is zeroed once sent.
+    v["recovery_key"] = Value::String(made.recovery_key.take());
+    Ok(v)
+}
+
+const MAKING: &str = "making the folder";
+
+/// A new account by `how`, with the ID it is given here. The caller holds the
+/// administrators' lock.
+fn make_account(how: impl FnOnce(&Ctx, &NewAccount) -> Res<Created>, new: NewAccount) -> Res<Created> {
+    let name = new.user;
+    let (sys_names, sys_ids) = crate::record::system_names_and_ids();
+    if sys_names.iter().any(|n| n == name) {
+        return Err(format!("{name} is a name the system uses"));
+    }
+    if !crate::record::valid_real_name(new.real_name) {
+        return Err("a display name is at most 256 characters, with no control character and no colon".into());
+    }
+    let size = new.size;
     if size < (256 << 20) {
         return Err(format!("a folder needs at least 256 MiB (asked {size} bytes)"));
     }
@@ -420,7 +457,6 @@ fn op_create(req: &Value) -> R {
         }
     }
     with_user(name, || {
-        let t0 = Instant::now();
         // Subordinate IDs (task T215): no account without its range, so
         // IDs only from the block's; none given to an account since this
         // boot (its subordinate IDs go with it, and a wiped account's files
@@ -433,31 +469,92 @@ fn op_create(req: &Value) -> R {
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
         let uid = subid::take(&used)?;
-        // Nothing of an account that had the number before.
+        // Nothing of an account that had the number before, and no wrong
+        // tries of one that had the name (tries.rs).
         forget_notice(name, uid);
-        {
-            let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
-            let mut with_new = svc().area.records()?;
-            with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false,
-                                   luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(), generation: 0,
-                                   provisional: false });
-            subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
-        }
-        // A new account of the name starts with no wrong tries (tries.rs).
         tries::shared().forget(name);
-        let mut made = slow::timed("making the folder", || steps::create(&ctx(), &NewAccount {
-            user: name,
-            uid,
-            real_name: s(req, "real_name").unwrap_or(name),
-            admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
-            size,
-            password: pw.bytes(),
-        }))?;
-        let mut v = json!({"user": name, "uid": uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
-        // Moved, not copied: the answer is zeroed once sent.
-        v["recovery_key"] = Value::String(std::mem::take(&mut made.recovery_key));
-        Ok(v)
+        how(&ctx(), &NewAccount { uid, ..new })
     })
+}
+
+/// The lines of an account that has no record yet, in the two files of
+/// subordinate IDs, beside those of the records.
+fn give_lines(name: &str, uid: u32) -> Res<()> {
+    let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+    give_lines_locked(name, uid)
+}
+
+/// The same for a caller that holds the refresh lock.
+fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
+    let mut with_new = svc().area.records()?;
+    with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, language: None,
+                           layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
+                           generation: 0, provisional: false });
+    subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
+    Ok(())
+}
+
+// --- what the setup screen's requests (first.rs) ask of the service ---------
+
+pub(crate) fn first_is_new() -> Res<bool> {
+    steps::is_new(&ctx()).inspect_err(|e| eprintln!("whether this computer is new: {e}"))
+}
+
+/// The first account's folder, an administrator's that may grow to the whole
+/// partition; no account yet. It waits for `first_confirm` or `first_undo` with no
+/// lock held, so any other request, or a restart, may undo it meanwhile.
+pub(crate) fn first_make(new: NewAccount) -> Res<Created> {
+    // Looked at first with no lock and no word in the log: this is all that
+    // a request comes to on a computer that is not new.
+    let still_new = || first_is_new()?.then_some(()).ok_or_else(|| steps::NOT_NEW.to_string());
+    still_new()?;
+    let mut made = None;
+    logged("create", new.user, || {
+        let _a = slow::lock(ADMINS_LOCK, admin_lock());
+        still_new()?;
+        let how = |c: &Ctx, a: &NewAccount| slow::timed(MAKING, || steps::make(c, a));
+        made = Some(make_account(how, NewAccount { admin: true, size: partition_size(), ..new }).map_err(maybe_full)?);
+        Ok(Value::Null)
+    })?;
+    made.ok_or_else(|| "no folder was made".into())
+}
+
+/// The account, once its person has the recovery key. Where there is certainly
+/// none, nothing is left of the creation either.
+pub(crate) fn first_confirm(rec: &Record) -> Result<(), NotDone> {
+    let name = &rec.user_name;
+    let mut done = Ok(());
+    let _ = logged("confirm", name, || {
+        let _a = slow::lock(ADMINS_LOCK, admin_lock());
+        // Not `with_user`: its recovery is what undoes this creation.
+        let ul = user_lock(name);
+        let _u = slow::lock(USERS_LOCK, &ul);
+        {
+            // From the lines to the record: a refresh between them, which any
+            // request may ask for, would leave the lines out again.
+            let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+            done = steps::confirm(&ctx(), rec, || give_lines_locked(name, rec.uid));
+        }
+        refresh();
+        match &done {
+            Ok(()) => Ok(Value::Null),
+            Err(NotDone::Undone(e) | NotDone::Unknown(e)) => Err(e.clone()),
+        }
+    });
+    done
+}
+
+/// Nothing is left of a creation that was not confirmed. Another account of that
+/// name, made meanwhile, is not touched.
+pub(crate) fn first_undo(rec: &Record) {
+    let name = &rec.user_name;
+    let ul = user_lock(name);
+    let _u = slow::lock(USERS_LOCK, &ul);
+    match steps::undo(&ctx(), rec) {
+        Ok(Some(done)) => recovered(&done),
+        Ok(None) => {}
+        Err(e) => eprintln!("{name}: undoing the first account: {e}"),
+    }
 }
 
 fn op_signin(req: &Value) -> R {
@@ -741,9 +838,9 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
     if rec.provisional {
         let r = match inside {
             Some(c) if c.uid == rec.uid && c.user_name == rec.user_name => {
-                steps::settle_provisional(&ctx(), &rec.user_name, &c.real_name).map(|_| "display name taken from the folder".to_string())
+                steps::settle_provisional(&ctx(), &rec.user_name, &c).map(|_| "display name taken from the folder".to_string())
             }
-            _ => steps::settle_provisional(&ctx(), &rec.user_name, &rec.real_name).map(|_| "no copy in the folder".to_string()),
+            _ => steps::settle_provisional(&ctx(), &rec.user_name, &rec).map(|_| "no copy in the folder".to_string()),
         };
         refresh();
         return Some(r.unwrap_or_else(|e| format!("could not settle the record: {e}")));
@@ -1161,7 +1258,7 @@ fn op_update(req: &Value) -> R {
 fn op_admin(req: &Value) -> R {
     let name = user_of(req)?;
     let on = req.get("admin").and_then(Value::as_bool).ok_or("missing \"admin\" (true or false)")?;
-    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
+    let _a = slow::lock(ADMINS_LOCK, admin_lock());
     with_user(name, || {
         let rec = record(name)?;
         if rec.admin == on {
@@ -1178,7 +1275,7 @@ fn op_admin(req: &Value) -> R {
 
 fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
-    let _a = slow::lock("waiting for the administrators' lock", admin_lock());
+    let _a = slow::lock(ADMINS_LOCK, admin_lock());
     let _hurry = turns::hurry(name);
     with_user_as(name, true, || {
         // A record that cannot be read is no account (nothing signs in with
@@ -1400,7 +1497,7 @@ fn folder_now(name: &str, until: Instant) -> answer::Now {
 /// failed has changed nothing; a sign-out or a wipe that failed may have, and
 /// so may a change of role, which the next look at the account finishes.
 fn changes_answers(op: &str, ok: bool) -> bool {
-    matches!(op, "signout" | "signout-all" | "wipe" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create"))
+    matches!(op, "signout" | "signout-all" | "wipe" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create" | "confirm"))
 }
 
 /// Spec 26 section 6.7: bring the machine to a known state.
@@ -1746,6 +1843,9 @@ pub fn run() {
     if let Err(e) = greet::start() {
         eprintln!("greet: {e}");
     }
+    if let Err(e) = first::start() {
+        eprintln!("first account: {e}");
+    }
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
@@ -1861,12 +1961,14 @@ mod tests {
     fn a_password_is_taken_in_its_one_form_and_a_new_one_is_short_and_not_empty() {
         // The limit is on the form: a longer spelling of 256 bytes is taken.
         let req = json!({"password": "cafe\u{301}\u{a0}1", "over": "x".repeat(form::NEW_MAX + 1),
-                         "long": "\u{3000}".repeat(form::NEW_MAX), "empty": ""});
+                         "long": "\u{3000}".repeat(form::NEW_MAX), "empty": "",
+                         "key": "CBDEFGHI JKLNRTUV ".repeat(4).trim_end()});
         assert_eq!(password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
         assert_eq!(new_password(&req, "password").unwrap().bytes(), "caf\u{e9} 1".as_bytes());
         assert!(new_password(&req, "over").is_err());
         assert_eq!(new_password(&req, "long").unwrap().bytes().len(), form::NEW_MAX);
         assert!(new_password(&req, "empty").is_err());
+        assert!(new_password(&req, "key").is_err() && password(&req, "key").is_ok());
         // One that exists is checked whatever its length.
         assert!(password(&req, "over").is_ok());
         assert!(password(&req, "absent").is_err());

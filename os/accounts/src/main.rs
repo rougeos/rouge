@@ -32,6 +32,8 @@ mod server;
 #[cfg(not(feature = "homed"))]
 mod dm;
 #[cfg(not(feature = "homed"))]
+mod first;
+#[cfg(not(feature = "homed"))]
 mod folder;
 #[cfg(not(feature = "homed"))]
 mod form;

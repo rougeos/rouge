@@ -16,6 +16,7 @@ one command at a time:
     ag.py calibrate                   time each request kind
     ag.py partA ROUNDS | partC [META_ROUNDS] | partD PAIRS | partE N
     ag.py crashscan SINCE             service crashes in this boot's journal
+    ag.py first [LAST]                FA1 to FA4, or to LAST: the first account, on a machine with none
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
     ag.py requests FROM               the service's own times of the requests since byte FROM of its log
@@ -39,6 +40,7 @@ import os
 import pwd
 import random
 import re
+import select
 import shutil
 import signal
 import socket
@@ -4567,6 +4569,305 @@ def cmd_lock(*only):
                        ("WT1", wt1), ("WT2", wt2), ("WT3", wt3)], only)
 
 
+# --- the first account (T863) -------------------------------------------------------
+
+FIRST = "/run/rouge/first-account"
+FA, FA_PW = "fa1", "first-password-9c41"
+# The keys that were shown, and the user the image may not have yet.
+FA_KEYS, SETUP = [], ("rouge-setup", 855)
+
+# One connection of the setup screen: told a line at a time what to send, it
+# prints each line it gets, and "closed" when there is no more.
+SETUP_SCREEN = r'''
+import json, socket, sys, threading
+s = socket.socket(socket.AF_UNIX)
+try:
+    s.connect("/run/rouge/first-account")
+except OSError as e:
+    print(json.dumps({"answer": "no connection", "errno": e.errno}), flush=True)
+    sys.exit()
+def hear():
+    for line in s.makefile("rb"):
+        sys.stdout.write(line.decode())
+        sys.stdout.flush()
+    print(json.dumps({"answer": "closed"}), flush=True)
+threading.Thread(target=hear).start()
+for line in sys.stdin:
+    c = json.loads(line)
+    s.sendall(json.dumps(c["line"]).encode() + b"\n" + c["then"].encode())
+s.shutdown(socket.SHUT_RDWR)
+'''
+
+
+class SetupScreen:
+    def __init__(self, uid=None):
+        uid = SETUP[1] if uid is None else uid
+        self.p = subprocess.Popen(["python3", "-c", SETUP_SCREEN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  user=uid, group=uid, extra_groups=[])
+        self.greeting = self.hear()
+
+    def hear(self, seconds=60):
+        if not select.select([self.p.stdout], [], [], seconds)[0]:
+            return {"answer": f"nothing in {seconds} s"}
+        return json.loads(self.p.stdout.readline() or '{"answer": "ended"}')
+
+    def ask(self, line, then=""):
+        with contextlib.suppress(OSError):
+            self.p.stdin.write(json.dumps({"line": line, "then": then}) + "\n")
+            self.p.stdin.flush()
+        return self.hear()
+
+    def create(self, password=FA_PW, **more):
+        r = self.ask({"op": "create", "user": FA, "name": "First Person", "language": "fr_CH.UTF-8", "layout": "ch",
+                      "variant": "fr", "length": len(password), **more}, password)
+        if "recovery_key" in r:
+            FA_KEYS.append(r["recovery_key"])
+        return r
+
+    def close(self):
+        with contextlib.suppress(OSError):
+            self.p.stdin.close()
+        self.p.wait(30)
+
+
+def first_ask(line, uid=None):
+    """One request on a connection of its own."""
+    s = SetupScreen(uid)
+    r = s.ask(line) if s.greeting == {"answer": "ready"} else s.greeting
+    s.close()
+    return r
+
+
+def first_state():
+    return first_ask({"op": "state"}).get("answer")
+
+
+ID_FILES = ("/etc/subuid", "/etc/subgid")
+
+
+def first_ranges():
+    """The lines of the first account in each of the two files."""
+    out = []
+    for path in ID_FILES:
+        with open(path) as f:
+            out.append([l.strip() for l in f if l.startswith(f"{FA}:")])
+    return out
+
+
+def first_left():
+    """What there is of any account on the disk: nothing, on a new machine. A
+    folder that is not there to be looked in is an error."""
+    names = [f"{d}/{n}" for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents") for n in os.listdir(d)]
+    return names + [l for lines in first_ranges() for l in lines]
+
+
+def first_nothing_left(seconds=20):
+    """What is left once the service had the time to undo a creation."""
+    end = time.time() + seconds
+    while first_left() and time.time() < end:
+        time.sleep(0.2)
+    return first_left()
+
+
+def first_setup_user():
+    """The user of the setup screen, where the image has none yet; the service
+    looks for it when it starts."""
+    name, uid = SETUP
+    try:
+        return pwd.getpwnam(name).pw_uid == uid
+    except KeyError:
+        pass
+    for path, line in (("/etc/group", f"{name}:x:{uid}:"), ("/etc/passwd", f"{name}:x:{uid}:{uid}:Test:/:/usr/bin/nologin")):
+        with open(path, "a") as f:
+            f.write(line + "\n")
+    first_restart()
+    return True
+
+
+def first_restart(how=("restart",)):
+    # The socket of the service that ends is not taken for the next one's.
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(FIRST)
+    rc, out = sh(["systemctl", *how, "rouge-accounts.service"])
+    end = time.time() + 60
+    while not os.path.exists(FIRST) and time.time() < end:
+        time.sleep(0.1)
+    if rc != 0 or not os.path.exists(FIRST):
+        raise RuntimeError(f"systemctl {' '.join(how)}: {rc} {out[-300:]}; its socket is {'' if os.path.exists(FIRST) else 'not '}there")
+
+
+def first_reset():
+    """The machine as a factory reset leaves it for the service: no folder, no
+    record, no wiped identity. Nobody is signed in and no request is under way."""
+    for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents"):
+        for n in os.listdir(d):
+            os.unlink(f"{d}/{n}")
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(f"{AREA}/revoked")
+    first_restart()
+
+
+def first_kept():
+    """What a stale word may not change: the record, the folder's header and the two
+    files, each the same file and not one written anew."""
+    out = {}
+    for path in (f"{AREA}/users/{FA}.json", f"{IMAGES}/{FA}.home", *ID_FILES):
+        st = os.stat(path)
+        with open(path, "rb") as f:
+            out[path] = [st.st_ino, hashlib.sha256(f.read(16 << 20)).hexdigest()[:16]]
+    return out
+
+
+def fa1(say):
+    say("nothing of an account is on the disk", first_left(), not first_left())
+    st = os.stat(FIRST)
+    say("the socket is that user's alone", [oct(st.st_mode & 0o777), st.st_uid], (st.st_mode & 0o777, st.st_uid) == (0o600, SETUP[1]))
+    r = first_state()
+    say("the setup screen is told the computer is new", r, r == "new")
+    for who, uid in (("a person", 1000), ("a service's user", SETUP[1] + 1)):
+        r = first_ask({"op": "state"}, uid)
+        say(f"{who} cannot connect", r, r == {"answer": "no connection", "errno": errno.EACCES})
+    r = first_ask({"op": "state"}, 0)
+    say("root is closed without an answer", r, r == {"answer": "closed"})
+    for field, value in (("admin", False), ("size", "1G"), ("uid", 1500)):
+        s = SetupScreen()
+        r = s.create(**{field: value})
+        s.close()
+        say(f"a request with {field} is refused", r, r == {"answer": "unavailable", "reason": "request"})
+    s = SetupScreen()
+    r = s.create(user="root")
+    s.close()
+    say("a name of the system's is refused", r, r == {"answer": "unavailable", "reason": "user"})
+    s = SetupScreen()
+    r = s.create("CBDEFGHI JKLNRTUV " * 3 + "CBDEFGHI JKLNRTUV")
+    s.close()
+    say("a password that a recovery key could be taken for is refused", r, r == {"answer": "unavailable", "reason": "password"})
+    say("nothing was made", first_left(), not first_left())
+
+
+def fa2(say):
+    def shown(why):
+        s = SetupScreen()
+        r = s.create()
+        say(f"{why}: the key is shown", sorted(r), r.get("answer") == "key" and len(r.get("recovery_key", "")) == 71)
+        ok, reply, secs = fe("list")
+        say("there is no account yet", [reply, round(secs, 2)], ok and reply.get("users") == [] and secs < 2)
+        # A request that takes the administrators' lock.
+        _, reply, secs = fe("admin", "fa9", "on")
+        say("another request does not wait", [reply.get("error"), round(secs, 2)], "no such account" in reply.get("error", "") and secs < 2)
+        return s
+
+    def undone(what):
+        left = first_nothing_left()
+        say(f"{what}: nothing is left", left, not left)
+        r = first_state()
+        say("the computer is still new", r, r == "new")
+
+    s = shown("a connection to be dropped")
+    say("a folder waits under its unfinished name", first_left(), f"{IMAGES}/{FA}.home.new" in first_left() and f"{IMAGES}/{FA}.home" not in first_left())
+    r = first_state()
+    say("the state is answered meanwhile", r, r == "new")
+    t = SetupScreen()
+    r = t.create()
+    t.close()
+    say("a second creation meanwhile", r, r == {"answer": "busy"})
+    s.close()
+    undone("the connection dropped")
+    s = shown("another line than confirm")
+    r = s.ask({"op": "state"})
+    say("it ends the connection", r, r == {"answer": "closed"})
+    s.close()
+    undone("another line than confirm")
+    s = shown("the service killed")
+    first_restart(("kill", "-s", "KILL"))
+    r = s.hear()
+    say("the connection is closed", r, r == {"answer": "closed"})
+    s.close()
+    undone("the service killed")
+    s = shown("another request for the same name")
+    ok, reply, _ = fe("signin", FA, env={"PASSWORD": FA_PW})
+    say("the person cannot sign in yet", reply.get("error"), not ok)
+    r = s.ask({"op": "confirm"})
+    say("confirm says to start again", r, r == {"answer": "again"})
+    s.close()
+    undone("a creation that was disturbed")
+    s = shown("root makes an account of the same name")
+    ok, reply, _ = fe("create", FA, "--size", "512M", env={"NEWPASSWORD": "another-password"})
+    say("that account is made", reply.get("error"), ok)
+    before = first_kept()
+    r = s.ask({"op": "confirm"})
+    say("the stale confirm says to start again", r, r == {"answer": "again"})
+    s.close()
+    kept = first_kept()
+    say("the other account and both files of ID ranges are as they were", kept, kept == before and all(first_ranges()))
+    r = first_state()
+    say("the computer is not new", r, r == "not-new")
+    ok, reply, _ = fe("signin", FA, env={"PASSWORD": "another-password"})
+    say("the other account's person signs in", reply.get("error"), ok)
+    ok, reply, _ = fe("signout", FA)
+    say("and out", reply.get("error"), ok)
+    first_reset()
+    undone("folders and records emptied, as by a factory reset")
+
+
+def fa3(say):
+    s = SetupScreen()
+    r = s.create()
+    say("the key is shown", sorted(r), r.get("answer") == "key")
+    r = s.ask({"op": "confirm"})
+    say("confirmed", r, r == {"answer": "done"})
+    s.close()
+    users = {u["user"]: u for u in fe("list")[1].get("users", [])}
+    say("the one account is an administrator's", users, list(users) == [FA] and users[FA]["admin"] is True)
+    with open(f"{AREA}/users/{FA}.json") as f:
+        rec = json.load(f)
+    kept = [rec.get(k) for k in ("realName", "language", "layout", "variant")]
+    say("the record keeps the name, the language and the keyboard", kept, kept == ["First Person", "fr_CH.UTF-8", "ch", "fr"])
+    # The rule of os/accounts/src/subid.rs.
+    want = [f"{FA}:{0x70000000 + (rec[k] - 1000) * 0x40000}:65536" for k in ("uid", "gid")]
+    say("its ID range is in both files, and is its own", first_ranges(), first_ranges() == [[w] for w in want])
+    for what, secret in (("password", FA_PW), ("recovery key", FA_KEYS[-1])):
+        ok, reply, secs = fe("signin", FA, env={"PASSWORD": secret})
+        say(f"signs in with the {what}", [reply.get("error"), round(secs, 2)], ok)
+        ok, reply, _ = fe("signout", FA)
+        say("signs out", reply.get("error"), ok)
+    ok, reply, _ = fe("signin", FA, env={"PASSWORD": FA_KEYS[0]})
+    say("a key of a creation that was undone opens nothing", reply.get("error"), not ok and wrong_password(reply))
+    for when in ("now", "after a restart of the service"):
+        r = first_state()
+        say(f"the computer is not new, {when}", r, r == "not-new")
+        s = SetupScreen()
+        r = s.create(user="fa2")
+        s.close()
+        say("a second creation is refused", r, r == {"answer": "not-new"})
+        first_restart()
+    left = sorted(os.listdir(IMAGES))
+    say("one folder is on the disk", left, left == [f"{FA}.home"])
+
+
+def fa4(say):
+    rc, journal = sh(["journalctl", "-b", "--no-pager", "-o", "cat"])
+    say("the journal is read", [rc, len(journal)], rc == 0 and "rouge-accounts" in journal)
+    logs = [journal]
+    for path in (OPS_LOG, WINDOWS):
+        with contextlib.suppress(FileNotFoundError), open(path, errors="replace") as f:
+            logs.append(f.read())
+    logs = "\n".join(logs)
+    say("the logs tell of the creations", logs.count('"confirm"'), '"confirm"' in logs)
+    say("the keys that were shown", len(FA_KEYS), len(FA_KEYS) == 6)
+    found = sum(k in logs for k in (*FA_KEYS, FA_PW))
+    say("those of them, or the password, that a log has", found, found == 0)
+
+
+def cmd_first(last="FA4"):
+    """The parts in their order, up to `last`: each goes on from what the one before it
+    left (FA3 needs FA2's keys, FA4 the logs of them all), so none runs alone."""
+    parts = [("FA1", fa1), ("FA2", fa2), ("FA3", fa3), ("FA4", fa4)]
+    if not first_setup_user():
+        raise RuntimeError(f"the user {SETUP[0]} has another number than {SETUP[1]}")
+    return run_checks(parts[:[p[0] for p in parts].index(last) + 1])
+
+
 # --- where the disk's space is (T803) -----------------------------------------------
 
 SPACE_DIR = "/run/rouge/space"
@@ -4859,6 +5160,8 @@ def main():
         res = cmd_homed_ran()
     elif cmd == "lock":
         res = cmd_lock(*args)
+    elif cmd == "first":
+        res = cmd_first(*args)
     elif cmd == "spc":
         res = cmd_spc(*args)
     elif cmd == "crossuser":

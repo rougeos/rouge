@@ -1522,6 +1522,37 @@ def lock_checks(b):
         record(tid, *LK[tid], *got.get(tid, (False, "not run")))
 
 
+FA = {
+    "FA1": ("A new computer is known as new, and only its setup screen can ask", "State says new; the socket is "
+            "rouge-setup's, 0600; another user cannot connect, root is closed without an answer; admin, size and any other "
+            "field is refused, and so is a name of the system's; nothing is made"),
+    "FA2": ("The recovery key comes before the account, and without a yes there is none", "after the key: no account "
+            "in the list, other requests answered in under 2 s, a second creation told busy; the connection dropped, another line sent, the "
+            "service killed, or another request for that name: no folder, record, note of the creation or ID range is "
+            "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
+            "to another account meanwhile: that account and both files of ID ranges are untouched"),
+    "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
+            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
+    "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
+            "that were shown, nor the password"),
+}
+
+
+def part_fa():
+    """FA1 to FA4 (task T863), on a machine without accounts."""
+    b = Box("FA")
+    b.boot()
+    try:
+        got = b.ag("first")["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in FA}
+    for tid in FA:
+        record(tid, *FA[tid], *got.get(tid, (False, "not run")))
+    b.crashscan("0")
+    b.poweroff()
+
+
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
 
 SG = os.path.join(HERE, "service-guest.py")
@@ -3202,6 +3233,8 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
+    # The first account (30 to 40 s of requests on a build machine, and a start; not measured on a runner yet).
+    Part("FA", part_fa, "short-9", "O", ids=numbered("FA", 4)),
     Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
