@@ -33,6 +33,7 @@ const Button = tiwi(Row)`
   size-7
   text-primary
   inactive:text-secondary
+  dark:inactive:text-white/68
 
   ${{
     disabled: "opacity-40",
@@ -57,6 +58,7 @@ const Title = tiwi.text`
   font-semibold
   text-primary
   inactive:text-secondary
+  dark:inactive:text-white/68
   truncate
 `;
 

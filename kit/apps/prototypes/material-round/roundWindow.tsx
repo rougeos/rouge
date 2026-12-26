@@ -66,6 +66,7 @@ const Pill = tiwi(Row)`
   corner-continuous
   text-primary
   inactive:text-secondary
+  dark:inactive:text-white/68
 
   ${{
     selected: `
