@@ -5107,14 +5107,19 @@ def keyboard_layout(renderer, target, work):
         got = has(win, "German (no dead keys)")
         say(got, f"and the next one that can be used is taken, with the first of the variants: {told(win).name}")
 
-        # The service goes, and comes with another layout and no word of a change.
+        empty = line(log, "says no layout" + stays)
+        with open(log, errors="replace") as f:
+            loud = [ln for ln in f if "says no layout" in ln and " WARN " in ln]
+        say((empty, loud) == (1, []), f"an empty answer is told as news, not as a warning: {empty}, {loud}")
+
+        # The service goes, as it does when idle, and comes with another layout and
+        # no word of a change.
         bus.how = "missing"
+        asked, warned = len(bus.asks), line(log, " WARN ")
         bus.owner_of_it(":1.40", "")
-        got = bool(wait_for(lambda: line(log, "the locale service has gone" + stays), 3))
-        asked = len(bus.asks)
-        time.sleep(0.5)
-        got = got, len(bus.asks) - asked, told(win).name
-        say(got == (True, 0, "German (no dead keys)"), f"the service goes: one line, it is not asked, what was there stays: {got}")
+        time.sleep(0.6)
+        got = len(bus.asks) - asked, line(log, " WARN ") - warned, told(win).name
+        say(got == (0, 0, "German (no dead keys)"), f"the service goes: it is not asked, nothing is said, what was there stays: {got}")
         bus.how, bus.layout, bus.variant = "answers", "fr", ""
         bus.owner_of_it("", ":1.41")
         got = has(win, "French")

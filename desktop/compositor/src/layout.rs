@@ -85,7 +85,6 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const NOT_THERE: &str = "the locale service is not there: the keyboard's layout stays";
 const SILENT: &str = "the locale service does not answer: the keyboard's layout stays";
 const REFUSED: &str = "the locale service gives no layout: the keyboard's layout stays";
-const GONE: &str = "the locale service has gone: the keyboard's layout stays";
 const EMPTY: &str = "the locale service says no layout: the keyboard's layout stays";
 const UNUSABLE: &str = "the locale service's layout is not a name that is taken: the keyboard's layout stays";
 const UNKNOWN: &str = "the computer's layout cannot be compiled: the keyboard's layout stays";
@@ -242,7 +241,12 @@ impl Heard {
     fn once(&mut self, line: &'static str) {
         if !self.said.contains(&line) {
             self.said.push(line);
-            tracing::warn!("{line}");
+            // (Nobody has chosen yet: no fault.)
+            if line == EMPTY {
+                tracing::info!("{line}");
+            } else {
+                tracing::warn!("{line}");
+            }
         }
     }
 
@@ -257,11 +261,13 @@ impl Heard {
             }
             if let Some(change) = next_of(&mut self.owners, cx)? {
                 is_any = true;
-                // (Others' words come through too: only one of this name counts.)
-                match change.body().deserialize::<(String, String, String)>() {
-                    Ok((name, _, new)) if name == LOCALE && new.is_empty() => self.once(GONE),
-                    Ok((name, _, _)) if name == LOCALE => self.is_news = true,
-                    _ => {}
+                // (Others' words come through too: only one of this name counts. An owner that goes
+                // is none: the service ends itself when it has nothing to do.)
+                if let Ok((name, _, new)) = change.body().deserialize::<(String, String, String)>()
+                    && name == LOCALE
+                    && !new.is_empty()
+                {
+                    self.is_news = true;
                 }
             }
             if !is_any {
