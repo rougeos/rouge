@@ -3,9 +3,9 @@
 //   - wrapping: the same sentence at 320, 200 and 120 points is one paragraph that takes more
 //     lines as it narrows; cut to one line it is one line tall, clamped to two it is two;
 //   - the focus ring: a link focused from the keyboard draws the focus ring's ink around its
-//     words, one ring per line when it wraps (two rings, one above the other: on macOS's lines,
-//     D98, they touch where the lines meet, so rings are counted by their horizontal edges), and
-//     the same sentence unfocused draws none.
+//     words, and the same sentence unfocused draws none. A link that wraps has one outline around
+//     its lines where they meet, and one a line where they do not (T284). No outer corner of an
+//     outline is square.
 //
 //   node test/inline-text.mjs <snapshot folder> [scale]
 // Exit status: the number of failed checks.
@@ -25,7 +25,7 @@ const tree = JSON.parse(readFileSync(join(dir, file), "utf8"));
 const [ox, oy] = tree.bounds;
 const boxes = {};
 (function walk(n) {
-  if (n.id?.startsWith("runs-")) boxes[n.id] = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
+  if (/^(runs|ring)-/.test(n.id ?? "")) boxes[n.id] = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
   for (const c of n.children ?? []) walk(c);
 })(tree);
 
@@ -58,21 +58,59 @@ function ringRows(pic, box, appearance) {
   }
   return rows;
 }
-// Rings: in each band of rows with ring ink, the runs of rows where the ink runs across (a ring's
-// top or bottom edge, many pixels; a side edge gives a few a row). One ring has two such runs; two
-// rings that touch share the middle one, three runs; rings apart make bands of their own.
-const rings = (rows) => {
-  const ys = [...rows.keys()].sort((a, b) => a - b);
-  const groups = [];
-  for (const y of ys) { if (groups.length && y - groups.at(-1).at(-1) <= 1) groups.at(-1).push(y); else groups.push([y]); }
+// The ring's own ink in a paragraph's box, a pixel being ink when the ring covers more than half
+// of it. Reaches 4 pt beyond the box.
+function ringInk(pic, box, appearance) {
+  const x0 = Math.max(0, Math.floor((box[0] - 4) * scale)), x1 = Math.min(pic.w, Math.ceil((box[0] + box[2] + 4) * scale));
+  const y0 = Math.max(0, Math.floor((box[1] - 4) * scale)), y1 = Math.min(pic.h, Math.ceil((box[1] + box[3] + 4) * scale));
+  return (x, y) => {
+    if (x < x0 || x >= x1 || y < y0 || y >= y1) return false;
+    const [r, g, b] = at(pic, x, y);
+    return appearance === "dark" ? r > 65 && r < 170 && b < 40 && r - b > 40 : r > 200 && g > 170 && b < 190 && r - b > 60;
+  };
+}
+// How many areas the ring closes off: 1 for one outline, more where two rings cross or lie apart.
+function enclosed(ink, box) {
+  const x0 = Math.floor((box[0] - 5) * scale), x1 = Math.ceil((box[0] + box[2] + 5) * scale);
+  const y0 = Math.floor((box[1] - 5) * scale), y1 = Math.ceil((box[1] + box[3] + 5) * scale);
+  const seen = new Set();
+  const fill = (x, y) => {
+    let size = 0;
+    const stack = [[x, y]];
+    while (stack.length) {
+      const [i, j] = stack.pop(), key = `${i},${j}`;
+      if (i < x0 || i > x1 || j < y0 || j > y1 || seen.has(key) || ink(i, j)) continue;
+      seen.add(key);
+      size++;
+      stack.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    return size;
+  };
+  fill(x0, y0); // Everything outside.
   let n = 0;
-  for (const g of groups) {
-    let edges = 0, last = -10;
-    for (const y of g) { if (rows.get(y) >= 12 * scale) { if (y - last > 1) edges++; last = y; } }
-    n += Math.max(1, edges - 1);
+  // A few pixels between two edges are not an area of their own.
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (fill(x, y) > 12 * scale * scale) n++;
+  return n;
+}
+// Square outer corners: an ink pixel with both sides running straight from it and nothing beyond,
+// its very tip. A round corner has the ground there.
+function squareCorners(ink, box) {
+  const arm = 2 * scale + 1;
+  let n = 0;
+  for (let y = Math.floor((box[1] - 4) * scale); y < (box[1] + box[3] + 4) * scale; y++) {
+    for (let x = Math.floor((box[0] - 4) * scale); x < (box[0] + box[2] + 4) * scale; x++) {
+      if (!ink(x, y)) continue;
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        let isTip = !ink(x + dx, y) && !ink(x, y + dy) && !ink(x + dx, y + dy);
+        for (let k = 1; k <= arm && isTip; k++) isTip = ink(x - dx * k, y) && ink(x, y - dy * k) && !ink(x - dx * k, y + dy) && !ink(x + dx, y - dy * k);
+        if (isTip) n++;
+      }
+    }
   }
   return n;
-};
+}
+// The focused cases, and how many outlines each has: "the two lines apart sideways" has two.
+const OUTLINES = { "runs-focus": 1, "runs-focus-wrapped": 1, "ring-apart": 2, "ring-three": 1, "ring-narrow": 1, "ring-beside": 1, "ring-rtl": 1 };
 for (const appearance of ["light", "dark"]) {
   const pic = readPng(join(dir, `${slug}.${appearance}.png`), scale);
   const focused = ringRows(pic, boxes["runs-focus"], appearance);
@@ -80,11 +118,16 @@ for (const appearance of ["light", "dark"]) {
   const count = (m) => [...m.values()].reduce((a, b) => a + b, 0);
   check(`inline-text.${appearance}.focus-ring-drawn`, count(focused) > 20 * scale, `${count(focused)} ring pixels around the focused link`);
   check(`inline-text.${appearance}.no-ring-unfocused`, count(plain) === 0, `${count(plain)} ring pixels in the same sentence unfocused`);
-  // A ring is drawn around each line: one ring for a link on one line, two for a link wrapped
-  // across two.
-  const wrapped = ringRows(pic, boxes["runs-focus-wrapped"], appearance);
-  check(`inline-text.${appearance}.focus-ring-per-line`, rings(focused) === 1 && rings(wrapped) === 2,
-    `${rings(wrapped)} rings for the link on two lines, ${rings(focused)} for the link on one`);
+  const wrong = [], square = [];
+  for (const [id, want] of Object.entries(OUTLINES)) {
+    const box = boxes[id], ink = box && ringInk(pic, box, appearance);
+    const got = box ? enclosed(ink, box) : "no case";
+    if (got !== want) wrong.push(`${id} ${got}, not ${want}`);
+    const corners = box ? squareCorners(ink, box) : 0;
+    if (corners) square.push(`${id} ${corners}`);
+  }
+  check(`inline-text.${appearance}.focus-ring-outlines`, wrong.length === 0, wrong.join("; ") || `${Object.keys(OUTLINES).length} cases`);
+  check(`inline-text.${appearance}.focus-ring-round-corners`, square.length === 0, square.length ? `square outer corners: ${square.join("; ")}` : "no square outer corner");
 }
 // The status is set and the process left to end by itself: under Node 26.15.0, process.exit()
 // here locked up in Node's own teardown after the checks had printed, in about 1 run of 110 (9 of

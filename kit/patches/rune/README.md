@@ -1410,10 +1410,11 @@ that fades or moves", below, is its successor, written anew (T1123).
   allocate, so it adds nothing for them.
 - **Used by**: `kit-backend-rune` (`paragraph.rs`), for a paragraph with a ringed link.
 - **Limit**: rows of a text grid (`runtime/paint/grid.rs`) are not joined; kit draws no link there.
-- **Tests**: none in the renderer. In the framework: the canvas entry "Text: inline runs".
+- **Tests**: none in the renderer. In the framework: the canvas entry "Text: inline runs" and its
+  checks in `packages/components/test/inline-text.mjs` (outlines a case, round outer corners).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer.
-- **Status**: proposed, not in the pin. Written against `pin-next-j` (`39db39f1`); applies to
-  `44833b14` too. Kit's call does not compile until a pin carries it.
+- **Status**: proposed, not in the pin. Written against `pin-2026-12-26r` (`d6837cfec`). Kit's
+  call does not compile until a pin carries it.
 
 ### Scrolling: one path for every view, and when a lift glides
 
