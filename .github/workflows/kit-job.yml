@@ -174,16 +174,28 @@ jobs:
         RUN: ${{ steps.built.outputs.run }}
       run: os/tools/ci-get-artifact kit-compositor-${{ runner.arch }} kit/target/compositor --run "$RUN"
 
-    # A trial of T1573, on this branch only: vgem, whose fences a program can hold.
-    - name: A fence of our own
+    # A trial of T1573, on this branch only: vgem, whose fences a program can hold, and the
+    # compositor built and run on the runner itself, as the desktop's workflow does.
+    - name: The trial
+      working-directory: desktop/compositor
       run: |
+        mkdir -p ../../build/job-files
+        {
+          "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
+            pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
+            libxkbcommon-dev libpixman-1-dev libwayland-dev \
+            libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+          rustup show active-toolchain || rustup toolchain install
+          cargo build --locked --profile checked --bins --examples
+        } > /tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 1; }
         sudo modprobe vgem; sleep 1
-        mkdir -p build/job-files
+        card=
         for c in /sys/class/drm/card*; do
-          case "$(readlink -f "$c")" in *vgem*) echo "/dev/dri/${c##*/}" > build/job-files/vgem ;; esac
+          case "$(readlink -f "$c")" in *vgem*) card="/dev/dri/${c##*/}" ;; esac
         done
         sudo chmod a+rw /dev/dri/*
-        ls -l /dev/dri; cat build/job-files/vgem
+        echo "vgem: $card"
+        python3 -I test/fence-trial.py "$card" "$PWD/target/checked" 2>&1 | tee ../../build/job-files/trial.log
 
     - name: Start the container
       timeout-minutes: 25
