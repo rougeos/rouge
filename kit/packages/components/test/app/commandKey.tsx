@@ -1,7 +1,7 @@
 // Which key is Command (test/command_key.py, T1796): two fields, a list that takes several rows, a
 // command on Mod+N with its written shortcut, and readouts of what each did.
 import { useState, type FC } from "react";
-import { command, CommandWindow, defineShortcuts, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { command, CommandWindow, defineShortcuts, formatShortcut, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, List, Shortcut, type ListItem } from "../../src/index.ts";
@@ -12,6 +12,8 @@ import { Column, List, Shortcut, type ListItem } from "../../src/index.ts";
 
 const New = command("item.new", { title: "New" });
 const KEYMAP = defineShortcuts([New], { "item.new": "Mod+N" });
+// Written while the module loads, before anything is drawn.
+const AT_LOAD = formatShortcut("Mod+N");
 const ROWS: readonly ListItem[] = [{ id: "r1", title: "One" }, { id: "r2", title: "Two" }, { id: "r3", title: "Three" }];
 
 //
@@ -78,6 +80,7 @@ const App: FC = () => {
         <Field testID="second" aria-label="Second" />
         <Out testID="out-new" aria-label={`out-new=${count}`}>{count}</Out>
         <Out testID="out-picked" aria-label={`out-picked=${picked}`}>{picked}</Out>
+        <Out testID="out-at-load" aria-label={`out-at-load=${AT_LOAD}`}>{AT_LOAD}</Out>
         <Hint testID="hint">
           <Shortcut shortcut="Mod+N" form="text" />
         </Hint>

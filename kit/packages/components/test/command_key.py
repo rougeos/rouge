@@ -4,8 +4,10 @@ our compositor, which alone says that the logo key was pressed. The same app twi
 
 - on our desktop: the logo key copies, cuts, pastes, selects all and undoes in a field, runs the
   app's command and adds a row to a list's selection; the shortcut is written with its sign;
-  Control-C copies nothing, and a letter with Command that is no command types nothing;
-- on another desktop: Control does all of that, and the logo key types nothing.
+  Control-C copies nothing, and a letter with Command that is no command types nothing; Option with
+  a letter types nothing either, and Option-Left and Option-Backspace go by a word;
+- on another desktop: Control does all of that, and the logo key types nothing;
+- on our desktop with a German layout: AltGr still types its letters.
 
 Linux, in the shard's session:
 
@@ -29,6 +31,7 @@ from reading import node, out, walk  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
 # The kernel's numbers of the keys.
 CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
+ALT, ALTGR, LEFT, SPACE, BACKSPACE = 56, 100, 105, 57, 14
 
 
 class Person:
@@ -73,14 +76,18 @@ class Person:
         return next(n for n in walk(list_) if n.get("role") in ("option", "row") and title in str(n.get("label")))
 
 
-def run(desktop, is_ours):
-    """One start of the app under a compositor of its own, on the desktop named."""
+def run(desktop, is_ours, layout=None):
+    """One start of the app under a compositor of its own, on the desktop named. With a layout, only
+    what AltGr types is looked at."""
     name = "ours" if is_ours else "other"
     held = LOGO if is_ours else CTRL
     place = tempfile.mkdtemp(prefix="ck-")
     env = dict(os.environ, XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
+    env.pop("XKB_DEFAULT_LAYOUT", None)
+    if layout:
+        env["XKB_DEFAULT_LAYOUT"] = layout
     with open(os.path.join(place, "compositor.log"), "w") as log:
         compositor = subprocess.Popen(
             [COMPOSITOR, "--headless", "--size", "900x800", "--renderer", "pixman", "--socket", "command-key", "--control",
@@ -95,7 +102,10 @@ def run(desktop, is_ours):
             app.wait_sockets()
             app.inspect.idle(5)
             person = Person(app, control)
-            judge(person, name, is_ours, held)
+            if layout:
+                judge_altgr(person)
+            else:
+                judge(person, name, is_ours, held)
         finally:
             if app:
                 app.stop()
@@ -143,10 +153,15 @@ def judge(person, name, is_ours, held):
         got = person.says(first, "b")
         check("command-key.ours.control-c-copies-nothing", got == "b", got)
 
+    if is_ours:
+        judge_option(person)
+
     person.key(N, held)
     got = person.says(lambda: out(person.app, "new"), "1")
     check(f"command-key.{name}.the-app's-command", got == "1", got)
     want = "⌘N" if is_ours else "Ctrl+N"
+    got = out(person.app, "at-load")
+    check(f"command-key.{name}.the-shortcut-written-at-load", got == want, got)
     got = [str(n.get("label")) for n in walk(node(person.app, "hint"))]
     check(f"command-key.{name}.the-shortcut-written", want in got, got)
 
@@ -154,6 +169,37 @@ def judge(person, name, is_ours, held):
     person.click(person.row("Three"), held)
     got = person.says(lambda: out(person.app, "picked"), "r1,r3")
     check(f"command-key.{name}.a-click-adds-a-row", got == "r1,r3", got)
+
+
+def judge_option(person):
+    """Option, which is Alt, in a field on our desktop."""
+    text = lambda: person.text("first")
+    person.click("first")
+    person.key(A, LOGO)
+    for code in (B, B, SPACE, B, B):
+        person.key(code)
+    got = person.says(text, "bb bb")
+    check("command-key.ours.option-input-arrives", got == "bb bb", got)
+    person.key(A, LOGO)
+    person.key(Q, ALT)
+    got = text()
+    check("command-key.ours.option-with-a-letter-types-nothing", got == "bb bb", got)
+    person.key(RIGHT)
+    person.key(LEFT, ALT)
+    person.key(Q)
+    got = person.says(text, "bb qbb")
+    check("command-key.ours.option-left-goes-by-a-word", got == "bb qbb", got)
+    person.key(RIGHT, LOGO)
+    person.key(BACKSPACE, ALT)
+    got = person.says(text, "bb ")
+    check("command-key.ours.option-backspace-deletes-a-word", got == "bb ", got)
+
+
+def judge_altgr(person):
+    person.click("first")
+    person.key(Q, ALTGR)
+    got = person.says(lambda: person.text("first"), "@")
+    check("command-key.ours.altgr-still-types", got == "@", got)
 
 
 def main():
@@ -167,6 +213,8 @@ def main():
     ours = os.environ.get("COMMAND_KEY_OURS", "Rouge")
     run(ours, True)
     run("sway", False)
+    # "us" is the check's own fault: there the same key is Alt, which types nothing.
+    run(ours, True, os.environ.get("COMMAND_KEY_LAYOUT", "de"))
     print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed", flush=True)
     return len(failures)
 
