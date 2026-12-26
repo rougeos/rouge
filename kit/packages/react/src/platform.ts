@@ -68,6 +68,10 @@ export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
   /** For a press taken earlier (`takePress`), not the one the app answers now. Before what opens. */
   press?(press: NativePress): void;
+  /** No press goes with it, not even the one the app answers now. Before what opens. */
+  withoutPress?(): void;
+  /** Of a start: the app runs already. Before what starts. */
+  runsAlready?(): void;
 }
 
 /** A press of the person's, taken to be handed on later. Opaque: it is only given back. */

@@ -17,6 +17,11 @@ the others are moved apart. Each check starts a new compositor over a copy of th
 - `.one-window`: an app whose window has no `id` is given an empty list, and its window is where it was.
 - `.nothing`, `.new-session`: with nothing to bring back, the app is given its start's own launch alone.
 - `.running`: a running app is given `restore` with the next launch after the person has taken the offer.
+- `.without-press`: a call that says nobody pressed for it (the desktop's start of the last session's
+  apps, T1806) is nothing to a running app that has its windows; the same call without the word is
+  `activate`.
+- `.for-the-call`: an app that the bus started for that very call, with nothing to bring back, is given
+  it as its launch.
 - `.silent`, `.gone`: a desktop that never answers the question, or closes on it, costs the launches 3 s
   at most.
 - `.forgotten`: an app that asks which of its windows the desktop has forgotten (T1771) is told the one
@@ -192,6 +197,13 @@ def open_on_bus(folder):
                     "org.freedesktop.Application.Open", f"['file://{folder}']", "{}"], check=True, capture_output=True, timeout=10)
 
 
+def activate_on_bus(is_without_press):
+    """The session's `Activate` on the app, with the desktop's word that nobody pressed, or with none."""
+    data = "{'x-rouge-without-press': <true>}" if is_without_press else "{}"
+    return subprocess.run(["gdbus", "call", "--session", "--dest", APP, "--object-path", BUS_PATH, "--method",
+                           "org.freedesktop.Application.Activate", data], capture_output=True, timeout=10).returncode == 0
+
+
 class Record:
     """What a session leaves: the compositor's record and the app's session file."""
 
@@ -352,6 +364,23 @@ def run(work):
         judge("running", before == ["activate"] and offered and s.kinds() == ["activate", "restore", "open"] and desk.rects() == rects,
               {"before": before, "offered": bool(offered), "launches": got, "is": desk.rects()}, s)
 
+    def without_press(desk, start):
+        s = start()
+        s.given(1)
+        first = activate_on_bus(True)
+        time.sleep(QUIET_S)
+        quiet = s.kinds()
+        second = activate_on_bus(False)
+        got = s.given(2)
+        judge("without-press", first and second and quiet == ["restore"] and s.kinds() == ["restore", "activate"] and desk.rects() == rects,
+              {"answered": [first, second], "after the first": quiet, "launches": got}, s)
+
+    def for_the_call(desk, start):
+        s = start(args=("--from-bus",))
+        called = wait_for(lambda: activate_on_bus(True), 8, 0.05)
+        got = s.given(1)
+        judge("for-the-call", called and s.kinds() == ["activate"], {"called": bool(called), "launches": got}, s)
+
     def hostile(how):
         def body(desk, start):
             proxy = Unkind(os.path.join(desk.rt, "unkind"), os.path.join(desk.rt, desk.name), how)
@@ -366,11 +395,12 @@ def run(work):
         body.__name__ = how
         return body
 
-    for body in (back, pressed, with_open, while_busy, never_answered, unknown, new_session):
+    for body in (back, pressed, with_open, while_busy, never_answered, unknown, new_session, without_press):
         on_a_desk(work, record, body)
     # The session is there, and the desktop has no record to have windows for it from.
     on_a_desk(work, record, nothing, without=("state/windows.json",))
     on_a_desk(work, record, running, offers=True)
+    on_a_desk(work, record, for_the_call, without=("apps/" + APP + "/data/.window-session",))
     for how in ("silent", "gone"):
         on_a_desk(work, record, hostile(how))
 
