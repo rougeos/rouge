@@ -117,7 +117,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         return Ok(None);
     }
     let (mut command, mut order, mut reserves, mut shows, mut feed, mut keys, mut awake, mut apps, mut restores, mut may_lock, mut launcher) =
-        (None, None, None, None, None, None, None, None, None, None);
+        (None, None, None, None, None, None, None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
