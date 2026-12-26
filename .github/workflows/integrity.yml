@@ -272,6 +272,29 @@ jobs:
           echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
           [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
         done
+    # The screen of a computer that cannot start (tests C1 to C6,
+    # os/docs/cannot-start.md), with the program and the boot loader as the
+    # sealed TEST image holds them, under Secure Boot with this job's keys.
+    # Once a run, about a minute.
+    - name: The screen of a computer that cannot start
+      if: env.ONCE == 'true' && env.TESTDISK == 'true'
+      run: |
+        t0=$(date +%s)
+        os/tools/ci-apt-install mtools zbar-tools
+        d=$RUNNER_TEMP/cannot-start; mkdir -p "$d"
+        ctr=$(sudo podman create localhost/rouge-test:sealed /bin/true)
+        for f in rouge/stop/cannot-start.efi rouge/stop/cannot-start.efi.signed systemd/boot/efi/systemd-bootx64.efi.signed; do
+          sudo podman cp "$ctr:/usr/lib/$f" "$d/$(basename "$f")"
+        done
+        sudo podman rm "$ctr" >/dev/null
+        sudo chown -R "$(id -u)" "$d"
+        python3 -I -B os/tests/cannot-start.py --arch x86_64 \
+          --program "$d/cannot-start.efi.signed" --unsigned "$d/cannot-start.efi" \
+          --loader "$d/systemd-bootx64.efi.signed" --keys "$RUNNER_TEMP/keys" \
+          --code /usr/share/OVMF/OVMF_CODE_4M.secboot.fd --vars /usr/share/OVMF/OVMF_VARS_4M.fd \
+          --out out/cannot-start 2>&1 | tee out/cannot-start.log
+        rm -f out/cannot-start/*/disk.img out/cannot-start/*/vars.fd out/cannot-start/*/qmp
+        echo "cannot_start_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)

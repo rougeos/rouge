@@ -45,6 +45,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [app-delivery.md](docs/app-delivery.md) | How our apps reach a machine apart from the image: the framework's extension, the source in an account, publishing, keys, rolling back, and what is not built (T245). |
 | [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
 | [apps-service.md](docs/apps-service.md) | The App Store's service, `rouge-apps`: its calls, answers and errors (T807). |
+| [cannot-start.md](docs/cannot-start.md) | The screen of a computer that cannot start: the signed program that shows it, what a caller tells it, and its tests (T1540). |
 | [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
 | [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |
 | [desktop-entries.md](docs/desktop-entries.md) | The desktop entries' MIME cache: where `update-desktop-database` comes from, where the cache is built, and how it is checked (T564); the image's list of defaults, with the kinds no app opens by a click (T576). |
@@ -178,6 +179,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 | Suite file | Workflow | Spec or task |
 | --- | --- | --- |
+| `cannot-start.py` | `integrity.yml` | None: [docs/cannot-start.md](docs/cannot-start.md) |
 | `integrity.py` | `integrity.yml` | [21](../specs/21-boot-integrity.md), [08](../specs/08-base-build.md), [22](../specs/22-sleep-and-power.md), [24](../specs/24-performance.md), [28](../specs/28-hardware-profiles.md), [32](../specs/32-guarantees-base-system.md), [34](../specs/34-session.md) |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1; [03](../specs/03-app-model.md) (Flatpak) |
 | `test_harness.py`, `test_request_times.py`, `test_person_times.py` | `accounts.yml`, step "Harness rules" | [26](../specs/26-account-service.md) 12 |

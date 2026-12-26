@@ -1,0 +1,53 @@
+# The screen of a computer that cannot start
+
+What the screen says and why is decided in D425 (task T1540). This is the program that shows it: `os/files/stop/`, built by `rouge/cannot-start.bst`.
+
+**Not used yet.** The image holds it and sealing signs it, but nothing puts it on the EFI partition. Counting failed starts and adding its boot entry is part 2 of T1540.
+
+## What it is
+
+A UEFI application of ours in one C file, built with clang and lld-link from freedesktop-sdk. No EFI library, no prebuilt piece. About 10 KB on each architecture.
+
+- `/usr/lib/rouge/stop/cannot-start.efi`, and `.efi.signed` beside it after `os/tools/seal-image`, which signs it with the key of the boot loader.
+- It needs the firmware's text screen and keys. It reads the boot entries on the partition it was started from, to say which version failed and to offer the earlier one.
+- A choice of a version is the loader's one-shot variable (`LoaderEntryOneShot`): nothing on a disk is written.
+- It switches off the firmware's 5-minute watchdog, and turns the computer off after 5 minutes without a key.
+
+## What a caller tells it
+
+| How | What |
+| --- | --- |
+| The entry's `options` line: `installation` | Show the words for an installation cut before its end |
+| The entry's `options` line: `wait=SECONDS` | Turn off sooner than after 5 minutes (tests) |
+| Variable `RougeStartFailed`, vendor `4466e527-f888-45c4-be44-918f1fb07fb6` | One letter, where the last start failed, then optionally a space and the version |
+
+It writes `RougeStartScreen` (same vendor): the screen, the code and what was chosen.
+
+The code is the letter and the version's number. `A`: nothing was written down, every version is out of tries. `E`: the installation did not finish. `B`, `C` and `D` are for part 2 (design of T1540: emergency mode or a failed unit, no sign-in screen, the initial file system).
+
+## The words and the address
+
+`words.en` holds both screens; `address` holds where to get help, which is also in the QR code (`https://ADDRESS?code=CODE`, nothing else: no serial number, nothing that names the computer). The build writes both into the program and refuses what cannot be shown.
+
+**The address is not known yet** (`example.invalid`). `os/tools/seal-image` refuses to sign it with any key that is not a throwaway test key.
+
+The QR code is made when the screen is shown, since the code differs: about 150 lines in the program. Preparing it for each version at build time would need a QR library among the sealing tools and a way to add the pictures to the program before it is signed. It is drawn right of the text, through the firmware's graphics; without them the text stands alone.
+
+## Tests
+
+`os/tests/cannot-start.py`, in the integrity workflow under Secure Boot (its header says how to run it by hand). Boot entries on a small disk stand in for installed versions.
+
+| Test | What |
+| --- | --- |
+| C1 | No version has a try left: the loader takes the screen; its words, code and record |
+| C2 | A decoder reads the QR code from pictures at 1024x768 and 3840x2160 |
+| C3 | "Try the earlier version" starts it |
+| C4 | "Try again" starts the newest |
+| C5 | One version: no earlier one offered; turns off unless a key is pressed |
+| C6 | The installation's words; "Turn off" |
+
+## Limits
+
+- Latin letters in ASCII only: the firmware's text does little else.
+- The text is as large as the firmware makes it: small on a screen of 3840x2160 that the firmware does not scale.
+- Seen in QEMU only, never on a real computer.

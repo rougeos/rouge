@@ -1,0 +1,44 @@
+# The words of the screen a computer shows when it cannot start
+# (os/docs/cannot-start.md). The first screen's words are the owner's (D425):
+# do not change them without the owner.
+#
+# [name] starts a screen. "= choice Words" is one line of the menu. {code} and
+# {address} are filled in. At most 72 characters a line, ASCII only: the
+# firmware's text does little else.
+
+[cannot-start]
+This computer could not start.
+
+It tried several times and then stopped to wait for you.
+Nothing has been deleted.
+
+= try-again Try again
+= try-earlier Try the earlier version
+= turn-off Turn off
+
+Choose with the arrow keys, then press Enter.
+This computer turns itself off in 5 minutes.
+
+Code {code}
+
+Need help? Scan this with your phone, or go to
+{address}
+and give the code {code}
+
+[installation]
+The installation did not finish.
+
+Start this computer from the USB stick again to install Rouge.
+Nothing on the stick is lost.
+
+= restart Restart
+= turn-off Turn off
+
+Choose with the arrow keys, then press Enter.
+This computer turns itself off in 5 minutes.
+
+Code {code}
+
+Need help? Scan this with your phone, or go to
+{address}
+and give the code {code}

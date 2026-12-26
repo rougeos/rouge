@@ -101,6 +101,8 @@ depends:
 - rouge/memory.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
+# The screen of a computer that cannot start (T1540).
+- rouge/cannot-start.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

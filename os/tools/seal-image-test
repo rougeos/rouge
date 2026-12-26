@@ -1,6 +1,7 @@
 #!/bin/bash
-# The self-test of seal-image's first decision (task T397): an image whose
-# kernel needs a relink kit the tools lack is refused. A stand-in podman
+# The self-test of seal-image's refusals before it signs anything: an image
+# whose kernel needs a relink kit the tools lack (task T397), and a help
+# address still unknown signed with a key that is no test key (T1540). A stand-in podman
 # hands seal-image a made-up root and stops it at its first command in the
 # tools, so nothing is signed and no root or image is needed. Linux only.
 #
@@ -44,5 +45,27 @@ printf '# CONFIG_SYSTEM_EXTRA_CERTIFICATE is not set\n' > "${config}"
 expect goes-on "a kernel with no certificate slot"
 rm "${config}"
 expect refused "a kernel with no configuration to read"
+# The screen's help address: the placeholder is signed with a test key only.
+printf '# CONFIG_SYSTEM_EXTRA_CERTIFICATE is not set\n' > "${config}"
+mkdir -p "$t/root/usr/lib/rouge/stop"
+printf 'go to example.invalid\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
+cert() { openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -batch -subj "/CN=$1/" \
+  -keyout "$t/keys/db.key" -out "$t/keys/db.crt" 2>/dev/null; }
+address() { # address refused|goes-on WHAT
+  local out
+  out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+  case "$1" in
+    refused) grep -q 'still example.invalid' <<<"${out}" && ! grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+    goes-on) grep -q 'sealing went on' <<<"${out}" && return 0 ;;
+  esac
+  echo "BAD $2: expected $1, got:"; echo "${out}"; failed=$((failed + 1))
+}
+cert "A release key"
+address refused "the placeholder address, a release key"
+cert "Rouge THROWAWAY TEST db - DO NOT TRUST"
+address goes-on "the placeholder address, a test key"
+cert "A release key"
+printf 'go to help.example.org\n' > "$t/root/usr/lib/rouge/stop/cannot-start.efi"
+address goes-on "a real address, a release key"
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"
