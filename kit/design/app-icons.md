@@ -1,6 +1,6 @@
 # App icons
 
-Status: **the style is chosen; the set of fourteen in [app-icons/](app-icons/) waits for the owner's word** (task T224; since 2026-12-18). Nothing uses those files until then. The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". Three directions were drawn; the owner chose the bold symbol with depth ("so far Option C is by far the best"), then, after a second round on its colors and its folder, the four icons recommended here ("Recommended set is a good start. Let's move on to the other apps.", 2026-12-20). These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68).
+Status: **the style is chosen, and the set of fourteen in [app-icons/](app-icons/) is the owner's starting point** (task T224; since 2026-12-18): "Full set is still a little generic, but works as a starting point. I'll tweak further later on." (2026-12-26). No app names one of these files yet. The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". Three directions were drawn; the owner chose the bold symbol with depth ("so far Option C is by far the best"), then, after a second round on its colors and its folder, the four icons recommended here ("Recommended set is a good start. Let's move on to the other apps.", 2026-12-20). These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68).
 
 This document is the style, written so that anyone can draw the next icon in it. Every icon is our own drawing: no other system's or product's icon is copied, traced or closely imitated, none carries a trademark or a logo, and none holds text.
 
@@ -40,20 +40,20 @@ The tiles of the set, as drawn:
 
 | App | Tile | Top | Middle | Bottom | The owner's word |
 |---|---|---|---|---|---|
-| Files | blue | `#529CFC` | `#377EF3` | `#2D54D3` | tile chosen; the symbol moved up since, in round 7's question |
+| Files | blue | `#529CFC` | `#377EF3` | `#2D54D3` | tile chosen; the symbol moved up since, in the set taken as a starting point |
 | Settings | silver | `#CCD2D8` | `#B3B9C1` | `#9399A1` | chosen |
 | Mail | orange | `#FFB54F` | `#F87F21` | `#EE6A1A` | chosen |
-| Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night"; its white fringe removed in round 8, to be looked at |
-| Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | "Medium, as recommended"; its clips are gray since round 8, to be looked at |
+| Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night"; without its white fringe: "improved version is much better" |
+| Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | "Medium, as recommended"; its clips: "Let's go with the day's grey" |
 | Notes | white | the same | | | "Firm, as recommended" |
 | Music | white | the same | | | round 6: "Red" |
 | Photos | white | the same | | | "Pale blue sky" |
 | Messages | green | `#81E281` | `#4BCC67` | `#07A75D` | round 6: "Centered" |
 | Videos | violet | `#B68EFE` | `#A66EE8` | `#8F45C0` | round 6: "Stack of clips" |
 | Store | indigo | `#828FFE` | `#7171EC` | `#6047C8` | round 6: "Flat" |
-| Passwords | sea green | `#6CD9AF` | `#31C29A` | `#0C9C83` | in round 7's question |
-| Terminal | graphite | `#5C6168` | `#464B52` | `#2A2E36` | in round 7's question |
-| Agents | near black | `#3A3D44` | `#2B2E34` | `#181A21` | in round 7's question |
+| Passwords | sea green | `#6CD9AF` | `#31C29A` | `#0C9C83` | round 5: the key kept |
+| Terminal | graphite | `#5C6168` | `#464B52` | `#2A2E36` | round 5: "good for now" |
+| Agents | near black | `#3A3D44` | `#2B2E34` | `#181A21` | round 5: kept "for now" |
 
 Hues worked out by the rule and free for the next apps:
 
@@ -171,3 +171,4 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-23, round 6 answered:** the owner chose Calendar's medium grey, the firm Notes, the centered Messages, the red Music, the stack of clips for Videos, the flat asterisk for the Store, the globe from day to night for the Browser, and which four tiles are white. Of Photos: "we need a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options."
 - **2026-12-23, round 7 asked:** four treatments of Photos (a blue sky recommended), and whether the whole set goes in. The fourteen files were prepared under the app ids while that waits.
 - **2026-12-24, round 7 answered in part:** Photos has the pale blue sky; Calendar stays medium and Notes firm. Two remarks: the Calendar's white clips "are not every visible at smaller size. Could we add a little outline? Or make them slightly darker?", and the white fringe around the browser's globe. Round 8 makes the clips the gray of the days, and rebuilds the globe without the white under it (rule 13).
+- **2026-12-26, round 8 answered:** "Calendar: Let's go with the day's grey." "Cosmos: improved version is much better." (the browser's globe) "Full set is still a little generic, but works as a starting point. I'll tweak further later on." The files are as they were shown; what changes next starts from a remark of the owner's.
