@@ -225,6 +225,11 @@ const FolderChooser: FC<FolderChooserProps> = props => {
     listFolders(path).then(setListing, () => setRefusal(REFUSALS.folderUnavailable));
   }, [path]);
 
+  const select = (ids: readonly string[]) => {
+    setSelected(ids[0]);
+    // It was about the one before.
+    setRefusal(undefined);
+  };
   const choose = async () => {
     if (!listing) return;
     const item = listing.folders.find(({ name }) => name === selected) ?? { name: "", identity: listing.identity };
@@ -245,7 +250,7 @@ const FolderChooser: FC<FolderChooserProps> = props => {
           selected={selected === undefined ? [] : [selected]}
           shouldAutoFocus
           testID="fd-folders"
-          onSelectionChange={ids => setSelected(ids[0])}
+          onSelectionChange={select}
         />
       </Files>
       {refusal !== undefined ? <Refusal testID="fd-refusal">{refusal}</Refusal> : undefined}

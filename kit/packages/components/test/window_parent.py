@@ -619,11 +619,14 @@ def as_an_app_writes_it(files, session, asker, portal):
 def a_folder(a, session, portal, one, saved, home):
     """The same example picks a folder, and the person chooses between saving and reading only (T1718)."""
     def asked(n, access):
+        """Whether the dialog opened with the keyboard and its folders. Two keys within a second are typing to the
+        compositor, and a dialog that opens then does not take the keyboard."""
+        time.sleep(1.1)
         portal.choose(n, "Choose a folder", one["handle"], f", 'picks': <'folders'>, 'folder': <b'{home}'>" + (f", 'access': <'{access}'>" if access else ""))
         opened = becomes(session, "one", (True, True, True))
         listed = wait_for(lambda: "Photos" in json.dumps(a.tree()), 5)
         a.inspect.idle()
-        return opened[0] and bool(listed)
+        return opened[0] and bool(listed) and bool(next(iter(dialogs(session)), {}).get("focused"))
 
     def answered(n):
         """The outcome, the items' names and what the app may do."""
@@ -637,14 +640,20 @@ def a_folder(a, session, portal, one, saved, home):
     results["opened"] = asked(3, "save")
     press(a, "fd-open")
     results["home_refused"] = bool(wait_for(lambda: "fd-refusal" in json.dumps(a.tree()), 5)) and not portal.answer(3, 0.1)
+
+    def pictures(name):
+        for dark in (False, True):
+            a.inspect.call("appearance", dark=dark)
+            a.inspect.idle()
+            a.inspect.snapshot(os.path.join(saved, f"{name}-{'dark' if dark else 'light'}.png"))
+        a.inspect.call("appearance", dark=None)
+
+    pictures("folder-dialog-refused")
     press(a, "fd-read")
     down()
+    results["refusal_goes"] = bool(wait_for(lambda: "fd-refusal" not in json.dumps(a.tree()), 5))
     a.inspect.idle()
-    for dark in (False, True):
-        a.inspect.call("appearance", dark=dark)
-        a.inspect.idle()
-        a.inspect.snapshot(os.path.join(saved, f"folder-dialog-{'dark' if dark else 'light'}.png"))
-    a.inspect.call("appearance", dark=None)
+    pictures("folder-dialog")
     press(a, "fd-open")
     results["read_only"] = answered(3)
     becomes(session, "one", (False, False, False))
@@ -661,7 +670,7 @@ def a_folder(a, session, portal, one, saved, home):
     results["no_choice"] = answered(5)
     becomes(session, "one", (False, False, False))
     check("window-parent.example.folder", results == {
-        "opened": True, "home_refused": True, "read_only": ("chosen", ["Drafts"], "read"), "opened_again": True, "left_as_it_was": ("chosen", ["Drafts"], "save"),
+        "opened": True, "home_refused": True, "refusal_goes": True, "read_only": ("chosen", ["Drafts"], "read"), "opened_again": True, "left_as_it_was": ("chosen", ["Drafts"], "save"),
         "opened_without": True, "no_choice": ("chosen", ["Drafts"], None)}, {**results, "stderr": said(a)[-5:]})
 
 
