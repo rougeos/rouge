@@ -25,19 +25,19 @@ cargo build --locked --profile checked --features scanout-check --bins --example
 status=0
 echo "=== screens"
 python3 -I test/screens-check.py --target target/checked >/tmp/screens.log 2>&1 || status=1
-grep -E '^(FAIL|UNJUDGED|PASS screens)' /tmp/screens.log | head -30
+grep -E '^(FAIL|UNJUDGED|PASS screens)' /tmp/screens.log | head -30 || true
 echo "=== scanout"
 python3 -I test/scanout-check.py --target target/checked >/tmp/scanout.log 2>&1 || status=1
-grep -E '^(FAIL|UNJUDGED|PASS scanout)' /tmp/scanout.log | head -30
+grep -E '^(FAIL|UNJUDGED|PASS scanout)' /tmp/scanout.log | head -30 || true
 echo "=== headless: the edge and the lock"
 python3 -I test/headless-check.py --renderer all --only typed_log,edge,edge_ends,lock_table,lock_input,lock_cover,lock_starts,lock_password,lock_check --target target/checked >/tmp/headless.log 2>&1 || status=1
-grep -E '^(FAIL|UNJUDGED)' /tmp/headless.log | head -30
+grep -E '^(FAIL|UNJUDGED)' /tmp/headless.log | head -30 || true
 echo "PASS lines $(grep -c '^PASS' /tmp/headless.log), FAIL lines $(grep -c '^FAIL' /tmp/headless.log), UNJUDGED $(grep -c '^UNJUDGED' /tmp/headless.log)"
 tail -3 /tmp/headless.log
 echo "=== clippy and the unit tests"
-cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings >/tmp/clippy.log 2>&1 || { status=1; grep -A8 '^error' /tmp/clippy.log | head -30; }
+cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings >/tmp/clippy.log 2>&1 || { status=1; grep -A8 '^error' /tmp/clippy.log | head -30 || true; }
 cargo test --locked --profile checked --features scanout-check --bins >/tmp/test.log 2>&1 || status=1
-grep -E 'test result|panicked|^error' /tmp/test.log | head -8
+grep -E 'test result|panicked|^error' /tmp/test.log | head -8 || true
 grep -q '^PASS screens' /tmp/screens.log && grep -q '^PASS scanout' /tmp/scanout.log && grep -q '^PASS' /tmp/headless.log || status=1
 echo "=== end, status $status"
 exit $status
