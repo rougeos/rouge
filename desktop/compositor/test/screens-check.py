@@ -322,6 +322,27 @@ def asks_off_the_loop(target, renderer):
             client.close()
 
 
+def busy_while_lighting(target, renderer):
+    """A card may refuse a page flip while a mode is set on another screen (a virtual card does
+    not, so the refusals are planted): the frame is asked for again and nothing has failed."""
+    name = f"{renderer}, busy while a screen is lit"
+    card = Card(2)
+    card.plug(1, False)
+    env = dict(ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS="300", ROUGE_COMPOSITOR_SCREENS_TEST_BUSY="3")
+    with Compositor(target, renderer, card, True, **env) as comp:
+        comp.started()
+        card.plug(1, True)
+        hc.wait_for(lambda: comp.flips() and len(comp.names()) == 1, 1)
+        for k in range(20):  # frames are asked for on the first screen while the second is lit
+            comp.set_scale(comp.names()[0], 1 + k % 2)
+            time.sleep(0.05)
+        check(hc.wait_for(lambda: len(comp.names()) == 2 and card.lit() == 2, 5), f"{name}: the second comes ({comp.names()})")
+        log = comp.log()
+        check("refused while a screen is lit" in log, f"{name}: a flip was refused meanwhile")
+        check("frame not drawn" not in log, f"{name}: and counted as no failure")
+        shows_new_scale(comp, name, 0, "a new scale after")
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
@@ -334,6 +355,7 @@ def main():
             run(target, renderer, connectors, switch)
         comes_and_goes(target, renderer)
         asks_off_the_loop(target, renderer)
+        busy_while_lighting(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
     print(f"{'PASS' if ok else 'FAIL'} screens: {counts['PASS']} PASS, {counts['FAIL']} FAIL")
     return 0 if ok else 1
