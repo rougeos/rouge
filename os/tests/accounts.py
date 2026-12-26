@@ -1897,8 +1897,8 @@ def gb_waits_ok(r):
             (r.get(k) or {}).get("ok") is True and r[k]["resize_under_way"] and r[k]["client_seconds"] <= limit
             and r[k]["shrink_ended_for_it"] is (k != "signout") for k, limit in limits.items())):
         return False
-    free = r["first"].get("free_mib", 0)
-    return (free >= 128 and r["first"].get("free_mib_after_pass", 0) > free
+    f = r["first"]
+    return (f.get("free_mib", 0) >= 128 and f.get("size_mib_after_pass", 0) > f.get("fs_size", 1 << 62) >> 20
             and all(gb_out(r.get(k) or {}) for k in ("signout", "signout_third", "signout_user")))
 
 

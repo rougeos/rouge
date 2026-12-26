@@ -677,6 +677,8 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             note_signin(name);
         }
         let signins = svc().area.read_note(name).signin;
+        // Its share comes with a pass: at once, not at the next tick.
+        space::wake();
         Ok(json!({"already": false, "signins": signins, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,

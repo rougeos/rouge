@@ -2496,6 +2496,10 @@ def cmd_gb_waits(user, other, third):
         st = os.statvfs(f"/home/{third}/user")
         return (st.f_bavail * st.f_frsize) >> 20
 
+    def size_mib():
+        st = os.statvfs(f"/home/{third}/user")
+        return (st.f_blocks * st.f_frsize) >> 20
+
     subprocess.run(["mount", "--bind", f"{d}/btrfs", real], check=True)
     try:
         for what, request in (("signin", lambda: fe("signin", other, env={"PASSWORD": S["users"][other]["pw"]})),
@@ -2526,11 +2530,12 @@ def cmd_gb_waits(user, other, third):
             res[what]["shrink_ended_for_it"] = any("shrink stopped for a request that waits" in line
                                                    for r in res[what]["pass"] for line in r or [])
             if what == "first" and ok:
-                # The later passes: what they give the new folder.
+                # The passes: what they give the new folder. One is had at
+                # once, so the size is judged against the sign-in's own.
                 end = time.time() + 30
-                while free_mib() <= res[what]["free_mib"] and time.time() < end:
+                while size_mib() <= res[what]["fs_size"] >> 20 and time.time() < end:
                     time.sleep(0.5)
-                res[what]["free_mib_after_pass"] = free_mib()
+                res[what]["size_mib_after_pass"] = size_mib()
         if res["first"]["ok"]:
             res["signout_third"] = _gb_signout(third)
     finally:

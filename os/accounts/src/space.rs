@@ -3405,8 +3405,8 @@ fn levels() {
 /// longer needs to be (Ok(true): done or not to be done; Ok(false) or an error:
 /// tried at the next tick).
 pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
-    let _ = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
-        std::thread::sleep(settings().tick);
+    let spawned = std::thread::Builder::new().name("space".into()).spawn(move || for n in 0u64.. {
+        std::thread::park_timeout(settings().tick);
         watch_pending(again);
         // About once a minute: has anything shared an open folder's image
         // (a snapshot of @homes, a reflink)? Then the rule no longer holds
@@ -3423,6 +3423,19 @@ pub fn start_loop(again: fn(&str, bool) -> Res<bool>, after: fn()) {
         }
         after();
     });
+    if let Ok(t) = spawned {
+        let _ = LOOP.set(t.thread().clone());
+    }
+}
+
+static LOOP: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+/// Have the loop's next pass now rather than at its tick: a sign-in does
+/// not share out the space itself, and its person may write at once.
+pub fn wake() {
+    if let Some(t) = LOOP.get() {
+        t.unpark();
+    }
 }
 
 fn watch_pending(again: impl Fn(&str, bool) -> Res<bool>) {
