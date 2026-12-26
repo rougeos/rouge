@@ -1,11 +1,12 @@
 ---
 id: T1822
 title: Settings — Distinguish an incomplete Large Files list from an empty one
-status: queued
+status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T22:45Z
+updated: 2026-12-26T22:51Z
+blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
 parent: T802
 ---
 
@@ -17,6 +18,20 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 
 ## Done when
 
-- [ ] Distinguish a known empty list from partial and unavailable readings. Withhold ambiguous rows and invalid sizes without discarding unrelated valid entries or claiming full coverage. Keep exact row references for Show in Files, repeated names and the allocated size order.
-- [ ] Prove the distinction on earlier behavior and with focused tests. Check that neither the other figures nor the inputs change. Report the clean Settings checks, the signed local change and limits.
+- [x] Distinguish a known empty list from partial and unavailable readings. Withhold ambiguous rows and invalid sizes without discarding unrelated valid entries or claiming full coverage. Keep exact row references for Show in Files, repeated names and the allocated size order.
+- [x] Prove the distinction on earlier behavior and with focused tests. Check that neither the other figures nor the inputs change. Report the clean Settings checks, the signed local change and limits.
 - [ ] Read the Settings results on both Linux targets and compare the landed files with the change under review.
+
+## Log
+
+- 2026-12-26T22:46Z started
+- 2026-12-26T22:47Z The current report drops every file on a duplicate ID and treats invalid sizes like an empty reading. The T1811 caller matches original file objects. T802 keeps its own sample type. I will retain the files array and carry its coverage separately, with a plain array still accepted as a whole reading.
+- 2026-12-26T22:48Z Both new checks failed against the unchanged report. It returned no coverage on an empty whole reading, and zero rows where four unambiguous original objects should have survived repeated IDs.
+- 2026-12-26T22:49Z The report now accepts explicit coverage and still accepts a plain array. It counts IDs before checking sizes. Both copies of a duplicate disappear even with an invalid size or reversed input. The four unambiguous rows kept their exact object references, allocation order and repeated labels. Independent figures and input rows stayed unchanged.
+  - The parent passed 60 Settings checks. The candidate passed 62 and all 14 isolated Show in Files controls copied from T1811, with strict types, three controller checks and the 33-package workspace lock.
+- 2026-12-26T22:49Z checked: Distinguish a known empty list from partial and unavailable readings. Withhold ambiguous rows and invalid sizes without discarding unrelated valid entries or claiming full coverage. Keep exact row references for Show in Files, repeated names and the allocated size order.
+- 2026-12-26T22:50Z Signed 10fc45b07 on kit/t1822-storage from 0d79a94d2. Replayed from that signed archive in 10.17 seconds. All 62 Settings checks and 14 separate T1811 controls passed again with no skips. Replay and negative control are in build/t1822/README.md. The work concerns supplied rows only. The nested reader and design were untouched. Both Linux targets remain for coordinator review.
+- 2026-12-26T22:50Z checked: Prove the distinction on earlier behavior and with focused tests. Check that neither the other figures nor the inputs change. Report the clean Settings checks, the signed local change and limits.
+- 2026-12-26T22:51Z Verified the signature on 10fc45b07. I reproduced both failures on the unchanged report. On the revised archive I repeated all 62 Settings tests, strict types, three controller checks, the workspace lock and all 14 T1811 checks. No skips.
+  - Kit picked the change for the next combined build. Only an empty whole reading establishes that the list is empty. This changes the report for supplied rows. The real reader and design remain separate.
+- 2026-12-26T22:51Z blocked: Kit has the change on its combined branch. Await both Linux results and compare the two landed files before closing.
