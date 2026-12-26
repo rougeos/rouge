@@ -31,6 +31,9 @@ or its song all the time; answers that are not whole; no socket at all; and the 
 """
 import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
 target = sys.argv[1]
 ARTWORK = os.path.join(target, "kit-system-fake-artwork")
 HELPER = os.path.join(target, "kit-system")
@@ -245,12 +248,8 @@ class Helper:
         self.took = time.monotonic() - since
         return is_so
 
-    def threads(self):
-        out = 0
-        for tid in os.listdir(f"/proc/{self.proc.pid}/task"):
-            with open(f"/proc/{self.proc.pid}/task/{tid}/status") as f:
-                out += sum(int(l.split()[1]) for l in f if "ctxt_switches" in l)
-        return out
+    def switches(self):
+        return sum(switches(self.proc.pid).values())
 
     def end(self):
         self.proc.stdin.close()
@@ -826,9 +825,10 @@ try:
         time.sleep(1)
     service.answer = None
 
-    n, switches = len(service.starts), helper.threads()
+    n, before = len(service.starts), helper.switches()
     helper.until(lambda: False, 10)
-    report(helper.threads() == switches and len(service.starts) == n, "asked.at-rest", f"{helper.threads() - switches} wakeups of any thread in 10 s, a player playing")
+    after = helper.switches()
+    report(after == before and len(service.starts) == n, "asked.at-rest", f"{after - before} wakeups of any thread in 10 s, a player playing")
     helper.watch("player.current")
     player.tell({"title": "Unwatched", "artUrl": inside(b"ok U")})
     helper.until(lambda: False, 0.5)

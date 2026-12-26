@@ -1,11 +1,13 @@
 ---
 id: T086
 title: Swap on disk and hibernation (D165)
-status: queued
-owner: os coordinator
+status: in-progress
+owner: t086-swap
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:58Z
+updated: 2026-12-25T20:09Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -24,6 +26,22 @@ Boot integrity (D102) is not to be weakened for this.
 
 Open points are Q115 and Q162: which way to hibernation (carry an unmerged series in our kernel, or wait for upstream and prepare), how the swap and the hibernation image are encrypted and tied to the TPM, how much disk they take and where, and by when.
 
+## Choice
+
+How much of the disk may Rouge set aside for swap?
+
+It is decided when Rouge is installed and is hard to change later. Hibernation will need it too. A person doesn't see that space as free.
+
+On a 256 GB disk, a computer with 16 GB of memory gives up 16 GB of it.
+
+I recommend the first: it leaves room for hibernation, which you asked for. Swap itself is not switched on yet: a trial showed that the computer can still stop answering for some seconds when memory is full, and that has to be solved first.
+
+1. As much as the computer's memory, between 8 and 32 GB; nothing on disks under 128 GB (Recommended)
+2. Half the memory, at most 16 GB; hibernation would often not fit
+3. Nothing: compressed memory only, as today, and no hibernation
+
+Lean: 1
+
 ## Done when
 
 - [ ] The state of the upstream work on hibernation under lockdown checked again, with the options and a recommendation put to the owner
@@ -31,3 +49,29 @@ Open points are Q115 and Q162: which way to hibernation (carry an unmerged serie
 - [ ] Encrypted swap on disk works, with compressed memory in front of it, tested in every build
 - [ ] A laptop hibernates and resumes with Secure Boot and lockdown on, and moves from sleep to hibernation before its battery runs out
 - [ ] Specs 04, 21 and 22 say what was built
+
+## Log
+
+- 2026-12-25T05:24Z assigned: t086-swap
+- 2026-12-25T05:24Z started
+- 2026-12-25T05:24Z Reading done: specs, memory settings, space manager, kernel 7.4 source (zram, zswap, swap on btrfs). Now: the state of hibernation upstream, then small measurements.
+- 2026-12-25T05:36Z Measured in the shared Linux machine (noisy, 1 and 9 processors): swap files of 1 to 16 GiB are made, switched on and off empty in under 30 ms each; dm-crypt's work queues cost about 0.1 ms per 4 KiB write on one processor. Own devices removed afterwards.
+- 2026-12-25T05:38Z Design written (swap partition, key per start, zswap in front; hibernation: wait, reserve the room now) with three questions for the owner. Handed to the coordinator. Nothing built; T1520 with disk swap is not yet measured.
+- 2026-12-25T05:38Z The design is read (items 1 and 2). It is not a decision yet: one trial comes first, then the question goes to the owner.
+  - A partition of its own for swap, made at the installation, as large as the memory (8 to 32 GB). A swap file cannot be encrypted safely on our file system.
+  - It is encrypted with a new key at each start that is never stored, so nothing on it can be read once the computer is off.
+  - The compressed memory changes its form there (zswap instead of zram), because that one moves what does not compress to the disk by itself. Computers without the partition stay as they are.
+  - Hibernation: no version of Linux can do it with Secure Boot on yet. Two proposals are being discussed. We wait, and the partition is what has to be chosen today so that nothing on the disk changes later.
+  - The trial: whether this keeps a computer usable when its memory is full of data that does not compress (T1520).
+- 2026-12-25T06:31Z The trial has started: swap on a disk of its own, encrypted, behind a compressed cache, without zram, on a virtual machine with 8 GB. Three cases, with the guard on and off, three times each.
+  - The first run went well for the app: it was paused, lived through a window and a password check, and went on afterwards.
+  - The computer was silent for about 6 seconds before the pause, which is too long; that is looked at with the other runs.
+- 2026-12-25T08:11Z The trial's series is running, seen by the OS coordinator: one VM, the third repeat began at 08:10Z, and the last file was written a minute before. The agent reports when the series has ended.
+- 2026-12-25T09:42Z The trial is finished: swap on an encrypted disk of its own behind a compressed cache, 8 GB of memory, three cases, three runs each with the guard on, off, and with an earlier reserve.
+  - Without the guard, the program that takes all memory was ended in every run. With it, it lived through the window and the password check in 10 of 12 runs of the two smaller cases, and in none of the largest one, where the swap itself was full.
+  - The person's session still went silent for more than 2 seconds in 11 of 27 runs, for some minutes at worst. So swap on disk alone does not keep a computer answering (T1520).
+  - The guard's rule has to be written anew for it: it counts free memory only, and would pause far too early.
+  - So it is not built yet. The room for it is another matter, since it can only be set aside at the installation: that goes to the owner now.
+- 2026-12-25T09:42Z asked: How much of the disk may Rouge set aside for swap? It is decided when Rouge is installed and is hard to change later. Hibernation will need it too. A person doesn't see that space as free. On a 256 GB disk, a computer with 16 GB of memory gives up 16 GB of it. I recommend the first: it leaves room for hibernation, which you asked for. Swap itself is not switched on yet: a trial showed that the computer can still stop answering for some seconds when memory is full, and that has to be solved first. (1: As much as the computer's memory, between 8 and 32 GB; nothing on disks under 128 GB (Recommended); 2: Half the memory, at most 16 GB; hibernation would often not fit; 3: Nothing: compressed memory only, as today, and no hibernation)
+- 2026-12-25T09:42Z Correction to the entry before: the session went silent for more than 2 seconds in 12 of 27 runs, not 11.
+- 2026-12-25T20:09Z The installer's first stage (T1559) can make a swap partition when asked, last on the disk, with a type of our own: BC2FDF53-86F8-4C70-8013-660B36E36A98. Confirmed by the OS coordinator as the type for our swap. Its size stays none until the owner's answer.

@@ -126,6 +126,11 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
+        // What a menu in a popup paints (popups.rs, `blur_behind`).
+        #[cfg(feature = "overlay-surfaces")]
+        {
+            ver = mix(ver, crate::popups::is_blurred() as u64);
+        }
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
         if follows_neighbours(n)
@@ -629,8 +634,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
-    // the pressed element's shape for the whole drag): the platform's own on macOS.
-    if let Some(c) = p.cursor {
+    // the pressed element's shape for the whole drag): the platform's own on macOS. An element
+    // that names none has the nearest ancestor's, by the renderer's own rule.
+    if let Some(c) = st.cursor {
         e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
@@ -863,7 +869,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::enter(c, overlay);
+    crate::popups::enter(h, c, overlay, &env);
     let built = build(h, c, inh, env, flow);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);

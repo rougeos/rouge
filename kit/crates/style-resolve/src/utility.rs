@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The pointer shapes `cursor-*` names: the core's `Cursor`, by CSS's names (the conformance list
+/// holds them equal to the TypeScript resolver's).
+const CURSORS: [&str; 25] = ["default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text", "vertical-text", "alias", "copy", "move", "not-allowed", "grab", "grabbing", "col-resize", "row-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out"];
+
 /// A shadow list as our shadows: `[x, y, blur, spread, colour]` (and `true` for inset), with the
 /// colour replaced when a shadow colour class is set. Zero layers are dropped.
 fn shadow_list(v: &str, color: Option<&Value>) -> Result<Vec<Value>, String> {
@@ -295,7 +299,6 @@ impl Resolver {
             "aspect-square" => Some(ok(vec![Set("aspect", json!(1.0))])),
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),
             "aspect-auto" => Some(no("aspect-ratio auto")),
-            "cursor-default" => Some(ok(vec![])),
             // No focus ring of the element's own (core style.rs, `ring_off`).
             "outline-none" => Some(ok(vec![Set("ring_off", json!(true))])),
             "outline-hidden" => Some(ok(vec![])),
@@ -714,7 +717,11 @@ impl Resolver {
             let (x, y): (f64, f64) = (x.trim().parse().map_err(|_| bad())?, y.trim().parse().unwrap_or(1.0));
             return ok(vec![Set("aspect", n(x / y))]);
         }
-        if after("cursor-").is_some() { return no("the cursor follows the element's role (only cursor-default is accepted)") }
+        if let Some(v) = after("cursor-") {
+            let k = arbitrary(v).unwrap_or_else(|| v.to_string());
+            if CURSORS.contains(&k.as_str()) { return ok(vec![Set("cursor", json!(k))]) }
+            return no(&format!("no pointer shape of this name; the kinds are {}", CURSORS.join(", ")));
+        }
         if after("overflow-x-").is_some() || after("overflow-y-").is_some() { return no("clipping one axis only") }
         if after("outline").is_some() { return no("outlines (use ring-*)") }
         if after("pointer-events-").is_some() { return no("pointer-events") }

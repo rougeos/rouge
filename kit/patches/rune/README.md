@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-24n   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-26q   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -180,7 +180,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
    some point." It says what the range did (by commits, files and the people who wrote them),
    what it changed in what we use, its licences, its security posture, what a fork would cost,
    and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
-   range crossed each.
+   range crossed each. The owner expects a fork of our own at some point (2026-12-24, D215), so
+   it also says what following cost this time, and what we would do differently in the renderer
+   if it were ours alone.
 7. Update "Upstream base today" below.
 8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
    that keeps the new line's tree, and the pinned commit gets its tag:
@@ -377,6 +379,11 @@ Patches added after this base, with the checks their authors named (not reverted
 | A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
 | A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`, in the pin from `378b346e`): one frame for each that somebody waits on | behaviour `presented`: `presented.gpu.window.asked`, `presented.gpu.window.chain` | T1377 |
 | A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`, in the pin from `707e8c59`): the menu bar, the launcher and the dock draw one frame for each that somebody waits on | behaviour `presented`: `presented.strip.asked`, `presented.strip.chain` |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`, in the pin from `a49ff3f1`): a menu that leaves its window is whole in its first frame, a list in a popup glides, and on macOS its letters are the window's | behaviour `popup-blur`: `blur.*.first`, `flick.glides`; the letters by hand on a macOS runner | T1529 |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`, in the pin from `a49ff3f1`) | behaviour `cursor-shapes`, those two kinds | T100 |
+| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`, in the pin from `d851b8a4`): a click of a person's length leaves a menu in a surface of its own open | shown in a trial with a press held for 0.2 s; its checks come with the last part of T1550 | T1550 |
+| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows`, with T1543 | T1543 |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`, in the pin from `320e3eb8`) | behaviour `told`: every step's picture is the one of a window that tells all of it, and typing tells a few hundredths of it | T1568 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -475,6 +482,11 @@ This is the renderer's part of the running list of patches that their own projec
 | A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`, with `macos-cpu-after-presented-unchanged.patch`, `f17fb003`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
 | A window at rest draws nothing once `after_presented` has answered (`after-presented-quiet.patch`, `378b346e`) | yes | a plain slip: a method that asks, called where the one that acts was meant |
 | A layer surface rests although its compositor draws nothing of its own (`overlay-rests-with-compositor.patch`, `707e8c59`) | yes | an overlay with an effect compositor attached never rests; the rule is the one a window has |
+| A popup's runtime takes the app's presence, wheel and text settings (`popup-runtime-settings.patch`, `47666740`) | yes | an option an app sets for its windows is lost in its popups; nothing changes without the call |
+| An element can ask for the context-menu and vertical-text pointer shapes (`element-cursor-context-menu-vertical-text.patch`, `a49ff3f1`) | yes | two of CSS's kinds that the window layer already has |
+| An app can keep a held press through the blur its own popup causes (`press-through-popup-blur.patch`, `9d246b59`) | yes | with a popup that takes a grab, every click longer than its round trip ends as canceled; nothing changes without the call |
+| A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`) | yes | a window can be asked from outside its handlers and a popup could not |
+| A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`) | yes | upstream does it for layer-shell surfaces only (its head of 2026-12-23); without it a caret makes the compositor redraw the whole window wherever no kept picture is used |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -1711,6 +1723,72 @@ that fades or moves", below, is its successor, written anew (T1123).
   driver: 60 frames and 33.3 ms between two without it, 30 and 16.7 ms with it.
 - **Upstream**: a candidate: an overlay with an effect compositor attached never rests.
 - **In the pin** since 2026-12-24: `707e8c59` (tag `pin-2026-12-24n`), on `378b346e`.
+
+### A popup's runtime takes the app's presence, wheel and text settings
+
+- **What**: `popup-runtime-settings.patch`. `PopupHost::set_settings` takes a `PopupSettings` (presence opt-in,
+  trackpad momentum, font smoothing) and gives it to every popup runtime the host makes from then on, before
+  its first content. Without the call nothing changes.
+- **Why**: T1529. A popup in a surface of its own has a runtime of its own, made with the renderer's defaults
+  whatever the app chose for its windows. So a menu that leaves its window faded in over a blur that was there
+  at once, a flick in a popup's list stopped at the lift, and on macOS its letters were smoothed by the
+  system's rules and not by its window's. On Linux the renderer's default for text is already ours.
+- **Tests**: none in the renderer. In the framework: behaviour `popup-blur` (`blur.*.first` fails without
+  presence opt-in, `flick.glides` without the momentum). The letters were compared once on a macOS runner: a
+  row in a popup is the window's with the setting, and about 210 of its 1,600 pixels differ without it.
+- **Upstream**: a candidate: an option of `App` that its popups lose.
+- **In the pin** since 2026-12-25: `47666740` (tag `pin-2026-12-25o`), on `707e8c59`.
+
+### An element can ask for the context-menu and vertical-text pointer shapes
+
+- **What**: `element-cursor-context-menu-vertical-text.patch`. The element's `Cursor` has `ContextMenu` and
+  `VerticalText`, by CSS's names, through winit's icon and through cursor-shape in a layer surface.
+- **Why**: T100. The window layer has both, on macOS by a public interface and on Wayland by the protocol,
+  and an element could not name them: both showed the plain arrow.
+- **Tests**: none in the renderer. In the framework: behaviour `cursor-shapes`, those two kinds.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `a49ff3f1` (tag `pin-2026-12-25o`), on `47666740`.
+
+### An app can keep a held press through the blur its own popup causes
+
+- **What**: `press-through-popup-blur.patch`. `Tx::keep_press_through_blur` keeps the press held now through the
+  window's next blur. Every other blur cancels it as before, and the next press starts without it.
+- **Why**: T1550. A menu in a surface of its own takes the keyboard with its grab while the button is still down,
+  so the renderer canceled the trigger's press, and the menu closed again on any click longer than the grab's
+  round trip.
+- **Used by**: a tracked element that opens a popup (`range.rs`).
+- **Tests**: none in the renderer. Shown in a trial with a press held for as long as a person does; the
+  framework's checks come with the last part of T1550.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `9d246b59` (tag `pin-2026-12-25p`), on `a49ff3f1`.
+
+### A popup's host can run a closure with that popup's own Tx
+
+- **What**: `popup-tx.patch`. `PopupHost::update_popup_tx` runs a closure with a `Tx` of the popup's runtime, for
+  any content. The next commit applies what it asks together with a content set just before.
+- **Why**: T1543. A scroll asked of the window's `Tx` does not reach a list in a popup, so it could only be asked
+  from inside the popup, by a layout callback, after the frame that already had the new highlight: frames with
+  no highlighted row as the arrow keys scrolled a long menu.
+- **Used by**: `popups.rs` (`ScrollAsk`), with T1543.
+- **Tests**: none in the renderer. In the framework, with T1543: behaviour `long-menus`, the arrows in a surface.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-25: `d851b8a4` (tag `pin-2026-12-25p`), on `9d246b59`.
+
+### A window drawn whole tells the compositor only what changed
+
+- **What**: `window-present-damage.patch`. On Wayland, every presented frame of a window is compared with the last
+  one, as layer-shell surfaces' already are (`PresentDamage`), and a frame drawn whole passes the rectangles that
+  differ with `VK_KHR_incremental_present`. Frames are still drawn whole. Under a spatial node (a scrolled list),
+  copies are compared where the node puts them.
+- **Told whole**: a frame with effects under moved content, native surfaces, changed images, a new clear color or
+  corner radius, the first frame after one that was lost, and one where more than 60 % differs.
+- **Why**: T1568. Where no kept picture is used, the compositor redrew the whole window, and any blur over it, for
+  a caret (`kit/docs/proposals/app-frame-cost.md`).
+- **Costs**: the comparison, about 0.2 ms for 1,000 shapes on a hosted runner.
+- **Used by**: every window; nothing in the framework asks for it.
+- **Tests**: none in the renderer. In the framework: behaviour `told`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-26: `320e3eb8` (tag `pin-2026-12-26q`), on `d851b8a4`.
 
 ### Scrolling: a finger scroll in surface points, one for one
 

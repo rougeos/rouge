@@ -5,7 +5,8 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-24T21:25Z
+updated: 2026-12-25T03:32Z
+blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.
 ---
 
 ## Goal
@@ -183,3 +184,20 @@ Lean: 1
 - 2026-12-24T21:07Z Rule of the deleted-under-us bundle built as approved: local commit 568154a33, for the second outside reading (T1487) too; 61 unit tests pass, the new ones seen red without the change.
 - 2026-12-24T21:09Z 568154a33 (the note about a bundle a start deleted under itself) is read by the OS coordinator and accepted. It goes into the second outside reading with the rest. Next: the agent's own trial, one push, a full run.
 - 2026-12-24T21:25Z Tried in VMs on the Mac (aarch64 under HVF): E1 to E10 all pass with 568154a33. Pushed; full run started.
+- 2026-12-24T22:10Z Run 51669691622 on dbbc26c33: part E green; one red test, LV3 (sign-out took 3.4 s where nothing listens on the compositor's socket). Image contents unchanged since 37dd54795, where it passed; looks like a slow moment on the runner. Not rerun; asked the coordinator. build/t261/vm (about 12 GB) kept until green.
+- 2026-12-24T22:12Z Run 51669691622, LV3: the compositor's call was over at once, the first program told to end 16 ms later; the 3.4 s are all after that. Nine other runs: 164 to 291 ms. Not this change; cause not recorded.
+  - a slow sign-out now leaves its journal and the pressure in LV3's evidence (test only, local)
+- 2026-12-24T22:32Z LV3 repair is one local commit, b578fcf13 on base/lv3-repair (not pushed). Planted in a VM: a date that waits was ended 10 of 10, bash's own write 0 of 10; 50 of 50 without planting showed no fault on either.
+- 2026-12-25T00:10Z origin/main (T1317, T1495, T1491) merged and pushed (2d3fa1aad): the run the merge rests on has started.
+- 2026-12-25T01:25Z Run 51691765782 on 2d3fa1aad: 254 passed, 6 recorded, 1 failed (C-cuts, cut 5). The check at start shortened the pending bundle being written; the confirmed one was whole, nothing else touched. Comes with leaving out the sync flag, not with the merge.
+  - a test change is committed locally, not pushed; waiting for the coordinator
+- 2026-12-25T01:27Z The run on 2d3fa1aad is read: one red, a bundle that was being written when the power went, shortened by the partition's check at the next start. It still had its marker, and the confirmed bundle was whole.
+  - Decided: the check may shorten a bundle that has its marker, never a confirmed one or any other file. The sync flag stays out.
+  - The two units get WantsMountsFor=/boot, so that the partition's check comes first. Not RequiresMountsFor=: /boot is let go after two idle minutes, and that stop would carry over to the unit whose stop is the write.
+- 2026-12-25T02:59Z Cut test: a shortened pending bundle is allowed (coordinator), sync flag stays out; 40 cuts in a local aarch64 VM: every confirmed bundle whole, nothing shortened (CI had 1 in about 15).
+  - both units WantsMountsFor=/boot, not Requires (idle unmount would run the write): check done before the program in every start; unit stays active over boot.mount's idle stop; start time unchanged (multi-user median 4.1 s with, 4.4 s without)
+  - pushed with [updates]
+- 2026-12-25T03:00Z Correction: multi-user median without the line is 4.2 s, not 4.4 (8 and 9 interleaved starts).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a ([updates]): green, 33 passed, 0 failed; part E 14.8 min, 5 cuts with nothing shortened. The full run before the merge is still to come (after T1487).
+- 2026-12-25T03:32Z Run 51713479044 on 4aa3a999a counted by the coordinator; the units' change and the cut test's rule read and accepted.
+- 2026-12-25T03:32Z blocked: Finished; the updates group is green. It lands after the second outside reading, which waits for the owner's answer in T1487, and one full run.

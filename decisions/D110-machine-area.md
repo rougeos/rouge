@@ -19,6 +19,8 @@ The machine's shared config ([D35](D035-share-wifi-bluetooth.md)) is kept in one
 
 **Status:** decided on 2026-12-11 by the owner, on the orchestrator's recommendation. It closed open question Q55. Three smaller choices were taken as recommended and not separately confirmed; they are listed below.
 
+**Built:** the area, opened at boot by the TPM (`os/files/machine-area/`). **Not built:** the spare key in each user's folder, and the mode for a machine without a TPM. Such a machine gets no area today, so no account can be made on it. Since [D188](D188-no-security-chip-the-product-refuses-a-variant-installs.md) the product image refuses to install there, and a separate variant is to carry that mode.
+
 ## Context
 
 Shared config is the hostname, every saved Wi-Fi network with its password and every paired Bluetooth device with its keys ([D30](D030-shared-config.md), [D33](D033-hostname-in-shared-config.md), [D35](D035-share-wifi-bluetooth.md)). It must be readable before anyone signs in, so a Bluetooth keyboard works at the sign-in screen. The OS is not encrypted ([D28](D028-verified-os-encrypted-users.md)). Without protection, someone holding the disk could read every Wi-Fi password, or plant a Bluetooth keyboard that the machine would then trust.

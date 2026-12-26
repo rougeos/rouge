@@ -116,6 +116,7 @@ from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import png_rows  # noqa: E402
 from reading import walk  # noqa: E402
+from threads import of_threads  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
 KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "opens": ["inode/directory"], "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
@@ -926,8 +927,7 @@ def material(work, side):
         return all(ok for ok, _ in seen), [t for _, t in seen]
 
     def threads():
-        task = f"/proc/{s.a.p.pid}/task"
-        return sum(open(f"{task}/{t}/comm").read().strip() == "kit-material" for t in os.listdir(task))
+        return sum(name.strip() == "kit-material" for name in of_threads(s.a.p.pid, "comm").values())
 
     def objects():
         """The compositor's: how many were asked for a surface, and how many let go."""

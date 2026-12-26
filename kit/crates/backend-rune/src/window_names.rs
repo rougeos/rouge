@@ -99,8 +99,9 @@ struct Of {
     is_left: Cell<bool>,
     /// It has drawn its first frame, so the desktop has answered.
     is_answered: Cell<bool>,
+    /// Dropped as the window is released or goes; what is left at the thread's end is not (shape.rs, `Held`).
     #[cfg(target_os = "linux")]
-    named: RefCell<Option<wl::Named>>,
+    named: crate::shape::Held<wl::Named>,
 }
 
 thread_local! {
@@ -218,14 +219,17 @@ pub(crate) fn released(slot: Slot) {
     let _ = slot;
 }
 
-/// A further window's go with it.
+/// A further window's go with it. Its name first: dropping what is kept of it destroys nothing (`Held`),
+/// and the renderer may say only later that the window is released.
 pub(crate) fn forget(slot: Slot) {
+    released(slot);
     WINDOWS.with(|all| all.forget(slot));
 }
 
 #[cfg(target_os = "linux")]
 mod wl {
     use std::cell::RefCell;
+    use std::mem::ManuallyDrop;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -275,8 +279,9 @@ mod wl {
 
     enum Asked {
         NotYet,
-        /// None: it offers none.
-        Once(Option<Session>),
+        /// None: it offers none. Never dropped: it would be as the thread ends, when the renderer's display
+        /// is closed, and destroying its queue and objects there ends the app with a fault (shape.rs, `Held`).
+        Once(Option<ManuallyDrop<Session>>),
     }
 
     thread_local! {
@@ -344,7 +349,7 @@ mod wl {
         SESSION.with(|s| {
             let s = &mut *s.borrow_mut();
             if let Asked::NotYet = s {
-                *s = Asked::Once(Session::open(window));
+                *s = Asked::Once(Session::open(window).map(ManuallyDrop::new));
             }
             matches!(s, Asked::Once(Some(_)))
         })
@@ -378,6 +383,7 @@ mod wl {
         SESSION.with(|s| {
             let mut asked = s.borrow_mut();
             let Asked::Once(Some(session)) = &mut *asked else { return };
+            let session = &mut **session;
             let _ = session.queue.dispatch_pending(&mut session.heard);
             let Some(id) = session.heard.new_id.take() else { return };
             let Some(file) = super::KEPT_IN.get().and_then(|file| file.as_deref()) else { return };

@@ -17,7 +17,9 @@ costs; and the helper at rest: no line and no wakeup of any of its threads in 10
 """
 import json, os, select, shutil, subprocess, sys, tempfile, threading, time
 
-from calls import Calls
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from calls import Calls  # noqa: E402
+from threads import of_threads, switches  # noqa: E402
 
 HELPER = os.path.join(sys.argv[1], "kit-system")
 MiB = 1 << 20
@@ -104,15 +106,11 @@ class Helper:
 
     def cpu(self):
         """What its threads used of the processor, in seconds."""
-        return sum(int(open(f"/proc/{self.proc.pid}/task/{tid}/schedstat").read().split()[0]) for tid in os.listdir(f"/proc/{self.proc.pid}/task")) / 1e9
+        return sum(int(said.split()[0]) for said in of_threads(self.proc.pid, "schedstat").values()) / 1e9
 
     def switches(self):
         """How often each thread was switched, by its id."""
-        out = {}
-        for tid in os.listdir(f"/proc/{self.proc.pid}/task"):
-            with open(f"/proc/{self.proc.pid}/task/{tid}/status") as f:
-                out[tid] = sum(int(l.split(":")[1]) for l in f if "ctxt_switches" in l)
-        return out
+        return switches(self.proc.pid)
 
     def end(self):
         """Closes the input, and gives the exit status and how long it took."""

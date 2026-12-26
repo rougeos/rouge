@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T14:56Z
+updated: 2026-12-25T07:03Z
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
 ---
@@ -170,3 +170,6 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - What changed in the preview's pictures comes from main: the Wi-Fi icon, the conversation list fading at its end, and the selected first area in Settings with its top 4 pt softened (T539's rule for a first row with no title above it).
   - CrossFade: only its box moved to the standard motion (Resize). The header uses the fade alone, with the box at once, so its change of title is as before: 0.25 s in and 0.25 s out, where Appear says 0.2 s out.
   - Not checked: anything in a live window; nobody has yet opened this preview on a module made by the workflow.
+- 2026-12-25T07:03Z On it again, 2026-12-25 07:05Z: the session had been stopped since about 15:00Z on the 23rd, its three listeners with it. They are running again, and nothing had come in: the owner has not written since iteration 5.
+  - The owner's preview was opened on 2026-12-24 at 00:46Z and its window is still open, on this branch at 610a4dd67. Its native module is current.
+  - main is 1,458 commits ahead, with three conflicts (messages.tsx, windowFrame.tsx, windowContent.tsx). Not merged now: the open window reloads what changes in this worktree, and it would change under the owner while they judge it. It is merged with the owner's next remark.

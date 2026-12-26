@@ -34,6 +34,7 @@ mod drags;
 mod draggable;
 mod drawers;
 mod first_content;
+mod first_rows;
 mod group_focus;
 mod group_press;
 mod caret;
@@ -439,6 +440,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app), w.platform, slot);
+    let records_first_rows = first_rows::is_on();
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     let app = app.on_frame_encoded(move |f: &rune::FrameEncoded| {
@@ -446,6 +448,9 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         scroll_record::encoded(f);
         drags::frame_encoded(f);
         present::frame_ended(f);
+        if records_first_rows {
+            first_rows::encoded(slot, f);
+        }
         if f.outcome() == rune::FrameOutcome::Drawn {
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(slot, f);
@@ -478,6 +483,9 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 }
 
 fn run_loop(w: WindowSpec) {
+    // This thread draws, in an app written in Rust too.
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
         shell::start(w.app_id.clone());

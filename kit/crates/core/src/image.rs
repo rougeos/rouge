@@ -421,7 +421,8 @@ pub fn fitted(size: [u32; 2], inside: [f32; 2]) -> [f32; 2] {
 
 /// What is wrong with an image element that its types could not catch, for the development
 /// log: no `image` prop; a box that its style does not give (both sides, or one side and an
-/// aspect ratio), since the picture's own size never sets it; an empty accessible name.
+/// aspect ratio; a side is also given by insets on its two edges), since the picture's own size
+/// never sets it; an empty accessible name.
 pub fn warnings(id: crate::NodeId, props: &crate::props::Props) -> Vec<String> {
     let mut out = vec![];
     if props.image.is_none() {
@@ -429,7 +430,10 @@ pub fn warnings(id: crate::NodeId, props: &crate::props::Props) -> Vec<String> {
     }
     let styles = [props.tw.as_deref(), props.style.as_deref()];
     let has = |f: fn(&crate::style::Style) -> bool| styles.iter().flatten().any(|s| f(s));
-    let (w, h, aspect) = (has(|s| s.w.is_some()), has(|s| s.h.is_some()), has(|s| s.aspect.is_some()));
+    let pinned = |s: &crate::style::Style| s.abs.filter(|a| !a.in_flow);
+    let w = has(|s| s.w.is_some()) || styles.iter().flatten().any(|s| pinned(s).is_some_and(|a| a.left.is_some() && a.right.is_some()));
+    let h = has(|s| s.h.is_some()) || styles.iter().flatten().any(|s| pinned(s).is_some_and(|a| a.top.is_some() && a.bottom.is_some()));
+    let aspect = has(|s| s.aspect.is_some());
     if !(w && h || (w || h) && aspect) {
         out.push(format!(
             "image {id}: no size of its own (give it a width and a height, or one of them and an aspect ratio); \
@@ -513,6 +517,13 @@ mod tests {
         assert!(warnings(1, &aspect).is_empty());
         let none = props(r#"{"image":{"source":{"path":"/a"}},"style":{"w":10}}"#);
         assert!(warnings(1, &none)[0].contains("no size of its own"));
+        // `absolute inset-0`, and one side from its two edges with the other said.
+        let inset = props(r#"{"image":{"source":{"path":"/a"}},"tw":{"abs":[0,0,0,0]}}"#);
+        assert!(warnings(1, &inset).is_empty(), "{:?}", warnings(1, &inset));
+        let across = props(r#"{"image":{"source":{"path":"/a"}},"style":{"abs":[0,0,0,null],"h":10}}"#);
+        assert!(warnings(1, &across).is_empty(), "{:?}", warnings(1, &across));
+        let corner = props(r#"{"image":{"source":{"path":"/a"}},"style":{"abs":[0,0]}}"#);
+        assert!(warnings(1, &corner)[0].contains("no size of its own"));
         let empty = props(r#"{"image":{"source":{"path":"/a"}},"style":{"w":10,"h":10},"label":" "}"#);
         assert!(warnings(1, &empty)[0].contains("empty label"));
         let bare = props(r#"{"style":{"w":10,"h":10}}"#);

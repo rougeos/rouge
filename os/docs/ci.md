@@ -27,7 +27,7 @@ A branch's runs restore `main`'s cache entries and save their own (below); a bra
 
 ## Naming the jobs a push wants
 
-A push to a work branch runs every job (about 27, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
@@ -48,11 +48,11 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
-On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
+On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers). Since T1491 the job builds two elements at once, so the two images are composed side by side.
 
 - When it runs. It starts with the run, restores and imports freedesktop-sdk's entries while the image job builds (about five minutes in run 50928416078), then waits for the image job's step "Check the saves and prune older entries of GitHub's cache", asking the API once every 20 seconds with the job's token. A failed image job fails it. Then it restores our entries (a few seconds) and freedesktop-sdk's entries saved in this run, if any, and builds. Started after the image job instead, it ended 17.3 minutes after it (run 50928416078). The wait reads the image job's name and that step's name: renaming either means changing the step "Wait for the image job's saves".
 - Nothing is built twice. The TEST image's stack holds the product and Nvidia stacks, so the product images need nothing the TEST image does not, but their own layers. The products job restores the entries the image job has just saved, under the same keys, and its step "What was built here" compares the keys of what it built (its build logs) with the TEST image's and warns, "Built twice", about any element the TEST image also uses. `oci/stack.bst` is in our elements' entry for this reason. In run 50928416078 it built 9 elements, none of the TEST image's.
@@ -83,19 +83,9 @@ Commit the fix with `[skip ci]` so that the push starts no base run. `parts` is 
 
 ## The accounts jobs after a build
 
-After a base run's build, `accounts.yml` runs five jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. A new part goes in the shortest, or in a job of its own when it would make that job the longest.
+After a base run's build, `accounts.yml` runs ten jobs side by side, each booting its own machines; the run's accounts verdict waits for the longest. Which part runs in which job is the table in `os/tests/accounts.py` (`TABLE`), with each part's time. A job is kept at about 15 minutes, of which 5 to 7 are preparation (the image loaded, sealed and installed): a new part goes in the shortest job, or in a new one. Two parts are longer than that alone and are not split: P-power (13 minutes) and FP (11).
 
-| Job | Parts | Measured |
-| --- | --- | --- |
-| `O` | O, FP | 24.4 min (base run 50960151244) |
-| `short-1` | P-power, A, F4 (with `--short`) | 21.6 min (base run 50953214811) |
-| `short-2` | B-power, F, B-frontend, AD | 22.7 min (base run 50960151244) |
-| `short-3` | P-kill, CDE, B-restart, SV | 24.6 min (base run 50960151244) |
-| `CT` | CT, the containers (task T215); HC, the hard conditions (task T1117) | CT alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min); HC alone: 173 s, two boots included (run 51475495138) |
-| `CT` too | TR, the two layouts of a folder (task T783): TR1 to TR3 and F21 | |
-| `CT` too | GB, what a sign-out gives back (task T617): four boots or more, one for each power cut | 327 s, four boots included (base run 51506429826) |
-
-With `mode=full`, `O` also runs F4, SV, CT, GB, AD, HC and TR. `parts=["CT"]` runs the containers, the hard conditions, GB and TR, `parts=["HC"]` or `parts=["GB"]` one of them alone. The verdict requires a result for each of CT1 to CT9, HC1 to HC7, TR1 to TR3, F21 and GB1 to GB7 whenever they ran, since they write no stress line.
+With `mode=full`, `O` runs every part that writes no stress line. Asked for by name (`parts=["CT"]`, `["HC"]`, `["GB"]`), a part runs alone. The verdict requires a stress line from each stress part that ran, and a result for each test ID of every other one (the same table).
 
 ### No request may become slow
 
@@ -145,7 +135,7 @@ The 15 others (8 in `folder.rs`, 6 in `session.rs`, 1 in `record.rs`) do not run
 
 ## The integrity graphics job
 
-The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6; the group `play` for G7 (the play set of the dev/TEST image, the desktop's gate), in a job of its own since T1491. A new step in G7 says what it adds here. The times below were measured when the four ran in one job.
 
 | Job, or step | Measured |
 | --- | --- |
@@ -182,7 +172,7 @@ The job `plan` computes the version of the run's commit, `1.<its committer date 
 
 Who uses it:
 
-- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it; the same version goes into the signed boot image's `os-release` (`VERSION_ID`, which titles the boot entry). The images the tests seal for themselves are unversioned, except the update tests' parts MS and R (made-up versions, checked by R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
 - The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
@@ -199,6 +189,17 @@ When a run of `main` is red on a test that its change does not touch (a flake), 
 - `lab tag` reads the second attempt's results: its `NEEDS` holds the passed jobs' results from the first attempt and the others' from the second, and `os/tools/lab-tag` moves nothing unless all of them are `success`.
 - Seen on base run 50711155166 (base/delivery-install, 2026-12-21): the first attempt failed in one integrity group; the second ran that group (its matrix entry built again from the plan job's output, kept from the first attempt), the integrity verdict, which read the call's result as `success`, and the job `lab tag` (skipped there because a branch has no lab job). Nothing needed changing.
 - A second attempt long after the first moves the tags only if no newer commit holds them (the rule never moves them backwards).
+
+## The native module from a branch's run
+
+A new desktop build moves `kit/node-host.bst`, and main's cache has no entry for it, though the branch compiled it: a run cannot read another branch's cache, but it can read another run's artifact (task T1491).
+
+- A branch's image job that **compiled** the module uploads it as `module-<KIT_KEY>` (5 days). One that restored it from a cache never does: an earlier commit could have filled that cache.
+- On `main`, when the cache has no exact entry, `os/tools/kit-module take` uses it only if: the run is this repository's `base.yml`, started by a push or by hand; its commit is a head that main merged; the key and the file's checksum match; the image job that made it succeeded. Anything else, an API failure included, compiles it. `cache-ARCH.txt` says which (`kit_module=`, `kit_before_build=`).
+- The check draws the line at what was read and merged, no further: whoever can fill a branch's cache with a tampered build input can also push a branch that gets merged.
+- A branch pushed several times may leave main to compile: only the merged head's run counts.
+- A taken module is compared by the reproducibility check up to a day later, after it is published: main saves it to its cache, and the group `rust` builds it again.
+- A difference shows as `kit/node-host.bst: DIFFERENT` in that job's `report.txt`.
 
 ## GitHub's cache: the families
 
@@ -237,6 +238,8 @@ On 2026-12-22 main's x86_64 image job, from an empty cache, built Node for 113 m
 - The build step's own is set just before it (step "Give the build step what is left of the job's time"): the job's limit, less the minutes since the job's first step, less 25. So a cold x86_64 job, at 134 minutes when its build starts, gives the build 201; a warm one about 315. The variant job does the same against its 300.
 - 25 minutes is about two and a half times what follows a cut build, from the steps' times in earlier runs: stopping it (at most 70 s), exporting and saving what freedesktop-sdk's cache cannot serve (2 to 3 GB: an export of 4 to 5 GB took 1.0 to 3.7 minutes and its save 0.8 to 1.9 in run 50741342183), our elements and the kernel (under a minute), the checks of the saves and the report. The time is counted from the step "Prepare runner", a few seconds after the job's start; the margin covers that too.
 - A cold x86_64 job is longer than 360 minutes in all (a build step of 197 minutes with the kernel and freedesktop-sdk's elements cold, run 48952485703, before Node and the framework were added). So it now takes two runs: the first is cut in its build step and saves; the second, or `gh run rerun RUN --failed`, goes on from there.
+- Since 2026-12-25 two elements are built at once (T592). A job with nothing in GitHub's cache has not run since; it is estimated at 270 to 375 minutes of building, Node included, where one at a time took 433.
+- Why freedesktop-sdk's public cache does not spare that work: it still has the record of nearly every element, but no longer all of the files. In run 51143501673, 20 days after the release we use, 652 elements were asked for and 468 came. For 182 of the other 184 the record was there and the data was not; they are 156 minutes of building, Mesa 23 of them. Our options change none of their keys. So nothing in our project would bring them back: we keep our own copy of them (`fdsdk-…`, above), and a move to a new release soon after it comes out finds the most in the cache.
 
 **What GitHub's documentation says, and what it does not.**
 
@@ -356,7 +359,7 @@ Five jobs, each on a hosted runner of its own (`ubuntu-24.04`, 4 processors, 16 
 
 1. **Which element and which file.** The run's page shows one error line for each element: its name and its first differing file. All of them are in the job's summary, and in `report.txt` of the artifact `build-again-GROUP` (14 days): `gh run download RUN -n build-again-GROUP`.
 2. **What differs.** The same artifact holds both copies of the first 25 files under 200 MB, in `differing/main/ELEMENT/PATH` and `differing/again/ELEMENT/PATH`. `diff` or `diffoscope` on the two says what it is. Usual causes: a date, a random name, the machine (its memory, its processors), the order of a folder's files.
-3. **`DIFFERENT` or `NOT COMPARED`.** The second is not a difference: something was missing, and the line says what. Usually `main`'s entry has left GitHub's cache, or its images are past their five days. The next green run of `main` brings them back.
+3. **`DIFFERENT` or `NOT COMPARED`.** The second is not a difference: something was missing, and the line says what. Usually `main`'s entry has left GitHub's cache, or its images are past their five days. The next green run of `main` brings them back. Two cases of freedesktop-sdk's elements are settled without that: one that `main` itself took from freedesktop-sdk's cache is not ours to compare, and one whose copy in `main`'s entry lacks a part is built two times.
 4. **Build that one element two times by hand**, to see the difference again or to try a repair:
 
    ```sh

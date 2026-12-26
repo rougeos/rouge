@@ -8,14 +8,19 @@
 //! - An app that destroys its data source cancels its drag (the protocol's
 //!   words; a toolkit does so at Escape). The library does not end the grab
 //!   for that, so `drag_follow` does.
+//! - One begun from inside an open menu takes the pointer from that menu's grab, which
+//!   takes it back after (state.rs, `drag_asked`).
+//! - Escape ends it too, whoever began it (`drag_escape`). The key is the
+//!   compositor's then: no client is sent its press or its release.
 
 use smithay::{
+    input::pointer::{Focus, GrabStartData},
     reexports::wayland_server::protocol::{wl_data_source::WlDataSource, wl_surface::WlSurface},
     utils::{IsAlive, Logical, Point, SERIAL_COUNTER},
     wayland::compositor::{SurfaceAttributes, with_states},
 };
 
-use crate::state::Comp;
+use crate::{grabs::SpentGrab, state::Comp};
 
 /// The drag in progress.
 pub struct Drag {
@@ -46,6 +51,26 @@ impl Comp {
     pub fn drag_ended(&mut self) {
         self.drag = None;
         self.schedule_redraw();
+    }
+
+    /// Escape ends the drag, as on the Mac (T1523): cancelled, so the source
+    /// is told so, the window under the pointer has its leave and no drop,
+    /// and the picture goes (`DndGrabHandler::cancelled`). Never from inside
+    /// a grab.
+    pub fn drag_escape(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        // A new serial: the press's begins no other drag (the library takes
+        // one for the grab's serial alone).
+        let serial = SERIAL_COUNTER.next_serial();
+        match self.buttons_down.first() {
+            // Taking the grab ends the drag's.
+            Some(&button) => {
+                let start = GrabStartData { focus: None, button, location: pointer.current_location() };
+                pointer.set_grab(self, SpentGrab(start), serial, Focus::Clear);
+            }
+            None => pointer.unset_grab(self, serial, smithay::backend::input::InputTime::now()),
+        }
+        self.pointer_recheck = true;
     }
 
     /// From the loop's pass: a drag whose source is gone is cancelled. Never

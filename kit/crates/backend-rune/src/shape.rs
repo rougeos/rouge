@@ -430,7 +430,8 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
 
 /// Objects of ours on the renderer's display, kept by the windows' thread (this file's and
 /// material.rs's): dropped only while the display is live, on that thread, as the window is
-/// released (`windows::released`). What is left when the
+/// released (`windows::released`) or as a further one goes (each file's `forget`, which drops them
+/// first). What is left when the
 /// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
 /// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
 /// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
@@ -631,8 +632,10 @@ pub(crate) mod wl {
         OURS.with(|all| all.of(slot))
     }
 
-    /// A further window's go with it: its objects went as it was released.
+    /// A further window's go with it. Its object first: dropping what is kept of it destroys nothing
+    /// ([`Held`]), and the renderer may say only later that the window is released.
     pub(super) fn forget(slot: Slot) {
+        release(slot);
         OURS.with(|all| all.forget(slot));
     }
 
