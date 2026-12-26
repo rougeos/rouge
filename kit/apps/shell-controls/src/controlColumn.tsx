@@ -1,6 +1,6 @@
 // What the column holds (design/notifications.md, section 15): the tiles, two a row, then the
-// bars, in one scroll the column's whole height. A tile or a bar without its service is not there.
-// The notices come under them in a later step (T1599), and nothing is said there until then.
+// bars, then the notices, in one scroll the column's whole height. A tile or a bar without its
+// service is not there.
 //
 // The keyboard: the focus goes to the first tile as the column opens; the tiles are one stop of Tab
 // and the arrows move among them; Escape gives the column back.
@@ -8,11 +8,13 @@ import { useCallback, useEffect, useRef, type FC } from "react";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Column, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import { NoticeList } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
 import { BatteryTile } from "./batteryTile.tsx";
 import { BrightnessBar } from "./brightnessBar.tsx";
 import { DarkModeTile } from "./darkModeTile.tsx";
+import { DoNotDisturbTile } from "./doNotDisturbTile.tsx";
 import { VolumeBar } from "./volumeBar.tsx";
 
 //
@@ -88,6 +90,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
     <Scroller>
       <Layout role="dialog" aria-label={t`Controls and Notifications`} keys={KEYS} testID={testID} onKeyDown={onKey}>
         <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
+          <DoNotDisturbTile toggleRef={takeFirst} testID={`${testID}-do-not-disturb`} />
           <AccessibilityTile toggleRef={takeFirst} testID={`${testID}-accessibility`} />
           <BatteryTile testID={`${testID}-battery`} />
           <DarkModeTile toggleRef={takeFirst} testID={`${testID}-dark`} />
@@ -96,6 +99,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
           <BrightnessBar testID={`${testID}-brightness`} />
           <VolumeBar testID={`${testID}-volume`} />
         </Bars>
+        <NoticeList testID={`${testID}-notices`} onOpened={onClose} />
       </Layout>
     </Scroller>
   );

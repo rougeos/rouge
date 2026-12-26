@@ -37,6 +37,7 @@ struct State {
     time_to_full: i64,
     capacity: f64,
     charge_cycles: i32,
+    warning_level: u32,
 }
 
 impl State {
@@ -52,6 +53,7 @@ impl State {
             "TimeToFull" => self.time_to_full = n as i64,
             "Capacity" => self.capacity = n,
             "ChargeCycles" => self.charge_cycles = n as i32,
+            "WarningLevel" => self.warning_level = n as u32,
             _ => eprintln!("fake-power: no property {key}"),
         }
     }
@@ -66,6 +68,7 @@ impl State {
             ("TimeToFull", Value::I64(self.time_to_full)),
             ("Capacity", Value::F64(self.capacity)),
             ("ChargeCycles", Value::I32(self.charge_cycles)),
+            ("WarningLevel", Value::U32(self.warning_level)),
         ]);
         if let Some(is_present) = self.is_present {
             all.insert("IsPresent", Value::Bool(is_present));
@@ -115,6 +118,10 @@ impl Device {
     fn charge_cycles(&self) -> i32 {
         self.0.lock().unwrap().charge_cycles
     }
+    #[zbus(property)]
+    fn warning_level(&self) -> u32 {
+        self.0.lock().unwrap().warning_level
+    }
 }
 
 /// `has_battery`, `others` and `unanswered`, and the connection of the others.
@@ -148,11 +155,11 @@ impl Root {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
-        time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0,
+        time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0, warning_level: 1,
     }));
     let battery = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
-        time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212,
+        time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212, warning_level: 1,
     }));
     let has_battery = Arc::new(Mutex::new(true));
     let how = Arc::new(Mutex::new((0, 0)));

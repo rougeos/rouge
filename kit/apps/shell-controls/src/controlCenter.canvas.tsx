@@ -6,6 +6,7 @@ import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, Preview, Row } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { useDoNotDisturb, useNoticeList } from "@rouge-kit/shell-notices";
 import { tiwi } from "@rouge-kit/style";
 import { AccessibilityTile } from "./accessibilityTile.tsx";
 import { pressedAids, type Aids } from "./aids.ts";
@@ -36,7 +37,7 @@ interface Machine {
 
 const GROUP = "Desktop/Control Center";
 
-const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined, health: 96, chargeCycles: 120 };
+const BATTERY: TileBattery = { isPresent: true, percentage: 82, state: "discharging", timeToEmpty: 3 * 3600, timeToFull: undefined, health: 96, chargeCycles: 120, warning: "none" };
 
 const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
@@ -98,6 +99,11 @@ const Caption = tiwi.text`
 
 /** The controllers of a machine whose settings are changed by the column itself. */
 const fakesOf = (machine: Machine): readonly Fake[] => [
+  fake(useDoNotDisturb, () => {
+    const [isOn, set] = useState(false);
+    return { isOn, set };
+  }),
+  fake(useNoticeList, () => ({ groups: [], open: () => undefined, clear: () => undefined })),
   fake(useDarkMode, () => {
     const [isDark, setDark] = useState(machine.isDark);
     return { isDark, setDark };

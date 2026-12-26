@@ -167,6 +167,7 @@
 //!   that `backs` went up and no line had the edge in before it. While the edge is
 //!   away, `"why"` says why the last one is over: `asked`, `press`, `keyboard`,
 //!   `lock`, `fullScreen`, `surface` or `screen`.
+//!   Its state line also says `"locked"`: whether the screen is locked (T1781).
 //!   It says, by the rules above, `{"area":"in","end":392}` and `{"area":"back"}`;
 //!   and `{"motion":"reduced"}` or `{"motion":"full"}`, the person's choice as it
 //!   starts and at each change, which holds for all that the compositor moves, and
@@ -1017,7 +1018,8 @@ impl Comp {
     }
 
     /// The edge of the desktop's area goes in or back, or an ask for it is over
-    /// (edge.rs): the state of the piece that asks.
+    /// (edge.rs), or the screen is locked or open again: the state of the piece
+    /// that asks.
     pub fn feed_area(&mut self) {
         if self.feed.conns.values().any(|c| c.area) {
             self.feed_update();
@@ -1253,6 +1255,8 @@ impl Comp {
         }
         if area {
             v["area"] = self.edge.told();
+            // What lies beside the area shows nothing of the person's behind a lock.
+            v["locked"] = self.lock.is_shut().into();
         }
         v.to_string()
     }

@@ -74,6 +74,7 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `timeToEmpty`, `timeToFull` | seconds |
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
+| `warning` | how low the power service says it is: `none`, `low`, `critical`, or `action` (it is about to suspend or shut down) |
 
 A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
 the source is `unknown`, never "no battery".
