@@ -22,6 +22,7 @@ pub mod bindings;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;
+pub mod document;
 pub mod drag;
 pub mod entries;
 pub mod file_requests;

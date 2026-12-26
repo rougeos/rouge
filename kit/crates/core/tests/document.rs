@@ -1,0 +1,129 @@
+//! A document's one string and the lists that typing starts (T791).
+
+use kit_core::document::{Document, Line, Start, marked_offset, starts, text_offset};
+
+const TODO: Line = Line::Task { level: 0, done: false };
+
+#[test]
+fn a_string_is_read_into_lines_and_written_back() {
+    let marked = "- not an item: the title\nText\n- one\n  - under it\n1. first\n2. second\n  - [x] done\n3. third\n- [ ] to do\n\n1. again";
+    let d = Document::parse(marked);
+    assert_eq!(d.text, "- not an item: the title\nText\none\nunder it\nfirst\nsecond\ndone\nthird\nto do\n\nagain");
+    let one = |level| Line::Task { level, done: true };
+    assert_eq!(d.lines, [Line::Text, Line::Text, Line::Bullet(0), Line::Bullet(1), Line::Number(0), Line::Number(0), one(1), Line::Number(0), TODO, Line::Text, Line::Number(0)]);
+    assert_eq!(Document::write(&d.text, &d.lines), marked);
+}
+
+#[test]
+fn text_that_looks_like_an_item_stays_text() {
+    for line in ["- a", "1. a", "- [ ] a", "  - a", "\\- a", "\\\\- a", "12. a"] {
+        let text = format!("Title\n{line}");
+        let marked = Document::write(&text, &[]);
+        assert_eq!(marked, format!("Title\n\\{line}"));
+        assert_eq!(Document::parse(&marked), Document { text, lines: vec![Line::Text; 2] });
+    }
+    for line in ["", "-", "-a", "\\a", "1.a", " - a", "2024 was", "1234567890. a"] {
+        let text = format!("Title\n{line}");
+        assert_eq!(Document::write(&text, &[]), text);
+        assert_eq!(Document::parse(&text).text, text);
+    }
+}
+
+#[test]
+fn every_line_a_document_can_hold_is_read_back() {
+    let texts = ["", "a", "- a", "\\- a", "1. a", "[ ] a", " ", "é"];
+    let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(0), Line::Number(2), TODO, Line::Task { level: 1, done: true }];
+    for title in texts {
+        for first in texts {
+            for second in texts {
+                for a in kinds {
+                    for b in kinds {
+                        let d = Document { text: format!("{title}\n{first}\n{second}"), lines: vec![Line::Text, a, b] };
+                        assert_eq!(Document::parse(&Document::write(&d.text, &d.lines)), d);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_offset_goes_to_the_string_and_back() {
+    let marked = "Tïtle\n- one\n  10. two\n\\- three\n";
+    let text = Document::parse(marked).text;
+    assert_eq!(text, "Tïtle\none\ntwo\n- three\n");
+    for at in (0..=text.len()).filter(|&at| text.is_char_boundary(at)) {
+        let there = marked_offset(marked, at);
+        assert_eq!(text_offset(marked, there), at);
+        assert_eq!(text[at..].chars().next(), marked[there..].chars().next(), "at {at}");
+    }
+    // Inside a mark: the line's start.
+    assert_eq!([7, 8, 9].map(|at| text_offset(marked, at)), [7, 7, 7]);
+    assert_eq!(text_offset(marked, 999), text.len());
+}
+
+/// What typing `typed` at the end of `before` starts, a character at a time.
+fn typed(before: &str, lines: &[Line], typed: &str) -> Vec<Start> {
+    let mut now = before.to_string();
+    let mut found = Vec::new();
+    for c in typed.chars() {
+        let was = now.clone();
+        now.push(c);
+        found.extend(starts(&was, &now, lines));
+    }
+    found
+}
+
+#[test]
+fn a_mark_starts_a_list_at_its_space() {
+    let at = |kind, typed| vec![Start { line: 1, kind, typed }];
+    for (keys, kind, len) in [
+        ("- ", Line::Bullet(0), 2), ("* ", Line::Bullet(0), 2), ("• ", Line::Bullet(0), 4),
+        ("1. ", Line::Number(0), 3), ("1) ", Line::Number(0), 3),
+        ("[] ", TODO, 3), ("[ ] ", TODO, 4), ("[x] ", Line::Task { level: 0, done: true }, 4),
+        ("  - ", Line::Bullet(1), 4), ("\t- ", Line::Bullet(1), 3),
+    ] {
+        assert_eq!(typed("Title\n", &[], keys), at(kind, len), "{keys:?}");
+    }
+    // A task after a bullet's mark, which has gone by then.
+    assert_eq!(typed("Title\n", &[Line::Text, Line::Bullet(2)], "[ ] "), at(Line::Task { level: 2, done: false }, 4));
+    // Before words that are there.
+    assert_eq!(starts("Title\n-milk", "Title\n- milk", &[]), at(Line::Bullet(0), 2));
+}
+
+#[test]
+fn what_is_no_mark_starts_nothing() {
+    for keys in ["-", "-- ", "a - ", "2024. ", "0. ", "2. ", "1.5 ", "(1) ", "[a] ", "\u{2014} "] {
+        assert_eq!(typed("Title\n", &[], keys), [], "{keys:?}");
+    }
+    assert_eq!(typed("", &[], "- 1. "), [], "the title");
+    assert_eq!(typed("T\n", &[Line::Text, Line::Number(0)], "- "), [], "an item already");
+}
+
+#[test]
+fn a_number_goes_on_from_the_line_above() {
+    let above = [Line::Text, Line::Number(0), Line::Number(0)];
+    let third = |keys| typed("T\na\nb\n", &above, keys);
+    assert_eq!(third("3. "), [Start { line: 3, kind: Line::Number(0), typed: 3 }]);
+    assert_eq!(third("4. "), []);
+}
+
+#[test]
+fn a_mark_that_was_there_stays_text() {
+    // The person took the list back and types on.
+    assert_eq!(typed("T\n- ", &[], "milk and - "), []);
+    assert_eq!(starts("T\n- a", "T\n-  a", &[]), []);
+    // Taking away what was before it, or a line break, completes no mark.
+    assert_eq!(starts("T\nx- a", "T\n- a", &[]), []);
+    assert_eq!(starts("T\nx\n- a", "T\n- a", &[]), []);
+}
+
+#[test]
+fn a_paste_starts_each_of_its_lines() {
+    let pasted = "Shopping\n- milk\n  - oat\n1. one\n2. two\n4. four\n- [x] paid";
+    let found = starts("Shopping\n", pasted, &[]);
+    let kinds: Vec<_> = found.iter().map(|s| (s.line, s.kind)).collect();
+    assert_eq!(kinds, [(1, Line::Bullet(0)), (2, Line::Bullet(1)), (3, Line::Number(0)), (4, Line::Number(0)), (6, Line::Task { level: 0, done: true })]);
+    // Pasted over everything: its first line is the title.
+    assert_eq!(starts("", "- a\n- b", &[]).iter().map(|s| s.line).collect::<Vec<_>>(), [1]);
+}
