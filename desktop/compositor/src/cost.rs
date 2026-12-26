@@ -327,7 +327,7 @@ impl Comp {
             Some(other) => return json!({"ok": false, "error": format!("mode is \"off\", \"times\" or \"pixels\", not {other:?}")}),
         }
         // Apps' pictures the card took at its test and refused at the commit, since the start.
-        let refused = self.scanout.refusal.count;
+        let refused = self.scanout.refused_pictures;
         let mut v = json!({"ok": true, "on": self.cost.is_some(), "screen": self.backend.screen_formats(), "refused_pictures": refused});
         if let (None, Some(cost)) = (mode, &self.cost) {
             v["cost"] = cost.borrow().report();

@@ -8,21 +8,21 @@
 //! was shown so: what lies over the window for a while (a notice, a popup that leaves) is
 //! composed, and the app is told nothing new.
 
+use std::cell::Cell;
+
 use smithay::{
     backend::{
-        allocator::{Buffer as _, Format, Fourcc, dmabuf::Dmabuf, format::FormatSet},
+        allocator::{Fourcc, format::FormatSet},
         drm::compositor::FrameFlags,
-        renderer::utils::RendererSurfaceStateUserData,
     },
     desktop::Window,
-    utils::{Buffer as BufferCoords, Size},
     reexports::{
         wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags,
         wayland_server::protocol::wl_surface::WlSurface,
     },
     wayland::{
         compositor::{TraversalAction, get_parent, with_surface_tree_downward},
-        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, SurfaceDmabufFeedbackState, get_dmabuf},
+        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, SurfaceDmabufFeedbackState},
     },
 };
 
@@ -38,57 +38,32 @@ pub fn shown_alike(code: Fourcc) -> bool {
     matches!(code, Fourcc::Argb8888 | Fourcc::Xrgb8888 | Fourcc::Abgr8888 | Fourcc::Xbgr8888)
 }
 
-/// What the library's comparing of two pictures leaves out (it has format, layout modifier, crop,
-/// place, turn and opacity): the buffer's size and where its rows lie.
-type Layout = (Size<i32, BufferCoords>, Format, Vec<u32>, Vec<u32>);
-
-fn layout(d: &Dmabuf) -> Layout {
-    (d.size(), d.format(), d.strides().collect(), d.offsets().collect())
-}
-
-/// What is done after the card took a picture at its test and then refused it at the commit:
-/// no app's picture is tried again until the advice changes.
-#[derive(Debug, Default)]
-pub struct Refusal {
-    refused: bool,
-    /// How often, since the start.
-    pub count: u64,
-}
-
-impl Refusal {
-    /// A frame was refused at its commit; `direct` when it was an app's own picture. Whether to
-    /// compose one at once.
-    pub fn commit_failed(&mut self, direct: bool) -> bool {
-        let ours = direct && !self.refused;
-        if ours {
-            self.refused = true;
-            self.count += 1;
-        }
-        ours
-    }
-
-    pub fn advice_changed(&mut self) {
-        self.refused = false;
-    }
-
-    /// What the library may put on planes. Off, what it always might. On, a picture on the
-    /// screen's own plane may differ from our buffers in format and layout: an app cannot be
-    /// expected to hit ours, and the card is asked about each. No other plane takes an app's
-    /// picture: with its device told, a window's could go to one, which is not this step.
-    pub fn flags(&self, is_on: bool) -> FrameFlags {
-        let ours = FrameFlags::DEFAULT - FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT;
-        match (is_on, self.refused) {
-            (false, _) => FrameFlags::DEFAULT,
-            (true, false) => ours | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY,
-            (true, true) => ours - FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
-        }
+/// What the library may put on planes. Off, what it always might. On, the screen's own plane
+/// takes an app's picture only while the way is `open` (`Comp::scanout_flags`), and no other plane
+/// takes one at all: with its device told, a window's could go to one, which is not this step.
+///
+/// Open, the picture may differ from our buffers in format and layout, as an app cannot be
+/// expected to hit ours. The library does not ask the card again about a picture that equals the
+/// last in what it compares; the kernel checks every commit in full, and a refused one is met
+/// there (`refuse`).
+pub fn flags(is_on: bool, open: bool) -> FrameFlags {
+    let ours = FrameFlags::DEFAULT - FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT;
+    match (is_on, open) {
+        (false, _) => FrameFlags::DEFAULT,
+        (true, true) => ours | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY,
+        (true, false) => ours - FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
     }
 }
+
+/// On a window: the screen's generation in which the card refused its picture at a commit. It is
+/// composed from then on, until the screen is set up anew.
+#[derive(Default)]
+struct RefusedIn(Cell<Option<u64>>);
 
 /// Smithay compares a feedback before it sends it: a surface is told only what differs.
 ///
 /// All of it but the switch and the count is one screen's, as there is one (T985): with two, the
-/// advice, whose window has it, the pictures' layouts and the refusal are each screen's own.
+/// advice, whose window has it and the screen's generation are each screen's own.
 #[derive(Default)]
 pub struct Scanout {
     pub is_on: bool,
@@ -96,20 +71,27 @@ pub struct Scanout {
     feedbacks: Option<(DmabufFeedback, DmabufFeedback)>,
     /// Whose surfaces have the screen's advice.
     told: Option<Window>,
-    pub refusal: Refusal,
-    /// The advised window's pictures at the last pass.
-    layouts: Vec<Layout>,
+    /// The advice is to be made and told again.
+    remade: bool,
+    /// How often the screen was set up or taken back.
+    generation: u64,
+    /// Pictures the card took at their test and refused at the commit, since the start.
+    pub refused_pictures: u64,
     #[cfg(feature = "scanout-check")]
     pub check: crate::scanout_check::Check,
 }
 
 impl Scanout {
     /// The screen was set up or taken back: its planes may take other formats, so the advice is
-    /// made anew.
+    /// made anew, and a window refused before may be tried again.
     pub fn screen_changed(&mut self) {
         self.feedbacks = None;
-        self.layouts.clear();
-        self.refusal.advice_changed();
+        self.remade = true;
+        self.generation += 1;
+    }
+
+    fn is_refused(&self, w: &Window) -> bool {
+        w.user_data().get::<RefusedIn>().is_some_and(|r| r.0.get() == Some(self.generation))
     }
 
     pub fn from_environment() -> Scanout {
@@ -139,35 +121,34 @@ impl Comp {
         self.scanout.told.clone()
     }
 
-    /// What this pass may put on planes. A pass whose app's pictures are not laid out as the
-    /// last pass's is composed: the library would show such a one without asking the card again.
-    pub fn scanout_flags(&mut self) -> FrameFlags {
-        let mut flags = self.scanout.refusal.flags(self.scanout.is_on);
-        if !self.scanout.is_on {
-            return flags;
+    /// What this pass may put on planes. The app's way is open for one window alone: the one that
+    /// has the screen's advice, while it is the front fullscreen one and was not refused. In every
+    /// other case the screen's plane is ours.
+    pub fn scanout_flags(&mut self, screen: ScreenId) -> FrameFlags {
+        let open = self.scanout.is_on
+            && self.scanout.told.as_ref().is_some_and(|w| !self.scanout.is_refused(w) && self.front_fullscreen(screen).as_ref() == Some(w));
+        #[cfg(feature = "scanout-check")]
+        let open = open || (self.scanout.is_on && crate::scanout_check::is_set("NO_ASK"));
+        flags(self.scanout.is_on, open)
+    }
+
+    /// An app's own picture was refused at its commit. Whether that window was not yet marked, so
+    /// that a frame is composed at once; else the failure is like any other.
+    pub fn scanout_refused(&mut self) -> bool {
+        let Some(w) = self.scanout.told.clone().filter(|w| !self.scanout.is_refused(w)) else { return false };
+        w.user_data().insert_if_missing(RefusedIn::default);
+        if let Some(r) = w.user_data().get::<RefusedIn>() {
+            r.0.set(Some(self.scanout.generation));
         }
-        let mut now = Vec::new();
-        if let Some(tl) = self.scanout.told.as_ref().and_then(Window::toplevel) {
-            with_surface_tree_downward(
-                tl.wl_surface(),
-                (),
-                |_, _, _| TraversalAction::DoChildren(()),
-                |_, states, _| {
-                    if let Some(s) = states.data_map.get::<RendererSurfaceStateUserData>()
-                        && let Some(buffer) = s.lock().unwrap().buffer()
-                        && let Ok(d) = get_dmabuf(buffer)
-                    {
-                        now.push(layout(d));
-                    }
-                },
-                |_, _, _| true,
-            );
+        self.scanout.refused_pictures += 1;
+        true
+    }
+
+    /// A window that ends is forgotten.
+    pub fn scanout_window_gone(&mut self, surface: &WlSurface) {
+        if self.scanout.told.as_ref().and_then(Window::toplevel).is_some_and(|tl| tl.wl_surface() == surface) {
+            self.scanout.told = None;
         }
-        if now != self.scanout.layouts {
-            flags.remove(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
-            self.scanout.layouts = now;
-        }
-        flags
     }
 
     /// Looked at after each pass: the window in front, if fullscreen, has the screen's advice. It
@@ -178,19 +159,20 @@ impl Comp {
             return;
         }
         let now = self.front_fullscreen(screen).or_else(|| self.scanout.told.clone().filter(|w| self.still_fullscreen(w)));
-        if now == self.scanout.told && (now.is_none() || self.scanout.feedbacks.is_some()) {
+        if now == self.scanout.told && !self.scanout.remade {
             return;
         }
         // None yet (no screen set up): looked at again after the next pass.
-        let Some((screen, ordinary)) = self.scanout_feedbacks() else { return };
-        if let Some(old) = self.scanout.told.take() {
+        let Some((screens, ordinary)) = self.scanout_feedbacks() else { return };
+        // One feedback a window: the one that keeps the advice is not told the ordinary one first.
+        if let Some(old) = self.scanout.told.take().filter(|old| now.as_ref() != Some(old)) {
             tell(&old, &ordinary);
         }
         if let Some(w) = &now {
-            tell(w, &screen);
+            tell(w, &screens);
         }
         self.scanout.told = now;
-        self.scanout.refusal.advice_changed();
+        self.scanout.remade = false;
     }
 
     fn scanout_feedbacks(&mut self) -> Option<(DmabufFeedback, DmabufFeedback)> {
@@ -208,7 +190,8 @@ impl Comp {
         self.scanout.feedbacks.clone()
     }
 
-    /// The advice a surface that asks only now is to have, when it is not the ordinary one.
+    /// The advice a surface that asks only now is to have, when it is not the ordinary one. (One
+    /// that asks before it is made a subsurface has the ordinary one, and is composed.)
     pub fn scanout_feedback_for(&mut self, surface: &WlSurface) -> Option<DmabufFeedback> {
         let told = self.scanout.told.as_ref()?.toplevel()?.wl_surface().clone();
         let mut root = surface.clone();
@@ -227,21 +210,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_refused_picture_is_not_tried_again_until_the_advice_changes() {
-        let mut r = Refusal::default();
-        assert_eq!(r.flags(false), FrameFlags::DEFAULT);
-        assert!(r.flags(true).contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
-        assert!(!r.flags(true).contains(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT));
+    fn an_apps_picture_is_the_screens_only_while_the_way_is_open() {
+        assert_eq!(flags(false, false), FrameFlags::DEFAULT);
+        assert_eq!(flags(false, true), FrameFlags::DEFAULT);
+        assert!(flags(true, true).contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
+        assert!(!flags(true, true).contains(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT));
+        assert!(!flags(true, false).intersects(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
+        assert!(flags(true, false).contains(FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT));
         assert!(shown_alike(Fourcc::Xrgb8888) && !shown_alike(Fourcc::Xrgb2101010) && !shown_alike(Fourcc::Abgr16161616f));
-        assert!(!r.commit_failed(false), "a composed frame's failure is not of this kind");
-        assert!(r.commit_failed(true));
-        assert!(!r.flags(true).intersects(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
-        assert!(r.flags(true).contains(FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT));
-        assert!(!r.commit_failed(true), "once");
-        assert_eq!(r.count, 1);
-        r.advice_changed();
-        assert!(r.flags(true).contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT));
-        assert!(r.commit_failed(true));
-        assert_eq!(r.count, 2);
     }
 }

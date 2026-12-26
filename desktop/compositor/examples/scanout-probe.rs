@@ -1,9 +1,10 @@
 //! For test/scanout-check.py: a window over the whole screen whose picture is in the card's memory
 //! (a dumb buffer handed over by linux-dmabuf), drawn again at each frame callback.
-//! `scanout-probe CARD FRAMES [window] [rgb565]`: `window` is an ordinary window of 400x300
-//! instead, `rgb565` pictures of 16 bits. Lines on its input: `menu` and `menu-gone` (a popup of
+//! `scanout-probe CARD FRAMES [window] [maximized] [rgb565]`: `window` is an ordinary window of
+//! 400x300 instead, `maximized` a maximized one, `rgb565` pictures of 16 bits. Lines on its input: `menu` and `menu-gone` (a popup of
 //! the window), `second` and `second-gone` (an ordinary window of the same app's), `wider` (from
-//! now on, pictures whose rows lie farther apart).
+//! now on, pictures whose rows lie farther apart), `plain` and `full` (out of fullscreen and into
+//! it, its pictures as they were).
 
 use std::{
     io::BufRead,
@@ -69,7 +70,9 @@ fn main() {
     let shell = wm.get_xdg_surface(&surface, &qh, false);
     let toplevel = shell.get_toplevel(&qh, ());
     let is_window = args.iter().any(|a| a == "window");
-    if !is_window {
+    if args.iter().any(|a| a == "maximized") {
+        toplevel.set_maximized();
+    } else if !is_window {
         toplevel.set_fullscreen(None);
     }
     let (format, bpp) = match args.iter().any(|a| a == "rgb565") {
@@ -107,6 +110,8 @@ fn main() {
         while let Ok(order) = orders.try_recv() {
             match order.as_str() {
                 "wider" => buffers = [make(0x50, 64), make(0x90, 64)],
+                "plain" => toplevel.unset_fullscreen(),
+                "full" => toplevel.set_fullscreen(None),
                 "menu" => {
                     let child = compositor.create_surface(&qh, ());
                     let at: XdgPositioner = wm.create_positioner(&qh, ());

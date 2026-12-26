@@ -908,7 +908,7 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);
-        let flags = self.scanout_flags();
+        let flags = self.scanout_flags(screen);
         #[cfg(feature = "scanout-check")]
         self.scanout_check_pass();
         let input = scene_input!(self, screen, pointer);
@@ -940,7 +940,7 @@ impl Comp {
                     output
                         .render_frame(r, elems, BG, flags)
                         .map(|f| {
-                            direct = matches!(f.primary_element, PrimaryPlaneElement::Element(_));
+                            direct = flags.contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY) && matches!(f.primary_element, PrimaryPlaneElement::Element(_));
                             // Without usable fences, the frame must be finished
                             // before it is queued for scan-out.
                             if f.needs_sync()
@@ -1029,10 +1029,18 @@ impl Comp {
             self.cost_step("feedback", after);
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
-            let queued = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
-            // The check's build alone: the card's "no" at the commit, on demand.
+            // The check's build alone: the card's "no" at the commit, on demand. As with the real
+            // one, nothing is handed over and the feedback is dropped.
             #[cfg(feature = "scanout-check")]
-            let queued = if self.scanout.check.queued(direct) { Some(Err("refused by the check".to_string())) } else { queued };
+            let refuse = self.scanout.check.queued(direct);
+            #[cfg(not(feature = "scanout-check"))]
+            let refuse = false;
+            let queued = if refuse {
+                drop(feedback);
+                Some(Err("refused by the check".to_string()))
+            } else {
+                on_output!(&u.head.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")))
+            };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
@@ -1057,8 +1065,9 @@ impl Comp {
                     // it is read again, or every page flip would be refused.
                     let _ = on_output!(&u.head.screen, |o| o.with_compositor(|c| c.reset_state()));
                     // The card took an app's picture at its test and not now: composed at
-                    // once, and no picture tried until the advice changes (scanout.rs).
-                    if self.scanout.refusal.commit_failed(direct) {
+                    // once, and that window composed from then on (scanout.rs). `after_frame` is
+                    // left to that frame, as after `frame_failed`.
+                    if direct && self.scanout_refused() {
                         tracing::warn!("queue frame: {e}: an app's picture was refused; composing instead");
                         self.schedule_redraw();
                         return;
@@ -1357,6 +1366,8 @@ impl Comp {
     /// The output set up when the session first comes to the front. The
     /// scene is the picture of its first commit: Smithay commits one as it
     /// sets an output up, and black would be seen between two sessions.
+    /// (Reached through `take_screen`, which has the advice to apps made anew: another way here
+    /// has to call `scanout.screen_changed` itself.)
     fn set_up_screen(&mut self) -> Result<(), String> {
         let t = Instant::now();
         let Backend::Udev(u) = &self.backend else { return Ok(()) };

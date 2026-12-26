@@ -30,6 +30,7 @@ use smithay::{
             },
         },
     },
+    reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
@@ -2865,7 +2866,9 @@ impl Comp {
     /// The presentation-time feedback of everything shown in this frame.
     pub fn take_feedback(&self, screen: ScreenId, states: &RenderElementStates) -> OutputPresentationFeedback {
         let mut fb = OutputPresentationFeedback::new(&self.screens[screen].output);
-        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
+        // No app is told its picture was shown as it is: it would learn from that when something
+        // came over its window.
+        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
         let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.screens[screen].output);
         for w in self.space.elements() {
             w.take_presentation_feedback(&mut fb, told, flags);

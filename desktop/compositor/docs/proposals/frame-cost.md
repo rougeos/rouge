@@ -141,21 +141,23 @@ in the library at our pin (`backend/drm/exporter/gbm.rs`, `can_add_framebuffer`,
 buffers have. A float, wide-color or 10-bit picture is always composed (colors: T531). Only the
 screen's own plane takes an app's picture.
 
-**The wider flag asks the card less often than every picture.** The library's test is skipped when
-the new picture equals the shown one in format, layout, crop, place, turn and opacity. It does not
-compare the buffer's size, its row pitch and offsets, or whose memory it is in. We compare the first
-three and compose one frame when they change. The memory cannot be told from here. The kernel still
-checks every commit in full.
+**The app's way is open for one window alone:** the one that has the advice, while it is the front
+fullscreen one. Every other picture is composed.
 
-**A commit refused after the test passed:** composed at once, no picture tried until the advice
-changes, and counted (`refused_pictures` in `frame_cost`). The refused frame's presentation answer
-is "discarded" although the composed frame then shows that picture (read, not checked).
+**The card is not asked about every picture.** The library's test is skipped when the new picture
+equals the shown one in format, layout, crop, place, turn and opacity, whatever else differs. The
+kernel checks every commit in full all the same, so what it would refuse is refused there.
+
+**A commit refused:** composed at once, and that window is composed from then on, for as long as it
+lives or until the screen is set up anew. Counted (`refused_pictures` in `frame_cost`). The refused
+frame's presentation answer is "discarded" although the composed frame then shows that picture.
 
 **After a frame that was not composed.** Read in the code, not checked unless said:
 
 - The app gets its buffer back when the next frame has replaced it on the screen.
 - `pace.rs` is told nothing: our drawing took no time. It goes on from the composed frames.
-- Frame callbacks and the presentation answer go as for any frame, the latter marked zero-copy.
+- Frame callbacks and the presentation answer go as for any frame. No app is told its picture was
+  shown as it is ("zero-copy"): it would learn from that when something came over its window.
 - A screenshot or a check's `picture` composes from the list of elements, as ever.
 - The first composed frame draws what the buffer's age says it lacks. No picture compared.
 

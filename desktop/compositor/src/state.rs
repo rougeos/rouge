@@ -3274,8 +3274,14 @@ impl DmabufHandler for Comp {
             #[cfg(not(feature = "scanout-check"))]
             let tell = true;
             if self.scanout.is_on && tell {
-                let node = self.backend.render_node().filter(|_| crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code));
-                dmabuf.set_node(node);
+                if !crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code) {
+                    dmabuf.set_node(None);
+                } else if dmabuf.node().is_none() {
+                    // It may be another card's memory, which our renderer took as well: whether
+                    // the screen can show it is the card's answer, at its test and at the commit.
+                    // What an app said itself stands.
+                    dmabuf.set_node(self.backend.render_node());
+                }
             }
             let _ = notifier.successful::<Comp>();
         } else {
@@ -3376,6 +3382,7 @@ impl XdgShellHandler for Comp {
         // it (mode.rs).
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
+        self.scanout_window_gone(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
         // A good token was for this window, not for the next on its surface.
         self.activation.settled(surface.wl_surface());
