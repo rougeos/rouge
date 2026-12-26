@@ -14,6 +14,7 @@ use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value as Json, json};
+use zbus::fdo::RequestNameFlags;
 use zbus::interface;
 use zbus::message::{Flags, Header};
 use zbus::zvariant::Value;
@@ -161,7 +162,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?;
         // Waits for the locale service's name, and serves the same.
         let next = zbus::connection::Builder::session()?.serve_at(LOCALE.1, Locale(state.clone()))?.build().await?;
-        next.request_name_with_flags(LOCALE.0, Default::default()).await?;
+        // (No flag at all, so that it waits: the library's own choice would take the name away.)
+        next.request_name_with_flags(LOCALE.0, RequestNameFlags::ReplaceExisting & RequestNameFlags::AllowReplacement).await?;
         say("fake-computer: ready");
         while let Some(line) = rx.recv().await {
             let command: Json = serde_json::from_str(&line)?;

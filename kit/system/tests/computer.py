@@ -137,7 +137,7 @@ try:
            and values.get("timeZone") == {"inForce": "Europe/Zurich", "kept": {"kind": "unknown"}}, "no-list", values)
 
     listed(timeZone="Europe/Zurich")
-    ok = take(lambda: values["keyboard"]["kept"] == {"kind": "unanswered"})
+    ok = take(lambda: values["keyboard"]["kept"] == {"kind": "unanswered"} and values["timeZone"]["kept"]["kind"] == "answered")
     report(ok and values["timeZone"]["kept"] == {"kind": "answered", "value": "Europe/Zurich"}, "unanswered-and-answered", values)
 
     listed(keyboard=SWISS, timeZone="Europe/Zurich")

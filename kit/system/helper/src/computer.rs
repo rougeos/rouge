@@ -454,6 +454,8 @@ impl Family {
             }
             Event::Ended => {}
         }
+        // The values first: a write's end is heard with what it led to already said.
+        self.tell();
         self.prove();
         self.next();
         self.hold();
