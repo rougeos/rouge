@@ -2,10 +2,11 @@
 id: T1590
 title: Blur: several blurred windows share their steps
 status: in-progress
-owner: t1587-blur-chains
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:02Z
+updated: 2026-12-26T21:48Z
+blocked: A trial with one, three and eight blurred windows, the build before the change and today's by turns, still has to be packed for both real machines
 parent: T1566
 ---
 
@@ -57,3 +58,10 @@ This follows T1587, and matters for the owner's bar of 2026-12-25: a blur at 120
   - The window below has a working picture of its own, 800 by 600. It goes half a second after the next blur, and the check read its reference 0.49 to 0.51 s after it.
   - With the check's wait shortened the old form is red at all three scales, with the very number of the runner; the repaired one reads the right number at each.
   - The compositor held the right amount each time.
+- 2026-12-26T21:42Z assigned: kit-coordinator
+- 2026-12-26T21:42Z blocked: Its final form is read on both real machines with the speed trial of T1753, which runs there now
+- 2026-12-26T21:42Z Nothing is left to build. The trial that runs on both real machines (T1753) holds the final form in its scenes with one, three and eight blurs.
+- 2026-12-26T21:42Z unblocked
+- 2026-12-26T21:42Z blocked: A trial with one, three and eight blurred windows, the build before the change and today's by turns, still has to be packed for both real machines
+- 2026-12-26T21:42Z Correction of the entry before this one: the trial of T1753 has one blurred strip in its scenes, not several blurred windows, so it does not answer the last item. That needs a pack of its own, which follows once T1753 has been read.
+- 2026-12-26T21:48Z The pack is being made: one, three and eight blurred windows over a moving one, the sharing on and off by turns, today's code both times.

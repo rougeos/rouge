@@ -793,6 +793,15 @@ pub enum Event {
     /// token. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
     ActivationToken { req: u64, environment: BTreeMap<&'static str, String> },
+    /// The answer to [`Request::HeldWindows`], once for each: the `id`s of the app's windows that the
+    /// desktop may still ask it to bring back. Without `windows` nobody knows which they are, which is
+    /// never the same as none.
+    #[serde(rename = "heldwindows")]
+    HeldWindows {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        windows: Option<Vec<String>>,
+    },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
     #[serde(rename = "cuttext")]
@@ -975,6 +984,10 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Which windows of the app the desktop may still ask it to bring back (`forgottenWindows`,
+    /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
+    /// number, a few seconds later at the most.
+    HeldWindows { req: u64 },
     /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
     /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
@@ -1049,6 +1062,9 @@ impl Request {
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
+            },
+            "heldWindows" => Request::HeldWindows {
+                req: v.get("req").and_then(Value::as_u64).ok_or("heldWindows: `req` must be a number")?,
             },
             "unfinished" => {
                 let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);

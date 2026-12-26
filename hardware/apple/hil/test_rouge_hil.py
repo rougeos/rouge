@@ -608,6 +608,18 @@ class TestMatrixProbes(unittest.TestCase):
             for name in ("s2idle", "deep_sleep"):
                 self.assertEqual(rouge_hil.MATRIX_PROBES[name](env).state, "pass")
 
+        # 2b) power_profiles: rouge-power-modes active + platform-profile class -> pass
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_file(root, "/sys/class/platform-profile/platform-profile-0/profile", "balanced\n")
+            env = rouge_hil.ProbeEnv(
+                root=root,
+                command_runner=lambda cmd: (0, "active\n", "") if cmd == ["systemctl", "is-active", "rouge-power-modes.service"] else (127, "", ""),
+            )
+            res = rouge_hil.MATRIX_PROBES["power_profiles"](env)
+            self.assertEqual(res.state, "pass")
+            self.assertEqual(res.evidence, "rouge-power-modes=active, platform_profile=balanced")
+
         # 3) kbd_backlight remains hardware LED check
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

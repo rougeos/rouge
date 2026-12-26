@@ -1,11 +1,11 @@
 ---
 id: T1762
 title: Compositor: a window that is hidden and shown again keeps the title bar it asked for
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:02Z
+updated: 2026-12-26T21:05Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Most toolkits make a new window instead and do not meet it. An app that cannot d
 
 - [x] The last wish of the client is kept and put before the next first configure after an unmap, for both decoration protocols
 - [x] Checks seen red: hidden and shown again a window has the frame it had, one that asked for none has none, one whose decoration object went meanwhile has none
-- [ ] Read by the coordinator and on main, after a whole run on both processor types
+- [x] Read by the coordinator and on main, after a whole run on both processor types
 
 ## Log
 
@@ -36,3 +36,9 @@ Most toolkits make a new window instead and do not meet it. An app that cannot d
 - 2026-12-26T19:35Z checked: Checks seen red: hidden and shown again a window has the frame it had, one that asked for none has none, one whose decoration object went meanwhile has none
 - 2026-12-26T19:53Z Ready to be read: c49751204, main merged. Trials gh-51997989303 (arm64) and gh-51998000743 (x86_64) green: 451 unit tests, clippy, and nineteen families of the check on pixman.
 - 2026-12-26T20:02Z The coordinator read the change (ee45f792e) and both trials' counts, the same on both processor types: accepted. It goes in with the build after the thirty-first; the whole check with both painters runs there.
+- 2026-12-26T21:05Z checked: Read by the coordinator and on main, after a whole run on both processor types
+- 2026-12-26T21:05Z done
+
+## Result
+
+A window that is hidden and shown again keeps the title bar it asked for, by both ways an app can ask. On main (29a9b5617), after a whole run on both processor types.

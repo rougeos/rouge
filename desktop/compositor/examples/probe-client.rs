@@ -202,6 +202,10 @@
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   mods                                         "mods M": the modifiers held, as the keyboard last told (1: Shift)
+//!   typed                                        "keymaps N locked L typed TEXT name NAME": the keymaps it was
+//!                                                given and the last one's layout, the locked modifiers as last
+//!                                                told (2: Caps Lock), and what its key presses wrote by that
+//!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
@@ -442,6 +446,8 @@ const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1
 /// The XML as an input of this file (see src/painter.rs).
 const _SHAPE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-window-shape-v1.xml");
 
+use smithay::input::keyboard::xkb;
+use std::os::unix::fs::FileExt;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::{self, ZwlrLayerShellV1},
     zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
@@ -647,6 +653,11 @@ struct State {
     enter_held: Vec<u32>,
     /// The modifiers held, as last told.
     mods_held: u32,
+    /// What it makes of its keys by the keymap it was given (`typed`).
+    xkb: Option<xkb::State>,
+    keymaps: u32,
+    locked: u32,
+    typed: String,
     /// Drags this client started that were cancelled (`drag`), and copies.
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
@@ -809,6 +820,7 @@ mod restore_proto {
     wayland_scanner::generate_client_code!("protocols/rouge-restore-v1.xml");
 }
 use restore_proto::{
+    rouge_restore_held_v1::{self, RougeRestoreHeldV1},
     rouge_restore_manager_v1::RougeRestoreManagerV1,
     rouge_restore_waiting_v1::{self, RougeRestoreWaitingV1},
 };
@@ -828,6 +840,10 @@ struct Sessions {
 }
 
 impl Sessions {
+    fn restore(&mut self, cx: &Ctx) -> &RougeRestoreManagerV1 {
+        self.restore.get_or_insert_with(|| cx.globals.bind(&cx.qh, 2..=2, ()).expect("rouge_restore_manager_v1"))
+    }
+
     /// What the compositor told since, or its error.
     fn told(cx: &mut Ctx) -> String {
         if cx.queue.roundtrip(&mut cx.state).is_err() {
@@ -1016,8 +1032,12 @@ impl Sessions {
             }
             // Which windows of the session with this id are to come back.
             ["waiting", id] => {
-                let m = self.restore.get_or_insert_with(|| cx.globals.bind(&cx.qh, 1..=1, ()).expect("rouge_restore_manager_v1"));
-                self.waiting = Some(m.get_waiting(id.to_string(), &cx.qh, ()));
+                self.waiting = Some(self.restore(cx).get_waiting(id.to_string(), &cx.qh, ()));
+                Self::told(cx)
+            }
+            // And which it may still be asked for.
+            ["held", id] => {
+                self.restore(cx).get_held(id.to_string(), &cx.qh, ());
                 Self::told(cx)
             }
             // These were all that it brings.
@@ -4015,6 +4035,13 @@ fn main() {
                 format!("keys {} enter {} releases {}", cx.state.keys, cx.state.kb_enters, cx.state.key_releases)
             }
             // The keys the last keyboard enter listed as held, as evdev codes.
+            ["typed"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let st = &mut cx.state;
+                let name = st.xkb.as_ref().map_or_else(String::new, |x| x.get_keymap().layout_get_name(0).to_string());
+                let typed = std::mem::take(&mut st.typed);
+                format!("keymaps {} locked {} typed {} name {name}", st.keymaps, st.locked, if typed.is_empty() { "-" } else { &typed })
+            }
             ["mods"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("mods {}", cx.state.mods_held)
@@ -4737,8 +4764,22 @@ impl Dispatch<WlSeat, ()> for State {
 impl Dispatch<WlKeyboard, ()> for State {
     fn event(st: &mut Self, _: &WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_keyboard::Event::Key { serial, state, .. } => {
+            wl_keyboard::Event::Keymap { fd, size, .. } => {
+                // A text with a zero at its end.
+                let mut text = vec![0; size as usize - 1];
+                std::fs::File::from(fd).read_exact_at(&mut text, 0).expect("the keymap");
+                let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+                let text = String::from_utf8(text).expect("a keymap in text");
+                let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).expect("a keymap that compiles");
+                st.xkb = Some(xkb::State::new(&keymap));
+                st.keymaps += 1;
+                st.locked = 0;
+            }
+            wl_keyboard::Event::Key { serial, state, key, .. } => {
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
+                    if let Some(x) = &st.xkb {
+                        st.typed.extend(x.key_get_utf8((key + 8).into()).chars().filter(|c| !c.is_control() && *c != ' '));
+                    }
                     st.keys += 1;
                     let on = st.kb_on.clone();
                     st.keys_on.push(on);
@@ -4761,7 +4802,13 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.kb_on = None;
                 st.note("kleave");
             }
-            wl_keyboard::Event::Modifiers { mods_depressed, .. } => st.mods_held = mods_depressed,
+            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
+                st.mods_held = mods_depressed;
+                st.locked = mods_locked;
+                if let Some(x) = &mut st.xkb {
+                    x.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
+                }
+            }
             _ => {}
         }
     }
@@ -4931,6 +4978,16 @@ impl Dispatch<RougeRestoreWaitingV1, ()> for State {
         st.sessions_told.push(match ev {
             rouge_restore_waiting_v1::Event::Window { name } => name,
             rouge_restore_waiting_v1::Event::Done => "done".into(),
+        });
+    }
+}
+
+impl Dispatch<RougeRestoreHeldV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeRestoreHeldV1, ev: rouge_restore_held_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.sessions_told.push(match ev {
+            rouge_restore_held_v1::Event::Window { name } => name,
+            rouge_restore_held_v1::Event::Done => "done".into(),
+            rouge_restore_held_v1::Event::Unknown => "unknown".into(),
         });
     }
 }

@@ -5,8 +5,8 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T19:34Z
-blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
+updated: 2026-12-26T21:26Z
+blocked: Rules 1 and 3 are on main. Rule 2, sleep after a time without input (D430), is built, read and accepted; it lands with the fifth joint branch.
 ---
 
 ## Goal
@@ -145,3 +145,5 @@ Lean: 1
   - The machine test has 37 checks, all pass in 236 s on arm64. It joins the next joint branch, whose run is the first on x86_64.
 - 2026-12-26T19:26Z Kit has held the final form against the desktop's code: at each real wake the desktop says anew whether somebody is there, which is what the guard needs. Where its line to the login service is down at that moment, the computer stays awake longer, never shorter.
 - 2026-12-26T19:34Z Built in the image for the first time now, with the permission service (T1733), on base/joint-5: image, account tests, G23.
+- 2026-12-26T20:41Z blocked: Rules 1 and 3 are on main. Rule 2, sleep after a time without input (D430), is built, read and accepted; it lands with the fifth joint branch.
+- 2026-12-26T21:26Z First run on the x86_64 image: the sleep itself, the wait after a wake, the inhibitors and a killed guard all pass. The checks that ask as an administrator failed because the test asked as an account that machine does not have; the test brings its own now. The full run of the fifth joint branch judges it.

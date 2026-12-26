@@ -277,6 +277,16 @@ fn ask_again(pending: &mut Waiting) {
     }
 }
 
+/// Answers with one `heldwindows` (kit-core's protocol.rs): the windows that the desktop may still
+/// ask the app for, by the session it had as it started. An app without one knows of none that it had.
+pub(crate) fn tell_held(req: u64) {
+    let tell = move |windows| crate::emit(Event::HeldWindows { req, windows });
+    let session = waiting().session.clone();
+    if !session.is_some_and(|session| restore::ask_held(session, tell)) {
+        tell(None);
+    }
+}
+
 /// Hands the app what it may have now.
 fn advance(pending: &mut Waiting) {
     if !crate::connected() {
