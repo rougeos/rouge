@@ -74,6 +74,9 @@ Each entry says what changed, and one of:
   `"accent"` may drop it.
 - **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
   column's `pictureLook`, which was there only to compare, is gone.
+- **New. The speaker for a volume: `volumeLevel(level, isMuted)`** of `@rouge-kit/icons` (T619), the level
+  from 0 to 1: crossed out when muted or silent, one wave, two waves, as the desktop's overlay shows it.
+  `volume1` and `volumeX` have filled twins now, so all three can be drawn with `isFilled`.
 
 ## 2026-12-25
 
