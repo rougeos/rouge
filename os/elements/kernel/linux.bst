@@ -166,6 +166,10 @@ config:
     # check below stops the build if olddefconfig drops it (it needs FB built
     # in, the framebuffer console and the dummy console).
     enable FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER
+    # The kernel draws no logo of its own (T217): on the screen there is our
+    # picture, then text when there is text. Checked below in .config, as a
+    # variant's defconfig may turn it on.
+    remove LOGO
     # Fast USB storage (UAS), built in as usb-storage is: with it as a module,
     # usb-storage leaves such drives to it, so an initramfs without it would
     # not find a root on one. "has ||" here and below keeps a variant that
@@ -224,6 +228,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
+    if grep -qx 'CONFIG_LOGO=y' .config; then echo "the kernel's own logo is on" >&2; exit 1; fi
     grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
