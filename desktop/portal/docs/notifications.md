@@ -105,6 +105,8 @@ I write nothing under `os/`. The three unit files are in `units/` here; `portal.
 [Unit]
 Description=Notifications of apps
 Before=xdg-desktop-portal.service
+Requires=rouge-portal-notices.socket
+After=graphical-session.target rouge-portal-notices.socket
 [Service]
 BusName=org.freedesktop.impl.portal.desktop.rouge-notices
 ExecStart=/usr/libexec/rouge-portal/rouge-portal-notices
@@ -114,12 +116,12 @@ TemporaryFileSystem=%h:ro
 PrivateTmp=yes
 ```
 
-- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`: `ListenStream=%t/rouge-portal/notices`, `SocketMode=0600`, `DirectoryMode=0700`, `Accept=no`, `TriggerLimitIntervalSec=0`, `PartOf=graphical-session.target`.
+- **`rouge-portal-notices.socket`**, linked in `graphical-session.target.wants/`: `ListenStream=%t/rouge-portal/notices`, `SocketMode=0600`, `DirectoryMode=0700`, `Accept=no`, `PartOf=graphical-session.target`. The service names it in `Requires=` and `After=`. No line takes systemd's own limit away: it ends a program that dies at every start with a call still waiting. The desktop's program takes a socket where nobody answers for "gone", and asks again up to every 30 seconds.
 - **`org.freedesktop.impl.portal.desktop.rouge-notices.service`** for the bus: that `Name=`, `Exec=/bin/false`, `SystemdService=rouge-portal-notices.service`.
 - **Last, and only after both outside readers: `rouge-notices.portal`**, with `DBusName=org.freedesktop.impl.portal.desktop.rouge-notices`, `UseIn=rouge`, `Interfaces=org.freedesktop.impl.portal.Notification;`, and `default=rouge;rouge-secrets;rouge-notices` in `rouge-portals.conf`.
-- **`service-check`** knows one portal name for each service today. It needs a second one for `rouge-portal`, and `allowed-paths` the new files. (A service of its own, `rouge-notices`, would need no change of that rule, but a second element that builds this folder again.)
+- **`service-check`** knows one portal name for each service today. It needs a second one for `rouge-portal`, and `allowed-paths` the new files. (Agreed by the base's coordinator, 2026-12-26: one element, one folder, a unit of its own.)
 - **The permission** is in the TEST image's list already (`org.freedesktop.portal.Notification`; read). A product image's is the base's to give, with the yes.
-- **Nothing in `rouge-answers`.** By its rule this program is one of the person's own (read). To be tried on the image.
+- **Nothing in `rouge-answers`.** By its rule this program is one of the person's own (read, and confirmed by the base's coordinator). To be tried once on the image.
 
 ## 6. The order
 
@@ -130,6 +132,8 @@ PrivateTmp=yes
 5. The base's units and bus name, without the `.portal` file. Then on the image: the socket, `rouge-answers`, the unit's limits.
 6. The `.portal` file on the TEST image, with a real Flatpak app. A product image after that.
 7. The question, once T1733's answers are there. It adds a call to the program, so it is read again.
+
+**Built: step 1**, with a watchdog for `rouge-portal` too.
 
 ## 7. Open
 

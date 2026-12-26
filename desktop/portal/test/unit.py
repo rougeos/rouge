@@ -58,6 +58,9 @@ def main():
             file.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source / file.name, file)
         text = installed[0].read_text()
+        portal.check("the unit has a watchdog, of 30 s", text.count("\nWatchdogSec=30\n") == 1)
+        # Of 2 s here, or the check would wait for it.
+        text = text.replace("\nWatchdogSec=30\n", "\nWatchdogSec=2\n")
         installed[0].write_text(text.replace("ExecStart=/usr/libexec/rouge-portal/rouge-portal", f"ExecStart={program} --folder {folder}/desktop"))
         reload()
         seconds = portal.timed(read_all)
@@ -65,6 +68,14 @@ def main():
         status = Path(f"/proc/{pid()}/status").read_text()
         portal.check("the unit's lines are in force", "NoNewPrivs:\t1" in status and "Seccomp:\t2" in status and "CapEff:\t0000000000000000" in status)
         portal.check("no swap, and the memory's limit", (show("MemorySwapMax"), show("MemoryMax")) == ("0", str(128 << 20)))
+        # It answers past the time the watchdog allows, so its signs of life come.
+        old = pid()
+        time.sleep(5)
+        portal.check("left alone for 5 s: the same process", old and pid() == old, old)
+        os.kill(old, signal.SIGSTOP)
+        seconds = portal.timed(lambda: portal.until(lambda: show("ActiveState") == "active" and pid() not in (0, old), 15))
+        portal.check("it stands still: ended, and started again by itself", pid() not in (0, old), f"after {seconds:.1f} s")
+        portal.check("and it answers", read_all() == portal.DEFAULTS)
         # Ended as the kernel ends it at its limit, again as soon as it is back. No call helps it.
         ends, back = 12, []
         while len(back) < ends and (old := pid()):

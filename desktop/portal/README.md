@@ -67,6 +67,8 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 
 **It does not stay up half working.** When the bus is gone, a signal cannot be sent, or the file's thread has ended, the program ends with an error, and the service manager starts it again. It then signals every value once.
 
+**It says that it is alive** (`alive.rs`), twice in the 30 seconds that the unit allows, from the one thread that answers. When it stands still, the service manager ends it and starts it again.
+
 **A second program**, `rouge-gtk-style` (`src/bin/`), shares the crate and nothing else: it raises the text of GTK apps at the session's start and ends ([docs/gtk-style.md](docs/gtk-style.md)).
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
@@ -111,7 +113,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
   - With `--files "COMMAND"` it runs two steps more, `framework` and `framework_before`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). The second has an app that knows neither folders nor the choice between reading only and saving. It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
-- `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
+- `test/unit.py` starts it from `units/` with the person's own service manager and bus, stops it where it stands, then ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
 - `test/letters.py` sees that GTK 4 draws our font whole with the values served: no row of a letter's pixels outside the box GTK reckons for its text. With GTK's own choice (hinting "slight") it fails at 13 px at a scale of 2 and at 17.33 px at 1.5: the words in GTK 4's buttons had lost their top row there (T761). It is run by hand, at each new GTK 4: the workflow's machines have an older one.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
