@@ -1883,7 +1883,7 @@ def sandboxed(renderer, target, work):
     probe = os.path.join(target, "examples", "probe-client")
     name = "wayland-sandboxed"
     path = os.path.join(rt, name)
-    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"))
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell", f"{probe} --connect {sock}"))
     probes, boxes, wires, sh = [], [], [], None
 
     def box(n, **said):
@@ -1948,10 +1948,23 @@ def sandboxed(renderer, target, work):
                 early = b("pasted")
             check(f"from {i}" not in early, f"{renderer}: a client without the keyboard cannot read what is copied: {early!r} (T609)")
             b("extra 1 60 40 553333")
+            ask(ctl, {"cmd": "test_key", "code": 47})  # (the press that pastes, T781)
             asked = b("paste")
             a("frame 200")
             r = b("pasted") if asked == "asked" else asked
             check(r == f"text from {i}", f"{renderer}: copy and paste from {who}: {r!r} (T609)")
+            # A picture, larger than a pipe holds: the one writes while the other reads.
+            a("extra 1 60 40 335533")
+            a("copy-picture 300000")
+            b("extra 1 60 40 553333")
+            ask(ctl, {"cmd": "test_key", "code": 47})
+            asked = b("paste picture")
+            a.p.stdin.write("told-types\n")
+            a.p.stdin.flush()
+            r = b("pasted") if asked == "asked" else asked
+            a.p.stdout.readline()
+            want = sum(0x80 | j % 127 for j in range(300000))
+            check(r == f"bytes 300000 sum {want}", f"{renderer}: and a picture from {who}: {r} (T781)")
 
         # A global it was not told of, by its number.
         numbers = wire(path).globals
@@ -3272,6 +3285,7 @@ def copied_types(renderer, target, work):
             a(f"copy {i}")
             ask(ctl, {"cmd": "test_focus", "id": windows[1]["id"]})
             r = b("told-types")
+            ask(ctl, {"cmd": "test_key", "code": 47})  # (the press that pastes, T781)
             asked = b("paste")
             a("told-types")  # (it reads its events)
             return r, b("pasted") if asked == "asked" else asked
@@ -3301,6 +3315,219 @@ def copied_types(renderer, target, work):
         r = (r, b("told-types"))
         ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release", "still": True})
         check(r == ("ok", "256 types 5110 bytes first text/plain last x/254"), f"{renderer}: what is dragged: of 1,000 types the first 256: {r} (T1008)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def pasted(renderer, target, work):
+    """T781 (src/pasted.rs): an app gets what is copied right after a press in
+    it and at no other time, and then an empty answer; a drag is read at any
+    time. (Right after is 0.8 s here, not 5 s.)"""
+    rt = os.path.join(work, renderer + "-pasted")
+    os.mkdir(rt, 0o700)
+    life = 0.8
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-pasted",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PASTE_MS": str(int(life * 1000))})
+    KEY_V, KEY_CTRL = 47, 29
+    probes = []
+
+    def probe(width):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr("clipboard")
+        pr(f"toplevel {width} 200 3355aa")
+        return pr, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width)
+
+    def focus(id):
+        ask(ctl, {"cmd": "test_focus", "id": id})
+
+    def key(code, *state):
+        ask(ctl, {"cmd": "test_key", "code": code, **({"state": state[0]} if state else {})})
+
+    def button(at, state):
+        ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+
+    def reads(who, source, *what):
+        """What it gets when it asks now: None if nothing is offered to it."""
+        if who(" ".join(("paste", *what))) != "asked":
+            return None
+        source("told-types")  # (it reads its events, and answers)
+        return who("pasted").removeprefix("text").strip()
+
+    def say(ok, what):
+        check(ok, f"{renderer}: what is copied: {what} (T781)")
+
+    try:
+        (a, ida), (b, idb) = probe(301), probe(302)
+        focus(ida)
+        a("copy first")
+        key(KEY_V)
+        r = reads(a, a)
+        say(r == "first", f"an app gets its own after a press: {r!r}")
+
+        # The window comes to the front with nothing pressed in it, right after a press in another's.
+        focus(idb)
+        r, kinds = reads(b, a), b("told-types")
+        say(r == "" and kinds == "1 types 10 bytes first text/plain",
+            f"an app that comes to the front is told its types and gets an empty answer: {r!r}, {kinds}")
+        key(KEY_CTRL, "press")
+        r = reads(b, a)
+        key(KEY_CTRL, "release")
+        say(r == "", f"nor with a modifier alone: {r!r}")
+
+        # The paste, and the same copy offered again just before it.
+        n = int(b("offers").split()[1])
+        key(KEY_V, "press")
+        offers, serial = b("offers").split(), int(b("serial").split()[1])
+        r = reads(b, a)
+        key(KEY_V, "release")
+        say(r == "first", f"right after a key it gets it: {r!r}")
+        say(int(offers[1]) == n + 1 and int(offers[3]) < serial, f"it was offered it again before that key: {' '.join(offers)}, {n} before, the key's serial {serial}")
+        key(KEY_V)
+        n = int(b("offers").split()[1]) - n
+        say(n == 1, f"and not at the next one, as it had an answer: offered {n} time")
+        time.sleep(life + 0.3)
+        r = reads(b, a)
+        say(r == "", f"later than that it gets nothing: {r!r}")
+
+        # A held key, and a held button (a menu opened by it is still open).
+        key(KEY_V, "press")
+        time.sleep(life + 0.3)
+        held = reads(b, a)
+        key(KEY_V, "release")
+        let_go = reads(b, a)
+        time.sleep(life + 0.3)
+        r = held, let_go, reads(b, a)
+        say(r == ("first", "first", ""), f"a held key counts until it is let go, and as long after it: {r}")
+        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        at = {i: (w[i]["x"] + w[i]["width"] // 2, w[i]["y"] + w[i]["height"] - 5) for i in (ida, idb)}
+        button(at[idb], "press")
+        time.sleep(life + 0.3)
+        held = reads(b, a)
+        button(at[idb], "release")
+        r = held, reads(b, a)
+        say(r == ("first", "first"), f"so does a held button: {r}")
+
+        # Nobody has the keyboard for a while, as between two windows of an app: its press goes on.
+        key(KEY_V)
+        button((SIZE[0] - 3, SIZE[1] - 3), "press")
+        button((SIZE[0] - 3, SIZE[1] - 3), "release")
+        none = not any(w["focused"] for w in ask(ctl, {"cmd": "windows"})["windows"])
+        focus(idb)
+        r = reads(b, a)
+        say(none and r == "first", f"an app that has the keyboard again, with nobody having had it since, gets it: {none}, {r!r}")
+
+        # The keyboard is another's: also what it was offered before.
+        focus(ida)
+        r = reads(b, a)
+        say(r == "", f"an app that has lost the keyboard gets nothing, however soon: {r!r}")
+        a("copy second")
+        r = reads(b, a)
+        say(r == "", f"nor of a later copy: {r!r}")
+
+        # The click that brings its window to the front. (b's lies partly over a's, or a's over
+        # b's: a point of b's alone.)
+        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        x0, y0, x1, y1 = (w[idb]["x"], w[idb]["y"], w[idb]["x"] + w[idb]["width"], w[idb]["y"] + w[idb]["height"])
+        inside = lambda x, y: w[ida]["x"] <= x < w[ida]["x"] + w[ida]["width"] and w[ida]["y"] <= y < w[ida]["y"] + w[ida]["height"]
+        spot = next(p for p in ((x1 - 5, y1 - 5), (x0 + 5, y0 + 5), (x1 - 5, y0 + 5), (x0 + 5, y1 - 5)) if not inside(*p))
+        button(spot, "press")
+        old = reads(b, a)
+        button(spot, "release")
+        front = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None) == idb, 2)
+        r = reads(b, a)
+        say(front and r == "second", f"the click that brings its window to the front counts: in front {bool(front)}, {r!r}")
+        say(old == "", f"and before it is told of the later copy, the one it knows of gives nothing: {old!r}")
+
+        # A copy that is replaced, taken back or emptied.
+        told = lambda who: int(who("drag-cancelled").split()[1])  # noqa: E731
+        n = told(a), told(b)
+        b("copy mine")
+        r = told(a) - n[0], told(b) - n[1]
+        say(r == (1, 0), f"an app is told once that its copy was replaced: {r[0]} time, the one that replaced it {r[1]}")
+        focus(ida)
+        key(KEY_V)
+        r = reads(a, b)
+        b("copy-drop")
+        key(KEY_V)
+        r = r, a("paste")
+        say(r == ("mine", "nothing"), f"a copy that its app takes back is offered no more: {r}")
+        focus(idb)
+        n = told(b)
+        b("copy mine")
+        b("copy-none")
+        key(KEY_V)
+        r = told(b) - n, b("paste")
+        focus(ida)
+        key(KEY_V)
+        r += (a("paste"),)
+        say(r == (1, "nothing", "nothing"), f"nor one that is emptied: {r}")
+
+        # Two windows of one app.
+        focus(idb)
+        b("extra 1 304 120 335533")
+        ide = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 304)
+        focus(idb)
+        b("copy both")
+        key(KEY_V)
+        focus(ide)
+        r = reads(b, b)
+        time.sleep(life + 0.3)
+        r = r, reads(b, b)
+        key(KEY_V)
+        r += (reads(b, b),)
+        say(r == ("both", "", "both"), f"copied in one window of an app and pasted in another of it, a press in either counts: {r}")
+
+        # A drag is read while it is over the window, with nothing pressed there.
+        c, idc = probe(303)
+        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        time.sleep(life + 0.3)
+        c("copy dragged")
+        button((w[idc]["x"] + w[idc]["width"] - 5, w[idc]["y"] + w[idc]["height"] - 5), "press")
+        c("serial")
+        started = c("drag copy")
+        over = next((x, y) for x in range(w[idb]["x"] + 5, w[idb]["x"] + w[idb]["width"], 10) for y in range(w[idb]["y"] + 5, w[idb]["y"] + w[idb]["height"], 10)
+                    if not any(w[i]["x"] <= x < w[i]["x"] + w[i]["width"] and w[i]["y"] <= y < w[i]["y"] + w[i]["height"] for i in (ida, idc)))
+        ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+        r = reads(b, c, "dragged")
+        ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release"})
+        say((started, r) == ("ok", "dragged"), f"what is dragged is read while it is over a window: {started}, {r!r}")
+
+        # The app that copied stops answering: what waits for it is bounded.
+        focus(idc)
+        c("copy third")
+        focus(idb)
+        key(KEY_V, "press")
+        fds = lambda: len(os.listdir(f"/proc/{comp.pid}/fd"))
+        c.p.send_signal(signal.SIGSTOP)
+        try:
+            before = fds()
+            empty = int(b("pastes 600", 30).split()[1])
+            waiting = fds() - before
+        finally:
+            c.p.send_signal(signal.SIGCONT)
+        c("told-types")
+        given = b("pasted-all", 30)
+        key(KEY_V, "release")
+        r = reads(b, c)
+        say(0 < empty < 600 and waiting <= 70 and given == f"given {600 - empty}" and r == "third",
+            f"of 600 requests to an app that has stopped, {empty} get an empty answer at once and at most 64 wait here ({waiting} descriptors); once it goes on: {given}, and a paste: {r!r}")
+
+        # It ends, and its copy with it.
+        c.close()
+        key(KEY_V)
+        r = b("paste")
+        say(r == "nothing", f"nothing is offered once the app that copied it has ended: {r}")
+
+        # Told once a minute, by its process, and nothing of the copy.
+        with open(os.path.join(rt, "wayland-pasted.log"), errors="replace") as f:
+            lines = [l for l in f if "got an empty answer" in l]
+        with open(os.path.join(rt, "wayland-pasted.log"), errors="replace") as f:
+            named = [x for x in ("first", "second", "text/plain") if any(x in l for l in lines)]
+        say(len(lines) == 1 and f"process {b.p.pid} " in lines[0] and not named, f"the log says it once, with the app: {len(lines)} lines, {named} in them")
     finally:
         for p in probes:
             p.close()
@@ -25453,7 +25680,7 @@ STEP_SECONDS = {
     "behind": (23, 23),
     "asked_unread": (5, 5),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3), "copied_types": (2, 2),
+    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (10, 10),
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
     "drag_picture": (52, 56),
     # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).
@@ -26712,7 +26939,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

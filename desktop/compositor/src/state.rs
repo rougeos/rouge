@@ -60,8 +60,8 @@ use smithay::{
         output::{OutputHandler, OutputManagerState},
         presentation::PresentationState,
         selection::{
-            SelectionHandler,
-            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
+            SelectionHandler, SelectionTarget,
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler},
         },
         shell::{
             wlr_layer::{
@@ -252,6 +252,8 @@ pub struct Comp {
     pub data_device_state: DataDeviceState,
     /// How much of each copy's list of types is kept (copied.rs).
     pub copied: crate::copied::Lists,
+    /// What is copied, and who is offered it (pasted.rs).
+    pub clipboard: crate::pasted::Clipboard,
     /// The layer surfaces that asked for a size since their last commit: each
     /// is owed a configure, also when the size it may have is the same.
     size_asked: HashSet<ObjectId>,
@@ -556,6 +558,7 @@ impl Comp {
             seat_state,
             data_device_state,
             copied: Default::default(),
+            clipboard: Default::default(),
             size_asked: Default::default(),
             fractional_scale_state,
             viewporter_state,
@@ -1625,8 +1628,14 @@ impl Comp {
     ) -> Option<i32> {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
+        // The kernel's number of the key.
+        let number = code.raw().saturating_sub(8);
+        if !pressed {
+            self.activation.presses.went_up(number, std::time::Instant::now());
+        }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
+        let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // For a token (activation.rs): whether the key is a modifier, which
         // alone is no press of the person's. None for a key the seat absorbs
@@ -1695,7 +1704,14 @@ impl Comp {
                     FilterResult::Intercept(0)
                 }
                 KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked => FilterResult::Intercept(0),
-                KeyFate::Forwarded => FilterResult::Forward,
+                KeyFate::Forwarded => {
+                    if modifier == Some(false)
+                        && let Some(c) = &keyed
+                    {
+                        data.copy_again(c);
+                    }
+                    FilterResult::Forward
+                }
             }
         });
         // A key that went to the focused client, and only such a key, pings
@@ -1724,11 +1740,13 @@ impl Comp {
         // nor is a key dropped while an app opens: it went nowhere. Nor is
         // any key under the lock, also one that goes to another terminal.
         // A modifier or a release names the press before it.
-        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
+        let to = keyed.filter(|_| kept.is_none() && modifier.is_some());
         if pressed && modifier == Some(false) && !is_locked && (kept != Some(0) || is_launcher) {
-            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), stroke);
+            let now = std::time::Instant::now();
+            self.activation.presses.pressed(now, crate::launched::step_now(), stroke);
             if let Some(c) = to {
-                self.activation.presses.sent(c, serial.into());
+                self.activation.presses.sent(c.clone(), serial.into());
+                self.activation.presses.went_down(c, number, now);
             }
             if !is_launcher {
                 self.opening_over("another press");
@@ -1840,6 +1858,9 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        if !is_down {
+            self.activation.presses.went_up(button, std::time::Instant::now());
+        }
         // Locked: known to be held, and nobody's. The release of one pressed
         // before is nobody's either (lock.rs), and one pressed now is let go
         // after the lock without a word to anybody.
@@ -2059,6 +2080,9 @@ impl Comp {
         let target = pointer.current_focus().map(|f| f.0);
         if pressed {
             self.note_input(serial, target.as_ref());
+            if let Some(c) = target.as_ref().and_then(|t| t.client()) {
+                self.copy_again(&c.id());
+            }
             if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
                 self.menu_presses.push(button);
             }
@@ -2077,6 +2101,7 @@ impl Comp {
         if pressed {
             if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
                 self.activation.presses.sent(c.id(), serial.into());
+                self.activation.presses.went_down(c.id(), button, std::time::Instant::now());
             }
         } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
             self.activation.presses.followed(&c.id(), serial.into());
@@ -2592,6 +2617,8 @@ pub struct ClientState {
     /// Requests answered with a descriptor since its socket was last found
     /// to have room (clients.rs, `after_answer`).
     pub unread: std::sync::atomic::AtomicU32,
+    /// When the log last said that it was not given what is copied (pasted.rs).
+    pub copy_told: std::sync::Mutex<Option<std::time::Instant>>,
     /// A window of its has been shown (activation.rs, `open_unasked`).
     pub has_shown: AtomicBool,
     /// The toolkits whose text was raised when it connected, and how much
@@ -3787,13 +3814,13 @@ impl SeatHandler for Comp {
         }
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+    fn focus_changed(&mut self, _seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
         // The keyboard left the other clients: their input serials no longer
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client);
+        self.copy_follows(client);
         if let Some(f) = focused {
             crate::behind::keep_more(&self.dh, f);
         }
@@ -3814,7 +3841,11 @@ impl TabletSeatHandler for Comp {
 }
 
 impl SelectionHandler for Comp {
-    type SelectionUserData = ();
+    type SelectionUserData = crate::pasted::Offered;
+
+    fn send_selection(&mut self, _: SelectionTarget, mime_type: String, fd: std::os::fd::OwnedFd, _: Seat<Self>, offered: &crate::pasted::Offered) {
+        self.asked_for_copy(offered, mime_type, fd);
+    }
 }
 
 impl DataDeviceHandler for Comp {
@@ -3902,6 +3933,11 @@ where
         {
             return;
         }
+        // The library is given a copy of ours in its place (pasted.rs).
+        if let Some(wl_data_device::Request::SetSelection { source, .. }) = (&request as &dyn std::any::Any).downcast_ref() {
+            state.copies(client, source.clone());
+            return;
+        }
         // (Smithay keeps the size asked for, not that it was asked again.)
         if let Some(zwlr_layer_surface_v1::Request::SetSize { .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.size_asked.insert(resource.id());
@@ -3919,6 +3955,7 @@ where
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
+            state.copy_gone(&resource.id());
         }
         state.size_asked.remove(&resource.id());
         data.destroyed(state, client, resource);

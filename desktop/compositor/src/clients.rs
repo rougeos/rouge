@@ -81,6 +81,9 @@ const RESERVE: libc::rlim_t = 256;
 const PER_PROCESS: usize = 128;
 /// The same for all of an app's processes: some start one for each tab.
 const PER_APP: usize = 512;
+/// Descriptors that wait for a client that does not read, at most, of those
+/// that others may have us send it (`takes_another`).
+const UNREAD: u32 = 64;
 /// How long the socket is left alone when nothing can be taken from it.
 const PAUSE: Duration = Duration::from_secs(1);
 /// What a process's objects hold at the least for it to be disconnected when
@@ -559,8 +562,8 @@ pub fn is_answered_with_a_descriptor(request: &dyn Any) -> bool {
         )
 }
 
-/// After such a request: with the client's socket full the descriptor stays
-/// ours, and is counted with what its process or app holds (`relieve`).
+/// After such a request, or one for what the client copied: with its socket
+/// full the descriptor stays ours, and is counted with what its process or app holds (`relieve`).
 pub fn after_answer(state: &mut Comp, client: &Client) {
     let Some(data) = client.get_data::<ClientState>() else { return };
     if state.dh.backend_handle().flush(Some(client.id())).is_ok() {
@@ -569,6 +572,20 @@ pub fn after_answer(state: &mut Comp, client: &Client) {
     }
     data.unread.fetch_add(1, Ordering::Relaxed);
     after_request(state);
+}
+
+/// Whether a client may be sent one more descriptor that another asks it to
+/// fill, for `after_answer` after it.
+pub fn takes_another(state: &mut Comp, client: &Client) -> bool {
+    let Some(data) = client.get_data::<ClientState>() else { return false };
+    if data.unread.load(Ordering::Relaxed) < UNREAD {
+        return true;
+    }
+    let has_room = state.dh.backend_handle().flush(Some(client.id())).is_ok();
+    if has_room {
+        data.unread.store(0, Ordering::Relaxed);
+    }
+    has_room
 }
 
 /// The library clears a disconnected client away, with what it held, when

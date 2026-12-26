@@ -43,6 +43,7 @@ mod render;
 mod sandbox;
 mod scale;
 mod pace;
+mod pasted;
 mod schedule;
 mod screens;
 mod scroll;
@@ -497,6 +498,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
             state.activation.life = std::time::Duration::from_millis(ms);
+        }
+        // How long after a press what is copied is given (pasted.rs, PASTE_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PASTE_MS").ok().and_then(|v| v.parse().ok()) {
+            state.clipboard.life = std::time::Duration::from_millis(ms);
         }
     }
     // Locked from here on, or open: before any client is let in, and before the

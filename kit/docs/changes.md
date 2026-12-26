@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note. On our desktop an app gets what is copied only right after a press in it** (the owner; T781). A
+  field's Paste is as before: by the keys, from the menu bar and from a context menu. An app that reads what
+  is copied at another time (at its start, as it comes to the front, on a timer) gets it empty, with no
+  error. So read it where a key press or a click is handled. The rule is in the compositor's
+  [README](../../desktop/compositor/README.md), "Security notes".
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
