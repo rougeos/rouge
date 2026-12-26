@@ -1887,8 +1887,7 @@ struct Programs {
     discards: bool,
 }
 
-/// A program of the filter's, drawn by `filter`, with where its inputs are (`sat`: the last one's
-/// only). Ours, not one of the library's: its programs can be used in its own frames only. It
+/// A program of the filter's, drawn by `filter`, with where its inputs are. Ours, not one of the library's: its programs can be used in its own frames only. It
 /// goes with the context.
 #[derive(Clone, Copy)]
 struct Step {
@@ -1897,7 +1896,6 @@ struct Step {
     matrix: ffi::types::GLint,
     tex_matrix: ffi::types::GLint,
     off: ffi::types::GLint,
-    sat: ffi::types::GLint,
 }
 
 /// The quad a step draws, as a strip. `VERTEX` places it over the whole target (`size` pixels,
@@ -1947,7 +1945,7 @@ fn step(gl: &ffi::Gles2, body: &str) -> Result<Step, String> {
         gl.Uniform1f(at(c"alpha"), 1.0);
         gl.Uniform1f(at(c"sat"), SATURATION);
         gl.UseProgram(0);
-        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), sat: at(c"sat") })
+        Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off") })
     }
 }
 
