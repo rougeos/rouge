@@ -802,6 +802,34 @@ mod tests {
 
     const HERE: fn() -> bool = || false;
 
+    /// The setup's `signin` says these lines too (first-account.jsonl).
+    #[test]
+    fn the_setups_file_of_lines_has_every_line_of_a_try() {
+        let mut said = std::collections::BTreeSet::new();
+        let mut tried = |reply: Value, fails: &'static str| {
+            let mut w = fake(reply, false, fails);
+            let (mut a_end, mut b_end) = UnixStream::pair().unwrap();
+            a_end.write_all(b"p").unwrap();
+            let password = signin::password(&mut b_end, 1).unwrap();
+            let answer = attempt(&mut w, "u", password, &HERE, &mut |v| {
+                said.insert(v.to_string());
+            });
+            said.insert(answer.unwrap().to_string());
+        };
+        tried(done(false), "");
+        for fails in ["start", "ready", "front", "frame"] {
+            tried(done(false), fails);
+        }
+        tried(json!({"answer": "wrong", "seconds": 3}), "");
+        tried(json!({"answer": "early", "seconds": 9}), "");
+        tried(json!({"answer": "busy"}), "");
+        for why in ["error", "closing", "space", "memory", "image", "repair", "account"] {
+            tried(json!({"answer": "unavailable", "reason": why}), "");
+        }
+        let file = crate::first::tests::lines("answer").into_iter().filter(|(name, _)| name.starts_with("signin-"));
+        assert_eq!(said, file.map(|(_, v)| v.to_string()).collect());
+    }
+
     #[test]
     fn a_sign_in_starts_the_session_and_shows_it() {
         let (a, w, steps) = run(fake(done(false), false, ""), &HERE);

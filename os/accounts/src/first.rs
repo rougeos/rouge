@@ -209,21 +209,31 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
         return create(&mut s, leader.as_raw_fd(), &req, busy);
     }
     let answer = if req == json!({"op": "state"}) {
-        match own::first_is_new() {
-            Ok(true) => json!({"answer": "new"}),
-            Ok(false) => json!({"answer": "not-new"}),
-            Err(e) => refused(&e),
-        }
+        let fd = s.as_raw_fd();
+        // No turn in time: closed, and asked again.
+        let Some(answer) = state(busy, || gone(fd, leader.as_raw_fd()), own::first_is_new) else { return };
+        answer
     } else {
         unavailable("request")
     };
     send(&mut s, &answer);
-    // An account and nothing under way: a setup that is still there lost the
-    // end of its creation, and nothing else would end it.
-    if answer["answer"] == "not-new" && busy.try_lock().is_ok() {
+    // A setup that is still there on a computer with an account lost the end
+    // of its creation, and nothing else would end it.
+    if answer["answer"] == "not-new" {
         let _ = s.shutdown(std::net::Shutdown::Write);
         greet::end_screen(SCREEN);
     }
+}
+
+/// The answer to `state`, looked at once it has its turn after whatever
+/// creation or sign-in is under way; None where it had none within `TURN`.
+fn state(busy: &Mutex<()>, gone: impl Fn() -> bool, is_new: impl FnOnce() -> Result<bool, String>) -> Option<Value> {
+    let _one = turn(busy, TURN, gone)?;
+    Some(match is_new() {
+        Ok(true) => json!({"answer": "new"}),
+        Ok(false) => json!({"answer": "not-new"}),
+        Err(e) => refused(&e),
+    })
 }
 
 /// What the screen rules (`rouge-screen`) ask: `new`; `not-new` with an
@@ -256,7 +266,7 @@ pub fn start() -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Read;
 
@@ -348,6 +358,86 @@ mod tests {
     }
 
     const LONG: Duration = Duration::from_secs(600);
+
+    /// Task T1757: `state` waits its turn.
+    #[test]
+    fn state_waits_its_turn() {
+        let busy = Mutex::new(());
+        let published = std::sync::atomic::AtomicBool::new(false);
+        let (acting, is_acting) = std::sync::mpsc::channel();
+        let (go, may_go) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|sc| {
+            let (busy_there, published_there) = (&busy, &published);
+            sc.spawn(move || {
+                let (mut screen, mut s) = UnixStream::pair().unwrap();
+                let (_process, leader) = UnixStream::pair().unwrap();
+                let made = Created { record: record::sample("ann"), recovery_key: steps::key_for_tests("abcd-efgh"), root: Vec::new() };
+                screen.write_all(b"{\"op\":\"confirm\"}\n").unwrap();
+                let _one = turn(busy_there, TURN, || false).unwrap();
+                held(&mut s, made, LONG, leader.as_raw_fd(), |_| {
+                    acting.send(()).unwrap();
+                    may_go.recv().unwrap();
+                    published_there.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(())
+                }, |_| panic!("undone"));
+            });
+            is_acting.recv().unwrap();
+            let asked = sc.spawn(|| state(&busy, || false, || Ok(!published.load(std::sync::atomic::Ordering::SeqCst))));
+            std::thread::sleep(Duration::from_millis(200));
+            go.send(()).unwrap();
+            assert_eq!(asked.join().unwrap(), Some(json!({"answer": "not-new"})));
+        });
+    }
+
+    /// first-account.jsonl, every line this socket can say, which the setup
+    /// program's tests read too: its requests or its answers, by name.
+    pub(crate) fn lines(side: &str) -> Vec<(String, Value)> {
+        include_str!("../first-account.jsonl").lines().filter_map(|l| {
+            let row: Value = serde_json::from_str(l).unwrap();
+            let line = row.get(side)?.clone();
+            Some((row["name"].as_str().unwrap().to_string(), line))
+        }).collect()
+    }
+
+    fn sorted(values: impl IntoIterator<Item = Value>) -> std::collections::BTreeSet<String> {
+        values.into_iter().map(|v| v.to_string()).collect()
+    }
+
+    #[test]
+    fn the_file_of_lines_is_what_this_code_takes_and_says() {
+        let requests = lines("request");
+        assert_eq!(requests.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["state", "create", "confirm", "signin"]);
+        assert_eq!(requests[0].1, json!({"op": "state"}));
+        assert!(asked(&requests[1].1).is_ok());
+        assert_eq!(requests[2].1, json!({"op": "confirm"}));
+        let (mut screen, mut s) = UnixStream::pair().unwrap();
+        let (_process, leader) = UnixStream::pair().unwrap();
+        screen.write_all(format!("{}\nsecret12", requests[3].1).as_bytes()).unwrap();
+        assert!(signin_asked(&mut s, leader.as_raw_fd(), LONG).is_some());
+
+        let busy = Mutex::new(());
+        let said = |is_new: Result<bool, String>| state(&busy, || false, || is_new).unwrap();
+        let mut out = vec![said(Ok(true)), said(Ok(false)), said(Err("x".into()))];
+        for e in [steps::NOT_NEW, turns::BUSY, "NoDiskSpace", turns::NO_MEMORY, "x"] {
+            out.push(refused(e));
+        }
+        for why in ["request", "user", "name", "password"] {
+            out.push(unavailable(why));
+        }
+        let (mut screen, mut s) = UnixStream::pair().unwrap();
+        assert!(check::ready(&mut s, leader.as_raw_fd()));
+        assert!(send_key(&mut s, steps::key_for_tests("abcd-efgh")));
+        drop(s);
+        let mut text = String::new();
+        screen.read_to_string(&mut text).unwrap();
+        out.extend(text.lines().map(|l| serde_json::from_str(l).unwrap()));
+        for confirms in [Ok(()), Err(NotDone::Undone(String::new())), Err(NotDone::Unknown(String::new()))] {
+            let (after, _) = hold(Then::Says("{\"op\":\"confirm\"}\n"), confirms);
+            out.push(serde_json::from_str(after.trim()).unwrap());
+        }
+        let file = lines("answer").into_iter().filter(|(name, _)| !name.starts_with("signin-")).map(|(_, v)| v);
+        assert_eq!(sorted(out), sorted(file));
+    }
 
     #[test]
     fn after_done_only_one_signin_line_with_its_password_is_taken() {

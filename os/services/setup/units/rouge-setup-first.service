@@ -35,6 +35,8 @@ Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 # Tells the program that it runs on the installed computer and not on the stick.
 Environment=ROUGE_SETUP=computer
 CapabilityBoundingSet=
+# The person's password and recovery key pass through its memory: no dump.
+LimitCORE=0
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
 

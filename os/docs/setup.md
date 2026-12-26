@@ -19,6 +19,8 @@ On a computer with no account, in the sign-in screen's place, on terminal 1, whe
 | `WAYLAND_DISPLAY`, `WAYLAND_SOCKET` | the compositor |
 
 - It may set, with `org.freedesktop.locale1`, `timedate1` and `hostname1` (or `localectl`, `timedatectl`, `hostnamectl --static`, with `--no-ask-password`): the language, the keyboard, the time zone and the computer's name. Nothing else is allowed to it.
+- Every line the socket can say is in [`os/accounts/first-account.jsonl`](../accounts/first-account.jsonl), one a line with its name; the service's tests hold it to the code, so read it in yours. `state` waits its turn behind a creation or a sign-in under way, and is closed with no answer where it had none within 5 s: ask again.
+- The unit allows no core dump (`LimitCORE=0`) and sets no `KIT_` variable.
 - The first-account socket is made a moment after the account service's own: connect again for a few seconds if it is not there.
 
 ## The suggestions

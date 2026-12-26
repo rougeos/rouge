@@ -241,7 +241,7 @@ The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/t
 
 | Request | Answers |
 | --- | --- |
-| `{"op":"state"}` | `new`, `not-new`, `unavailable` |
+| `{"op":"state"}` | `new`, `not-new`, `unavailable`; it waits its turn behind a creation or a sign-in, and the connection is closed where it had none within 5 s |
 | `{"op":"create","user","name","language","layout","variant","length":N}`, then the N bytes of the password | `key` with `recovery_key`; `not-new`, `busy`, `unavailable` |
 | `{"op":"confirm"}`, on the connection that was sent the key | `done`, `again`, `unavailable` |
 | `{"op":"signin","length":N}` and the password's N bytes, on the connection that was answered `done` | the sign-in screen's lines and answers (34 section 6) |
@@ -252,7 +252,8 @@ The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/t
 - The setup has 5 minutes after `done` to begin the line; from its first byte on, line and password arrive whole within 10 s. Neither time runs while the computer sleeps.
 - The lines `{"step":…}` (`checking`, `starting`, `showing`) come first, then one of `done`, `wrong` or `early` (with `seconds`), `busy`, `failed` (with `at`: `start`, `ready`, `front`, `frame`), `unavailable` (with `reason`).
 - A second `signin` line gets nothing but the closed connection. A connection closed before `starting` takes the try back.
-- When `state` answers `not-new` and no creation or sign-in is under way, the service ends the installed system's setup, not the stick's screens: an answer that was lost leaves no setup that nothing would end.
+- When `state` answers `not-new`, the service ends the installed system's setup, not the stick's screens: an answer that was lost leaves no setup that nothing would end.
+- Every line of this socket is in `os/accounts/first-account.jsonl`, which the service's tests and the setup program's read.
 
 - `unavailable` has a `reason`: `request`, `user`, `name`, `password`, `space`, `memory` or `error`. The text of an error goes to the log only.
 - All of the fields are needed, and any other one is refused, `admin` and `size` among them. The account is an administrator's and its folder may take the whole partition, whoever asks.

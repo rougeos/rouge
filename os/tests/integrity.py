@@ -2372,6 +2372,24 @@ def t_setup():
             out = says(v, f'runuser -u {who} -- python3 -I -c "{ask}" 2>&1 | tail -1')
             checks[f"the lock screen's check never says ready to {who}"] = "ready" not in out and bool(out)
             ev.append(f"--- the check asked by {who}: {out}")
+        program = "$(pgrep -o -u rouge-setup -f rouge-setup/program)"
+        limits = says(v, f"grep 'Max core file size' /proc/{program}/limits")
+        env = says(v, f"tr '\\0' '\\n' < /proc/{program}/environ | cut -d= -f1")
+        checks["no core dump and no KIT_ variable for the program"] = limits.split()[4:6] == ["0", "0"] and \
+            "ROUGE_SETUP" in env and not any(name.startswith("KIT_") for name in env.split())
+        ev.append(f"--- {limits}")
+        # The program dies with the key on the screen: it is started again,
+        # the creation is undone, and the computer is new.
+        v.run(f"kill -SEGV {program}", check=True)
+        checks["a program that dies at the key finds a new computer again"] = \
+            wait(v, f"[ $({journal} | grep -cF 'the recovery key is on the screen') -ge 2 ]", 120) \
+            and says(v, journal).count("state: {'answer': 'new'}") >= 2
+        # A recovery key is eight groups of eight of these letters.
+        key = "([bcdefghijklnrtuv]{8}-){7}[bcdefghijklnrtuv]{8}"
+        found = says(v, f"{{ journalctl -b -o cat --no-pager; cat {progress}/*; }} | grep -cE '{said['password']}|{key}'; "
+                        "ls /var/lib/systemd/coredump 2>/dev/null | grep -c python")
+        checks["neither secret is in the journal, the progress folder or a dump"] = found.split() == ["0", "0"]
+        log(v)
         v.power_cut()
 
         v.extra_args = base + smbios_cred("rouge.test.setup", json.dumps(said))
