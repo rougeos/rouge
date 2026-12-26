@@ -124,8 +124,11 @@ export function serviceSource<T, W, P extends object>(source: ServiceSource<T, W
         return { kind: "done" };
       case "failed":
         return result.error.endsWith(".InvalidParameter") ? { kind: "invalid" } : { kind: "refused", detail: result.error };
-      default:
+      case "notSent":
         return { kind: "unavailable", detail: result.reason };
+      // Sent, and its end not seen.
+      default:
+        return { kind: "unknown" };
     }
   };
 

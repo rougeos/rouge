@@ -919,7 +919,8 @@ impl Endings {
             }
             Answer::Late => json!({ "result": "refused", "detail": "the service manager does not answer" }),
             Answer::Refused(words) => json!({ "result": "refused", "detail": words.chars().take(MAX_DETAIL).collect::<String>() }),
-            Answer::Gone => json!({ "result": "unavailable" }),
+            // (It may have taken the word before it went.)
+            Answer::Gone => json!({ "result": "unknown" }),
             Answer::Over => {
                 model.over(&word.start);
                 json!({ "result": "done" })
@@ -932,7 +933,7 @@ impl Endings {
 
     fn give_up(&mut self) {
         for (_, ending) in self.all.drain() {
-            ending.tell(&json!({ "result": "unavailable" }));
+            ending.tell(&json!({ "result": "unknown" }));
         }
     }
 }

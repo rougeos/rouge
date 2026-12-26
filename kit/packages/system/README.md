@@ -352,8 +352,8 @@ export const useAutomaticBrightness = controller(function useAutomaticBrightness
 - **`unknown` is never "off".** It comes again when the service is lost or starts again. Keep the row that
   is shown, disabled, until a value comes or `noService` does.
 - **A refused change needs no undoing:** the value was the confirmed one all along. Say why in the page's
-  own words: `refused` when the service could not save it, `unavailable` when it could not be asked, or
-  its answer was not seen.
+  own words: `refused` when the service could not save it, `unavailable` when it could not be asked (nothing
+  was sent), `unknown` when it was asked and its answer was not seen.
 - A change made elsewhere is a new value.
 - When and how much is the service's. The levels, for sliders, are not a source yet.
 - **It needs a power service that says whether the computer can** (`auto_brightness_capable`). One that
@@ -728,7 +728,14 @@ write's, until the next:
 
 - `{ kind: "refused", detail }`: the service said no, `detail` in its own words;
 - `{ kind: "unavailable", detail? }`: nothing to write to (no service, no output, the tool
-  missing), or the tool did not answer (`detail` says so);
+  missing, no helper). **It proves that nothing was sent**, so it may be offered again;
+- `{ kind: "unknown", detail? }`: it was handed on and its end was not heard, so it may or may not have
+  happened. Show the value read back; nothing is tried again by itself. Any source that takes writes can
+  say it: the helper went with the write under way, or
+  - the sound's tool did not answer (`detail` says so);
+  - a player did not answer, or the connection failed after the call;
+  - the service manager, or the bus, went after it was asked to end an app;
+  - brightness: the service was sent the change and its answer was not seen;
 - `{ kind: "invalid" }`: not a value the source takes (a volume outside 0 to 1).
 
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last
