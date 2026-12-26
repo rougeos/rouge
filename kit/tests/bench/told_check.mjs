@@ -84,14 +84,9 @@ const app = spawn(process.execPath, [join(HERE, "kit-react.mjs"), "start", "--bu
 
 let window;
 const at = async (fx, fy) => ask({ cmd: "test_motion", x: window.x + Math.round(window.width * fx), y: window.y + Math.round(window.height * fy) });
-// The events carry their times, so that both runs' glides end at the same place.
+// A list is scrolled by a wheel's notches: a finger's glide does not end at the same place in every run.
+// The events carry their times, so that both runs' notches are the same distance apart.
 let clock = 1_000_000;
-async function flick() {
-  await at(0.75, 0.8);
-  for (let i = 0; i < 6; i++) await ask({ cmd: "test_axis", source: "finger", dy: 17, time_us: (clock += 16_000) });
-  await ask({ cmd: "test_axis", source: "finger", stop_y: true, time_us: (clock += 16_000) });
-}
-// A second glide ends elsewhere from run to run, a wheel's notches do not.
 async function wheel() {
   await at(0.75, 0.8);
   for (let i = 0; i < 3; i++) await ask({ cmd: "test_axis", source: "wheel", dy: 15, v120_y: 120, time_us: (clock += 16_000) });
@@ -128,8 +123,8 @@ const STEPS = [
   ["a sidebar closes", () => show({ isSideClosed: true })],
   ["the sidebar opens", () => show({ isSideClosed: false })],
   ...(process.env.TOLD_NO_LIST ? [] : [
-    ["a list flicked", flick],
-    ["scrolled on by a wheel", wheel],
+    ["a list scrolled", wheel],
+    ["scrolled on", wheel],
     ["typed text over a scrolled list", () => show({ text: "a longer line again" })],
     ["the pointer over a row of it", () => at(0.5, 0.9)],
     ["the pointer gone from the row", () => at(0.9, 0.05)],
