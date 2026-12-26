@@ -5,7 +5,7 @@ status: queued
 owner: t1558-installer
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:27Z
+updated: 2026-12-26T22:38Z
 parent: T863
 ---
 
@@ -45,3 +45,5 @@ After an installation the new system has no account, and nothing opens a screen 
 - 2026-12-26T21:27Z Kit asks for the rule that lets the setup set language, keyboard and time zone: not on any branch yet, it is built here with the rest. Kit's part for these three (T1780) is begun.
 - 2026-12-26T22:27Z assigned: t1558-installer
 - 2026-12-26T22:27Z Begun: first a page with the units, their order and what a power cut leaves, then the build. It stands on the seventh joint branch, which has the installer and the first account's service.
+- 2026-12-26T22:29Z Begun on base/setup-starts from base/joint-7: the design page is written for the coordinator to read.
+- 2026-12-26T22:38Z Apps and Kit agree with the three calls: the setup signs the person in on the same connection, the stick hands its answers to the installer, and the program has one place. Their additions are with the agent; the first-account connection becomes a call of the framework (T1817).

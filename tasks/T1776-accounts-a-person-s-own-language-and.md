@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:27Z
+updated: 2026-12-26T22:41Z
 parent: T863
 ---
 
@@ -30,3 +30,10 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - The language goes into the session's environment; a change holds from the next sign-in.
   - Built after T1557, which works on the same service.
 - 2026-12-26T22:27Z started
+- 2026-12-26T22:30Z The language has one place for every way to sign in: the user record that our service gives systemd (preferredLanguage). Tried in a container with one of our images.
+  - Found: the computer's own language reaches no session today; an account without one gets the image's. Told the coordinator, and building it so that the computer's holds there (D421).
+- 2026-12-26T22:35Z The coordinator's word: the person's language, else the computer's, else nothing; the account service starts after the program that checks the computer's answers; the sign-in screen gets the computer's by one line in its unit, if that holds.
+- 2026-12-26T22:41Z Pushed on base/own-language (0c1b55dea, runs 52019591686 and 52019591664): the image test G25, with CA1 and G20.
+  - rouge-signin tried in a container: a person's LANG reaches the session, the service manager and a text sign-in.
+  - The sign-in screen's unit reads the computer's checked language from a file of its own.
+  - 264 unit tests of the service and 40 of the computer's answers pass.
