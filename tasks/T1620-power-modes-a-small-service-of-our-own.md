@@ -5,7 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:55Z
+updated: 2026-12-26T13:37Z
 parent: T1186
 ---
 
@@ -38,3 +38,4 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T12:04Z unblocked
 - 2026-12-26T12:46Z Code, unit, rules, docs, G15 and the sleep script written on base/power-modes. Waiting for a slot of the shared build lock to compile.
 - 2026-12-26T12:55Z Waiting 37 minutes so far for one of the three slots of the shared build lock (the crate's tests).
+- 2026-12-26T13:37Z Waiting again for a slot of the shared build lock (release build, lint, pinning the crates): about 30 minutes so far.

@@ -1004,6 +1004,125 @@ def t_esp_check():
            f"[the check's output]\n{fsck}\n{logs}")
 
 
+# --- what the computer itself remembers (task T863) -----------------------------
+
+CA_FOLDER = "/var/lib/rouge/area/shared/computer"
+CA_LIST = "/run/rouge-computer/answered.json"
+CA_ALL = '{"answered": ["language", "keyboard", "timeZone", "name"]}'
+CA_GET = "busctl --timeout=20 get-property org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
+CA_CALL = "busctl --timeout=20 call org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
+# What the services answer, what is applied, and what is kept.
+CA_STATE = "; ".join(
+    [f'echo "list $(cat {CA_LIST} 2>/dev/null || echo none)"',
+     f'echo "list-mode $(stat -c %a:%U {CA_LIST} 2>/dev/null)"',
+     f'echo "folder-mode $(stat -c %a:%U {CA_FOLDER} 2>/dev/null || echo none)"',
+     f'echo "files $(ls -A {CA_FOLDER} 2>/dev/null | tr "\\n" " ")"']
+    + [f'echo "{k} $({CA_GET.format(s, p)})"' for k, s, p in (
+        ("language", "locale1", "Locale"), ("layout", "locale1", "X11Layout"), ("variant", "locale1", "X11Variant"),
+        ("zone", "timedate1", "Timezone"), ("static-name", "hostname1", "StaticHostname"))]
+    + ['echo "running-name $(cat /proc/sys/kernel/hostname)"',
+       'echo "localtime $(readlink /etc/localtime) $(date +%Z)"',
+       'echo "unit $(systemctl show -P Result rouge-computer.service) $(systemctl show -P ActiveState rouge-computer.path)"',
+       'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+       'echo "log $(journalctl -b -o cat --no-pager -u rouge-computer.service | grep rouge-computer: | tail -4 | tr "\\n" "|")"',
+       'echo "failed $(systemctl --failed --no-legend --plain | cut -d" " -f1 | tr "\\n" " ")"'])
+
+
+def ca_set(language, layout, variant, zone, name):
+    """The four answers, written one right after the other, as root."""
+    return "; ".join([
+        CA_CALL.format("locale1", f"SetLocale asb 1 LANG={language} false"),
+        CA_CALL.format("locale1", f"SetX11Keyboard ssssbb {layout} '' '{variant}' '' true false"),
+        CA_CALL.format("timedate1", f"SetTimezone sb {zone} false"),
+        CA_CALL.format("hostname1", f"SetStaticHostname sb {name} false")])
+
+
+def t_computer():
+    """CA1, CA2, CA3: the computer's language, keyboard, time zone and name
+    are kept over a restart, hold through power cuts while they are written,
+    and are neither made up nor taken when the machine area does not open
+    (task T863, os/docs/computer-answers.md)."""
+    A1 = ("fr_FR.UTF-8", "fr", "oss", "Europe/Paris", "marie-laptop")
+    B1 = ("ja_JP.UTF-8", "us", "", "Asia/Tokyo", "study")
+    wait_all = f"for i in $(seq 100); do [ \"$(cat {CA_LIST} 2>/dev/null)\" = '{CA_ALL}' ] && break; sleep 0.1; done; sleep 1; "
+
+    def answers(st, a):
+        f = esp_fields(st)
+        return {"language": f.get("language") == f'as 1 "LANG={a[0]}"',
+                "keyboard": f.get("layout") == f's "{a[1]}"' and f.get("variant") == f's "{a[2]}"',
+                "zone": f.get("zone") == f's "{a[3]}"' and f.get("localtime", "").split()[:1] == [f"/usr/share/zoneinfo/{a[3]}"],
+                "name": f.get("static-name") == f's "{a[4]}"' and f.get("running-name") == a[4]}
+
+    d = overlay("CA1")
+    with vm(d, "CA1") as v:
+        v.login(300)
+        _, new = v.run(CA_STATE)
+        _, calls = v.run(ca_set(*A1), timeout=120)
+        _, then = v.run(wait_all + CA_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        up = relogin(v, mark)
+        _, back = v.run(CA_STATE) if up else (None, f"no login after the restart\n{tail(v)}")
+        fn, ft, fb = esp_fields(new), esp_fields(then), esp_fields(back)
+        ok = (fn.get("list") == '{"answered": []}' and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
+              and not calls.strip() and ft.get("list") == CA_ALL and ft.get("list-mode") == "644:root"
+              and all(answers(then, A1).values()) and up and fb.get("list") == CA_ALL and all(answers(back, A1).values())
+              and fb.get("folder-mode") == "700:root" and fb.get("unit") == "success active")
+        record("CA1", "The computer's language, keyboard, time zone and name are kept over a restart",
+               "On a new disk the list of answered questions is empty and the folder is root's alone. The four are set "
+               "through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
+               "has all four, and the zone and the name are applied at once. After a restart the three services answer "
+               "the same, /etc/localtime and the running name are the kept ones, and the list has all four",
+               ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nafter the restart:\n{back}")
+        if not up:
+            return
+
+        # CA2: cut while the four are being written, over and over. This is the
+        # only proof on the image's own mount: the 80 cuts tried by hand while
+        # the step was written (the name lost in 2 of 40 before the good copy
+        # was kept, in none of 40 after) were on a small btrfs mounted with
+        # flushoncommit, which the machine area's mount does not have.
+        writes = f"nohup sh -c \"while :; do {ca_set(*B1)}; {ca_set(*A1)}; done\" >/dev/null 2>&1 &"
+        ev, good = [], True
+        for n, secs in enumerate((2.0, 3.3, 4.1), 1):
+            v.run(writes)
+            time.sleep(secs)
+            mark = v.mark()
+            person_times.cut(v, "CA2: reset as a power cut")
+            v.send("\necho b > /proc/sysrq-trigger\n")
+            if not relogin(v, mark):
+                ev.append(f"cut {n}: no login after it\n{tail(v)}")
+                good = False
+                break
+            _, st = v.run(CA_STATE)
+            f, a, b = esp_fields(st), answers(st, A1), answers(st, B1)
+            held = {k: ("first" if a[k] else "second" if b[k] else "NEITHER") for k in a}
+            good = good and f.get("list") == CA_ALL and "NEITHER" not in held.values() and ".#" not in f.get("files", "")
+            ev.append(f"cut {n}, {secs} s into the writes: {held}\n{st}")
+        record("CA2", "The computer's four answers hold through a power cut while they are written",
+               "Three times, an immediate reset (as a power cut) while the four are written over and over with two sets "
+               "of values: after each, every answer is there and is one of the two that were written, the list has all "
+               "four, and no half-written file is left", good, "\n".join(ev))
+        v.poweroff()
+
+    # CA3: the same disk with another TPM: its key does not open the area.
+    with vm(d, "CA3") as v:
+        v.login(300)
+        _, st = v.run(CA_STATE)
+        _, calls = v.run(ca_set(*B1), timeout=120)
+        _, after = v.run("sleep 2; " + CA_STATE)
+        v.poweroff()
+    f, g = esp_fields(st), esp_fields(after)
+    refused = [l for l in calls.splitlines() if l.startswith("Call failed")]
+    ok = (f.get("area") == "closed" and all(x.get("list") == "none" and x.get("zone") == 's "UTC"'
+          and x.get("static-name") == 's ""' and x.get("localtime", "").startswith("/usr/share/zoneinfo/UTC") for x in (f, g))
+          and g.get("running-name") == f.get("running-name") and len(refused) == 3)
+    record("CA3", "With a machine area that does not open, the computer's answers are not known and none is taken",
+           "The same disk started with another TPM: the login comes, the machine area is closed, there is no list (not "
+           "known, and not \"nothing answered\"), the three services answer as the image does, and a new language, time "
+           "zone and name are each refused with an error and change nothing (localed gives no error for a keyboard it "
+           "could not keep: the list, still absent, is what says so)", ok,
+           f"at the start:\n{st}\nthe four calls:\n{calls}\nafter them:\n{after}")
 # --- Bluetooth: paired devices belong to the computer (task T896) ---------------
 
 BT_KEPT = "/var/lib/rouge/area/shared/bluetooth"
@@ -4295,6 +4414,25 @@ def launcher_steps(state, press, shot, app, name):
     return checks, seen, [round(t / 1000) for t in times(s2)[count:]]
 
 
+def last_words(v, unit):
+    """What a program of the session that ended too early leaves to read (T1583,
+    T863). `unit` is its service in the user's manager, or the start of its
+    name for one with an instance. Of each such service: its core dumps (when,
+    by which signal, as what) and the last lines of the processes that dumped;
+    then its own lines among the manager's, which say its result and its exit
+    status (none of an end means status 0), and those of the session's unit."""
+    _, t = v.run("n=0; for u in $(for f in USER_UNIT _SYSTEMD_USER_UNIT COREDUMP_USER_UNIT; do journalctl -q -F $f; done | "
+                 f"sort -u | awk -v u='{unit}' 'index($0, u) == 1' | head -4); do n=1; echo \"-- $u\"; "
+                 "journalctl -b -q COREDUMP_USER_UNIT=$u --no-pager -o verbose | grep -a -E "
+                 "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
+                 "for p in $(journalctl -b -q COREDUMP_USER_UNIT=$u -o cat --output-fields=COREDUMP_PID | head -3); do "
+                 "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
+                 "echo '-- the unit and the session then'; journalctl -b -q --no-pager -o short-precise USER_UNIT=$u "
+                 "+ _SYSTEMD_USER_UNIT=$u + UNIT=rouge-session@s1.service | tail -40 | cut -c1-300; done; "
+                 f"[ $n = 1 ] || echo 'the journal has no unit {unit}'", timeout=60)
+    return t.strip()
+
+
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
@@ -4887,6 +5025,16 @@ def t_play():
             and ds.split()[:2] == ["inactive", "success"])
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
+        # One that is missing, now or once the desktop is still: why (T863).
+        told = set()
+
+        def tell_missing():
+            there = {w.get("app_id") for w in windows()}
+            for a in ("com.rougeos.Tasks", "com.rougeos.Demo"):
+                if a not in told and not (a in there and unit_ok(a)):
+                    told.add(a)
+                    ev.append(f"--- {a} is missing:\n{last_words(v, f'app-{a}@')}")
+        tell_missing()
 
         # No virtual keyboard for a program of the person's (T838), in a
         # session of theirs on the screen: the graphics card, which logind
@@ -5043,6 +5191,7 @@ def t_play():
             elif time.time() - still_since >= 2:
                 break
             time.sleep(0.5)
+        tell_missing()
         # How long after ours started the strip's zone came (T351: READY waits
         # for it up to 2 s), from the journal's monotonic clock.
         _, zt = v.run(f"echo start=$({comp_show(mgr, u, '-P ExecMainStartTimestampMonotonic')}); "
@@ -6206,14 +6355,7 @@ def t_play():
         checks8["no core dump of Files in this boot"] = not dumps.strip()
         ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         if dumps.strip():
-            # What a rare crash leaves to read (T1583): when, by which signal, as what, and its last lines.
-            _, t = v.run(f"journalctl -b -q COREDUMP_USER_UNIT={files_unit} --no-pager -o verbose | grep -a -E "
-                         "'^[A-Z][a-z]{2} 2|COREDUMP_(PID|SIGNAL_NAME|TIMESTAMP|CMDLINE|INVOCATION_ID)=|#[0-9]+ ' | cut -c1-240 | head -60; "
-                         f"for p in $(journalctl -b -q COREDUMP_USER_UNIT={files_unit} -o cat --output-fields=COREDUMP_PID | head -3); do "
-                         "echo \"-- last lines of $p\"; journalctl -b -q _PID=$p --no-pager -o short-precise | tail -15 | cut -c1-300; done; "
-                         f"echo '-- the unit and the compositor then'; journalctl -b -q --no-pager -o short-precise USER_UNIT={files_unit} "
-                         "+ UNIT=rouge-session@s1.service | tail -30 | cut -c1-240", timeout=60)
-            ev8.append(f"--- the crash:\n{t.strip()}")
+            ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
         v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
               f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
@@ -8019,6 +8161,7 @@ TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records 
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
+TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1, CA2 and CA3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)

@@ -1777,6 +1777,8 @@ jobs:
         # machine-secret (T260): its HKDF and its refusals; it runs on Python,
         # which every image must then carry.
         python3 -I os/tests/test_machine_secret.py
+        # What the computer itself remembers (T863): which files are refused.
+        python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
         # What the list of wake devices takes and does not (D166).

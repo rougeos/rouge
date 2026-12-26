@@ -41,6 +41,7 @@ rouge-now-playing        person   services/now-playing/now-playing.bst
 reserved rouge-accounts
 reserved rouge-apple
 reserved rouge-compositor
+reserved rouge-computer
 reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys

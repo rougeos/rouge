@@ -91,6 +91,8 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# The computer's language, keyboard, time zone and name (T863).
+- rouge/computer.bst
 # Paired Bluetooth devices, kept in that area (T896).
 - rouge/bluetooth.bst
 # UPower does not set the keyboard's light (T896).

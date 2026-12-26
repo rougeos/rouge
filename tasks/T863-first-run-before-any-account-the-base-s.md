@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:35Z
+updated: 2026-12-26T13:37Z
 ---
 
 ## Goal
@@ -52,7 +52,7 @@ The building starts the same way for both answers.
 ## Done when
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
-- [ ] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- [x] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
 - [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
 
@@ -151,3 +151,6 @@ The building starts the same way for both answers.
   - CA1, CA2 and CA3 pass, MS1 and MS2 too, G7 and G8 with the twenty-fifth desktop.
   - Of the 83 integrity results 79 pass; the other 4 are of the kind that only records a number.
   - The first attempt's one open job hung before its tests, while signing the images. The second needed 3.2 minutes for that step.
+- 2026-12-26T13:37Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
+  - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
