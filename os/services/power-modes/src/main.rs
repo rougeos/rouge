@@ -342,8 +342,11 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         .interface("org.freedesktop.login1.Manager")?
         .member("PrepareForSleep")?
         .build();
+    // On a connection of its own, on which nothing is asked: the library reads
+    // no more of one whose queue is full, answers and calls included.
+    let listening = Connection::system().await?;
     // Before the name is taken: whoever sees it can count on this.
-    let mut sleep = MessageStream::for_match_rule(rule, &connection, Some(8)).await?;
+    let mut sleep = MessageStream::for_match_rule(rule, &listening, Some(8)).await?;
     connection.request_name(NAME).await?;
 
     let mut degraded = service.state().machine.degraded();
@@ -368,6 +371,7 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
                 _ = term.recv() => return Ok(ExitCode::SUCCESS),
                 // Ends, to be started again on a bus that is there.
                 () = connection.closed() => return Err("the bus is gone".into()),
+                () = listening.closed() => return Err("the bus is gone".into()),
                 Some(signal) = sleep.next() => {
                     if let Ok(signal) = signal
                         && let Some(event) = sleep_event(&connection, signal).await
