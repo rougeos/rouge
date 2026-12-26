@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Act, when an app or its test asks which key is Command. On our desktop the logo key is Command**
+  (T1796; [commands.md](commands.md#the-platforms)). `Mod` shortcuts, the fields' Copy, Cut, Paste,
+  Select All and Undo, and a click that adds a row to a selection take the logo key there, and a
+  shortcut is written with the Mac's signs. Control no longer copies or runs a `Mod` command there.
+  Under another desktop nothing changes. Ask `currentPlatform()` of `@rouge-kit/commands` or
+  `isCommandLogo()` of `@rouge-kit/react`, not `process.platform`; a test sets `isCommandLogo` on the
+  host it records with, as `apps/files/test/filesTable.test.mjs` does.
+- **Note. A letter pressed with the logo key types nothing in a field, under any desktop** (T1796).
+  Before, it replaced the selected text with that letter (Control-Z brought the text back).
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
