@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:21Z
+updated: 2026-12-26T15:26Z
 parent: T423
 ---
 
@@ -66,3 +66,4 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T15:09Z Landed in 022b60835. Joint run 51960731048 passed in about 45 minutes. Both architectures passed all 65 window checks with the same case names and all three first frames showed 22 correct rows. Each had 912 app passes with two helper skips. The T1684 restore change is with Kit. Check actual placement and size in the installed desktop.
 - 2026-12-26T15:15Z Checked the next Files changes on Kit’s proposed single-process database, f5f574499. Types and 409 local tests passed, with 90 skips. The OS team is updating two installed readers in T1704. The Files guide still describes schema version 4. Correct the migration and placement notes for version 6.
 - 2026-12-26T15:21Z T1706 checks close and reopen with one and two windows on the desktop. Restart with open windows still needs Kit T1509 and T1684.
+- 2026-12-26T15:26Z A second Activate does not create a second browser. Open visits a folder in the current browser. T1706 can check one window on the desktop. T1709 covers the New Window command and the two-window check after T1684.
