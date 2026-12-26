@@ -1,0 +1,231 @@
+diff --git a/changelog/unreleased/popup-scroll-fade-whole.md b/changelog/unreleased/popup-scroll-fade-whole.md
+new file mode 100644
+index 00000000..daad0b54
+--- /dev/null
++++ b/changelog/unreleased/popup-scroll-fade-whole.md
+@@ -0,0 +1 @@
++- Added `ScrollFade::whole` and `ScrollPos::past`: the top and bottom strips of a scroll fade are widened past a snap area they would cut.
+diff --git a/crates/rune-el/src/el/layout_watch.rs b/crates/rune-el/src/el/layout_watch.rs
+index 4d309ae7..535f88ad 100644
+--- a/crates/rune-el/src/el/layout_watch.rs
++++ b/crates/rune-el/src/el/layout_watch.rs
+@@ -62,6 +62,9 @@ pub struct ScrollPos {
+     pub drawn: [f32; 2],
+     pub direction: crate::Direction,
+     pub source: ScrollSource,
++    /// How far (points) the top and bottom strips of a [`crate::ScrollFade::whole`] fade reach
++    /// past their width, so that they cut no snap area. 0 for any other fade.
++    pub past: [f32; 2],
+ }
+ 
+ /// Configuration for [`El::on_intersection`] and [`El::on_intersection_any`], modeled on the web
+@@ -781,7 +784,7 @@ impl El {
+ impl ScrollPos {
+     #[doc(hidden)]
+     pub const fn from_parts(offset: [f32; 2], max: [f32; 2], viewport: [f32; 2], drawn: [f32; 2], direction: crate::Direction, source: ScrollSource) -> Self {
+-        Self { offset, max, viewport, drawn, direction, source }
++        Self { offset, max, viewport, drawn, direction, source, past: [0.0; 2] }
+     }
+ }
+ impl IntersectionEntry {
+diff --git a/crates/rune-el/src/el/scroll/fade.rs b/crates/rune-el/src/el/scroll/fade.rs
+index fe2309c0..d297bef0 100644
+--- a/crates/rune-el/src/el/scroll/fade.rs
++++ b/crates/rune-el/src/el/scroll/fade.rs
+@@ -21,6 +21,8 @@ pub struct ScrollFade {
+     #[doc(hidden)] pub below_sticky: bool,
+     /// Only the bottom (or right) edge follows the scroll; the other keeps the viewport's clip.
+     #[doc(hidden)] pub end_only: bool,
++    /// The top and bottom strips do not cut a snap area ([`ScrollFade::whole`]).
++    #[doc(hidden)] pub whole: bool,
+     /// Points hidden at which a strength fade is full; 0 for 15.
+     #[doc(hidden)] pub full_at: f32,
+     /// Edge Gaussian blur standard deviation in points (`ScrollFade::blur`); `0.0` for no blur.
+@@ -93,6 +95,7 @@ impl FadeStyle {
+         stops: None,
+         below_sticky: false,
+         end_only: false,
++        whole: false,
+         full_at: 0.0,
+         blur: 0.0,
+         end: None,
+@@ -185,6 +188,13 @@ impl ScrollFade {
+         if let Some(r) = self.style.reveal.as_mut() { r.inset = if points.is_finite() { points.clamp(0.0, 65504.0) } else { 0.0 }; }
+         self
+     }
++    /// The top or bottom strip that would cut a snap area ([`crate::El::scroll_snap_align`]) is
++    /// widened to that area's far edge, in the frame from the scroll offset. With a hard strip
++    /// ([`Self::stops`]), a list then shows only rows that are wholly inside, however high it is.
++    pub fn whole(mut self) -> Self {
++        self.style.whole = true;
++        self
++    }
+     /// A [`Self::strength`] fade is full once `points` are hidden, rather than 15: a small value
+     /// shows the whole fade as soon as anything is hidden, as a mask a scroll listener toggles
+     /// on and off does (Desktop's projects list).
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/retained/scroll_fade.rs b/crates/rune-runtime-paint/src/runtime/paint/retained/scroll_fade.rs
+index 7291a90a..ae30ec2c 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/retained/scroll_fade.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/retained/scroll_fade.rs
+@@ -35,6 +35,7 @@ pub fn is_certifiable_root_scroll_fade(node: &Node) -> bool {
+         && node.vis.clip.is_none()
+         && !edges.fade_style.has_blur()
+         && edges.fade_style.stops.is_none()
++        && !edges.fade_style.whole
+         && edges
+             .fade_style
+             .end
+diff --git a/crates/rune-runtime/src/runtime/scroll/edge.rs b/crates/rune-runtime/src/runtime/scroll/edge.rs
+index 65aa0454..0fb0c6e2 100644
+--- a/crates/rune-runtime/src/runtime/scroll/edge.rs
++++ b/crates/rune-runtime/src/runtime/scroll/edge.rs
+@@ -226,6 +226,33 @@ impl RuntimeCore {
+         if animating { f } else { [0.0; 4] }
+     }
+ 
++    /// How far (points) the top and bottom strips of node `i`'s fade reach past their width, so
++    /// that they cut no snap area ([`crate::ScrollFade::whole`]); 0 at an end with nothing hidden.
++    pub(super) fn past_whole_areas(&self, i: usize) -> [f32; 2] {
++        let n = self.tree.node(i);
++        let style = n.scroll_edges.fade_style;
++        let Some(st) = self.scroll.scrolls.get(&n.id).filter(|_| style.whole && n.scroll_axes.y()) else { return [0.0; 2] };
++        let offset = st.offset + f64::from(st.slack.height());
++        let [_, y0, _, y1] = self.node_target(i);
++        let mut past = [0.0; 2];
++        for (side, (hidden, end)) in [(offset, false), (st.max - offset, true)].into_iter().enumerate() {
++            if hidden > 0.5 {
++                let strip = f64::from(style.edge(n.scroll_edges.fade, end).1);
++                let at = if end { offset + f64::from(y1 - y0) - strip } else { offset + strip };
++                past[side] = self.past_snap_area(i, at, end) as f32;
++            }
++        }
++        past
++    }
++
++    /// Widens the top and bottom strips of node `i`'s fade `own` (device pixels, `k` a point) by
++    /// [`Self::past_whole_areas`].
++    fn widen_to_whole_areas(&self, i: usize, own: &mut [f32; 4], k: f32) {
++        for (edge, past) in [1, 3].into_iter().zip(self.past_whole_areas(i)) {
++            own[edge] += own[edge].signum() * past * k * f32::from(own[edge] != 0.0);
++        }
++    }
++
+     /// Node `i`'s own soft-clip widths `f` (points) as a device-pixel fade and the rect its ramps
+     /// start from. With `scroll_edge_fade`, top and bottom follow the content hidden under them:
+     /// the ramp starts outside `r` so the edge itself only partly fades. `bottom` is the
+@@ -234,7 +261,9 @@ impl RuntimeCore {
+         let f = self.motion_fade(i, f, r, k);
+         let n = self.tree.node(i);
+         let stuck = if n.scroll_edges.fade > 0.0 && n.scroll.is_some() { self.stuck_offset(i, bottom) } else { None };
+-        self.scroll.edge_fade(n, f, r, k, stuck)
++        let (mut own, origin) = self.scroll.edge_fade(n, f, r, k, stuck);
++        self.widen_to_whole_areas(i, &mut own, k);
++        (own, origin)
+     }
+ 
+     /// Like [`Self::scroll_edge_fade`], also returning active [`ScrollFade::blur`](crate::ScrollFade::blur)
+@@ -260,7 +289,9 @@ impl RuntimeCore {
+         } else {
+             0
+         };
+-        self.scroll.edge_fade_with_blur(n, f, r, k, stuck, allow_blur, sticky_x_mask)
++        let (mut own, origin, blur) = self.scroll.edge_fade_with_blur(n, f, r, k, stuck, allow_blur, sticky_x_mask);
++        self.widen_to_whole_areas(i, &mut own, k);
++        (own, origin, blur)
+     }
+ 
+     /// Bitmask (`1 << 0` = physical Left, `1 << 2` = physical Right) of horizontal sticky edges
+diff --git a/crates/rune-runtime/src/runtime/scroll/snap.rs b/crates/rune-runtime/src/runtime/scroll/snap.rs
+index 83bbed54..4231b5d9 100644
+--- a/crates/rune-runtime/src/runtime/scroll/snap.rs
++++ b/crates/rune-runtime/src/runtime/scroll/snap.rs
+@@ -86,6 +86,25 @@ impl RuntimeCore {
+         }
+     }
+ 
++    /// How far a strip of viewport `v` whose inner edge is at `at` (content points, vertical) has to
++    /// reach on to leave out the snap area that edge cuts: down for a top strip, up for a bottom one
++    /// (`end`). 0 where it cuts none.
++    pub(super) fn past_snap_area(&self, v: usize, at: f64, end: bool) -> f64 {
++        let (vt, flow) = (self.node_target(v), self.tree.node(v).flow());
++        let mut past = 0.0f64;
++        self.visit_snap_candidates(v, |j, spec| {
++            if spec.align(false) == ScrollSnapAlign::None {
++                return;
++            }
++            let v_origin = self.virtual_layout_origin_between(j, v);
++            let (a0, a1) = axis_snap_area_shifted(vt, self.node_target(j), spec.margin, flow, false, v_origin);
++            if a0 < at - 0.5 && a1 > at + 0.5 {
++                past = past.max(if end { at - a0 } else { a1 - at });
++            }
++        });
++        past
++    }
++
+     /// Computes a specific mounted child node's snap offset inside viewport `v` on axis `h`,
+     /// verifying `v` is still its nearest ancestor scroll container. When `cross_state` is `Some`,
+     /// also verifies that the child's cross-axis snap area overlaps the cross-axis snapport.
+diff --git a/crates/rune-runtime/src/runtime/scroll/watch.rs b/crates/rune-runtime/src/runtime/scroll/watch.rs
+index bf1e75ba..7dedaabd 100644
+--- a/crates/rune-runtime/src/runtime/scroll/watch.rs
++++ b/crates/rune-runtime/src/runtime/scroll/watch.rs
+@@ -21,6 +21,7 @@ enum PendingTell {
+         std::rc::Rc<dyn Fn(crate::ScrollPos)>,
+         crate::ScrollPos,
+         bool,
++        usize,
+     ),
+     Return(std::rc::Rc<dyn crate::present::ScrollChromeDriver>, crate::ScrollPos, usize),
+     Chrome(
+@@ -70,7 +71,9 @@ impl RuntimeCore {
+         max: [f32; 2],
+         source: crate::ScrollSource,
+     ) -> crate::ScrollPos {
+-        viewport_scroll_pos(self.tree.node(i), self.geom(), &self.scene, offset, max, source)
++        let mut at = viewport_scroll_pos(self.tree.node(i), self.geom(), &self.scene, offset, max, source);
++        at.past = self.past_whole_areas(i);
++        at
+     }
+ 
+     /// A keep resolves against drawn geometry. Refresh just the thumb before the
+@@ -209,7 +212,7 @@ impl RuntimeCore {
+                     },
+                 ) {
+                     let Effect::Tell { at, scrolled } = effect;
+-                    calls.push(PendingTell::Observer(f.clone(), at, scrolled));
++                    calls.push(PendingTell::Observer(f.clone(), at, scrolled, i));
+                 }
+             }
+             if let Some(c) = chrome {
+@@ -247,9 +250,11 @@ impl RuntimeCore {
+         }
+         for call in &calls {
+             match call {
+-                PendingTell::Observer(f, at, scrolled) => {
++                PendingTell::Observer(f, at, scrolled, i) => {
+                     let prev_ctx = SCROLL_WATCH_STATE.replace((*scrolled, instant, now));
+-                    f(*at);
++                    let mut at = *at;
++                    at.past = self.past_whole_areas(*i);
++                    f(at);
+                     SCROLL_WATCH_STATE.set(prev_ctx);
+                 }
+                 PendingTell::Return(c, at, i) => {
+@@ -336,6 +341,7 @@ impl RuntimeCore {
+                     .and_then(|c| c.rare.get())
+                     .is_some_and(|r| r.scroll_chrome.is_some());
+             let node_id = n.id;
++            let past = self.past_whole_areas(i);
+             let Some(st) = self.scroll.scrolls.get_mut(&node_id) else {
+                 continue;
+             };
+@@ -358,7 +364,8 @@ impl RuntimeCore {
+             };
+             let offset = [st.x.offset as f32, st.offset as f32 + st.slack.height()];
+             let max = [st.x.max as f32, st.max as f32];
+-            let at = viewport_scroll_pos(n, self.tree.geom(&self.commit.layout), &self.scene, offset, max, source);
++            let mut at = viewport_scroll_pos(n, self.tree.geom(&self.commit.layout), &self.scene, offset, max, source);
++            at.past = past;
+             if let Some(at) = step_tx(&mut st.tx_watch, at, f) {
+                 calls.push((f.clone(), at, node_local, node_id));
+             }

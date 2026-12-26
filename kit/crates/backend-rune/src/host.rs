@@ -522,7 +522,7 @@ impl Host {
         for id in gone {
             sh.scrolls.remove(id);
             if let Some(name) = sh.strips.remove(id) {
-                for value in [format!("{name}.above"), format!("{name}.below"), name] {
+                for value in [format!("{name}.above"), format!("{name}.below"), format!("{name}.aboveExtra"), format!("{name}.belowExtra"), name] {
                     sh.values.remove(&value);
                 }
             }

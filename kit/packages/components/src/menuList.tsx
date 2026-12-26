@@ -374,8 +374,10 @@ export const MenuList: FC<MenuListProps> = props => {
     if (!p || !own.current || !list.current) return 0;
     const view = native.rect(list.current);
     if (!view || !isInside(native.rect(own.current), p)) return 0;
-    if (p[1] < view[1] + m.height - EDGE) return (native.value(`${lk}-rows.above`) ?? 0) > 0 ? -1 : 0;
-    if (p[1] >= view[1] + view[3] - m.height + EDGE) return (native.value(`${lk}-rows.below`) ?? 0) > 0 ? 1 : 0;
+    // Each end reaches on past the row it would cut.
+    const past = (end: string) => native.value(`${lk}-rows.${end}Extra`) ?? 0;
+    if (p[1] < view[1] + m.height - EDGE + past("above")) return (native.value(`${lk}-rows.above`) ?? 0) > 0 ? -1 : 0;
+    if (p[1] >= view[1] + view[3] - m.height + EDGE - past("below")) return (native.value(`${lk}-rows.below`) ?? 0) > 0 ? 1 : 0;
     return 0;
   };
   // A pointer's press on a strip lands on the row hidden under it, which the pointer then rests
@@ -670,10 +672,10 @@ export const MenuList: FC<MenuListProps> = props => {
           })}
         </IconContext.Provider>
       </Rows>
-      <Strip $end="top" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-above`}>
+      <Strip $end="top" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.above`, i: [0, 0.5], o: [0, 1] }, { p: "y", src: `${lk}-rows.aboveExtra`, i: [0, 1], o: [0, 0.5], extend: true }]} testID={`${lk}-more-above`}>
         <Icon icon={chevronUp} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
-      <Strip $end="bottom" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, 0.5], o: [0, 1] }]} testID={`${lk}-more-below`}>
+      <Strip $end="bottom" inert role="none" style={{ h: m.height }} bind={[{ p: "opacity", src: `${lk}-rows.below`, i: [0, 0.5], o: [0, 1] }, { p: "y", src: `${lk}-rows.belowExtra`, i: [0, 1], o: [0, -0.5], extend: true }]} testID={`${lk}-more-below`}>
         <Icon icon={chevronDown} size={m.icon} stroke={ICON_STROKE} />
       </Strip>
       </Frame>

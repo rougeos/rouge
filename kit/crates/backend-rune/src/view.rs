@@ -203,8 +203,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let mut s = reports_scroll(s.min_h(0.0), id, p);
             if let Some(strip) = p.end_strips {
                 // A menu's list: nothing bounces or goes on to what is under it, and at an end with
-                // more the strip's room is clear, cut hard, by the offset of the frame drawn.
-                let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]);
+                // more the strip's room is clear, cut hard, by the offset of the frame drawn. No row
+                // is cut: the room reaches on past the one the strip would cut.
+                let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]).whole();
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
                 // At rest both ends stand on a whole row. Not while it scrolls by itself: with
                 // snapping on, that would glide to a row instead of keeping its speed.
@@ -885,6 +886,8 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
                 sh.strips.insert(id, name.clone());
                 sh.set_value(&format!("{name}.above"), pos.offset[1], true);
                 sh.set_value(&format!("{name}.below"), pos.max[1] - pos.offset[1], true);
+                sh.set_value(&format!("{name}.aboveExtra"), pos.past[0], true);
+                sh.set_value(&format!("{name}.belowExtra"), pos.past[1], true);
             }
         }
         drop(sh);
