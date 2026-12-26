@@ -6979,11 +6979,16 @@ def session_ready(renderer, target, work):
         ns = os.path.join(rt, name + ".notify")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(ns)
-        if is_full:
+        # (Full for whoever comes: one sender may stop at its own buffer, where the machine lets
+        # more messages wait than that holds.)
+        sent = is_full
+        while sent:
+            sent = 0
             with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s, contextlib.suppress(BlockingIOError):
                 s.setblocking(False)
                 while True:
                     s.sendto(b"X=1", ns)
+                    sent += 1
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
                    XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
