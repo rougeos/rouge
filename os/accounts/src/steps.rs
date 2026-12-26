@@ -110,7 +110,9 @@ fn binds(rec: &Record, keys: &dyn Keys, slot: u32, vk: &VolumeKey) -> Res<bool> 
 pub fn authenticate(rec: &Record, keys: &dyn Keys, secret: &[u8]) -> Res<(u32, VolumeKey)> {
     let active = keys.active_slots()?;
     let mut failed = None;
-    for kind in [KIND_RECOVERY, KIND_PASSWORD] {
+    // Text in a recovery key's form is never tried as a password (tries.rs).
+    let kinds: &[&str] = if crate::tries::is_recovery_key(secret) { &[KIND_RECOVERY] } else { &[KIND_RECOVERY, KIND_PASSWORD] };
+    for &kind in kinds {
         for k in rec.keys.iter().filter(|k| k.kind == kind && active.contains(&k.slot)) {
             match keys.volume_key(k.slot, secret) {
                 Ok(vk) => {

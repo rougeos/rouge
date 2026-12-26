@@ -22,6 +22,7 @@ use crate::space;
 use crate::record::Record;
 use crate::subid;
 use crate::sys;
+use crate::tries;
 use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
@@ -96,6 +97,11 @@ impl Hook for TestHook {
 static HOOK: TestHook = TestHook;
 #[cfg(not(feature = "test-hook"))]
 static HOOK: steps::NoHook = steps::NoHook;
+
+/// The test hook's pause at a step outside steps.rs (spec 26 section 6.8).
+pub(crate) fn hook_at(op: &str, user: &str, step: u32) -> Res<()> {
+    HOOK.at(op, user, step)
+}
 
 fn ctx() -> Ctx<'static> {
     let s = svc();
@@ -294,6 +300,9 @@ fn password(req: &Value, key: &str) -> Result<Formed, String> {
 /// it is one a check takes. (An empty one is refused as no password at all.)
 fn new_password(req: &Value, key: &str) -> Result<Formed, String> {
     let formed = password(req, key)?;
+    if tries::is_recovery_key(formed.bytes()) {
+        return Err("a password must not have the form of a recovery key".to_string());
+    }
     if formed.bytes().len() > form::NEW_MAX {
         return Err(format!("a password is at most {} bytes", form::NEW_MAX));
     }
@@ -432,6 +441,8 @@ fn op_create(req: &Value) -> R {
                                    provisional: false });
             subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
         }
+        // A new account of the name starts with no wrong tries (tries.rs).
+        tries::shared().forget(name);
         let mut made = slow::timed("making the folder", || steps::create(&ctx(), &NewAccount {
             user: name,
             uid,
@@ -1144,6 +1155,7 @@ fn op_wipe(req: &Value) -> R {
             shrink = signout_locked(name, std::time::Duration::ZERO, false, true)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
+        tries::shared().forget(name);
         // Not of the account's existence: a name made again starts without it.
         if let Err(e) = svc().area.remove_note(name) {
             eprintln!("{name}: the note: {e}");

@@ -1489,11 +1489,18 @@ LK = {
             "check needs: not available, memory; the recovery key is right; the kernel ended nothing; free again, the password is right"),
     "LK6": ("A check beside other requests", "two accounts at once are both answered; a sign-out that comes during a "
             "check waits for that check and no longer"),
+    "WT1": ("Wrong passwords wait, and a recovery key does not", "at the lock screen: three tries are free, the fourth is "
+            "too early even with the right password, also after a restart of the service; the recovery key is right "
+            "during the wait, a wrong one is not counted; a right answer sets the count back (task T1307)"),
+    "WT2": ("A wrong password is counted before it is answered", "the service killed right after the answer, and between "
+            "the count and the answer: the count is there"),
+    "WT3": ("A count goes with its account", "a wipe removes it, a new account of the name starts at none, and no "
+            "password may have a recovery key's form"),
 }
 
 
 def lock_checks(b):
-    """LK1 to LK6 (task T1305), on part HC's machine."""
+    """LK1 to LK6 (task T1305) and WT1 to WT3 (T1307), on part HC's machine."""
     try:
         got = b.ag("lock")["result"]
     except Exception:  # noqa: BLE001
@@ -3181,7 +3188,7 @@ TABLE = [
     stressed("CDE", part_cde, "short-5", "CDE", ("C", "D", "E")),
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
-    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
+    Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6) + numbered("WT", 3)),
     Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).

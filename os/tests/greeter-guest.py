@@ -139,7 +139,10 @@ def signin():
 
 def leaving():
     """A session ends, crashes past its limit, and is signed out."""
-    sh(f"rouge-accounts create {USER} --size 2G", env={"NEWPASSWORD": PASSWORD})
+    made = sh(f"rouge-accounts create {USER} --size 2G", env={"NEWPASSWORD": PASSWORD})[1]
+    os.makedirs(RUN, exist_ok=True)
+    with open(f"{RUN}/key", "w") as f:
+        f.write(json.loads(made.splitlines()[-1])["recovery_key"])
     ok = signin() and sh(f"rouge-session start {USER}")[0] == 0
     check("a session starts over the greeter", ok and wait(lambda: front() == "tty8", 10), state())
     sh(f"systemctl start rouge-screen@{USER}.service")
@@ -452,6 +455,21 @@ def helper():
     except OSError:
         ended = []
     check("and the greeter was in front before the session was told to end", ended[:1] == ["tty1"], ended)
+    # The waits after wrong passwords (T1307), the same count as the lock
+    # screen's (WT1 to WT3 in accounts.py).
+    wait(greeter_front, 20)
+    got = [try_password("not-the-password") for _ in range(3)]
+    got.append(try_password(PASSWORD))
+    check("three wrong passwords are free, and the fourth try is too early",
+          [a and a.get("answer") for a in got] == ["wrong"] * 3 + ["early"] and 58 <= got[2]["seconds"] <= 60
+          and 1 <= got[3]["seconds"] <= 60 and clean(), got)
+    wait(greeter_front, 20)
+    with open(f"{RUN}/key") as f:
+        key = f.read()
+    a = try_password(key)
+    check("the recovery key signs in during the wait", a == {"answer": "done"}, a)
+    sh(f"rouge-accounts signout {USER}")
+    check("and its sign-out brings the greeter back", wait(greeter_front, 20), state())
     for unit in ("rouge-greeter.service", "rouge-session@.service"):
         undo(unit, "g20")
     # The stand-in still runs, and draws nothing: the image's own again, for the
