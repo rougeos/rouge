@@ -8,8 +8,8 @@
   ],
   "counts": {
     "events": 45,
-    "examples": 110,
-    "fields": 295,
+    "examples": 111,
+    "fields": 296,
     "kinds": 13,
     "listen": 20,
     "operations": 20,
@@ -210,7 +210,7 @@
       40.0,
       {"x":1.0,"y":2.0}
     ],
-    "role::Role": ["button","checkbox","switch","list","listitem","heading","link","tab","tablist","tabpanel","textbox","status","dialog","window","toolbar","region","main","navigation","alert","separator","img","image","radio","option","listbox","radiogroup","slider","menu","menuitem","tooltip","tree","treeitem","grid","table","treegrid","row","columnheader","gridcell","cell","none"],
+    "role::Role": ["button","checkbox","switch","list","listitem","heading","link","tab","tablist","tabpanel","textbox","status","dialog","window","toolbar","region","main","navigation","alert","separator","img","image","radio","option","listbox","radiogroup","slider","progressbar","menu","menuitem","tooltip","tree","treeitem","grid","table","treegrid","row","columnheader","gridcell","cell","none"],
     "style::values::BlurFade": ["auto","text","none",6.0],
     "style::values::ColorValue": [
       "#abc",
@@ -555,6 +555,7 @@
     },
     "style::values::Loop": {
       "k": "style::values::LoopKind, needed",
+      "linear": "bool",
       "p": "number",
       "to": "[number, number] or null"
     },
