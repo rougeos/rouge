@@ -29,6 +29,12 @@ wayland-scanner = "0.31"
 # Smithay's, named for one method: a client's store can be made larger only
 # with this (behind.rs). Its own code, and no libwayland is linked.
 wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
+# The login service's word that the machine stops (login.rs), on a thread of its
+# own. Both as the portal has them, at the same versions, and so with no crate that
+# is not in its lock file. (The library's blocking interface would start a thread for
+# each processor.)
+tokio = { version = "1", default-features = false, features = ["net", "rt"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [features]
 # For the check of an app's picture shown as it is (test/scanout-check.py) and nothing else: a

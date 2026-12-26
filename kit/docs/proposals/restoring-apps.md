@@ -1,6 +1,6 @@
 # After a restart, the apps and their windows come back (T426, T423)
 
-**Status: a design. Nothing of it is built.** The owner accepted it on 2026-12-24, with the windows' pictures from
+**Status: being built** ("How it is built" says how far). The owner accepted it on 2026-12-24, with the windows' pictures from
 the start (their answers are at the end; D242). Two outside readers have read it since, and this version has what
 came of that, as the kit coordinator ruled.
 
@@ -74,7 +74,8 @@ the last pictures, writes, and answers, all within 1 s.
 | --- | --- |
 | A restart or a shutdown, whoever asks: the menu, `systemctl reboot`, an update | the login service. The compositor holds a line of its own there ("delay"), and nothing is stopped until it lets go, for 5 s at most |
 | A sign-out, from the menu or by `rouge-accounts signout` | the account service, before its first signal: `com.rougeos.Session.Ending()` on `$XDG_RUNTIME_DIR/rouge-compositor/session`. It waits 1 s |
-| `loginctl terminate-session`, `rouge-session stop` | the order to stop that the compositor gets itself, while the apps still run |
+| `loginctl terminate-session` | the order to stop that the compositor gets itself, while the apps still run |
+| `rouge-session stop` | the same order. The units of the session's target are ended first, so some of the apps may have gone by then |
 | A forced restart, or the user manager stopped by hand | nobody. Everything stops side by side |
 | A crash, a power cut | nobody |
 
@@ -83,12 +84,16 @@ These come from the base system's coordinator, by reading, and go into the image
 - **What closes during an end changes neither entries nor places.** Nor is an app's `onClose` called by it: an app
   that is ended gets `onClosing("ended")` **(R)**. So its database keeps its windows.
 - **When nobody told it,** an app that went in the 5 s before the compositor was itself asked to stop counts as
-  open, unless the compositor saw the person close it. One that the person quit in those 5 s comes back once.
+  open, however it ended, with those of its windows that were still to come. A window that the compositor saw the
+  person close does not. One that the person quit in those 5 s, or that ended by a fault of its own, comes back once.
 - **Taken back:** the login service says so before anything was stopped, and the record goes on. After a sign-out's
-  word there is no way back. If the compositor is still there 10 s later, it goes on recording, and sets aside the
-  windows that went.
+  word there is no way back. If the compositor is still there 45 s later, it goes on recording, and sets aside the
+  windows that went. (All of a person's programs together have 30 s to end, by spec 34, and the login service waits
+  for 5 s before.) A bus that goes takes nothing back, since it may be ending too.
+- **Told a second time,** by the same service or the other: what opened since the first word is added. Nothing that
+  was written goes, and the 45 s begin anew.
 - **The word must come from the login service itself:** the compositor compares the sender. The socket is the
-  person's alone; a program of theirs that calls it stops the recording for 10 s, and no more.
+  person's alone; a program of theirs that calls it stops the recording for 45 s after its last call, and no more.
 - **The box's answer** ("Open these apps again") comes from the desktop's program as the person confirms. Without
   the tick, the end leaves places and no entries.
 
@@ -144,12 +149,14 @@ A window that nobody asked for has the keyboard only when nobody has it (T455). 
 
 Held, it leaves the apps closed this once, and they are set aside.
 
-- **It is read as the compositor opens the keyboards,** before the first picture. It has to be down then. Down as
-  Return is pressed is not enough, since a password can end in a capital.
-- The library for input tells nothing of a key that went down before **(A)**. The kernel can be asked which keys are
-  down, on the keyboard that we have just been given **(A)**. That is tried before it is relied on.
-- **Only a sign-in reads it.** An unlock starts no app, and neither does a compositor that comes back after its own
-  end.
+- **It is read as the compositor opens the keyboards,** which is as its session comes to the front. After a sign-in
+  it starts behind the sign-in screen and has no keyboard until then, so no app is started before that. Shift has to
+  be down at that moment. Down as Return is pressed is not enough, since a password can end in a capital.
+- The library for input tells nothing of a key that went down before. The kernel can be asked which keys are down, on
+  the keyboard that we have just been given. Tried on the test PC on 2026-12-24: it says so. The machine lists two
+  keyboards and only one of them does, so all are asked and any counts.
+- **Only a sign-in reads it.** An unlock starts no app, and a compositor that comes back after its own end does not
+  look. The sign for a sign-in is the permit that the session's start is given (T1306), while it is still good.
 - A mistake costs nothing: the menu bar has the offer.
 
 ## Places and sizes
@@ -272,8 +279,9 @@ type Launch =
 - **It is the app's first launch.** It comes to a running app only when the person presses "Open the apps you had"
   and some of its windows are among them.
 - **A window that is not to come back says so:** `<Window isRestorable={false}>`, for a chooser, Quick Look or a
-  transfer. One with a `parent` never does. An app with only such windows open is not started again. Leaving out the
-  `id` cannot say it, because two windows without one count as the same window (T820).
+  transfer. One with a `parent` never does. An app with only such windows open is not started again, if it has shown
+  another since it started. One that has only ever shown such windows is: for the desktop it is like an app that
+  names none. Leaving out the `id` cannot say it, because two windows without one count as the same window (T820).
 - **An `id` is never used again for something else.** Else yesterday's picture of one document stands where another
   opens. It is no path and no name of a file. Files makes a random one for each window (T1113).
 - **An `id` holds from the window's first picture.** With another `id` it is another window
@@ -300,7 +308,8 @@ sandbox can ask for another.
   twice.
 - **The answer also goes back to the compositor.** What the app did not draw is over, and no picture waits for it.
 - **It costs one question and answer** while the app's code still loads. An app cannot open a window before the
-  compositor answers anyway, so there is no time limit on it. Under another compositor the question does not exist.
+  compositor answers anyway, so the app sets no time limit on it. Right after a sign-in the compositor may take a
+  moment, and never more than 5 s (step 4, below). Under another compositor the question does not exist.
 - It is a small protocol of ours beside the public one, which has no list to ask for **(S)**. A program outside a
   sandbox can pose as any app (D183), and would learn the names of its windows.
 
@@ -338,8 +347,9 @@ framework, by its text of December 2026 **(S)**:
   run (R).** So the name comes too late there. Our fork needs one change: the first window's commit waits until the
   app has said its `id` (`first-commit-hold.patch`, [the notes](../../patches/rune/README.md)). It costs a question
   and an answer after the first render: 0 to 1 ms to the first frame, measured on 2026-12-24.
-- **An app with a session names what comes back.** A window without a name is then left out, from its first moment,
-  and has neither picture nor frame. Our framework gives the window without an `id` a name of its own,
+- **An app that has named a window names what comes back.** From then on, and until its connection ends, a window
+  without a name is left out, and has neither picture nor frame.
+- **The names are ours:** our framework gives the window without an `id` a name of its own,
   `window`, and the others their `id` with `id/` before it, so that no `id` can be that one. It takes the word off
   again where the desktop hands an `id` back.
 - **A name is free again** as its window closes, or as the app lets go of the object that stands for it. An app that
@@ -369,23 +379,44 @@ numbers are proposed.
 - **They hold for what is unpacked.** The picture's size stands at the head of the file and is checked first; the
   unpacking stops at that size.
 - **An app that fills its share loses its own oldest.** When all together are full, the app that was used longest ago
-  loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way.
+  loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way:
+  a window that waits while its place goes is where it was, at the size that its app gives it.
 - **Past 200 MB of pictures,** the app with the most loses its oldest. No app is told whether it has a picture.
+
+What the rules do not cover, known and left so:
+
+- **The order after an end that nobody told** is that in which the windows went, the last one in front. As they lay
+  is known only of those that were open still.
+- **An app on two connections of which one names its windows.** A window of the other is left out while one with a name
+  is open or waits, and else it is the app's one window. If the app goes just before an end that nobody told and
+  another connection of its is still there, it counts as an app that runs, and what went is not missed.
+- **A window that its app calls by another name between its question and its answer** ("What step 4 finds") is waited
+  for until it shows, or for its 60 s, whatever the answer was.
+- **A clock that is far behind as the session starts.** What is offered then counts as of that day, and is old at the
+  next start with the right one. A clock that is set during a session changes nothing.
 
 ## When it goes wrong
 
 **The guard** is a tiny file of its own, with two marks and a count in it. It is written and synced before the record
-is opened, a picture unpacked or an app started. If it cannot be written, nothing comes back by itself.
+is opened, and again before a picture is unpacked or an app started. If it cannot be written, nothing comes back by
+itself.
 
-- **The first mark: a restore is under way.** It goes 60 s after the last entry has settled, when none is waiting or
-  starting any more. If it is there at the next start, the restore went wrong, and everything is set aside. One crash
-  is enough.
+- **The first mark: a restore is under way.** It is set just before the first app may start, and none starts before it
+  is on the disk. It goes 60 s after the last entry has settled, when none is waiting or starting any more. If it is
+  there at the next start, the restore went wrong, and everything is set aside. One crash is enough. It stays until
+  the record on the disk says what was set aside, so a second crash right after the first restores nothing either.
+- **A start that ends before any app may start** has not set that mark. It counts as one of the three faults below.
 - **The second mark: the compositor runs.** If it is there at the next start, the last one ended by a fault, or the
   machine went down. Three of those within 10 minutes, and everything is set aside, however long after a restore they
   came.
 - **"Open the apps you had" sets the first mark too.**
-- **An end on purpose takes both out,** as the last thing that is written. So a person who restarts half a minute
+- **An end on purpose takes both out,** as it is told, right after the record. So a person who restarts half a minute
   after signing in finds the apps back. What an earlier failure set aside stays aside, since that is in the record.
+  If that end does not come, the marks are put back before anything else is written. An end that nobody told has 1 s
+  for both files: a disk that takes longer makes a fault of it.
+- **An end that nobody told, in the middle of a restore,** takes the second mark out alone: it may have been stopped
+  for what came back. All of it is offered at the next start. If the first mark was not on the disk by then, nothing
+  had started, and none is set. A sign-out, a restart and a shutdown are always told.
 
 | What | What happens |
 | --- | --- |
@@ -398,8 +429,9 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 | The compositor dies during a restore, or the machine does | everything is set aside, and the menu bar offers it |
 | A picture is missing or cannot be read | the frame alone |
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
-| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next |
-| The disk is full | the last record that was written stays. The next change tries again |
+| The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
+| The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next. While that lasts, each start is like the first of a new person: no app opens, nothing is offered, and windows are placed as new. If a restore had gone wrong before, the apps are offered, and not opened, once it can be read |
+| The disk is full | the last record that was written stays, and counts for what it says. The next change tries again |
 
 ## Other makers' apps
 
@@ -421,9 +453,9 @@ is opened, a picture unpacked or an app started. If it cannot be written, nothin
 
 - **The word before a sign-out** (above), and the image's tests of all the ends. Agreed with the base's coordinator
   on 2026-12-24.
-- **The line at the login service** is the compositor's to hold. It has no connection to a bus today **(R)**: this is
-  its first, on a thread of its own. That it may take the line from the user manager, outside the login session, is
-  not tried **(A)**.
+- **The line at the login service** is the compositor's to hold. It is its first connection to a bus, on a thread
+  of its own. That it is given the line from the user manager, outside the login session, was tried on the test PC on
+  2026-12-24. The 5 s are for all lines together.
 - **An app that comes back counts as started by the person,** as a proposal. It was open, and they left it open. It
   gets no permission it did not have, and it carries no press.
 
@@ -435,6 +467,9 @@ What T112 adds is the app's word that it can be stopped now, and when to do it.
 ## How it is built
 
 The code of steps 1 and 3 goes to both outside readers, since any app can reach it.
+
+Steps 1 to 3 are built. What the third is to the desktop's program and to an app is in the compositor's
+[README](../../../desktop/compositor/README.md), "The windows of the last session come back".
 
 1. **The compositor:** the protocol, the places, the record and its limits (T423).
 2. **The framework:** a window's name and the session's id, the change on our fork, `isRestorable`. From here a
@@ -448,6 +483,51 @@ The code of steps 1 and 3 goes to both outside readers, since any app can reach 
    a display missing.
 
 It stands on several windows in one app (T820), on T662's list of apps for steps 3 and 5, and on T1116 for a fade.
+
+### What step 4 finds
+
+The compositor's half is there: `desktop/compositor/protocols/rouge-restore-v1.xml`, `src/waiting.rs` and
+`src/entries.rs`. The framework's half begins in `kit/crates/backend-rune/src/window_names.rs`, which has the
+session's id, and in `kit/packages/react/src/launch.ts`.
+
+- **The question** is `rouge_restore_manager_v1.get_waiting(id, session)`, with the id in `.window-session`. The answer
+  is a `window` event for each, from the front to the back, and then `done`. A session that is new has none, so there
+  is nothing to ask.
+- **The answer may take a moment** right after a sign-in: until the record is read, the session is in front and the
+  guard is written. After 5 s it is `done` with no window. The desktop's program then starts the app in its turn, and
+  it asks again.
+- **To ask is to take the turn.** Nobody starts the app from then on, and its windows have 60 s to show.
+- **`brought`** says that the app has made those that it brings. A window that it was told of, and for which no
+  toplevel was restored by then, is over at once. One that is made and has not drawn yet is waited for. To say
+  nothing (`destroy`) costs those 60 s and no more.
+- **The names are as the compositor has them,** with the word before the `id` or the one for a window without one.
+  `window_names.rs` takes it off for the app.
+- **Where there is no such protocol,** the app starts as it does today: on another desktop, and in a sandbox for now
+  ("Open"). Nothing may wait for it there.
+- **A running app is not told of an offer that was taken.** The desktop's program starts its app again, which reaches it
+  as an `activate`. So the framework asks at each launch that comes to a running app, and not only at its start.
+- **No window that comes back may ask to come forward.** One with a token of a press, or the first of an app that the
+  person just opened from the shell, is taken for their own. Else the compositor gives the keyboard to the one that
+  had it.
+- **A window that is not to come back** has no name today (`isRestorable={false}`). The compositor leaves it out of the
+  record once the app has named another window on the same connection.
+- **To try it:** the check's step `windows_come_back` has a program for each case (`s waiting`, `s brought` in
+  `examples/probe-client.rs`). A real app's own check is `298-window-names.sh`; the desktop's program is not needed for
+  it, since an app that asks has its turn.
+
+### What step 5 finds
+
+- **The piece** says `restores = yes` in its file, beside `feed = yes`. One piece can. What it is told and what it says
+  back is in the compositor's README.
+- **`start` is what is to be started now,** in that order. Each app stays there until the piece says `started` or
+  `failed`. A piece that starts anew is told the same, and to start an app twice does no harm.
+- **`started` is when the clocks begin:** 3 s until the next app, 60 s until its windows are given up. It is said as the
+  unit runs, and `failed` as that ends with no window.
+- **The start carries no token of a press.** With one, the app would come forward as the person's own.
+- **`open` and `dismiss`** are the offer's two answers. `end` is the box in the question before a restart or a sign-out,
+  and is best said before the end is asked for. Said later it counts too, until the session is gone.
+- **Until this step is there nobody starts the apps.** What was open waits for 2 minutes after a sign-in and is offered
+  from then on, for 7 days, to nobody. An app that the person opens finds its windows' places as before.
 
 **The checks,** besides the proof. Each is seen to fail once:
 
@@ -481,6 +561,9 @@ It stands on several windows in one app (T820), on T662's list of apps for steps
 
 With the owner:
 
+- **Whether an app of another maker is told which of its own windows were open** (T426, step 3). Such apps are started
+  again (D242). Our protocol to ask is offered to no app in a sandbox for now, and none speaks it today, so nobody
+  loses anything by it. What an app gets that is not ours is the owner's ruling, one thing at a time (D184).
 - **Which windows of other makers' apps are pictured** (T1139). Such an app cannot say that a window is private. Both
   outside readers advise the frame alone for those apps.
 - Whether a window that was closed comes back to its place (T423).
