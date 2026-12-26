@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { controller } from "@rouge-kit/react";
-import type { FolderSnapshot } from "./folderCache.ts";
+import { controller, log } from "@rouge-kit/react";
+import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { folderIndex } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { WindowStateController } from "./useWindowState.ts";
 import type { WindowState } from "./windowState.ts";
@@ -9,6 +10,28 @@ interface Visit {
   readonly path: string;
   readonly selected: readonly string[];
   readonly search: string;
+  readonly kinds?: readonly (FolderEntry["kind"] | undefined)[];
+}
+
+// History holds just the choices, never all the rows of a visited folder.
+function remember(keys: readonly string[], listing: FolderSnapshot | undefined) {
+  if (!keys.length || !listing || listing.error) {
+    return;
+  }
+  const rows = folderIndex(listing);
+  return keys.map(key => rows.get(key)?.kind);
+}
+
+function matching(visit: Visit, listing: FolderSnapshot) {
+  const { kinds } = visit;
+  if (!kinds || listing.error) {
+    return [];
+  }
+  const rows = folderIndex(listing);
+  return visit.selected.filter((name, i) => {
+    const kind = kinds[i];
+    return kind && kind !== "other" && kind === rows.get(name)?.kind;
+  });
 }
 
 export interface NavigationController {
@@ -47,8 +70,52 @@ export const useNavigation = controller(function useNavigation(
   // the same snapshot the dialog accepts before touching local history.
   const isCurrent = () => visible.current === visit && view.get() === state;
 
-  const enter = (target: string, selection: readonly string[], from = visit) => {
+  // Dialogs reconcile their own requests. In a browser, compare only
+  // completed listings from the existing folder subscription.
+  const browser = view.retainSelection && cache;
+  const listing = browser?.get(path);
+  const displayed = listing ?? browser?.get(path, true);
+  const choice = useRef<Visit | undefined>(undefined);
+  const waiting = useRef<Visit | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!listing || !isCurrent()) {
+      return;
+    }
+    const target = waiting.current;
+    waiting.current = undefined;
+    if (target && target.path === path && !selected.length) {
+      const keys = matching(target, listing);
+      if (keys.length) {
+        // The path is already saved. Failure to add a highlight must not
+        // tear down that visit or replay the choice on a later refresh.
+        try {
+          update({ selected: keys });
+        } catch {
+          log("[Files] Unable to save a returning selection");
+          return;
+        }
+        choice.current = { ...target, selected: keys, kinds: remember(keys, listing) };
+      }
+      return;
+    }
+
+    const previous = choice.current;
+    if (previous && previous.path === path && previous.selected.length === selected.length
+      && selected.every((key, i) => key === previous.selected[i])) {
+      const kept = matching(previous, listing);
+      if (kept.length !== selected.length) {
+        view.retainSelection?.(state, new Set(kept));
+      }
+    } else {
+      choice.current = { ...visit, kinds: remember(selected, listing) };
+    }
+  }, [visit, listing]);
+
+  const leaving = (): Visit => waiting.current ?? { ...visit, kinds: choice.current?.kinds };
+  const enter = (target: string, selection: readonly string[], from = leaving()) => {
     update({ path: target, selected: selection });
+    waiting.current = undefined;
+    choice.current = undefined;
     setSearch("");
     setBack([...back, from]);
     setForward([]);
@@ -63,6 +130,10 @@ export const useNavigation = controller(function useNavigation(
   const select = (keys: readonly string[]) => {
     if (!isCurrent()) return;
     update({ selected: keys });
+    waiting.current = undefined;
+    if (browser) {
+      choice.current = { ...visit, selected: keys, kinds: remember(keys, displayed) };
+    }
     justSelected = keys.length === 1 ? view.get() : undefined;
   };
   const openFolder = (key: string, shown: FolderSnapshot | undefined) => {
@@ -74,7 +145,7 @@ export const useNavigation = controller(function useNavigation(
       enter(target, []);
     } else if (current && current === justSelected && current.path === path
       && current.selected.length === 1 && current.selected[0] === key) {
-      enter(target, [], { ...visit, selected: current.selected });
+      enter(target, [], { ...visit, selected: current.selected, kinds: choice.current?.kinds });
     }
   };
 
@@ -99,10 +170,18 @@ export const useNavigation = controller(function useNavigation(
   const step = (by: -1 | 1) => {
     const target = (by === -1 ? back : forward).at(-1);
     if (isCurrent() && target) {
-      update({ path: target.path, selected: target.selected });
+      const from = leaving();
+      // Change paths immediately. A cold return can restore highlights
+      // only until the next search, selection or visit.
+      const fresh = browser && target.selected.length ? browser.get(target.path) : undefined;
+      const keys = fresh ? matching(target, fresh) : browser ? [] : target.selected;
+      update({ path: target.path, selected: keys });
+      waiting.current = browser && target.selected.length && !fresh ? target : undefined;
+      // Another refresh can finish before this visit's first render.
+      choice.current = fresh ? { ...target, selected: keys, kinds: remember(keys, fresh) } : undefined;
       setSearch(target.search);
-      setBack(by === -1 ? back.slice(0, -1) : [...back, visit]);
-      setForward(by === -1 ? [...forward, visit] : forward.slice(0, -1));
+      setBack(by === -1 ? back.slice(0, -1) : [...back, from]);
+      setForward(by === -1 ? [...forward, from] : forward.slice(0, -1));
     }
   };
 
@@ -128,6 +207,7 @@ export const useNavigation = controller(function useNavigation(
       } else {
         view.cancelRestore?.();
       }
+      waiting.current = undefined;
       setSearch(value);
     },
   };

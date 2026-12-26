@@ -129,7 +129,9 @@ export const Files: FC<FilesProps> = props => {
               <FilesTable
                 path={path}
                 title={title}
+                snapshot={snapshot}
                 rows={rows}
+                byName={byName}
                 selected={shown}
                 sort={sort}
                 emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import { mkdir, mkdtemp, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -20,6 +22,8 @@ await build({
     contents: `export { FilesTable } from "./src/filesTable.tsx";
       export { Files } from "./src/files.tsx";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { FolderCache } from "./src/folderCache.ts";
+      export { useVisiblePictures } from "./src/useVisiblePictures.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { startFiles } from "./src/startFiles.tsx";
@@ -27,7 +31,7 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FILES_KEYMAP, Open } from "./src/commands.ts";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
-      export { native } from "@rouge-kit/react";
+      export { Fakes, fake, realOf, useDisplayScale, native } from "@rouge-kit/react";
       export { Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -44,6 +48,7 @@ await build({
 const {
   Files, FilesTable, FilesToolbar, FolderCacheContext, FilesWindowContext, FILES_KEYMAP, Open,
   CommandRegistry, CommandWindow, Table, startFiles, FilesWindows, LiveDb, native,
+  FolderCache, Fakes, fake, realOf, useDisplayScale, useVisiblePictures,
 } = await import(pathToFileURL(bundle).href);
 
 test("Browse Home offers Open on directory rows and only for one selected folder", async t => {
@@ -103,6 +108,8 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await mkdir(join(home, "Study"));
   await writeFile(join(home, "Readme.txt"), "");
   await writeFile(join(home, "Study/Marker.txt"), "");
+  await writeFile(join(home, "Card.png"), "");
+  const attempt = t.mock.method(FolderCache.prototype, "readThumbnail", async () => undefined);
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
   const replies = [];
@@ -143,6 +150,14 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
   const id = row("Readme.txt")[1];
+  assert.equal(attempt.mock.callCount(), 0);
+  send({ t: "range", id, first: 0, last: 3 });
+  await until(() => attempt.mock.callCount());
+  assert.equal(attempt.mock.callCount(), 1);
+  const [{ this: cache, arguments: [path, entry] }] = attempt.mock.calls;
+  assert.equal(path, "");
+  assert.equal(entry.name, "Card.png");
+  assert.ok(cache.get(path).entries.includes(entry));
   send({ t: "row", id, key: "Readme.txt", action: 0 });
   await until(() => row("Readme.txt")[4].some(item => item.key === "Readme.txt" && item.isSelected));
   // Table's named Open follows the press and selects before opening.
@@ -213,4 +228,164 @@ test("Open refuses a displayed directory while its parent listing is stale or re
   await act(() => { assert.equal(registry.invoke(Open), true); });
   assert.equal(browser.get().path, "Project/Pictures");
   assert.equal(toolbar().canGoBack, true);
+  await act(() => toolbar().onStep(-1));
+  assert.deepEqual(browser.get().selected, ["Pictures"]);
+
+  // A file replacing the selected directory loses the highlight. Changing
+  // back to a directory must not enable Open without a new selection.
+  current = { entries: [{ name: "Pictures", kind: "file" }] };
+  await act(() => notify());
+  assert.deepEqual(table().selected, []);
+  current = original;
+  await act(() => notify());
+  await act(() => { assert.equal(registry.invoke(Open), false); });
+  assert.equal(browser.get().path, "Project");
+  assert.deepEqual(browser.get().selected, []);
+  await act(() => browser.update({ selected: ["Pictures"] }));
+  await act(() => { assert.equal(registry.invoke(Open), true); });
+  assert.equal(browser.get().path, "Project/Pictures");
+  assert.equal(toolbar().canGoBack, true);
+});
+
+test("the List loads only visible pictures and retires a size, replacement and visit with the same name", async t => {
+  const home = await mkdtemp(join(dir, "photos-"));
+  const name = "A.jpg";
+  const sub = join(home, "Study");
+  await mkdir(sub);
+  for (const key of [name, "B.png", "C.avif", "Note.pdf", "Web.gif"]) await writeFile(join(home, key), key);
+  await writeFile(join(sub, name), "study");
+  const study = (await stat(sub)).ino;
+
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.mock.method(native, "publishCommands", () => {});
+  let changed;
+  t.mock.method(fs, "watch", (_, options, receive) => {
+    changed ??= receive;
+    return { close() {}, on() {} };
+  });
+  syncBuiltinESMExports();
+  const files = [];
+  const cache = new FolderCache(home, undefined, async (parent, key) => {
+    const base = (await parent.stat()).ino === study ? sub : home;
+    const file = await open(join(base, key), "r");
+    files.push(file);
+    return { kind: "opened", file, facts: await file.stat({ bigint: true }) };
+  });
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  let scale = 1, tree;
+  const calls = [];
+  // Only the decoder is controlled after the source has been opened.
+  const read = request => {
+    const work = Promise.withResolvers();
+    calls.push({ ...request, finish: work.resolve });
+    return work.promise;
+  };
+  const fakes = [
+    fake(useDisplayScale, () => scale),
+    fake(useVisiblePictures, (source, options, ...rest) =>
+      realOf(useVisiblePictures)(source, { ...options, read }, ...rest)),
+  ];
+  const show = () => createElement(Fakes, { fakes },
+    createElement(FolderCacheContext.Provider, { value: cache },
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+  const list = () => tree.root.find(node => node.type === "tlist" && node.props.testID === "files-table-list").props;
+  const row = key => list().items.find(item => item.key === key);
+  const until = async ready => {
+    for (let n = 0; !ready() && n < 200; n++) await act(async () => { await delay(10); });
+    assert.ok(ready());
+  };
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    for (const call of calls) call.finish({ kind: "canceled" });
+    browser.finish("closed");
+    cache.close();
+    db.raw.close();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    await until(() => files.every(file => file.fd === -1));
+  });
+  await cache.preload("");
+  await act(() => { tree = create(show()); });
+  assert.equal(list().estimate, 24);
+  const icon = row(name).g0;
+  assert.ok(icon);
+  assert.equal(row(name).p0, null);
+  assert.equal(files.length, 0);
+
+  // The directory and first image are visible. No offscreen row opens.
+  await act(() => list().onRange(0, 2));
+  await until(() => calls.length === 1);
+  assert.equal(await calls[0].file.readFile("utf8"), name);
+  assert.deepEqual(calls[0].size, { width: 16, height: 16 });
+  assert.equal(calls[0].fit, "contain");
+  assert.equal(calls[0].isBackground, true);
+  assert.equal(row(name).g0, icon);
+  assert.equal(row(name).p0, null);
+  const first = { release: t.mock.fn() };
+  calls[0].finish({ kind: "picture", image: first });
+  await until(() => row(name).p0 === first);
+  assert.equal(calls.length, 1);
+
+  await act(async () => {
+    await writeFile(join(home, "new"), "replacement");
+    await rename(join(home, "new"), join(home, name));
+    changed("rename", name);
+    await cache.preload("");
+  });
+  assert.equal(row(name).p0, null);
+  await until(() => calls.length === 2);
+  assert.equal(await calls[1].file.readFile("utf8"), "replacement");
+  await act(() => { scale = 1.51; tree.update(show()); });
+  assert.equal(calls[1].signal.aborted, true);
+  await until(() => calls.length === 3);
+  assert.deepEqual(calls[2].size, { width: 25, height: 25 });
+  await cache.preload("Study");
+  await act(() => browser.update({ path: "Study" }));
+  assert.equal(calls[2].signal.aborted, true);
+  assert.equal(row(name).p0, null);
+  // Both background slots remain occupied until their readers settle.
+  assert.equal(calls.length, 3);
+  const late = { release: t.mock.fn() };
+  calls[1].finish({ kind: "picture", image: late });
+  await until(() => calls.length === 4);
+  assert.equal(late.release.mock.callCount(), 1);
+  assert.equal(await calls[3].file.readFile("utf8"), "study");
+  const current = { release: t.mock.fn() };
+  calls[3].finish({ kind: "picture", image: current });
+  await until(() => row(name).p0 === current);
+  calls[2].finish({ kind: "damaged" });
+  await until(() => files.every(file => file.fd === -1));
+  assert.equal(row(name).p0, current);
+
+  await act(() => { scale = 2; tree.update(show()); });
+  assert.equal(row(name).p0, null);
+  await until(() => calls.length === 5);
+  assert.deepEqual(calls[4].size, { width: 32, height: 32 });
+  calls[4].finish({ kind: "damaged" });
+  await until(() => files.every(file => file.fd === -1));
+  assert.equal(row(name).p0, null);
+  assert.equal(row(name).g0, icon);
+  assert.equal(calls.length, 5);
+
+  await act(() => browser.update({ path: "" }));
+  await until(() => calls.length === 6);
+  const returned = { release: t.mock.fn() };
+  calls[5].finish({ kind: "picture", image: returned });
+  await until(() => row(name).p0 === returned);
+  // Table includes the preceding row. Neither the PDF nor GIF is decoded.
+  await act(() => list().onRange(5, 6));
+  assert.equal(row(name).p0, null);
+  assert.equal(calls.length, 6);
+  assert.equal(returned.release.mock.callCount(), 0);
+  await act(() => list().onRange(0, 2));
+  await until(() => calls.length === 7);
+  await act(() => tree.unmount());
+  tree = undefined;
+  assert.equal(calls[6].signal.aborted, true);
+  const retired = { release: t.mock.fn() };
+  calls[6].finish({ kind: "picture", image: retired });
+  await until(() => retired.release.mock.callCount() === 1);
+  assert.ok(files.every(file => file.fd === -1));
 });

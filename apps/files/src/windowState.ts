@@ -152,10 +152,11 @@ export class FilesWindows {
     // Keep the original names on disk if the folder is offline. They
     // must never reach the view until each item has been confirmed.
     const initial = saved();
+    let maskedSelection = initial;
     // Sorting changes the snapshot, but not which names the proof covers.
-    const sameSelection = (state: WindowState) => state.path === initial.path
-      && state.selected.length === initial.selected.length
-      && state.selected.every((name, index) => initial.selected[index] === name);
+    const sameSelection = (state: WindowState) => state.path === maskedSelection.path
+      && state.selected.length === maskedSelection.selected.length
+      && state.selected.every((name, index) => maskedSelection.selected[index] === name);
     let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
     let shown: WindowState | undefined;
     let last: WindowState | undefined;
@@ -341,6 +342,17 @@ export class FilesWindows {
       get isOpen() { return !closed.aborted; },
       closed,
       get,
+      // A listing refresh can narrow this visit without saving a new choice.
+      // Keep the original identities, even for replacements still highlighted.
+      retainSelection(state: WindowState, names: ReadonlySet<string>) {
+        if (closed.aborted || get() !== state) return;
+        const retained = state.selected.filter(name => names.has(name));
+        if (retained.length === state.selected.length) return;
+        maskedSelection = saved();
+        visible = retained;
+        shown = undefined;
+        tellReaders(listeners);
+      },
       cancelRestore() {
         if (visible) pending.abort();
       },

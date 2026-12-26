@@ -5,6 +5,7 @@ import type { FilesWindows, WindowState } from "./windowState.ts";
 export interface WindowStateController {
   readonly state: WindowState;
   readonly get: () => WindowState | undefined;
+  readonly retainSelection?: (state: WindowState, names: ReadonlySet<string>) => void;
   readonly cancelRestore?: () => void;
   readonly update: (change: Partial<WindowState>) => void;
 }
@@ -17,5 +18,8 @@ export const useWindowState = controller(function useWindowState(): WindowStateC
     throw new Error("Files requires a window");
   }
   const state = useSyncExternalStore(window.subscribe, window.get);
-  return { state, get: window.get, cancelRestore: window.cancelRestore, update: window.update };
+  return {
+    state, get: window.get, retainSelection: window.retainSelection,
+    cancelRestore: window.cancelRestore, update: window.update,
+  };
 });
