@@ -65,6 +65,37 @@ for path in files:
     if path not in named:
         failed.append(f"{path} is a license or notice file that no line of settings-notices.toml names")
 
+# The index of license texts that the elements give what brings none (os/files/license-texts).
+TEXTS = os.path.join(root, "os", "files", "license-texts")
+with open(os.path.join(TEXTS, "index")) as f:
+    index = [row.split("|") for row in f.read().splitlines() if row and not row.startswith("#")]
+locked, sources = set(), {}
+for p in locks:
+    if p["ships"] and p["lock"].endswith("Cargo.lock") and os.path.isfile(os.path.join(root, p["lock"])):
+        with open(os.path.join(root, p["lock"]), "rb") as f:
+            for c in tomllib.load(f)["package"]:
+                locked.add((c["name"], c["version"]))
+                if c.get("source", "").startswith("git+"):
+                    url, _, commit = c["source"][4:].partition("#")
+                    sources.setdefault(url.partition("?")[0], set()).add(commit)
+names = {name for name, _ in locked}
+for row in index:
+    kind = row[0]
+    if kind == "crate" and (row[1], row[2]) not in locked:
+        failed.append(f"license texts: {row[1]} {row[2]} has a line and no lock of what ships holds it")
+    if kind in ("source", "part"):
+        url, commit = row[1:3] if kind == "source" else row[2:4]
+        if sources.get(url) != {commit}:
+            failed.append(f"license texts: {url} is read at {commit}, and the locks hold {', '.join(sorted(sources.get(url, []))) or 'no such source'}: read its notices again")
+    if kind in ("crate", "source", "part"):
+        for license in row[3 if kind != "part" else 4].split(" OR "):
+            if not there(f"os/files/license-texts/texts/{license}"):
+                failed.append(f"license texts: there is no text for {license}")
+    if kind == "below" and row[1] not in names:
+        failed.append(f"license texts: {row[1]} has a line and no lock of what ships holds it")
+    if kind == "protocol" and not there(row[1]):
+        failed.append(f"license texts: names {row[1]}, which is not in the repository")
+
 # The lock files.
 in_repository = {p for p in tracked if os.path.basename(p) in ("Cargo.lock", "package-lock.json")}
 for lock in sorted(in_repository - {p["lock"] for p in locks}):
@@ -114,6 +145,36 @@ for lock in [] if files_only else locks:
             print(f"{lock['lock']}\t{name}\t{version}\t{license}")
         if not has_allowed_choice(license) and (name, license) not in exceptions:
             failed.append(f"{lock['lock']}: {name} {version}: {license or 'no license field'} is not in the allowed set")
+
+
+
+def unnamed_in_the_fork():
+    """Crates of our renderer fork whose sources name another project and which no line names."""
+    meta = subprocess.run(["cargo", "metadata", "--manifest-path", os.path.join(root, "kit", "Cargo.toml"), "--locked",
+                           "--format-version", "1"], capture_output=True, text=True)
+    if meta.returncode:
+        failed.append(f"cargo metadata failed: {meta.stderr.strip().splitlines()[-1]}")
+        return
+    built = {name for name, _ in packages(next(p for p in locks if p["lock"] == "kit/Cargo.lock"))}
+    covered = {crate for line in notices for crate in line.get("crates", [])}
+    head = re.compile(r"^//!?\s.*(SPDX-License-Identifier|[Dd]erived from .* under the .* license)")
+    for p in json.loads(meta.stdout)["packages"]:
+        if "github.com/rougeos/rune" not in (p["source"] or "") or p["name"] not in built or p["name"] in covered:
+            continue
+        for folder, inner, files in os.walk(os.path.dirname(p["manifest_path"])):
+            inner[:] = [x for x in inner if x not in ("target", "tests", "examples", "benches")]
+            for file in files:
+                path = os.path.join(folder, file)
+                if re.match(r"(?i)third.?party", file):
+                    failed.append(f"{p['name']} holds {file} and no line of settings-notices.toml names the crate")
+                elif file.endswith(".rs"):
+                    with open(path, errors="replace") as f:
+                        if any(head.match(row) for row in f.read().splitlines()[:15]):
+                            failed.append(f"{p['name']}: {file} says its code is from elsewhere and no line names the crate")
+
+
+if not files_only and not under:
+    unnamed_in_the_fork()
 
 if not listing:
     for line in told:

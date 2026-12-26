@@ -11,6 +11,7 @@
 #   undecided  true: no decision allows it yet; the check says so and does not fail
 #   image      what the image does not carry yet, and the task for it
 #   ships      false: not in anything we ship (kept here because its text is in the repository)
+#   crates     the crates of our renderer fork that hold it, where their sources name another project
 
 # The framework and the desktop.
 
@@ -125,6 +126,7 @@ image = "not yet: T1738"
 
 [[notice]]
 name = "Unicode character data, as tables in the renderer"
+crates = ["rune-unicode", "rune-font"]
 license = "Unicode-3.0"
 used = "inside the native module"
 keeper = "kit"
@@ -174,6 +176,59 @@ files = [
     "desktop/compositor/src/state.rs",
     "desktop/compositor/src/udev.rs",
 ]
+
+[[notice]]
+name = "AccessKit, the code the renderer's accessibility comes from"
+license = "MIT OR Apache-2.0"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
+crates = ["rune-a11y"]
+image = "not yet: T1738"
+
+[[notice]]
+name = "Chromium's accessibility roles, by way of AccessKit"
+license = "BSD-3-Clause"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
+crates = ["rune-a11y"]
+image = "not yet: T1738"
+
+[[notice]]
+name = "kurbo's geometry, in the renderer's accessibility"
+license = "MIT OR Apache-2.0"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the crate rune-a11y's THIRD_PARTY_NOTICES.md"
+crates = ["rune-a11y"]
+image = "not yet: T1738"
+
+[[notice]]
+name = "Skia and tiny-skia-path, the path strokes of the renderer"
+license = "BSD-3-Clause"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the crate rune-svg's LICENSE-BSD-3-CLAUSE, which the image carries"
+crates = ["rune-svg"]
+
+[[notice]]
+name = "X11 keysym values (X.Org) and libxkbcommon's table"
+license = "MIT"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the heads of rune-xkb's keysyms.rs and keysym_utf.rs"
+crates = ["rune-xkb"]
+image = "not yet: T1738"
+
+[[notice]]
+name = "xkeysym's names and helpers, in the renderer's keysyms"
+license = "MIT OR Apache-2.0 OR Zlib"
+used = "inside the native module"
+keeper = "kit"
+elsewhere = "the head of rune-xkb's keysyms.rs"
+crates = ["rune-xkb"]
+image = "not yet: T1738"
 
 [[notice]]
 name = "Google Books Ngram word frequencies (English, German)"
