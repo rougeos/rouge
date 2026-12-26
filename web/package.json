@@ -11,6 +11,8 @@
     "preview": "vite preview",
     "typecheck": "npm run generate:rfds && tsc --noEmit",
     "check:tokens": "node scripts/check-tokens.mjs",
+    "check:shots": "node scripts/check-shots.mjs",
+    "shots:generate": "node scripts/generate-shots.mjs",
     "deploy": "wrangler deploy"
   },
   "dependencies": {
