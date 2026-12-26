@@ -109,6 +109,8 @@ export function dataOf(row: NoticeRow): NoticeData {
 export function createNotices(store: Store, now: () => number): Notices {
   const listeners = new Set<() => void>();
   let banners: readonly number[] = [];
+  // The critical notices whose banner the lock took or held back: it comes once the screen is open.
+  let waiting: readonly number[] = [];
   let isLocked = false;
   let isColumnOpen = false;
 
@@ -124,6 +126,7 @@ export function createNotices(store: Store, now: () => number): Notices {
   };
   const clear = (ids: readonly number[]) => {
     ids.forEach(id => store.remove("notices", id));
+    waiting = waiting.filter(id => !ids.includes(id));
     show(banners.filter(id => !ids.includes(id)));
   };
   /** The notices past their age go; then, past the limits, the oldest. */
@@ -136,13 +139,21 @@ export function createNotices(store: Store, now: () => number): Notices {
         const ofApp = (perApp.get(row.app) ?? 0) + 1;
         perApp.set(row.app, ofApp);
         inAll += 1;
-        return row.posted <= now() - KEPT_MS || ofApp > KEPT_AN_APP || inAll > KEPT_IN_ALL;
+        // Age takes only what was seen: a clock that is set right after a start in the past would
+        // else make a new notice a week old, and gone before anyone saw it.
+        return (row.isSeen === 1 && row.posted <= now() - KEPT_MS) || ofApp > KEPT_AN_APP || inAll > KEPT_IN_ALL;
       })
       .map(row => row.id));
   };
 
   const banner = (row: NoticeRow) => {
-    if (isLocked || isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
+    if (isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
+      return;
+    }
+    if (isLocked) {
+      if (CRITICAL.has(row.kind)) {
+        waiting = [row.id, ...waiting.filter(id => id !== row.id)];
+      }
       return;
     }
     const next = [row.id, ...banners.filter(id => id !== row.id)];
@@ -157,7 +168,12 @@ export function createNotices(store: Store, now: () => number): Notices {
 
   const post = (kind: NoticeKind, app: string, data: NoticeData, isQuiet = false) => {
     const old = find(kind, app);
-    const id = old?.id ?? rows().reduce((most, row) => Math.max(most, row.id), 0) + 1;
+    // No id is used twice in one file: a notice that was removed may still be a banner's on its way out.
+    const last = Math.max(Number(store.get("told", "lastId")?.value ?? 0), ...rows().map(row => row.id));
+    const id = old?.id ?? last + 1;
+    if (!old) {
+      store.put("told", { id: "lastId", value: `${id}` });
+    }
     const row: NoticeRow = { id, kind, app, appKey: "", data: JSON.stringify(data), posted: now(), isSeen: 0 };
     store.put("notices", row);
     prune();
@@ -246,9 +262,16 @@ export function createNotices(store: Store, now: () => number): Notices {
       }
     },
     setLocked: locked => {
+      if (locked === isLocked) {
+        return;
+      }
       isLocked = locked;
       if (locked) {
+        waiting = banners.filter(id => CRITICAL.has(rows().find(row => row.id === id)?.kind ?? null));
         show([]);
+      } else {
+        show(waiting.slice(0, BANNERS_AT_ONCE));
+        waiting = [];
       }
     },
     setColumnOpen: isOpen => {
@@ -258,6 +281,8 @@ export function createNotices(store: Store, now: () => number): Notices {
       isColumnOpen = isOpen;
       if (isOpen) {
         show([]);
+        // Behind a lock the column shows nobody anything.
+        waiting = isLocked ? waiting : [];
         prune();
       } else {
         // What the column showed has been seen. Nothing is shown, or seen, behind a lock.

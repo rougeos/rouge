@@ -35,6 +35,8 @@ function follow<T>(source: Source<T>, use: (value: T) => void): () => void {
 
 async function start(): Promise<Notices> {
   const shown = new LiveDb(openSqliteSync(":memory:"));
+  // The live queries have one database a process, and in the desktop's one program this is it: a
+  // part that wants another database must change that first, not take this place.
   // Before the first wait: a part that asks for the notices may query them in the same render. The
   // store makes its tables before it waits, too.
   setDb(shown);
@@ -77,15 +79,24 @@ async function start(): Promise<Notices> {
   ends();
   follow(storage.report, notices.storage);
   follow(power.battery, notices.battery);
-  const stop = watch(said.session, () => {
+  // Read once. `watch` may call before it has returned, so the helper is let go from both places.
+  let isSaid = false;
+  let stop: (() => void) | undefined;
+  const read = () => {
     const now = current(said.session);
-    if (now.kind !== "unknown") {
+    if (!isSaid && now.kind !== "unknown") {
+      isSaid = true;
       if (now.kind === "value") {
         notices.session(now.value);
       }
-      stop();
     }
-  });
+    if (isSaid) {
+      stop?.();
+      stop = undefined;
+    }
+  };
+  stop = watch(said.session, read);
+  read();
 
   return notices;
 }

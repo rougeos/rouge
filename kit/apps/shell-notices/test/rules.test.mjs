@@ -206,7 +206,7 @@ test("Do Not Disturb holds back all but the critical", async () => {
   assert.equal(banners()[0], "appQuit");
 });
 
-test("locked: no banner, then or after, and nothing is seen", async () => {
+test("locked: no banner while it is, and nothing is seen; the critical ones come after", async () => {
   const { notices, rows } = await make();
   notices.runs([fault("a")], anyApp);
   notices.setLocked(true);
@@ -217,8 +217,28 @@ test("locked: no banner, then or after, and nothing is seen", async () => {
   notices.setColumnOpen(false);
   assert.deepEqual(rows().map(row => row.isSeen), [0, 0]);
   notices.setLocked(false);
-  assert.deepEqual(notices.banners(), []);
+  assert.deepEqual(notices.banners(), [rows().find(row => row.kind === "battery").id]);
   assert.equal(rows().length, 2);
+});
+
+test("a critical banner that the lock took comes back, one that was closed does not", async () => {
+  const { notices, banners } = await make();
+  notices.battery(battery());
+  notices.session({ lastChangesLost: true, stamp: "1.0" });
+  notices.expire(notices.banners()[0]);
+  notices.setLocked(true);
+  notices.setLocked(false);
+  assert.deepEqual(banners(), ["battery"]);
+});
+
+test("no id is used twice, also by a program that starts again", async () => {
+  const { notices, store, rows, clock } = await make();
+  notices.runs([fault("a")], anyApp);
+  const [{ id }] = rows();
+  notices.clear([id]);
+  const again = createNotices(store, () => clock.now);
+  again.runs([fault("b")], anyApp);
+  assert.ok(rows()[0].id > id);
 });
 
 test("with the column open a notice goes into the list alone", async () => {
@@ -254,7 +274,11 @@ test("a notice goes with age and past the limits, the oldest first", async () =>
   assert.equal(first.rows().length, 2);
   first.clock.now += 1;
   first.notices.setColumnOpen(true);
-  assert.deepEqual(first.rows().map(row => row.app), ["b"]);
+  assert.equal(first.rows().length, 2, "what nobody saw does not age, whatever the clock says");
+  first.notices.setColumnOpen(false);
+  first.clock.now += KEPT_MS;
+  first.notices.setColumnOpen(true);
+  assert.deepEqual(first.rows(), []);
 
   // Rows such as an app's will be: many of one app, and many apps.
   const put = (id, app) => first.store.put("notices", { id, kind: null, app, appKey: `${id}`, data: "{}", posted: first.clock.now + id, isSeen: 0 });

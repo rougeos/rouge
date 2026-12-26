@@ -263,7 +263,8 @@ def checks(n):
     time.sleep(2)
     after = [b["id"] for b in n.banners()]
     said = json.dumps(d.node("menu-bar-clock"))
-    check("notices.nothing-shows-while-locked", not while_locked and not after and "new notifications" in said, {"locked": while_locked, "after": after, "clock": said})
+    check("notices.nothing-shows-while-locked", not while_locked and "new notifications" in said, {"locked": while_locked, "clock": said})
+    check("notices.a-critical-banner-comes-after-the-unlock", len(after) == 1 and after[0].startswith("banner-battery-"), {"after": after})
     n.open_column()
     check("notices.what-came-while-locked-is-in-the-column", len(n.listed("battery")) == 1, {"rows": [r["id"] for r in n.listed()]})
 

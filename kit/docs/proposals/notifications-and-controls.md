@@ -167,7 +167,8 @@ app shows nothing. The desktop's own notices do not come by the bus at all (sect
 - **After a sign-out or a restart** the notices are still there. A press on one opens its app.
 - **Never written:** a notice that its app marks as passing (`transient`, D 1). It is a banner, in memory only.
 - **While the screen is locked** nothing shows (the owner, T1276) and nothing sounds. After the unlock they are in the
-  column, and do not come as banners.
+  column, and do not come as banners, but for the critical ones: a banner of theirs that the lock took or held back
+  comes then, since a critical notice stays until it is answered.
 
 ## 7. The crop
 

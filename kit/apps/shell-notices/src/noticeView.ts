@@ -32,10 +32,15 @@ export interface NoticeView {
 // Words.
 //
 
-/** The hour it came, or the day where that was not today. A notice is kept a week, so a day's name
- *  says which. No "now" or "5 minutes ago", which would need a clock that runs. */
+/** The hour it came; where that was not today, the day's name, and past six days (a notice not yet
+ *  seen stays) the date. No "now" or "5 minutes ago", which would need a clock that runs. */
 function timeOf(posted: number, now: number): Text {
   const then = new Date(posted);
+  if (now - posted >= 6 * 24 * 60 * 60_000) {
+    const date = then.getDate();
+    const month = select(`${then.getMonth()}`, { "0": "Jan", "1": "Feb", "2": "Mar", "3": "Apr", "4": "May", "5": "Jun", "6": "Jul", "7": "Aug", "8": "Sep", "9": "Oct", "10": "Nov", other: "Dec" });
+    return t`${month} ${date}`;
+  }
   if (then.toDateString() !== new Date(now).toDateString()) {
     return select(`${then.getDay()}`, { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", other: "Sat" });
   }
