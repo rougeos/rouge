@@ -24,6 +24,8 @@
 //!                                                N set_corner_radius(N % 33) without a commit
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
 //!   states                                       the last configure: "states max M full F size W H"
+//!   resizing                                     "resizing R": whether the last toplevel configure said so
+//!   layers-closed                                "closed N": the layer surfaces told `closed`
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
 //!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
 //!                                                pixel this word as it is (argb: premultiplied by the caller)
@@ -518,6 +520,8 @@ struct State {
     last_configure: Option<(XdgSurface, u32)>,
     /// The last toplevel configure's maximized and fullscreen states.
     last_states: (bool, bool),
+    is_resizing: bool,
+    layers_closed: u32,
     /// A cursor of our own (`cursor`), set at each pointer enter.
     cursor: Option<WlSurface>,
     /// A standard shape asked by name (`cursor-shape`), set at each pointer
@@ -2759,6 +2763,14 @@ fn main() {
                 }
                 format!("done {}", cx.state.done - before)
             }
+            ["resizing"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("resizing {}", cx.state.is_resizing as u8)
+            }
+            ["layers-closed"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("closed {}", cx.state.layers_closed)
+            }
             ["serial"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("serial {}", cx.state.input_serial)
@@ -4478,9 +4490,13 @@ impl Dispatch<ExtIdleNotificationV1, ()> for State {
 
 impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     fn event(st: &mut Self, ls: &ZwlrLayerSurfaceV1, ev: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let zwlr_layer_surface_v1::Event::Configure { serial, width, height } = ev {
-            ls.ack_configure(serial);
-            st.layer_size = Some((width, height));
+        match ev {
+            zwlr_layer_surface_v1::Event::Configure { serial, width, height } => {
+                ls.ack_configure(serial);
+                st.layer_size = Some((width, height));
+            }
+            zwlr_layer_surface_v1::Event::Closed => st.layers_closed += 1,
+            _ => {}
         }
     }
 }
@@ -4708,6 +4724,7 @@ impl Dispatch<XdgToplevel, ()> for State {
                 let has = |v: u32| states.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == v);
                 // xdg_toplevel.state: maximized 1, fullscreen 2, activated 4.
                 st.last_states = (has(1), has(2));
+                st.is_resizing = has(3);
                 if has(4) != st.activated {
                     st.activated = has(4);
                     st.note(if has(4) { "active" } else { "inactive" });

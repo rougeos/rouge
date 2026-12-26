@@ -25952,6 +25952,188 @@ def held_pictures(renderer, target, work):
         stop(comp, log)
 
 
+def screens_go(renderer, target, work):
+    """Screens that go (T985, step 2): their windows, layer surfaces, pointer and grabs, the
+    lock, and the last one."""
+    rt = os.path.join(work, renderer + "-screens-go")
+    os.mkdir(rt, 0o700)
+    probe_bin = os.path.join(target, "examples", "probe-client")
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-screens-go", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--no-shell-folders", "--shell", f"{probe_bin} --connect {sock}"))
+    probes, shell = [], None
+    say = lambda ok, what: check(ok, f"{renderer}: {what} (screens go)")
+
+    def asked(command, **words):
+        r = ask(ctl, {"cmd": command, **words}, timeout=30)
+        time.sleep(0.3)
+        return r
+
+    def done(command, **words):
+        r = asked(command, **words)
+        assert r["ok"], (command, words, r)
+        return r
+
+    windows = lambda: ask(ctl, {"cmd": "windows"})["windows"]
+    sized = lambda width: next((w for w in windows() if w["width"] == width), None)
+    outputs = lambda: [(o["name"], o["usable"]) for o in ask(ctl, {"cmd": "scale"})["outputs"]]
+    pic = lambda output=None: png_rgba(ask(ctl, {"cmd": "picture", **({"output": output} if output else {})})["png"])
+    inside = lambda w, x0, width: x0 <= w["x"] and w["x"] + w["width"] <= x0 + width
+    motion = lambda x, y: done("test_motion", x=x, y=y)
+    button = lambda x, y, state: done("test_button", x=x, y=y, state=state)
+
+    def opened(size, rgb):
+        probes.append(Probe(target, cenv))
+        probes[-1](f"toplevel {size} {rgb}")
+        return probes[-1]
+
+    def dragged_to(p, width, x, y):
+        w = sized(width)
+        button(w["x"] + 40, w["y"] + 30, "press")
+        p("serial")
+        p("move")
+        motion(x, y)
+        button(x, y, "release")
+
+    try:
+        shell = ShellProbe(listener)
+        done("test_screen_add", width=800, height=600)
+        a, b, c = opened("200 150", "3355aa"), opened("300 200", "aa3355"), opened("100 80", "33aa55")
+        dragged_to(b, 300, 900, 100)
+        dragged_to(c, 100, 1300, 400)
+        c("maximize")
+        shell("layer named top 0 20 0000ff anchor=tlr screen=1")
+        shell("layer plain top 0 30 ff0000 anchor=tlr exclusive=30")
+        b0, order = sized(300), [w["id"] for w in windows()]
+        u1, u2 = (o[1] for o in outputs())
+        c("states")
+        b("output-told")
+        motion(800 + 790, 300)
+
+        done("test_screen_remove", output="HEADLESS-2")
+        b1, after = sized(300), [w["id"] for w in windows()]
+        share = lambda w, u: ((w["x"] - u[0]) / (u[2] - w["width"]), (w["y"] - u[1]) / (u[3] - w["height"]))
+        was, now = share(b0, u2), share(b1, outputs()[0][1])
+        say(inside(b1, 0, 800) and all(abs(p - q) < 0.02 for p, q in zip(was, now)) and after == order,
+            f"a window of a screen that goes is on the main one, at the same place in proportion ({was} then {now}), in the same order")
+        states, at = c("states"), sized(100)
+        say(states == "states max 1 full 0 size 800 570" and (at["x"], at["y"]) == (0, 30), f"a maximized one is maximized there: '{states}' at {at['x']},{at['y']}")
+        say(b1["was_on"][0] == "HEADLESS-2" and b1["was_on"][1:] == [b0["x"] - 800, b0["y"]] and sized(200)["was_on"] is None,
+            f"where it was is kept: {b1['was_on']}, and of one that did not move {sized(200)['was_on']}")
+        told = shell("layers-closed"), [o[0] for o in outputs()], b("output-told")
+        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and not told[2].endswith("leave 0"),
+            f"a layer surface that named it is closed, and its windows are told they left it: {told}")
+        pointer = c("pointer")
+        say(pointer.endswith("at 799 270"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
+
+        # The main one goes: the next is the main one, and what named no output goes to it.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        done("test_screen_remove", output="HEADLESS-1")
+        left, red = outputs(), pixel(pic()[2], 5, 5)
+        say(added == "HEADLESS-3" and [o[0] for o in left] == ["HEADLESS-3"] and left[0][1] == [0, 30, 800, 570] and close(red, (255, 0, 0))
+            and shell("layers-closed") == "closed 1" and all(inside(w, 0, 800) for w in windows()) and sized(200)["was_on"][0] == "HEADLESS-1",
+            f"the main screen goes: {added} takes over, with the bar that named none ({left}, {red}), and the windows")
+
+        # A resize under way on a screen that goes.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        w = sized(300)
+        button(w["x"] + 290, w["y"] + 190, "press")
+        b("serial")
+        b("resize 10")
+        motion(w["x"] + 320, w["y"] + 220)
+        mid = b("resizing")
+        done("test_screen_remove", output=added)
+        end, w0 = b("resizing"), sized(300)
+        motion(100, 100)
+        w1 = sized(300)
+        button(100, 100, "release")
+        say(mid == "resizing 1" and end == "resizing 0" and (w0["x"], w0["y"]) == (w1["x"], w1["y"]) and inside(w1, 0, 800),
+            f"a resize under way there ends where the window is fitted: '{mid}' then '{end}', at {w1['x']},{w1['y']} and no more moved")
+
+        # A drag of something under way there goes on.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        a("clipboard")
+        a("accept")
+        w = sized(300)
+        button(w["x"] + 20, w["y"] + 20, "press")
+        b("drag copy")
+        motion(w["x"] + 60, w["y"] + 60)
+        over, dropped = (int(a("dragged").split()[i]) for i in (1, 3))
+        done("test_screen_remove", output=added)
+        cancelled = b("drag-cancelled")
+        t = sized(200)
+        motion(t["x"] + 100, t["y"] + 75)
+        a("heard")
+        button(t["x"] + 100, t["y"] + 75, "release")
+        got = wait_for(lambda: int(a("dragged").split()[3]) == dropped + 1, 3)
+        say(cancelled == "cancelled 0" and got, f"a drag of something goes on and drops on the screen left: '{cancelled}', '{a('dragged')}', from {over} {dropped}")
+
+        # A screen that goes while a window draws on it, with a frame of it on the way.
+        added = done("test_screen_add", width=800, height=600)["output"]
+        dragged_to(b, 300, 900, 100)
+        b.p.stdin.write("damages 1 16 32 1000000\n")
+        b.p.stdin.flush()
+        time.sleep(0.3)
+        done("test_screen_remove", output=added)
+        time.sleep(1.2)
+        n0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+        time.sleep(0.5)
+        n = ask(ctl, {"cmd": "frames"})["frames"]["drawn"] - n0
+        say(comp.poll() is None and n >= 20, f"a screen goes while a window draws on it: it goes on drawing on the one left, {n} frames in half a second")
+        b.p.kill()
+        probes.remove(b)
+        b.close()
+
+        # A screen that comes and goes while locked.
+        done("lock")
+        wait_for(lambda: lock_state(ctl)["shown"], 4)
+        added = done("test_screen_add", width=800, height=600)["output"]
+        done("test_screen_remove", output=added)
+        state = lock_state(ctl)
+        say(state["stage"] == "locked" and state["shown"] and beside_cover(pic()[2]) is None, f"a screen comes and goes while locked: {state['stage']}, said {state['shown']}")
+        done("unlock")
+        stage_is(ctl, "open")
+
+        # The last screen: apps are not told, nothing is drawn, and the next takes its place.
+        w = sized(200)
+        button(w["x"] + 50, w["y"] + 50, "press")
+        a("popup 40 40 ff0000 grab last")
+        button(w["x"] + 50, w["y"] + 50, "release")
+        a("output-told")
+        name = outputs()[0][0]
+        done("test_screen_remove", output=name)
+        menu = a("popup-done")
+        refused = asked("picture"), asked("bench", frames=1), asked("test_screen_remove", output=name)
+        say([r.get("error") for r in refused] == ["there is no screen"] * 3 and menu.startswith("done 1") and [o[0] for o in outputs()] == [name],
+            f"the last screen goes: its menu closes ('{menu}'), and a picture, a bench and another removal are refused: {[r.get('error') for r in refused]}")
+        slow = len(json.loads(a("pace 2500 0", 30))["told"])
+        done("lock")
+        locked = bool(wait_for(lambda: lock_state(ctl)["shown"], 4))
+        done("unlock")
+        stage_is(ctl, "open")
+        say(2 <= slow <= 5 and locked, f"with no screen a window is still told it may draw, slowly ({slow} times in 2.5 s), and a locked session is said locked: {locked}")
+        back = done("test_screen_add", width=1000, height=700)["output"]
+        time.sleep(0.3)
+        told, size = a("output-told"), pic()[:2]
+        m = sized(100)
+        states = c("states")
+        say(back == name and told.endswith("leave 0") and size == (1000, 700) and states == "states max 1 full 0 size 1000 670" and (m["x"], m["y"]) == (0, 30),
+            f"the next takes its place and name, with its own size, and apps were never without one: {back}, '{told}', {size}, '{states}'")
+    finally:
+        for p in probes:
+            p.p.kill()
+            p.close()
+        if shell:
+            shell.close()
+        listener.close()
+        stop(comp, log)
+
+
 def shard_of(units, spec):
     """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
     pair is put in exactly one part: the longest first, each into the part
@@ -25992,7 +26174,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures]
+    steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, fills, popup_exit, lock_table, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

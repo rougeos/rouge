@@ -61,7 +61,7 @@ use crate::screens::ScreenId;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
-const FRAME_THROTTLE: Duration = Duration::from_secs(1);
+pub(crate) const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
 /// When a surface's frame callbacks were last sent (time since start).
 #[derive(Clone, Copy)]
@@ -2498,6 +2498,9 @@ impl Comp {
         }
         self.screens[screen].render_queued = true;
         self.handle.insert_idle(move |state| {
+            if !state.screens.has(screen) {
+                return;
+            }
             state.screens[screen].render_queued = false;
             if state.screens[screen].dirty {
                 state.render(screen);
@@ -2516,6 +2519,9 @@ impl Comp {
         let ok = self
             .handle
             .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if !state.screens.has(screen) {
+                    return TimeoutAction::Drop;
+                }
                 state.screens[screen].render_queued = false;
                 if state.screens[screen].dirty {
                     state.render(screen);
@@ -2528,6 +2534,9 @@ impl Comp {
     }
 
     pub fn render(&mut self, screen: ScreenId) {
+        if self.screens[screen].is_dark {
+            return;
+        }
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
         let frame = self.frame_duration(screen);
@@ -2572,6 +2581,9 @@ impl Comp {
             self.screens[screen].material_timer = self
                 .handle
                 .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
                     state.screens[screen].material_timer = false;
                     state.schedule_redraw_on(screen.bit());
                     TimeoutAction::Drop
@@ -2666,6 +2678,9 @@ impl Comp {
             self.screens[screen].pace_timer = self
                 .handle
                 .insert_source(Timer::from_deadline(at), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
                     state.screens[screen].pace_timer = false;
                     state.screens[screen].frames.pace_wakes += 1;
                     if state.screens[screen].dirty {
@@ -2682,13 +2697,58 @@ impl Comp {
         !self.screens[screen].pace_timer
     }
 
+    /// The screen that went is in no surface's set of those that show it through a blur alone.
+    pub fn forget_seen_through(&mut self, screen: ScreenId) {
+        let forget = |_: &WlSurface, states: &SurfaceData| {
+            if let Some(s) = states.data_map.get::<SeenThrough>() {
+                s.0.set(s.0.get() & !screen.bit());
+            }
+        };
+        for w in self.space.elements().chain(self.unmapped.iter()) {
+            w.with_surfaces(forget);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(forget);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, forget);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, forget);
+        }
+    }
+
+    /// With no screen: every frame a surface asked for is answered, so that none waits for ever.
+    pub fn answer_frames(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed().as_millis() as u32;
+        let answer = |_: &WlSurface, states: &SurfaceData| {
+            for cb in states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.drain(..) {
+                cb.done(time);
+            }
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(answer);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(answer);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, answer);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, answer);
+        }
+    }
+
     /// How long the pass that began at `began` took, the card's work included: known as the card
     /// signals its fence, or now without one.
     pub fn pass_took(&mut self, screen: ScreenId, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
         let is_told = fence.is_some_and(|fd| {
             let done = Generic::new(fd, Interest::READ, Mode::OneShot);
             let added = self.handle.insert_source(done, move |_, _, state| {
-                state.pass_done(screen, began);
+                if state.screens.has(screen) {
+                    state.pass_done(screen, began);
+                }
                 Ok(PostAction::Remove)
             });
             added.is_ok()
@@ -2880,6 +2940,9 @@ impl Comp {
         }
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
         match self.handle.insert_source(Timer::from_duration(wait), move |_, _, state| {
+            if !state.screens.has(screen) {
+                return TimeoutAction::Drop;
+            }
             state.screens[screen].overdue_timer = None;
             state.screens[screen].frames.overdue_wakes += 1;
             state.send_frame_callbacks(screen);

@@ -328,6 +328,14 @@ impl Leaving {
     }
 }
 
+impl Leaving {
+    /// What the screen that goes showed can leave no picture behind.
+    pub fn screen_goes(&mut self, screen: ScreenId) {
+        self.shown.retain(|s| s.screen != screen);
+        self.gone.clear();
+    }
+}
+
 impl Comp {
     /// After each frame: the popups it showed, and where. Only these can leave.
     pub fn popups_shown(&mut self, screen: ScreenId) {

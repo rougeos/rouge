@@ -387,6 +387,8 @@ enum Request {
     /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
     /// (60 Hz) and its scale (1).
     TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
+    /// A headless screen goes (screens.rs); the last one leaves none until the next is added.
+    TestScreenRemove { output: String },
     /// A headless screen's size in pixels and its rate, each as it was where not given.
     TestScreenSet { output: String, width: Option<u32>, height: Option<u32>, refresh: Option<u32> },
     /// A window's shadow piece as the frame asks it (frames.rs,
@@ -1137,6 +1139,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestDrawTime { .. }
             | Request::TestScreenAdd { .. }
             | Request::TestScreenSet { .. }
+            | Request::TestScreenRemove { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1386,6 +1389,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
+        Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| state.remove_screen(screen)) {
+            Ok(()) => json!({"ok": true}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestDrawTime { ms, once } => {
             state.backend.set_draw_time(ms.min(1000), once == Some(true));
             json!({"ok": true})
@@ -1423,7 +1430,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
             json!({"ok": true, "times": state.backend.card_times(set)})
         }
-        Request::Bench { frames, reblur, watched, output } => match named_screen(state, output.as_deref())
+        Request::Bench { frames, reblur, watched, output } => match shown_screen(state, output.as_deref())
             .and_then(|screen| state.bench_frames(screen, frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)))
         {
             Ok(ms) => json!({"ok": true, "ms": ms}),
@@ -1495,7 +1502,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
         Request::Picture { rect, output } => {
-            let screen = match named_screen(state, output.as_deref()) {
+            let screen = match shown_screen(state, output.as_deref()) {
                 Ok(screen) => screen,
                 Err(e) => return (json!({"ok": false, "error": e}), None),
             };
@@ -1573,6 +1580,11 @@ fn scrolling_report(state: &Comp) -> Value {
         "default": {"gain": d.gain, "v_half": d.v_half, "top": d.top, "v_grow": d.v_grow},
         "units": "v_half and v_grow in the input library's units a second (about 10.5 a millimeter of finger travel on a trackpad)",
     })
+}
+
+/// `named_screen`, for what is asked of its picture: there must be a screen.
+fn shown_screen(state: &Comp, name: Option<&str>) -> Result<ScreenId, String> {
+    named_screen(state, name).and_then(|s| if state.screens[s].is_dark { Err("there is no screen".into()) } else { Ok(s) })
 }
 
 /// The screen a command names; unnamed, the main one.
@@ -1661,6 +1673,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
+                "was_on": w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().and_then(|d| d.borrow().was_on.as_ref().map(|(name, at)| json!([name, at.x, at.y]))),
                 "opaque": opaque,
                 "dialog": state.dialog_report(w),
             })
