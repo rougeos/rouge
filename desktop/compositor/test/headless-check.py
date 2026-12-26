@@ -24013,7 +24013,9 @@ def material_shared(renderer, target, work):
         n = next(n for n in windows() if n["id"] == wid)
         for code in (125, 29):
             told("test_key", code=code, state="press")
-        told("test_drag", x=n["x"] + 20, y=n["y"] + 20, to_x=x + 20, to_y=y + 20)
+        told("test_button", x=n["x"] + 20, y=n["y"] + 20, state="press")
+        told("test_motion", x=x + 20, y=y + 20)
+        told("test_button", x=x + 20, y=y + 20, state="release")
         for code in (29, 125):
             told("test_key", code=code, state="release")
         got = next(n for n in windows() if n["id"] == wid)
@@ -24092,7 +24094,7 @@ def material_shared(renderer, target, work):
         counted(False)
         s0, sizes, shared = stats(), set(), []
         for step in range(1, 9):
-            pr(f"material win rects 0 0 {200 - 14 * step} {160 - 12 * step} 0")
+            pr(f"material win rects 0 0 {200 + 16 * step} {160 + 12 * step} 0")
             pr("material win commit")
             time.sleep(0.05)
             frames_of(2)
@@ -24140,9 +24142,14 @@ def material_shared(renderer, target, work):
 
         # 7. The shared steps fail: each on its own in the same frame, told once.
         clean = shot(True)
+        counted(False)
+        s0 = stats()
         told("set_material", on=True, alone=False, fail_share=True)
-        made, st = counted(False)
-        say(st["sharing_off"] and made["pieces"] >= made["blurs"] > 0 and made["failed"] == 0 and shot(False) == clean
+        frames_of(3)
+        st = stats()
+        made = {k: st[k] - s0[k] for k in ("blurs", "pieces", "failed")}
+        # One piece past the blurs: the try that failed, and in that same pass each on its own.
+        say(st["sharing_off"] and made["pieces"] == made["blurs"] + 1 and made["blurs"] >= 9 and made["failed"] == 0 and shot(False) == clean
             and lines("the shared steps could not be drawn") == 1,
             f"the shared steps made to fail: {made}, sharing off {st['sharing_off']}, the same picture, "
             f"said {lines('the shared steps could not be drawn')} time")
