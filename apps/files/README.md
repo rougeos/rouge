@@ -51,7 +51,13 @@ The desktop entry, user unit and manual start all read those defaults.
 
 - Read and watch directory listings under `$HOME/user`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
-  directories without following links. Files does not read file contents.
+  directories without following links. For image thumbnails, Files opens
+  regular files from the listing and passes their handles to the
+  [picture helper](../../os/docs/picture-helper.md) through Kit.
+  JPEG, PNG, AVIF and SVG use the 16 point icon slot in List. The rows
+  appear before decoding. Two background slots serve all listings.
+  If the helper cannot read an image, the file icon stays in place.
+  The browser keeps these thumbnails in memory.
 - The launcher must provide a private data folder (0700) for this app ID.
   Files opens `windows.sqlite` through Kit’s `LiveDb` in `appFolders().data`.
   Kit manages the write-ahead log and its index. Keep all database access
@@ -82,8 +88,14 @@ The desktop entry, user unit and manual start all read those defaults.
 ## Restoring a window
 
 Every new browser gets a fresh `window_key` in `windows.sqlite`. The
-row holds the folder, sort direction, exact selected keys, sidebar state
-and window size. Only a launch with a saved key restores that state.
+row holds the folder, sort direction, exact selected keys, view, sidebar
+state and window size. A new browser copies the last focused browser’s
+view and preferred sidebar width. The first defaults are List and 200
+points. Restoring a saved browser instead keeps its own choices. Opening
+a row in the background does not count as focus.
+
+The store supports all three view names. The installed browser still
+draws List and opens one browser window.
 
 When a window closes explicitly, Files records its desktop placement ID
 and deletes its row in one transaction. The first new window may reuse
@@ -96,7 +108,12 @@ Files supplies the placement ID on the first frame. Restoring an open
 window after a session restart also needs the desktop to return that ID
 and Files to match it to the saved key (T426, T1684).
 
-A saved name can only become a highlight after checking the identity of
+During a visit, a refresh or a trip Back or Forward keeps a highlight
+when the exact name and kind still match. A save that replaces a regular
+file with another can keep the highlight. Actions must check the item
+again before using it.
+
+After a restart, restoring a highlight requires checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
 saved state. An unavailable entry or a replacement stays unselected.
 Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
@@ -105,7 +122,7 @@ or the app quits before capture finishes, the folder and sort order can
 still return without a highlight.
 
 The [window store](src/windowState.ts) upgrades older databases to
-version 6 in one transaction.
+version 7 in one transaction.
 
 | Version | What happens to an existing window |
 | --- | --- |
@@ -114,6 +131,7 @@ version 6 in one transaction.
 | 4 | The window uses the manifest size until a resize is saved for its key. |
 | 5 | The transfer queue gains a separate table for requests, claims, progress and results. Existing windows keep their state. |
 | 6 | Existing rows continue to use their window key as the placement ID. A new row may inherit the last closed placement. |
+| 7 | Existing rows keep their sidebar widths and start in List. Focus identifies the browser whose choices a new window inherits. Closing it retains just those choices. |
 
 An already open v1 connection can still update a row. A trigger clears
 an old selection proof or pending capture if the folder or ordered keys
@@ -122,6 +140,27 @@ A positional v1 insert fails after upgrade. New inserts name their columns.
 The store refuses a newer schema on open. Window and transfer writes
 [check the schema version](src/writeFilesDb.ts) under the write lock
 before changing any rows.
+
+## Show in Files
+
+Kit’s [Show in Files request](../../kit/docs/proposals/show-in-files.md)
+carries the exact names and the identities measured for both the folder
+and the entry. Files checks them against the current listing before
+changing the browser. If either item changed, the request leaves the
+current search and selection alone.
+
+A match clears the filter and reveals the selected row. Files answers
+`shown` only after Kit reports a frame for that window and Files
+confirms the same visit and listing. Back returns to the previous
+search. The installed Settings action needs its own check (T802).
+
+## Transfer status
+
+The transfer queue shares the window database. A reader sees progress
+and results only after the write commits. A request left by another
+session can still be in progress. Files retains both locations but
+does not start the work again, report a live speed or offer controls
+for that request. The transfer window design is separate (T797).
 
 ## Session activation
 
