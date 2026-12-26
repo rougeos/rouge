@@ -25281,7 +25281,7 @@ STEP_SECONDS = {
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (6, 6), "screens_go": (27, 27),
+    "held_pictures": (10, 10), "screens_go": (27, 27),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25999,6 +25999,122 @@ def held_pictures(renderer, target, work):
               f"{renderer}: held: resize: and the last size's picture keeps it there, {right}: {held_window()}")
         p.close()
         wait_for(lambda: held_window() is None)
+
+        # A pointer of the app's own and a drag's picture are held the same way, and where they
+        # are is part of the same commit as the picture. (A picture of the card's is never taken
+        # for one of ours, so it is drawn as it was sent: recognize.rs reads shared memory only.)
+        apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
+                                     env=cenv, stdout=subprocess.DEVNULL))
+        assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
+
+        def motion(at):
+            r = ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]}, timeout=20)
+            if not r.get("ok", True):
+                check(False, f"{renderer}: held: the motion is taken: {r}")
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state}, timeout=20)
+            check(r.get("ok", True), f"{renderer}: held: the button is taken: {r}")
+
+        def rest_point():
+            """A point of our window for the pointer, with all that is read around it in the
+            window and under no other one."""
+            w = held_window()
+            others = [o for o in ask(ctl, {"cmd": "windows"})["windows"] if o["mapped"] and o["id"] != w["id"]]
+            for y in range(w["y"] + 10, w["y"] + w["height"] - 80, 10):
+                for x in range(w["x"] + 40, w["x"] + w["width"] - 140, 10):
+                    if not any(o["x"] < x + 140 and x - 40 < o["x"] + o["width"] and o["y"] < y + 80 and y - 10 < o["y"] + o["height"]
+                               for o in others):
+                        return x, y
+            raise AssertionError(f"no point of the window is clear of {others}")
+
+        def beside(at, dx, dy):
+            return at[0] + dx, at[1] + dy
+
+        def goes_on(at, what):
+            """The pointer moves about for a while and ends at `at`; its answers and the other
+            app's frames are on time."""
+            drawn, worst, began = frames(ctl), 0.0, time.monotonic()
+            while time.monotonic() - began < 0.25:
+                t = time.monotonic()
+                motion(beside(at, int((t - began) * 40) % 9, 0))
+                worst = max(worst, time.monotonic() - t)
+                time.sleep(0.008)
+            motion(at)
+            passed, more = time.monotonic() - began, frames(ctl) - drawn
+            check(worst < 0.1 and more >= 40 * passed,
+                  f"{renderer}: held: {what}: the other app and the pointer keep their pace: worst answer {worst * 1000:.0f} ms, "
+                  f"{more} frames in {passed:.2f} s")
+
+        p, w = fresh()
+        at = rest_point()
+        motion(at)
+        p("sync")
+        # The hot spot is (4, 4): 32 wide, the picture reaches 4 left of the point and 28 right.
+        p("pointer 32 32 00ffff 0 0 held")
+        goes_on(at, "a pointer's first picture")
+        stays(*beside(at, 10, 10), blue, "nothing of a pointer's first picture is seen before it is finished")
+        check(held()["now"] == 1, f"{renderer}: held: a pointer's first picture waits: {held()}")
+        p("finish")
+        is_seen(*beside(at, 25, 10), cyan, "finished, the pointer's picture is shown")
+        is_seen(*beside(at, -2, 10), cyan, "a pointer's picture is shown at its hot spot")
+        is_seen(*beside(at, -7, 10), blue, "a pointer's picture ends where its hot spot puts it")
+        # The offset moves the hot spot to (24, 4).
+        p("pointer 32 32 ff00ff -20 0 held")
+        goes_on(at, "a pointer's next picture")
+        stays(*beside(at, 20, 10), cyan, "a pointer's last picture stays while the next one is not finished")
+        stays(*beside(at, -15, 10), blue, "a pointer's hot spot waits with its picture")
+        p("finish")
+        is_seen(*beside(at, -15, 10), magenta, "finished, the pointer's next picture is shown with the hot spot of its commit")
+        is_seen(*beside(at, 20, 10), blue, "a pointer's last picture is gone")
+
+        # A drag's picture: its place is the pointer's moved by the offsets.
+        p.close()
+        wait_for(lambda: held_window() is None)
+        p, w = fresh()
+        at = rest_point()
+        motion(at)
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        goes_on(at, "a drag's first picture")
+        stays(*beside(at, 50, 50), blue, "nothing of a drag's first picture is seen before it is finished")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's first picture waits: {held()}")
+        p("finish")
+        is_seen(*beside(at, 50, 50), yellow, "finished, the drag's picture is shown")
+        is_seen(*beside(at, 33, 33), yellow, "a drag's picture is shown at its offset")
+        is_seen(*beside(at, 27, 50), blue, "a drag's picture begins at its offset")
+        p("icon 40 40 00ff00 60 0 held")
+        goes_on(at, "a drag's next picture")
+        stays(*beside(at, 50, 50), yellow, "a drag's last picture stays while the next one is not finished")
+        stays(*beside(at, 110, 50), blue, "a drag's offset waits with its picture")
+        p("finish")
+        is_seen(*beside(at, 110, 50), green, "finished, the drag's next picture is shown at the offset of its commit")
+        is_seen(*beside(at, 50, 50), blue, "a drag's last picture is gone")
+        button(at, "release")
+        is_seen(*beside(at, 110, 50), blue, "the drag over, its picture goes")
+
+        # A drag that ends while its picture is held, and a client that goes during one.
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's picture waits: {held()}")
+        button(at, "release")
+        p("finish")
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: a drag over before its picture is finished leaves nothing held: {held()}")
+        stays(*beside(at, 50, 50), blue, "a drag over before its picture is finished shows nothing of it")
+        button(at, "press")
+        p("sync")
+        p("drag 40 40 ffff00 30 30 held")
+        check(held()["now"] == 1, f"{renderer}: held: a drag's picture waits: {held()}")
+        # Its picture stays unfinished after it.
+        p("keep")
+        p.p.kill()
+        p.close()
+        check(wait_for(lambda: held()["now"] == 0, 3), f"{renderer}: held: its client gone during a drag, nothing is held: {held()}")
+        button(at, "release")
+        apps[-1].kill()
+        apps.pop().wait()
 
         # A client that goes while its commit waits leaves nothing behind.
         p, w = fresh()
