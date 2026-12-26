@@ -5,6 +5,7 @@
    to show that a fault is seen. Node puts every signal back to its default as it starts, so the
    handlers go in again as the addon is loaded. */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <fcntl.h>
@@ -18,6 +19,18 @@
 #include <unistd.h>
 
 static char dir[400];
+
+static void ask_the_others(void) {
+    pid_t me = (pid_t)syscall(SYS_gettid);
+    DIR *tasks = opendir("/proc/self/task");
+    if (!tasks) return;
+    for (struct dirent *e; (e = readdir(tasks));) {
+        pid_t tid = (pid_t)atoi(e->d_name);
+        if (tid > 0 && tid != me) syscall(SYS_tgkill, getpid(), tid, SIGRTMIN + 3);
+    }
+    closedir(tasks);
+    usleep(300000);
+}
 
 static void on_fault(int sig) {
     char path[480], line[128], thread[17] = {0}, buf[4096];
@@ -42,6 +55,8 @@ static void on_fault(int sig) {
         }
         close(out);
     }
+    /* Where the other threads were: what the one that died was run over by. */
+    if (getenv("STARTS_STACKS")) ask_the_others();
     signal(sig, SIG_DFL);
     raise(sig);
 }

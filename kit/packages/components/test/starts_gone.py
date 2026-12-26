@@ -183,7 +183,7 @@ def one_round(number, slot, variant, painter, mark, sname, lib):
         if code >= 0:
             result["why"] = why(read(a.err_path))
         dead = []
-        for pid in os.listdir(crashes):
+        for pid in [f for f in os.listdir(crashes) if f.isdigit()]:
             head = (read(os.path.join(crashes, pid)).splitlines() or [""])[0].split("|")
             comm, thread, num = head if len(head) == 3 and head[2].isdigit() else ("?", "?", str(int(signal.SIGKILL)))
             own = "app" if int(pid) == a.p.pid else "child"
@@ -191,6 +191,8 @@ def one_round(number, slot, variant, painter, mark, sname, lib):
             if STACKS:
                 keep(os.path.join(crashes, pid), f"{number}-{pid}")
                 keep(a.err_path, f"{number}-{pid}.log")
+                if os.path.exists(os.path.join(crashes, f"hang-{pid}")):
+                    keep(os.path.join(crashes, f"hang-{pid}"), f"{number}-{pid}.others")
         if dead:
             result["died"] = dead
         # A runtime that reports its own death and then exits with a plain status.
