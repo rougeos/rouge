@@ -36,7 +36,7 @@
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { Children, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -183,6 +183,7 @@ const Body = tiwi.view`
 const Actions = tiwi.view`
   flex
   flex-row
+  justify-end
   flex-wrap
   shrink-0
   gap-2
@@ -190,6 +191,8 @@ const Actions = tiwi.view`
 
   ${{
     spaced: "mt-4",
+    // The second choice alone on its line stands at the left.
+    second: "justify-start",
   }}
 `;
 
@@ -234,8 +237,10 @@ export const Dialog: FC<DialogProps> = props => {
   // children there is nothing else it could be, so Cancel has it from the first frame. A preview is
   // not modal and takes no focus.
   const isSecondFirst = !!alternate && !isPreview;
+  // Conditional children that are all absent are still an array of them.
+  const hasChildren = Children.toArray(children).length > 0;
   useLayoutEffect(() => {
-    if (isSecondFirst && !children && pair.current) void native.focusFirst(pair.current);
+    if (isSecondFirst && !hasChildren && pair.current) void native.focusFirst(pair.current);
   }, []);
   // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {
@@ -243,7 +248,7 @@ export const Dialog: FC<DialogProps> = props => {
       const focus = middle.current ? await native.focusPlace(middle.current) : undefined;
       if (focus && focus.visible[3] < Math.min(focus.rect[3], CONTROL) - ROUNDING) setIsReading(true);
       // Children that take no focus: the second choice has it, and Cancel takes it now.
-      if (!focus && isSecondFirst && children && pair.current) void native.focusFirst(pair.current);
+      if (!focus && isSecondFirst && hasChildren && pair.current) void native.focusFirst(pair.current);
     });
   }, []);
   useLayoutEffect(() => {
@@ -273,7 +278,7 @@ export const Dialog: FC<DialogProps> = props => {
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
-            <Actions $spaced={!hasMiddle} keys={LINE_KEYS} onKeyDown={scrollLine}>
+            <Actions $spaced={!hasMiddle} $second={!!alternate} keys={LINE_KEYS} onKeyDown={scrollLine}>
               {alternate ? (
                 <Second>
                   <Button isDisabled={alternate.isDisabled} onPress={alternate.onPress} testID={testID && `${testID}-alternate`}>{alternate.label}</Button>
