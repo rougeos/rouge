@@ -43,6 +43,12 @@ Each entry says what changed, and one of:
   - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
   - An app with one window that renders it from its start changes nothing.
   - To use it: build the native module again.
+- **New. In another app's Open dialog the person can choose whether that app may save or only read** (T1718). A request
+  has `access` where there is a choice, and an answer says what the person left it at. Name `access` in `serves` once your
+  dialog draws it; until then nothing changes. For Files alone ([packages/apps/README.md](../packages/apps/README.md),
+  "Dialogs for other apps").
+- **New. `pinChoice` answers `notAllowed` for a folder that no app is given** (T1718): Home as a whole, a hidden folder
+  in it, and what is neither in Home nor on a disk that was put in. Say so in the dialog, which is still open.
 - **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
   `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
   answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").

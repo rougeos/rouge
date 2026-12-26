@@ -16,8 +16,8 @@ export { showInFiles } from "./showInFiles.ts";
 export { serveShowRequests } from "./serveShowRequests.ts";
 export type { ProvenIdentity, ShowAnswer, ShownItem, ShowResult, ShowTurn } from "./showRequests.ts";
 export type {
-  ActiveRequest, FileAnswer, FileRequest, FileRequestServer, OpenRequest, Picked, PickedItem, PinnedChoice, PinResult, RequestTurn,
-  SaveRequest, SaveSeveralRequest, Served,
+  ActiveRequest, FileAccess, FileAnswer, FileRequest, FileRequestServer, OpenRequest, Picked, PickedItem, PinnedChoice, PinResult,
+  RequestTurn, SaveRequest, SaveSeveralRequest, Served,
 } from "./fileRequests.ts";
 export type { WindowParent } from "@rouge-kit/react";
 export type { FilePath } from "./filePath.ts";
