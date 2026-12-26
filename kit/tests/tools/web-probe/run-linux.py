@@ -205,7 +205,8 @@ def reading(a):
 
     def one(name, flags, size, rates, seconds):
         w, h = (int(v) for v in size.split("x"))
-        e = dict(env, KIT_WEB_FLAGS=flags, KIT_PROBE_RATES=rates, KIT_PROBE_SECONDS=str(seconds), KIT_PROBE_WINDOW=f"{w // 2}x{h // 2}")
+        # The engine paints at scale 1 whatever the view says (Linux, not explained): told outright.
+        e = dict(env, KIT_WEB_FLAGS=f"{flags} --force-device-scale-factor=2", KIT_PROBE_RATES=rates, KIT_PROBE_SECONDS=str(seconds), KIT_PROBE_WINDOW=f"{w // 2}x{h // 2}")
         text = run(comp, probe, "reading", os.path.join(out, name), e, size=size, scale="2", renderer=a.renderer, hz=a.hz, limit=60 + 60 * len(rates.split(",")))
         keep = r"(==|first frame|moving page|  |NO FRAME|probe|TIMEOUT|window ready|kit: the window is drawn on|kit: surface|the compositor)"
         return text, "\n".join(l for l in text.splitlines() if re.match(keep, l))
