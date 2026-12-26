@@ -198,6 +198,18 @@ jobs:
         tail -1 ../../build/scanout-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/scanout-check.log; then echo "::warning::scanout: UNJUDGED"; fi
         exit "$rc"
+    # Several screens (T985), on virtual cards of its own with two and three connectors, made by
+    # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
+    - name: Several screens on virtual cards
+      if: ${{ !cancelled() }}
+      run: |
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config || true
+        mkdir -p ../../build
+        python3 -I test/screens-check.py --target target/checked 2>&1 | tee ../../build/screens-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/screens-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/screens-check.log; then echo "::warning::screens: UNJUDGED"; fi
+        exit "$rc"
 
   compositor-arm64:
     name: compositor (arm64, part ${{ matrix.part }})
