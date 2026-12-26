@@ -437,6 +437,10 @@ fn still_wanted(h: &Host, id: NodeId) -> bool {
 pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
     let parent = building_in().map(|(p, _)| p);
+    // A popup of the window takes the keyboard as it opens (`spec`), modal or not: a menu is not
+    // modal while the press that opened it is held (menu-hold.ts), and with nothing in its popup
+    // focused until it was, a key pressed just after it showed was lost (T1584).
+    let content = if parent.is_none() && !o.modal { content.autofocus() } else { content };
     let popups = now();
     {
         let mut s = popups.state.borrow_mut();
@@ -1049,7 +1053,7 @@ pub(crate) fn parent_focus(h: &mut Host, focused: bool) {
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return };
     // Losing the keyboard, the host first hands each popup the input that was already read for it
     // (a key pressed just after a menu's grab). Its handlers are the window's, as at a poll, so the
-    // window's state is lent here too: without it the key was lost, or the app aborted.
+    // window's state is lent here too: without it the app aborted.
     rune::popup::lend_parent_state(h, || {
         host.handle_parent_focus_changed(focused);
         let _ = host.drain_actions();
