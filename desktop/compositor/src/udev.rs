@@ -1348,7 +1348,7 @@ impl Comp {
             }
         }
         for info in &connected {
-            let Backend::Udev(u) = &self.backend else { return };
+            let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
             if u.worker.is_some() {
                 break;
