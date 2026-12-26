@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -87,12 +88,13 @@ class Compositor:
     """One running on `card`, asked over its control socket; ended and the card removed at the end.
     Its last lines are printed when a check failed while it ran."""
 
-    def __init__(self, target, renderer, card, switch):
-        self.target, self.renderer, self.card, self.switch = target, renderer, card, switch
+    def __init__(self, target, renderer, card, switch, **env):
+        self.target, self.renderer, self.card, self.switch, self.more = target, renderer, card, switch, env
 
     def __enter__(self):
         rt = tempfile.mkdtemp()
-        env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1")
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1", **self.more)
+        self.env = dict(env, WAYLAND_DISPLAY="wayland-s")
         env.pop("WAYLAND_DISPLAY", None)
         env.pop("ROUGE_COMPOSITOR_SCREENS", None)
         if self.switch:
@@ -288,6 +290,43 @@ def starts_behind(target, renderer):
             check(0 <= shown < added, f"{name}: the main one's first frame is shown before another is added (at {shown} and {added} of the log)")
 
 
+def asks_off_the_loop(target, renderer):
+    """A monitor that takes long to answer (a virtual card's answers at once, so the thread that
+    asks is made to wait): the screen already there draws at its pace meanwhile, and a notice that
+    comes meanwhile is asked about too."""
+    name = f"{renderer}, a slow monitor"
+    card = Card(2)
+    card.plug(1, False)
+    with Compositor(target, renderer, card, True, ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS="300") as comp:
+        comp.started()
+        client = hc.Probe(target, comp.env)
+        try:
+            client("layer bar top 200 40 ff0000")
+            done = []
+            drawing = threading.Thread(target=lambda: done.append(client("layer-frames bar 1200")))
+            drawing.start()
+            time.sleep(0.3)
+            since = hc.ask(comp.control, {"cmd": "frames"})["uptime_ms"]
+            card.plug(1, True)
+            came = hc.wait_for(lambda: len(comp.names()) == 2, 5)
+            drawing.join()
+            frames = [at for at, _ in hc.ask(comp.control, {"cmd": "frames", "output": comp.names()[0]})["frames"]["recent"]]
+            gaps = [b - a for a, b in zip(frames, frames[1:]) if b > since]
+            check(came and len(gaps) > 20 and max(gaps) < 150, f"{name}: the first screen draws on while the second is asked about "
+                  f"({len(gaps)} frames since the cable went in, at most {max(gaps, default=0):.0f} ms apart; {done})")
+            card.plug(1, False)
+            check(hc.wait_for(lambda: len(comp.names()) == 1, 5), f"{name}: it goes")
+            card.plug(1, True)
+            time.sleep(0.1)  # the thread has asked, and waits
+            card.plug(1, False)
+            time.sleep(1)
+            check(len(comp.names()) == 1 and card.lit() == 1, f"{name}: a cable pulled while it was asked about is heard of ({comp.names()})")
+            card.plug(1, True)
+            check(hc.wait_for(lambda: len(comp.names()) == 2 and card.lit() == 2, 5), f"{name}: and put back ({comp.names()})")
+        finally:
+            client.close()
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
@@ -300,6 +339,7 @@ def main():
             run(target, renderer, connectors, switch)
         comes_and_goes(target, renderer)
         starts_behind(target, renderer)
+        asks_off_the_loop(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
     print(f"{'PASS' if ok else 'FAIL'} screens: {counts['PASS']} PASS, {counts['FAIL']} FAIL")
     return 0 if ok else 1

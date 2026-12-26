@@ -398,6 +398,26 @@ flight is given to no other until that frame's end has been heard, or given up. 
 stays for apps, dark, until a monitor comes. A new screen is set up on our own thread, which holds
 it for as long as that takes.
 
+**Part C1:** after a notice a thread of its own asks the monitors, and our loop only reads what the
+kernel then holds. Whether that is enough turns on the kernel's locks (read in its source, the
+`drivers/gpu/drm` folder of its main line, 2026-12-26):
+
+- A probe holds the card's `mode_config.mutex` (`drm_mode_getconnector`, `drm_connector.c`) and,
+  for as long as it asks the monitor, `connection_mutex`
+  (`drm_helper_probe_single_connector_modes`, `drm_probe_helper.c`).
+- Our ordinary page flip names planes and the CRTC's `ACTIVE` and `VRR_ENABLED` (the library's
+  `page_flip`, `src/backend/drm/surface/atomic.rs`), no connector and no mode. The kernel takes
+  `connection_mutex` for a commit that adds a connector (`drm_atomic_get_connector_state`,
+  `drm_atomic_add_affected_connectors`, `drm_atomic.c`), and adds them on its own only where a
+  CRTC needs a mode set (`drm_atomic_helper_check_modeset`, `drm_atomic_helper.c`). So a flip
+  does not wait for a probe in the kernel's common code. A driver's own check may take that lock;
+  none was read.
+- Reading any object's properties takes every modeset lock (`drm_mode_obj_get_properties_ioctl`,
+  `drm_mode_object.c`), and reading a connector without asking it takes `mode_config.mutex`. So
+  while the thread lives, our loop reads neither.
+- A virtual card answers a probe at once: that our flips run on beside a slow one is to be seen
+  on real monitors.
+
 Not built: the thread that lights a screen, the answer to a card short of bandwidth (one it cannot
 set up stays dark), sleep and other sessions with several screens in a check.
 
