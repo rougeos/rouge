@@ -197,7 +197,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::note_in_window(id);
     content = content.paint_order(place);
-    if let Some((room, step)) = list {
+    // A list placed to fit is shortened by the placement itself, which knows where its rows end.
+    let fits_rows = o.fit && anchor.is_some() && list.is_some_and(|(_, [_, step])| step > 0.0);
+    if let Some((room, step)) = list.filter(|_| !fits_rows) {
         content = content.max_h(step_down(room, step));
     }
     if o.passive {
@@ -230,8 +232,9 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             let (s, a) = (side(o.side), align(o.align));
             content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
             content = content.anchored_margin(o.margin);
-            if let Some((_, [fixed, step])) = list {
-                content = content.anchored_fit_step(fixed, step);
+            if let Some((_, [_, step])) = list.filter(|_| fits_rows) {
+                // Below the last row: the strip, the padding and the border.
+                content = content.anchored_fit_to_snap_areas(step + 1.0);
             }
             owner.portal(LAYER, content)
         }

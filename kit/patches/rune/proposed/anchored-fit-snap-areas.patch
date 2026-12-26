@@ -1,21 +1,21 @@
-diff --git a/changelog/unreleased/popup-anchored-fit-step.md b/changelog/unreleased/popup-anchored-fit-step.md
+diff --git a/changelog/unreleased/popup-anchored-fit-snap-areas.md b/changelog/unreleased/popup-anchored-fit-snap-areas.md
 new file mode 100644
-index 00000000..ab4c15f9
+index 00000000..a9bba110
 --- /dev/null
-+++ b/changelog/unreleased/popup-anchored-fit-step.md
++++ b/changelog/unreleased/popup-anchored-fit-snap-areas.md
 @@ -0,0 +1 @@
-+- Added `El::anchored_fit_step`: the heights an `anchored_fit` overlay may be shortened to, a fixed part and a number of whole steps.
++- Added `El::anchored_fit_to_snap_areas`: an `anchored_fit` overlay shortened in height ends a given length below a snap area inside it.
 diff --git a/crates/rune-el/src/el/anchor.rs b/crates/rune-el/src/el/anchor.rs
-index d876d1a3..190d8119 100644
+index d876d1a3..bbb803e1 100644
 --- a/crates/rune-el/src/el/anchor.rs
 +++ b/crates/rune-el/src/el/anchor.rs
 @@ -25,6 +25,9 @@ pub struct Anchor {
      pub margin: f32,
      /// [`El::anchored_fit`]: at most as long as the room on the side it goes to.
      pub fit: bool,
-+    /// [`El::anchored_fit_step`]: the heights a shortened box may take, `[fixed, step]`. A step
-+    /// of zero takes any height.
-+    pub step: [f32; 2],
++    /// [`El::anchored_fit_to_snap_areas`]: what a shortened box keeps below its last whole snap
++    /// area.
++    pub after: Option<f32>,
      /// [`El::anchored_unscaled`]: at window scale, not its anchor's zoom.
      pub unscaled: bool,
      /// [`El::anchored_round`]: at whole points.
@@ -23,104 +23,112 @@ index d876d1a3..190d8119 100644
              gap,
              margin: Anchor::DEFAULT_MARGIN,
              fit: false,
-+            step: [0.0; 2],
++            after: None,
              unscaled: false,
              round: false,
              backdrop: false,
-@@ -140,6 +144,19 @@ impl El {
+@@ -140,6 +144,17 @@ impl El {
          }
          e
      }
-+    /// The heights [`El::anchored_fit`] may shorten this overlay to: `fixed + n * step` points
-+    /// for a whole `n`, the largest that its room takes (a list of rows of one height, and what is
-+    /// around them). An overlay that is not shortened keeps its own height, whatever it is.
-+    /// Call it after `anchored_fit` or `anchored_rect_fit`.
-+    pub fn anchored_fit_step(mut self, fixed: f32, step: f32) -> Self {
++    /// Where [`El::anchored_fit`] shortens this overlay's height, it ends `after` points below a
++    /// snap area inside it ([`El::scroll_snap_align`]), the lowest its room takes, so that a list
++    /// does not end inside a row. An overlay that is not shortened keeps its own height, and one
++    /// with no area that low is shortened as without this. Call it after `anchored_fit` or
++    /// `anchored_rect_fit`.
++    pub fn anchored_fit_to_snap_areas(mut self, after: f32) -> Self {
 +        if let Some(a) = self.cold.rare_get_mut_if_some().and_then(|r| r.above.as_mut()) {
-+            let is_length = |v: f32| v.is_finite() && v >= 0.0;
-+            if is_length(fixed) && is_length(step) {
-+                a.step = [fixed, step];
-+            }
++            a.after = (after.is_finite() && after >= 0.0).then_some(after);
 +        }
 +        self
 +    }
      /// Position an out-of-flow overlay on `side` of an explicit window-point rectangle
      /// `rect = [x, y, w, h]` (such as a text caret from [`crate::Cx::caret`] or a canvas point),
      /// aligned along that side, `gap` points away. It flips to the opposite side and alignment
-@@ -160,6 +177,7 @@ impl El {
+@@ -160,6 +175,7 @@ impl El {
              gap,
              margin: Anchor::DEFAULT_MARGIN,
              fit: false,
-+            step: [0.0; 2],
++            after: None,
              unscaled: true,
              round: false,
              backdrop: false,
-@@ -214,6 +232,7 @@ impl El {
+@@ -214,6 +230,7 @@ impl El {
              gap: 0.0,
              margin: Anchor::DEFAULT_MARGIN,
              fit: false,
-+            step: [0.0; 2],
++            after: None,
              unscaled: true,
              round: false,
              backdrop: true,
-@@ -336,6 +355,7 @@ pub fn anchor_rect_in(trigger: [f32; 4], size: (f32, f32), side: Side, align: Al
+@@ -336,6 +353,7 @@ pub fn anchor_rect_in(trigger: [f32; 4], size: (f32, f32), side: Side, align: Al
          gap,
          margin: Anchor::DEFAULT_MARGIN,
          fit: false,
-+        step: [0.0; 2],
++        after: None,
          unscaled: false,
          round: false,
          backdrop: false,
-@@ -469,6 +489,7 @@ mod tests {
+@@ -469,6 +487,7 @@ mod tests {
              gap,
              margin,
              fit: false,
-+            step: [0.0; 2],
++            after: None,
              unscaled: false,
              round,
              backdrop,
 diff --git a/crates/rune-runtime/src/runtime/anchor/fit.rs b/crates/rune-runtime/src/runtime/anchor/fit.rs
-index 76202ad5..fe90ea05 100644
+index 76202ad5..a9659ca3 100644
 --- a/crates/rune-runtime/src/runtime/anchor/fit.rs
 +++ b/crates/rune-runtime/src/runtime/anchor/fit.rs
-@@ -32,6 +32,15 @@ use super::{
+@@ -32,6 +32,24 @@ use super::{
      (bound.is_finite() && len > bound).then_some(bound)
  }
  
-+/// `bound` rounded down to the heights `step` allows (`El::anchored_fit_step`). A room too small
-+/// for `fixed` alone keeps `bound`.
-+#[doc(hidden)] pub fn step_down(bound: f32, [fixed, step]: [f32; 2]) -> f32 {
-+    if step <= 0.0 || bound < fixed {
-+        return bound;
-+    }
-+    fixed + ((bound - fixed) / step).floor() * step
++/// The height at most `bound` that ends `after` below a snap area inside node `i`, the lowest
++/// such area (`El::anchored_fit_to_snap_areas`); `bound` where no area ends that high.
++fn end_on_snap_area(nodes: &[Node], geom: crate::runtime::types::NodeGeom<'_>, i: usize, bound: f32, after: f32) -> f32 {
++    let top = geom.target(nodes, i)[1];
++    // Preorder: what is inside `i` follows it, up to the first node whose chain misses it.
++    let inside = |&j: &usize| std::iter::successors(nodes[j].parent(), |&p| nodes[p].parent()).any(|p| p == i);
++    (i + 1..nodes.len())
++        .take_while(inside)
++        .filter(|&j| {
++            let snap = nodes[j].cold.get().and_then(|c| c.rare.get()).and_then(|r| r.scroll_snap.as_deref());
++            snap.is_some_and(|s| s.align_y != crate::el::ScrollSnapAlign::None)
++        })
++        .map(|j| geom.target(nodes, j)[3] - top + after)
++        .filter(|&height| height <= bound + 0.01)
++        .fold(None, |best: Option<f32>, height| Some(best.map_or(height, |b| b.max(height))))
++        .unwrap_or(bound)
 +}
 +
  /// The longest an `anchored_fit` overlay `cross_len` long may be along the cross axis inside
  /// `bounds`, or `None` when it already fits with the anchor's margin on both ends.
  #[doc(hidden)] pub fn cross_fit_bound(a: &Anchor, cross_len: f32, bounds: [f32; 4]) -> Option<f32> {
-@@ -141,6 +150,12 @@ impl Measurement<'_> {
+@@ -141,6 +159,13 @@ impl Measurement<'_> {
              let cross_bound = cross_fit_bound(a, cross_len * k, bounds)
                  .and_then(|bound| unzoom_fit_bound(bound, k));
              if main_bound.is_none() && cross_bound.is_none() { continue; }
 +            // The height is the main axis above or below the anchor, the cross axis beside it.
++            let whole = |h: f32| a.after.map_or(h, |after| end_on_snap_area(nodes, geom, i, h, after));
 +            let (main_bound, cross_bound) = if vertical {
-+                (main_bound.map(|h| step_down(h, a.step)), cross_bound)
++                (main_bound.map(whole), cross_bound)
 +            } else {
-+                (main_bound, cross_bound.map(|h| step_down(h, a.step)))
++                (main_bound, cross_bound.map(whole))
 +            };
              let orig = taffy.style(n.taffy);
              let mut style = orig.clone();
              if let Some(bound) = main_bound {
 diff --git a/crates/rune-runtime/src/runtime/commit/prune/flags.rs b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
-index 50202509..95ceecf7 100644
+index 50202509..8a92ccb0 100644
 --- a/crates/rune-runtime/src/runtime/commit/prune/flags.rs
 +++ b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
 @@ -641,6 +641,7 @@ mod tests {
              unscaled: false,
              round: false,
              backdrop: true,
-+            step: [0.0; 2],
++            after: None,
              flip: true,
              flip_align: true,
              shift: true,
