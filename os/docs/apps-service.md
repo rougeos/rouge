@@ -177,6 +177,7 @@ For a reader written before this field, `can` is a field that is missing with it
 | `catalogue.path` | the folder of its catalogue: of this one alone, and gone once another is there. With `catalogue.mark` missing it may be the link that leads to the one that is there |
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
 | `catalogue.mark` | which catalogue it is: see [Results that are kept](#results-that-are-kept). Missing: `not-known` |
+| `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
 | `mark` | which source this is, under this name. Missing: `not-known` |
 
 `catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
@@ -189,7 +190,12 @@ A store that keeps what it read, from one start to the next, has to know without
 | --- | --- |
 | a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. A source removed and added again as it was has the mark it had. On and off do not change it |
 | its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
-| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its default `branch` or its `title` |
+| `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
+
+**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
+
+- The service notes the source at each `Refresh` that works, also one that finds nothing new, and only if the source's `mark` was the same before and after the fetch. A `Refresh` that fails changes nothing.
+- It is `not-known` for a catalogue that something else fetched (the `flatpak` command), one from before the service noted this, and when its note cannot be read. The next `Refresh` that works puts it right.
 
 **Keep a source's results** while its `state` is `on` and its `mark`, `catalogue.mark` and `branch` are the ones they were read under. When one is another, read that source again; the others' results stay. **Where a mark is missing, hold that source's results back** until you have read it again: whether they hold cannot be told.
 
@@ -207,6 +213,8 @@ const word = (g: Given<string, string>) => (g.kind === "value" ? g.value : undef
 function mayShow(saved: Saved, now: AppSource): "show" | "read again" | "hold back" {
   if (!now.isOn || now.mark.kind === "missing") return "hold back";
   if (now.catalogue.kind === "missing" || now.catalogue.value.mark.kind === "missing") return "hold back";
+  const from = now.catalogue.value.sourceMark;
+  if (from.kind === "missing" || from.value !== now.mark.value) return "hold back";
   const same = saved.mark === now.mark.value && saved.catalogue === now.catalogue.value.mark.value && saved.branch === (word(now.branch) ?? "");
   return same ? "show" : "read again";
 }
@@ -253,7 +261,7 @@ It asks the source, so that what it says is what an install would bring now.
 | Field | |
 | --- | --- |
 | `branch` | the one that all of this is about, and that an install would take |
-| `name`, `developer` | from the catalogue on this machine. Missing: `no-catalogue` (never fetched here) or `not-listed` (the catalogue does not say) |
+| `name`, `developer` | from the catalogue on this machine, if this source supplied it (see [Results that are kept](#results-that-are-kept)). Missing: `no-catalogue` (never fetched here, or not known to be this source's) or `not-listed` (the catalogue does not say) |
 | `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the newest one is listed without a version) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |

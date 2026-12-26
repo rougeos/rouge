@@ -145,7 +145,12 @@ type Catalogue (
   # a restart or a new image. Compare it, never read it.
   mark: ?string,
   # not-known
-  mark_missing: ?string
+  mark_missing: ?string,
+  # The mark of the source that supplied this catalogue. It is that source's
+  # only if this is there and equals the source's own mark.
+  source_mark: ?string,
+  # not-known: this service did not fetch this catalogue, or cannot tell
+  source_mark_missing: ?string
 )
 
 type Source (
@@ -265,7 +270,7 @@ method List() -> (
   # and empty `open` mean only that none was seen, and its `restart` is missing.
   open_mark_missing: ?string,
   # One mark of all the sources: of each, whether it is on, its mark, its
-  # catalogue's, its default branch and its title. As Watch's, to compare with
+  # catalogue's and who supplied that, its default branch and its title. As Watch's, to compare with
   # it. Not of when a source last answered.
   sources_mark: ?string,
   # not-known
@@ -279,7 +284,8 @@ method Look(id: string, source: string) -> (
   # The one that all of this is about, and that an install would take.
   branch: string,
   name: ?string,
-  # no-catalogue, not-listed
+  # no-catalogue, not-listed. The catalogue's words come only from one that
+  # this source supplied (Catalogue.source_mark); else it is no-catalogue.
   name_missing: ?string,
   developer: ?string,
   # no-catalogue, not-listed
