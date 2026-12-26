@@ -208,11 +208,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]).whole();
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
                 // At rest both ends stand on a whole row. Not while it scrolls by itself: with
-                // snapping on, that would glide to a row instead of keeping its speed.
-                if !h.flinging.contains(&n.key) {
-                    let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
-                    s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
-                }
+                // snapping on, that would glide to a row instead of keeping its speed. The type is
+                // set to none then and the padding stays: the renderer forgets the row it last
+                // snapped to only of a list that still says how it snaps, and would else go back
+                // to it.
+                let snap = if h.flinging.contains(&n.key) { rune::ScrollSnapType::None } else { rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y) };
+                s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
             }
             s
         }
