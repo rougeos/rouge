@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as GuideRouteImport } from './routes/guide'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as RfdsIndexRouteImport } from './routes/rfds/index'
 import { Route as RfdsIdRouteImport } from './routes/rfds/$id'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -44,6 +50,7 @@ const RfdsIdRoute = RfdsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds/': typeof RfdsIndexRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds': typeof RfdsIndexRoute
@@ -59,21 +67,30 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/guide': typeof GuideRoute
+  '/help': typeof HelpRoute
   '/api/health': typeof ApiHealthRoute
   '/rfds/$id': typeof RfdsIdRoute
   '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds/'
+  fullPaths: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds'
-  id: '__root__' | '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds/'
+  to: '/' | '/guide' | '/help' | '/api/health' | '/rfds/$id' | '/rfds'
+  id:
+    | '__root__'
+    | '/'
+    | '/guide'
+    | '/help'
+    | '/api/health'
+    | '/rfds/$id'
+    | '/rfds/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   GuideRoute: typeof GuideRoute
+  HelpRoute: typeof HelpRoute
   ApiHealthRoute: typeof ApiHealthRoute
   RfdsIdRoute: typeof RfdsIdRoute
   RfdsIndexRoute: typeof RfdsIndexRoute
@@ -93,6 +110,13 @@ declare module '@tanstack/react-router' {
       path: '/guide'
       fullPath: '/guide'
       preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -122,6 +146,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GuideRoute: GuideRoute,
+  HelpRoute: HelpRoute,
   ApiHealthRoute: ApiHealthRoute,
   RfdsIdRoute: RfdsIdRoute,
   RfdsIndexRoute: RfdsIndexRoute,
