@@ -1989,8 +1989,8 @@ def from_bus(work):
             x.stop()
 
 
-def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
-    """A call of the application interface from a child process that connects, says Hello, then
+def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0, to=(ID, PATH, "org.freedesktop.Application")):
+    """A call of the application interface (or of the name, path and interface `to`) from a child process that connects, says Hello, then
     runs `prep` (which changes what the child is: its root, its namespaces, whether it can be read)
     and makes the call: what the bus answered, and how long the answer took (ms), or why the child
     could not (`error`). The answer is whole: it holds the callers' names on the bus, which grow, so
@@ -2003,7 +2003,7 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
             s = bus_connection()
             prep()
             t = time.monotonic()
-            raw_call(s, 2, ID, PATH, "org.freedesktop.Application", member, sig, body)
+            raw_call(s, 2, *to, member, sig, body)
             said, end = b"", time.monotonic() + wait
             s.settimeout(0.1)
             while time.monotonic() < end and b"Launch." not in said and b"Error." not in said and b"l\x02" not in said:

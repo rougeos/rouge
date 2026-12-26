@@ -1,8 +1,8 @@
 //! The app's name on the session bus, and the launches that reach it there (Linux;
 //! docs/proposals/app-lifetime.md, section 4; docs/app-structure.md, "Launches").
 //!
-//! Every use of the bus library is in this file and its one part, the dialogs that Files shows for
-//! other apps ([`dialogs`]). What is decided about a call (who may make it, what it may carry) is not:
+//! Every use of the bus library is in this file and its two parts, the dialogs that Files shows for
+//! other apps ([`dialogs`]) and "Show in Files" ([`show`]). What is decided about a call (who may make it, what it may carry) is not:
 //! it is `kit_core::launch`, plain functions this file asks. Here:
 //!
 //! - [`claim`]: before any of the app's code runs. On a system whose image ships the app's unit,
@@ -73,9 +73,11 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit_core::apps::{Command, Deliver, Handing, Reply as Handed, is_settings_link};
+use kit_core::show_requests::{Answer as Shown, ShowRequest};
 use kit_core::backend::Claim;
 use kit_core::copies::{self, Copies, Sandbox};
 use kit_core::file_requests;
+use kit_core::show_requests;
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, UnitRun, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
@@ -84,6 +86,7 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 use crate::start::{self, NotStarted, Program};
 
 mod dialogs;
+mod show;
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
@@ -337,6 +340,12 @@ fn send_reply(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodE
     let _ = reply.send(answer);
 }
 
+/// [`send_reply`], counted as in hand, so that the connection is not closed before it.
+fn send(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodError>) {
+    let _in_hand = InHand::new(shared);
+    send_reply(shared, reply, answer);
+}
+
 /// A reply dropped unsent, which answers `Failed` (rune-dbus), once no lock of ours is held.
 fn let_go(shared: &Shared, reply: Option<Reply>) {
     if reply.is_some() {
@@ -482,6 +491,8 @@ struct Shared {
     in_hand: (Mutex<usize>, Condvar),
     /// The service that asks this app for the dialogs of others, for the app that shows them.
     dialogs: Option<Arc<dialogs::Service>>,
+    /// Files, which serves requests to show an item ([`show`]).
+    shows: bool,
 }
 
 /// A thread takes replies out of the gate and has not sent them yet: the gate does not show them any
@@ -506,6 +517,23 @@ impl Drop for InHand<'_> {
     fn drop(&mut self) {
         *held(&self.0.in_hand.0) -= 1;
         self.0.in_hand.1.notify_all();
+    }
+}
+
+/// A reply in hand from before it waits for the app's code until it is sent, held by what sends it.
+struct Promised(Arc<Shared>);
+
+impl Promised {
+    fn new(shared: &Arc<Shared>) -> Self {
+        // Given back by this one's end.
+        std::mem::forget(InHand::new(shared));
+        Self(Arc::clone(shared))
+    }
+}
+
+impl Drop for Promised {
+    fn drop(&mut self) {
+        drop(InHand(&self.0));
     }
 }
 
@@ -802,6 +830,22 @@ impl Shared {
         }
     }
 
+    /// Whether the name is not known to be owned yet and the call was not sent to it (the bus
+    /// routes a call sent to the name only to its owner).
+    fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
+        !self.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
+    }
+
+    /// What a call is answered that is not taken, when it is not: the gate is shut (read under it, at
+    /// the top of the handler, before anything of the call is read, and again where its launch would
+    /// be given), or the name is not owned.
+    fn closed(&self, gate: &Gate, ctx: &CallContext<'_>) -> Option<Answer> {
+        if gate.is_shut {
+            return Some(gate.code.not_given());
+        }
+        self.is_unowned(ctx).then_some(Answer::Ending)
+    }
+
     /// Wakes `first_call` when the serving thread ends.
     fn set_gone(&self) {
         self.gone.store(true, Ordering::Release);
@@ -939,6 +983,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
         first: (Mutex::new(first), Condvar::new()),
         in_hand: (Mutex::new(0), Condvar::new()),
         dialogs: dialogs::Service::follow(&conn, id, &sandbox),
+        shows: show::Show::serves(id, &sandbox),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
         calls: AtomicUsize::new(0),
@@ -953,6 +998,9 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     let stuck = Stuck::default();
     let judge = Judge::new(opens, stuck.clone());
     let callers = Arc::new(Callers::new(stuck, sandbox.clone(), bus, credentials));
+    if shared.shows {
+        conn.serve_at(&path, show::Show::new(Arc::clone(&callers), Arc::clone(&shared)));
+    }
     if let Some(service) = &shared.dialogs {
         conn.serve_at(&path, dialogs::Dialogs::new(Arc::clone(service), Arc::clone(&callers), Arc::clone(&shared)));
     }
@@ -1096,6 +1144,10 @@ struct Ended {
 
 impl Drop for Ended {
     fn drop(&mut self) {
+        // First: its answer goes over this connection, and none is taken in after it.
+        if self.shared.shows {
+            show_requests::requests().quit(false);
+        }
         settle(&self.shared, if self.is_serving { Moment::Lost } else { Moment::Unserved });
         if !self.is_serving {
             // What the bus held is told the same: it hands that over as it gives the name, so once it
@@ -1424,6 +1476,9 @@ pub(crate) fn release(is_stopped: bool) {
         // Before the name goes: the service sends what is answered `Ending` to the next process.
         file_requests::requests().quit();
     }
+    if shared.shows {
+        show_requests::requests().quit(!is_stopped);
+    }
     settle(&shared, if is_stopped { Moment::Stopped } else { Moment::Closed });
     let (done, cv) = &shared.released;
     let _ = cv.wait_timeout_while(held(done), RELEASE_WITHIN, |is_done| !*is_done);
@@ -1665,7 +1720,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
     }
     let since = monotonic_us();
-    if let Err(e) = start_unit(conn, unit) {
+    if let Err(e) = start_unit(conn, unit, SETUP_WITHIN) {
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let mut deadline = Instant::now() + unit_within();
@@ -1689,7 +1744,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                 // closing lets the name go first), and that start did nothing. Asked again, less
                 // and less often; the manager queues a start behind a stop under way.
                 if asked_at.elapsed() >= launch::unit_again_after(asked) {
-                    let _ = start_unit(conn, unit);
+                    let _ = start_unit(conn, unit, SETUP_WITHIN);
                     (asked, asked_at) = (asked + 1, Instant::now());
                 }
                 std::thread::sleep(Duration::from_millis(20));
@@ -1699,8 +1754,8 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
 }
 
 /// Asks the user manager to start `unit`: answered as the start is queued, not once it has run.
-fn start_unit(conn: &Connection, unit: &str) -> Result<ObjectPath, rune_dbus::Error> {
-    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), SETUP_WITHIN)
+fn start_unit(conn: &Connection, unit: &str, within: Duration) -> Result<ObjectPath, rune_dbus::Error> {
+    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), within)
 }
 
 /// The machine's monotonic clock in microseconds, as the user manager stamps a unit's times.
@@ -1790,6 +1845,9 @@ pub(crate) fn did_not_start(id: &str) -> Result<(), String> {
     }
     eprintln!("kit: {id} did not start: the launches that wait for it are told so");
     conn.serve_at(&path, DidNotStart { id: id.to_string() });
+    if id == kit_core::apps::FILES {
+        conn.serve_at(&path, show::DidNotShow);
+    }
     // Another process may hold it, and has what the bus held. With no answer, the name goes with the
     // connection, as this returns.
     if conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, left()).map_err(said)? == fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER {
@@ -1797,6 +1855,115 @@ pub(crate) fn did_not_start(id: &str) -> Result<(), String> {
         std::mem::forget(conn);
     }
     Ok(())
+}
+
+/// How long [`reach_owner`] may take: for the app to hold its name, and all told.
+struct Times {
+    name: Duration,
+    all: Duration,
+    /// The deadline of a request that carries its own (one to show an item): nothing here goes past
+    /// it, and the name is waited for, never longer for an app that was ending, only while the app
+    /// would still have all its time with the request.
+    until: Option<Instant>,
+}
+
+/// Why [`reach_owner`] has nothing to give back.
+enum Unreached {
+    /// The request was given up.
+    GivenUp,
+    /// It could not be reached, and was not asked to start, or says it will not.
+    Failed(String),
+    /// It was asked to start, and nothing says that it did not.
+    Unseen(String),
+}
+
+/// The app `id`, started if it does not run: by its unit when it is the image's, else by the bus.
+/// The person's press is taken only once there is a bus and, for the image's, a unit: a request
+/// that ends before that keeps it.
+///
+/// `send` is given the process that then holds the name, checked as [`forward`] checks it, whether
+/// it was asked to start, what is left of `times.all`, and the platform data with that press. It
+/// says None when the call is known not to have reached the app, which was ending.
+fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration, &VarDict) -> Option<T>) -> Result<T, Unreached> {
+    use Unreached::{Failed, GivenUp, Unseen};
+    // What is left of the request's own time, for one call: never more than `bound`.
+    let within = |bound: Duration| times.until.map_or(bound, |until| bound.min(until.saturating_duration_since(Instant::now())));
+    let conn = match BusAt::for_request(handing).connect(within(SETUP_WITHIN)) {
+        Ok(c) => c,
+        Err(e) => return Err(Failed(format!("no session bus ({})", launch::printable(&e.to_string())))),
+    };
+    let unit = if is_image { shipped_unit(id) } else { None };
+    if is_image && unit.is_none() {
+        return Err(Failed("its entry is the system's, which has no unit for it".into()));
+    }
+    let platform_data = platform_data(handing.press_token());
+    let began = Instant::now();
+    let name_by = times.until.and_then(|until| until.checked_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN));
+    let capped = |at: Instant| name_by.map_or(at, |by| at.min(by));
+    let mut deadline = capped(began + times.name);
+    // Of an app too whose processes each end as they are asked, however long each takes to say so.
+    let last = times.until.map_or(began + times.all, |until| until.min(began + times.all));
+    let start = |deadline: Instant| match &unit {
+        Some(unit) => start_unit(&conn, unit, within(SETUP_WITHIN)).map(drop),
+        // Answered once the app holds the name, or cannot be started.
+        None => {
+            let left = deadline.saturating_duration_since(Instant::now());
+            conn.call::<_, u32>(Some(BUS), BUS_PATH, Some(BUS), "StartServiceByName", &(id, 0u32), left).map(drop)
+        }
+    };
+    // How often it was asked to start, the last time, and the machine's clock at the first.
+    let mut asked: Option<(u32, Instant, u64)> = None;
+    loop {
+        let mut is_dying = false;
+        // No app in a sandbox comes this far.
+        match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
+            Ok(owner) => {
+                let sent = Instant::now();
+                if let Some(answer) = send(&conn, &owner, asked.is_some(), last.saturating_duration_since(sent), &platform_data) {
+                    return Ok(answer);
+                }
+                // Not time spent waiting for the name.
+                deadline = capped((deadline + sent.elapsed()).min(last));
+            }
+            Err(NoOwner::Gone) => {}
+            Err(NoOwner::Dying) => is_dying = true,
+            Err(why) => return Err(Failed(why.line(id, unit.as_deref()))),
+        }
+        // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
+        // a start asked for while the app was ending did nothing, and one that ends before it
+        // has its name is not asked for in a row.
+        if handing.is_given_up() {
+            return Err(GivenUp);
+        }
+        if Instant::now() >= deadline {
+            let within = times.name.as_secs();
+            let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
+            return Err(if asked.is_some() { Unseen(why) } else { Failed(why) });
+        }
+        // As in `through_unit`: a run that ended after it was asked for, never seen to start.
+        if let (Some(unit), Some((_, _, since))) = (&unit, asked)
+            && unit_run(&conn, unit, Instant::now() + within(UNIT_READ_WITHIN)).is_some_and(|run| run.failed_to_start_since(since))
+        {
+            return Err(Failed("it ended while it was starting".into()));
+        }
+        // Not while its last process is still there: that start would do nothing, and the next one come
+        // later.
+        if !is_dying && asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
+            let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
+            // Here and not only above: the manager was asked since.
+            if !handing.may_start() {
+                return Err(GivenUp);
+            }
+            if let Err(e) = start(deadline)
+                && asked.is_none()
+            {
+                let why = launch::printable(&e.to_string());
+                return Err(if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { Unseen(why) } else { Failed(why) });
+            }
+            asked = Some((times + 1, Instant::now(), since));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Files opened in other apps, and apps started or brought forward (docs/proposals/open-file.md and
@@ -1825,82 +1992,34 @@ impl Deliver for Apps {
             Handed::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
-        let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
-            Ok(c) => c,
-            Err(e) => return not_started(&format!("no session bus ({})", launch::printable(&e.to_string()))),
-        };
-        let unit = if is_image { shipped_unit(id) } else { None };
-        if is_image && unit.is_none() {
-            return not_started("its entry is the system's, which has no unit for it");
+        let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN, until: None };
+        let reached = reach_owner(id, is_image, handing, times, |conn, owner, was_started, left, platform_data| {
+            let within = if was_started { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
+            match open_in(conn, owner, &path, uris, platform_data, within.min(left), handing) {
+                Some(Handed::Taken) if !was_started => Some(Handed::TakenByRunning),
+                reply => reply,
+            }
+        });
+        match reached {
+            Ok(reply) => reply,
+            Err(Unreached::GivenUp) => Handed::NotHanded,
+            Err(Unreached::Failed(why)) => not_started(&why),
+            Err(Unreached::Unseen(why)) => not_seen(&why),
         }
-        let platform_data = platform_data(handing.press_token());
-        let mut deadline = Instant::now() + UNIT_WITHIN;
-        // Of an app too whose processes each end as they are asked, however long each takes to say so.
-        let last = deadline + FORWARD_OPEN_WITHIN;
-        let start = |deadline: Instant| match &unit {
-            Some(unit) => start_unit(&conn, unit).map(drop),
-            // Answered once the app holds the name, or cannot be started.
-            None => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                conn.call::<_, u32>(Some(BUS), BUS_PATH, Some(BUS), "StartServiceByName", &(id, 0u32), left).map(drop)
-            }
+    }
+
+    fn show(&self, id: &str, is_image: bool, item: &ShowRequest, handing: &Handing, until: Instant) -> Shown {
+        let not_shown = |why: &str| {
+            eprintln!("kit: {} was not asked to show an item: {why}", launch::printable(id));
+            Shown::NoAnswer
         };
-        // How often it was asked to start, the last time, and the machine's clock at the first.
-        let mut asked: Option<(u32, Instant, u64)> = None;
-        loop {
-            let mut is_dying = false;
-            // No app in a sandbox comes this far.
-            match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
-                Ok(owner) => {
-                    let sent = Instant::now();
-                    let within = if asked.is_some() { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
-                    let within = within.min(last.saturating_duration_since(sent));
-                    match open_in(&conn, &owner, &path, uris, &platform_data, within, handing) {
-                        Some(Handed::Taken) if asked.is_none() => return Handed::TakenByRunning,
-                        Some(reply) => return reply,
-                        None => {}
-                    }
-                    // Not time spent waiting for the name.
-                    deadline = (deadline + sent.elapsed()).min(last);
-                }
-                Err(NoOwner::Gone) => {}
-                Err(NoOwner::Dying) => is_dying = true,
-                Err(why) => return not_started(&why.line(id, unit.as_deref())),
-            }
-            // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
-            // a start asked for while the app was ending did nothing, and one that ends before it
-            // has its name is not asked for in a row.
-            if handing.is_given_up() {
-                return Handed::NotHanded;
-            }
-            if Instant::now() >= deadline {
-                let within = UNIT_WITHIN.as_secs();
-                let why = if is_dying { format!("the process that holds its name can be sent nothing, and has not let the name go after {within} s") } else { format!("it did not take its name within {within} s") };
-                return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
-            }
-            // As in `through_unit`: a run that ended after it was asked for, never seen to start.
-            if let (Some(unit), Some((_, _, since))) = (&unit, asked)
-                && unit_run(&conn, unit, Instant::now() + UNIT_READ_WITHIN).is_some_and(|run| run.failed_to_start_since(since))
-            {
-                return not_started("it ended while it was starting");
-            }
-            // Not while its last process is still there: that start would do nothing, and the next one come
-            // later.
-            if !is_dying && asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
-                let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
-                // Here and not only above: the manager was asked since.
-                if !handing.may_start() {
-                    return Handed::NotHanded;
-                }
-                if let Err(e) = start(deadline)
-                    && asked.is_none()
-                {
-                    let why = launch::printable(&e.to_string());
-                    return if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { not_seen(&why) } else { not_started(&why) };
-                }
-                asked = Some((times + 1, Instant::now(), since));
-            }
-            std::thread::sleep(Duration::from_millis(20));
+        let Some(path) = object_path(id) else { return not_shown("its id is not a bus name") };
+        let name = show_requests::ASK_WITHIN - show_requests::START_WITHIN - show_requests::ANSWER_WITHIN;
+        let times = Times { name, all: show_requests::ASK_WITHIN, until: Some(until) };
+        match reach_owner(id, is_image, handing, times, |conn, owner, _, _, platform_data| show::ask(conn, owner, &path, item, platform_data, until, handing)) {
+            Ok(answer) => answer,
+            Err(Unreached::GivenUp) => Shown::NoAnswer,
+            Err(Unreached::Failed(why) | Unreached::Unseen(why)) => not_shown(&why),
         }
     }
 
@@ -2205,6 +2324,12 @@ impl Callers {
         read
     }
 
+    /// Whether the connection `unique` is still on the bus. With no answer it is taken to be.
+    fn is_there(&self, unique: &str) -> bool {
+        let conn = self.credentials.lock().unwrap().0.clone();
+        conn.is_none_or(|conn| conn.name_has_owner(unique, CREDENTIALS_WITHIN).unwrap_or(true))
+    }
+
     /// The caller checked by the rules, from what is known of its unique name when it is known
     /// (kit_core::launch::Verdicts: allowed or refused before, or refused less than a second ago
     /// without being read), else read; its control group, and when that was known, for the rate.
@@ -2303,20 +2428,8 @@ impl Application {
         Ok(EncodedBody::empty())
     }
 
-    /// Whether the name is not known to be owned yet and the call was not sent to it (the bus
-    /// routes a call sent to the name only to its owner).
-    fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
-        !self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
-    }
-
-    /// What a call is answered that is not taken, when it is not: the gate is shut (read under it, at
-    /// the top of the handler, before anything of the call is read, and again where its launch would
-    /// be given), or the name is not owned.
     fn closed(&self, gate: &Gate, ctx: &CallContext<'_>) -> Option<Answer> {
-        if gate.is_shut {
-            return Some(gate.code.not_given());
-        }
-        self.is_unowned(ctx).then_some(Answer::Ending)
+        self.shared.closed(gate, ctx)
     }
 }
 
@@ -2875,6 +2988,38 @@ mod tests {
         assert!(!at.is_nothing_there());
         std::fs::set_permissions(&folder, closed(0o700)).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// With no bus there is nobody to send the person's press to: it is not waited for, and stays
+    /// the request's.
+    #[test]
+    fn a_request_that_reaches_no_bus_keeps_its_press() {
+        use kit_core::apps::{Disks, Places, Request, SETTINGS, open_settings};
+        use kit_core::entries::{Folder, Owner};
+        let root = std::env::temp_dir().join(format!("kit-press-{}", std::process::id()));
+        let applications = root.join("applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        std::fs::write(applications.join(format!("{SETTINGS}.desktop")), "[Desktop Entry]\nType=Application\nName=Settings\nDBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n").unwrap();
+        let none = root.join("none");
+        let places = Places {
+            folders: vec![Folder { path: applications, of: Owner::Image }],
+            saved: none.clone(),
+            image: none.clone(),
+            mime: none.clone(),
+            text_kinds: none.clone(),
+            own_folders: Vec::new(),
+            has_manager: false,
+            is_sandboxed: false,
+            programs: Vec::new(),
+            locale: Default::default(),
+            home: root.clone(),
+            env: vec![("DBUS_SESSION_BUS_ADDRESS".into(), "unix:path=/nonexistent".into())],
+        };
+        let (request, (send, answer)) = (Request::new(1), std::sync::mpsc::channel());
+        request.for_press(Box::new(move |_| answer));
+        open_settings("rouge-settings:apps.defaults", &places, &Disks::default(), &Apps, &request);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(send.send(Some("token".to_string())).is_ok(), "the press was taken for a request that reached nothing");
     }
 
     /// A reply's stand-in: notes, as it is dropped, whether the gate was free then.
