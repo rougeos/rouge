@@ -144,11 +144,15 @@ depends:
     depends:
       (>):
       - kernel/linux.bst
+      # The kernel's license texts (T1730), an element of their own.
+      - rouge/kernel-licenses.bst
 - variant == "pages16k":
     depends:
       (>):
       - variants/pages16k/kernel.bst
+      - rouge/kernel-licenses.bst
 - variant == "apple":
     depends:
       (>):
       - variants/apple/kernel.bst
+      - variants/apple/kernel-licenses.bst

@@ -9,6 +9,7 @@
 # kit/packages/cli/node/package.mjs): an id of ours is refused there. Built
 # as delivery/test-app.bst is, from the commit kit/node-host.bst is pinned to:
 # the refs are moved together.
+# License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
 sources:

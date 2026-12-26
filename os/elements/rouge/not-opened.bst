@@ -22,6 +22,7 @@
 # the order of the dependencies, over a root where every file of the image is
 # already in place, so the dependency on shared-mime-info puts this one after
 # it. The tool is removed by the same command: it is not in the image.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

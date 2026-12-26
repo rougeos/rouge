@@ -5,6 +5,7 @@
 # in the image), and on a machine given a key the test account dev is made
 # and signed in at every start. The product image has none of this; the
 # lint job and integrity test PD check it.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

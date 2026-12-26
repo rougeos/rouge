@@ -11,6 +11,7 @@
 # The framework's packaging command (`kit-react package`, T656) builds the
 # bundle and writes everything the Flatpak is made from, out of the app's own
 # declaration and the extension's framework.json; nothing is added here.
+# License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
 sources:

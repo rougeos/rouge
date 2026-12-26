@@ -3,6 +3,7 @@
 # the machine area. Drop-ins tell each service where; a small program checks
 # the files once the area is open and applies the time zone and the name.
 # See os/docs/computer-answers.md and files/computer/rouge-computer.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

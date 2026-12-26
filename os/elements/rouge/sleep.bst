@@ -1,6 +1,7 @@
 # Two of the sleep rules (D166, spec 22 section 12.6): what may wake the
 # computer, and a record of each sleep. See files/sleep. And, on x86_64, what
 # one maker's computers need around a sleep (files/hardware/<maker>).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

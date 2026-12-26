@@ -240,7 +240,9 @@ jobs:
     # never be compared, and nobody would know.
     - &src-every-element-is-in-own-elements
       name: Every element is in os/tools/own-elements
-      run: os/tools/own-elements check
+      run: |
+        os/tools/own-elements self-test
+        os/tools/own-elements check
     # The comparison of the reproducibility check (repro.yml), on made-up
     # files, archives and images.
     - &src-build-again

@@ -4,6 +4,7 @@
 # by another; opening a socket loads no module that nothing here uses, and a
 # Bluetooth adapter brings its protocols.
 # Listed by rouge/system.bst.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

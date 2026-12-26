@@ -856,11 +856,14 @@ def part_o():
            not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
-def record_times(part):
+def record_times(part, host=None):
     """The part's requests, judged: no part passes with a slow one, nor with
     none collected (task T1117)."""
     requests = [r for b in BOXES for r in b.times.requests]
-    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults])
+    bad, lines = request_times.judge(requests, [f"{b.name}: {f}" for b in BOXES for f in b.times.faults], host=host)
+    if host:
+        for r in requests:
+            r["host"] = host
     BOXES.clear()
     TIMES.extend(requests)
     with open(os.path.join(A.out, "request-times.json"), "w") as f:
@@ -3319,16 +3322,18 @@ def main():
     print(f"accounts tests: parts {A.parts}, {'short' if A.short else 'full'} counts {COUNTS}, seed {A.seed}", flush=True)
     for part in A.parts.split(","):
         t0 = time.time()
+        request_times.host_begin()
         try:
             PARTS[part].run()
         except Exception:
             unstressed = part in PARTS and not PARTS[part].stress
             record(part if unstressed else f"S-{part}", f"{part} (harness error)", "-", "error", traceback.format_exc())
             stress_line(part, "error", {"note": "harness error, see results.md"}) if not unstressed else None
+        host = request_times.host_end()
         if part != "AD":  # it makes no request to the account service
-            record_times(part)
+            record_times(part, host)
         record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}",
-               person_times.CRITERION, *person_times.report(A.out))
+               person_times.CRITERION, *person_times.report(A.out, host))
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)
