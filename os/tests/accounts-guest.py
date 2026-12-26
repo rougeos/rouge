@@ -4406,7 +4406,7 @@ def spc5(say):
         while not os.path.exists(PAUSED) and time.time() < deadline:
             time.sleep(0.05)
         held = os.path.exists(PAUSED)
-        r = space_until(SPA, lambda r: r.get("others_partial") == "busy", 15)
+        r = space_until(SPA, lambda r: r.get("others_partial") == "busy" and r.get("shared_partial") == "busy", 15)
         say("another folder busy: in part, never whole", [held, r], held and r.get("others_partial") == "busy"
             and r.get("shared_partial") == "busy" and "others" in r)
     finally:
@@ -4492,6 +4492,31 @@ def spc9(say):
     say("against root's own figures (answer less root's)", [root, off, files],
         off["capacity"] == 0 and all(abs(x) <= 128 << 20 for x in off.values()))
     say("what was written is there", r, r.get("used", 0) >= 200 << 20 and r.get("others", 0) >= 300 << 20)
+    wiped_is_not_counted(say)
+
+
+def wiped_is_not_counted(say):
+    """After a wipe, with no sync of anyone's in between: no file says the
+    system takes what the folder took."""
+    gone = "spcgone"
+    say(f"create {gone}", gone, new_space_user(gone))
+    _in(gone, "SPC9")
+    rc, out = as_account(gone, f"dd if=/dev/urandom of=/home/{gone}/user/spc9 bs=1M count=400 conv=fsync 2>&1")
+    say(f"{gone} writes 400 MiB", out, rc == 0)
+    ok, reply, _ = signout(gone)
+    say(f"{gone} signs out", reply, ok)
+    sh(["sync"])
+    before = space_until(SPA, adds_up)
+    wiped = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    ok, reply, _ = fe("wipe", gone, "--yes")
+    say(f"wipe {gone}", reply, ok)
+    S["users"].pop(gone, None)
+    first = space_read(SPA)
+    r = space_until(SPA, lambda r: r["taken"] >= wiped and adds_up(r) and r["others"] < before["others"] - (300 << 20))
+    # What the system takes does not grow by the folder that went.
+    grown = [x["system"] - before["system"] for x in (first, r) if "system" in x]
+    say("the file written with the wipe's answer and the first whole one since", [before, first, r, grown],
+        adds_up(r) and r["taken"] >= wiped and all(g <= 128 << 20 for g in grown))
 
 
 def cmd_spc(*only):

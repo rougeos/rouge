@@ -687,8 +687,9 @@ mod tests {
             let (s, seen, t) = served(arrive);
             std::thread::sleep(arrive * 2);
             assert!(!t.is_finished(), "a silent connection was closed");
-            (&s).write_all(part).unwrap();
+            // Before the bytes: the limit runs from the first of them.
             let start = Instant::now();
+            (&s).write_all(part).unwrap();
             let block = t.join().unwrap();
             assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
