@@ -20,8 +20,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { asterisk, batteryFull, batteryLevel, bellOff, folder, layoutGrid, messageCircle, volume2, wifi } from "@rouge-kit/icons";
-import { CommandMenuBar, Icon, Pressable, Text, type IconProps } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { asterisk, batteryFull, batteryLevel, bellOff, folder, layoutGrid, messageCircle, minimize2, volume2, wifi } from "@rouge-kit/icons";
+import { CommandMenuBar, Icon, Pressable, PressableContext, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
 import { Files } from "../files/files.tsx";
@@ -32,6 +33,7 @@ import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
 import { useCameLater } from "./useCameLater.ts";
+import { BarMenuContext } from "./bar-menu-context.ts";
 import { Frost } from "../frost.ts";
 
 //
@@ -64,7 +66,7 @@ interface MenuTitleProps {
 }
 
 interface MenuTitlesProps {
-  readonly app: AppId;
+  readonly app: string;
   /** The app's commands: its menu bar is drawn from them, as the shell will draw an app's
    *  published menus (D80). */
   readonly commands: CommandRegistry;
@@ -122,6 +124,19 @@ export interface DesktopCrop {
    *  goes to nothing under it (the owner, 2026-12-21: "Escape and click anywhere on desktop
    *  closes: yes (doesn't give the click to an app)"); the panel closes. */
   readonly onDesktopPress: () => void;
+}
+
+export interface DesktopBarProps {
+  readonly look: "plain" | "strip" | "black";
+  /** The bar's frame on a screen with rounded corners (screen-corners.ts). */
+  readonly style: { readonly h: number; readonly pl: number; readonly pr: number; readonly mt?: number; readonly ml?: number; readonly mr?: number; readonly radius?: number } | undefined;
+  /** The focused app, whose name and menus the bar shows; `undefined`: none is focused. */
+  readonly app: { readonly id: string; readonly name: string; readonly commands: CommandRegistry; readonly defaultOpen: string | undefined } | undefined;
+  readonly clock: DesktopClock | undefined;
+  readonly statusEnd?: ReactNode;
+  readonly testID: string;
+  /** Over an app in full screen (T1639): a button before the app's name leaves full screen. */
+  readonly onLeaveFullScreen?: () => void;
 }
 
 export interface DesktopProps {
@@ -556,6 +571,15 @@ const MenuTitle: FC<MenuTitleProps> = props => {
   const { label, isBold } = props;
   const isBlack = useContext(OnBlack);
   // The press that opens its menu, its open state and its key come from the menu bar.
+  const isOpen = useContext(PressableContext)?.isOpen === true;
+  const onMenu = useContext(BarMenuContext);
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    onMenu?.(label, true);
+    return () => onMenu?.(label, false);
+  }, [isOpen]);
   return (
     <MenuTitleBox label={label} $look={isBlack ? "black" : "plain"}>
       <Text $weight={isBold ? "semibold" : "normal"} $tone={isBlack ? "inherit" : undefined}>{label}</Text>
@@ -643,6 +667,34 @@ const AppButton: FC<AppButtonProps> = props => {
   );
 };
 
+/** The global menu bar alone: what the desktop draws at its top, and what comes down over an app
+ *  in full screen (T1639). */
+export const DesktopBar: FC<DesktopBarProps> = props => {
+  const { look, style, app, clock, statusEnd, testID, onLeaveFullScreen } = props;
+  const isBlack = look === "black";
+
+  return (
+    <OnBlack.Provider value={isBlack}>
+      <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={look} style={style}>
+        {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
+        {onLeaveFullScreen ? (
+          <MenuTitleBox label={t`Leave Full Screen`} testID={`${testID}-leave`} $look={isBlack ? "black" : "plain"} onPress={onLeaveFullScreen}>
+            <Icon icon={minimize2} size={16} stroke={1.75} />
+          </MenuTitleBox>
+        ) : null}
+        {app ? (
+          <>
+            <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{app.name}</Text></AppName>
+            <MenuTitles app={app.id} commands={app.commands} testID={`${testID}-bar`} defaultOpen={app.defaultOpen} />
+          </>
+        ) : null}
+        <Spacer role="none" />
+        <Status clock={clock} end={statusEnd} testID={testID} />
+      </TopBar>
+    </OnBlack.Provider>
+  );
+};
+
 export const Desktop: FC<DesktopProps> = props => {
   const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
@@ -705,19 +757,14 @@ export const Desktop: FC<DesktopProps> = props => {
     <Screen role="none" testID={testID} $black={isBlack ? "yes" : "no"}>
       {c ? <CropColumn crop={c} top={f!.h} testID={testID} /> : null}
       {hasBar ? (
-        <OnBlack.Provider value={isBlack}>
-        <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
-          {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
-          {focused ? (
-            <>
-              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{NAME[focused]}</Text></AppName>
-              <MenuTitles app={focused} commands={commandsOf[focused]} testID={`${testID}-bar`} defaultOpen={openMenu} />
-            </>
-          ) : null}
-          <Spacer role="none" />
-          <Status clock={clock} end={statusEnd} testID={testID} />
-        </TopBar>
-        </OnBlack.Provider>
+        <DesktopBar
+          look={f?.look ?? "plain"}
+          style={frameStyle}
+          app={focused ? { id: focused, name: NAME[focused], commands: commandsOf[focused], defaultOpen: openMenu } : undefined}
+          clock={clock}
+          statusEnd={statusEnd}
+          testID={testID}
+        />
       ) : null}
       {below(<>
       <Area role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
