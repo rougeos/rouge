@@ -19,10 +19,14 @@ The total not known, over 4 s in which the app renders again every 300 ms:
 
 - `progress-bar.unknown.never-empty`: the track is never without 16 points of segment for more than
   150 ms;
-- `.goes-on`: the segments only go forward, no faster than the loop's fastest, two periods or more:
-  nothing starts them again;
+- `.goes-on`: the segments only go forward, no faster than the loop, two periods or more: nothing
+  starts them again;
+- `.one-speed`: in every fifth of a second they travel at the loop's speed, within 15%;
 - `.rounded`: while a segment is at an end of the track, nothing is drawn outside its round end;
 - `.reduced`: with reduced motion both segments are outside the track and stay there.
+
+And what assistive technology is told: `progress-bar.role.share` (a progress bar, its name and the
+share in whole percents), `.role.unknown` (a progress bar with no value).
 
     python3 progress_bar.py   # in the headless session (tests/lib/session.sh). Linux only."""
 import json, os, sys, time
@@ -35,10 +39,10 @@ import caret as C  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "progress-bar")
 WIDTH = 400
-# A segment's width, what it travels in a period, the period and the loop's fastest (ease-in-out's
-# steepest, 1.72 times its mean).
-SEGMENT, TRAVEL, PERIOD = 160, 560, 1.6
-FASTEST = 1.72 * TRAVEL / PERIOD
+# A segment's width, what it travels in a period, the period and so the loop's speed, in points a
+# second.
+SEGMENT, TRAVEL, PERIOD = 160, 560, 1.5
+SPEED = TRAVEL / PERIOD
 failures = []
 
 
@@ -85,6 +89,12 @@ def longest(frames, is_so):
     return most
 
 
+def told(a):
+    """What assistive technology is told of the bar."""
+    n = find(a.tree(), "bar") or {}
+    return {k: n.get(k) for k in ("role", "label", "value")}
+
+
 def shares(a):
     frames = record(a, lambda: a.action("run"), 7.5)
     s = widths(frames)
@@ -109,6 +119,9 @@ def shares(a):
     after = (moved[-1] - updates[-1][0]) if moved else None
     print(f"MEASURE progress-bar.share.stops: last movement {after} ms after the last share, at {s[-1][1]} pt", flush=True)
     check("share.stops", s[-1][1] == 240 and after is not None and after <= 1500, {"fill": s[-1][1], "ms": after})
+
+    node = told(a)
+    check("role.share", node["role"] == "progressbar" and str(node["label"]).startswith("Copying") and node["value"] == "60", node)
 
     s = widths(record(a, lambda: a.action("done"), 1.0))
     said = next((t for t, _, w in s if w == WIDTH), None)
@@ -159,6 +172,8 @@ def outside_ends(a, name):
 def unknown(a):
     a.action("unknown")
     time.sleep(0.5)
+    node = told(a)
+    check("role.unknown", node["role"] == "progressbar" and node["value"] is None, node)
     frames = record(a, lambda: None, 4.0, is_looping=True)
     frames = [(t, n) for t, n in frames if "bar" in n and segments(n)]
     span = (frames[-1][0] - frames[0][0]) if frames else 0
@@ -166,13 +181,23 @@ def unknown(a):
     print(f"MEASURE progress-bar.unknown: {len(frames)} frames over {round(span)} ms; under 16 pt of segment for at most {round(empty)} ms; least {round(min((visible(n) for _, n in frames), default=0), 1)} pt", flush=True)
     check("unknown.never-empty", span > 3000 and empty <= 150, {"ms under 16 pt": empty, "span": span})
     total, jumps = 0, []
+    way = [(frames[0][0], 0)] if frames else []
     for (t0, p), (t1, n) in zip(frames, frames[1:]):
         d = (segments(n)[0] - segments(p)[0]) % TRAVEL
         if d > TRAVEL - 1:  # a hair backwards is rounding
             d -= TRAVEL
-        if d > FASTEST * (t1 - t0) / 1000 * 1.3 + 4:
+        if d > SPEED * (t1 - t0) / 1000 * 1.3 + 4:
             jumps.append((round(t1 - frames[0][0]), round(t1 - t0), round(d, 1)))
         total += d
+        way.append((t1, total))
+    speeds = []
+    for i, (t, x) in enumerate(way):
+        later = next(((u, y) for u, y in way[i:] if u - t >= 200), None)
+        if later:
+            speeds.append((later[1] - x) / (later[0] - t) * 1000)
+    low, high = (min(speeds), max(speeds)) if speeds else (0, 0)
+    print(f"MEASURE progress-bar.unknown.one-speed: {round(low)} to {round(high)} pt/s over fifths of a second, the loop's {round(SPEED)}", flush=True)
+    check("unknown.one-speed", bool(speeds) and low >= SPEED * 0.85 and high <= SPEED * 1.15, {"slowest": low, "fastest": high, "loop": SPEED})
     print(f"MEASURE progress-bar.unknown.goes-on: {round(total)} pt travelled, {len(jumps)} jumps", flush=True)
     check("unknown.goes-on", not jumps and total >= 2 * TRAVEL, {"(ms, ms since the frame before, pt)": jumps[:8], "travelled": total})
 

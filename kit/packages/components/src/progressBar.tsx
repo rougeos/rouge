@@ -8,14 +8,14 @@
 //     given (0.2 to 2 s): updates once a second make one movement that does not stop. It is so one
 //     update behind and never shows more than was measured. Done comes in 0.2 s; a share that goes
 //     down is set at once. The renderer runs it; the app renders only when the share changes.
-//   - Total not known: segments of the accent cross a track tinted with the accent, slowing in the
-//     middle, the next coming in as the one before goes out, so that the track is never left empty
-//     and nothing jumps. With reduced motion, where the renderer holds a loop halfway, both are
+//   - Total not known: segments of the accent cross a track tinted with the accent at one speed,
+//     the next coming in as the one before goes out, so that the track is never left empty and
+//     nothing jumps. With reduced motion, where the renderer holds a loop halfway, both are
 //     then just outside the track and the tinted track stands alone: a segment resting inside it
 //     would read as a share, which nobody knows. With reduced motion the renderer also sets a new
 //     share at once.
 //   - Nothing to press or focus, and no hover.
-// Assistive technology is given the name and the share in whole percents, so that a copy of a
+// Assistive technology is told it is a progress bar, with its name and the share in whole percents, so that a copy of a
 // million parts changes it a hundred times at most; it is read when asked for, never announced.
 import { useRef, type FC } from "react";
 import type { Text } from "@rouge-kit/intl";
@@ -36,11 +36,11 @@ const SLACK = 1.1;
 /** The segment's width, as a share of the track. */
 const SEGMENT = 0.4;
 /** Seconds for one segment to cross. */
-const PERIOD = 1.6;
+const PERIOD = 1.5;
 /** A segment travels the track and its own width in each period: here in its own widths, as the
  *  loop counts. Two of them stand that far apart, so that one comes in as the other goes out, and
  *  halfway both are outside the track. */
-const LOOP = { k: "slide", p: PERIOD, to: [1 + 1 / SEGMENT, 0] };
+const LOOP = { k: "slide", p: PERIOD, to: [1 + 1 / SEGMENT, 0], linear: true };
 const FIRST = { abs: [`${((1 - SEGMENT) / 2) * 100}%`, 0], w: `${SEGMENT * 100}%`, loop: LOOP };
 const SECOND = { abs: [`${((1 - SEGMENT) / 2 - 1 - SEGMENT) * 100}%`, 0], w: `${SEGMENT * 100}%`, loop: LOOP };
 
@@ -112,8 +112,7 @@ export const ProgressBar: FC<ProgressBarProps> = props => {
   const { seconds } = last.current;
 
   return (
-    // The core has no role of its own for progress yet: a group with a range (T804).
-    <Track $pending={share === undefined} role="group" aria-label={label}
+    <Track $pending={share === undefined} role="progressbar" aria-label={label}
       range={share === undefined ? undefined : { v: Math.floor(share * 100), min: 0, max: 100 }} testID={testID}>
       {share === undefined ? <>
         <Segment key="first" style={FIRST} role="none" testID={testID && `${testID}-first`} />
