@@ -18,6 +18,10 @@ Two windows, `a` the app's first and `b` opened after it:
   its own window's.
 - `.resized` (ours): a drag of `b`'s corner is told of `b`, with its size. `.moved`: a drag of its title
   bar moves it and not `a`. `.shape`: each has a radius, and a part that moves it, of its own.
+- `.shown-in` (sway, `presentedIn`): two windows changed in one commit, one wholly under the other: the one
+  on top answers, and the other only once it is seen, whichever of them the tree has first.
+  `.shown-in.unchanged`: with nothing changed it is answered all the same. `.shown-in.closed`: a covered one
+  that closes has not shown it. `.shown-in.given-up`: nor one whose caller gave up, and it draws as before.
 - `.close`: the person's close of `b` is told of `b`, once; `a` stays. `.again`: `b` opened again is a
   new window, at its first size, with its content as new.
 
@@ -462,6 +466,63 @@ def each_draws_its_own(s, at):
     judge(f"{at}.title", renamed and back, {"windows": sorted(s.windows())}, s)
 
 
+def shown_in(s, at):
+    """`presentedIn`: each window answers for itself. A window that another covers whole is given no frames by
+    sway, so which of two answers first is chosen here, and is not a matter of luck."""
+    s.set("a", "b", "c")
+    s.rest("a", "b", "c")
+    told = lambda n: [[e["id"], e["isShown"]] for e in s.events("presented-in")[n:]]
+    seen = {}
+
+    def under_b(id):
+        w = s.window("b")
+        s.side.on(s.window(id), "move", "position", str(w["x"] + 20), str(w["y"] + 20))
+        s.focus("b")
+        # What it still had to show from before.
+        time.sleep(QUIET_S)
+
+    def apart(id):
+        s.side.on(s.window(id), "move", "position", *map(str, s.side.PLACES[f"Window {id}"]))
+
+    # `a` is before `b` in the tree, and `c` after it.
+    for id in "ac":
+        under_b(id)
+        n = len(told(0))
+        s.cmd("shown", ids=[id, "b"])
+        wait_for(lambda: told(n), 3, 0.02)
+        time.sleep(QUIET_S)
+        covered = told(n)
+        apart(id)
+        wait_for(lambda: len(told(n)) > 1, 3, 0.02)
+        seen[id] = {"covered": covered, "seen": told(n)[1:], "line": s.said(id, f"line-{id}")}
+    judge(f"{at}.shown-in", all(v["covered"] == [["b", True]] and v["seen"] == [[id, True]] for id, v in seen.items()), seen, s)
+
+    s.rest("a", "b", "c")
+    n = len(told(0))
+    s.cmd("shown", ids=["a", "b"], of="none")
+    wait_for(lambda: len(told(n)) > 1, 3, 0.02)
+    judge(f"{at}.shown-in.unchanged", sorted(told(n)) == [["a", True], ["b", True]], {"told": told(n)}, s)
+
+    under_b("a")
+    n = len(told(0))
+    s.cmd("shown", ids=["a"], after=300)
+    wait_for(lambda: told(n), 3, 0.02)
+    given_up = told(n)
+    apart("a")
+    s.rest("a")
+    judge(f"{at}.shown-in.given-up", given_up == [["a", False]] and told(n) == given_up and s.said("a", "line-a") == "a at 2",
+          {"told": told(n), "line": s.said("a", "line-a")}, s)
+
+    under_b("c")
+    n = len(told(0))
+    s.cmd("shown", ids=["c"])
+    time.sleep(QUIET_S)
+    waits = told(n) == []
+    s.set("a", "b")
+    wait_for(lambda: told(n), 3, 0.02)
+    judge(f"{at}.shown-in.closed", waits and told(n) == [["c", False]], {"waits": waits, "told": told(n)}, s)
+
+
 def by_the_mouse(s, at):
     """Our compositor's: what a person does at a window's frame."""
     a, b = s.window("a"), s.window("b")
@@ -589,6 +650,16 @@ def sign_out(work, side):
         code = s.ended()
         reasons = [e["reason"] for e in s.events("closing")]
         judge(f"several.{side.name}.own-first.sign-out", both and code == 0 and reasons == ["ended"], {"status": code, "closing": reasons}, s)
+    finally:
+        s.stop()
+
+
+def shown(work, side):
+    s = Several(work, side, "shown")
+    try:
+        shown_in(s, f"several.{side.name}")
+    except (InspectError, OSError, RuntimeError, TypeError, KeyError) as e:
+        judge(f"several.{side.name}.shown-in.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
     finally:
         s.stop()
 
@@ -1199,6 +1270,7 @@ def main():
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sw-", dir=os.path.join(KIT, "build")) as work:
         run(work, Sway())
+        shown(work, Sway())
         cost(work, Sway())
         if os.access(COMPOSITOR, os.X_OK):
             side = Ours(work)

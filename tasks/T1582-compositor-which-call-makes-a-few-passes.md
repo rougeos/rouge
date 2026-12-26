@@ -1,11 +1,11 @@
 ---
 id: T1582
 title: Compositor: which call makes a few passes long
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T08:44Z
+updated: 2026-12-26T17:20Z
 parent: T1566
 ---
 
@@ -54,3 +54,21 @@ First the call is named, by a build that times every call to the library. Then w
 - 2026-12-26T08:44Z checked: What we can change is changed, or it is said why nothing of ours changes it
 - 2026-12-26T08:44Z The change is on main in 89eb78483: a step of the blur clears its picture where it told the library to forget it; kit run 51917766697 and desktop run 51917092449, read job by job.
   - The task stays open until a session on a real machine is read with it.
+- 2026-12-26T17:19Z done
+- 2026-12-26T17:20Z Correction to the result: about half as often is what the trial with one window showed. In the real session, with several windows and the desktop's own pieces, the long pass comes much more often than in that trial, and nothing shows how often it came there before the change. The rest stands.
+- 2026-12-26T17:20Z done
+
+## Result
+
+The long passes are explained, and what we could change is changed and on main since 89eb78483. A real session on one of the two real machines was read with it on 2026-12-26.
+
+- A long pass still comes there, at a fixed interval, as the graphics library cleans up after a set number of hand-overs to the card. It comes about half as often as before.
+- Nothing waits in it: it is work of the processor, on its fast and its slow cores alike.
+- What makes it rarer still is fewer hand-overs in a pass. That goes on in T1566, with the steps that several windows share (T1590).
+
+The long passes are explained, and what we could change is changed and on main since 89eb78483. A real session on one of the two real machines was read with it on 2026-12-26.
+
+- A long pass comes at a fixed interval, as the graphics library cleans up after a set number of hand-overs to the card. Nothing waits in it: it is work of the processor, on its fast and its slow cores alike.
+- In the trial with one window the change makes it come about half as often.
+- In a real session, with several windows and the desktop's own pieces, it comes much more often than in that trial, and nothing shows how often it came there before the change.
+- So the next step is to count the hand-overs in a session, by the step that makes them, and then to make fewer. That goes on in T1566.

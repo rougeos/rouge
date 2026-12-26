@@ -15,9 +15,16 @@
 //! - **Who had the keyboard** is kept as it is while a layer surface holds it
 //!   exclusively (`Comp::focus_return`), and has it again as the lock opens.
 //!
-//! Nothing here opens the lock but `Event::Right`. Until the password is asked
-//! for (step 3 of the page), only the test tool says that (control.rs).
-//! What is typed while locked is written nowhere, not even how many keys.
+//! - **The password** is typed on the cover, into a field that shows a dot for
+//!   each character and a sign for how it stands (`Sign`). It is kept by
+//!   password.rs, and checked by the account service (check.rs).
+//! - **A person's order needs a check** (`Comp::lock_order`): the screen is not
+//!   locked by hand where nothing could open it again.
+//!
+//! Nothing here opens the lock but `Event::Right`: the service's answer to a
+//! check of this very stretch, or the test tool where there is no other way
+//! (control.rs). What is typed while locked is written nowhere, not even how
+//! many keys.
 
 use std::{
     io::Read,
@@ -35,7 +42,10 @@ use smithay::{
             utils::CommitCounter,
         },
     },
-    input::pointer::{ButtonEvent, CursorImageStatus},
+    input::{
+        keyboard::{Keysym, ModifiersState, keysyms},
+        pointer::{ButtonEvent, CursorImageStatus},
+    },
     reexports::{
         calloop::{
             RegistrationToken,
@@ -46,8 +56,11 @@ use smithay::{
     utils::{Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 
-use crate::screens::{SCREENS_MAX, ScreenId};
-use crate::state::{Comp, KeyFate};
+use crate::{
+    password::Did,
+    screens::{SCREENS_MAX, ScreenId},
+    state::{Comp, KeyFate},
+};
 
 /// How long the cover takes to come over the desktop, and to go. (The moves of
 /// the approved look come with step 9 of the page, in the same times.)
@@ -59,6 +72,21 @@ pub const COLOR: [f32; 4] = [0.06, 0.06, 0.07, 1.0];
 /// The padlock's: white, this strong. And its side, in points.
 const PADLOCK: f64 = 0.7;
 const SIDE: f64 = 48.0;
+/// The password's field, in points: its size, and from the middle of the screen
+/// down to its top. How strong its ground is, and what is on it.
+const FIELD: (f64, f64) = (240.0, 36.0);
+const FIELD_DOWN: f64 = 56.0;
+const GROUND: f64 = 0.12;
+const MARK: f64 = 0.85;
+/// A dot's radius, from the field's edge to the first, and from one to the next.
+/// As many are drawn as leave room for the sign.
+const DOT: f64 = 4.0;
+const DOTS_IN: f64 = 22.0;
+const DOTS_APART: f64 = 14.0;
+const DOTS_MAX: usize = 13;
+
+/// How long what was typed is kept with no key after it.
+pub const TYPED_LIFE: Duration = Duration::from_secs(60);
 
 /// A permission further ahead than this is a mistake of whoever wrote it.
 const PERMIT_MAX: Duration = Duration::from_secs(60);
@@ -79,7 +107,7 @@ pub enum Stage {
 pub enum Event {
     /// Somebody asks for the lock.
     Order,
-    /// The machine is about to sleep.
+    /// The machine is about to sleep. (Only the check says so yet: step 6 of the page.)
     Sleep,
     /// Another session comes to the front.
     Away,
@@ -123,14 +151,32 @@ impl Stage {
     }
 }
 
+/// How the password stands: the sign in its field.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sign {
+    /// It was not the right one.
+    Wrong,
+    /// It is being checked, or cannot be yet: a little later.
+    Wait,
+    /// Nothing can check it now.
+    Cannot,
+}
+
+/// The key that locks: Control-Command-Q. `sym` is what the key gives by itself,
+/// in Latin letters.
+pub fn is_key(sym: Option<Keysym>, held: &ModifiersState) -> bool {
+    sym.is_some_and(|s| s.raw() == keysyms::KEY_q) && held.ctrl && held.logo && !(held.alt || held.shift)
+}
+
 /// How the compositor starts (`--start`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Start {
     /// Locked, but for the permission. The rule on a screen.
     Locked,
     /// Open, and locked by an order alone: not by a sleep, nor by another
-    /// session in front. For a session that nothing could open again, as there
-    /// is no password yet, and for the checks. It goes with step 3.
+    /// session in front. For the checks, and for a session that nobody signed in
+    /// to: nothing writes the permission yet (T1306), so a locked start would
+    /// ask for a password at once.
     Open,
 }
 
@@ -227,6 +273,20 @@ pub struct Lock {
     /// Whether the log has it that this lock was seen.
     was_said: bool,
     cover: Cover,
+    /// What the password's field shows.
+    field: Field,
+    /// The last answer's sign, until something is typed.
+    said: Option<Sign>,
+    /// `TYPED_LIFE`, or the check's (main.rs), and its end.
+    pub typed_life: Duration,
+    typed_clock: Option<RegistrationToken>,
+}
+
+/// What the password's field shows: so many characters, and the sign.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct Field {
+    dots: usize,
+    sign: Option<Sign>,
 }
 
 /// The cover as the next frame has it.
@@ -238,6 +298,8 @@ struct Cover {
     /// The padlock, for each number of pixels to a point it was made for: the
     /// screens may differ, and a new picture is drawn again.
     padlocks: Vec<(f64, MemoryRenderBuffer)>,
+    /// The field, for each of those too. All of them show the same.
+    fields: Vec<((f64, Field), MemoryRenderBuffer)>,
 }
 
 /// The cover over a pass, for the scene (render.rs).
@@ -246,9 +308,8 @@ pub struct CoverDraw<'a> {
     pub commit: CommitCounter,
     /// More than 0; 1: nothing is seen through it.
     pub strength: f32,
-    pub padlock: Option<&'a MemoryRenderBuffer>,
-    /// The padlock's side in pixels.
-    pub side: i32,
+    padlock: Option<&'a (f64, MemoryRenderBuffer)>,
+    field: Option<&'a ((f64, Field), MemoryRenderBuffer)>,
 }
 
 impl CoverDraw<'_> {
@@ -257,9 +318,18 @@ impl CoverDraw<'_> {
         self.strength >= 1.0
     }
 
-    /// Where the padlock is, in a pass of `size`: in its middle.
-    pub fn padlock_at(&self, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
-        Rectangle::new(Point::from(((size.w - self.side) / 2, (size.h - self.side) / 2)), (self.side, self.side).into())
+    /// The pictures on it, and where each is in a pass of `size`: the padlock in
+    /// its middle, and the password's field under that.
+    pub fn pictures(&self, size: Size<i32, Physical>) -> impl Iterator<Item = (&MemoryRenderBuffer, Rectangle<i32, Physical>)> {
+        let padlock = self.padlock.map(|(scale, buf)| {
+            let n = pixels(SIDE, *scale);
+            (buf, Rectangle::new(Point::from(((size.w - n) / 2, (size.h - n) / 2)), (n, n).into()))
+        });
+        let field = self.field.map(|((scale, _), buf)| {
+            let (w, h) = (pixels(FIELD.0, *scale), pixels(FIELD.1, *scale));
+            (buf, Rectangle::new(Point::from(((size.w - w) / 2, size.h / 2 + pixels(FIELD_DOWN, *scale))), (w, h).into()))
+        });
+        padlock.into_iter().chain(field)
     }
 }
 
@@ -282,7 +352,11 @@ impl Lock {
             queued: 0,
             seen: 0,
             was_said: false,
-            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new() },
+            cover: Cover { id: Id::new(), commit: CommitCounter::default(), strength: 0.0, padlocks: Vec::new(), fields: Vec::new() },
+            field: Field::default(),
+            said: None,
+            typed_life: TYPED_LIFE,
+            typed_clock: None,
         }
     }
 
@@ -398,18 +472,26 @@ impl Lock {
             }
             c.padlocks.push((scale, padlock(scale)));
         }
+        let shows = (scale, self.field);
+        if strength > 0.0 && !c.fields.iter().any(|(of, _)| *of == shows) {
+            // What it showed before goes, at every scale: also at that of a screen that has gone.
+            c.fields.retain(|((_, was), _)| *was == self.field);
+            if c.fields.len() >= SCREENS_MAX {
+                c.fields.clear();
+            }
+            c.fields.push((shows, field(scale, self.field)));
+        }
         self.made = strength >= 1.0;
     }
 
     pub fn cover(&self, scale: f64) -> Option<CoverDraw<'_>> {
         let c = &self.cover;
-        let padlock = c.padlocks.iter().find(|(at, _)| *at == scale);
         (c.strength > 0.0).then(|| CoverDraw {
             id: &c.id,
             commit: c.commit,
             strength: c.strength,
-            padlock: padlock.map(|(_, buf)| buf),
-            side: padlock.map_or(0, |(scale, _)| side(*scale)),
+            padlock: c.padlocks.iter().find(|(at, _)| *at == scale),
+            field: c.fields.iter().find(|((at, _), _)| *at == scale),
         })
     }
 
@@ -453,7 +535,30 @@ impl Lock {
 }
 
 impl Comp {
-    /// Something happens to the lock. Never from inside a grab.
+    /// Whether a person could open the screen again once it is locked.
+    pub fn can_lock(&self) -> bool {
+        self.password.is_there() && self.check.is_ready()
+    }
+
+    /// A person's order to lock, by the key or the menu. Err: it is refused, as
+    /// nothing could open the screen again. While it is locked this does nothing:
+    /// it must not end a check, or a piece that says it again and again would shut
+    /// the person out.
+    pub fn lock_order(&mut self, by: &str) -> Result<(), &'static str> {
+        if self.lock.is_shut() {
+            return Ok(());
+        }
+        if !self.can_lock() {
+            let why = "the password cannot be checked now, so nothing could open it again";
+            tracing::warn!("the screen is not locked ({by}): {why}");
+            return Err(why);
+        }
+        self.lock_on(Event::Order, by);
+        Ok(())
+    }
+
+    /// Something happens to the lock. Never from inside a grab, or while a key is
+    /// looked at (state.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
         // Before anything is taken: who has the keyboard now has it again after.
         let had = self.keyboard_had();
@@ -474,8 +579,88 @@ impl Comp {
             (true, false) => self.give_back_to_all(),
             _ => {}
         }
+        // What was typed, and a check of it, belong to one stretch of the lock.
+        // It ends as the screen opens, and each of these begins another.
+        if matches!(event, Event::Sleep | Event::Away) || (was_shut && !self.lock.is_shut()) {
+            self.check_ends(by);
+            self.password.wipe();
+            self.lock.said = None;
+            self.lock_field();
+        }
         self.lock.say();
         if was != is || self.lock.moves() {
+            self.schedule_redraw();
+        }
+    }
+
+    /// What a key pressed at the lock is, for the password (state.rs,
+    /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
+    /// runs, only Escape is taken.
+    pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+        if self.check.runs() && syms != [Keysym::new(keysyms::KEY_Escape)] {
+            return Did::Nothing;
+        }
+        self.password.key(syms, held)
+    }
+
+    /// And what follows from it.
+    pub fn lock_typed(&mut self, did: Did) {
+        if did == Did::Nothing {
+            return;
+        }
+        self.lock.said = None;
+        if self.typed_clock() {
+            match did {
+                Did::Emptied => self.check_ends("Escape"),
+                Did::Ask => self.check_ask(),
+                Did::Changed | Did::Nothing => {}
+            }
+        }
+        self.lock_field();
+    }
+
+    /// What was typed goes `TYPED_LIFE` after the last key. A check that runs has
+    /// a limit of its own. False: there is no such clock, and nothing typed.
+    fn typed_clock(&mut self) -> bool {
+        if let Some(t) = self.lock.typed_clock.take() {
+            self.handle.remove(t);
+        }
+        let timer = self.handle.insert_source(Timer::from_duration(self.lock.typed_life), |_, _, state| {
+            state.lock.typed_clock = None;
+            if !state.check.runs() {
+                state.password.wipe();
+                state.lock_field();
+            }
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(t) => self.lock.typed_clock = Some(t),
+            Err(e) => {
+                tracing::warn!("what is typed at the lock has no limit to its time, and is not kept: {e}");
+                self.check_ends("no limit to its time");
+                self.password.wipe();
+            }
+        }
+        self.lock.typed_clock.is_some()
+    }
+
+    /// What came of a check that did not open.
+    pub fn lock_says(&mut self, sign: Sign) {
+        self.lock.said = Some(sign);
+        self.lock_field();
+    }
+
+    /// The field shows how the password stands now.
+    pub fn lock_field(&mut self) {
+        let sign = match () {
+            _ if self.check.runs() => Some(Sign::Wait),
+            _ if self.check.is_lost() || !self.password.is_there() => Some(Sign::Cannot),
+            _ => self.lock.said,
+        };
+        // While it is checked there is nothing left to count: the dots stay.
+        let dots = if self.check.runs() { self.lock.field.dots } else { self.password.dots().min(DOTS_MAX) };
+        let now = Field { dots, sign };
+        if std::mem::replace(&mut self.lock.field, now) != now && self.lock.stage != Stage::Open {
             self.schedule_redraw();
         }
     }
@@ -577,27 +762,79 @@ impl Comp {
             self.give_back(had.as_ref());
         }
         self.feed_sync();
+        // Held back until now: it may be a key of the password's.
+        let caps = self.seat.get_keyboard().unwrap().modifier_state().caps_lock;
+        self.feed_caps_lock(caps);
         // At once: a scroll may come in the same turn of the loop.
         self.refresh_pointer_focus();
     }
 }
 
-/// The padlock's side in pixels.
-fn side(scale: f64) -> i32 {
-    (SIDE * scale).round().max(1.0) as i32
+/// A length in points, in pixels.
+fn pixels(points: f64, scale: f64) -> i32 {
+    (points * scale).round().max(1.0) as i32
 }
 
-/// The padlock at `scale` pixels to a point, premultiplied.
-fn padlock(scale: f64) -> MemoryRenderBuffer {
-    let n = side(scale);
-    let mut px = vec![0u8; (n * n * 4) as usize];
+/// A picture of that size in points, at `scale` pixels to a point: white, as
+/// strong at each place as `strength` says of it, premultiplied.
+fn picture(size: (f64, f64), scale: f64, strength: impl Fn(f64, f64) -> f64) -> MemoryRenderBuffer {
+    let (w, h) = (pixels(size.0, scale), pixels(size.1, scale));
+    let mut px = vec![0u8; (w * h * 4) as usize];
     for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (i as i32 % n, i as i32 / n);
+        let (x, y) = (i as i32 % w, i as i32 / w);
         let at = |v: i32| (f64::from(v) + 0.5) / scale;
         // White: every channel is the alpha.
-        p.fill((ink(at(x), at(y), scale) * PADLOCK * 255.0).round() as u8);
+        p.fill((strength(at(x), at(y)) * 255.0).round() as u8);
     }
-    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None)
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None)
+}
+
+/// The padlock at `scale` pixels to a point.
+fn padlock(scale: f64) -> MemoryRenderBuffer {
+    picture((SIDE, SIDE), scale, |x, y| ink(x, y, scale) * PADLOCK)
+}
+
+/// The password's field at `scale` pixels to a point.
+fn field(scale: f64, shows: Field) -> MemoryRenderBuffer {
+    let on = |away: f64| (0.5 - away * scale).clamp(0.0, 1.0);
+    picture(FIELD, scale, |x, y| {
+        let r = FIELD.1 / 2.0;
+        let ground = on(stroke((x, y), (r, r), (FIELD.0 - r, r), r)) * GROUND;
+        let mark = on(marks(x, y, shows)) * MARK;
+        mark + ground * (1.0 - mark)
+    })
+}
+
+/// How far (`x`, `y`) is from the field's dots and its sign, in points; less than
+/// 0 in them.
+fn marks(x: f64, y: f64, shows: Field) -> f64 {
+    let middle = FIELD.1 / 2.0;
+    let dots = (0..shows.dots).map(|i| {
+        let at = (DOTS_IN + i as f64 * DOTS_APART, middle);
+        stroke((x, y), at, at, DOT)
+    });
+    // The sign has its middle in the round end at the right.
+    let at = (x - (FIELD.0 - middle), y - middle);
+    let line = |a, b| stroke(at, a, b, 1.0);
+    let sign = match shows.sign {
+        None => f64::INFINITY,
+        // A cross.
+        Some(Sign::Wrong) => line((-5.0, -5.0), (5.0, 5.0)).min(line((-5.0, 5.0), (5.0, -5.0))),
+        // A clock.
+        Some(Sign::Wait) => ((at.0.hypot(at.1) - 7.0).abs() - 1.0).min(line((0.0, 0.0), (0.0, -4.0))).min(line((0.0, 0.0), (3.0, 0.0))),
+        // An exclamation mark.
+        Some(Sign::Cannot) => line((0.0, -7.0), (0.0, 1.5)).min(line((0.0, 6.0), (0.0, 6.0))),
+    };
+    dots.fold(sign, f64::min)
+}
+
+/// How far `p` is from the line between `a` and `b`, drawn with round ends and
+/// `half` its width; less than 0 in it.
+fn stroke(p: (f64, f64), a: (f64, f64), b: (f64, f64), half: f64) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let long = dx * dx + dy * dy;
+    let along = if long > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / long).clamp(0.0, 1.0) } else { 0.0 };
+    (p.0 - a.0 - along * dx).hypot(p.1 - a.1 - along * dy) - half
 }
 
 /// How much of the pixel around (`x`, `y`), in points, is the padlock: a body
@@ -838,6 +1075,37 @@ mod tests {
                 assert_eq!(ink(x, y, scale), 0.0);
             }
         }
-        assert_eq!((side(1.0), side(1.5), side(2.0)), (48, 72, 96));
+        assert_eq!([1.0, 1.5, 2.0].map(|s| pixels(SIDE, s)), [48, 72, 96]);
+    }
+
+    #[test]
+    fn the_field_shows_the_dots_and_the_sign() {
+        let shows = |dots, sign| Field { dots, sign };
+        let is_on = |x, y, f| marks(x, y, f) < 0.0;
+        // A dot for each character, and none after them.
+        for i in 0..DOTS_MAX {
+            let x = DOTS_IN + i as f64 * DOTS_APART;
+            assert!(is_on(x, 18.0, shows(i + 1, None)) && !is_on(x, 18.0, shows(i, None)));
+            assert!(!is_on(x + DOTS_APART / 2.0, 18.0, shows(DOTS_MAX, None)));
+        }
+        // The signs are three, each with a place that the others leave free.
+        let places = [(Sign::Wrong, (225.5, 21.5)), (Sign::Wait, (229.0, 18.0)), (Sign::Cannot, (222.0, 12.8))];
+        for (sign, _) in places {
+            for (other, (x, y)) in places {
+                assert_eq!(is_on(x, y, shows(DOTS_MAX, Some(sign))), sign == other, "{sign:?} at {other:?}'s place");
+            }
+        }
+        assert!(places.iter().all(|(_, (x, y))| !is_on(*x, *y, shows(DOTS_MAX, None))));
+    }
+
+    #[test]
+    fn the_key_that_locks() {
+        let held = |ctrl, logo, alt, shift| ModifiersState { ctrl, logo, alt, shift, ..Default::default() };
+        let q = Some(Keysym::new(keysyms::KEY_q));
+        assert!(is_key(q, &held(true, true, false, false)));
+        for not in [held(true, false, false, false), held(false, true, false, false), held(true, true, true, false), held(true, true, false, true)] {
+            assert!(!is_key(q, &not));
+        }
+        assert!(!is_key(Some(Keysym::new(keysyms::KEY_w)), &held(true, true, false, false)) && !is_key(None, &held(true, true, false, false)));
     }
 }

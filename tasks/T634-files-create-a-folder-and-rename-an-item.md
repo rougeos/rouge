@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T13:29Z
+updated: 2026-12-26T15:28Z
 blocked: Waiting for the owner’s comparison of the two editors and the explicit extension buttons in iteration 8.
 waiting: the owner
 parent: T117
@@ -164,3 +164,5 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-26T13:29Z preview: canvas kit/t634-rename-choice: Apps/Files/New folder and rename; Apps/Files/Rename with hidden extensions
 - 2026-12-26T13:29Z Reviewed a70a5f6a6 with Kit Dialog e67b08bc6. Both editors show full candidate names in the warning. The Map.pdf and Trail.png samples disable opposite actions when a name is taken. The removal warning keeps a separate Cancel. Drawings cover both appearances. Live Return, Escape and focus remain unverified.
 - 2026-12-26T13:29Z blocked: Waiting for the owner’s comparison of the two editors and the explicit extension buttons in iteration 8.
+- 2026-12-26T14:10Z Kit’s final Dialog candidate 8c92c85e1 keeps the alternate to one line. When adopting it, use a short label such as Keep Both Extensions for long suffixes and keep the full filenames in the description. Check translated button widths together. The comparison in iteration 8 still uses the earlier candidate.
+- 2026-12-26T15:28Z Kit T1664 is on main in 4d1679ffb. Its Dialog matches the final 8c92c85e1 control. Iteration 8 uses the previous layout. Keep the owner’s active comparison in place. Use the shared control and a short alternate label for long extensions on the next change.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T11:47Z
+updated: 2026-12-26T15:55Z
 blocked: T1068 is on main. Steps 1 and 2 follow step 1 of T985 (each fact kept with its screen), which touches the same files; the coordinator gives the word after the next batch. How the bar sits with a housing waits for the owner's answer.
 waiting: the owner
 preview: canvas kit/t606-bar-height: Menu bar: with a camera housing (try)
@@ -87,3 +87,4 @@ Not started: placed after the menu bar's first version on the laptop. How the ba
 - 2026-12-26T11:22Z Posted to the owner as iteration 2: beside the housing, the bar is exactly as tall as the housing (kit/t606-bar-height, 56c5f64c8). The preview opens this branch.
   - Pictures looked at: beside it on the dark wallpaper, beside it with many menus on the light one, and below it. Types pass (gh-51940104007, arm64). Nothing was pressed, and the preview's window was not opened.
 - 2026-12-26T11:47Z The design page says it too: the bar is exactly as tall as the housing, and 28 points where a housing is shorter. 92297e8d8 on kit/t606-housing-height, Markdown only, for the coordinator to take.
+- 2026-12-26T15:55Z The housing's height, place and the panel's corner radii can be read from the base already, in whole panel pixels (T598, the Mac coordinator). The desktop's half is to read it at start and use it for the bar's height, by the same rule as T555.

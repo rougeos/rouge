@@ -41,8 +41,8 @@ What it reports, for each path:
   trigger, which moved;
 - `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
   made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
-- `os.surface.sandboxed`: in an app that came through a sandbox, which our compositor offers no exit,
-  a menu goes at once, and the next one opens and picks;
+- `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
+  and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
@@ -245,6 +245,26 @@ def held_keys(a, ctl, w, path):
         picked = readout(a, "out-picked")
         check(f"os.{path}.held.{name}", shown and closed and stays and (ENTER not in keys or picked != before),
               {"shown": shown, "closed": closed, "stays-closed": stays, "picked": [before, picked]})
+        close_all(a, ctl)
+
+
+def early_keys(a, ctl, w, path):
+    """Keys typed right after the press that opens a menu or a select, with no wait: they reach
+    the window, which has the keyboard until the popup's grab, and are the menu's all the same."""
+    for name, node, trigger, keys, want in (("menu-letter", MENU, "edge", (KEY_C, ENTER), "charlie"), ("menu-pick", MENU, "edge", (DOWN, ENTER), "alpha"),
+                                            ("menu-escape", MENU, "edge", (ESC,), None), ("select-escape", "edge-select-menu", "edge-select", (ESC,), None)):
+        b = find(a.tree(), trigger)["bounds"]
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        for code in keys:
+            key(ctl, code)
+        # Shown, or closed before it was.
+        wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 1, 0.005)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        settle(a)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.early.{name}", closed and not is_open(a, node) and picked == (want or before), {"closed": closed, "picked": [before, picked]})
         close_all(a, ctl)
 
 
@@ -822,6 +842,7 @@ def run(work, surfaces, offsets):
         if surfaces:
             close_menu(a, ctl)
             held_keys(a, ctl, w, path)
+            early_keys(a, ctl, w, path)
         open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
@@ -839,8 +860,8 @@ def run(work, surfaces, offsets):
 
 
 def sandboxed(work):
-    """A menu in a popup, in an app that our compositor offers no exit for one: it goes at once, and
-    the app goes on."""
+    """A menu in a popup, in an app that came through a sandbox: our compositor shows it leaving as
+    any other's, once, and the app goes on."""
     source = os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py")
     spec = importlib.util.spec_from_file_location("headless_check", source)
     helpers = importlib.util.module_from_spec(spec)
@@ -851,8 +872,8 @@ def sandboxed(work):
         ms, _ = open_menu(a, ctl, w)
         key(ctl, ESC)
         closed = bool(wait_for(lambda: not is_open(a), 3))
-        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         settle(a)
+        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         open_menu(a, ctl, w)
         key(ctl, DOWN)
         settle(a)
@@ -861,7 +882,7 @@ def sandboxed(work):
         if not told:
             print("UNJUDGED os.surface.sandboxed: the compositor has no exit for a popup", flush=True)
             return
-        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["leaving"] == [] and told["stats"]["made"] == 0,
+        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["stats"]["made"] == 1,
               {"sandbox": w.get("sandbox"), "opened": ms is not None, "closed": closed, "then picked": picked, "compositor": told, "log": lines(a, "kit:")[-3:]})
     finally:
         end(comp, log, log_path, a, "sandboxed")

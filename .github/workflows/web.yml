@@ -36,6 +36,8 @@ jobs:
       run: npm run check:tokens
     - name: Check shots
       run: npm run check:shots
+    - name: Test help
+      run: npm run test:help
     - name: Typecheck
       run: npm run typecheck
     - name: Build

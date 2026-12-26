@@ -1,11 +1,11 @@
 ---
 id: T1664
 title: Dialog — Keep a second choice visible beside Cancel and the default
-status: in-progress
+status: done
 owner: t1664-dialog-choice
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:08Z
+updated: 2026-12-26T15:26Z
 parent: T644
 ---
 
@@ -17,8 +17,8 @@ The current Dialog has Confirm and Cancel. A third button in the body would scro
 
 ## Done when
 
-- [ ] Allow a distinct second action in the fixed action area. Each choice can be disabled independently. A single press runs just that choice, Escape returns to editing or cancels, and Return cannot set a default app unintentionally.
-- [ ] Check the three localized labels at the smallest supported sizes with long contents, including focus order. Existing two-button dialogs retain their current behavior.
+- [x] Allow a distinct second action in the fixed action area. Each choice can be disabled independently. A single press runs just that choice, Escape returns to editing or cancels, and Return cannot set a default app unintentionally.
+- [x] Check the three localized labels at the smallest supported sizes with long contents, including focus order. Existing two-button dialogs retain their current behavior.
 
 ## Log
 
@@ -40,3 +40,11 @@ The current Dialog has Confirm and Cancel. A third button in the body would scro
   - The 8 existing Dialog pictures and two over-long two-button dialogs are identical to c3e6d8b65.
   - Long two-button dialogs run past the panel's left edge on main too: old fault, for the engine's task.
   - Not run: the full kit run, x86_64, macOS.
+- 2026-12-26T15:26Z checked: Allow a distinct second action in the fixed action area. Each choice can be disabled independently. A single press runs just that choice, Escape returns to editing or cancels, and Return cannot set a default app unintentionally.
+- 2026-12-26T15:26Z checked: Check the three localized labels at the smallest supported sizes with long contents, including focus order. Existing two-button dialogs retain their current behavior.
+- 2026-12-26T15:26Z done
+
+## Result
+
+On main in 4d1679ffb: a dialog can have a second choice beside the default one, each switched off by itself, in place of a checkbox; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
+- Cancel keeps the opening focus, so Return sets nothing by accident.

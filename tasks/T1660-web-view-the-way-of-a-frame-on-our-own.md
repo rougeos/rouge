@@ -1,11 +1,11 @@
 ---
 id: T1660
 title: Web view: the way of a frame on our own system
-status: in-progress
+status: done
 owner: t1660-web-frames
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:54Z
+updated: 2026-12-26T16:56Z
 parent: T1656
 ---
 
@@ -46,3 +46,10 @@ This task gets the first proof to run on Linux with prebuilt binaries, and finds
   - The engine still paints one pixel a point there where the screen has two. That is the next thing to repair, and the reading is repeated after it.
 - 2026-12-26T14:54Z The reading pack ran on the second real machine too. Pages arrive as the graphics card's buffers there as well, without a copy.
   - At 60 pictures a second our window draws each one. At 120 it does not draw every one, whatever the size. That is to be found and repaired before a page is said to run at 120; first look at who waits for whom between the engine's picture and our next frame.
+- 2026-12-26T16:34Z Its code is in the tree of the twenty-ninth build, whose whole runs are under way (kit 51975667918); nobody is at work on it until that is on main.
+- 2026-12-26T16:56Z done
+
+## Result
+
+On main in 91739dd3f. A web page's frames reach a window on Linux as the graphics card's own buffers, without a copy. The way of a frame is written down in kit/docs/proposals/web-view-frames.md, and a reading pack has run on both real machines.
+What it found goes on in tasks of its own: the picture cache that is too small for the largest screens (T1687), and a page painted at half its sharpness at scale 2 (T1688).

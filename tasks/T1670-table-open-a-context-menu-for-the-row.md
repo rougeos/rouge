@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:58Z
+updated: 2026-12-26T15:28Z
 blocked: the owner's word on the outline (iteration 1)
 waiting: the owner
 parent: T771
@@ -76,3 +76,5 @@ Lean: 1
 - 2026-12-26T14:58Z Hosted job gh-51963395820 (147c44e84, arm64) passed: the new part row-menu three times, 36 checks each, and 1285 picture checks, none failed, none not judged.
   - The entry's dark Linux picture at scale 1 is looked at: as on the Mac.
   - Left: the owner's word on the outline, then the coordinator's full run, which is the first on x86_64.
+- 2026-12-26T15:28Z T1671, which this branch stands on, is on main (708ed6aa9). Main is merged here after the owner's word, not before: the merge brings new Rust, and the preview would need another compile on the owner's Mac.
+  - Tried without touching the branch: the conflicts are in files this task did not write, but for the changes page.

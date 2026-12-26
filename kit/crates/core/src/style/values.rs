@@ -523,6 +523,9 @@ pub struct Loop {
     /// For `slide`: travel, as fractions of the element's own width and height.
     #[serde(default)]
     pub to: Option<[f32; 2]>,
+    /// For `slide`: at one speed from end to end; without it the sweep eases in and out.
+    #[serde(default)]
+    pub linear: bool,
 }
 fn one() -> f64 {
     1.0

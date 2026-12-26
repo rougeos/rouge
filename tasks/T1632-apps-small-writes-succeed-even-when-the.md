@@ -1,11 +1,11 @@
 ---
 id: T1632
 title: Apps: small writes succeed even when the disk is full
-status: in-progress
+status: done
 owner: t1632-small-writes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:47Z
+updated: 2026-12-26T14:59Z
 parent: T1207
 ---
 
@@ -47,3 +47,17 @@ First a trial of the ways, on a file system like the one a person's folder has, 
 - 2026-12-26T14:47Z checked: One way recommended, with its cost in room and time and who builds it
 - 2026-12-26T14:47Z checked: Apps and Kit have the answer for T1207
 - 2026-12-26T14:47Z The page is read and accepted, and Apps and Kit have the answer (a small state database of its own; the shared index goes first). Left: the same four cases on our own kernel, on the test PC.
+- 2026-12-26T14:49Z Wrote the script for the run on our own kernel and tried it on the Linux machine (7.2.12): a whole run takes about a minute, the hang reproduced again, and SIGTERM in the middle leaves no mount, loop device or folder. It waits for the coordinator to read and run it on the test PC.
+- 2026-12-26T14:54Z Tried on our own kernel, on the test PC, one run.
+  - Today's way: a running app is ended at its first write on a full folder, and a new start gets a disk error, as in the first trial.
+  - The small state database took 200 of 200 writes: running, while another program fills the folder, and at a new start.
+  - The hang of one variant seen on the build machine's kernel did not show here; one run does not prove it gone.
+- 2026-12-26T14:54Z done
+- 2026-12-26T14:59Z Kit's candidate (the VFS unix-excl) tried on the Linux machine for T1694.
+  - On a full folder: plain 'disk is full', reads go on, several connections of one process work, another process is refused.
+  - One hazard: if the app's own process opens and closes the database file outside SQLite, the lock is dropped; an ordinary second program then got in and 13 of 28 acknowledged writes were lost with integrity_check still ok.
+  - The page has a new section; the script for the test PC is written and waits for the coordinator.
+
+## Result
+
+Answered for T1207: a small database of its own, in a place without history and with its room taken in advance, takes every small write on a full folder. Tried on two kernels, ours included. The framework opens it, the base makes the place. That part gets its own task once the owner has said yes on T1207.

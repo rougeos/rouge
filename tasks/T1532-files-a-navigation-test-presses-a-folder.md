@@ -1,11 +1,11 @@
 ---
 id: T1532
 title: Files: a navigation test presses a folder before the list is there
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-25
-updated: 2026-12-26T14:46Z
+updated: 2026-12-26T15:09Z
 ---
 
 ## Goal
@@ -46,3 +46,10 @@ It is rare. The same test passed 8 times alone, and its whole file 18 times, six
 - 2026-12-26T14:25Z The isolated setup passed in arm64 run 51959606393. The Files suite passed 681 checks with one helper skip. The 65 window checks and answering.two passed. Joint arm64 and x86_64 run 51960731048 is on f99374913, due for a check by 15:16 UTC.
 - 2026-12-26T14:42Z Read the arm64 unit results from 51960731048. All 13 new placement checks passed, with 681 Files passes and one helper skip. The full window checks and x86_64 results are pending.
 - 2026-12-26T14:46Z Read the arm64 window results from 51960731048. All 65 passed, including answering.two. The three first frames each showed the expected 22 rows without an empty or previous listing. The x86_64 build followed arm64 and is still running.
+- 2026-12-26T15:04Z The same Files unit checks passed on x86_64 and arm64 in 51960731048. The navigation suite passed again with the current Kit packages on main in an isolated checkout. Waiting for the complete run before landing.
+- 2026-12-26T15:09Z Landed in 022b60835 after Kit run 51960731048. The two Linux suites each passed 681 Files tests with one helper skip, including the same-turn navigation check. Both passed all 65 window checks.
+- 2026-12-26T15:09Z done
+
+## Result
+
+The navigation fixture waits for a usable listing. A delayed setup event no longer races the same-turn selection test. Separate live watcher checks remain in place.

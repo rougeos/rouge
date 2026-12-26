@@ -97,6 +97,10 @@ VERSION_TAG = re.compile(r"^1\.\d{8}\.[1-9]\d{0,9}$")
 # Each file of a Release must be under 2 GiB (GitHub's documentation); the
 # disk job fails above this, before it is anywhere near.
 RELEASE_FILE_MAX = int(1.9 * 2**30)
+# A disk goes up in a minute or two. A try that has not ended by then stands
+# still (seen on 2026-12-26, 20 minutes, with main's next run waiting for it).
+UPLOAD_SECONDS = 360
+UPLOAD_TRIES = 3
 
 
 class Fault(Exception):
@@ -458,6 +462,22 @@ def gh(*args, inp=None, ok404=False):
     return r.stdout
 
 
+def upload(path, run=subprocess.run):
+    """PATH becomes a file of the Release; the number of tries it took. Each
+    try has an end, and replaces what the one before it left there."""
+    for n in range(1, UPLOAD_TRIES + 1):
+        try:
+            r = run(["gh", "release", "upload", RELEASE, path, "--repo", REPO, "--clobber"],
+                    text=True, capture_output=True, timeout=UPLOAD_SECONDS)
+            why = r.stderr.strip()[-300:]
+            if r.returncode == 0:
+                return n
+        except subprocess.TimeoutExpired:
+            why = f"no end after {UPLOAD_SECONDS} s"
+        print(f"upload of {os.path.basename(path)}, try {n} of {UPLOAD_TRIES}: {why}", flush=True)
+    raise Fault(f"{os.path.basename(path)} did not go up in {UPLOAD_TRIES} tries")
+
+
 def release_files(d):
     """The files of the Release, each with its checksum file, checked: every
     disk has its .sha256, which matches it, and is under the limit."""
@@ -539,7 +559,7 @@ def release(commit, idx, d, version, apply):
         tmp = os.path.join(d, n + ".new")
         if not os.path.exists(tmp):
             os.link(os.path.join(d, n), tmp)
-        gh("release", "upload", RELEASE, tmp, "--repo", REPO)
+        upload(tmp)
     rel = json.loads(gh("api", f"repos/{REPO}/releases/tags/{RELEASE}"))
     by = {a["name"]: a for a in rel["assets"]}
     for n, size in files:
@@ -690,6 +710,22 @@ def self_test():
     for n, want in ((1_999_351_527, True), (2_100_000_000, False), (1_874_783_853, True), (int(1.9 * 2**30) - 1, True),
                     (int(1.9 * 2**30), False), (2**31, False)):
         check(f"a Release file of {n} bytes passes", size_fault(n) is None, want)
+
+    def tries(*ends):
+        left = list(ends)
+
+        def run(cmd, **kw):
+            end = left.pop(0)
+            if end is None:
+                raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            return subprocess.CompletedProcess(cmd, end, "", "refused" if end else "")
+        try:
+            return upload("out/x.new", run)
+        except Fault:
+            return "fault"
+    check("an upload that ends at once", tries(0), 1)
+    check("an upload that stands still, is refused, then ends", tries(None, 1, 0), 3)
+    check("an upload that never ends", tries(None, None, None), "fault")
     D = lambda n: "sha256:" + f"{n:064x}"
     a = make_index([("aarch64", OCI_MANIFEST, D(2), 20), ("x86_64", OCI_MANIFEST, D(1), 10)])
     b = make_index([("x86_64", OCI_MANIFEST, D(1), 10), ("aarch64", OCI_MANIFEST, D(2), 20)])

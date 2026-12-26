@@ -9,7 +9,7 @@ import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderRows } from "./folderRows.ts";
 import { useFolder } from "./useFolder.ts";
-import { useNavigation } from "./useNavigation.ts";
+import { useNavigation, type VisitHandler } from "./useNavigation.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { visibleSelection } from "./windowState.ts";
 
@@ -31,7 +31,8 @@ const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 export interface FilesProps {
   readonly isAppWindow?: boolean;
   readonly testID: string;
-  readonly onVisit?: (go: (path: string) => void) => void;
+  readonly onVisit?: VisitHandler;
+  readonly onSearch?: () => void;
 }
 
 //
@@ -55,13 +56,13 @@ const SidePane = tiwi(Column)`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, testID, onVisit } = props;
+  const { isAppWindow, testID, onVisit, onSearch } = props;
   const registry = useCommandRegistry(FILES_KEYMAP);
   const view = useWindowState();
   const { state, update } = view;
   const { path, direction } = state;
-  const { search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
-    useNavigation(view, onVisit);
+  const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } =
+    useNavigation(view, onVisit, onSearch);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
   const { snapshot, preload, byteTitle } = useFolder(path);
@@ -128,8 +129,11 @@ export const Files: FC<FilesProps> = props => {
             <CommandScope name="table" isFocusScope className="grow">
               <FilesTable
                 path={path}
+                contentKey={contentKey}
                 title={title}
+                snapshot={snapshot}
                 rows={rows}
+                byName={byName}
                 selected={shown}
                 sort={sort}
                 emptyText={snapshot === undefined ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`

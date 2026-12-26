@@ -1513,8 +1513,8 @@ where
     outer
 }
 
-/// The lock's cover over a pass, front to back (lock.rs): a padlock in the
-/// middle of a plain color, in the output's own pixels.
+/// The lock's cover over a pass, front to back (lock.rs): the padlock and the
+/// password's field on a plain color, in the output's own pixels.
 fn cover<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1522,13 +1522,12 @@ where
 {
     let mut out = Vec::new();
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
-    if let Some(buf) = c.padlock {
-        let at = c.padlock_at(px);
+    for (buf, at) in c.pictures(px) {
         let points = at.size.to_f64().to_logical(s.output.current_scale().fractional_scale()).to_i32_ceil();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         match MemoryRenderBufferRenderElement::from_buffer(r, at.loc.to_f64(), buf, Some(c.strength), Some(src), Some(points), Kind::Unspecified) {
             Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo: at })),
-            Err(e) => tracing::warn!("the lock's padlock: {e:?}"),
+            Err(e) => tracing::warn!("a picture on the lock's cover: {e:?}"),
         }
     }
     let color = smithay::backend::renderer::Color32F::from(crate::lock::COLOR) * c.strength;

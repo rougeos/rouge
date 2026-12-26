@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:42Z
+updated: 2026-12-26T15:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T771
@@ -67,3 +67,5 @@ Lean: 1
 - 2026-12-26T12:42Z Hosted job gh-51947172775 on d7d0905b1 passed (arm64): 492 behaviour checks and 1223 picture checks, none failed, none not judged. 32 of the pictures' are this look's, at scale 1 and 2.
   - Its light and dark pictures at scale 1 are looked at: as on the Mac.
   - Main merges without a conflict. What is left is the owner's word, then the full run, which also covers the prototypes' part.
+- 2026-12-26T15:28Z T1671 is on main now. Main is merged here after the owner's word, so that the open preview stays as it is.
+  - Tried without touching the branch: three conflicts, in the design page, the changes page and the picture check that both tasks extended.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:14Z
+updated: 2026-12-26T15:54Z
+blocked: On main. Only the launcher's own way round it is left, which I take out on kit/t741-round-2 after the owner's answer on T741
 ---
 
 ## Goal
@@ -37,3 +38,4 @@ The launcher does it for itself now. It is the library's to do for every list, m
 - 2026-12-26T14:14Z checked: Showing the last row of a padded scroll view leaves the content's padding visible under it, in a check that fails without the repair
 - 2026-12-26T14:14Z checked: The same for the first row, and for a view that scrolls sideways
 - 2026-12-26T14:14Z On main in 49a01ff0a: a row brought into view stops as far from the edge as the content's padding, at the first row, the last row and sideways. What is open is the launcher's own way round it, which goes with the launcher's commands (T741, with the owner).
+- 2026-12-26T15:54Z blocked: On main. Only the launcher's own way round it is left, which I take out on kit/t741-round-2 after the owner's answer on T741

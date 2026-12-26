@@ -19,6 +19,7 @@ export interface BrandConfig {
   readonly name: string
   readonly repoUrl: string
   readonly domain: string
+  readonly helpPath: string
   readonly workerName: string
   readonly license: string
   readonly nav: readonly BrandLink[]
@@ -27,11 +28,13 @@ export interface BrandConfig {
 }
 
 const REPO_URL = 'https://github.com/rougeos/rouge'
+const HELP_PATH = '/help'
 
 export const BRAND: BrandConfig = {
   name: 'Rouge',
   repoUrl: REPO_URL,
   domain: 'rouge.example',
+  helpPath: HELP_PATH,
   workerName: 'rouge-web',
   license: 'MIT',
   nav: [
@@ -46,6 +49,7 @@ export const BRAND: BrandConfig = {
       links: [
         { labelKey: 'nav.overview', href: '/' },
         { labelKey: 'nav.guide', href: '/guide' },
+        { labelKey: 'nav.help', href: HELP_PATH },
       ],
     },
     {

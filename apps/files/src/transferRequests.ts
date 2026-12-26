@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { TransferAttempt, TransferResult } from "./transferQueue.ts";
+import { writeFilesDb } from "./writeFilesDb.ts";
 
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
@@ -26,9 +27,18 @@ interface Row {
   readonly result: string | null;
 }
 
+export interface SavedTransfer extends StoredAttempt {
+  readonly isCurrentSession: boolean;
+  readonly state: Row["state"];
+  readonly progress: Progress | undefined;
+}
+
 export class TransferRequests {
   private readonly db: LiveDb;
   private readonly session = randomUUID();
+  private readonly handingOff = new Set<() => boolean>();
+  private rows: readonly Row[] = [];
+  private saved: readonly SavedTransfer[] = [];
 
   constructor(db: LiveDb) {
     this.db = db;
@@ -36,28 +46,38 @@ export class TransferRequests {
 
   // Exact Home-relative keys, including the NUL tag for raw bytes, travel
   // as JSON. A display label must never be decoded into a source or target.
-  read() {
+  read(): readonly SavedTransfer[] {
     const rows: Row[] = this.db.current(this.db.entry(READ, [], TABLES));
-    return rows.map(row => ({
-      request: JSON.parse(row.request) as TransferAttempt,
-      isCurrentSession: row.session === this.session,
-      state: row.state,
-      progress: row.progress ? JSON.parse(row.progress) as Progress : undefined,
-      result: row.result ? JSON.parse(row.result) as TransferResult : undefined,
-    }));
+    if (rows !== this.rows) {
+      // LiveDb reuses unchanged rows in place. Retain only the latest
+      // list here, so a dismissed request can be collected.
+      this.saved = Object.freeze(rows.map((row, index) => {
+        const previous = this.rows[index];
+        if (previous === row) return this.saved[index];
+        const request = row.request === previous?.request ? this.saved[index].request
+          : Object.freeze(JSON.parse(row.request) as TransferAttempt);
+        const progress = row.progress ? Object.freeze(JSON.parse(row.progress) as Progress) : undefined;
+        const result = row.result ? Object.freeze(JSON.parse(row.result) as TransferResult) : undefined;
+        if (result?.kind === "exists" && result.sizes) Object.freeze(result.sizes);
+        return Object.freeze({ request, isCurrentSession: row.session === this.session,
+          state: row.state, progress, result });
+      }));
+      this.rows = rows;
+    }
+    return this.saved;
+  }
+
+  // The saved list can publish just before the one-shot listener below
+  // hands the very same batch to the engine.
+  isHandingOff() {
+    for (const committed of this.handingOff) {
+      if (committed()) return true;
+    }
+    return false;
   }
 
   subscribe(notify: () => void) {
     return this.db.subscribe(this.db.entry(READ, [], TABLES), notify);
-  }
-
-  private write<T>(change: () => T) {
-    return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 5) {
-        throw new Error("Unsupported Files database version");
-      }
-      return change();
-    });
   }
 
   // A nested transaction can return after just a savepoint. A one-shot
@@ -68,14 +88,17 @@ export class TransferRequests {
     const batch = randomUUID();
     const entry = this.db.entry("SELECT 1 FROM transfer_requests WHERE id = ? AND batch = ?",
       [items[0].request.id, batch], TABLES);
+    const committed = () => this.db.current(entry).length > 0;
     const stop = this.db.subscribe(entry, () => {
-      if (this.db.current(entry).length) {
+      if (committed()) {
         stop();
+        this.handingOff.delete(committed);
         accept();
       }
     });
+    this.handingOff.add(committed);
     try {
-      this.write(() => {
+      writeFilesDb(this.db, () => {
         for (const { request, result } of items) {
           const values = [batch, JSON.stringify(request), result ? "answered" : "pending",
             result ? JSON.stringify(result) : null, request.id, this.session];
@@ -89,7 +112,10 @@ export class TransferRequests {
         }
       });
     } finally {
-      queueMicrotask(stop);
+      queueMicrotask(() => {
+        stop();
+        this.handingOff.delete(committed);
+      });
     }
   }
 
@@ -100,25 +126,25 @@ export class TransferRequests {
     const claimed = this.db.entry(`SELECT 1 FROM transfer_requests
       WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`, key, TABLES);
     if (this.db.current(claimed).length) return false;
-    const changed = this.write(() => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
+    const changed = writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'claimed'
       WHERE id = ? AND session = ? AND request = ? AND state = 'pending'`, key, TABLES).changes);
     return changed === 1 && this.db.current(claimed).length === 1;
   }
 
   progress(request: TransferAttempt, progress: Progress) {
-    this.write(() => this.db.run(`UPDATE transfer_requests SET progress = ?
+    return writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET progress = ?
       WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`,
-      [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES));
+      [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES).changes === 1);
   }
 
   answer(request: TransferAttempt, result: TransferResult, state: Row["state"]) {
-    this.write(() => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
+    writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET state = 'answered', result = ?, progress = NULL
       WHERE id = ? AND session = ? AND request = ? AND state = ?`,
       [JSON.stringify(result), request.id, this.session, JSON.stringify(request), state], TABLES));
   }
 
   dismiss({ request, result }: StoredAttempt) {
-    return this.write(() => this.db.run(`DELETE FROM transfer_requests
+    return writeFilesDb(this.db, () => this.db.run(`DELETE FROM transfer_requests
       WHERE id = ? AND session = ? AND request = ? AND state = 'answered' AND result = ?`,
       [request.id, this.session, JSON.stringify(request), JSON.stringify(result)], TABLES).changes === 1);
   }

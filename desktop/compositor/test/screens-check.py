@@ -270,6 +270,15 @@ def comes_and_goes(target, renderer):
         check(ended in log[since:], f"{name}: a screen went with its frame under way, and the end of it was heard as its own")
         check("not heard of" not in log, f"{name}: the end of no frame was given up")
         check("page flip lost" not in log and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
+        # What the drawing thread waited for. Switching a screen off takes a refresh, which
+        # is the other thread's: the median, so that a busy machine does not decide.
+        for what in (r"set up in ([0-9.]+) ms, its first picture in ([0-9.]+) ms", r"let go in ([0-9.]+) ms", r"surface ended in ([0-9.]+) ms"):
+            times = [t if isinstance(t, tuple) else (t,) for t in re.findall(what, log)]
+            columns = [sorted(float(t[i]) for t in times) for i in range(len(times[0]))] if times else []
+            print(f"MEASURED {name}: {what.split(' (')[0]}: {len(times)} times, at most {[c[-1] for c in columns]} ms", flush=True)
+            if not what.startswith("set up"):
+                middle = columns[0][len(times) // 2] if times else None
+                check(middle is not None and middle < 4, f"{name}: a screen that goes does not hold the drawing thread ('{what}', median {middle} ms)")
 
 
 def asks_off_the_loop(target, renderer):
