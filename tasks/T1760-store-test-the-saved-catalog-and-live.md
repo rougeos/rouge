@@ -5,7 +5,7 @@ status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:45Z
+updated: 2026-12-26T20:48Z
 blocked: Waiting for Kit to verify both Linux targets and land the two reviewed commits. New imports still require T1765 and T1766.
 parent: T1728
 ---
@@ -61,3 +61,6 @@ Prove that a saved listing from a retired source cannot still be used. Keep the 
 - 2026-12-26T20:45Z Verified both signatures, the scope of the eight files and the single dependency entry. At 762f11d3a the original failing press was refused in the same turn. Exactly one local List ran, and the independent source returned.
   - My repeat passed 164 Store and 21 Kit reader tests, strict types, eight controller checks and 395 page comparisons. Sent df5f52d67 and 762f11d3a together to Kit for build 32.
 - 2026-12-26T20:45Z blocked: Waiting for Kit to verify both Linux targets and land the two reviewed commits. New imports still require T1765 and T1766.
+- 2026-12-26T20:48Z Kit accepted both changes for build 32. Compared the saved reader at cd79d1cb4 and the first Watch correction at 97a052ea8 with the reviewed branch. All Store files and the dependency lock match. Verified both signatures.
+  - Kit reports a clean install, types and plain tests passing. The test commit 1e7f1ae9c has the same tree. Both Linux results using the built module are pending.
+- 2026-12-26T20:48Z Both Kit jobs started on the checked tree at 1e7f1ae9c. Run 52006506299 covers arm64 and 52006511815 covers x86_64. Each includes Files T1770.

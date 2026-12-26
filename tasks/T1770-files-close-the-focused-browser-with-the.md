@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:13Z
+updated: 2026-12-26T20:48Z
 blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
 parent: T1490
 ---
@@ -38,3 +38,5 @@ Let the focused browser take the same close path from the standard shortcut as f
   - I replayed strict types and 159 passing Mac checks with 21 platform skips. Sent the independent Files commit to Kit for build 32.
 - 2026-12-26T20:12Z blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
 - 2026-12-26T20:13Z Kit accepted the change as fbc1e9b1c for build 32. Compared the commands, browser and test with the signed local commit. All three files match.
+- 2026-12-26T20:48Z Kit included Close Window at 0b2f4b0ea in build 32. I verified the signature and compared all Files sources with fbc1e9b1c. The Linux check at 1e7f1ae9c has the same Files tree. The installed browser still needs a real press.
+- 2026-12-26T20:48Z The two checks at 1e7f1ae9c are 52006506299 on arm64 and 52006511815 on x86_64. Kit will report counts with T1760.
