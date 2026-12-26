@@ -2724,6 +2724,12 @@ except (ValueError, KeyError, TypeError):
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
+        # The sound servers wait for the session (T1570): this account's manager
+        # runs with none, which is when rtkit refuses them, for good.
+        servers = f"{mgr} systemctl --user is-active pipewire.service pipewire-pulse.service | tr '\\n' ' '"
+        _, early = v.run(servers)
+        checks["the sound servers are not started before a session"] = early.split() == ["inactive", "inactive"]
+        ev.append(f"--- pipewire, pipewire-pulse before the session: {early.split()}")
 
         # Without the play set's two windows (kit/play.bst): the clients below
         # are started by nobody's press, and beside a window that has the
@@ -2802,6 +2808,31 @@ except (ValueError, KeyError, TypeError):
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
+        # The threads that move sound are real time (T1570): after the sign-in,
+        # and again once a sound tool has started the servers by their sockets.
+        threads = (f"for p in $(pgrep -u {uid} -x 'pipewire|pipewire-pulse|wireplumber'); do for t in /proc/$p/task/*; do "
+                   "case $(cat $t/comm) in data-loop*) echo \"thread $(cat /proc/$p/comm) "
+                   "$(chrt -p ${t##*/} | sed -n 's/.*scheduling policy: //p')\";; esac; done; done")
+
+        def sound_is_real_time():
+            end = time.time() + 30
+            while True:
+                _, o = v.run(threads, timeout=60)
+                found = [l.split()[1:] for l in o.splitlines() if l.startswith("thread ")]
+                ok = ({f[0] for f in found} == {"pipewire", "pipewire-pulse", "wireplumber"}
+                      and all(f[1].startswith("SCHED_RR") for f in found))
+                if ok or time.time() > end:
+                    return ok, o
+                time.sleep(1)
+
+        ok_rt, o = sound_is_real_time()
+        checks["the threads that move sound are real time after the sign-in"] = ok_rt
+        ev.append(f"--- the sound servers' data threads\n{o}")
+        v.run(f"{mgr} systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service", timeout=60)
+        rc, o = rcrun(f"{U} sh -c 'pactl info | head -3'", timeout=60, lines=3)
+        ok_rt, o2 = sound_is_real_time()
+        checks["a sound tool starts the stopped servers, real time again"] = rc == 0 and ok_rt
+        ev.append(f"--- after a stop, by a sound tool (rc {rc})\n{o}\n{o2}")
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",
