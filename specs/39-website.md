@@ -19,7 +19,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 
 - **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
 - **Framework:** TanStack Start + TanStack Router on Vite and React 19.
-- **Styling:** Tailwind CSS v4 + Tiwi (`tiwi`), following the repository's `// Props.`, `// Style.`, `// Component.` component style ([kit/docs/component-style.md](../kit/docs/component-style.md)) with named Tiwi elements and no class strings in JSX.
+- **Styling & interactive primitives:** Tailwind CSS v4 + Tiwi (`tiwi`) + **Base UI (`@base-ui/react`)** for accessible interactive primitives (buttons, menus, popovers, dialogs, tabs, tooltips, collapsibles), wrapped in our own narrow typed component interfaces styled with `tiwi(BaseUI...)` following the repository's `// Props.`, `// Style.`, `// Component.` structure ([kit/docs/component-style.md](../kit/docs/component-style.md), matching the pattern of the reference app) with no class strings in JSX.
 - **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
 - **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
 
