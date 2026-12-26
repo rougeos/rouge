@@ -609,6 +609,25 @@ v=1 from=1798300000 to= end=lost level=64, energy_uwh=31000000, mains=0, by=
 
 **Tested** in a VM in every build (integrity test SR1). Seen on the test PC on 2026-12-25, with the card's rule as first built: `wake-holders` finds nothing that its list does not name, a network card loses the right, one that a `.link` file asks for has it, and a short sleep leaves its line. Not shown on real hardware: that a key, the lid and the button still wake and nothing else does, touchpads, docks, and whether a battery's level read just after a wake is stale.
 
+### 12.7 Fans that stop after a sleep (2026-12-26, task T1574)
+
+On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4.0) every fan stopped after a sleep and stayed still until a restart. The fans ran on for some seconds after the wake, more slowly, and stood at 0 within a minute, so a reading taken sooner says nothing. Setting them by hand was accepted and did nothing. The processor then reached its heat limit under load, slowed to about a tenth of its speed, and after about 45 minutes the computer switched itself off. The earlier sleeps of this section did not read the fans.
+
+**What the trials showed** (seven sleeps):
+
+- It takes both the kernel's sleep calls to the firmware and a real deep sleep: the calls with no deep sleep (`pm_test=platform`) left the fans running, and so did deep sleep with no calls (`acpi_x86.sleep_no_lps0`).
+- Once the fans have stopped, a sleep with no calls does not bring them back.
+- The processor sleeps as deeply either way (87.6 and 88.5 of about 90 s).
+- At the wall, asleep: 11.0 W with no calls, 6.0 W with them.
+
+**Cause: likely, not proven.** On Intel computers the kernel sends Microsoft's sleep notifications with revision 1, and [Microsoft's page](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-firmware-notifications) gives revision 0; the same page names fans among what firmware stops at sleep entry and restores at exit. This firmware appears to tell its fan control of a sleep and of its end only for revision 0. Of the other calls, the one for deep entry lets the power supply drop its main outputs where a firmware setting allows it; that setting was not read. No change of ours was tried against the revision.
+
+**What is done.** On the models listed in `os/files/hardware/alienware/rouge-sleep-alienware.service`, a unit sets `acpi_x86.sleep_no_lps0` at every start, before anything can ask for a sleep; x86_64 images only. A second model of this maker is one line there. Every other computer is as before. Test SR1 reads the switch on an ordinary virtual machine and on one that names itself a listed model.
+
+**What it costs:** about 5 W more while asleep on this desktop, nearly twice. Whether lights stay on as when awake was not seen; a wake by a key or the power button was not tried with the switch.
+
+**Open.** Which other computers are like this is not known, and nothing a program can read before the first failure was found. A check after each wake that says when the fans stand still while the computer is hot is proposed and not built.
+
 ## Appendix A. Evidence
 
 ### A.1 Reported sleep drain

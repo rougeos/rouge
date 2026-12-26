@@ -84,7 +84,7 @@ The contract does not require a shell unit. Reserved names: `rouge-shell.service
 Recorded by G4 on every build. Base run 50405309648 (2026-12-18), in the user's manager while anvil ran:
 
 - **Session bus:** `dbus.socket` and `dbus.service` (dbus-daemon; no dbus-broker), active.
-- **PipeWire:** `pipewire.socket`, `pipewire.service`, `pipewire-pulse.socket` and `.service`, `wireplumber.service`: enabled and running; `pipewire-0` in the runtime folder.
+- **PipeWire:** `pipewire.socket`, `pipewire.service`, `pipewire-pulse.socket` and `.service`, `wireplumber.service`: running in the session; `pipewire-0` in the runtime folder. The two sound servers start with `graphical-session.target` or by their sockets, not with the person's service manager: rtkit gives real-time priority only to a person who has a session at a seat, and PipeWire asks once (T1570; G3 checks it).
 - **Portals:** the frontend `xdg-desktop-portal` is in the image (D-Bus activated, not started by G4) and `xdg-document-portal` runs; **no backend**: `/usr/share/xdg-desktop-portal/portals/` does not exist and there is no `portals.conf`.
 - **System values:** in the TEST/dev image, the framework's helper `kit-system` (`/usr/lib/rouge/kit/kit-system`, T571) is a child of the app that reads a value, not a unit of the session: it reads UPower on the system bus, and starts `pw-dump --monitor` and `wpctl` from `/usr/bin` for the sound output, as that app's user (G9).
 - **Also there:** Xwayland (the program), the accessibility bus (`at-spi-dbus-bus`), `graphical-session-pre.target` and `graphical-session.target` active with the compositor.
@@ -160,3 +160,24 @@ Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinator
 - **G6**: `--compositor anvil` runs anvil through the tool's drop-in, a client draws, a kill is a restart, a stop is clean; `--software` without the option is refused; the next start without it is ours.
 - `rouge-session start USER --compositor anvil` (TEST image) chooses anvil's rendering itself: software when the screen's card (the first with a connected connector) is virtio-gpu without virgl (the virtio device's feature bit 0, from sysfs), or a plain framebuffer or 2D card (simpledrm, efifb, bochs, qxl, cirrus, vkms, ast, mgag200); otherwise hardware (the lab desktop's Nvidia). It prints which and why; `--software` and `--hardware` override it. The desktop's compositor decides for itself; this is for anvil only.
 - On the lab desktop (Nvidia): the commands in `os/files/test-session/rouge-session`'s header; extra environment for the compositor goes in `ROUGE_SESSION_ENV`, as `ROUGE_GFX_ANVIL_ENV` does for `rouge-test-graphics`.
+
+## 9. The drawing thread runs on time (T274, D419)
+
+The compositor draws every frame on one thread. However busy the processors are, that thread should run within half a millisecond of waking, in 99 of 100 frames.
+
+It takes two settings, which work only together:
+
+1. **The kernel runs a woken thread at once** (`preempt=full`, `os/files/bootc/80-rouge-preempt.toml`). With the kernel's own default an ordinary thread that wakes waits for the next tick when every processor is busy: a millisecond on our PCs' kernel, four on the Mac's. On x86_64 since D419; on aarch64 after the same reading on a Mac.
+2. **The drawing thread asks for a short time slice**, 300 µs. The kernel then lets it run before threads with a longer one. This is the desktop's part, one value in the call the compositor already makes at its start (`ask_for_speed`). Not built yet.
+
+**What it does not take.** No privilege and no real-time priority. The thread gets no larger share of a processor than any other, so a compositor that loops cannot hold a computer. A thread or a program it starts does not inherit the slice.
+
+**Who else may ask.** Any thread may, an app's drawing thread too. A short slice makes a thread run sooner, not more.
+
+**What was measured** (test PC, three loads with every core busy, and the same with only two processors left): the target is missed today, missed with either setting alone, and held with both. No refresh was missed.
+
+**What it costs.** Programs that compute, that wake each other or that take fresh memory run as fast as before, and the computer at rest draws the same power. Starting very many tiny programs is 4 to 7 % slower.
+
+**How it is checked.** The product image's own start says which preemption the kernel took (test P2). `lab/smooth.sh` reads the thread's waits on a real machine.
+
+**The way not taken: real time.** The lowest real-time priority holds the target too, and was designed first. It needs a limit on the unit, a handler that gives the priority back, a watch on the thread's own share, and care that nothing inherits it, because a real-time thread that loops can stop a computer. It stays the fallback, should a machine turn up on which the two settings are not enough.

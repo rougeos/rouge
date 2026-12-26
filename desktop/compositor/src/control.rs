@@ -46,9 +46,13 @@
 //!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
 //!                       again in each frame drawn: the kept picture off, to
 //!                       measure a blur; no picture changes
+//!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
+//!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
 //!                       step (card_times.rs); "one": one query round the whole
-//!                       pass; "off" as at the start; no mode: the readings
+//!                       pass; "off" as at the start; no mode: the readings.
+//!                       "slow": true traces each pass and keeps the slow ones;
+//!                       "calls": true makes a blur's calls with next to no pixels
 //!   {"cmd":"leaving"}   the popups that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
@@ -151,7 +155,6 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::screens::ScreenId;
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -170,6 +173,8 @@ enum Request {
     /// Materials drawn or not; clients are told (material.rs).
     /// `reblur`: every material blurred again in each frame that is drawn, the kept picture
     /// off, until told otherwise or the compositor ends; no picture changes (blur.rs).
+    /// `last_step`: OpenGL ES, the blur drawn the way before T1563, by one more step into a
+    /// picture of the box (false from the start: the material's own draw does it).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
     /// `fail` (the check's): every blur fails, to show what a failing blur costs.
@@ -177,7 +182,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -385,7 +390,10 @@ enum Request {
     /// said, "off" (the start), "steps" or "one" (one query round the whole
     /// pass), forgets every reading; the answer's `times` are those read so
     /// far, in ms, or `why` there are none.
-    CardTimes { mode: Option<crate::card_times::Mode> },
+    /// `slow`: every pass traced by its parts, the slow ones kept one by one (`traces`), in any
+    /// mode. `calls`: each pass makes what one blur asks of the driver, on a picture of next to
+    /// nothing. Either, said, forgets every reading too.
+    CardTimes { mode: Option<crate::card_times::Mode>, slow: Option<bool>, calls: Option<bool> },
 }
 
 struct Conn {
@@ -803,17 +811,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     }
     let answer = match req {
         Request::Info => {
-            let mode = state.output.current_mode();
+            let mode = state.screens[state.main_screen()].output.current_mode();
             json!({
                 "ok": true,
                 "pid": std::process::id(),
                 "wayland_display": state.socket_name,
                 "backend": state.backend.describe(),
                 "output": {
-                    "name": state.output.name(),
+                    "name": state.screens[state.main_screen()].output.name(),
                     "size": mode.map(|m| [m.size.w, m.size.h]),
                     "refresh_mhz": mode.map(|m| m.refresh),
-                    "scale": state.output.current_scale().fractional_scale(),
+                    "scale": state.screens[state.main_screen()].output.current_scale().fractional_scale(),
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
@@ -830,7 +838,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             v["ok"] = json!(true);
             v
         }
-        Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
+        Request::SetScale { output: Some(name), .. } if name != state.screens[state.main_screen()].output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
@@ -842,12 +850,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let want = match &scale {
                 // The way alone: the scale as it is.
                 None if way.is_some() => Some(state.scale(state.main_screen())),
-                Some(Value::String(s)) if s == "default" => state.output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                Some(Value::String(s)) if s == "default" => state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
             };
             // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.output);
+            let px = crate::scale::mode_px(&state.screens[state.main_screen()].output);
             let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
                 (false, _) => Ok(s),
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
@@ -1029,7 +1037,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1063,16 +1071,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
                     let reblur = state.backend.material_reblur(reblur);
+                    let last_step = state.backend.material_last_step(last_step);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on, "reblur": reblur})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step})
                 }
             }
         }
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
-                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.radius),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.radius),
                 Some(Value::String(d)) if d == "default" => Ok(0),
                 Some(v) => v
                     .as_u64()
@@ -1081,25 +1090,28 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     .ok_or_else(|| format!("radius is a whole number of points from 0 (off) to {max}, or \"default\"")),
             };
             let top_only = match corners.as_deref() {
-                None => Ok(state.screens[ScreenId::ONLY].desktop_corners.top_only),
+                None => Ok(state.screens[state.main_screen()].desktop_corners.top_only),
                 Some("all") => Ok(false),
                 Some("top") => Ok(true),
                 Some(_) => Err("corners is \"all\" or \"top\"".to_string()),
             };
             match (radius, top_only) {
                 (Ok(r), Ok(t)) => {
-                    let d = &mut state.screens[ScreenId::ONLY].desktop_corners;
+                    let d = &state.screens[state.main_screen()].desktop_corners;
                     if (d.radius, d.top_only) != (r, t) {
                         tracing::info!("desktop corners: radius {r}, {}", if t { "top" } else { "all" });
                     }
-                    (d.radius, d.top_only) = (r, t);
+                    for screen in state.screens.ids() {
+                        let d = &mut state.screens[screen].desktop_corners;
+                        (d.radius, d.top_only) = (r, t);
+                    }
                     state.schedule_redraw();
                     json!({"ok": true, "desktop_corners": state.corners_report()})
                 }
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.screens[ScreenId::ONLY].frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames => json!({"ok": true, "frames": state.screens[state.main_screen()].frames, "uptime_ms": state.ms_since_start()}),
         Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
@@ -1386,8 +1398,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::CardTimes { mode } => json!({"ok": true, "times": state.backend.card_times(mode)}),
-        Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
+        Request::CardTimes { mode, slow, calls } => {
+            let is_set = mode.is_some() || slow.is_some() || calls.is_some();
+            let scale = state.scale(state.main_screen());
+            let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
+            json!({"ok": true, "times": state.backend.card_times(set)})
+        }
+        Request::Bench { frames, reblur, watched } => match state.bench_frames(state.main_screen(), frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
@@ -1469,7 +1486,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(state.main_screen()).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
@@ -1535,12 +1552,12 @@ fn scrolling_report(state: &Comp) -> Value {
 
 fn scale_report(state: &Comp) -> Value {
     let scale = state.scale(state.main_screen());
-    let mode = state.output.current_mode();
+    let mode = state.screens[state.main_screen()].output.current_mode();
     let logical = state.output_rect(state.main_screen()).size;
     let usable = state.usable_rect(state.main_screen());
-    let d = state.output.user_data().get::<crate::scale::Defaults>();
+    let d = state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>();
     json!({
-        "name": state.output.name(),
+        "name": state.screens[state.main_screen()].output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
         "whole": crate::scale::whole(state.draw_scale(state.main_screen())),

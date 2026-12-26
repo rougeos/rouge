@@ -576,6 +576,24 @@ def listening_problems(out):
     return problems if read else problems + ["the list of listening sockets was not read"]
 
 
+# udisks2 is not started with the system (T322): the bus starts it when a
+# program first asks, and it then knows the removable disk of the machine.
+# The disk's state is read before the ask, so that a start-up that asks shows.
+UDISKS_STATE = ("echo \"state $(systemctl show -P ActiveState udisks2.service)\"; "
+                "echo \"ever started $(systemctl show -P ActiveEnterTimestampMonotonic udisks2.service)\"")
+UDISKS_ASK = ("udisksctl status 2>&1; udisksctl info -b /dev/disk/by-label/T322USB 2>&1 | grep -E 'IdLabel|Drive:'; "
+              "echo \"state $(systemctl show -P ActiveState udisks2.service)\"")
+
+
+def udisks_problems(before, after):
+    """What is wrong with the two readings of the removable disk's test."""
+    bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
+           if w not in before.splitlines()]
+    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU HARDDISK", "state active")
+            if w not in after]
+    return bad
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -593,9 +611,17 @@ def t_startup():
             "something fails, no splash, dm_crypt loaded without waiting, text prompts after the account service "
             "(T1495); userspace start-up is at most " + str(USERSPACE_LIMIT) + " s in each of the boots; "
             "the systemd-analyze line, the top 15 of "
-            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
+            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
+            "udisks2 has not run when the start has finished, and the first program that asks gets it, with the "
+            "USB disk of the machine (T322)")
     d = overlay("S1")
-    with vm(d, "S1") as v:
+    usb = os.path.join(A.work, "s1-usb.img")
+    with open(usb, "wb") as f:
+        f.truncate(64 << 20)
+    sh("mkfs.ext4", "-q", "-F", "-L", "T322USB", usb)
+    stick = ["-device", "qemu-xhci,id=t322", "-drive", f"if=none,id=t322stick,format=raw,file={usb}",
+             "-device", "usb-storage,bus=t322.0,drive=t322stick,removable=on"]
+    with vm(d, "S1", extra_args=stick) as v:
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
@@ -662,6 +688,11 @@ def t_startup():
                 _, out[name] = v.run(cmd, timeout=120)
             except vmtest.Timeout as e:
                 out[name] = f"timeout: {e}"
+        for name, cmd in [("udisks before", UDISKS_STATE), ("udisks asked", UDISKS_ASK)]:
+            try:
+                _, out[name] = v.run(cmd, timeout=120)
+            except vmtest.Timeout as e:
+                out[name] = f"timeout: {e}"
         # More boots of the same disk, recorded only: single boots in a VM on a
         # shared runner vary by seconds, and the first boot also creates the
         # machine area. Restarts, not new disks.
@@ -723,6 +754,8 @@ def t_startup():
     ok = (seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
           and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0 and named
           and measured and not slow and not waits)
+    udisks = udisks_problems(out["udisks before"], out["udisks asked"])
+    ok = ok and not udisks
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
@@ -730,6 +763,7 @@ def t_startup():
           + "".join(f"  {p}\n" for p in problems)
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
+          f"udisks2 started on demand: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
@@ -1532,11 +1566,14 @@ def t_product():
         cmdline = re.search(r"Kernel command line: ([^\n]*)", text)
         panic10 = bool(cmdline and re.search(r"(^| )panic=10( |$)", cmdline.group(1).strip()))
         backend = re.search(r"pstore: Registered (\S+) as persistent store backend", text)
-        record("P2", "Product image: restart after a kernel panic and a crash-log store in force (D157)",
+        # D419: a thread that wakes runs at once; what the kernel says it took.
+        preempt = re.search(r"Dynamic Preempt: (\w+)", text)
+        record("P2", "Product image: restart after a kernel panic, a crash-log store in force (D157), full preemption (D419)",
                "The product's kernel command line has panic=10 and a pstore backend is registered; "
-               "the panic itself is caused in the TEST image (SL2)",
-               panic10 and backend is not None,
+               "the panic itself is caused in the TEST image (SL2); the kernel says it runs with full preemption",
+               panic10 and backend is not None and preempt is not None and preempt.group(1) == "full",
                f"kernel command line: {cmdline and cmdline.group(1).strip()}\n"
+               f"preemption: {preempt and preempt.group(1)}\n"
                f"pstore backend: {backend and backend.group(1)}")
     if A.product_keys:
         # D107 the other way round: firmware that trusts only the test
@@ -2280,7 +2317,9 @@ def t_sleep_record():
             "refused one end=failed; with the store read-only a sleep still ends, and the unit has failed; a power cut "
             "during a sleep one line end=lost after the next start; the store is root's alone (0700) and every user "
             "reads /run/rouge/sleep/history; the network card's udev rule passes udevadm verify, and its program answers "
-            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke")
+            "disabled with no .link file that asks and enabled with a drop-in that does; with no TPM, and so no machine area, a sleep still leaves end=woke; "
+            "the switch against the firmware's sleep calls (T1574) is off on an ordinary computer and on where the VM is given a listed maker and product, "
+            "and a sleep with it on still ends")
     store = "/var/lib/rouge/area/services/sleep"
     # The history's lines, the mark's presence, and the copy read as another user.
     read = (f"cat {store}/history; test -e {store}/mark && echo MARK; echo \"dir $(stat -c '%a %U' {store})\"; "
@@ -2289,6 +2328,11 @@ def t_sleep_record():
                "-device", "usb-mouse,bus=xhci.0,port=1.2", "-device", "usb-tablet,bus=xhci.0,port=2"]
     d = overlay("SR1")
     ev, checks = [], {}
+    # What a unit for one maker's computers reads, and what it left (T1574;
+    # os/files/hardware). The last start says it is one of the listed models.
+    switch = ("cat /sys/module/acpi_x86/parameters/sleep_no_lps0; "
+              "systemctl show -P ConditionResult -P ActiveState rouge-sleep-alienware.service")
+    listed = ["-smbios", "type=1,manufacturer=Alienware,product=Alienware Aurora ACT1250"]
 
     def lines(out):
         return [l for l in out.splitlines() if l.startswith("v=1 ")]
@@ -2313,6 +2357,9 @@ def t_sleep_record():
         rc, held = v.run("udevadm settle; python3 -I /run/wake-holders")
         ev.append(f"wake-holders rc={rc}:\n{held}")
         checks["only_listed"] = rc == 0 and "USB keyboard" in held
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, an ordinary computer:\n{out}")
+        checks["switch_off"] = sorted(out.split()) == ["N", "inactive", "no"]
         rc, out = v.run(
             "r=/usr/lib/udev/rules.d/81-rouge-wake.rules; udevadm verify $r && echo VERIFIED; "
             "mkdir -p /run/udev/rules.d /run/systemd/network/10-sr1.link.d; "
@@ -2368,9 +2415,12 @@ def t_sleep_record():
         # With the same devices: the firmware's boot entry names the disk's
         # slot, and with others it tries the network first, for minutes.
         v = vmtest.VM(d, os.path.join(A.out, "serial-SR1-no-area.log"), vars_file=vars_file,
-                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices)
+                      code=vmtest.firmware_x86(True)[0], secure_boot=True, extra_args=devices + listed)
         v.start()
         v.login(300)
+        _, out = v.run(switch)
+        ev.append(f"the firmware's sleep calls, a listed computer:\n{out}")
+        checks["switch_on"] = sorted(out.split()) == ["Y", "active", "yes"]
         serial_wake(v)
         sleep(v)
         _, out = v.run(f"mountpoint -q /var/lib/rouge/area && echo AREA; {read}")
@@ -2381,7 +2431,7 @@ def t_sleep_record():
     finally:
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
-           len(checks) == 7 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+           len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
 
 
 def kv(out):
@@ -2724,6 +2774,12 @@ except (ValueError, KeyError, TypeError):
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
+        # The sound servers wait for the session (T1570): this account's manager
+        # runs with none, which is when rtkit refuses them, for good.
+        servers = f"{mgr} systemctl --user is-active pipewire.service pipewire-pulse.service | tr '\\n' ' '"
+        _, early = v.run(servers)
+        checks["the sound servers are not started before a session"] = early.split() == ["inactive", "inactive"]
+        ev.append(f"--- pipewire, pipewire-pulse before the session: {early.split()}")
 
         # Without the play set's two windows (kit/play.bst): the clients below
         # are started by nobody's press, and beside a window that has the
@@ -2802,6 +2858,31 @@ except (ValueError, KeyError, TypeError):
                                                 and bool(f.get("manager_wayland"))
                                                 and f.get("manager_wayland", "-") in f.get("sockets", ""))
         ev.append(f"--- the session (rc {rc})\n{out}")
+        # The threads that move sound are real time (T1570): after the sign-in,
+        # and again once a sound tool has started the servers by their sockets.
+        threads = (f"for p in $(pgrep -u {uid} -x 'pipewire|pipewire-pulse|wireplumber'); do for t in /proc/$p/task/*; do "
+                   "case $(cat $t/comm) in data-loop*) echo \"thread $(cat /proc/$p/comm) "
+                   "$(chrt -p ${t##*/} | sed -n 's/.*scheduling policy: //p')\";; esac; done; done")
+
+        def sound_is_real_time():
+            end = time.time() + 30
+            while True:
+                _, o = v.run(threads, timeout=60)
+                found = [l.split()[1:] for l in o.splitlines() if l.startswith("thread ")]
+                ok = ({f[0] for f in found} == {"pipewire", "pipewire-pulse", "wireplumber"}
+                      and all(f[1].startswith("SCHED_RR") for f in found))
+                if ok or time.time() > end:
+                    return ok, o
+                time.sleep(1)
+
+        ok_rt, o = sound_is_real_time()
+        checks["the threads that move sound are real time after the sign-in"] = ok_rt
+        ev.append(f"--- the sound servers' data threads\n{o}")
+        v.run(f"{mgr} systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service", timeout=60)
+        rc, o = rcrun(f"{U} sh -c 'pactl info | head -3'", timeout=60, lines=3)
+        ok_rt, o2 = sound_is_real_time()
+        checks["a sound tool starts the stopped servers, real time again"] = rc == 0 and ok_rt
+        ev.append(f"--- after a stop, by a sound tool (rc {rc})\n{o}\n{o2}")
         # READY=1 is sent once the shell's pieces that show something are in
         # (T1505); at the bound of 2 s it is a fault.
         _, ready = v.run(f"{comp_log(uid)} --no-pager -o cat | grep -a 'session: READY=1' | cut -c1-300 | head -5",

@@ -449,31 +449,34 @@ pub fn whole(scale: f64) -> i32 {
 }
 
 /// Every surface the compositor knows of, with its data and the scale it
-/// is drawn at (`Comp::scale_for`): windows (shown or waiting for their
-/// first buffer, their subsurfaces and popups), layer surfaces and their
-/// popups, the cursor's surface, a drag's icon (those two to
-/// `CURSOR_NODES` surfaces).
-fn each_surface(c: &Comp, screen: ScreenId, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
+/// is drawn at (`Comp::scale_for`), which is its own screen's: windows (shown
+/// or waiting for their first buffer, their subsurfaces and popups), layer
+/// surfaces and their popups, the cursor's surface, a drag's icon (those two
+/// to `CURSOR_NODES` surfaces).
+fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
-    let drawn = c.draw_scale(screen);
     for w in c.space.elements().chain(c.unmapped.iter()) {
-        let drawn = drawn * crate::app_scale::of_window(w);
+        let drawn = c.draw_scale(c.window_screen(w)) * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
-    for l in layer_map_for_output(&c.screens[screen].output).layers() {
-        l.with_surfaces(|s, d| f(s, d, drawn));
+    for screen in c.screens.ids() {
+        let drawn = c.draw_scale(screen);
+        for l in layer_map_for_output(&c.screens[screen].output).layers() {
+            l.with_surfaces(|s, d| f(s, d, drawn));
+        }
     }
     // The launcher's, while it is kept off the screen (launcher.rs).
     if let Some(l) = c.launcher.kept() {
+        let drawn = c.draw_scale(c.main_screen());
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
-        let own = c.scale(screen);
+        let own = c.scale(c.pointer_screen());
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
     if let Some(icon) = c.drag_icon() {
-        let drawn = drawn * crate::app_scale::of(icon);
+        let drawn = c.draw_scale(c.pointer_screen()) * crate::app_scale::of(icon);
         crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
     }
 }
@@ -554,7 +557,7 @@ impl Comp {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
         self.refresh_factors();
-        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
         self.backend.redraw_all();
     }
@@ -651,13 +654,15 @@ impl Comp {
         // (B2): the keyboard goes back to the popup's window. (The pointer
         // grab's end may have put it on the root already, also on a bar that
         // never takes it.)
-        self.dismiss_popups("the scale changed");
-        if menu {
+        self.dismiss_popups(Some(screen), "the scale changed");
+        // A menu on another screen stays, and so does its grab.
+        let is_menu_elsewhere = self.client_grab.as_ref().and_then(|g| g.popup_root.as_ref()).is_some_and(|r| self.surface_screen(r) != screen);
+        if menu && !is_menu_elsewhere {
             keyboard.unset_grab(self);
             let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
             self.keyboard_after_menu(root, had);
         }
-        if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
+        if !is_menu_elsewhere && self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
             self.client_grab = None;
         }
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
@@ -667,14 +672,14 @@ impl Comp {
         let at = pointer.current_location();
         let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
-        let placed: Vec<(Window, bool)> = self.space.elements().map(|w| (w.clone(), crate::state::untouched(w))).collect();
+        let placed: Vec<(Window, bool)> = self.space.elements().filter(|w| self.window_screen(w) == screen).map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
         self.screens[screen].output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
         self.screens[screen].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
         self.refresh_factors();
-        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
 
         // The shell's layer surfaces laid out on the new size (each told its
         // new size); every toplevel's bounds; then the usable area, and
@@ -747,17 +752,19 @@ impl Comp {
             w.set(way, None);
         }
         self.refresh_factors();
-        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
         tracing::info!("the output's scale {} drawn the {} way", self.scale(screen), way.name());
         self.backend.redraw_all();
         self.schedule_redraw();
     }
 
-    /// Every popup dismissed (a change of scale, the lock).
-    pub(crate) fn dismiss_popups(&mut self, by: &str) {
-        let mut roots: Vec<WlSurface> = self.space.elements().chain(self.unmapped.iter()).filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
-        for screen in self.screens.ids() {
+    /// Every popup dismissed (the lock), or every one on a screen (`only`: a change of its scale).
+    pub(crate) fn dismiss_popups(&mut self, only: Option<ScreenId>, by: &str) {
+        let is_meant = |screen| only.is_none_or(|o| o == screen);
+        let windows = self.space.elements().chain(self.unmapped.iter()).filter(|w| is_meant(self.window_screen(w)));
+        let mut roots: Vec<WlSurface> = windows.filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
+        for screen in self.screens.ids().filter(|s| is_meant(*s)) {
             roots.extend(layer_map_for_output(&self.screens[screen].output).layers().map(|l| l.wl_surface().clone()));
         }
         for root in roots {
@@ -786,7 +793,7 @@ impl Comp {
     pub(crate) fn refit_to_usable(&mut self, screen: ScreenId, before: Rectangle<i32, Logical>) {
         let u = self.usable_rect(screen);
         // One that comes back, on its way: offered its size for this room.
-        for w in self.unmapped.iter().filter(|w| crate::state::is_returned(w) && crate::mode::mode_of(w) == crate::mode::Mode::Normal) {
+        for w in self.unmapped.iter().filter(|w| self.window_screen(w) == screen && crate::state::is_returned(w) && crate::mode::mode_of(w) == crate::mode::Mode::Normal) {
             let Some(tl) = w.toplevel().filter(|t| t.is_initial_configure_sent()) else { continue };
             let Some(home) = with_home(w, |h| *h).flatten() else { continue };
             let own = size_at_home(w, &home, Size::default());
@@ -796,7 +803,7 @@ impl Comp {
             crate::mode::configure(tl, true);
         }
         // (A window is under its dialogs, so its turn comes before theirs.)
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let windows: Vec<Window> = self.space.elements().filter(|w| self.window_screen(w) == screen).cloned().collect();
         let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
             let is_returned = crate::state::is_returned(&w);
@@ -923,7 +930,7 @@ impl Comp {
             along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
             along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
         ));
-        whole_inside(at, s1, Comp::bar_of(w), self.place_area())
+        whole_inside(at, s1, Comp::bar_of(w), self.place_area(self.window_screen(w)))
     }
 }
 

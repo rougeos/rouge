@@ -59,8 +59,8 @@ enable avahi-daemon.service
 enable avahi-daemon.socket
 
 # --- Devices, power, sound ----------------------------------------------------
-# Disks and removable media.
-enable udisks2.service
+# Disks and removable media: udisks2 is not enabled. The system bus starts it
+# when a program first asks (org.freedesktop.UDisks2; T322).
 # Battery and power.
 enable upower.service
 # Real-time priority for PipeWire.

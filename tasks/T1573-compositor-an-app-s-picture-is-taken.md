@@ -5,7 +5,7 @@ status: in-progress
 owner: t1573-ready-pictures
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T00:58Z
+updated: 2026-12-26T01:56Z
 parent: T1566
 ---
 
@@ -21,7 +21,7 @@ It comes before an app's own picture is shown directly by default (T1567).
 
 ## Done when
 
-- [ ] It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
+- [x] It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
 - [ ] A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
 - [ ] What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
 - [ ] A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
@@ -33,3 +33,10 @@ It comes before an app's own picture is shown directly by default (T1567).
 - 2026-12-26T00:44Z Branch kit/t1573-ready-pictures from origin/kit/joint-v (24cf1d9b8). Reading the code and the library's pin; then a plan to the coordinator.
 - 2026-12-26T00:46Z Plan sent to the coordinator (message 10511). First look at a runner's fences started: hosted job gh-51872900818 on the throwaway branch kit/t1573-trial.
 - 2026-12-26T00:58Z -
+- 2026-12-26T01:01Z Step 1 shown on a hosted arm64 runner: a slow window finished 100 ms after its commit, beside an animating one (vgem holds the fence; headless; trial branch, never landed; job gh-51873792527).
+  - pixman: a frame every 100 ms instead of every 16.7, the other app's animation with it; a pointer movement answered after 92 ms (median) instead of 0.2.
+  - OpenGL ES on llvmpipe: frames stay at 16.7 ms, but the picture is taken before it is finished (22 of 22 composed pictures).
+  - Not shown: a real card, where the wait is in the card's own work.
+- 2026-12-26T01:01Z checked: It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
+- 2026-12-26T01:03Z The change and its check step are on kit/t1573-ready-pictures (540f62b75). Hosted job gh-51874828861 builds it, runs the step, and puts six faults back one at a time.
+- 2026-12-26T01:56Z Branch put on kit/joint-v2 (merge 6027563f2), head fefe5068c. front_fullscreen read: it names a window by its mode and its place in the stack, so a held commit leaves the last finished picture on the plane. Hosted job gh-51880551242: clean step, seven faults, ten rounds by turns.
