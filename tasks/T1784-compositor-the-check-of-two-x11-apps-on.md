@@ -1,11 +1,11 @@
 ---
 id: T1784
 title: Compositor: the check of two X11 apps on two servers runs in the desktop's workflow
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:29Z
+updated: 2026-12-26T22:06Z
 parent: T346
 ---
 
@@ -38,3 +38,8 @@ A change of the compositor's clipboard or keyboard could break it without anybod
   - It adds 55 s to the touchpad job: 10 s packages, 25 s the bridge, 20 s the two runs side by side. The job took 234 s, the slowest part 1,144 s.
   - Not in it: x86_64 (the touchpad job is arm64 only), the image's own Xwayland, and copy and paste through the service on the image.
 - 2026-12-26T21:29Z Read whole and joined to the next build (60c50b813). The lines of the check stay as they are in the public log: a red one stops the change before it is on main, as with the lock's lines.
+- 2026-12-26T22:06Z done
+
+## Result
+
+On main since 2026-12-26 (eed399c41). The desktop's workflow runs the check of two X11 apps at each change of the desktop, on two servers and on one, where it has to fail. 93 checks passed in the touchpad job, about a minute more.
