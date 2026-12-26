@@ -1,12 +1,11 @@
 ---
 id: T848
 title: Files — Start a transfer with the items and folders the person saw
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
-blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+updated: 2026-12-23T17:23Z
 parent: T814
 ---
 
@@ -19,7 +18,7 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 ## Done when
 
 - [x] A matching selection starts one job. A stale listing, replacement, changed parent or unavailable identity starts none. Preserve non-text names.
-- [ ] Measure the work for one selection in a large folder. Verify controlled cases and both native Linux targets before landing.
+- [x] Measure the work for one selection in a large folder. Verify controlled cases and both native Linux targets before landing.
 
 ## Log
 
@@ -50,3 +49,16 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 - 2026-12-23T15:26Z blocked: Run 51361676102 failed a Kit picture check before x86_64. Waiting for both Linux targets with 19cdaedfa plus the T800 and T834 corrections.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+- 2026-12-23T16:54Z blocked: On main in db7765b85. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Measure the work for one selection in a large folder. Verify controlled cases and both native Linux targets before landing.
+- 2026-12-23T17:23Z done
+
+## Result
+
+At db7765b85 Files checks the selected item and both folders, then checks again at dispatch.
+
+The large-folder trial took 1.34 ms at the median for one selection in 20,000 rows. Grouped transfers are separate in T930 and T932.

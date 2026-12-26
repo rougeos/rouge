@@ -7,7 +7,7 @@
 // child. The first pressable control below takes it and provides nothing to its own children, so
 // it reaches that one control only (the owner, 2026-12-21, T161; docs/component-style.md).
 import type { TrackEvent } from "@rouge-kit/react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import type { Text } from "@rouge-kit/intl";
 
@@ -80,6 +80,8 @@ export interface PressableHost {
   readonly cancelAction: boolean | undefined;
   readonly onPress: (() => void) | undefined;
   readonly onTrack: ((e: TrackEvent) => void) | undefined;
+  readonly onFocus: (() => void) | undefined;
+  readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
   readonly testID: string | undefined;
 }
@@ -91,6 +93,11 @@ export interface PressableHost {
 /** What a parent gives the first pressable control below it. A control provides `undefined` to
  *  its own children, so that nothing inside it takes the same again. */
 export const PressableContext = createContext<PressableInjection | undefined>(undefined);
+
+/** Takes the focus from a pressable control that has it and goes, or is disabled: given by what
+ *  holds controls that come and go while the person works in it (a table's `emptyContent`). It
+ *  reaches every control below. Without it the focus would be nowhere in the window. */
+export const FocusReturnContext = createContext<(() => void) | undefined>(undefined);
 
 //
 // Hooks.
@@ -106,6 +113,8 @@ export const PressableContext = createContext<PressableInjection | undefined>(un
  * - The popup's kind and the key: the parent's, which describe the relationship, over the
  *   control's own.
  * - The name, the role, pressed, default and cancel: the control's own only.
+ *
+ * Below a FocusReturnContext it also gives the focus up as that says.
  */
 export function usePressable(p: PressableInput): PressableHost {
   const given = useContext(PressableContext);
@@ -115,6 +124,15 @@ export function usePressable(p: PressableInput): PressableHost {
   const popup = given?.popup ?? p.popup;
   const onPress = both(p.onPress, given?.onPress);
   const onTrack = both(p.onTrack, given?.onTrack);
+  const returnFocus = useContext(FocusReturnContext);
+  const hasFocus = useRef(false);
+  // As it goes or is disabled, in that commit: the core tells that it lost the focus only later.
+  useLayoutEffect(() => () => {
+    if (hasFocus.current) {
+      hasFocus.current = false;
+      returnFocus?.();
+    }
+  }, [isDisabled, returnFocus]);
   return {
     role: p.role ?? "button",
     "aria-label": p.label,
@@ -127,6 +145,8 @@ export function usePressable(p: PressableInput): PressableHost {
     cancelAction: p.isCancel,
     onPress: isDisabled ? undefined : onPress,
     onTrack: isDisabled ? undefined : onTrack,
+    onFocus: returnFocus && (() => { hasFocus.current = true; }),
+    onBlur: returnFocus && (() => { hasFocus.current = false; }),
     forceState: forced.forceState,
     testID: given?.testID ?? p.testID,
   };

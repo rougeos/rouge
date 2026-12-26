@@ -9,19 +9,26 @@
 //! queued as an [`Effect`] and taken with [`Tree::take_effects`] after a batch.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::props::Props;
-use crate::protocol::{Kind, Op};
+use crate::props::{Props, WindowProps};
+use crate::protocol::{FieldEdit, Kind, Op};
+use crate::role::Role;
+use crate::row_keys::{RowKey, RowKeys};
+use crate::styles::ClassList;
 use crate::template::{ListData, TNode};
+use crate::unread::{Unread, without_unread};
 use crate::{NodeId, ROOT};
 
 pub struct Node {
     pub kind: Kind,
     /// The props as sent, so a patch can change some of them.
     pub raw: Map<String, Value>,
+    /// Its class list where that is one of the interface's shared ones: not in `raw` then.
+    pub classes: Option<Arc<ClassList>>,
     pub props: Props,
     pub parent: NodeId,
     pub children: Vec<NodeId>,
@@ -34,6 +41,11 @@ pub struct Node {
 }
 
 impl Node {
+    /// Its class list as it was sent.
+    pub fn sent_classes(&self) -> Option<&Value> {
+        self.classes.as_ref().map(|c| &*c.sent).or(self.raw.get("tw"))
+    }
+
     /// Whether the element itself can take the keyboard's focus: what its props say
     /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
     pub fn takes_focus(&self) -> bool {
@@ -58,16 +70,22 @@ pub enum Effect {
     /// Move keyboard focus to the node with this key.
     Focus(String),
     Blur,
-    /// Scroll the scroll area with this key to an offset.
-    ScrollTo(String, f32, f32),
+    /// Scroll the scroll area or the multi-line input with this key and id to an offset.
+    ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// Insert this text at an input's caret, over its selection.
+    InsertText(NodeId, String),
+    /// Do this edit in an input, as its key does.
+    Edit(NodeId, FieldEdit),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
+    /// Answer the ask with the place of what has the focus inside this node.
+    FocusPlace(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -90,30 +108,70 @@ pub enum Effect {
     Value(String, f32),
 }
 
+/// Where an effect is carried out in a program that draws several roots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// By the state that draws this root: its focus, its scrolling and its editors are its own.
+    Root(NodeId),
+    /// By the state of every root.
+    EveryRoot,
+    /// Once, by any state: what it changes is the program's.
+    Program,
+}
+
+/// What an effect is about, from which its [`Place`] is told once the whole batch is applied.
+#[derive(Clone, Copy, Debug)]
+enum About {
+    /// A node, in the root it is in by then.
+    Node(NodeId),
+    /// What was in this root, and is gone.
+    WasIn(Option<NodeId>),
+    EveryRoot,
+    Program,
+}
+
 #[derive(Default)]
 pub struct Tree {
-    pub nodes: HashMap<NodeId, Node>,
+    /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
+    /// bytes each and not the node's own size (T581).
+    pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
+    /// The windows the interface has taken out of the tree and that are still whole, until the
+    /// backend lets each go ([`Tree::let_go`]).
+    left: Vec<NodeId>,
     pub root_ver: u64,
     pub inputs: HashMap<NodeId, InputState>,
     /// Bumped on every change.
     pub rev: u64,
-    effects: Vec<Effect>,
+    effects: Vec<(About, Effect)>,
+    /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
+    /// the top in no root.
+    touched: Vec<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
+    #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
+    /// Per virtual list whose keys were asked for: its version when last worked out, and its rows'
+    /// keys (`row_keys.rs`).
+    row_keys: RefCell<HashMap<NodeId, (u64, RowKeys)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,
+    /// What the log has named already ([`Tree::name_unread`]).
+    unread: HashSet<String>,
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
     /// Template lists: their template and records (`template.rs`).
     pub lists: HashMap<NodeId, ListData>,
+    /// In the tree of a template list's rows, which are kept apart from the list: what the list box
+    /// around it is told as on macOS ([`Tree::mac_list_around`]).
+    pub rows_of: Option<Role>,
     /// Paragraphs whose content the core gives in place of the interface's words
     /// ([`crate::paragraph`], for localization).
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
-    /// The app's commands as last published (`Op::Commands`; `docs/commands.md`), or `Null`.
-    pub commands: Value,
+    /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
+    /// with no node; `Op::Commands`, `docs/commands.md`).
+    commands: HashMap<NodeId, Value>,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -121,15 +179,44 @@ fn key_for(id: NodeId, p: &Props) -> String {
 }
 
 impl Tree {
-    fn decode(&mut self, raw: &Map<String, Value>) -> Props {
-        match Props::decode(raw) {
-            Ok(p) => {
-                self.window_relative |= p.uses_window();
-                p
-            }
-            Err(e) => {
-                self.warnings.push(e);
-                Props::default()
+    /// The props of an element of `kind`. What cannot be read is taken out of `raw`, so that the
+    /// element's next patch finds it readable.
+    fn decode(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
+        let read = Props::decode(raw);
+        self.or_the_rest(kind, raw, read)
+    }
+
+    fn or_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>, read: Result<Props, String>) -> Props {
+        let props = read.unwrap_or_else(|_| self.decode_the_rest(kind, raw));
+        self.window_relative |= props.uses_window();
+        props
+    }
+
+    /// Gives `props` the shared class list of their element, which is of `kind`.
+    fn with_classes(&mut self, kind: Kind, props: &mut Props, list: &ClassList) {
+        props.tw = list.read.clone();
+        self.window_relative |= props.uses_window();
+        if !list.unread.is_empty() {
+            self.name_unread(kind, list.unread.clone());
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn decode_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
+        let (props, unread) = without_unread(raw);
+        self.name_unread(kind, unread);
+        props
+    }
+
+    /// Names in the log what was left out of an element of `kind`: once for each prop of a kind,
+    /// however many elements have it.
+    fn name_unread(&mut self, kind: Kind, unread: Vec<Unread>) {
+        for Unread { at, why } in unread {
+            let what = format!("{}: the prop {at} cannot be read and is left out", kind.name());
+            if self.unread.insert(what.clone()) {
+                // The decoder's words may quote the value, which may be a person's text.
+                self.warnings.push(format!("{what}: {}", why.chars().take(160).collect::<String>()));
             }
         }
     }
@@ -137,12 +224,34 @@ impl Tree {
     fn bump(&mut self, mut id: NodeId) {
         self.rev += 1;
         let rev = self.rev;
+        let mut top = ROOT;
         while id != ROOT {
             let Some(n) = self.nodes.get_mut(&id) else { break };
             n.ver = rev;
+            top = id;
             id = n.parent;
         }
         self.root_ver = rev;
+        if top != ROOT {
+            self.touch(top);
+        }
+    }
+
+    /// Something in `top`, a node at the top, changed. One that is not in the tree yet is noted
+    /// when it is put there.
+    fn touch(&mut self, top: NodeId) {
+        let is_root = self.nodes.get(&top).is_some_and(|n| n.kind.is_root());
+        if !is_root && !self.root.contains(&top) {
+            return;
+        }
+        let root = if is_root { top } else { ROOT };
+        if !self.touched.contains(&root) {
+            self.touched.push(root);
+        }
+    }
+
+    fn ask(&mut self, id: NodeId, effect: Effect) {
+        self.effects.push((About::Node(id), effect));
     }
 
     fn add_inputs(&mut self, mut id: NodeId, delta: i64) {
@@ -157,6 +266,7 @@ impl Tree {
         let Some(n) = self.nodes.get(&child) else { return };
         let (parent, inputs) = (n.parent, n.inputs_below);
         if parent == ROOT {
+            self.touch(child);
             self.root.retain(|c| *c != child);
             self.bump(ROOT);
         } else {
@@ -171,17 +281,49 @@ impl Tree {
         }
     }
 
-    fn delete(&mut self, id: NodeId, gone: &mut Vec<NodeId>) {
+    fn delete_whole(&mut self, id: NodeId, root: Option<NodeId>) {
+        let mut gone = Vec::new();
+        self.delete(id, root, &mut gone);
+        if !gone.is_empty() {
+            self.effects.push((About::Program, Effect::Deleted(gone)));
+        }
+        // A map keeps its room after its entries go: room for the largest tree ever shown. With no
+        // node left, as when an app kept with no window has closed it, the map starts again empty
+        // (T541).
+        if self.nodes.is_empty() {
+            self.nodes = HashMap::new();
+        }
+    }
+
+    /// The windows the interface has taken out of the tree, in order: nothing of it has a word to say
+    /// about them any more, but each can still be drawn whole ([`Tree::drawn_in`]) until the backend
+    /// lets it go. So one that makes way for another can stay on the screen until that one is.
+    pub fn left(&self) -> &[NodeId] {
+        &self.left
+    }
+
+    /// Deletes a window that was taken out of the tree, with all that was in it.
+    pub fn let_go(&mut self, window: NodeId) {
+        if let Some(i) = self.left.iter().position(|id| *id == window) {
+            self.left.remove(i);
+            self.delete_whole(window, Some(window));
+        }
+    }
+
+    /// `root`: the one it was in, if it was in the tree.
+    fn delete(&mut self, id: NodeId, root: Option<NodeId>, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
             gone.push(id);
             if self.inputs.remove(&id).is_some() {
-                self.effects.push(Effect::InputRemoved(id));
+                self.effects.push((About::WasIn(root), Effect::InputRemoved(id)));
             }
             self.rows.borrow_mut().remove(&id);
+            self.row_keys.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
+            self.commands.remove(&id);
             for c in n.children {
-                self.delete(c, gone)
+                self.delete(c, root, gone)
             }
         }
     }
@@ -207,15 +349,18 @@ impl Tree {
     /// run again).
     pub fn apply(&mut self, op: Op) -> Result<bool, String> {
         match op {
-            Op::Create { id, kind, props: raw } => {
-                let props = self.decode(&raw);
+            Op::Create { id, kind, props: mut raw, classes } => {
+                let mut props = self.decode(kind, &mut raw);
+                if let Some(list) = &classes {
+                    self.with_classes(kind, &mut props, list);
+                }
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
                     self.inputs.insert(id, state);
-                    self.effects.push(Effect::InputCreated(id));
+                    self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
-                    self.effects.push(Effect::AutoFocusCreated(id));
+                    self.ask(id, Effect::AutoFocusCreated(id));
                 }
                 if kind == Kind::TList {
                     self.set_template(id, &raw);
@@ -229,24 +374,32 @@ impl Tree {
                     self.warnings.push(p);
                 }
                 if props.draggable.is_some() {
-                    self.effects.push(Effect::Draggable(id));
+                    self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 if kind == Kind::Image {
                     self.warnings.extend(crate::image::warnings(id, &props));
                 }
                 if let Some(place) = props.scroll_start.clone() {
-                    self.effects.push(Effect::Show(key.clone(), id, place));
+                    self.ask(id, Effect::Show(key.clone(), id, place));
                 } else if props.follow_end {
-                    self.effects.push(Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
+                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
-                self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
+                self.nodes.insert(id, Box::new(Node { kind, raw, classes, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
                 Ok(false)
             }
-            Op::Patch { id, changes } => {
-                let mut raw = std::mem::take(&mut self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?.raw);
-                let template_changed = changes.contains_key("template") || changes.contains_key("key");
+            Op::Patch { id, changes, classes } => {
+                let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
+                let (kind, mut raw, was) = (n.kind, std::mem::take(&mut n.raw), std::mem::take(&mut n.props));
+                let mut is_changed = Props::SHARED.map(|key| changes.contains_key(key));
+                let was_classes = n.classes.take().filter(|_| !is_changed[0]);
+                if classes.is_some() {
+                    is_changed[0] = true;
+                    raw.remove("tw");
+                }
+                let classes = classes.unwrap_or(was_classes);
+                let template_changed = ["template", "key", "counted"].iter().any(|k| changes.contains_key(*k));
                 for (k, v) in changes {
                     if v.is_null() {
                         raw.remove(&k);
@@ -254,7 +407,11 @@ impl Tree {
                         raw.insert(k, v);
                     }
                 }
-                let props = self.decode(&raw);
+                let read = Props::decode_again(&raw, &was, is_changed);
+                let mut props = self.or_the_rest(kind, &mut raw, read);
+                if let Some(list) = &classes {
+                    self.with_classes(kind, &mut props, list);
+                }
                 let n = self.nodes.get_mut(&id).expect("checked above");
                 if n.kind == Kind::ShellSurface
                     && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
@@ -263,16 +420,17 @@ impl Tree {
                 }
                 n.key = key_for(id, &props);
                 n.raw = raw;
+                n.classes = classes;
                 if n.kind == Kind::Input
                     && let Some(i) = self.inputs.get_mut(&id)
                     && (i.secure != props.secure || i.multiline != props.multiline)
                 {
                     i.secure = props.secure;
                     i.multiline = props.multiline;
-                    self.effects.push(Effect::InputConfigured(id));
+                    self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
-                if n.props.draggable != props.draggable {
-                    self.effects.push(Effect::Draggable(id));
+                if was.draggable != props.draggable {
+                    self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {
@@ -289,7 +447,7 @@ impl Tree {
                 self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
-                    self.effects.push(Effect::Follow(n.key.clone(), id));
+                    self.effects.push((About::Node(id), Effect::Follow(n.key.clone(), id)));
                 }
                 Ok(true)
             }
@@ -307,19 +465,21 @@ impl Tree {
                     return Ok(false);
                 }
                 i.value = value;
-                self.effects.push(Effect::InputReplaced(id));
+                self.ask(id, Effect::InputReplaced(id));
                 self.bump(id);
                 Ok(true)
             }
             Op::Insert { parent, child, before } => {
-                if !self.nodes.contains_key(&child) {
+                if !self.nodes.contains_key(&child) || self.left.contains(&child) {
                     return Err(format!("insert: unknown child {child}"));
                 }
                 if parent != ROOT && !self.nodes.contains_key(&parent) {
                     return Err(format!("insert: unknown parent {parent}"));
                 }
-                if parent != ROOT && self.nodes[&child].kind == Kind::ShellSurface {
-                    return Err(format!("insert: shell surface {child} inside node {parent}: a shell surface is only at the top of the tree"));
+                let kind = self.nodes[&child].kind;
+                if parent != ROOT && kind.is_root() {
+                    let what = if kind == Kind::Window { "window" } else { "shell surface" };
+                    return Err(format!("insert: {what} {child} inside node {parent}: a {what} is only at the top of the tree"));
                 }
                 if self.is_attached(child) {
                     self.detach(child)
@@ -331,81 +491,104 @@ impl Tree {
                 self.nodes.get_mut(&child).expect("checked above").parent = parent;
                 if parent != ROOT {
                     self.add_inputs(parent, inputs as i64)
+                } else {
+                    self.touch(child)
                 }
                 self.bump(parent);
                 Ok(true)
             }
             Op::Remove { parent: _, child } => {
+                let root = self.root_of(child);
                 self.detach(child);
-                let mut gone = Vec::new();
-                self.delete(child, &mut gone);
-                if !gone.is_empty() {
-                    self.effects.push(Effect::Deleted(gone));
-                }
-                // A map keeps its room after its entries go: room for the largest tree ever
-                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
-                // no node left, as when an app kept with no window has closed it, the map starts
-                // again empty (T541).
-                if self.nodes.is_empty() {
-                    self.nodes = HashMap::new();
+                if root == Some(child) && self.nodes[&child].kind == Kind::Window {
+                    self.left.push(child);
+                } else {
+                    self.delete_whole(child, root);
                 }
                 Ok(true)
             }
             Op::Focus { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Focus(n.key.clone()))
+                    self.effects.push((About::Node(id), Effect::Focus(n.key.clone())))
                 }
                 Ok(false)
             }
             Op::Blur => {
-                self.effects.push(Effect::Blur);
+                self.effects.push((About::EveryRoot, Effect::Blur));
                 Ok(false)
             }
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                    self.effects.push((About::Node(id), Effect::ScrollTo(n.key.clone(), id, x, y)))
                 }
                 Ok(false)
             }
+            Op::InsertText { id, text } => {
+                // The editor's text changes, and the app may answer nothing: drawn again for it.
+                let takes = self.takes_insert(id);
+                if takes {
+                    self.ask(id, Effect::InsertText(id, text));
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(takes)
+            }
+            Op::Edit { id, edit } => {
+                let takes = self.takes_edits(id);
+                if takes {
+                    self.ask(id, Effect::Edit(id, edit));
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(takes)
+            }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Show(n.key.clone(), id, place))
+                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
                 }
                 Ok(false)
             }
             Op::Reveal { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Reveal(n.key.clone()))
+                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone())))
                 }
                 Ok(false)
             }
             // A node that is gone is answered too: the app waits for it.
             Op::FocusFirst { id, ask } => {
-                self.effects.push(Effect::FocusFirst(id, ask));
+                self.ask(id, Effect::FocusFirst(id, ask));
+                Ok(false)
+            }
+            Op::FocusPlace { id, ask } => {
+                self.ask(id, Effect::FocusPlace(id, ask));
                 Ok(false)
             }
             Op::SetValue { name, value } => {
-                self.effects.push(Effect::Value(name, value));
+                self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
             }
-            Op::Commands { doc } => {
-                self.commands = doc;
+            Op::Commands { root, doc } => {
+                if root == ROOT || self.nodes.contains_key(&root) {
+                    self.commands.insert(root, doc);
+                }
                 Ok(false)
             }
         }
     }
 
     fn set_template(&mut self, id: NodeId, raw: &Map<String, Value>) {
+        let mut unread = Vec::new();
+        let template = raw.get("template").map(|t| TNode::read(t, &mut unread)).transpose().unwrap_or_else(|e| {
+            self.warnings.push(format!("template list {id}: {e}"));
+            None
+        });
+        self.name_unread(Kind::TList, unread);
         let l = self.lists.entry(id).or_default();
-        l.template = match raw.get("template").map(TNode::decode) {
-            Some(Ok(t)) => Some(t),
-            Some(Err(e)) => {
-                self.warnings.push(format!("template list {id}: {e}"));
-                None
-            }
-            None => None,
-        };
+        l.template = template;
         l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
+        l.counted_field = raw.get("counted").and_then(Value::as_str).map(str::to_string);
         l.version += 1;
         let v = l.version;
         l.changed.iter_mut().for_each(|c| *c = v);
@@ -425,12 +608,109 @@ impl Tree {
         self.bump(id);
     }
 
-    /// The effects queued since the last call, in order.
+    /// The effects queued since the last call, in order, for a program that draws one root.
     pub fn take_effects(&mut self) -> Vec<Effect> {
-        std::mem::take(&mut self.effects)
+        std::mem::take(&mut self.effects).into_iter().map(|(_, effect)| effect).collect()
     }
 
-    /// Problems found since the last call (props that could not be decoded).
+    /// The effects queued since the last call, in order, each with where it is carried out. One
+    /// about a node that is not in the tree yet waits until it is. Of those about a node that is
+    /// gone, only the one that is answered is left.
+    pub fn take_effects_by_root(&mut self) -> Vec<(Place, Effect)> {
+        let mut taken = Vec::with_capacity(self.effects.len());
+        for (about, effect) in std::mem::take(&mut self.effects) {
+            let place = match about {
+                About::EveryRoot => Place::EveryRoot,
+                About::Program => Place::Program,
+                About::WasIn(root) => root.map_or(Place::Program, Place::Root),
+                About::Node(id) => match self.root_of(id) {
+                    Some(root) => Place::Root(root),
+                    None if self.nodes.contains_key(&id) => {
+                        self.effects.push((about, effect));
+                        continue;
+                    }
+                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..)) => Place::Program,
+                    None => continue,
+                },
+            };
+            taken.push((place, effect));
+        }
+        taken
+    }
+
+    /// The roots whose content changed since the last call. One that is gone may be among them.
+    pub fn take_touched(&mut self) -> Vec<NodeId> {
+        let mut touched = std::mem::take(&mut self.touched);
+        if let Some(i) = touched.iter().position(|t| *t == ROOT) {
+            touched.remove(i);
+            let root = self.root_of_loose();
+            if !touched.contains(&root) {
+                touched.push(root);
+            }
+        }
+        touched
+    }
+
+    /// The node at the top that holds `id`, or is it; None when it is not in the tree, nor in a window
+    /// that was just taken out of it.
+    fn top_of(&self, mut id: NodeId) -> Option<NodeId> {
+        loop {
+            let parent = self.nodes.get(&id)?.parent;
+            if parent == ROOT {
+                return (self.root.contains(&id) || self.left.contains(&id)).then_some(id);
+            }
+            id = parent;
+        }
+    }
+
+    /// The root `id` is drawn in ([`Tree::drawn_in`]); None when it is not in the tree. In an app
+    /// whose window has no node, [`ROOT`].
+    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+        let top = self.top_of(id)?;
+        Some(if self.nodes[&top].kind.is_root() { top } else { self.root_of_loose() })
+    }
+
+    /// The root that draws what is at the top in no root: the first.
+    fn root_of_loose(&self) -> NodeId {
+        self.roots().next().map_or(ROOT, |(id, _)| id)
+    }
+
+    /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
+    /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
+    pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.root.iter().filter_map(move |id| Some((*id, &**self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+    }
+
+    /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
+    /// top in no root. For [`ROOT`], the one window of an app that has no node for it: all of the
+    /// top. For [`crate::NOWHERE`]: nothing. For a window that was taken out ([`Tree::left`]): itself.
+    pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
+        let holds_loose = root == self.root_of_loose();
+        let left = self.left.iter().copied().filter(move |id| *id == root);
+        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root()))).chain(left)
+    }
+
+    /// What the app says of the window that `root` is of: nothing in an app whose window has no node.
+    pub fn window_props(&self, root: NodeId) -> Option<&WindowProps> {
+        self.nodes.get(&root).and_then(|n| n.props.window.as_deref())
+    }
+
+    /// The windows at the top of the tree, in order, each with its `id`.
+    pub fn windows(&self) -> impl Iterator<Item = (NodeId, Option<&str>)> {
+        self.roots().filter(|(_, n)| n.kind == Kind::Window).map(|(at, n)| (at, n.props.window.as_ref().and_then(|w| w.id.as_deref())))
+    }
+
+    /// The commands that the window of `root` has published, or else those published in no window;
+    /// `Null` before there are any.
+    pub fn commands_in(&self, root: NodeId) -> &Value {
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+    }
+
+    /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
+    pub fn has_content(&self, root: NodeId) -> bool {
+        self.drawn_in(root).filter_map(|id| self.nodes.get(&id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
+    }
+
     /// The shell surfaces at the top of the tree, in order, with their place on the display
     /// (`docs/shell-surfaces.md`). One without a `shell` prop, or whose props have a problem
     /// (`ShellSurface::problem`), is left out (it was warned of).
@@ -446,6 +726,7 @@ impl Tree {
             .collect()
     }
 
+    /// Problems found since the last call (props that could not be decoded).
     pub fn take_warnings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.warnings)
     }
@@ -459,6 +740,62 @@ impl Tree {
         let seq = i.seq;
         self.bump(id);
         Some(seq)
+    }
+
+    /// Whether this node takes the person's edits: an input, not one that is disabled.
+    pub fn takes_edits(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled)
+    }
+
+    /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
+    /// which the app reads and writes as a whole only.
+    pub fn takes_insert(&self, id: NodeId) -> bool {
+        self.takes_edits(id) && !self.nodes[&id].props.secure
+    }
+
+    /// The keys of virtual list `list`'s rows, as its children are now. Rows that went since they
+    /// were last worked out, and not by way of [`Tree::settle_row_keys`], give their keys up.
+    fn with_row_keys<T>(&self, list: NodeId, read: impl FnOnce(&RowKeys) -> T) -> Option<T> {
+        let n = self.nodes.get(&list)?;
+        let mut all = self.row_keys.borrow_mut();
+        let (ver, keys) = all.entry(list).or_insert_with(|| (u64::MAX, RowKeys::default()));
+        if *ver != n.ver {
+            keys.set(&self.placed(&n.children), n.props.estimate, |_| true);
+            *ver = n.ver;
+        }
+        Some(read(keys))
+    }
+
+    fn placed(&self, children: &[NodeId]) -> Vec<(usize, NodeId)> {
+        children.iter().filter_map(|c| Some((self.nodes.get(c)?.props.index?, *c))).collect()
+    }
+
+    /// The key of row `index` of virtual list `list`.
+    pub fn row_key(&self, list: NodeId, index: usize) -> RowKey {
+        self.with_row_keys(list, |keys| keys.key(index)).unwrap_or((index, 0))
+    }
+
+    /// Changes when, and only when, the key of some row of `list` does.
+    pub fn row_keys_version(&self, list: NodeId) -> u64 {
+        self.with_row_keys(list, RowKeys::version).unwrap_or(0)
+    }
+
+    /// The mounted row of `list` that has the key `key`.
+    pub fn row_with_key(&self, list: NodeId, key: RowKey) -> Option<NodeId> {
+        // Looks only: the id is read from a key's text, which a template list's rows have too.
+        self.row_keys.borrow().get(&list)?.1.child(key)
+    }
+
+    /// After a batch: the keys of every list's rows are worked out again. `is_held(list, child)`
+    /// says whether a row that went holds what must not pass to a later one at its place.
+    pub fn settle_row_keys(&self, is_held: impl Fn(NodeId, NodeId) -> bool) {
+        for (list, (ver, keys)) in self.row_keys.borrow_mut().iter_mut() {
+            let Some(n) = self.nodes.get(list) else { continue };
+            if *ver != n.ver {
+                keys.set(&self.placed(&n.children), n.props.estimate, |child| is_held(*list, child));
+                *ver = n.ver;
+            }
+        }
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.
@@ -506,8 +843,82 @@ impl Tree {
         None
     }
 
-    /// The node with this key, if any (keys are unique when the interface gives unique ids).
+    /// The role a node is told with on macOS: its own, but for list boxes and their options.
+    ///
+    /// - A list box that is an overlay (a select's list) is a menu there, and its options menu
+    ///   items, as in the system's own pop-up button. Told as a list, VoiceOver's press goes to the
+    ///   row that was chosen as it opened and not to the one it has just said, or each row the
+    ///   arrows come to is selected, which chooses it (T1058).
+    /// - One over a template list is an outline, and its options rows, as the system's own lists
+    ///   are. Only the rows near the view are told, and VoiceOver finds the next of rows that come
+    ///   and go by the index each states, which it asks of a table's and an outline's (T1121).
+    pub fn mac_role(&self, id: NodeId) -> Option<Role> {
+        match self.nodes.get(&id)?.props.role {
+            Some(Role::ListBox) => Some(self.mac_list_box(id)),
+            Some(Role::Option) => {
+                let around = self.list_box_around(id).map(|list| self.mac_list_box(list)).or(self.rows_of);
+                Some(match around {
+                    Some(Role::Menu) => Role::MenuItem,
+                    Some(Role::Tree) => Role::TreeItem,
+                    _ => Role::Option,
+                })
+            }
+            role => role,
+        }
+    }
+
+    /// What the list box around template list `list` is told as on macOS, for the tree of its rows
+    /// ([`Tree::rows_of`]).
+    pub fn mac_list_around(&self, list: NodeId) -> Option<Role> {
+        self.list_box_around(list).map(|l| self.mac_list_box(l))
+    }
+
+    /// Whether node `id` is inside a list's row that is told as an outline's on macOS. VoiceOver
+    /// says the first text it finds in such a row, and the row's own label only when nothing is told
+    /// inside it (T1121).
+    pub fn is_in_mac_row(&self, id: NodeId) -> bool {
+        self.rows_of == Some(Role::Tree)
+            && self.nodes.get(&id).and_then(|n| self.nodes.get(&n.parent)).is_some_and(|row| row.props.role == Some(Role::Option) && row.props.label.is_some())
+    }
+
+    fn mac_list_box(&self, id: NodeId) -> Role {
+        if self.nodes.get(&id).is_some_and(|n| n.props.overlay.is_some()) {
+            Role::Menu
+        } else if self.lists.keys().any(|list| self.list_box_around(*list) == Some(id)) {
+            Role::Tree
+        } else {
+            Role::ListBox
+        }
+    }
+
+    /// The nearest list box around node `id`.
+    fn list_box_around(&self, id: NodeId) -> Option<NodeId> {
+        let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
+        std::iter::successors(above(id), |id| above(*id)).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(Role::ListBox)))
+    }
+
+    /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app
+    /// of several windows that show the same, each has one: [`Tree::find_key_in`].
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// Whether node `id` is a menu or inside one.
+    pub fn is_in_menu(&self, id: NodeId) -> bool {
+        std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.role == Some(Role::Menu))
+    }
+
+    /// The node with this key that is drawn for `root`.
+    pub fn find_key_in(&self, root: NodeId, key: &str) -> Option<NodeId> {
+        self.nodes.iter().find(|(id, n)| n.key == key && self.root_of(**id) == Some(root)).map(|(id, _)| *id)
+    }
+
+    /// Whether node `id` is `around` or inside it.
+    pub fn is_inside(&self, mut id: NodeId, around: NodeId) -> bool {
+        while id != around {
+            let Some(n) = self.nodes.get(&id) else { return false };
+            id = n.parent;
+        }
+        true
     }
 }

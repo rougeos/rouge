@@ -62,6 +62,7 @@ use smithay::{
     },
 };
 
+use crate::screens::ScreenId;
 use crate::state::{ClientState, Comp};
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
@@ -104,11 +105,12 @@ const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once. More are drawn by the fallback: the windows
 /// furthest behind first (frames.rs, `frames_prepare`).
 pub const WANTED_MAX: usize = 48;
-/// The largest shadow piece, in pixels a side (the protocol's bound): the
-/// design's reach at scale 2 fits every radius (329 pixels at 18, a kit
-/// app's, whose corners run 23 points), at scale 3 one up to 20 points; a
-/// larger radius there, or a larger scale, has the shadow made in code
-/// (frames.rs, `shadow_key`).
+/// The largest shadow piece, in pixels a side (the protocol's bound). At
+/// scale 2 the active window's takes 509, with enough of the window in it
+/// for the design's strength and room for its blur to end, and the others'
+/// 329 at radius 18, a kit app's. At scale 3 the design's reach fits one up
+/// to 20 points; a larger radius there, or a larger scale, has the shadow
+/// made in code (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.
@@ -431,8 +433,8 @@ pub struct Painter {
     pub ask_timeout: Duration,
     /// The store's bound in bytes (`STORE_MAX`; the check lowers it).
     pub store_max: usize,
-    /// The pieces shown at the last frame, and the ones being gathered for
-    /// the next.
+    /// The pieces shown at the last frame of any screen, and the ones being gathered for
+    /// the next of one.
     wanted: Vec<Key>,
     seen: Vec<Key>,
     /// The pieces wanted, the one that has been for longest first: the
@@ -707,7 +709,9 @@ impl Comp {
 
     /// Before each frame: gather what is shown (the check's pieces, the
     /// frames), then ask for what is missing.
-    pub fn painter_frame(&mut self) {
+    pub fn painter_frame(&mut self, screen: ScreenId) {
+        // The screen this pass draws, and its scale: read here for all that is prepared for it.
+        let scale = self.draw_scale(screen);
         self.painter.seen.clear();
         let shown = std::mem::take(&mut self.painter.test_shown);
         self.painter.ready.clear();
@@ -720,11 +724,20 @@ impl Comp {
         let painter = &mut self.painter;
         painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
         painter.test_shown = shown;
-        self.frames_prepare();
-        self.grips_show_prepare();
+        self.frames_prepare(screen, scale);
+        self.grips_show_prepare(screen, scale);
+        // What every screen's last frame wanted is wanted still: a pass prepares one screen's.
         let p = &mut self.painter;
-        if p.seen != p.wanted {
-            p.wanted = std::mem::take(&mut p.seen);
+        if p.seen != self.screens[screen].wanted {
+            std::mem::swap(&mut self.screens[screen].wanted, &mut p.seen);
+            p.wanted.clear();
+            for s in self.screens.ids() {
+                for k in &self.screens[s].wanted {
+                    if !p.wanted.contains(k) {
+                        p.wanted.push(k.clone());
+                    }
+                }
+            }
             requeue(&mut p.queue, &p.wanted);
             self.painter_maybe_switch();
             self.painter_pump();
@@ -982,7 +995,7 @@ impl Comp {
 /// pool.
 ///
 /// A pool the client made smaller under us faults (SIGBUS) on this thread.
-/// At our Smithay pin (82b88fd40dfe) `with_buffer_contents`
+/// At our Smithay pin (ffdc374943c7) `with_buffer_contents`
 /// (src/wayland/shm/mod.rs) calls `Pool::with_data`
 /// (src/wayland/shm/pool.rs, lines 103 to 134): it sets the thread-local
 /// `SIGBUS_GUARD` (line 42, a plain `Cell<(*const MemMap, bool)>`) to the

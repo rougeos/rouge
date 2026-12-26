@@ -485,6 +485,30 @@ echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/
         self.assertIn("t1 (compiling, asked 12 min ago), t2 (waiting, asked 1 min ago)", said)
 
 
+class BothSystems(unittest.TestCase):
+    """Every check of kit.yml's macOS job runs on macOS 27 too, as the same step (T1034)."""
+
+    def test_checks_run_on_both_systems(self):
+        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
+        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        steps = first[first.index("- name: Hand the module"):first.index("- name: Keep the renderer build")]
+        steps = re.findall(r"^    - (.*)$", steps, re.M)
+        self.assertGreater(len(steps), 10)
+        self.assertEqual([s for s in steps if not s.startswith("&mac-")], [], "a check has no name to share it by")
+        self.assertEqual(re.findall(r"^    - \*(mac-\S+)$", second, re.M), [s[1:] for s in steps])
+
+    def test_both_run_the_node_we_ship(self):
+        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
+        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        for job, step in (first, "&node"), (second, "*node"):
+            steps = re.findall(r"^    - (.*)$", job, re.M)
+            self.assertEqual(steps[1], step, "Node comes right after the checkout, before a step that runs it")
+        ci = os.path.join(os.path.dirname(WORKFLOW), "..", "..", "kit", "tests", "ci")
+        version = re.search(r"^node_version=(\S+)$", open(os.path.join(ci, "setup-fedora.sh")).read(), re.M).group(1)
+        self.assertIn(f"node-v{version}-darwin-arm64.tar.xz", open(os.path.join(ci, "node-mac")).read(),
+                      "node-mac's sha256 is another version's than the container's Node")
+
+
 class Workflow(unittest.TestCase):
     text = open(WORKFLOW).read()
 

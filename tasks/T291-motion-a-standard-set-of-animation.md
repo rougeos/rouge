@@ -1,11 +1,11 @@
 ---
 id: T291
 title: Motion: a standard set of animation curves and durations for the system and for apps
-status: in-progress
+status: done
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T14:56Z
+updated: 2026-12-23T16:32Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -113,7 +113,7 @@ Lean: 1
 - [x] A research note with the references' published values and an inventory of every curve and duration we use today
 - [x] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
 - [x] The owner has chosen; the choice is recorded as a decision
-- [ ] Components and prototypes use the set, with a check that no one-off curve remains
+- [x] Components and prototypes use the set, with a check that no one-off curve remains
 
 ## Log
 
@@ -311,3 +311,10 @@ Lean: 1
   - packages/components/test/motion-one-offs.test.mjs fails on a curve or a duration of a component's own in kit/ and apps/. No app has one.
   - 15 files keep one, listed one by one with the reason: what the owner settled in its own round, what follows data, the two pages of choices, the notification column (T203) and the notch's title pill (T614).
   - Seen to fail: three faults put in on real files were each named. Run with node here, not yet in a hosted run.
+- 2026-12-23T16:19Z The check for one-off curves is on main (46d500b7d). The agents of T203, T310, and of T555 and T677 are told that the list of exceptions is theirs to update for their own files. T310's three rows are in on its branch, and the check passes there.
+- 2026-12-23T16:32Z checked: Components and prototypes use the set, with a check that no one-off curve remains
+- 2026-12-23T16:32Z done
+
+## Result
+
+One set of motion: springs with no bounce, 0.25 s in and 0.2 s out (D229). Components, prototypes and Files use it, and a test refuses a curve of one's own that is not on its short list. T760 (menus) and T769 (the fade of a menu in its own surface) go on as tasks of their own.

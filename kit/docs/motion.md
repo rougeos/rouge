@@ -76,6 +76,10 @@ Something that only appears and leaves needs no class: with `enter-scale exit-sc
 Appear both ways, 0.25 s in and 0.2 s out, the core's default. A class on it gives one spring to
 both ways ("One spring per element", below).
 
+The class alone is all the element needs to move. A `transition` beside it says nothing more: the
+spring wins, whatever the order (T614). A `duration-*` or an `ease-*` beside it is an error, as the
+spring has a time and a curve of its own.
+
 The class sets the element's spring for the changes of an animated batch. A change that takes the
 thing away while it stays mounted (a panel slid shut by an offset) uses the `-out` class for that
 change.
@@ -111,6 +115,14 @@ const PanelContent = tiwi.view`
 - In a check, wait the delay out before `idle`: `idle` answers while an element waits, as nothing
   is drawn anew until its time comes.
 
+A blur may go with the standard's fade: `blur-fade` beside `enter-scale exit-scale` blurs the element
+as it fades, by an eighth of its smaller side, from 2 to 12 pt. It is a choice for each design and
+not part of the motion. The notification column, its notices and the banners have it (the owner,
+2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
+
+A box on `motion-resize` that is sized by its content and holds nothing has no size, so its first
+child comes in with the box growing from zero, from the side. Give such a box its own width or height.
+
 ## What the framework cannot do yet
 
 These limit how fully a purpose can be written today; none changes the values.
@@ -123,11 +135,6 @@ These limit how fully a purpose can be written today; none changes the values.
 - **No delay but an entrance's** (`enter-delay-*`, above): not on an exit, nor on a change of
   something that stays (`delay-*` is an error). A list whose rows enter one after another gives
   each row its own `enter-delay-*`; there is no class that counts them.
-- **Known fault (T614): `transition` beside a spring class wins over it**, in both resolvers and
-  whatever the order: `transition motion-move` moves on `transition`'s own 0.15 s, not on Move
-  (found 2026-12-23; the same for `transition spring-smooth`, which the notch's title pill writes).
-  A developer used to CSS would naturally write `transition` with a purpose's class; until T614
-  is fixed, write the purpose's class alone (it is all the element needs to move).
 
 ## Checks
 
@@ -162,9 +169,9 @@ Resize: yes."), marked "on the set" in the tables, with what they were:
 
 - an entrance or an exit with no spring of its own: Appear;
 - a drag's return when it names none, and the `layout` prop's default: Follow and Resize;
-- CrossFade's box and the bar item's title width: Resize.
-
-Menus, dropdowns and popovers are T760.
+- CrossFade's box and the bar item's title width: Resize;
+- a menu, a context menu and a select's list leave as Appear does and open at once; a popover appears
+  and leaves (T760; [overlays.md](overlays.md), "Leaving").
 
 **Settled, left as they are** (not reopened): the switch (T147; D229, the owner: "Don't update the
 current switch animation"); the now-playing panel and the shell bar's overlay pill, on their
@@ -198,20 +205,23 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | The switch's thumb and track | `switch.tsx` | 250 ms overshoot, played exactly; track 250 ms | settled: left |
 | The animated number's roll and places | `animatedNumber.tsx` | `spring-settle`; the queue 120 ms into a roll | settled: left |
 | CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box 0.3 s, no bounce (was `spring-settle`) | the fade: Appear; the box, on the set: Resize |
-| Dialog, popover, tooltip, menu, select, the launcher's panel | `dialog.tsx`, `popover.tsx`, `tooltip.tsx`, `menuList.tsx` | no motion (D70) | Appear, if ever given one |
+| Menu, context menu, menu bar's menu, select's list | `menuList.tsx` | opens at once; leaves in 0.2 s (was no motion, D70) | on the set: Appear, its way out alone |
+| Popover | `popover.tsx` | 0.25 s in, 0.2 s out (was no motion, D70) | on the set: Appear |
+| Dialog, tooltip, the launcher's panel | `dialog.tsx`, `tooltip.tsx` | no motion (D70) | Appear, if ever given one |
 | Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
 
 ### The shell and the prototypes
 
 | Place | Where | Today | Would take |
 | --- | --- | --- | --- |
-| The notification column's edge | `apps/prototypes/desktop/desktop.tsx` (`CROP_MOTION`) | spring 0.45 s, no bounce, both ways; provisional "until the system's standard curves are set (T291)" | Move: 0.4 s in, 0.3 s back |
-| The notification column's content | the same | zoom from 96% and fade, 60 ms behind the edge, on the edge's spring | Appear: 0.25 s in, 0.2 s out |
-| Banners, the side panel's center, quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
+| The notification column's edge | `apps/prototypes/desktop/desktop.tsx` | 0.4 s in, 0.3 s back (was a spring of 0.45 s both ways) | on the set: Move |
+| The notification column's content | the same | 0.25 s in, 40 ms behind the edge, 0.2 s out, with a blur (was on the edge's spring, 60 ms behind) | on the set: Appear; the delay and the blur the owner's (T203) |
+| Banners, and the notices of the column on black | `notificationBanners.tsx`, `notificationCard.tsx`, `notificationCenter.tsx` | 0.25 s in, 0.2 s out, with a blur; what they push 0.3 s (was no motion) | on the set: Appear, Resize |
+| The side panel's center (a candidate not taken), quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
 | The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
 | The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
 | Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
-| The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition spring-smooth`, so 0.15 s (see "`transition` beside a spring class") | Resize, Appear |
+| The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition`, 0.15 s with no bounce (it was written on `spring-smooth`, 0.5 s, which T614 found overridden) | Resize, Appear |
 | The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | 0.3 s, no bounce (was `spring-settle`); the core's default entrance and exit, with blur | on the set: Resize; Appear |
 | The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
 | The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |

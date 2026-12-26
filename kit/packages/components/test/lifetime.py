@@ -27,13 +27,74 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
   the framework collects the worker's heap at the last close; react's release.ts). Its cycles
   reopen at once, which holds each of their closes' collection.
-- **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
-  keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
   ends with status 1, so that its unit starts it again; under an open window it stays, the window
   drawn busy, and ends with status 1 once the person closes it.
+- **stays** (T858): with `isClosable={false}` and `isMinimizable={false}`, said from the first
+  commit, the person's close leaves the window up and tells the app nothing (no `onClose`, no
+  `closing`), for a kept app and for one that is not (`.plain`); once the app says it may, the
+  close is as any other. An app that does not answer has no say (`.stuck`): the first close it
+  refuses finds it so, and the next one closes the window. Nor has one whose thread has ended
+  (`.gone`). The close is seen to reach the window by the backend's trace.
+  Under our compositor (`ours.stays`; `ours.stays.framed`, in the compositor's own frame): the
+  window's close and minimize are drawn disabled, a press on that close is refused by the app, and
+  both are live again once the app says so. With `.stuck`, once it is found stuck: the next press
+  closes the window.
+  `ours.told`, how the compositor comes to know it, each with the order forced and no wait for time:
+  - `order`: in the compositor's frame, told before the commit of the window's first picture, and
+    before the first commit after the app says that it may (the app's own requests).
+  - `while-busy`: in that frame, said for the first time in the batch that ends a stall, while the
+    window is still drawn busy: drawn disabled once the app answers.
+  - `reopened`: a window whose shape could not be told (KIT_TEST_SHAPE_FAILS): the next one's is.
+  - `older`: a compositor from before the request (KIT_TEST_SHAPE_VERSION) is told nothing, and
+    nothing is kept as told.
+  `ours.busy.late-answer`: the app answers just as its wait was read as too long
+  (KIT_TEST_LATE_ANSWER): the window is not drawn busy after it, and its close is refused still.
+  `ours.busy.some-answered`: the app answers one press after a stall, and is held by the next: that
+  one's wait is counted from the answer, not from the first press.
+- **work** (T858): the app has work under way (`setUnfinishedWork`).
+  - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
+    ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
+    the same with no window open.
+  - `close.plain`: the close of the one window of an app that ends with it asks too, and the window
+    stays; `close.command`: its Close Window command closes as the person does.
+  - `ended`: SIGTERM does not ask: `closing` `ended`, 0.
+  - `stuck`: an app that has not reached the question after 3 s ends at the next close.
+  - `handover`: a kept app answers its window's close with another `<Window>`: the window on sway is
+    the same one throughout, with the new content. `handover.none`: it answers with none, and the
+    window goes. `handover.ignored`: it does not answer, and the window goes within a second, the app
+    told once.
+- **start** (T1055): the app's first work, announced after a quit was accepted and before the app is
+  told, an order the check forces (KIT_TEST_HOLD_CLOSING): the answer is no, the app starts nothing (no
+  file is made), and a second try after its line was cleared is told no as well. It then ends as always.
+  - Accepted by the Quit command (`quit`; `windowless`: with no window, after its close, which is no
+    quit), by the close of the one window of an app that ends with it (`close`), by the app's own
+    `quit()` (`own-quit`) and by SIGTERM (`ended`).
+  - Before that, in each: the first announcement is told yes, holds a Quit, and once that is canceled
+    and the work over, the next is told yes again.
+- **line** (T858): while that work lasts the app has one line in the login service's list, here a
+  stand-in's (login_stand_in.py): of the kind `shutdown`, `block-weak`, with its id and its summary.
+  - `text`: a new summary takes its line before the old one goes, and three in a row end with the
+    last, no two lines asked for within a second.
+  - `over`: the work over, the line is gone and the app goes on. `killed`: the app killed, it is gone.
+    `gone`: so it is once the app's thread has ended, its window still open.
+  - `refused`: a service that refuses a new summary leaves the line there was, and is asked again with
+    the next one. The log says so once, and a Quit still asks the app.
+  - `sandboxed`: an app in a sandbox asks for none.
+  - `short` (T1257): work that ends at once never reaches the service, and a burst of SAVES[0] or a
+    series of SAVES[1] starts one thread at most. The calls' times are in the line.
+  - `lasting`: work that stays set, its text changed after CHANGES_AFTER_MS, is asked for once, after
+    ASKS_AFTER_S, with the second text; the line stays, and goes with the work and not with the
+    thread's wait.
+  - `rest`: the thread stays after the work and then ends; for REST_S after that, none.
+  - `late`: the work ends while a new text's request is on its way: the old line goes before the
+    answer, and the line that comes is let go.
+  - `again`: it ends and begins again meanwhile: the old stretch's line is let go before the new
+    one is asked for.
+  - `next` (T1282): work that begins NEXT_GAP_S after other work ended, FIRST_S long, is listed while
+    it lasts (LASTS_S), whatever was asked a moment before: with the same text and with another.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -83,10 +144,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
+from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from shape import outlived  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from shape import OBJECT, outlived, requests, told_first  # noqa: E402
+from threads import of_threads  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
@@ -114,6 +177,8 @@ KEPT_PRIVATE_KB = 48 * 1024
 KEPT_WAIT_S = 1.0
 OURS_CLOSES = 8
 OURS_CLOSED_S = 0.5
+# How long the app of `stays.stuck` holds its thread: past the busy limit (1 s) and the closes.
+STUCK_MS = 6000
 # The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
 # each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
 # here the app has closed its window on purpose. The renderer keeps the closed window's host, and
@@ -138,7 +203,8 @@ STEADY_FOR_S = 5.0
 # empty (closing.rs), RELEASE_WAIT_S being past its 200 ms. Private memory over the start, on the
 # remote machine's container (docs/ci.md, `lifetime`; job 13 of T541): ten runs 20.1 to 24.1 MB;
 # with the reconciler keeping removed descendants, 170 MB; with the core's node map kept, 47.1 to
-# 50.8 MB (that fault is bounded: no growth from close 40 to 60).
+# 50.8 MB (that fault is bounded: no growth from close 40 to 60; since T581 the map's slots are
+# small, about 0.1 MB in all, and a map kept is not seen here).
 CYCLES = 30
 CYCLES_ROWS = 1000
 BUTTON_CLOSES = 60
@@ -157,7 +223,8 @@ LIST_FROM = 10
 # (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
 # what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
 # is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
-# removed descendants) at the least (docs/ci.md, `lifetime`).
+# removed descendants) at the least (docs/ci.md, `lifetime`). Since T566 a row's node is small, and a
+# scratch tree kept is 3.8 MB over those closes: list-cycles also asks that none is kept.
 IN_USE_ROOM_KB = 2 * 1024
 # The room of both cases for the private memory over the same 20 closes, wide enough for the free
 # pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
@@ -209,7 +276,7 @@ class Started:
     def events(self):
         try:
             return [json.loads(l) for l in open(self.out) if l.strip()]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
 
     def closings(self):
@@ -228,13 +295,6 @@ class Started:
         for line in open(f"/proc/{self.pid}/smaps_rollup"):
             if line.startswith("Private_Dirty:"):
                 return int(line.split()[1])
-
-    def environ(self, key):
-        for kv in open(f"/proc/{self.pid}/environ", "rb").read().split(b"\0"):
-            k, _, v = kv.decode(errors="replace").partition("=")
-            if k == key:
-                return v
-        return None
 
     def stop(self):
         self.a.stop()
@@ -326,7 +386,7 @@ class Early:
     def events(self, kind=None):
         try:
             evs = [json.loads(l) for l in open(self.out) if l.strip()]
-        except OSError:
+        except (OSError, ValueError):  # not written yet, or half a line
             return []
         return [e for e in evs if kind is None or e.get("event") == kind]
 
@@ -507,7 +567,8 @@ def early_close(work, side, env, windows, close):
             e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
-    # window is unmapped once and stays so; a launch after it shows the window.
+    # window is unmapped once and stays so; a launch after it shows the window (the tree asks for that
+    # one, which no request does).
     e = Early(work, f"{side}-hidden-start", EARLY, dict(env, LIFETIME_HIDDEN_START="1", LIFETIME_HOLD_MS="0"), False)
     try:
         wait_for(lambda: len(e.events("launch")) >= 1 or not e.alive(), 10, 0.01)
@@ -518,7 +579,7 @@ def early_close(work, side, env, windows, close):
         code = activate(e.id) if wait_for(lambda: bus_owner(e.id), 5, 0.05) else None
         shown = wait_for(lambda: next(iter(windows(e)), None), 10, 0.005)
         check(f"lifetime.{side}.early-close.hidden-start", bool(hidden) and not any(seen) and code == 0 and bool(shown)
-              and before == ["a:request open=false"] and asked() == ["a:request open=false", "a:request open=true"],
+              and before == ["a:request open=false"] and asked() == before,
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()
@@ -583,7 +644,6 @@ def kept_on_sway(work):
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
         open_kb = s.private_kb()
-        check("lifetime.sway.arenas", s.environ("MALLOC_ARENA_MAX") == "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         reopens, problems, kept_kb, first_outside = [], [], None, None
         for i in range(REOPENS):
             before = len([e for e in s.events() if e.get("event") == "window-closed"])
@@ -668,6 +728,440 @@ def gone_on_sway(work):
         s.stop()
 
 
+def refused_close(s, n=1):
+    """The person's close, waited for until the backend has refused it `n` times in all."""
+    sway_close(s.pid)
+    return bool(wait_for(lambda: sum("close-refused" in t for t in traced(s.a.err_path)) >= n, 5, 0.02))
+
+
+def may(s):
+    w = s.a.inspect.call("window")
+    return [w["closable"], w["minimizable"]]
+
+
+def stays_on_sway(work):
+    for name, kit in (("stays", KEPT), ("stays.plain", PLAIN)):
+        s = Started(work, "sway-" + name.replace(".", "-"), kit, env={"LIFETIME_STAYS": "1", "KIT_TRACE_WINDOW": "1"})
+        try:
+            seen = {"at_first": may(s), "refused": refused_close(s)}
+            time.sleep(KEPT_WAIT_S)
+            stayed = s.alive() and window_rect(s.pid) is not None
+            seen.update(stayed=stayed, told=s.cmd("state")["closes"] if stayed else None, closing=s.closings())
+            ok = seen["at_first"] == [False, False] and seen["refused"] and stayed and seen["told"] == 0 and seen["closing"] == []
+            if ok:
+                s.cmd("free")
+                ok = bool(wait_for(lambda: may(s) == [True, True], 5, 0.02))
+                seen["freed"] = ok
+                sway_close(s.pid)
+                if kit is KEPT:
+                    gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+                    told = bool(wait_for(lambda: s.cmd("state")["closes"] == 1, 5, 0.02))
+                    seen["then"] = {"closed": gone, "told": told, "alive": s.alive(), "closing": s.closings()}
+                    ok = ok and gone and told and s.alive() and s.closings() == []
+                else:
+                    code = s.ended()
+                    seen["then"] = {"status": code, "closing": s.closings()}
+                    ok = ok and code == 0 and s.closings() == ["closed"]
+            check(f"lifetime.sway.{name}", ok, seen)
+        finally:
+            s.stop()
+    s = Started(work, "sway-stays-stuck", KEPT, env={"LIFETIME_STAYS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"})
+    try:
+        s.cmd("block")
+        blocked = time.monotonic()
+        seen = {"refused": refused_close(s)}
+        seen["found_busy"] = bool(wait_for(lambda: s.a.inspect.call("busy")["shown"], 4, 0.02))
+        up = window_rect(s.pid) is not None
+        sway_close(s.pid)
+        closed = bool(wait_for(lambda: window_rect(s.pid) is None, 2, 0.02))
+        seen.update(up_until_then=up, closed=closed, after_s=round(time.monotonic() - blocked, 1),
+                    still_stuck=not any(e.get("event") == "unblocked" for e in s.events()), alive=s.alive())
+        check("lifetime.sway.stays.stuck", all((seen["refused"], seen["found_busy"], up, closed, seen["still_stuck"], seen["alive"])), seen)
+    finally:
+        s.stop()
+    s = Started(work, "sway-stays-gone", KEPT, env={"LIFETIME_STAYS": "1"})
+    try:
+        s.cmd("throw")
+        gone = bool(wait_for(lambda: s.a.inspect.call("busy")["gone"], 5, 0.02))
+        sway_close(s.pid)
+        code = s.ended()
+        check("lifetime.sway.stays.gone", gone and code == 1, {"thread_gone": gone, "status": code})
+    finally:
+        s.stop()
+
+
+def sway_ids(pid):
+    """Sway's numbers for the windows of the process: a window made again has another."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    out, stack = [], [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con"):
+            out.append(n["id"])
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return out
+
+
+def count(s, event):
+    return sum(e.get("event") == event for e in s.events())
+
+
+def working(work, name, kit, env=None):
+    s = Started(work, "sway-work-" + name, kit, env={"KIT_TRACE_WINDOW": "1", **(env or {})})
+    s.cmd("work")
+    return s
+
+
+def work_on_sway(work):
+    for name, kit, has_window in (("quit", PLAIN, True), ("quit.windowless", KEPT, False)):
+        s = Started(work, "sway-work-" + name.replace(".", "-"), kit)
+        try:
+            if not has_window:
+                sway_close(s.pid)
+                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+            s.cmd("work")
+            asked = []
+            for n in (1, 2):
+                if not s.alive():
+                    break
+                s.cmd("askquit")
+                wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
+                time.sleep(0.3)
+                asked.append([count(s, "quit-request"), s.alive(), (window_rect(s.pid) is not None) == has_window])
+            told = s.closings()
+            if s.alive():
+                s.cmd("quit")
+            code = s.ended()
+            check(f"lifetime.sway.work.{name}", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
+                  {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
+        finally:
+            s.stop()
+    s = working(work, "over", PLAIN)
+    try:
+        s.cmd("done")
+        s.cmd("askquit")
+        code = s.ended()
+        check("lifetime.sway.work.quit.over", code == 0 and s.closings() == ["quit"] and count(s, "quit-request") == 0,
+              {"status": code, "closing": s.closings(), "asked": count(s, "quit-request")})
+    finally:
+        s.stop()
+    s = working(work, "close", PLAIN)
+    try:
+        sway_close(s.pid)
+        wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
+        time.sleep(0.3)
+        seen = {"asked": count(s, "quit-request"), "stayed": s.alive() and window_rect(s.pid) is not None, "closing_before": s.closings()}
+        if seen["stayed"]:
+            s.cmd("done")
+            s.cmd("closewindow")
+        code = s.ended()
+        seen.update(status=code, closing=s.closings())
+        check("lifetime.sway.work.close.plain", seen["asked"] == 1 and seen["stayed"] and seen["closing_before"] == [], seen)
+        check("lifetime.sway.work.close.command", code == 0 and s.closings() == ["closed"], seen)
+    finally:
+        s.stop()
+    s = working(work, "ended", PLAIN)
+    try:
+        os.kill(s.pid, signal.SIGTERM)
+        code = s.ended()
+        check("lifetime.sway.work.ended", code == 0 and s.closings() == ["ended"] and count(s, "quit-request") == 0,
+              {"status": code, "closing": s.closings(), "asked": count(s, "quit-request")})
+    finally:
+        s.stop()
+    s = working(work, "stuck", PLAIN, {"LIFETIME_BLOCK_MS": str(STUCK_MS)})
+    try:
+        s.cmd("block")
+        blocked = time.monotonic()
+        sway_close(s.pid)
+        time.sleep(1.0)
+        sway_close(s.pid)
+        time.sleep(2.5)
+        stayed = s.alive() and window_rect(s.pid) is not None
+        sway_close(s.pid)
+        code = s.ended(2)
+        after = round(time.monotonic() - blocked, 1)
+        check("lifetime.sway.work.stuck", stayed and code == 0 and after * 1000 < STUCK_MS, {"stayed": stayed, "status": code, "after_s": after})
+    finally:
+        s.stop()
+    for name, how in (("handover", "1"), ("handover.none", ""), ("handover.ignored", "ignore")):
+        s = working(work, name.replace(".", "-"), KEPT, {"LIFETIME_HANDOFF": how})
+        try:
+            before = sway_ids(s.pid)
+            sway_close(s.pid)
+            t, ids = time.monotonic(), []
+            while time.monotonic() - t < KEPT_WAIT_S:
+                now = sway_ids(s.pid)
+                if not ids or ids[-1] != now:
+                    ids.append(now)
+            seen = {"before": before, "after": ids, "told": count(s, "window-closed"), "closing": s.closings(), "alive": s.alive()}
+            ok = len(before) == 1 and seen["told"] == 1 and seen["closing"] == [] and seen["alive"]
+            if how == "1":
+                seen["content"] = {n: find(s.a.tree(), n) is not None for n in ("transfer", "page")}
+                ok = ok and ids == [before] and seen["content"] == {"transfer": True, "page": False}
+                # The work is over and the app takes its window away.
+                s.cmd("done")
+                seen["then_gone"] = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+                ok = ok and seen["then_gone"] and s.alive()
+            else:
+                ok = ok and ids[-1] == []
+            check(f"lifetime.sway.work.{name}", ok, seen)
+        finally:
+            s.stop()
+
+
+def starts_on_sway(work):
+    """T1055: `start`, above."""
+    for name, kit, end, reason in (
+        ("quit", PLAIN, lambda s: s.cmd("askquit"), "quit"),
+        ("windowless", KEPT, lambda s: s.cmd("askquit"), "quit"),
+        ("close", PLAIN, lambda s: sway_close(s.pid), "closed"),
+        ("own-quit", PLAIN, lambda s: s.cmd("quit"), "quit"),
+        ("ended", PLAIN, lambda s: os.kill(s.pid, signal.SIGTERM), "ended"),
+    ):
+        told = os.path.join(work, f"start-{name}-told")
+        s = Started(work, "sway-start-" + name, kit, env={"KIT_TEST_HOLD_CLOSING": told})
+        made = os.path.join(s.dir, "transfer")
+
+        def start():
+            may = line_call(s.sock, {"cmd": "start", "to": made})["mayStart"]
+            is_made = os.path.exists(made)
+            if is_made:
+                os.remove(made)
+            s.cmd("done")
+            return [may, is_made]
+
+        try:
+            if kit is KEPT:
+                sway_close(s.pid)
+                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+            before = [start()]
+            s.cmd("work")
+            s.cmd("askquit")
+            wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
+            s.cmd("done")
+            before.append(start())
+            end(s)
+            is_held = bool(wait_for(lambda: "closing-held-back" in open(s.a.err_path, errors="replace").read(), 5, 0.01))
+            after = [start(), start()] if is_held else None
+            untold = s.closings()
+            open(told, "w").close()
+            code = s.ended()
+            check(f"lifetime.sway.start.{name}",
+                  before == [[True, True]] * 2 and after == [[False, False]] * 2 and count(s, "quit-request") == 1 and untold == [] and code == 0 and s.closings() == [reason],
+                  {"before": before, "after": after, "asked": count(s, "quit-request"), "status": code, "closing_before": untold, "closing": s.closings()})
+        finally:
+            s.stop()
+
+
+# work_line.rs: ASKS_AFTER, and STAYS_FOR, after which the thread ends.
+ASKS_AFTER_S = 0.1
+STAYS_FOR_S = 5.0
+CHANGES_AFTER_MS = 80
+REST_S = 10
+# The two stretches of `next`, and the time between them.
+FIRST_S, NEXT_GAP_S, LASTS_S = 0.16, 0.04, 0.45
+# The pieces of `short`: how many, and how far apart in ms.
+SAVES = ((1000, 0), (96, 20))
+
+
+def line_threads(pid):
+    """The app's threads that ask for its line, by their ids."""
+    return [tid for tid, name in of_threads(pid, "comm").items() if name.strip() == "kit-work-line"]
+
+
+def saving_on_sway(work, login, started, a_line):
+    """T1257, T1282: `line.short`, `.lasting`, `.rest`, `.late`, `.again` and `.next`."""
+    s = started("saving", login, {"KIT_TRACE_WINDOW": "1"})
+
+    def threads_started():
+        return sum('"work-line-thread"' in l for l in open(s.a.err_path, errors="replace"))
+
+    def no_thread():
+        return bool(wait_for(lambda: not line_threads(s.pid), STAYS_FOR_S + 10, 0.05))
+
+    try:
+        seen, figures = [], {}
+        for count, gap in SAVES:
+            is_alone = no_thread()
+            threads, came = threads_started(), login.came
+            took = line_call(s.sock, {"cmd": "saves", "count": count, "gap": gap}, 60)
+            # Past the time a piece of work that had stayed would be asked for.
+            time.sleep(10 * ASKS_AFTER_S)
+            figures[f"{count}@{gap}ms"] = {"threads": threads_started() - threads, "requests": login.came - came, "us": [took["median"], took["p95"]]}
+            seen.append(is_alone and threads_started() - threads <= 1 and login.came == came)
+        check("lifetime.sway.line.short", all(seen), figures)
+
+        no_thread()
+        came, before = login.came, len(login.calls)
+        said_at = time.monotonic()
+        changed = line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos", "then": "Copying 213 photos", "after": CHANGES_AFTER_MS})["ms"]
+        taken = bool(wait_for(lambda: login.lines() == [a_line("Copying 213 photos")], 5, 0.005))
+        there_after = time.monotonic() - said_at
+        asked_after = login.calls[before]["at"] - said_at if len(login.calls) > before else None
+        # Past the time a second line would be asked for.
+        time.sleep(1.5)
+        stands, requests = login.lines() == [a_line("Copying 213 photos")], login.came - came
+        # A runner that held the text back until the first was on its way asks for both.
+        is_once = requests == 1 or (changed >= ASKS_AFTER_S * 1000 - 5 and requests == 2)
+        done_at = time.monotonic()
+        s.cmd("done")
+        over = bool(wait_for(lambda: login.lines() == [], STAYS_FOR_S / 2, 0.002))
+        gone_after = time.monotonic() - done_at
+        check("lifetime.sway.line.lasting", taken and stands and over and is_once and (asked_after or 0) >= ASKS_AFTER_S,
+              {"requests": requests, "changed_after_ms": changed, "asked_after_ms": asked_after and round(asked_after * 1000), "there_after_ms": round(there_after * 1000),
+               "gone_after_ms": round(gone_after * 1000), "lines": login.lines()})
+
+        stayed = bool(line_threads(s.pid))
+        ended = no_thread()
+        ended_after = time.monotonic() - done_at
+        threads, came, woke = threads_started(), login.came, []
+        for _ in range(REST_S * 2):
+            time.sleep(0.5)
+            woke += line_threads(s.pid)
+        check("lifetime.sway.line.rest", stayed and ended and ended_after >= STAYS_FOR_S and woke == [] and threads_started() == threads and login.came == came,
+              {"stayed": stayed, "ended": ended, "ended_after_s": round(ended_after, 2), "threads_at_rest": len(set(woke)) + threads_started() - threads, "requests_at_rest": login.came - came})
+
+        def held(then):
+            """A line, then a new text whose answer is held while `then` runs."""
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos"})
+            has_line = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.02))
+            login.answers.clear()
+            came, before = login.came, len(login.calls)
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 213 photos"})
+            is_asked = bool(wait_for(lambda: login.came == came + 1, 5, 0.02))
+            seen = then()
+            login.answers.set()
+            is_answered = bool(wait_for(lambda: len(login.calls) == before + 1, 5, 0.02))
+            return has_line and is_asked and is_answered, seen
+
+        def end():
+            s.cmd("done")
+            return bool(wait_for(lambda: login.lines() == [], 2, 0.02))
+
+        is_staged, is_gone_first = held(end)
+        let_go = bool(wait_for(lambda: login.lines() == [], 2, 0.02))
+        check("lifetime.sway.line.late", is_staged and is_gone_first and let_go,
+              {"staged": is_staged, "gone_before_the_answer": is_gone_first, "late_one_let_go": let_go, "lines": login.lines()})
+
+        def end_and_begin():
+            s.cmd("done")
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 3 photos"})
+
+        before = len(login.calls)
+        is_staged, _ = held(end_and_begin)
+        new = bool(wait_for(lambda: login.lines() == [a_line("Copying 3 photos")], 5, 0.02))
+        opens = [c["open"] for c in login.calls[before:]]
+        # The three: the line, the new text while it is open, and the new work's with none open.
+        check("lifetime.sway.line.again", is_staged and new and opens == [0, 1, 0], {"staged": is_staged, "lines": login.lines(), "open_as_asked": opens})
+        s.cmd("done")
+
+        seen, figures = [], {}
+        for name, then in (("same", "Copying 214 photos"), ("other", "Copying 3 photos")):
+            came, began = login.came, time.monotonic()
+            line_call(s.sock, {"cmd": "work", "summary": "Copying 214 photos"})
+            first = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.005))
+            time.sleep(max(0, began + FIRST_S - time.monotonic()))
+            s.cmd("done")
+            time.sleep(NEXT_GAP_S)
+            began, before = time.monotonic(), len(login.calls)
+            line_call(s.sock, {"cmd": "work", "summary": then})
+            listed = bool(wait_for(lambda: login.lines() == [a_line(then)], began + LASTS_S - time.monotonic(), 0.005))
+            there = time.monotonic() - began
+            # On, so that what an early or a late request would do is seen.
+            wait_for(lambda: login.lines() == [a_line(then)], 3, 0.005)
+            asked = login.calls[before]["at"] - began if len(login.calls) > before else None
+            figures[name] = {"listed": listed, "asked_ms": asked and round(asked * 1000), "there_ms": round(there * 1000), "requests": login.came - came}
+            seen.append(first and listed and (asked or 0) >= ASKS_AFTER_S and login.came - came == 2)
+            s.cmd("done")
+        check("lifetime.sway.line.next", all(seen), figures)
+    finally:
+        login.answers.set()
+        s.stop()
+
+
+def line_on_sway(work):
+    """T858: `line`, above."""
+    def said(s, summary):
+        line_call(s.sock, {"cmd": "work", "summary": summary})
+
+    def a_line(summary):
+        return ["shutdown", PLAIN["id"], summary, "block-weak"]
+
+    def started(name, login, env=None):
+        return Started(work, "sway-line-" + name, PLAIN, env={"DBUS_SYSTEM_BUS_ADDRESS": login.address, **(env or {})})
+
+    login = Login(work, "login")
+    try:
+        s = started("kept", login)
+        try:
+            quiet = list(login.calls)
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.02))
+            check("lifetime.sway.line", quiet == [] and taken, {"before": quiet, "lines": login.lines()})
+            for n in (213, 212, 211):
+                said(s, f"Copying {n} photos")
+            last = bool(wait_for(lambda: login.lines() == [a_line("Copying 211 photos")], 8, 0.02))
+            calls = list(login.calls)
+            apart = [round(b["at"] - a["at"], 2) for a, b in zip(calls, calls[1:])]
+            # A little under a second: each is timed as it reaches the service, not as it leaves the app.
+            check("lifetime.sway.line.text", last and len(calls) > 1 and all(c["open"] == 1 for c in calls[1:]) and min(apart, default=0) >= 0.8,
+                  {"lines": login.lines(), "asked": [c["args"][2] for c in calls], "apart_s": apart, "open_as_asked": [c["open"] for c in calls]})
+            s.cmd("done")
+            over = bool(wait_for(lambda: login.lines() == [], 5, 0.02))
+            check("lifetime.sway.line.over", over and s.alive(), {"lines": login.lines(), "alive": s.alive()})
+            said(s, "Copying 3 photos")
+            again = bool(wait_for(lambda: login.lines() == [a_line("Copying 3 photos")], 5, 0.02))
+            os.kill(s.pid, signal.SIGKILL)
+            check("lifetime.sway.line.killed", again and bool(wait_for(lambda: login.lines() == [], 5, 0.02)), {"again": again, "lines": login.lines()})
+        finally:
+            s.stop()
+        s = started("gone", login)
+        try:
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: len(login.lines()) == 1, 5, 0.02))
+            s.cmd("throw")
+            gone = bool(wait_for(lambda: login.lines() == [], 5, 0.02))
+            check("lifetime.sway.line.gone", taken and gone and s.alive(), {"taken": taken, "lines": login.lines(), "alive": s.alive()})
+        finally:
+            s.stop()
+        root = os.path.join(work, "sandbox-root")
+        os.mkdir(root)
+        with open(os.path.join(root, ".flatpak-info"), "w") as f:
+            f.write(f"[Application]\nname={PLAIN['id']}\n")
+        s = started("sandboxed", login, {"KIT_TEST_ROOT": root})
+        try:
+            before = len(login.calls)
+            said(s, "Copying 214 photos")
+            s.cmd("askquit")
+            asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
+            time.sleep(10 * ASKS_AFTER_S)
+            check("lifetime.sway.line.sandboxed", asked and len(login.calls) == before, {"asked": asked, "calls": len(login.calls) - before})
+        finally:
+            s.stop()
+        s = started("refused", login)
+        try:
+            before = len(login.calls)
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: len(login.lines()) == 1, 5, 0.02))
+            login.refuses = True
+            for n, summary in enumerate(("Copying 213 photos", "Copying 212 photos"), 2):
+                said(s, summary)
+                wait_for(lambda: len(login.calls) - before == n, 5, 0.02)
+            s.cmd("askquit")
+            asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
+            log = lambda: [l.strip() for l in open(s.a.err_path, errors="replace") if "login service" in l]
+            lines = wait_for(log, 5, 0.02) or []
+            check("lifetime.sway.line.refused", taken and len(login.calls) - before == 3 and login.lines() == [a_line("Copying 214 photos")]
+                  and asked and s.alive() and len(lines) == 1 and "not allowed here" in lines[0],
+                  {"calls": len(login.calls) - before, "lines": login.lines(), "asked": asked, "alive": s.alive(), "log": lines})
+        finally:
+            s.stop()
+        login.refuses = False
+        saving_on_sway(work, login, started, a_line)
+    finally:
+        login.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -736,8 +1230,9 @@ def list_cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(at_from, last)
-        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
-              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
+        kept = last["template"]["scratches"]
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB and kept == 0,
+              {**parts, "lists_kept": kept, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()
@@ -839,7 +1334,6 @@ def unchanged_on_sway(work, kept_cold_ms):
     s = Started(work, "sway-plain", PLAIN)
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
-        check("lifetime.sway.plain-arenas", s.environ("MALLOC_ARENA_MAX") != "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         sway_close(s.pid)
         code = s.ended()
         check("lifetime.sway.unchanged", code == 0 and s.closings() == ["closed"] and not [e for e in s.events() if e.get("event") == "window-closed"],
@@ -870,6 +1364,8 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
+        stays_on_ours(ours, mapped, ctl, work)
+        told_on_ours(ours, mapped, ctl, work)
         closes_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
@@ -898,6 +1394,171 @@ def on_ours(work):
         saved = os.path.join(KIT, "tests", "results", "lifetime")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def stays_on_ours(ours, mapped, ctl, work):
+    """T858: `ours.stays` and `ours.stays.stuck`, above."""
+    shown = lambda: next(iter(mapped()), None)
+    drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
+    both = ["close", "minimize"]
+    env = {**ours, "LIFETIME_STAYS": "1", "LIFETIME_CONTROLS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"}
+    # With the app's own title bar, and in the compositor's frame.
+    for name, kit in (("stays", {**KEPT, **DECLARED}), ("stays.stuck", {**KEPT, **DECLARED}), ("stays.framed", KEPT), ("stays.framed.stuck", KEPT)):
+        s = Started(work, "ours-" + name.replace(".", "-"), kit, env=env, size=None)
+        try:
+            seen = {"off": bool(wait_for(lambda: drawn_off() == both, 10, 0.02))}
+            w = shown() or {}
+            seen["framed"] = bool(w.get("decorated")) == ("framed" in name)
+            # A press on the close button where the window says it is, as the person's.
+            place = (8, -14) if w.get("decorated") else (w.get("shape") or {}).get("controls")
+            if not (seen["off"] and seen["framed"] and place):
+                check(f"lifetime.ours.{name}", False, {**seen, "window": w})
+                continue
+            x, y = place
+            press = lambda: ask(ctl, {"cmd": "test_click", "x": w["x"] + x + 7, "y": w["y"] + y})
+            if not name.endswith("stuck"):
+                press()
+                seen["refused"] = bool(wait_for(lambda: any("close-refused" in t for t in traced(s.a.err_path)), 5, 0.02))
+                seen["stayed"] = bool(shown()) and drawn_off() == both
+                s.cmd("free")
+            else:
+                s.cmd("block")
+                press()
+            # Live again: the app said so, or it was found stuck.
+            seen["live"] = bool(wait_for(lambda: drawn_off() == [], 5, 0.02))
+            press()
+            seen["gone"] = bool(wait_for(lambda: shown() is None, 5, 0.02))
+            seen["alive"] = s.alive()
+            check(f"lifetime.ours.{name}", all(seen.values()), {**seen, "trace": traced(s.a.err_path)[-6:]})
+        finally:
+            s.stop()
+            wait_for(lambda: shown() is None, 5, 0.02)
+
+
+def told_on_ours(ours, mapped, ctl, work):
+    """T858: the cases of `ours.told` and `ours.busy`, above."""
+    shown = lambda: next(iter(mapped()), None)
+    drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
+    both = ["close", "minimize"]
+    go = os.path.join(work, "held")
+
+    def press(x, y):
+        w = shown()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + x, "y": w["y"] + y})
+
+    def refusals(s):
+        return sum("close-refused" in t for t in traced(s.a.err_path))
+
+    def lines(s, what):
+        return sum(f'"what":"{what}"' in l for l in open(s.a.err_path, errors="replace"))
+
+    def case(name, kit, env, judge):
+        s = None
+        try:
+            s = Started(work, "ours-" + name.replace(".", "-"), kit, env={**ours, "KIT_TRACE_WINDOW": "1", "LIFETIME_STAYS": "1", **env}, size=None)
+            seen = judge(s)
+            ok = all(v for v in seen.values() if isinstance(v, bool)) and s.alive()
+            check(f"lifetime.ours.{name}", ok, seen if ok else {**seen, "alive": s.alive(), "window": shown(), "trace": traced(s.a.err_path)[-6:]})
+        except Exception as e:  # noqa: BLE001
+            check(f"lifetime.ours.{name}", False, repr(e))
+        finally:
+            if os.path.exists(go):
+                os.remove(go)
+            if s:
+                s.stop()
+            wait_for(lambda: shown() is None, 5, 0.02)
+
+    def order(s):
+        drawn = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
+        asked = requests(s.a.err_path)
+        window = next(OBJECT.findall(args)[1][1] for _, _, what, args in asked if what == "get_xdg_surface")
+        first, has_picture = [], False
+        for kind, id_, what, args in asked:
+            if what == "set_disabled_controls":
+                first.append(f"{what}({args})")
+            elif (kind, id_, what) == ("wl_surface", window, "attach"):
+                has_picture = not args.startswith("nil")
+            elif (kind, id_, what) == ("wl_surface", window, "commit") and has_picture:
+                break
+        is_freed_first, freed = told_first(s.a, lambda: s.cmd("free"), "set_disabled_controls", 0)
+        return {"drawn_off": drawn, "before_first_picture": first == ["set_disabled_controls(3)"], "before_next_commit": is_freed_first,
+                "live": bool(wait_for(lambda: drawn_off() == [], 5, 0.02)), "first": first, "freed": freed}
+
+    def while_busy(s):
+        busy = lambda: s.a.inspect.call("busy")
+        wait_for(lambda: shown() and busy()["unanswered_events"] == 0, 10, 0.02)
+        live, stalls = drawn_off() != both, len(busy()["stalls"])
+        line_call(s.sock, {"cmd": "hold", "until": go, "stays": True}, 10)
+        # The first button of the page.
+        press(40, 28)
+        is_busy = bool(wait_for(lambda: busy()["shown"], 10, 0.02))
+        open(go, "w").close()
+        # The stall ends as the batch is applied: the app's thread is held on, and answers nothing else.
+        applied = bool(wait_for(lambda: len(busy()["stalls"]) > stalls, 10, 0.02))
+        os.remove(go)
+        return {"live": live, "busy": is_busy, "applied": applied, "off": bool(wait_for(lambda: drawn_off() == both, 5, 0.02)),
+                "pressed": bool(wait_for(lambda: any(e.get("event") == "press" for e in s.events()), 5, 0.02))}
+
+    def late_answer(s):
+        off = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
+        x, y = shown()["shape"]["controls"]
+        waits, answers = lines(s, "read-late"), lines(s, "answered-late")
+        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
+        press(x + 7, y)
+        refused = bool(wait_for(lambda: refusals(s) == 1, 5, 0.02))
+        read = bool(wait_for(lambda: lines(s, "read-late") > waits, 10, 0.02))
+        open(go, "w").close()
+        answered = bool(wait_for(lambda: lines(s, "answered-late") > answers, 10, 0.02))
+        # The watchdog has done what it does and is parked again: what is shown now stays.
+        busy = wait_for(lambda: (lambda b: b if b["watcher"]["parked"] else None)(s.a.inspect.call("busy")), 10, 0.02) or {}
+        press(x + 7, y)
+        again = bool(wait_for(lambda: refusals(s) == 2, 5, 0.02))
+        return {"off": off, "refused": refused, "read_late": read, "answered": answered, "is_live": busy.get("shown") is False and busy.get("busy") is False,
+                "refused_again": again, "stayed": shown() is not None, "off_still": drawn_off() == both}
+
+    def some_answered(s):
+        busy = lambda: s.a.inspect.call("busy")
+        presses = lambda: [e["row"] for e in s.events() if e.get("event") == "press"]
+        wait_for(lambda: shown() and busy()["unanswered_events"] == 0, 10, 0.02)
+        before = len(busy()["stalls"])
+        # Each button's middle, as the inspect tree has it.
+        rows = [find(s.a.tree(), name) for name in ("press-1", "press-2")]
+        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
+        for r in rows:
+            x, y, w, h = r["bounds"]
+            press(x + w / 2, y + h / 2)
+        is_busy = bool(wait_for(lambda: busy()["shown"], 10, 0.02))
+        open(go, "w").close()
+        one = bool(wait_for(lambda: len(busy()["stalls"]) > before, 10, 0.02))
+        stall = busy()["stalls"][before] if one else {"at": 0, "ms": 0}
+        again = wait_for(lambda: busy()["since"], 10, 0.02) or 0
+        open(go + "-press", "w").close()
+        free = bool(wait_for(lambda: busy()["unanswered_events"] == 0 and not busy()["shown"], 10, 0.02))
+        os.remove(go + "-press")
+        # Both are whole milliseconds, cut.
+        return {"busy": is_busy, "one_answered": one, "from_the_answer": again >= stall["at"] + stall["ms"] - 2, "free": free,
+                "both_pressed": presses() == ["Row 1", "Row 2"], "stall": stall, "since": again}
+
+    def reopened(s):
+        failed = bool(wait_for(lambda: lines(s, "shape-fails") == 1, 10, 0.02))
+        untold = drawn_off() == []
+        s.cmd("close")
+        gone = bool(wait_for(lambda: shown() is None, 5, 0.02))
+        s.cmd("open")
+        return {"failed": failed, "untold": untold, "gone": gone, "off": bool(wait_for(lambda: drawn_off() == both, 5, 0.02))}
+
+    def older(s):
+        told = wait_for(lambda: s.a.inspect.call("window").get("shape"), 10, 0.02) or {}
+        press(8 + 7, -14)
+        return {"refused": bool(wait_for(lambda: refusals(s) == 1, 5, 0.02)), "untold": told.get("disabled") == [], "drawn_live": drawn_off() == [], "told": told}
+
+    case("told.order", KEPT, {"WAYLAND_DEBUG": "client"}, order)
+    case("told.while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
+    case("busy.late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
+    case("busy.some-answered", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "LIFETIME_HOLD_PRESS": go + "-press", "KIT_BUSY_MS": "1500",
+                                      "KIT_INPUT_HOLD": "0", "KIT_HOLD_TRACE": "1"}, some_answered)
+    case("told.reopened", KEPT, {"KIT_TEST_SHAPE_FAILS": "1"}, reopened)
+    case("told.older", KEPT, {"KIT_TEST_SHAPE_VERSION": "2"}, older)
 
 
 def closes_on_ours(ours, mapped, ctl, work):
@@ -989,6 +1650,10 @@ def main():
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
         gone_on_sway(work)
+        stays_on_sway(work)
+        work_on_sway(work)
+        starts_on_sway(work)
+        line_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

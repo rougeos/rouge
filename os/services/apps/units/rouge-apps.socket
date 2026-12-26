@@ -1,0 +1,21 @@
+# The App Store's service (os/docs/apps-service.md): one for each person, in
+# their own service manager. The folder and the socket are the person's
+# alone; the service checks each caller all the same.
+[Unit]
+Description=Apps and their sources (socket)
+# Only in a session that has the person's folder layout: Flatpak's folder is
+# named by this variable, which the account service's generator sets.
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/apps
+SocketMode=0600
+DirectoryMode=0700
+# Flatpak makes it when the first app starts; the service sees it only if it
+# is there before the service.
+ExecStartPre=/usr/bin/mkdir -p %t/.flatpak
+# One service for all connections; it threads them itself.
+Accept=no
+
+[Install]
+WantedBy=default.target

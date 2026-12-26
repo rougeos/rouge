@@ -1,0 +1,51 @@
+diff --git a/crates/rune-el/src/input/cursor.rs b/crates/rune-el/src/input/cursor.rs
+index eb3953ac..aaf89639 100644
+--- a/crates/rune-el/src/input/cursor.rs
++++ b/crates/rune-el/src/input/cursor.rs
+@@ -165,6 +165,11 @@ pub enum Cursor {
+     /// A thick white plus (CSS `cell`), over a spreadsheet's cells. Windows has no such system
+     /// cursor, so there it draws Chromium's.
+     Cell,
++    /// The arrow with a menu beside it (CSS `context-menu`), over something that has one. Windows
++    /// has no such system cursor.
++    ContextMenu,
++    /// The I-beam on its side (CSS `vertical-text`), over text set vertically.
++    VerticalText,
+     /// The system's magnifier with a plus (CSS `zoom-in`), at the size of every other system
+     /// cursor: over a picture that opens larger. Windows has no such system cursor, so there it
+     /// draws Chromium's.
+@@ -229,6 +234,8 @@ impl Cursor {
+             Cursor::Copy => "copy",
+             Cursor::Crosshair => "crosshair",
+             Cursor::Cell => "cell",
++            Cursor::ContextMenu => "context-menu",
++            Cursor::VerticalText => "vertical-text",
+             Cursor::ZoomIn => "zoom-in",
+             Cursor::ZoomOut => "zoom-out",
+             Cursor::Help => "help",
+diff --git a/crates/rune-host/src/input/cursor/os.rs b/crates/rune-host/src/input/cursor/os.rs
+index 0c5d2f2e..b55fcee8 100644
+--- a/crates/rune-host/src/input/cursor/os.rs
++++ b/crates/rune-host/src/input/cursor/os.rs
+@@ -221,6 +221,8 @@ use crate::cursor::web as images;
+         Cursor::Copy => CursorIcon::Copy,
+         Cursor::Crosshair => CursorIcon::Crosshair,
+         Cursor::Cell => CursorIcon::Cell,
++        Cursor::ContextMenu => CursorIcon::ContextMenu,
++        Cursor::VerticalText => CursorIcon::VerticalText,
+         Cursor::ZoomIn => CursorIcon::ZoomIn,
+         Cursor::ZoomOut => CursorIcon::ZoomOut,
+         Cursor::Help => CursorIcon::Help,
+diff --git a/crates/rune-host/src/platform/layer_shell.rs b/crates/rune-host/src/platform/layer_shell.rs
+index 20c09659..80df42bc 100644
+--- a/crates/rune-host/src/platform/layer_shell.rs
++++ b/crates/rune-host/src/platform/layer_shell.rs
+@@ -494,6 +494,8 @@ impl Dispatch<WpViewport, ()> for State {
+         Cursor::Copy => Shape::Copy,
+         Cursor::Crosshair => Shape::Crosshair,
+         Cursor::Cell => Shape::Cell,
++        Cursor::ContextMenu => Shape::ContextMenu,
++        Cursor::VerticalText => Shape::VerticalText,
+         Cursor::ZoomIn => Shape::ZoomIn,
+         Cursor::ZoomOut => Shape::ZoomOut,
+         Cursor::Help => Shape::Help,

@@ -1,11 +1,11 @@
 ---
 id: T839
 title: Narrow VARIANT_KERNEL_KEY and share variant kernel cache across Apple feature branches (T835 B1)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:21Z
+updated: 2026-12-23T16:26Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
 ## Done when
 
 - [x] Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
-- [ ] Verify feature branches reuse main's own-aarch64-vkernel-apple cache on non-kernel edits (~22 min warm run instead of 90+ min cold)
+- [x] Verify feature branches reuse main's own-aarch64-vkernel-apple cache on non-kernel edits (~22 min warm run instead of 90+ min cold)
 
 ## Log
 
@@ -31,3 +31,6 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
 - 2026-12-23T16:21Z checked: Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
 - 2026-12-23T16:21Z OS coordinator: on main the variant's run now takes 19 minutes (51375944256), with the kernel taken from the saved entry. Without it, a run takes about 95.
   - The second item waits for the first work branch that uses main's entry: the firmware reader's run, 51376326551.
+- 2026-12-23T16:26Z checked: Verify feature branches reuse main's own-aarch64-vkernel-apple cache on non-kernel edits (~22 min warm run instead of 90+ min cold)
+- 2026-12-23T16:26Z OS coordinator: a work branch now uses main's saved kernel too: the firmware reader's run took 21 minutes (51376326551), with the kernel from main's entry.
+- 2026-12-23T16:26Z done

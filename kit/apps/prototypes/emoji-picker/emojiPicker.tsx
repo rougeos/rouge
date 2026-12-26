@@ -9,14 +9,14 @@
 // Here it is an overlay of the canvas's window, and the insert is the root's writer.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { Column } from "@rouge-kit/components";
 import { Tr, t, select, useLocale } from "@rouge-kit/intl";
 import { CATEGORIES, standIn, withTone, type Drawing, type Emoji, type Tone } from "./emoji.ts";
 import { buildIndex, search } from "./search.ts";
 import { COLUMNS, cellKey, gridOf, move, selectionIn, type CellKey, type Move, type Section, type SectionId } from "./rows.ts";
 import { EmojiSearchField } from "./emojiSearchField.tsx";
-import { CELL, EmojiGrid } from "./emojiGrid.tsx";
+import { EmojiGrid } from "./emojiGrid.tsx";
 import { EmojiCategoryBar } from "./emojiCategoryBar.tsx";
 import { EmojiFooter, TONE_SAMPLE, type OpenTones } from "./emojiFooter.tsx";
 import { useEmojiPicker } from "./useEmojiPicker.ts";
@@ -29,8 +29,9 @@ import { useEmojiPicker } from "./useEmojiPicker.ts";
 // Constants.
 //
 
-/** How far under the list's top a category's header lands, its text clear of the fade there. */
-const FADE_CLEARANCE = 8;
+/** How far under the list's top a category's header lands: its text, at its row's foot, is clear
+ *  of the fade there, and little of the category before it shows. */
+const HEADER_INSET = 8;
 
 /** The rows a page key moves. */
 const PAGE_ROWS = 6;
@@ -122,7 +123,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   });
   const list = useRef<HostNode>(null);
   // Where the list must show once the change that moves it is drawn.
-  const toShow = useRef<"start" | { header: string } | { visible: string } | undefined>(undefined);
+  const toShow = useRef<ScrollPlace | undefined>(undefined);
 
   const index = useMemo(() => buildIndex(catalog), [catalog]);
   // The tone chosen for the emoji, else the default one.
@@ -160,13 +161,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
       return;
     }
     toShow.current = undefined;
-    if (typeof place === "object" && "header" in place) {
-      // A list can center a row or bring it into view, not put it at its top: from the heights.
-      const y = grid.records.findIndex((r) => r.key === place.header) * CELL;
-      native.scrollTo(list.current, 0, Math.max(0, y - FADE_CLEARANCE));
-    } else {
-      native.show(list.current, place);
-    }
+    native.show(list.current, place);
   });
 
   const selectCell = (key: CellKey | undefined) => {
@@ -251,7 +246,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
     setOpenTones(undefined);
     const first = section === "recent" ? frequent[0] : catalog.find((e) => e.category === section);
     setSelected(first ? cellKey(section, first) : undefined);
-    toShow.current = { header: `h:${section}` };
+    toShow.current = { top: `h:${section}`, inset: HEADER_INSET };
   };
 
   const bar = (

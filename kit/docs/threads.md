@@ -25,6 +25,42 @@ An app that runs without a window (`kit.runsWithoutWindow`, docs/app-structure.m
 worker only: the interface-thread model runs Node's loop through the window's state, which such
 an app gives up while it has no window, and the launcher refuses the other two for it (T486).
 
+### Short turns (T1578, Linux)
+
+The two threads that make an app's frame, the one that draws and the one that runs its JavaScript,
+each ask the kernel once, at their start, for a time slice of 0.5 ms (`crates/core/src/turns.rs`;
+an app written in Rust has the first). With every processor busy, a thread that wakes then runs at
+once instead of at the next tick, where the kernel lets a woken thread cut in (`preempt=full`,
+which is the image's to say). It is not a larger share of the processor: the same, in shorter turns.
+
+The compositor asks for 0.3 ms, so it still goes before an app. No other thread of the app and no
+program it starts has the slice (`SCHED_FLAG_RESET_ON_FORK`, which also starts them at nice 0 if
+the app runs below it). A kernel that refuses, or one before 6.12, leaves everything as it was, and
+nothing is said. The check is `launcher-pools.image.turns-*`.
+
+### A fast core (T1586, Linux)
+
+On a computer with slow and fast cores the kernel puts a thread that has had little to do on a slow
+one, at a low speed, so an app at rest draws the first frames of a scroll or an animation slowly. While
+one of an app's windows is **the one in front**, the two threads that make a frame ask for the whole of
+a processor's speed (a least speed of 1024, `crates/core/src/turns.rs`), and give the request back when
+none is. It counts only while a thread runs, so an app at rest costs nothing. An app behind never asks:
+it would cost power for something nobody is looking at.
+
+- **In front** is the display server's word on a window, and where it says nothing, that the window or a
+  popup of it holds the keyboard (`crates/backend-rune/src/front.rs`). A menu of the app, and the front
+  going from one of its windows to another, change nothing. A window that is closed, hidden or minimized
+  is not in front; an app with no window never is.
+- **The drawing thread asks for both.** It alone knows the windows. The JavaScript thread gives it its
+  number, and takes it back as it ends.
+- **Nothing else gets it**: no other thread of the app and no program it starts.
+- **The desktop's own pieces never ask.** A bar is in front of nothing. A piece that should draw fast
+  while it is used (the open launcher) would need its own rule for when that is.
+- A kernel that refuses changes nothing, and nothing is said.
+
+The compositor asks for the same while it draws. Both were measured on real machines before being built;
+the figures of real machines are not on this page. The check is the `fast-core` behaviour part.
+
 ## The interface-thread model
 
 `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`.
@@ -77,18 +113,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   empty slot. The window's last frame stays on screen, because the compositor or window server
   holds its buffer, and input waits in the queue. Someone outside the stuck thread must draw the
   loader:
-  - **On our OS, the compositor.** It already holds the window's last buffer. It pings the
-    window, and the app answers from the interface thread. The ping is the one every Wayland
-    client already answers: `xdg_wm_base.ping`, with `pong`. A client's toolkit answers it while
-    it dispatches the display's events, and in this model that happens on the interface thread
-    between scripts. If no `pong` comes within the limit, the compositor draws the held buffer
-    dimmed, with a loader over it, and keeps pointer and keyboard input from the window. The
-    focus does not move away; input typed meanwhile is dropped, not replayed. When the `pong`
-    comes, it removes the layer, and the app's next frame replaces the held one. The ping is
-    sent while the window has input focus or is visible and has a frame callback pending, every
-    500 ms, so a stuck window is noticed within the limit plus one interval. This is the
-    compositor's part of the shell work; nothing new is needed in the protocol, and the
-    framework needs no change for it. The note for the shell work is below.
+  - **On our OS, the compositor.** It holds the window's last buffer. It asks the app whether it
+    answers (below, "The compositor's ping"), and in this model the thread that is stuck is the one
+    that would. After 3 s it draws a dark layer and a spinner over the window, until the answer.
   - **On macOS, the system.** After about two seconds without the app taking events, the window
     server shows the spinning cursor over the window, and the window keeps its last frame. No
     dimming or loader is drawn. A watchdog thread could draw one through Core Animation, whose
@@ -119,7 +146,39 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - the app's worker has ended (below).
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
-  `pong`.
+  `pong`. Either one also begins the wait anew for the events that still wait: an app that
+  answers some of them is slow, not stuck, and the layer says "stuck" (T858).
+- **The compositor's ping** (T662, Linux). A compositor asks a client whether it answers when the person
+  acts on its window (`xdg_wm_base.ping`), and shows it as not answering when nothing comes back in
+  time, 3 s on ours. The question reaches the thread that draws. That thread is free while the app's
+  code is stuck, so the framework does not answer there: it waits until the app's code has turned
+  (`crates/backend-rune/src/ping.rs`).
+  - **Any turn counts.** For each question the app's thread gets a `ping` of our own at once. That
+    one's answer, an answer to an earlier one, a batch: each shows that the code runs. An app that works
+    through a long queue answers.
+  - **Loading is not hanging.** Until a window of the app has shown, the framework answers for it. With no
+    window open, until its code has loaded.
+  - **An app whose thread has ended does not answer,** unless a new thread connects.
+  - The question is also something the app has to answer, as an event is: with no event waiting, the
+    window is drawn busy after the limit all the same.
+  - **The window is shown stuck once.** It is drawn busy at 1 s and the compositor finds the app at 3 s. A
+    window drawn busy says so to our compositor, with the frame that has the layer and until the
+    first without it (`set_own_mark`, `src/shape.rs`). The compositor then draws nothing over it, and a press
+    on its close button closes it as before. The rest is as for any app that does not answer: it moves
+    from anywhere in it, and gets no press.
+  - The behaviour check is `answering`.
+- **Input at once** (T908). On Linux, in windows and shell surfaces. A key, committed text, and a
+  press or release go to the app when they arrive, not with the window's next frame. Drawing keeps
+  the display's pace, and motion and scrolling still go with the frames.
+  - Why: while anything in the window moves (a spinner, a scroll bar fading), the next frame is up
+    to a refresh away, and it leaves without the app's answer, which goes in the one after. With a
+    spinner, a key that the app answers was on the screen after 40 ms and a click after 55 (medians,
+    60 Hz); both are after 25. With nothing moving there is no difference on the CPU painter, 3 ms.
+    On the GPU painter a click then went from 39 ms to 23.
+  - It is the renderer's own setting (`platform.rs`, `INPUT_AT_ONCE`), off by default there. Not on
+    macOS yet, where it has not been measured, nor in a menu that has a surface of its own.
+  - `input-at-once` checks it against the same app with `RUNE_KEYBOARD_DISPATCH=batched` and
+    `RUNE_POINTER_DISPATCH=batched`, which turn it off.
 - **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
   for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
   input (a pointer button, a key, input-method text, a touch's start or end) that comes while
@@ -207,10 +266,12 @@ click. Now:
   the thread ends); when it is torn down while the window is open, the backend logs
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
-- with no window open there is nothing to draw busy and nobody to close it, so the process ends
+- with no window on screen there is nothing to draw busy and nobody to close it, so the process ends
   with status 1, and what started it starts it again (T809): our compositor a piece of the
-  desktop, its unit an app kept without its window. The same holds when a kept app's thread ended
-  under its window, once the person closes it;
+  desktop, its unit an app kept without its window. A window still held for its first content is
+  not on screen either (T306): an app that has rendered nothing yet when an error ends its thread
+  ends the same way. The same holds when a kept app's thread ended under its window, once
+  the person closes it;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread, or as the process ends (`onClosing`).
 
@@ -235,9 +296,29 @@ code, in each thread model and in dev mode (`packages/cli/node/start-failure.mjs
   it (`os/elements/kit/launcher.bst`); the part `start-failures` builds it that way and starts
   apps through it. Closing the window would not do: the renderer then ends the process itself,
   with status 0, and nothing after the drawing loop runs.
+- a worker that ends after the bundle has loaded and before the app's first `render` ends the process
+  too, with its own status and a line that gives the error, if there was one (T306): what the app
+  awaited first was rejected, or it called `process.exit`, which in a worker ends the worker alone.
+  From the first `render` on, the renderer and the native module see to it (above).
 Before, such a start opened a window that stayed blank, printed nothing and never ended: the
 worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
 `start-failures` (`packages/cli/test/start_failures.py`).
+
+**When a built app's first render fails** (T306). An error of a render or an effect that no boundary
+catches takes React's whole tree down, while the app's thread goes on. The renderer tells the native
+module (`appFailed`; `backend-rune/src/busy.rs`, `app_failed`), which looks at what the person sees:
+- no window of the app is on screen (the first frame has not come, or the app runs without a
+  window): the process ends with status 1 and one line, `kit: <app id> failed with no window on
+  screen: …: <error>`. It would otherwise stay as a process that nobody sees, and, as its id's one
+  process, take every later launch and show nothing. If the app had said that work was under way
+  (`setUnfinishedWork`), the line says that it was cut short;
+- its window is on screen: nothing ends, and the error is in the log, as before. The window is there
+  to close. An app that runs without a window ends once that window has gone, also when it went
+  with the tree.
+Left as they are: a piece of the desktop, a program that goes on after errors
+(`goOnAfterErrors`, T809), and dev mode, which shows the error in the window (below). A launch is
+answered as taken once the app's code has loaded, which is before its first render (T714); a launch
+that comes after the end starts a new process.
 
 In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
@@ -255,6 +336,15 @@ names nodes and batches is the thread's, not the module's (`packages/react/src/r
 carries over; React state does not, as on a page reload. Before this, the second load counted
 from 1 and rendered into the first's root: the host replaced the first's nodes with the second's
 and deleted them with the first's tree, and the window stayed blank (`insert: unknown child N`).
+
+**An error that nothing catches, in dev mode** (T823). React takes the whole tree down when an error
+of a render or an effect meets no boundary, and the window was blank until a later save. In dev mode
+the app is now mounted again from nothing, once for each hot reload; if it throws again, the window
+shows the error and the app's frames until the next hot reload, which mounts the app anew
+(`packages/react/src/reconciler.ts`, "an error nothing caught"; `test/uncaught.test.mjs`). A built app
+logs the error, and ends if no window of it is on screen (above). The usual cause is gone too: hooks in plain `.ts` files (an app's
+controllers) are signed for React's refresh like components, so one that calls another hook after an
+edit starts its component anew, where it threw before.
 
 When the host reports a node the renderer named and it does not hold (`unknown node`, `unknown
 parent`, `unknown child`), the two no longer agree, and every later batch is suspect. Each
@@ -284,23 +374,6 @@ need the native module to ask the main thread's loop for it.
   - in the interface model, no frame is drawn while the script is stuck;
   - in the worker model (the default), a jump in the React list during the handler draws the window busy
     until the app answers.
-
-### For the shell work: the compositor's part
-
-- Ping every mapped toplevel that has focus or is visible, every 500 ms (`xdg_wm_base.ping`
-  with a fresh serial). A client that has not answered with `pong` within the busy limit (1 s,
-  the same number as the framework's) is busy.
-- Draw a busy window as its last committed buffer, dimmed (the framework's own busy layer:
-  white at 55 % in light appearance, black at 35 % in dark), with a 28-point ring turning once
-  a second in the middle. Draw it at the compositor's frame rate, because the client draws
-  nothing.
-- While a window is busy, send it no pointer or keyboard events. Keep the focus. Do not queue
-  what the user typed: it is dropped. A close request from the window's title bar or the
-  shortcut offers to stop the app (a later decision).
-- On `pong`, stop drawing the layer. The client's next commit replaces the held buffer.
-- Apps that are not ours get the same treatment: it is the generic hung-window state, in the
-  manner of other desktops, drawn the way the owner described ("a snapshot of the previous
-  window with a loader on top").
 
 ## What each model costs and gives
 
@@ -434,7 +507,8 @@ came. The check below saw frames with the first commit and without the second:
 - **Suspense fallbacks**: a fallback, then the content. Nothing in `packages/react` or
   `packages/components` uses Suspense.
 - **A controlled text field that rejects an edit.** The field shows the typed text, and the
-  app's value is put back a task later (`reconciler.ts`, `input`). The same happens in React
+  app's value is put back a task later (`reconciler.ts`, `input`), also when the change
+  handler threw; the caret is then at the end of the text. The same happens in React
   DOM. Typing is measured separately.
 - **The React list's rows.** They come from the app after the core asks for a range, and the
   frame waits for them (docs/lists.md).

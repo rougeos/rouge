@@ -96,8 +96,12 @@ export function useSelectable(o: SelectableOptions) {
     // An app that answers late still shows the selection before: it hears of a move back to it.
     const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
     const told = isKnown ? undefined : keys;
-    setKept((h) => tell(h, next, o.selected ? told : undefined));
+    // A selection the app holds is recorded only after the app heard of it: one it refuses, by
+    // throwing, leaves the anchor and the cursor with the selection that still stands. A list's own
+    // selection moves whatever the handler does.
+    if (!o.selected) setKept((h) => tell(h, next, undefined));
     if (told) o.onSelectionChange?.(told);
+    if (o.selected) setKept((h) => tell(h, next, told));
   };
 
   /** The list's viewport: its height and how far it is scrolled. */
@@ -144,7 +148,7 @@ export function useSelectable(o: SelectableOptions) {
     const now = Date.now();
     const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
     if (e.key === " " && !before) {
-      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat });
+      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
       return;
     }
     const text = before + e.key.toLowerCase();

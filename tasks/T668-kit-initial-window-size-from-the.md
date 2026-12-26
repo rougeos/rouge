@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T16:09Z
 parent: T643
 ---
 
@@ -109,3 +109,4 @@ Please advise on requesting a size for a newly opened document and keeping the w
 - 2026-12-23T14:03Z The owner's answer on T685 reached this task from the apps side: at 100%, one image pixel is one point.
   - The prop is in points already, so nothing changes in the framework. The design says it now, on `kit/t668-content-size`.
 - 2026-12-23T14:28Z Run 51345835648 read whole: green on arm64, macOS and x86_64 but for one line, decoded-pixels.many.gone on x86_64, the memory check that fails by chance on other branches too and is being measured on its own. It lands with the renderer's next pin.
+- 2026-12-23T16:09Z Its code is in the renderer pin's landing, whose last two x86_64 parts are running (run 51367326535).

@@ -1,11 +1,11 @@
 ---
 id: T624
 title: macOS: menus as the system's own menus (a trial)
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:24Z
+updated: 2026-12-23T16:32Z
 preview: page Mac menus: three ways
 ---
 
@@ -47,10 +47,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A table: each field of a menu entry and each kind of menu (menu, context menu, menu bar menu, select), what it becomes natively, and what has no native form (our icons as images, a group's label, anything with a custom row)
-- [ ] Behind a switch, on macOS: Menu, ContextMenu and Select open the system's menu; a chosen item arrives as the same event as today; the canvas keeps the drawn menus
-- [ ] Judged on the hosted macOS job: opens, chooses, a submenu, the press outside is consumed, a Command chord with the menu open; the two faults of T621 gone on this path
-- [ ] The owner is asked, with pictures of both, whether macOS takes native menus by default; a decision record follows the answer; T621 is then closed or kept for what is not a menu
+- [x] A table: each field of a menu entry and each kind of menu (menu, context menu, menu bar menu, select), what it becomes natively, and what has no native form (our icons as images, a group's label, anything with a custom row)
+- [x] Behind a switch, on macOS: Menu, ContextMenu and Select open the system's menu; a chosen item arrives as the same event as today; the canvas keeps the drawn menus
+- [x] Judged on the hosted macOS job: opens, chooses, a submenu, the press outside is consumed, a Command chord with the menu open; the two faults of T621 gone on this path
+- [x] The owner is asked, with pictures of both, whether macOS takes native menus by default; a decision record follows the answer; T621 is then closed or kept for what is not a menu
 
 ## Log
 
@@ -211,3 +211,12 @@ Lean: 1
   - Its two unit tests pass on Linux now that they build the glyph as main has it: all of kit-core's tests, and the backend's 4 on the system menus.
   - The backend was compiled there against main's renderer plus the menu items' patch.
   - Not proven: no hosted macOS run has had the field menu's words yet, and clippy gave no verdict (it is not installed on the build machine).
+- 2026-12-23T16:32Z checked: A table: each field of a menu entry and each kind of menu (menu, context menu, menu bar menu, select), what it becomes natively, and what has no native form (our icons as images, a group's label, anything with a custom row)
+- 2026-12-23T16:32Z checked: Behind a switch, on macOS: Menu, ContextMenu and Select open the system's menu; a chosen item arrives as the same event as today; the canvas keeps the drawn menus
+- 2026-12-23T16:32Z checked: Judged on the hosted macOS job: opens, chooses, a submenu, the press outside is consumed, a Command chord with the menu open; the two faults of T621 gone on this path
+- 2026-12-23T16:32Z checked: The owner is asked, with pictures of both, whether macOS takes native menus by default; a decision record follows the answer; T621 is then closed or kept for what is not a menu
+- 2026-12-23T16:32Z done
+
+## Result
+
+On a Mac our apps use the Mac's own menus (D231, the owner's choice). On main with the renderer's pin; the macOS job of run 51367326535 passes, 53 checks.

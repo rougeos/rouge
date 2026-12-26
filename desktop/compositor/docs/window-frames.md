@@ -397,6 +397,38 @@ is never larger than the surface tree's bounding box (Smithay intersects them), 
 shape or the frame reaches past what the client has on screen; the client's surface is hit at its
 true origin, the clamp being for our own sums.
 
+Version 3 (T858) adds the buttons drawn disabled, `set_disabled_controls`, for a window that has to
+stay while it shows work under way. It is a matter of drawing only, in a server frame too:
+
+- A press on a disabled close still sends `xdg_toplevel.close`, and the client does nothing with it.
+  If the compositor kept the press, a client that hangs behind a disabled close would never be asked,
+  so never found stuck by the framework, and its window could not be closed.
+- While the client does not answer pings, its buttons are drawn live.
+- So what a hostile client gets is a dimmed button on its own window. It could always ignore a close.
+- A window with a server frame has a shape object for this alone. If it goes on to draw its own title
+  bar with that object still there, it is a shaped window that declared nothing else: square corners,
+  no buttons of ours, no drag region, and our resize band around it, which a window with no shape
+  object does not get. A client that wants none of it destroys the object. The framework never comes
+  to that: a window of its keeps the title bar it was opened with.
+
+Version 4 (T662) adds the window's own mark, `set_own_mark`: the window shows by itself that its app does
+not answer. It is for a client that draws on another thread than its app's code runs on, as our
+framework does. While that code is stuck, the client leaves our pings unanswered but still draws its
+window, with a layer and a loader of its own, and still reads its events.
+
+- **It counts only while the client does not answer.** Then the dark layer and the spinner of ours are left
+  out, and a press on the window's close button sends `xdg_toplevel.close`. In a server frame too.
+- **Everything else is as for any client that does not answer:** its popups and grabs are taken back, a
+  press moves its window from anywhere and does not reach it, its requests are refused.
+- It goes with a commit, as the rest of the shape: the word comes with the frame that has the layer, and
+  goes with the first without it.
+  A press on the close button that began under the mark is sent, also when the mark goes before the
+  button is let go.
+- **A client that says it always** and answers is as any other. One that says it and never answers gets
+  what it had before this version by answering: no layer over its own window, and its closes.
+- **A client whose drawing stops too, after it said so,** keeps the picture that says it. Its window still
+  moves, and the closes asked meanwhile reach it when it goes on.
+
 ### Fullscreen and maximize: the window's mode (T263, design)
 
 **The rule.** The compositor keeps each window's mode, and only the compositor changes it: `Normal`,
@@ -706,7 +738,8 @@ the turning is in the sheet. With reduced motion (`ROUGE_REDUCED_MOTION=1`, unti
 settings reach the compositor) it holds the first phase. When the painter has no sheet (absent,
 late, or a painter that does not know the kind and answers `failed`), a still ring drawn in code
 takes its place, as the cursor's arrow does: nothing turns without the painter. The darkening never
-waits on the painter. The spinner is clipped to the content (as its mode's clip cuts it), and a
+waits on the painter. A window that shows by itself that its app does not answer gets neither (above,
+version 4). The spinner is clipped to the content (as its mode's clip cuts it), and a
 content smaller than 16 points a side (`SPINNER_MIN`), or cut to nothing, gets none. Whether other
 windows hide it is not looked at (an earlier rule, "not under a window above", was wrong both ways:
 a hidden spinner kept turning behind a backdrop or a layer, a visible one froze under a translucent

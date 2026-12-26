@@ -4,7 +4,9 @@ test/app/tablePictures.tsx: 200 rows of 24 pt, the first with a picture of one f
 
 - the picture is fitted whole in the icon's 16 pt box at its own shape, centered where the icon is:
   32 by 16, 16 by 32, 32 by 32, 2 by 2, 64 by 2 (never under a point) and 300 by 200, from the box
-  drawn and from the colors on screen;
+  drawn and from the colors on screen, the thin line over its outer pixels included;
+- the line and the small corner are the picture's own, not the box's: the row's ground shows at the
+  corner, the line over the picture halfway along its side, and the picture alone inside it;
 - a row with a picture is as tall as one without, and its text starts at the same place;
 - a row with none keeps its icon: one whose pixels were refused, one whose picture was removed, one
   whose picture was released (which draws nothing and fails nothing);
@@ -23,7 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, click, failures, key, node, out, wait_for, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, wait_for  # noqa: E402
+from reading import node, out, walk  # noqa: E402
 from images import near, read_ppm, screenshot_ppm  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 
@@ -34,6 +38,11 @@ FITS = {
     "r0": ((16, 8), RED), "r1": ((8, 16), BLUE), "r2": ((16, 16), GREEN),
     "r3": ((16, 16), ORANGE), "r4": ((16, 1), RED), "r6": ((16, 16 * 200 / 300), CYAN),
 }
+
+
+def lined(color):
+    """A picture's color under its line: `line-2` in light, black at 20%."""
+    return tuple(round(c * 0.8) for c in color)
 
 
 def drawn(a, *ids):
@@ -62,10 +71,10 @@ class Screen:
         i = (int(y) * self.w + int(x)) * 3
         return tuple(self.px[i:i + 3])
 
-    def spread(self, box, color):
-        """The columns and rows of `box` in which `color` shows, as [x, y, width, height]."""
+    def spread(self, box, *colors):
+        """The columns and rows of `box` in which one of `colors` shows, as [x, y, width, height]."""
         x0, y0, w, h = (int(v) for v in box)
-        hits = [(x, y) for y in range(y0, y0 + h) for x in range(x0, x0 + w) if near(self.at(x, y), color)]
+        hits = [(x, y) for y in range(y0, y0 + h) for x in range(x0, x0 + w) if any(near(self.at(x, y), c) for c in colors)]
         if not hits:
             return None
         xs, ys = [x for x, _ in hits], [y for _, y in hits]
@@ -112,8 +121,14 @@ def main():
             want = [px + (pw - w) / 2, py + (ph - h) / 2, w, h]
             check(f"table-pictures.fitted.{row}", bool(box) and all(abs(b - v) <= 0.51 for b, v in zip(box, want)), {"box": box, "want": want})
             # A side that ends inside a pixel may color it or not.
-            seen = screen.spread([px, py, pw, ph], color)
+            seen = screen.spread([px, py, pw, ph], color, lined(color))
             check(f"table-pictures.on-screen.{row}", bool(seen) and all(abs(s - v) <= 1 for s, v in zip(seen, want)), {"seen": seen, "want": want})
+        for row in ("r0", "r1", "r2"):
+            color, (x, y, w, h) = FITS[row][1], picture(a, row)
+            ground, side = screen.at(x - 2, y), y + h / 2
+            seen = {"corner": screen.at(x, y), "side": screen.at(x, side), "inside": screen.at(x + 2, side)}
+            check(f"table-pictures.edge.{row}", near(seen["corner"], ground) and near(seen["side"], lined(color), 6) and near(seen["inside"], color, 6),
+                  {**seen, "ground": ground, "picture": color, "line over it": lined(color)})
         rows = {r: (node(a, f"p-{r}")["bounds"][3], text_start(a, r)) for r in ("r0", "r1", "r4", "r5", "r6", "r8")}
         check("table-pictures.rows-unmoved", len({str(v) for v in rows.values()}) == 1 and rows["r8"][0] == 24, rows)
         check("table-pictures.no-picture-keeps-icon", picture(a, "r5") is None and inked(a, screen, "r5") and inked(a, screen, "r8") and not inked(a, screen, "r0"),

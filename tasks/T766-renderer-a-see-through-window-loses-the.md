@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:18Z
+updated: 2026-12-23T16:58Z
 ---
 
 ## Goal
@@ -98,3 +98,5 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - first-content judges the hold itself (150 ms) and the step to the first frame, by the app's own times. 36 pass as it is. It fails with nothing held, and with a hold of 600 ms.
   - Why three hosted runs were slow is not proven. An empty shader cache and files read again from disk are ruled out. Shared cores come closest, but do not explain the processor time those runs used.
   - Not shown: a whole run where the old check fails that way and the new one passes.
+- 2026-12-23T16:58Z On main with tonight's pin, 46d500b7d. Nothing is left to do here: it waits only for the coordinator to close it.
+- 2026-12-23T16:58Z Corrected: it does not wait only to be closed. Both items above are open. They need an image that holds tonight's pin: Files' first frame in the VM against 283 ms, then the same on a real graphics card.

@@ -1,5 +1,8 @@
 # The emoji picker (a study and a proposal)
 
+**State: decided, not built** (T616). The owner approved the design as the canvas's prototype shows
+it; the picker itself is T876 and waits for the owner's answers there.
+
 Task T616, its design stage.
 
 The owner, 2026-12-22: "Now that we have our emoji font, we can also start building an emoji
@@ -8,7 +11,6 @@ picker."
 The owner, the same day: "The goal will be for it to work in all text fields. From our apps of
 course, but also 3rd party apps."
 
-Status: design only. Nothing in the library, the shell or the compositor changes with this note.
 The prototype is in the canvas, under Prototypes/Emoji picker
 (`kit/apps/prototypes/emoji-picker/`), over made-up data.
 
@@ -643,16 +645,13 @@ Under Prototypes/Emoji picker:
   text in for the caret and append what they insert. In the system both come through the
   compositor (section 4), so this is for the canvas and for an in-app fallback only.
 
-**A row shown at a list's top** (T874).
-- Smallest example: `native.show(list, { top: "h:food" })` putting that record at the list's
-  start, clear of its fade (today a row can only be centered, or brought into view).
-- Blocks: nothing. The prototype works the offset out from its rows' heights, which every list with
-  sections would have to repeat, and which is right only when every row has the list's one height
-  (section 2.1).
-
 **The caret beside the insertion point** (T821).
 - Every field draws its caret from the insertion point to the right, so in an empty field it
   covers the placeholder's first letter.
+
+**No longer missing: a row shown at a list's top** (T874). A pressed category shows its header with
+`native.show(list, { top: "h:food", inset: 8 })`. The 8 pt keeps the place the owner approved; without
+an `inset` the header would stand clear of the list's whole fade, 40 pt down.
 
 **No longer missing: a scroll position from a template list.** `TemplateList` has
 `onVisibleRange` since T642: the indexes of the rows in view, at most once a frame. It should be

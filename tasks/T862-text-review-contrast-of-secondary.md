@@ -5,9 +5,7 @@ status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:02Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:41Z
 parent: T854
 preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: the accent as text (compare)
 ---
@@ -37,6 +35,10 @@ You asked for lighter menu shortcuts in T125, so option 2 keeps those as they ar
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T08:41Z wrote: I provided more feedback.
+
 ## Thread
 
 - 2026-12-23T15:01Z agent, iteration 1: Faint text, before and after, in three pages. Nothing in the library has changed.
@@ -46,6 +48,10 @@ Lean: 1
   - Yellow words on white are 1.9 to 1. I propose a darker shade for words in light; dark stays as it is. The third page shows it for every accent, beside a version with no accent at all.
   - One thing goes against what you asked before: you wanted menu shortcuts lighter (T125). The second page shows them both ways.
   - Please look in light and in dark. The question is in your inbox. Your turn.
+- 2026-12-26T08:41Z owner: - I'm good with your proposals. Though when you say "2.4 light, 3.0 dark", should that be a standard color?
+  - I don't think we should use the accent as text for now. Let's go with black/white.
+  - For when a window is in background, I think the sidebar text too should move to 2nd gray.
+- 2026-12-26T08:41Z agent, state: Read. Drawing your three points: a standard color for disabled, black and white in place of the accent as text, and the sidebar's text in a background window.
 
 ## Done when
 
@@ -76,3 +82,23 @@ Lean: 1
   - Checked: types, the structure check, four entries rendered with 0 failed, the three pages' pictures read in light and dark. The copies' title, count and sidebar match the library's own window pixel for pixel; the empty text and the search field have the same ink and place. The contrasts read from the pixels agree with the computed ones to within 0.1.
   - Not checked: no workflow run, no Linux render, no real window.
   - Guidance for Apps is in the document and needs no answer: text a person may need is text-secondary, an action's label text-primary, no text-accent on words in light, isDisabled for what cannot be used.
+- 2026-12-23T23:23Z A correction to the numbers of 14:54Z, from the launcher's panel measured in T1068: secondary reads on every opaque surface, but not always on the see-through material in dark.
+  - Secondary there, dark: 5.6 to 5.7 over a dark wallpaper, 4.6 over a light one, 3.8 over a white window. The placeholder's gray: 4.3 to 4.5, 2.9 to 3.0, 2.3. My own computation for a menu over pure white agrees: 3.8 and 2.3.
+  - The proposal helps the launcher's "Search", which is large text and needs 3: 2.9 becomes 4.6, 2.3 becomes 3.8.
+  - It does not mend small secondary text over a white window in dark: the launcher's "Apps" today, a menu's shortcuts and group labels if they take secondary (2.1 today).
+  - In the document, a9d03aea9 on kit/t862-faint-text. The question to the owner stays as asked.
+- 2026-12-23T23:23Z Open, and kept with this task by the coordinator: that small secondary text on the material in dark, over a white window, is 3.8 to 1 and needs 4.5.
+  - Three ways: primary for that text; the second gray at 68% on the material only; the material at 84% in dark and not 76%.
+  - The coordinator's lean is the second gray at 68% on the material only. It keeps the rank between a title and its rows, which primary would lose, and leaves the material's look alone.
+  - Not asked now, because the owner has this task's question open. When they have answered, it is shown in the same entry as one more pair, over a white window, with one sentence.
+- 2026-12-23T23:23Z The pair for the open case is ready and hidden: the launcher over a white window, today and with the second gray at 68% on the material in dark. 7a6340c0d on kit/t862-faint-text, pushed with [skip ci].
+  - Read from the pictures at scale 2, dark: "Apps" 3.84 becomes 4.60, the magnifier 3.98 becomes 4.77, an app's name stays at 6.63. Light is the same on both sides (5.3).
+  - It is a copy of the launcher's panel, cut short under its rows, and shows the launcher only. A menu's shortcuts and group labels have the same case and are named in the document.
+  - Tried in its place under the Settings pair of the second page: it fits, at 1040 points of the 1096 there are. Moving it there is all that is left when the owner has answered.
+  - Checked: types, the structure check, five entries rendered with 0 failed, the pair read in light and dark. No workflow run, no Linux render.
+- 2026-12-26T08:41Z The owner answered in the thread, 2026-12-26T08:41Z, in their words:
+  - "I'm good with your proposals. Though when you say "2.4 light, 3.0 dark", should that be a standard color?"
+  - "I don't think we should use the accent as text for now. Let's go with black/white."
+  - "For when a window is in background, I think the sidebar text too should move to 2nd gray."
+  - Next: the three points and the open case (small second-gray text on the material, dark, over a white window) drawn as the next iteration.
+- 2026-12-26T08:41Z answered: I provided more feedback.

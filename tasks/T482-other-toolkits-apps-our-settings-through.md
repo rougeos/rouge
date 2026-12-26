@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:19Z
+updated: 2026-12-24T05:23Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ Queued behind the size study, whose answer may change how settings such as the f
   - It is on the session bus and not privileged, so the two outside readers are not required by the rule unless it talks to a system service.
   - A Settings backend serves sandboxed apps too, and what it returns is readable by every app: nothing private goes through it.
   - Where a file generated at run time may live (the person's folder, never /usr) is settled with that coordinator when this task starts.
+- 2026-12-24T05:23Z What a trial of the font's name showed (gh-51514729584, arm64, apps from Flathub).
+  - A sandbox gets our font files but not our font rules, so the name "Rouge System" is not found there. The portal goes on naming Inter.
+  - So Thai and Korean in other makers' GTK apps fall to other fonts, while ours are used in our own apps.
+  - A list of our three names cures that in GTK and Qt, but Firefox then loses Inter in its interface.
+  - A way for later: one font file of ours that carries the name itself. It would change D232's form.
+  - Qt apps take no font from the portal at all: KCalc draws in DejaVu Sans in its sandbox. That needs the file that Qt reads.

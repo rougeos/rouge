@@ -24,7 +24,7 @@ type Column = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** A cell's side (h-10), which every box of the picker has, and the height of every row of the
  *  list, a section's header included: the list counts a row it has not built yet at one height,
  *  so a header of another put a pressed category off by the difference for each header above. */
-export const CELL = 40;
+const CELL = 40;
 
 const CELLS = Array.from({ length: COLUMNS }, (_, i) => i as Column);
 

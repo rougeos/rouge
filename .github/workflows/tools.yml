@@ -1,0 +1,31 @@
+# The tests of the tools that have no other workflow: today `agentcom`, the messages between agents
+# (tools/agentcom, T1109). Only when a file of it changes, on `main` and on any work branch. It is used
+# on macOS, but nothing in it is macOS's own, and the organization's macOS runners are few.
+name: tools
+
+on:
+  push:
+    paths: [tools/agentcom/**, '!tools/agentcom/**/*.md', .github/workflows/tools.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tools-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  agentcom:
+    name: agentcom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/agentcom
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Tests
+      run: rustc --version && cargo test --locked

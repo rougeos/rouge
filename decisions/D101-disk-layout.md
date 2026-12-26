@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D426]
 specs:
   - specs/08-base-build.md
   - specs/04-state-model.md

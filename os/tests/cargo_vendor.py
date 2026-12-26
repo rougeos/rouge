@@ -11,7 +11,9 @@ The unit tests check the digest, the source table and the staged config;
 the last test runs BuildStream on a throwaway project whose workspace has
 only path dependencies (so vendoring needs no download): track writes a ref,
 fetch with that ref passes, checkout stages config.toml, and fetch with
-another ref fails. The network cases (registry and git crates) are checked by
+another ref fails; then a lock file that moved while the ref did not, in a
+cache that holds the old ref's crates (task T585), with a git dependency on a
+repository made beside the project. The network cases (registry and git crates) are checked by
 hand with os/elements/test/cargo-vendor.bst, as os/docs/cargo-source.md says.
 """
 
@@ -181,6 +183,64 @@ class InBuildStream(unittest.TestCase):
             text=True,
             check=check,
         )
+
+    def ref(self):
+        with open(os.path.join(self.project, "elements/ws.bst")) as f:
+            return [line.split()[1] for line in f if line.strip().startswith("ref:")][0]
+
+    def commit_dependency(self, body):
+        dep = os.path.join(self.tmp, "dep")
+        write(os.path.join(dep, "src/lib.rs"), body)
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--no-gpg-sign", "-m", "dep"]):
+            subprocess.run(
+                ["git", "-C", dep, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True
+            )
+
+    def cargo(self, *args):
+        subprocess.run(
+            ["cargo", *args, "--manifest-path", os.path.join(self.project, "ws/Cargo.toml")],
+            check=True,
+            capture_output=True,
+            env=dict(os.environ, CARGO_HOME=os.path.join(self.tmp, "cargo-home")),
+        )
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_moved_lock_with_old_ref_in_a_warm_cache(self):
+        dep = os.path.join(self.tmp, "dep")
+        write(os.path.join(dep, "Cargo.toml"), '[package]\nname = "dep"\nversion = "0.1.0"\nedition = "2021"\n')
+        self.commit_dependency("pub fn f() {}\n")
+        write(
+            os.path.join(self.project, "ws/Cargo.toml"),
+            '[package]\nname = "ws"\nversion = "0.1.0"\nedition = "2021"\n\n'
+            '[dependencies]\ndep = {{ git = "file://{}" }}\n'.format(dep),
+        )
+        write(os.path.join(self.project, "ws/src/main.rs"), "fn main() { dep::f() }\n")
+        self.cargo("generate-lockfile")
+        self.bst("source", "track", "ws.bst")
+        old = self.ref()
+        self.bst("source", "fetch", "ws.bst")
+
+        # The crate and the lock file move; the ref and the cache stay.
+        self.commit_dependency("pub fn f() {}\npub fn g() {}\n")
+        self.cargo("update")
+        for command in (("source", "fetch"), ("build",)):
+            result = self.bst(*command, "ws.bst", check=False)
+            self.assertNotEqual(result.returncode, 0, command)
+            self.assertIn("do not match the ref", result.stderr + result.stdout)
+
+        # Tracked, it passes; so does a fetch whose crates the mirror holds
+        # but whose sources BuildStream has not staged, which vendors again.
+        self.bst("source", "track", "ws.bst")
+        self.assertNotEqual(old, self.ref())
+        self.bst("source", "fetch", "ws.bst")
+        shutil.rmtree(os.path.join(self.tmp, "cache/buildstream/elementsources"))
+        self.bst("source", "fetch", "ws.bst")
+
+        # The old ref written back by hand, its crates still in the mirror.
+        self.element(old)
+        result = self.bst("source", "fetch", "ws.bst", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("do not match the ref", result.stderr + result.stdout)
 
     def test_track_fetch_stage_and_mismatch(self):
         self.bst("source", "track", "ws.bst")

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T15:51Z
+updated: 2026-12-24T13:26Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -164,3 +164,32 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Of 5,407 generated components, 5,404 had matching bundles on x86_64. The other three include raw Preview metainfo. A generated bundle restored its search match. The available local Flathub audit contains summary and permission records, so it cannot establish coverage in a real AppStream file.
   - Trial choice only: collapse identical duplicates and omit an ambiguous winning branch without promoting a different branch. No change to the application or review.
 - 2026-12-23T15:51Z OS confirmed the corrected helper now uses the full Flatpak bundle for the selected build. Its tests passed for mismatched app ID, different architecture, absent bundle and a Snap bundle. The scratch Store trial passed six offline cases. A real published catalog is still needed.
+- 2026-12-23T16:45Z For the Store access page, use the service’s Look and Access answers. An app can request access it does not need here. Keep the full list available and distinguish a refusal from a proven failure to run. T527 corrects a known error for names under the app’s own ID before these reports can be shown.
+- 2026-12-23T19:45Z The T997 review found Back is local to the button. When integrating the Store use the standard Back command only when there is history. Give the empty catalog a short accessible title and separate description.
+- 2026-12-23T20:30Z T1023 found both ID.png and ID.desktop.png in local metadata. Keep each declaration with its size and scale. An exact bundle match alone does not distinguish two branches claiming the same path. The controlled reader withheld contested icons and dropped late reads after a refresh.
+- 2026-12-23T20:31Z Asked OS on T807 and T669 to confirm active icon names and what is guaranteed when several branches declare one path. Local reads in T1023 relied on an unchanged active directory for one generation.
+- 2026-12-23T20:33Z OS T807 confirmed that the Store should read the declared cached filename at 64 or 128 pixels and scale one. Of 3,031 declarations per size on arm64, 3,030 files were present, including all 135 with the .desktop.png suffix. The x86_64 check covered metadata only.
+  - There is no build guarantee for a path shared by branches. Treat absent and contested files as unavailable for the offered build. T1023 used only a generated catalog for the read timings.
+- 2026-12-23T20:50Z In T1033 two readers finished 24 real PNG icons in a median 97 ms compared with 158 ms for one. The first icon took 7.5 ms compared with 6.5 ms. The first icon at the 95th percentile took 19.7 ms compared with 12.6 ms.
+  - This used the direct Linux arm64 reader and generated local sources. Measure the installed Store separately. The controller can already stop obsolete work and limit how many reads it starts.
+- 2026-12-23T20:50Z The working controller in T1033 was a trial. T1036 brings the scheduling and cancellation behavior into the Store. The installed reader and visible design remain separate.
+- 2026-12-23T21:40Z In T1063, replacing a catalog at the same path and timestamp put a new icon beside an old name. Replacing it back defeated checks on the path before and after the read. Keep the listing and artwork tied to one open catalog tree. Retire the old pair on refresh.
+  - The Linux arm64 trial held three folder handles per source. At 24 icons, two checks per icon added 48 metadata calls. Read access from the installed package remains unverified.
+- 2026-12-23T23:13Z T1099 verified a result can move when a second source with the same app ID arrives. At activation check the exact listing in current matches, then pass its ID and source. An open page uses the current page catalog with the branch and commit returned by Look.
+  - Dropping the source chose a different publisher in the trial. Retaining an old catalog also kept obsolete art and text after reader replacement.
+- 2026-12-23T23:14Z Correction to the T1099 note above. The trial proved a different source was chosen for the same app ID. The generated listings did not include a publisher.
+- 2026-12-23T23:52Z OS is changing the apps service name to com.rougeos.Apps. Only two generated Offline replies in the Store tests use the earlier name. The app keeps the service reply intact. Follow the Kit change before the earlier name is retired.
+- 2026-12-24T01:09Z OS T1142 found a fresh boot issue on the lab machine. Listing installed apps failed before the Store could read permissions. After OS removed the cause for one trial, the reader matched four installed apps and the six granted and ten refused permissions. A fresh boot with the repair is pending.
+- 2026-12-24T02:32Z D413 applies to the Store as well. If someone tries to start a downloaded AppImage or plain executable, explain that a sandboxed package is needed. There is no Run Anyway choice. The existing catalog design is unchanged.
+- 2026-12-24T03:14Z T1197 checked the two GTK appearance files on OS 41c40bf85. Keep every right in the report. Only group unconditional image reads with asked false and the exact names xdg-config/gtk-3.0/gtk.css and xdg-config/gtk-4.0/gtk.css.
+  - A grant for a whole folder, a different origin or a request for the same file stays separate. Show missing information distinctly from zero requests. This affects the future Settings report as well.
+- 2026-12-24T04:18Z OS T1188 is on main at 19d5c1992. The Store on 02425fd8d reproduced the T1197 results across 34 permission reports and 32 local service checks.
+  - Keep both style files out of the app-specific list only for the exact default grants. The current catalog preview shows package declarations and does not read these service rows.
+- 2026-12-24T06:21Z The existing Updates example says automatic installation is on. That fits the sample but the live page needs the current setting, including when Settings changes it while no job changes.
+  - Keep the design unchanged during review. Only describe automatic installation as active when the current Watch has confirmed it.
+- 2026-12-24T06:51Z The T931 read check now passes on a repaired x86_64 lab image. One installed app matched its permission report. This is the original reader under the signed-in account. Keep the newer update service and the Store window checks separate.
+- 2026-12-24T09:13Z T1350 reviewed the existing catalog draft. It assumes automatic installation and maps every blocked operation to a signature failure. Use the confirmed Watch setting and actual reason.
+  - Represent the offered build, the job and a running older build separately. After removing the account copy, check the image inventory before calling the app absent.
+- 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.
+- 2026-12-24T10:27Z T1387 suppresses prior detail and the large picture for both missing catalog reasons without removing a search result or claiming an uninstall. A different localized title alone cannot identify a changed catalog.
+- 2026-12-24T13:26Z T1470 verified that the same ID can belong to a different source after Back. Keep the query and find the exact bundle and source in current matches. T1472 covers validating an action while catalogs change.

@@ -1,11 +1,11 @@
 ---
 id: T341
 title: Portals: the desktop's backend in the image (element and wiring)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:25Z
+updated: 2026-12-23T23:30Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
 
 ## Done when
 
-- [ ] An element for the backend, in the TEST image
-- [ ] portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
-- [ ] A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
-- [ ] Both outside readings done before the merge
+- [x] An element for the backend, in the TEST image
+- [x] portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
+- [x] A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
+- [x] Both outside readings done before the merge
 
 ## Log
 
@@ -64,3 +64,28 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
 - 2026-12-23T16:25Z The front end's element is written: upstream's unit without its Requisite= line, and the build fails if the line is not there exactly once. The desktop's name and the memory limit stand in one drop-in.
   - Measured in a test machine with that unit: asked before the session is up, and while the compositor is down, the front end answers in 105 to 164 ms, and the same process then offers the same nine portals as one started in the session.
   - F15 and G3 have the new parts; os/docs/service.md has a section on the front end. The local build is running.
+- 2026-12-23T16:38Z Committed locally, not pushed: the run on 4dc5f3f7e goes on.
+  - The element builds: the files are upstream's but for that one line of the unit. F15 passes in a freshly started test machine with the built files, all 20 parts.
+  - Asked before the session is up: 97 ms. Asked while the compositor is down: 57 ms. Each time the same process serves the session afterwards, with the same nine portals.
+- 2026-12-23T16:49Z Waiting: the shared GitHub API budget is spent since 16:42Z, so the state of run 51379116087 is not known. At 16:38Z both images were green and the tests were running. The one waiter goes on; the next commit is ready and not pushed.
+- 2026-12-23T16:59Z Run 51379116087, so far: both images, the products, both lints, three of five accounts jobs and integrity's boot group are green. Two reds, both faults of a test's own code and repaired:
+  - G3: the app read dark through the portal in the real session, but my comparison took in the console's prompt.
+  - F1: a bare hyphen starts a size in a font pattern, so the test asked for a family "system" and never for system-ui.
+  - Found on the way: the image's Inter has the family name "Inter Variable", and the service tells apps "Inter 9.75", which leads to no font of ours. Told to the coordinator.
+- 2026-12-23T16:59Z OS coordinator: in the real session a sandboxed app read "dark" through the portal. The two red checks were faults of the tests' own code, both repaired.
+  - Found with it: the service tells apps the font "Inter", and the files' family is "Inter Variable", so an app would draw in another font. The portal's author is asked to change the name; it comes with a later pin and does not hold this up.
+- 2026-12-23T17:04Z Run 51379116087 has ended: all five accounts jobs green, F15 among them on x86_64. Its only reds were the two tests repaired since.
+  - Pushed 2773bfbdc with main merged, run 51389495544: accounts, integrity's graphics group and F1.
+  - F15 has a font check as well: inside the sandbox "Fira Code" leads to our file, and "Inter" to FreeMono. The first is judged now, the second once the service says "Inter Variable".
+- 2026-12-23T17:46Z Run 51389495544 on 2773bfbdc: all five accounts jobs green (F15 with all 22 parts), F1 green, and in the graphics group G3, with the desktop's name compared, and all others but G6.
+  - G6 is red on one check of 12, and not by this branch: in the TEST compositor, which places windows at random, the play set's Tasks window opened after the test's client and covered half of it (51 % seen, 90 % wanted; seen in the picture).
+  - Handed to the coordinator: whether to land on this run, or first hold the play set back in G6.
+- 2026-12-23T21:42Z From T935, tried with real Flatpak apps and today's two portal files: a sandboxed GTK 4 app can neither open nor save a file (nothing appears, nothing in its log). A GTK 3 and a Qt 6 app show their own dialog on the sandbox's empty home, and what is saved there is gone once the app ends. With FileChooser named and served, the GTK 4 and the Qt 6 app open and save in Documents. The runs are in T935's log.
+- 2026-12-23T23:27Z checked: An element for the backend, in the TEST image
+- 2026-12-23T23:27Z checked: portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
+- 2026-12-23T23:27Z checked: A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
+- 2026-12-23T23:27Z checked: Both outside readings done before the merge
+- 2026-12-23T23:27Z On main in 7ea169eed. The run's one red, G6, is not this branch's: the TEST compositor places windows at random, and one lay over the test's client. Its repair goes with T1108.
+  - The file dialog stays refused at once until Files serves it (T659).
+- 2026-12-23T23:27Z done
+- 2026-12-23T23:30Z Landed by the coordinator. Cleaned up: the scratch folder with the test machine's disk and the build cache (17 GB), the worktree and the local branch. Nothing of another agent's was in them.

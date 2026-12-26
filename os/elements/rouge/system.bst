@@ -19,7 +19,12 @@ depends:
 - freedesktop-sdk.bst:components/bash-config.bst
 - freedesktop-sdk.bst:components/btrfs-progs.bst
 - freedesktop-sdk.bst:components/ccid.bst
-- freedesktop-sdk.bst:components/cups-daemon.bst
+# CUPS and its filters: freedesktop-sdk's components/cups-daemon.bst less
+# the printer database (foomatic-db), 97 MB of XML and PPD files that CUPS
+# does not offer (T322). Printing (Q157) brings it back with one line here,
+# wired to CUPS then.
+- freedesktop-sdk.bst:components/cups-daemon-only.bst
+- freedesktop-sdk.bst:components/cups-filters.bst
 - freedesktop-sdk.bst:components/dbus.bst
 # update-desktop-database (T564): its integration command builds
 # /usr/share/applications/mimeinfo.cache when the image is composed, the
@@ -44,7 +49,6 @@ depends:
 - freedesktop-sdk.bst:components/os-release.bst
 - freedesktop-sdk.bst:components/pcsc-lite.bst
 - freedesktop-sdk.bst:components/pinentry-ncurses.bst
-- freedesktop-sdk.bst:components/plymouth.bst
 - freedesktop-sdk.bst:components/podman.bst
 - freedesktop-sdk.bst:components/polkit.bst
 - freedesktop-sdk.bst:components/shadow.bst
@@ -87,8 +91,16 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Paired Bluetooth devices, kept in that area (T896).
+- rouge/bluetooth.bst
+# UPower does not set the keyboard's light (T896).
+- rouge/upower-config.bst
+# What may wake the computer, and a record of each sleep (D166).
+- rouge/sleep.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# Kernel settings that keep running programs apart.
+- rouge/hardening.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

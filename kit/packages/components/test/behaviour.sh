@@ -19,9 +19,8 @@
 # run's exit status is the part's number of failures; a script that stops before its end adds a
 # FAIL line of its own (`stopped`, below). The files run in their names' order
 # (NNN-NAME.sh): a new part takes a free number below 990, which blur holds (it must run last).
-# Its shard is the shortest by measured time (kit/docs/ci.md, "The behaviour shards"); the parts
-# that use our compositor go in shard 2, the one job that fetches it. tests/ci/shards.py check
-# fails a run where a part is in no shard or in two.
+# Its shard is the shortest by measured time (kit/docs/ci.md, "Evening the shards").
+# tests/ci/shards.py check fails a run where a part is in no shard or in two.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 partdir="$kit/packages/components/test/parts"
@@ -61,6 +60,10 @@ wanted() { local p; for p in ${file_parts[$1]}; do want "$p" && return 0; done; 
 cli="$kit/packages/cli/node/cli.mjs"
 
 node "$kit/packages/cli/node/fonts.mjs" check "the behaviour tests"
+# The kernel counts a mapped file as an app's private memory until the file is on the disk: a native
+# module linked seconds ago would add its 32 MB to what lifetime and decoded-pixels read (T1011).
+module=${KIT_ADDON:-$kit/target/addon/kit_node_host.node}
+[ ! -f "$module" ] || sync "$module"
 cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry menus.tsx --css app.css --out dist/menus.mjs
@@ -68,6 +71,8 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusring.tsx --css app.css --out dist/focusring.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry longLists.tsx --css app.css --out dist/longLists.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry chosenResult.tsx --css app.css --out dist/chosenResult.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry selection.tsx --css app.css --out dist/selection.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
@@ -82,6 +87,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --c
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry picturesBench.tsx --css app.css --out dist/picturesBench.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painter.tsx --css app.css --out dist/painter.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appWindow.tsx --css app.css --out dist/appWindow.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry cursorShapes.tsx --css app.css --out dist/cursorShapes.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry animatedNumber.tsx --css app.css --out dist/animatedNumber.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry crossFade.tsx --css app.css --out dist/crossFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry dialogs.tsx --css app.css --out dist/dialogs.mjs
