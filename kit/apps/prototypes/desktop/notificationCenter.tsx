@@ -71,8 +71,6 @@ interface NotificationCenterProps {
   /** The column only: its notices come and go on the standard motion, and the rest closes the gap.
    *  Default: at once. */
   readonly isAnimated?: boolean;
-  /** The column only: its notices also blur as they fade in and out. Default: they fade alone. */
-  readonly isBlurred?: boolean;
   /** The column only (T225); the other designs have tiles. */
   readonly noticeLook?: NotificationNoticeLook;
   /** The column only: the Control Center (quickControls.tsx, T203) in place of the rows of
@@ -99,7 +97,6 @@ interface ColumnGroupProps {
   readonly notices: readonly Notice[];
   readonly isOpen: boolean;
   readonly motion: NotificationCardMotion;
-  readonly isBlurred: boolean;
   readonly testID: string;
   readonly card: (notice: Notice, motion: NotificationCardMotion) => ReactNode;
   readonly onToggle: () => void;
@@ -109,7 +106,6 @@ interface ColumnListProps {
   readonly notices: readonly Notice[];
   readonly openSources: readonly NoticeSource[];
   readonly motion: NotificationCardMotion;
-  readonly isBlurred: boolean;
   readonly testID: string;
   readonly card: (notice: Notice, motion: NotificationCardMotion) => ReactNode;
   readonly onToggleGroup: (source: NoticeSource) => void;
@@ -245,15 +241,14 @@ const Items = tiwi(Column)`
     motion: {
       leaves: `
         exit-scale
+        blur-fade
       `,
       both: `
         enter-scale
         exit-scale
+        blur-fade
       `,
     },
-    blurred: `
-      blur-fade
-    `,
   }}
 `;
 
@@ -264,15 +259,14 @@ const Group = tiwi(Column)`
     motion: {
       leaves: `
         exit-scale
+        blur-fade
       `,
       both: `
         enter-scale
         exit-scale
+        blur-fade
       `,
     },
-    blurred: `
-      blur-fade
-    `,
   }}
 `;
 
@@ -286,8 +280,6 @@ const GroupMore = tiwi(Row)`
   ${{
     leaves: `
       exit-scale
-    `,
-    blurred: `
       blur-fade
     `,
   }}
@@ -348,8 +340,6 @@ const Empty = tiwi(Column)`
     comes: `
       enter-scale
       exit-scale
-    `,
-    blurred: `
       blur-fade
     `,
   }}
@@ -554,17 +544,17 @@ const useIsSettled = (): boolean => {
 
 /** One app's notices in the column: the newest, or all of them, and the button that shows the rest. */
 const ColumnGroup: FC<ColumnGroupProps> = props => {
-  const { source, notices, isOpen, motion, isBlurred, testID, card, onToggle } = props;
+  const { source, notices, isOpen, motion, testID, card, onToggle } = props;
   const isSettled = useIsSettled();
   const name = SOURCES[source].name;
   const hasMore = notices.length > 1;
   const cardMotion = motion === "none" ? "none" : isSettled ? "both" : "leaves";
 
   return (
-    <Group role={hasMore ? "group" : "none"} aria-label={hasMore ? S.groupOf(name, notices.length) : undefined} testID={hasMore ? testID : undefined} $motion={motion === "none" ? undefined : motion} $blurred={isBlurred}>
+    <Group role={hasMore ? "group" : "none"} aria-label={hasMore ? S.groupOf(name, notices.length) : undefined} testID={hasMore ? testID : undefined} $motion={motion === "none" ? undefined : motion}>
       {(isOpen ? notices : notices.slice(0, 1)).map(n => card(n, cardMotion))}
       {hasMore ? (
-        <GroupMore role="none" $leaves={motion !== "none"} $blurred={isBlurred}>
+        <GroupMore role="none" $leaves={motion !== "none"}>
           <Button size="small" variant="light" testID={`${testID}-toggle`} onPress={onToggle}>
             {isOpen ? S.showLess : S.moreFrom(name, notices.length - 1)}
           </Button>
@@ -576,11 +566,11 @@ const ColumnGroup: FC<ColumnGroupProps> = props => {
 
 /** The column's list: every app's notices, newest first. */
 const ColumnList: FC<ColumnListProps> = props => {
-  const { notices, openSources, motion, isBlurred, testID, card, onToggleGroup } = props;
+  const { notices, openSources, motion, testID, card, onToggleGroup } = props;
   const isSettled = useIsSettled();
 
   return (
-    <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced $motion={motion === "none" ? undefined : motion} $blurred={isBlurred}>
+    <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced $motion={motion === "none" ? undefined : motion}>
       {bySource(notices).map(g => (
         <ColumnGroup
           key={g.source}
@@ -588,7 +578,6 @@ const ColumnList: FC<ColumnListProps> = props => {
           notices={g.notices}
           isOpen={openSources.includes(g.source)}
           motion={motion === "none" ? "none" : isSettled ? "both" : "leaves"}
-          isBlurred={isBlurred}
           testID={`${testID}-group-${g.source}`}
           card={card}
           onToggle={() => onToggleGroup(g.source)}
@@ -599,7 +588,7 @@ const ColumnList: FC<ColumnListProps> = props => {
 };
 
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeFade, isAnimated = false, isBlurred = false, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeFade, isAnimated = false, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
   const isUnderApp = isBlack && noticeLook === "under-app";
@@ -614,7 +603,6 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       controls={noticeControls}
       fade={noticeFade}
       motion={motion}
-      isBlurred={isBlurred}
       isSourceHidden={isUnderApp}
       isAnnounced={false}
       testID={`${testID}-${n.id}`}
@@ -625,7 +613,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
   );
 
   const items = isBlack && !isUnderApp ? (
-    <ColumnList notices={notices} openSources={openSources} motion={!isMoving ? "none" : isSettled ? "both" : "leaves"} isBlurred={isBlurred} testID={testID} card={card} onToggleGroup={onToggleGroup} />
+    <ColumnList notices={notices} openSources={openSources} motion={!isMoving ? "none" : isSettled ? "both" : "leaves"} testID={testID} card={card} onToggleGroup={onToggleGroup} />
   ) : (
     <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced={isBlack}>
       {groups.map(g => {
@@ -663,7 +651,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
       {notices.length === 0 ? (
-        <Empty role="none" testID={`${testID}-empty`} $comes={isMoving && isSettled} $blurred={isBlurred}>
+        <Empty role="none" testID={`${testID}-empty`} $comes={isMoving && isSettled}>
           <EmptyText>{S.empty}</EmptyText>
         </Empty>
       ) : (

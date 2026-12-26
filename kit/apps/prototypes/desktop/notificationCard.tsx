@@ -44,7 +44,8 @@ export type NotificationCardPlace = "banner" | "center" | "column";
 export type NotificationCardControls = "always" | "hover" | "shown";
 
 /** How a notice comes and goes: at once; leaving on the standard's exit only (it was there with its
- *  list, which comes in as a whole); or on the standard both ways. */
+ *  list, which comes in as a whole); or on the standard both ways. It blurs as
+ *  it fades (the owner, 2026-12-26: "let's add the blur to the notices and banners too"). */
 export type NotificationCardMotion = "none" | "leaves" | "both";
 
 //
@@ -78,8 +79,6 @@ interface NotificationCardProps {
   readonly fade?: number;
   /** Default: at once. */
   readonly motion?: NotificationCardMotion;
-  /** It blurs as it fades in and out. Default: it fades alone. */
-  readonly isBlurred?: boolean;
   /** The column's notices under their app's name (T225): no tile and no app name of their own,
    *  the time beside the title. */
   readonly isSourceHidden?: boolean;
@@ -138,15 +137,14 @@ const Card = tiwi(Column)`
     motion: {
       leaves: `
         exit-scale
+        blur-fade
       `,
       both: `
         enter-scale
         exit-scale
+        blur-fade
       `,
     },
-    blurred: `
-      blur-fade
-    `,
   }}
 `;
 
@@ -387,7 +385,7 @@ const Bare = tiwi(Row)`
 //
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
-  const { notice, place, controls, fade = NOTIFICATION_FADE, motion = "none", isBlurred, isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
+  const { notice, place, controls, fade = NOTIFICATION_FADE, motion = "none", isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
@@ -428,7 +426,6 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
       $place={place}
       $critical={!!notice.isCritical}
       $motion={motion === "none" ? undefined : motion}
-      $blurred={isBlurred}
     >
       <Main
         ref={focusRef}

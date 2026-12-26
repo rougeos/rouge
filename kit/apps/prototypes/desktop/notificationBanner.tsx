@@ -21,8 +21,6 @@ interface NotificationBannerProps {
   readonly fade?: number;
   /** Default: at once. */
   readonly motion?: NotificationCardMotion;
-  /** It blurs as it fades in and out. Default: it fades alone. */
-  readonly isBlurred?: boolean;
   /** How long it stays, in milliseconds. */
   readonly time: number;
   readonly focusRef: RefObject<HostNode | null>;
@@ -37,7 +35,7 @@ interface NotificationBannerProps {
 //
 
 export const NotificationBanner: FC<NotificationBannerProps> = props => {
-  const { bannerKey, notice, controls, fade, motion, isBlurred, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
+  const { bannerKey, notice, controls, fade, motion, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
   const [isOver, setIsOver] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -52,7 +50,6 @@ export const NotificationBanner: FC<NotificationBannerProps> = props => {
       controls={controls}
       fade={fade}
       motion={motion}
-      isBlurred={isBlurred}
       isAnnounced
       focusRef={focusRef}
       testID={`banner-${bannerKey}`}
