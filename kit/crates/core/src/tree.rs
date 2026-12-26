@@ -782,7 +782,8 @@ impl Tree {
 
     /// The mounted row of `list` that has the key `key`.
     pub fn row_with_key(&self, list: NodeId, key: RowKey) -> Option<NodeId> {
-        self.with_row_keys(list, |keys| keys.child(key)).flatten()
+        // Looks only: the id is read from a key's text, which a template list's rows have too.
+        self.row_keys.borrow().get(&list)?.1.child(key)
     }
 
     /// After a batch: the keys of every list's rows are worked out again. `is_held(list, child)`

@@ -179,31 +179,31 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list` for the renderer (kit-core's `row_keys.rs`): the same whether the row
 /// is mounted or not, so that a scroll changes none.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    #[cfg(all(unix, feature = "frame-profile"))]
-    crate::row_cost::key();
+    asked_key(list);
     match h.tree().row_key(list, i) {
         (born, 0) => format!("p{list}-{born}"),
         (born, n) => format!("p{list}-{born}.{n}"),
     }
 }
 
+/// The renderer asked for a row's key: counted for the list (`lists`), since asking for every row's
+/// again is work a scroll must not cause.
+pub(crate) fn asked_key(list: NodeId) {
+    LISTS.with(|l| l.borrow_mut().entry(list).or_default().keys += 1);
+}
+
 /// What the renderer keeps by a row's key that must not pass to another row at its place, read
 /// before a batch is applied. Without it the renderer would go on asking for a row that has gone,
 /// and the list would ask the app for it and wait.
 pub(crate) struct Held {
-    /// There is a text selection, whose ends are kept by their rows' keys; or lists are drawn by
-    /// states whose focus and selection this one cannot see.
+    /// There is a text selection, whose ends are kept by their rows' keys.
     all: bool,
     /// The rows around the element with the focus.
     focused: Vec<NodeId>,
 }
 
 pub(crate) fn held(h: &Host, tx: &Tx) -> Held {
-    let mut all = crate::shell::active() || tx.text_selection().is_some();
-    #[cfg(feature = "overlay-surfaces")]
-    {
-        all |= crate::popups::enabled();
-    }
+    let all = tx.text_selection().is_some();
     let mut focused = Vec::new();
     if let Some(key) = tx.focused() {
         let tree = h.tree();
@@ -223,10 +223,17 @@ pub(crate) fn held(h: &Host, tx: &Tx) -> Held {
     Held { all, focused }
 }
 
-/// A batch was applied: the lists' row keys are worked out again.
+/// A batch was applied: the lists' row keys are worked out again. A list drawn by another state
+/// (a further window, a shell surface, a popup) has its focus and selection there, out of this
+/// one's sight, so every row that goes from it gives its key up.
 pub(crate) fn settle(h: &Host, held: Held) {
     let tree = h.tree();
-    tree.settle_row_keys(|list, child| held.all || held.focused.contains(&child) || !tree.root_of(list).is_some_and(|root| h.draws(root)));
+    tree.settle_row_keys(|list, child| {
+        let is_elsewhere = tree.root_of(list).and_then(crate::drawers::drawing).is_some();
+        #[cfg(feature = "overlay-surfaces")]
+        let is_elsewhere = is_elsewhere || crate::popups::holds(list);
+        held.all || held.focused.contains(&child) || is_elsewhere
+    });
 }
 
 /// The inspect key of row `i` of `list`: the real row's, or a row built ahead's (first_rows.rs).
@@ -292,8 +299,6 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
         n.set(n.get() + 1);
         n.get()
     });
-    #[cfg(all(unix, feature = "frame-profile"))]
-    let waiting = crate::row_cost::within(crate::row_cost::Part::Wait);
     let t0 = Instant::now();
     let asked = now_ms();
     emit(Event::Rows { id: list, first, last, req });
@@ -319,8 +324,6 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
             break;
         }
     }
-    #[cfg(all(unix, feature = "frame-profile"))]
-    drop(waiting);
     let waited = t0.elapsed().as_secs_f64() * 1000.0;
     {
         let mut p = PROBE.lock().unwrap();
@@ -373,6 +376,8 @@ struct ListState {
     count: usize,
     /// Rows last built as empty slots.
     empty: BTreeSet<usize>,
+    /// How many times the renderer has asked for a row's key.
+    keys: u64,
 }
 
 /// Row `i` of `list` was built, empty or with content.
@@ -411,7 +416,7 @@ pub fn scroll_max(list: NodeId, max: f32) {
 
 /// The visible range and its empty slots, per list, as drawn now.
 #[allow(clippy::type_complexity)]
-fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32)> {
+fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32, u64)> {
     LISTS.with(|l| {
         l.borrow()
             .iter()
@@ -419,7 +424,7 @@ fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32)> {
             .map(|(id, s)| {
                 let (first, last) = visible_rows(s.offset, s.viewport, s.est);
                 let last = last.min(s.count);
-                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max)
+                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max, s.keys)
             })
             .collect()
     })
@@ -556,8 +561,8 @@ pub fn note_submit(b: &Batch) {
 fn lists_json() -> Vec<Value> {
     current()
         .into_iter()
-        .map(|(id, key, first, last, empty, offset, viewport, max)| {
-            json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "viewport": viewport, "max": max, "empty": empty})
+        .map(|(id, key, first, last, empty, offset, viewport, max, keys)| {
+            json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "viewport": viewport, "max": max, "empty": empty, "keys": keys})
         })
         .collect()
 }
@@ -567,10 +572,6 @@ fn lists_json() -> Vec<Value> {
 /// (input, the view, layout with any wait for rows, paint) and the encoding took, and the empty
 /// slots of each list's visible rows. The renderer's hook changes nothing about when frames run.
 pub fn frame_encoded(slot: Slot, f: &rune::FrameEncoded) {
-    #[cfg(all(unix, feature = "frame-profile"))]
-    if f.outcome() == rune::FrameOutcome::Drawn {
-        crate::row_cost::frame();
-    }
     if f.outcome() != rune::FrameOutcome::Drawn || !PROBE.lock().unwrap().recording {
         return;
     }

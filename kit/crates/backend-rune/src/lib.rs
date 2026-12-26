@@ -74,8 +74,6 @@ mod scroll_record;
 pub mod surface;
 mod system_menus;
 mod resized;
-#[cfg(all(unix, feature = "frame-profile"))]
-mod row_cost;
 mod rows;
 mod scene;
 mod script_fonts;
@@ -741,8 +739,6 @@ impl Backend for RuneBackend {
         rows::submitted(b.clone());
         busy::batch_submitted();
         h.app.update_if(move |host, tx| {
-            #[cfg(all(unix, feature = "frame-profile"))]
-            let _cost = crate::row_cost::time(crate::row_cost::Part::Apply);
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let landing = Rc::new(host::Landing { input });

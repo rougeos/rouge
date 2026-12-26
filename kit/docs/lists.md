@@ -129,6 +129,13 @@ Which list to use, and why, is in the next section.
    applied to the real tree before the next frame, as always, and the small tree is dropped.
    A row built this way has the same key as it will have in the real tree, so it is not built
    again.
+
+The renderer knows a `VirtualList`'s rows by keys (`crates/core/src/row_keys.rs`). A row has the same
+key mounted or not, so a scroll changes none and the renderer asks for none again; it keeps a row's
+measured height, focus and selection by that key. A new `rowHeight` renames the rows not mounted.
+Where a row with the focus, or any row while text is selected, is taken away, its place gets a new
+key. So does every row taken from a list drawn in a further window, a shell surface or a popup, whose
+focus and selection the app's own state cannot see.
 4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default), the list
    stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
    batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
@@ -349,7 +356,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
-| inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
+| inspect `{"op":"lists"}` | Each list's visible rows in the last frame, which were empty slots, and how many row keys the renderer has asked for (`keys`; a scroll that changes no data adds none); `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
 A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
