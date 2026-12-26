@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T19:03Z
+updated: 2026-12-26T22:05Z
 blocked: Waiting on the owner’s review of the Apps total and Files breakdown in iteration 3.
 waiting: the owner
 parent: T498
@@ -151,3 +151,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Use a calculating state for missing shared bytes. Check the installed view against T803 when it lands.
 - 2026-12-26T15:30Z T1041 now provides the Kit protocol. The running Files app has no handler yet. T1710 tracks selecting the measured file and confirming its frame. Keep the sample action separate from an installed result.
 - 2026-12-26T19:03Z T1129 confirmed a complete report through the installed Kit helper on the test PC. It returned no rows for other users on that administrator account. The partial and ordinary-user views still rely on generated examples. Check visible totals and row removal after review.
+- 2026-12-26T22:05Z T1710 confirmed Show in Files with a test requester on the installed desktop. One press selected the measured row and focused Files with or without an existing browser. Keep the live action unavailable until Storage can provide both identities and handle uncertain replies.
