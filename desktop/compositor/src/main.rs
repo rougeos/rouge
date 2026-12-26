@@ -18,6 +18,7 @@ mod damage;
 mod decorations;
 mod devices;
 mod dialogs;
+mod disk;
 mod display_props;
 mod drag;
 mod ending;

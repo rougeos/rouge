@@ -52,7 +52,7 @@ const GOES: Duration = Duration::from_secs(5);
 const OFFERED: u64 = 7 * 24 * 3600;
 
 /// What an app calls a window: its session, and the name in it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Name {
     pub session: String,
@@ -103,7 +103,7 @@ pub enum Verdict {
 }
 
 /// An app whose turn has come.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Turn {
     app: String,
     /// Since when it runs, or is said to.
@@ -112,7 +112,7 @@ struct Turn {
     is_held_for: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Entries {
     /// From the front to the back.
     coming: Vec<Entry>,
@@ -348,6 +348,15 @@ impl Entries {
         }
         (self.told, self.turns) = Default::default();
         is_changed
+    }
+
+    /// Nothing comes back by itself any more but what the person asked for (disk.rs).
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub fn set_aside_but_taken(&mut self, date: u64) {
+        for e in self.coming.iter_mut().filter(|e| !e.is_taken) {
+            e.is_put_aside(date);
+        }
+        self.tidy();
     }
 
     /// The person takes the offer.

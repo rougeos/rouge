@@ -34,7 +34,7 @@ const NAME: &str = "guard.json";
 const VERSION: u32 = 1;
 /// The longest file read: a real one has about a hundred bytes.
 const MAX: u64 = 1024;
-const FAULTS: usize = 3;
+pub const FAULTS: usize = 3;
 /// In seconds.
 const WITHIN: u64 = 600;
 
@@ -42,22 +42,27 @@ const WITHIN: u64 = 600;
 #[serde(deny_unknown_fields)]
 pub struct Guard {
     version: u32,
-    is_restoring: bool,
-    is_running: bool,
+    pub is_restoring: bool,
+    pub is_running: bool,
     /// When the last ends by a fault were seen, in seconds since 1970.
-    faults: Vec<u64>,
+    pub faults: Vec<u64>,
 }
 
 impl Guard {
-    /// The one for this start, by the one that the last start left.
-    fn after(last: Option<Guard>, date: u64) -> (Self, Verdict) {
+    pub fn new(is_restoring: bool, is_running: bool, faults: Vec<u64>) -> Self {
+        Guard { version: VERSION, is_restoring, is_running, faults }
+    }
+
+    /// The one for this start, by the one that the last start left. It has the first
+    /// mark if everything is set aside, until the record says so (disk.rs).
+    pub fn after(last: Option<Guard>, date: u64) -> (Self, Verdict) {
         let was_restoring = last.as_ref().is_some_and(|l| l.is_restoring);
         let mut faults = last.as_ref().map_or(Vec::new(), |l| l.faults.clone());
         faults.extend(last.is_some_and(|l| l.is_running).then_some(date));
         faults.retain(|at| at.abs_diff(date) <= WITHIN);
         faults.drain(..faults.len().saturating_sub(FAULTS));
         let verdict = if was_restoring || faults.len() >= FAULTS { Verdict::SetAside } else { Verdict::ComesBack };
-        (Guard { version: VERSION, is_restoring: true, is_running: true, faults }, verdict)
+        (Guard::new(verdict == Verdict::SetAside, true, faults), verdict)
     }
 
     pub fn is_restoring(&self) -> bool {
@@ -89,10 +94,13 @@ pub fn start(dir: &Path, date: u64) -> (Option<Guard>, Verdict) {
     };
     let last = record::read(dir, NAME, MAX).and_then(|text| text.map(read).transpose());
     let (guard, verdict) = match last {
-        Ok(last) => Guard::after(last, date),
+        Ok(last) => {
+            let (guard, verdict) = Guard::after(last, date);
+            (Guard { is_restoring: true, ..guard }, verdict)
+        }
         Err(Unread::Refused(why) | Unread::NotUnderstood(why)) => {
             tracing::warn!("the guard {NAME} is not read ({why}): no app is opened by itself this time");
-            (Guard::after(None, date).0, Verdict::SetAside)
+            (Guard { is_restoring: true, ..Guard::after(None, date).0 }, Verdict::SetAside)
         }
     };
     match guard.write(dir) {
