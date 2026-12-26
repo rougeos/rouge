@@ -894,14 +894,17 @@ impl Comp {
             return None;
         }
         let screen = self.screen_at(pos);
+        // (A layer map's places are from its own screen's corner.)
+        let corner = self.output_rect(screen).loc;
         // The layer map is locked for each look only: what is under a
         // window asks for it too (the usable area), and it is not reentrant.
         let layer_hit = |layer: Layer| {
             let map = layer_map_for_output(&self.screens[screen].output);
-            let l = map.layer_under(layer, pos)?;
+            let on_screen = pos - corner.to_f64();
+            let l = map.layer_under(layer, on_screen)?;
             let geo = map.layer_geometry(l)?;
-            l.surface_under(pos - geo.loc.to_f64(), WindowSurfaceType::ALL)
-                .map(|(s, p)| (s, (p + geo.loc).to_f64()))
+            l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
+                .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
         };
         // The overlay layer is above everything; the top layer is above
         // windows unless the front window is fullscreen (mode.rs).
@@ -1214,7 +1217,8 @@ impl Comp {
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
                 && let Some(geo) = map.layer_geometry(l)
             {
-                target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
+                // From the layer surface's place, which is from its own screen's corner.
+                target.loc = sub(sub(target.loc, self.output_rect(screen).loc), add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
             }
         }
         popup.with_pending_state(|state| {

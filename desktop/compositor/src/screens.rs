@@ -1,5 +1,5 @@
 //! The screens, what is kept for each, and which windows each shows (docs/proposals/several-screens.md,
-//! T985). There is one today. Whoever needs windows asks one of two questions, by its name:
+//! T985). One is made at the start; a headless compositor can add more. Whoever needs windows asks one of two questions, by its name:
 //! - **every window there is** ([`Comp::windows`]): a change of scale, the room, a window found by its
 //!   number;
 //! - **the windows in sight on a screen** ([`Comp::windows_shown`]): drawing, the pointer, the keyboard.
@@ -12,13 +12,14 @@ use std::{
 
 use smithay::{
     backend::renderer::element::memory::MemoryRenderBuffer,
-    desktop::Window,
+    desktop::{Window, WindowSurfaceType, find_popup_root_surface, layer_map_for_output},
     output::Output,
     reexports::{
         calloop::RegistrationToken,
-        wayland_server::{backend::ObjectId, protocol::wl_surface::WlSurface},
+        wayland_server::{Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
     },
     utils::{Logical, Monotonic, Point, Rectangle, Time},
+    wayland::compositor::get_parent,
 };
 
 use crate::{
@@ -33,6 +34,11 @@ pub struct ScreenId(u8);
 impl ScreenId {
     /// The screen the compositor starts with.
     pub const FIRST: ScreenId = ScreenId(0);
+
+    /// The number a headless screen is named by (HEADLESS-1 is the first).
+    pub fn number(self) -> u8 {
+        self.0 + 1
+    }
 }
 
 /// At most this many screens at once.
@@ -134,6 +140,20 @@ impl Screens {
         Screens { list: vec![(ScreenId::FIRST, first)] }
     }
 
+    /// Whether there is one screen alone, so that nothing need be looked for.
+    pub fn is_one(&self) -> bool {
+        self.list.len() == 1
+    }
+
+    /// The lowest number no screen has; none when there are `SCREENS_MAX`.
+    pub fn free_id(&self) -> Option<ScreenId> {
+        (0..SCREENS_MAX as u8).map(ScreenId).find(|id| self.list.iter().all(|(taken, _)| taken != id))
+    }
+
+    pub fn add(&mut self, id: ScreenId, state: ScreenState) {
+        self.list.push((id, state));
+    }
+
     /// Every screen there is, the main one first. (A copy, so that each can be written meanwhile.)
     pub fn ids(&self) -> impl Iterator<Item = ScreenId> + use<> {
         let mut ids = [None; SCREENS_MAX];
@@ -161,27 +181,77 @@ impl IndexMut<ScreenId> for Screens {
 impl Comp {
     /// The screen with the menu bar and the dock, where what belongs to no window is.
     pub fn main_screen(&self) -> ScreenId {
-        ScreenId::FIRST
+        self.screens.ids().next().unwrap_or(ScreenId::FIRST)
     }
 
-    /// The screen a window is on: its room, its scale and its full screen are that one's.
-    pub fn window_screen(&self, _window: &Window) -> ScreenId {
-        ScreenId::FIRST
+    /// The screen of that name (its output's).
+    pub fn screen_named(&self, name: &str) -> Option<ScreenId> {
+        self.screens.ids().find(|s| self.screens[*s].output.name() == name)
+    }
+
+    /// The screen a window is on: its room, its scale and its full screen are that one's. The one
+    /// that shows most of it; for one not placed yet, its parent's, else that of its app's front
+    /// window, else the main one.
+    pub fn window_screen(&self, window: &Window) -> ScreenId {
+        if self.screens.is_one() {
+            return self.main_screen();
+        }
+        if let Some(loc) = self.space.element_location(window) {
+            let at = Rectangle::new(loc, crate::shape::geometry(window).size);
+            let shown = |s: &ScreenId| self.output_rect(*s).intersection(at).map_or(0, |r| i64::from(r.size.w) * i64::from(r.size.h));
+            // (`rev`: of two that show as much, the first one.)
+            return self.screens.ids().collect::<Vec<_>>().into_iter().rev().max_by_key(shown).unwrap_or(ScreenId::FIRST);
+        }
+        if let Some(parent) = crate::dialogs::parent_of(window) {
+            return self.window_screen(&parent);
+        }
+        let client = window.toplevel().and_then(|t| t.wl_surface().client());
+        let of_app = self.windows().rev().find(|w| w.toplevel().and_then(|t| t.wl_surface().client()) == client);
+        of_app.map_or_else(|| self.main_screen(), |w| self.window_screen(w))
     }
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
-    pub fn surface_screen(&self, _surface: &WlSurface) -> ScreenId {
-        ScreenId::FIRST
+    pub fn surface_screen(&self, surface: &WlSurface) -> ScreenId {
+        if self.screens.is_one() {
+            return self.main_screen();
+        }
+        let mut root = surface.clone();
+        while let Some(parent) = get_parent(&root) {
+            root = parent;
+        }
+        if let Some(popup) = self.popups.find_popup(&root)
+            && let Ok(r) = find_popup_root_surface(&popup)
+        {
+            root = r;
+        }
+        let is_of = |w: &&Window| w.toplevel().is_some_and(|t| *t.wl_surface() == root);
+        if let Some(window) = self.windows().chain(self.unmapped.iter()).find(is_of) {
+            return self.window_screen(window);
+        }
+        let holds = |s: &ScreenId| layer_map_for_output(&self.screens[*s].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
+        self.screens.ids().find(holds).unwrap_or_else(|| self.pointer_screen())
     }
 
-    /// The screen a point of the plane lies on.
-    pub fn screen_at(&self, _point: Point<f64, Logical>) -> ScreenId {
-        ScreenId::FIRST
+    /// The screen a point of the plane lies on; off every one, the main one.
+    pub fn screen_at(&self, point: Point<f64, Logical>) -> ScreenId {
+        self.screens.ids().find(|s| self.output_rect(*s).to_f64().contains(point)).unwrap_or_else(|| self.main_screen())
+    }
+
+    /// The point of a screen nearest to `point`: where the pointer may be.
+    pub fn in_screens(&self, point: Point<f64, Logical>) -> Point<f64, Logical> {
+        let near = |s: ScreenId| {
+            let r = self.output_rect(s).to_f64();
+            let x = point.x.clamp(r.loc.x, r.loc.x + (r.size.w - 1.0).max(0.0));
+            let y = point.y.clamp(r.loc.y, r.loc.y + (r.size.h - 1.0).max(0.0));
+            Point::from((x, y))
+        };
+        let far = |p: &Point<f64, Logical>| (p.x - point.x).hypot(p.y - point.y);
+        self.screens.ids().map(near).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(point)
     }
 
     /// The screen the pointer is on.
     pub fn pointer_screen(&self) -> ScreenId {
-        ScreenId::FIRST
+        self.seat.get_pointer().map_or_else(|| self.main_screen(), |p| self.screen_at(p.current_location()))
     }
 
     /// Every window there is, back to front, but those yet to show their first picture (`unmapped`).

@@ -832,7 +832,7 @@ impl Comp {
     /// that is (T664): it is then above the top layer (below the overlay one).
     pub fn mode_front_fullscreen(&self, screen: ScreenId) -> bool {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });
-        let Some(front) = self.windows_shown(screen).next_back() else { return false };
+        let Some(front) = self.windows_shown(screen).rev().find(|w| self.window_screen(w) == screen) else { return false };
         is_full(front) || crate::dialogs::parents(front).find(is_full).is_some_and(|w| self.stand_together(front, &w))
     }
 

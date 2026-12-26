@@ -1803,15 +1803,18 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    // The pointer's place is in the plane; what is drawn is from the screen's corner.
+    let corner = s.space.output_geometry(s.output).map(|g| g.loc.to_f64()).unwrap_or_default();
+    let pointer = s.pointer.map(|p| p - corner);
     let mut out = Vec::new();
     // The debug mark, in front of everything: below and right of the hot
     // spot, in the colour of where the picture comes from.
-    if let (Some(pos), Some(buf)) = (s.pointer, s.mark) {
+    if let (Some(pos), Some(buf)) = (pointer, s.mark) {
         let gap = crate::cursor::MARK_GAP as f64;
         let at = (pos + Point::from((gap, gap))).to_physical(scale).to_i32_round();
         out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, at, scale, 1.0, Kind::Cursor)));
     }
-    if let Some(pos) = s.pointer
+    if let Some(pos) = pointer
         && (s.ours.piece.is_some() || s.ours.cell.is_some())
     {
         // Ours, front to back: a spinner cursor's turning cell, then the
@@ -1824,7 +1827,7 @@ where
                 Err(e) => tracing::warn!("cursor: {e:?}"),
             }
         }
-    } else if let Some(pos) = s.pointer {
+    } else if let Some(pos) = pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {

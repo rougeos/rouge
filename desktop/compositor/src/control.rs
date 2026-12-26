@@ -151,6 +151,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
+use crate::screens::ScreenId;
 use crate::state::{Comp, WinData, win_id};
 
 const MAX_REQUEST: usize = 64 * 1024;
@@ -187,8 +188,8 @@ enum Request {
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
-    Picture { rect: Option<[i32; 4]> },
-    Frames,
+    Picture { rect: Option<[i32; 4]>, output: Option<String> },
+    Frames { output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
     FrameCost { mode: Option<String>, age: Option<usize> },
@@ -377,6 +378,9 @@ enum Request {
     /// Test only, headless: each pass takes `ms` longer from now on, or, `once`, the next alone
     /// (pace.rs, T1390).
     TestDrawTime { ms: u64, once: Option<bool> },
+    /// Another headless screen, right of the last (screens.rs): its size in pixels, its rate
+    /// (60 Hz) and its scale (1).
+    TestScreenAdd { width: u32, height: u32, refresh: Option<u32>, scale: Option<f64> },
     /// A window's shadow piece as the frame asks it (frames.rs,
     /// `shadow_key`), shown at a place: whether it is painted yet.
     TestShadow { radius: u32, active: bool, dark: Option<bool>, x: i32, y: i32 },
@@ -823,41 +827,43 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             })
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
-        Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
             let mut v = state.backend.display_properties();
             v["ok"] = json!(true);
             v
         }
-        Request::SetScale { output: Some(name), .. } if name != state.screens[state.main_screen()].output.name() => {
+        Request::SetScale { output: Some(name), .. } if state.screen_named(&name).is_none() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
             json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
         }
         Request::SetScale { slow_frame_ms: Some(_), .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
-        Request::SetScale { scale, way, nudge, slow_frame_ms, .. } => {
+        Request::SetScale { scale, way, nudge, slow_frame_ms, output } => {
+            // (An unknown name was answered above.)
+            let screen = output.and_then(|n| state.screen_named(&n)).unwrap_or_else(|| state.main_screen());
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
                 // The way alone: the scale as it is.
-                None if way.is_some() => Some(state.scale(state.main_screen())),
-                Some(Value::String(s)) if s == "default" => state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
+                None if way.is_some() => Some(state.scale(screen)),
+                Some(Value::String(s)) if s == "default" => state.screens[screen].output.user_data().get::<crate::scale::Defaults>().map(|d| d.default),
                 Some(v) => v.as_f64(),
                 None => None,
             };
             // Nudged for the output's size: none, nothing to nudge for.
-            let px = crate::scale::mode_px(&state.screens[state.main_screen()].output);
+            let px = crate::scale::mode_px(&state.screens[screen].output);
             let want = want.ok_or_else(|| "scale is a number or \"default\"".to_string()).and_then(|s| match (nudge == Some(true), px) {
                 (false, _) => Ok(s),
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
                 (true, None) => Err("the output has no size to nudge for".to_string()),
             });
-            let set = want.and_then(|s| state.set_scale(state.main_screen(), s, way));
+            let set = want.and_then(|s| state.set_scale(screen, s, way));
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
             match set {
-                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
+                Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state, screen)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
@@ -1101,7 +1107,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.screens[state.main_screen()].frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames { output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start()}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }
@@ -1111,6 +1120,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestDrawTime { .. }
+            | Request::TestScreenAdd { .. }
             | Request::TestShadow { .. }
             | Request::TestLookup { .. }
             | Request::TestQuietOver
@@ -1133,8 +1143,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestClick { x, y, slow_frame_ms } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect(state.main_screen());
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             state.pointer_to(pos, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
@@ -1151,8 +1160,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
-            let out = state.output_rect(state.main_screen());
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             let states: &[ButtonState] = match which.as_str() {
                 "press" => &[ButtonState::Pressed],
                 "release" => &[ButtonState::Released],
@@ -1206,18 +1214,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestDrag { x, y, to_x, to_y } => {
             use smithay::backend::input::{ButtonState, InputTime};
             const BTN_LEFT: u32 = 0x110;
-            let out = state.output_rect(state.main_screen());
-            let clamp = |x: f64, y: f64| -> smithay::utils::Point<f64, smithay::utils::Logical> {
-                (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into()
-            };
-            state.pointer_to(clamp(x, y), InputTime::now());
+            state.pointer_to(state.in_screens((x, y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Pressed, InputTime::now());
-            state.pointer_to(clamp(to_x, to_y), InputTime::now());
+            state.pointer_to(state.in_screens((to_x, to_y).into()), InputTime::now());
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
         Request::TestMotion { x, y, dx, dy, time_us } => {
-            let out = state.output_rect(state.main_screen());
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
             let (x, y) = match (x, y, dx, dy) {
@@ -1228,7 +1231,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 _ => return (json!({"ok": false, "error": "x and y, or dx and dy (numbers within a million)"}), None),
             };
-            let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
+            let pos = state.in_screens((x, y).into());
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
             state.pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
@@ -1357,6 +1360,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such kind, or over its bound, or a state or text it does not take"}),
             }
         }
+        Request::TestScreenAdd { width, height, refresh, scale } => match state.add_screen(width, height, refresh.unwrap_or(60), scale.unwrap_or(1.0)) {
+            Ok(name) => json!({"ok": true, "output": name}),
+            Err(e) => json!({"ok": false, "error": e}),
+        },
         Request::TestDrawTime { ms, once } => {
             state.backend.set_draw_time(ms.min(1000), once == Some(true));
             json!({"ok": true})
@@ -1458,7 +1465,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture { rect } => {
+        Request::Picture { rect, output } => {
+            let screen = match named_screen(state, output.as_deref()) {
+                Ok(screen) => screen,
+                Err(e) => return (json!({"ok": false, "error": e}), None),
+            };
             let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
                 let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
                 let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
@@ -1471,7 +1482,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 (cw as u32, ch as u32, out)
             };
-            match state.picture(state.main_screen()).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
@@ -1535,20 +1546,28 @@ fn scrolling_report(state: &Comp) -> Value {
     })
 }
 
-fn scale_report(state: &Comp) -> Value {
-    let scale = state.scale(state.main_screen());
-    let mode = state.screens[state.main_screen()].output.current_mode();
-    let logical = state.output_rect(state.main_screen()).size;
-    let usable = state.usable_rect(state.main_screen());
-    let d = state.screens[state.main_screen()].output.user_data().get::<crate::scale::Defaults>();
+/// The screen a command names; unnamed, the main one.
+fn named_screen(state: &Comp, name: Option<&str>) -> Result<ScreenId, String> {
+    match name {
+        None => Ok(state.main_screen()),
+        Some(n) => state.screen_named(n).ok_or_else(|| format!("no output {n:?}")),
+    }
+}
+
+fn scale_report(state: &Comp, screen: ScreenId) -> Value {
+    let scale = state.scale(screen);
+    let mode = state.screens[screen].output.current_mode();
+    let logical = state.output_rect(screen).size;
+    let usable = state.usable_rect(screen);
+    let d = state.screens[screen].output.user_data().get::<crate::scale::Defaults>();
     json!({
-        "name": state.screens[state.main_screen()].output.name(),
+        "name": state.screens[screen].output.name(),
         "scale": scale,
         "scale_120": (scale * 120.0).round() as u32,
-        "whole": crate::scale::whole(state.draw_scale(state.main_screen())),
-        "way": state.scale_way(state.main_screen()).name(),
-        "way_note": state.scale_way_note(state.main_screen()),
-        "drawn_at": state.draw_scale(state.main_screen()),
+        "whole": crate::scale::whole(state.draw_scale(screen)),
+        "way": state.scale_way(screen).name(),
+        "way_note": state.scale_way_note(screen),
+        "drawn_at": state.draw_scale(screen),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),

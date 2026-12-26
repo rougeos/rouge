@@ -20,12 +20,13 @@ use smithay::{
         },
     },
     desktop::utils::OutputPresentationFeedback,
+    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Monotonic, Physical, Size, Time},
+    utils::{Monotonic, Physical, Size, Time, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -33,7 +34,7 @@ use crate::{
     card_times,
     scene_input,
     render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
-    screens::ScreenId,
+    screens::{SCREENS_MAX, ScreenId, ScreenState},
     state::Comp,
     udev::{ScreenRenderer, Udev},
 };
@@ -492,6 +493,50 @@ fn pixman_gfx() -> Result<HeadlessGfx, String> {
 }
 
 impl Comp {
+    /// Another headless screen, to the right of the last, tops aligned (the check's words). Its
+    /// name.
+    pub fn add_screen(&mut self, width: u32, height: u32, hz: u32, scale: f64) -> Result<String, String> {
+        let max = self.max_texture.max(64) as u32;
+        if !(64..=max.min(16384)).contains(&width) || !(64..=max.min(16384)).contains(&height) {
+            return Err(format!("a side is between 64 and {} pixels", max.min(16384)));
+        }
+        if !(10..=480).contains(&hz) {
+            return Err("refresh is between 10 and 480 Hz".into());
+        }
+        let size: Size<i32, Physical> = (width as i32, height as i32).into();
+        let s120 = crate::scale::to_120(scale).ok_or("not a scale")?;
+        let scale = s120 as f64 / 120.0;
+        if let Some(why) = crate::scale::logical_refused((size.w, size.h), scale, self.max_texture as i64) {
+            return Err(why);
+        }
+        let Some(id) = self.screens.free_id() else { return Err(format!("at most {SCREENS_MAX} screens")) };
+        let right = self.screens.ids().map(|s| self.output_rect(s)).map(|r| r.loc.x + r.size.w).max().unwrap_or(0);
+        let name = format!("HEADLESS-{}", id.number());
+        let unknown = || "Unknown".to_string();
+        let output = Output::new(name.clone(), PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: unknown(), model: unknown(), serial_number: unknown() });
+        let mode = Mode { size, refresh: hz as i32 * 1000 };
+        output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(scale)), Some((right, 0).into()));
+        let panel = crate::scale::Panel { px: (size.w, size.h), mm: None, internal: false };
+        let (default, why) = crate::scale::default_for(&panel);
+        output.user_data().insert_if_missing(|| crate::scale::Defaults { panel, default, why });
+        output.user_data().insert_if_missing(crate::scale::WayCell::default);
+        output.set_preferred(mode);
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let head = Head::new(&mut h.gfx, size, &output)?;
+        h.heads.push((id, head));
+        let _global = output.create_global::<Comp>(&self.dh);
+        self.space.map_output(&output, (right, 0));
+        let mut state = ScreenState::new(output, self.clock.now());
+        let corners = &self.screens[self.main_screen()].desktop_corners;
+        (state.desktop_corners.radius, state.desktop_corners.top_only) = (corners.radius, corners.top_only);
+        self.screens.add(id, state);
+        tracing::info!("a screen is added: {name}, {width}x{height} at {hz} Hz, scale {scale}, at {right},0");
+        self.layers_changed();
+        self.pointer_moved = true;
+        self.schedule_redraw();
+        Ok(name)
+    }
+
     /// Whether the screen is ours now: always, with none.
     pub fn is_in_front(&self) -> bool {
         match &self.backend {
