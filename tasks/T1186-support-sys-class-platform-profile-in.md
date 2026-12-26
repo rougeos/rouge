@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T13:31Z
-blocked: Waits for T1620, our own service for the power modes, which replaces the program this task was about. It closes when that one is in the image and works on the laptop.
+updated: 2026-12-26T20:41Z
+blocked: T1620, our own service for the power modes, is on main. This closes with the look on the laptop.
 ---
 
 ## Goal
@@ -95,3 +95,4 @@ Lean: 1
   - Clean room: written from the kernel's public documentation, the interface's public description and our own measurements, by somebody who has not read that program.
   - Until it is ready, the program of today stays in the image.
 - 2026-12-26T13:31Z blocked: Waits for T1620, our own service for the power modes, which replaces the program this task was about. It closes when that one is in the image and works on the laptop.
+- 2026-12-26T20:41Z blocked: T1620, our own service for the power modes, is on main. This closes with the look on the laptop.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T19:17Z
+updated: 2026-12-26T21:09Z
+blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.
 parent: T1558
 ---
 
@@ -101,3 +102,5 @@ It is the second stage of the installer's design (T1558), after the engine (T155
 - 2026-12-26T19:10Z Note codes listed in the interface, a stand-in service for the screens, sleep services held out of the stick's list. Committed locally, not pushed.
 - 2026-12-26T19:10Z The notes for the screens are listed in the interface, and the stand-in with made-up disks is written, read and tried by the coordinator (2c4d6d525, local). Kit and Apps have its command.
 - 2026-12-26T19:17Z Apps has gone through the stand-in with every disk and all seven endings, and it holds (T1758). Their screens match a state to its plan by the plan's id and never repeat Start by themselves.
+- 2026-12-26T20:44Z blocked: Built, read and accepted. It lands in the joint branch with the signature rule and the desktop's thirty-first build; no agent is on it now.
+- 2026-12-26T21:09Z blocked: The joint branch base/joint-6 (installer, signature rule, the desktop's thirty-second build) is in its full run, 52009046582.

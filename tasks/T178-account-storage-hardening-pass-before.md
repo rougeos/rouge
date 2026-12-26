@@ -5,7 +5,8 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T19:00Z
+updated: 2026-12-26T20:40Z
+blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
 ---
 
 ## Goal
@@ -121,3 +122,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T17:36Z Item 1 is on main: the partition's own bookkeeping has its room and keeps it (SV15). The first run on a real disk with data comes with the test PC's next image.
 - 2026-12-26T19:00Z First real run on the test PC. At its start the room was 1 of 5 GB: the signed-in account's file held the rest of the disk. After a sign-out gave the space back, a second run made all 5 GB within its ten seconds.
   - A disk that the installer writes gets its room at once; this one is older.
+- 2026-12-26T20:40Z blocked: What is left here (fewer writes of the disk's own records at once, and the remaining points) touches the same files as T1557, which is being repaired. It goes on after that has landed.
