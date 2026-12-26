@@ -15,7 +15,8 @@ interface com.rougeos.Sleep
 # to the bounds of SetTimes.
 method GetTimes() -> (battery: int, plugged: int, may_set: bool)
 
-# One time or both; the one not named stays as it is. From 180 to 86400; 0 for
+# One time or both; the one not named stays as it is (where the saved setting
+# cannot be used, it becomes the image's). From 180 to 86400; 0 for
 # plugged, not for battery. An administrator may (a member of wheel, outside a
 # sandbox).
 method SetTimes(battery: ?int, plugged: ?int) -> ()

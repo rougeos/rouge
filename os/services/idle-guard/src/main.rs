@@ -6,11 +6,12 @@
 //! 1. `/run/rouge/sleep/idle-after`: the desktop's wait, from the times and
 //!    whether the computer is on battery. Written again at SIGHUP (a charger
 //!    came or went) and when the times are set.
-//! 2. `Suspend`, once for logind's `IdleActionSec` without a break the desktop
+//! 2. A sleep, once for logind's `IdleActionSec` without a break the desktop
 //!    has said that nobody is there, with somebody at a graphical session and
-//!    nowhere else, and no inhibitor of idle or sleep held. With a time of
-//!    never, only where nobody has been there since the last wake. The record's
-//!    word for it, `idle` or `nobody`, is in `/run/rouge/sleep/why`.
+//!    nowhere else, and no inhibitor of idle or sleep held, weak ones counted.
+//!    With a time of never, only where nobody has been there since the last
+//!    wake. The record's word for it, `idle` or `nobody`, is in
+//!    `/run/rouge/sleep/why`.
 //!
 //! Whatever cannot be read: no sleep, and another look later.
 //!
@@ -34,7 +35,7 @@ use zbus::message::{Message, Type};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
-use rule::{Session, Times};
+use rule::{Session, Times, Wake};
 use varlink::Shared;
 
 const LOGIN: &str = "org.freedesktop.login1";
@@ -48,6 +49,10 @@ const SETTINGS: &str = "/var/lib/rouge/area/services/sleep";
 const DEFAULTS: &str = "/usr/lib/rouge/idle-times.d";
 const WAIT: &str = "/run/rouge/sleep/idle-after";
 const WHY: &str = "/run/rouge/sleep/why";
+/// How many sleeps have succeeded: the record's sign of one that failed.
+const SUCCESSES: &str = "/sys/power/suspend_stats/success";
+/// SuspendWithFlags: a weak inhibitor holds against root too.
+const CHECK_INHIBITORS: u64 = 1;
 
 /// Signals are gathered for this long from the first: a sign-in is several.
 const GATHER: Duration = Duration::from_millis(250);
@@ -127,22 +132,40 @@ fn ready() {
     }
 }
 
+fn successes() -> Option<u64> {
+    std::fs::read_to_string(SUCCESSES).ok()?.trim().parse().ok()
+}
+
+/// Twice as long each time, from 5 s to five minutes.
+fn backoff(tries: u32) -> u64 {
+    (5u64 << tries.min(6)).min(300) * 1_000_000
+}
+
 /// What the guard remembers between two looks. Times are monotonic.
 struct Guard {
     bus: Connection,
     shared: Arc<Shared>,
     /// Since when every look has found nothing against a sleep.
     quiet: Option<u64>,
-    /// The last wake, for the record's word.
-    wake: Option<u64>,
+    /// The last wake, while nobody has been there since.
+    wake: Option<Wake>,
+    /// When the sleep under way was heard of.
+    preparing: Option<u64>,
+    /// The sleeps that had succeeded at the last wake, or at the start.
+    successes: Option<u64>,
     line: String,
     times: Option<Times>,
     fault: Option<String>,
-    /// No order before this: after one, and after a failure.
-    not_before: u64,
-    failures: u32,
+    /// The sleep under way, or the last, is one this program ordered.
+    ours: bool,
     /// An order whose sleep has not begun.
     ordered: bool,
+    /// No order before this: after one, and after one that came to nothing.
+    held_until: u64,
+    tries: u32,
+    /// No look before this, after one that failed.
+    retry_at: u64,
+    misreads: u32,
 }
 
 impl Guard {
@@ -160,22 +183,43 @@ impl Guard {
             self.times = Some(times);
             self.shared.changed();
         }
+        // The sessions first and logind's own word last, the newest there is.
+        let sessions = sessions(&self.bus).await;
+        let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"))?;
         let mut manager = Properties::of(&self.bus, PATH, MANAGER).await?;
         let wait: u64 = manager.take("IdleActionUSec")?;
-        let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"));
         let line = times.wait(on_battery, wait);
         publish(Path::new(WAIT), &line)?;
         if line != self.line {
             self.line = line;
             self.quiet = None;
         }
+        let sessions = sessions?;
         let hint: bool = manager.take("IdleHint")?;
         let since: u64 = manager.take("IdleSinceHintMonotonic")?;
-        let blocked: String = manager.take("BlockInhibited")?;
+        let strong: String = manager.take("BlockInhibited")?;
+        let weak: String = manager.take("BlockWeakInhibited")?;
+        let preparing: bool = manager.take("PreparingForSleep")?;
+
+        // Somebody has been there since the wake. An inhibitor of idle makes
+        // the hint false by itself, and says nothing of anybody.
+        let idle_held = rule::holds(&strong, "idle") || rule::holds(&weak, "idle");
+        let touched = !hint && !idle_held && self.wake.is_some_and(|w| monotonic() > w.at + rule::SAID_AT_WAKE);
+        if rule::somebody_else(&sessions) || touched {
+            self.wake = None;
+        }
+
         let why = rule::why(since, self.wake);
         // Never is never by itself; a wake that nobody follows is another thing.
         let never = self.line == "never\n" && why != "nobody";
-        if !hint || wait == rule::NO_SLEEP || never || rule::blocked(&blocked) || rule::keeps_awake(&sessions(&self.bus).await?) {
+        let against = !hint
+            || preparing
+            || wait == rule::NO_SLEEP
+            || never
+            || rule::blocked(&strong)
+            || rule::blocked(&weak)
+            || rule::keeps_awake(&sessions);
+        if against {
             self.quiet = None;
             return Ok(None);
         }
@@ -183,90 +227,147 @@ impl Guard {
         Ok(Some((rule::due(since, quiet, wait), why)))
     }
 
-    fn failed(&mut self, what: &str) {
-        // Twice as long each time, to five minutes.
-        let seconds = (5u64 << self.failures.min(6)).min(300);
-        if self.failures == 0 {
+    /// An order that came to nothing.
+    fn came_to_nothing(&mut self, what: &str) {
+        if self.tries == 0 {
             eprintln!("rouge-idle-guard: no sleep: {what}");
         }
-        self.failures += 1;
-        self.not_before = monotonic() + seconds * 1_000_000;
+        self.held_until = monotonic() + backoff(self.tries);
+        self.tries += 1;
     }
 
-    async fn order(&mut self, why: &str) {
+    /// Orders the sleep, unless what has arrived meanwhile speaks against it.
+    async fn order(&mut self, why: &str, signals: &mut Signals) -> Result<()> {
+        let end = Instant::now() + GATHER;
+        let mut again = false;
+        while let Ok(Some(signal)) = tokio::time::timeout_at(end.min(Instant::now() + Duration::from_millis(20)), signals.next()).await {
+            again |= self.hear(&signal?);
+        }
+        if again {
+            return Ok(());
+        }
         if let Err(e) = publish(Path::new(WHY), why) {
             eprintln!("rouge-idle-guard: the record is not told why: {e}");
         }
-        match call(&self.bus, PATH, MANAGER, "Suspend", &false).await {
+        match call(&self.bus, PATH, MANAGER, "SuspendWithFlags", &CHECK_INHIBITORS).await {
             Ok(_) => {
+                self.ours = true;
                 self.ordered = true;
-                self.not_before = monotonic() + BEGINS.as_micros() as u64;
+                self.held_until = monotonic() + BEGINS.as_micros() as u64;
             }
             Err(e) => {
                 let _ = std::fs::remove_file(WHY);
-                self.failed(&e.to_string());
+                self.came_to_nothing(&e.to_string());
             }
         }
+        Ok(())
     }
 
     /// Reads everything, orders the sleep where it is due, and says when to
     /// look again without a signal.
-    async fn turn(&mut self) -> Option<u64> {
-        if self.ordered && monotonic() >= self.not_before {
+    async fn turn(&mut self, signals: &mut Signals) -> Result<Option<u64>> {
+        if self.ordered && monotonic() >= self.held_until {
             self.ordered = false;
+            self.ours = false;
             let _ = std::fs::remove_file(WHY);
-            self.failed("the sleep did not begin");
+            self.came_to_nothing("the sleep did not begin");
         }
-        match self.look().await {
+        let found = match self.look().await {
+            Ok(found) => found,
             Err(e) => {
                 // What cannot be read is against a sleep.
                 self.quiet = None;
-                if monotonic() >= self.not_before {
-                    self.failed(&e.to_string());
+                if monotonic() >= self.retry_at {
+                    if self.misreads == 0 {
+                        eprintln!("rouge-idle-guard: no sleep: {e}");
+                    }
+                    self.retry_at = monotonic() + backoff(self.misreads);
+                    self.misreads += 1;
                 }
-                Some(self.not_before)
+                return Ok(Some(self.retry_at));
             }
-            Ok(None) => {
-                if !self.ordered {
-                    self.failures = 0;
-                    self.not_before = 0;
-                }
-                self.ordered.then_some(self.not_before)
-            }
-            Ok(Some((at, why))) => {
-                let at = at.max(self.not_before);
-                if at > monotonic() {
-                    return Some(at);
-                }
-                self.order(why).await;
-                Some(self.not_before)
-            }
+        };
+        self.misreads = 0;
+        self.retry_at = 0;
+        let Some((at, why)) = found else {
+            return Ok(self.ordered.then_some(self.held_until));
+        };
+        let at = at.max(self.held_until);
+        if at > monotonic() {
+            return Ok(Some(at));
         }
+        self.order(why, signals).await?;
+        // At once again where nothing was ordered.
+        Ok(Some(self.held_until))
     }
 
-    fn hear(&mut self, signal: &Message) {
+    /// Takes in a signal. True where it speaks against ordering a sleep before
+    /// another look.
+    fn hear(&mut self, signal: &Message) -> bool {
         let header = signal.header();
         match header.member().map(|m| m.as_str()) {
-            Some("PrepareForSleep") => match signal.body().deserialize::<bool>() {
-                Ok(true) => self.ordered = false,
-                Ok(false) => {
-                    self.wake = Some(monotonic());
-                    self.quiet = None;
-                    self.ordered = false;
-                    self.failures = 0;
-                    self.not_before = 0;
-                    let _ = std::fs::remove_file(WHY);
+            Some("PrepareForSleep") => {
+                match signal.body().deserialize::<bool>() {
+                    Ok(true) => {
+                        self.preparing = Some(monotonic());
+                        if !std::mem::take(&mut self.ordered) {
+                            // Somebody else's sleep: no word of ours in it.
+                            self.ours = false;
+                            let _ = std::fs::remove_file(WHY);
+                        }
+                    }
+                    Ok(false) => self.woke(),
+                    Err(_) => {}
                 }
-                Err(_) => {}
-            },
-            // A new logind: the wait starts again.
+                true
+            }
+            // A new logind: the wait starts again, and no sleep is under way.
             Some("NameOwnerChanged") => {
                 if signal.body().deserialize::<(String, String, String)>().is_ok_and(|(.., new)| !new.is_empty()) {
                     self.quiet = None;
+                    self.preparing = None;
                 }
+                true
             }
-            _ => {}
+            // An interruption counts, also one that is over before the look.
+            Some("PropertiesChanged") => {
+                type Changed = (String, HashMap<String, OwnedValue>, Vec<String>);
+                let Ok((interface, mut changed, _)) = signal.body().deserialize::<Changed>() else {
+                    return false;
+                };
+                let hint = changed.remove("IdleHint").and_then(|v| bool::try_from(v).ok());
+                let mut held = |name| changed.remove(name).and_then(|v| String::try_from(v).ok()).is_some_and(|l| rule::blocked(&l));
+                let against = interface == MANAGER && (hint == Some(false) || held("BlockInhibited") | held("BlockWeakInhibited"));
+                if against {
+                    self.quiet = None;
+                }
+                against
+            }
+            // Somebody may have signed in: look again. Not against the wait, or a
+            // job every minute would keep a computer awake for good.
+            Some("SessionNew") => true,
+            _ => false,
         }
+    }
+
+    fn woke(&mut self) {
+        let now = monotonic();
+        let count = successes();
+        // As the record tells it: the count of sleeps that succeeded stands.
+        let failed = count.is_some() && count == self.successes;
+        self.successes = count;
+        self.quiet = None;
+        let _ = std::fs::remove_file(WHY);
+        let heard = self.preparing.take().unwrap_or(now);
+        if !failed {
+            self.wake = Some(Wake { from: heard, at: now });
+            self.tries = 0;
+            self.held_until = 0;
+        } else if self.ours {
+            self.came_to_nothing("the sleep failed");
+        }
+        self.ours = false;
+        self.ordered = false;
     }
 }
 
@@ -328,16 +429,21 @@ async fn run(listener: UnixListener) -> Result<()> {
         shared,
         quiet: None,
         wake: None,
+        preparing: None,
+        successes: successes(),
         line: String::new(),
         times: None,
         fault: None,
-        not_before: 0,
-        failures: 0,
+        ours: false,
         ordered: false,
+        held_until: 0,
+        tries: 0,
+        retry_at: 0,
+        misreads: 0,
     };
     let mut told = false;
     loop {
-        let next = guard.turn().await;
+        let next = guard.turn(&mut signals).await?;
         if !told {
             ready();
             told = true;

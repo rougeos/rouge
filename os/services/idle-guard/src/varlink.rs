@@ -106,6 +106,8 @@ impl Shared {
         };
         match state::save(&self.folder, rule::SETTING, old.with(new).file().as_bytes(), rule::SETTING_MAX) {
             Ok(()) => {
+                // Here, so that two settings in a row leave no watcher with the first.
+                self.changed();
                 self.set.notify_one();
                 Answer::Reply(r#"{"parameters":{}}"#.into())
             }

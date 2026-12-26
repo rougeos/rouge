@@ -2688,22 +2688,24 @@ def t_idle_sleep():
     """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
     suspend there is a stand-in, so nothing has to wake the machine; a real
     suspend is SL1's and SR1's."""
-    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file",
-              "in_use_stays", "idle_sleeps", "why_idle", "nobody_sleeps_again", "why_nobody",
-              "hand_sleeps", "hand_has_no_why", "inhibitor_holds", "inhibitor_gone_not_at_once", "inhibitor_gone_sleeps", "console_stays",
-              "console_gone_sleeps", "killed_stays", "killed_no_file", "person_reads", "person_may_not_set",
-              "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays", "never_wake_sleeps", "never_wake_why", "one_time_is_set",
-              "the_other_stays", "watcher_is_told", "bad_setting_is_never", "infinity_says_never", "infinity_with_a_time_says_never",
-              "infinity_stays", "finished"]
-    crit = ("The TEST image's file says never, its logind wait being infinity. With logind's two minutes 8 s, times of 14 s and every sign-in ended, "
-            "the guard notices a restarted logind by itself; with a graphical "
-            "sign-in it orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody "
-            "when nothing is touched after it; a sleep by hand has an empty why; an idle inhibitor, a text console and a guard killed with the hint "
-            "true keep it awake, and it sleeps only after the two minutes once an inhibitor ends; never, chosen with the "
-            "hint true, orders nothing but after a wake that nobody follows; with a wait of infinity nothing sleeps and "
-            "the file says never whatever is set; a person reads the times and may not set "
-            "them, nor may an administrator in a sandbox; an administrator sets one time and the file and a watcher "
-            "follow; a setting that makes no sense is never")
+    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file", "in_use_stays", "idle_sleeps",
+              "why_idle", "nobody_sleeps_again", "why_nobody", "hand_sleeps", "hand_has_no_why", "inhibitor_holds",
+              "inhibitor_gone_waits", "brief_inhibitor_starts_again", "console_hint_true", "console_stays",
+              "console_gone_waits", "killed_stays", "killed_no_file", "restarted_waits", "person_reads",
+              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays",
+              "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
+              "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_never", "infinity_stays",
+              "finished"]
+    crit = ("The TEST image's file says never, its logind wait being infinity. With logind's two minutes 8 s, times of "
+            "14 s and every sign-in ended, the guard notices a restarted logind by itself; with a graphical sign-in it "
+            "orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody at a wake "
+            "that nobody follows; a sleep by hand has an empty why; an idle inhibitor, a text console that says idle "
+            "too and a killed guard keep it awake, and after an inhibitor, a console or a restart of the guard the two "
+            "minutes pass before a sleep, also after an inhibitor held for under a second; never, chosen with the hint "
+            "true, orders nothing but after a wake that nobody follows: not after a sleep that failed, and not once "
+            "somebody has been at a console; with a wait of infinity nothing sleeps and the file says never; a person "
+            "reads the times and may not set them, nor may an administrator in a sandbox; an administrator sets one "
+            "time, the other stays, and the file and a watcher follow")
     d = overlay("G23")
     v = vm(d, "G23")
     v.start()

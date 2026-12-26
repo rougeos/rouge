@@ -36,14 +36,19 @@ fn who_keeps_the_computer_awake() {
 #[test]
 fn inhibitors_and_the_moment() {
     assert!(blocked("shutdown:sleep") && blocked("idle") && blocked("handle-lid-switch:idle"));
+    assert!(!somebody_else(&[]) && !somebody_else(&[graphical(), session("manager", "unspecified", "active", false)]));
+    assert!(somebody_else(&[graphical(), session("user", "tty", "active", false)]));
     assert!(!blocked("") && !blocked("shutdown:handle-lid-switch"));
     assert_eq!(due(10, 1, 5), 15, "logind's idle time began later");
     assert_eq!(due(10, 30, 5), 35, "something was against it until then");
     assert_eq!(due(10, 30, NO_SLEEP), NO_SLEEP);
-    assert_eq!(why(100_000_000, None), "idle");
-    assert_eq!(why(100_000_000, Some(100_000_000)), "nobody");
-    assert_eq!(why(5, Some(100_000_000)), "nobody", "said before the sleep");
-    assert_eq!(why(200_000_000, Some(100_000_000)), "idle");
+    let wake = Some(Wake { from: 100_000_000, at: 101_000_000 });
+    assert_eq!(why(101_000_000, None), "idle");
+    assert_eq!(why(101_000_000, wake), "nobody");
+    assert_eq!(why(96_000_000, wake), "nobody", "said as the computer woke");
+    assert_eq!(why(131_000_000, wake), "nobody");
+    assert_eq!(why(131_000_001, wake), "idle", "later than a wake's word");
+    assert_eq!(why(94_999_999, wake), "idle", "said long before the sleep");
 }
 
 struct Folder(std::path::PathBuf);
@@ -107,18 +112,22 @@ fn the_compositors_line() {
 #[test]
 fn battery_or_mains() {
     let d = Folder::new("power");
-    assert!(!on_battery(&d.0), "a desktop");
+    assert!(!on_battery(&d.0).unwrap(), "a desktop");
     d.write("hidpp/type", "Battery\n");
     d.write("hidpp/scope", "Device\n");
-    assert!(!on_battery(&d.0), "a mouse's battery");
+    assert!(!on_battery(&d.0).unwrap(), "a mouse's battery");
     d.write("BAT0/type", "Battery\n");
-    assert!(on_battery(&d.0));
+    assert!(on_battery(&d.0).unwrap());
     d.write("AC/type", "Mains\n");
     d.write("AC/online", "0\n");
-    assert!(on_battery(&d.0));
+    assert!(on_battery(&d.0).unwrap());
     d.write("ucsi/type", "USB\n");
     d.write("ucsi/online", "1\n");
-    assert!(!on_battery(&d.0));
+    assert!(!on_battery(&d.0).unwrap());
+    d.write("ucsi/scope", "Device\n");
+    assert!(on_battery(&d.0).unwrap(), "a device's supply of any kind");
+    fs::create_dir_all(d.0.join("broken/type")).unwrap();
+    assert!(on_battery(&d.0).is_err(), "what cannot be read is not guessed");
 }
 
 #[test]

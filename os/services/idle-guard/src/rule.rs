@@ -23,28 +23,33 @@ const NOBODY: [&str; 4] = ["background", "background-light", "manager", "manager
 /// are there.
 const SOMEBODY: [&str; 5] = ["user", "user-early", "user-early-light", "user-light", "greeter"];
 
-/// Unless somebody has a graphical session and nobody has another kind, the
-/// computer stays awake. A session that is closing has nobody at it; a class or
-/// a state that is not known here is somebody.
-pub fn keeps_awake(sessions: &[Session]) -> bool {
-    let mut graphical = false;
-    for s in sessions {
-        if s.state == "closing" || NOBODY.contains(&s.class.as_str()) {
-            continue;
-        }
+/// Somebody is there, by their sessions alone: at a console, from elsewhere, or
+/// at a session that is not known here. A session that is closing has nobody at
+/// it.
+pub fn somebody_else(sessions: &[Session]) -> bool {
+    sessions.iter().any(|s| {
         let known = SOMEBODY.contains(&s.class.as_str()) && ["online", "active"].contains(&s.state.as_str());
-        if !known || s.remote || !["wayland", "x11", "mir"].contains(&s.kind.as_str()) {
-            return true;
-        }
-        graphical = true;
-    }
-    !graphical
+        let graphical = ["wayland", "x11", "mir"].contains(&s.kind.as_str());
+        !(s.state == "closing" || NOBODY.contains(&s.class.as_str())) && (!known || s.remote || !graphical)
+    })
 }
 
-/// Whether logind's BlockInhibited forbids a sleep: somebody holds idle or
-/// sleep.
+/// Unless somebody has a graphical session and nobody has another kind, the
+/// computer stays awake.
+pub fn keeps_awake(sessions: &[Session]) -> bool {
+    let graphical = sessions.iter().any(|s| s.state != "closing" && !NOBODY.contains(&s.class.as_str()));
+    !graphical || somebody_else(sessions)
+}
+
+/// Whether a list of logind's inhibitors (BlockInhibited, BlockWeakInhibited)
+/// holds `what`.
+pub fn holds(list: &str, what: &str) -> bool {
+    list.split(':').any(|held| held == what)
+}
+
+/// Whether such a list forbids a sleep: somebody holds idle or sleep.
 pub fn blocked(list: &str) -> bool {
-    list.split(':').any(|what| what == "idle" || what == "sleep")
+    holds(list, "idle") || holds(list, "sleep")
 }
 
 /// When the sleep is due, on the monotonic clock in microseconds: logind's wait
@@ -57,11 +62,22 @@ pub fn due(since: u64, quiet: u64, wait: u64) -> u64 {
 /// logind's `IdleActionSec=infinity`: no sleep of any kind.
 pub const NO_SLEEP: u64 = u64::MAX;
 
+/// How long after a wake the desktop's "nobody there" is about that wake.
+pub const SAID_AT_WAKE: u64 = 30_000_000;
+
+/// A wake, on the monotonic clock: when its sleep was heard of, and itself.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub struct Wake {
+    pub from: u64,
+    pub at: u64,
+}
+
 /// The record's word for a sleep the guard orders: `nobody` where nobody has
-/// been there since the last wake (the desktop says "idle" again at a wake).
-pub fn why(since: u64, wake: Option<u64>) -> &'static str {
+/// been there since the last wake, which the desktop says at that wake.
+pub fn why(since: u64, wake: Option<Wake>) -> &'static str {
+    // Five seconds: the word may reach logind before the wake is heard here.
     match wake {
-        Some(wake) if since <= wake.saturating_add(15_000_000) => "nobody",
+        Some(w) if since.saturating_add(5_000_000) >= w.from && since <= w.at.saturating_add(SAID_AT_WAKE) => "nobody",
         _ => "idle",
     }
 }
@@ -210,19 +226,35 @@ impl Times {
 
 /// A battery of the computer's own and no mains or USB supply that is online:
 /// as the sleep record reads it (files/sleep/rouge-sleep-record). With no
-/// battery the computer is plugged in.
-pub fn on_battery(supplies: &Path) -> bool {
+/// battery the computer is plugged in. A file or a supply that is not there is
+/// nothing; any other failure to read is an error.
+pub fn on_battery(supplies: &Path) -> io::Result<bool> {
+    let entries = match fs::read_dir(supplies) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
     let (mut battery, mut online) = (false, false);
-    for dir in fs::read_dir(supplies).into_iter().flatten().flatten().map(|e| e.path()) {
-        let get = |f: &str| fs::read_to_string(dir.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
-        let kind = get("type");
+    for entry in entries {
+        let dir = entry?.path();
+        let get = |f: &str| match fs::read_to_string(dir.join(f)) {
+            Ok(text) => Ok(text.trim().to_string()),
+            // A supply that has just gone answers "no such device".
+            Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENODEV) => Ok(String::new()),
+            Err(e) => Err(e),
+        };
+        // A mouse's or a keyboard's.
+        if get("scope")? == "Device" {
+            continue;
+        }
+        let kind = get("type")?;
         if kind == "Mains" || kind.starts_with("USB") {
-            online |= get("online") == "1";
+            online |= get("online")? == "1";
         } else if kind == "Battery" {
-            battery |= get("scope") != "Device" && get("present") != "0";
+            battery |= get("present")? != "0";
         }
     }
-    battery && !online
+    Ok(battery && !online)
 }
 
 #[cfg(test)]

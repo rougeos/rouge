@@ -638,10 +638,20 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 
 - There is a graphical session and no other kind. A **text console** and a **remote sign-in** are somebody there. So is **no session at all**. A session class or state that is not known is somebody too; a service manager or a cron job is nobody.
 - logind says that every session is idle.
-- No inhibitor of `idle` or `sleep` is held.
+- No inhibitor of `idle` or `sleep` is held, a weak one too.
+- No sleep is already being prepared.
 - The desktop's wait is not `never`, or nobody has been there since the last wake: **after a wake that nobody follows it sleeps again after 2 minutes, always** (D430).
 
+**Nobody since the wake** ends as soon as somebody has been there: a console or a remote sign-in, or a hint that is false more than 30 s after the wake with no inhibitor to make it so. An inhibitor does not end it: a download after a wake that nobody followed is still nobody. A sleep that failed (the count of successful suspends stands) is no wake, and the waits between tries go on growing.
+
 Anything that cannot be read, or an order that logind refuses: no sleep, and another look later, each time twice as long, to 5 minutes.
+
+**Limits:**
+
+- A guard that starts again within two minutes of a wake with `never` stays awake.
+- Image times under 3 minutes are for tests only.
+- Where the saved setting cannot be used, setting one time gives the other the image's.
+- A key pressed in the same milliseconds as the order comes too late, as with logind's own idle action.
 
 **Off:** `IdleActionSec=infinity` is no sleep of any kind, after a wake either, and the desktop's file says `never` whatever the times are.
 
