@@ -25299,12 +25299,12 @@ def held_pictures(renderer, target, work):
             time.sleep(0.03)
         check(not bad, f"{renderer}: held: {what}" + (f": red at {bad}" if bad else ""))
 
-    def fresh():
+    def fresh(frame=""):
         p = Held(target, cenv, node)
         probes.append(p)
         # The pointer starts in the middle, where its arrow would be in what is read.
         ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
-        r = p("open 400 300 0000ff")
+        r = p(f"open 400 300 0000ff {frame}")
         check(r.startswith("ok"), f"{renderer}: held: a window of the card's pictures opens: {r}")
         w = wait_for(lambda: (v := held_window()) and v["mapped"] and v)
         assert w, "the window did not map"
@@ -25399,7 +25399,10 @@ def held_pictures(renderer, target, work):
 
         # A resize from the left, the pictures slower than the person's hand: the right edge stays
         # where it is. The client has acknowledged the last size when the picture before it is taken.
-        v = held_window()
+        p.close()
+        wait_for(lambda: held_window() is None)
+        p, v = fresh("framed")
+        check(v["decorated"], f"{renderer}: held: resize: the window has our frame, whose edges resize it")
         right = v["x"] + v["width"]
         height = v["height"]
         grab = (v["x"] - 2, v["y"] + height // 2)
