@@ -247,6 +247,10 @@ const TITLE_CHROME = { text: 32, numeric: 36 } as const;
 // The rows' inset above the first and below the last, in points: the Scroller's `py-2`, which
 // must say the same.
 const ROW_INSET = 8;
+// The table's key while a cell is edited, one its field takes first. A press focuses what takes keys:
+// with none, the press that ends the edit would leave nothing focused for a frame, and the selection
+// gray in it.
+const EDITING_KEYS = ["Escape"];
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
@@ -1151,7 +1155,7 @@ export function Table<T>(props: TableProps<T>) {
       forceState={forced.forceState}
       // While a cell is edited its field has the keys: a letter typed there selects no row. The same
       // for the controls of an empty table: it would take their Space.
-      keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
       // press takes it to another row, the table never was without it, and the selection keeps its
