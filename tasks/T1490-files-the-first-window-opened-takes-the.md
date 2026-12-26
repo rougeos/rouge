@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T14:00Z
+updated: 2026-12-26T14:07Z
 parent: T423
 ---
 
@@ -45,3 +45,9 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T14:00Z Both close orders, an unrelated late restore, stale controller writes, a failed launch and a racing placement claim passed. A v5 database kept its saved window and pending transfer through rollback and migration to v6.
   - Using Kit’s React reconciler and a generated native host, the first window carried the retired placement ID. The Open answer resolved to the root of that window even though its SQLite key differed.
 - 2026-12-26T14:00Z Kit confirms an empty initial restore does not rule out a later offer. First means no current window on an ordinary launch. Preserve dormant windows for now. T1678 tracks retiring obsolete rows once the framework can notify Files of restore requests.
+- 2026-12-26T14:02Z The seven-file run passed strict types and all placement checks. One navigation fixture matched the existing T1532 failure at navigation.test.mjs line 254, where Home was still current instead of Work. Replaying unchanged and leaving that fixture for its own task.
+- 2026-12-26T14:02Z The unchanged replay passed strict Files types and 228 checks across the seven suites. Another 22 Linux or native cases were skipped on the Mac. This confirms the generated first frame and acknowledgements. Verifying actual placement, display fitting and a full desktop restart still needs the desktop.
+- 2026-12-26T14:03Z Signed and verified 379739246 on local kit/t1490-placement from ab7de7994. Sent the isolated patch and replay for review. No push.
+  - A future desktop restore by placement ID must resolve that ID to the saved key. Unknown rows remain available, with retirement tracked under T1678. The physical checks remain open.
+- 2026-12-26T14:07Z Compared the placement migration against T1637, including the transaction guard for transfer writes. The saved row key stays distinct from the ID returned to the desktop. A later desktop request for that ID must resolve the saved key before opening.
+  - Testing with the T1532 fixture change at ed884997c in hosted arm64 run 51958783420. Check by 14:20 UTC. The physical position and size still depend on Kit.
