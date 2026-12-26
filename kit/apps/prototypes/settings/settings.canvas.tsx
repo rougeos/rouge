@@ -1,11 +1,10 @@
 // The Settings prototype on the canvas (T372): the three candidate organizations and the
-// reference, each a whole window with the test's verdict under it; search; the two ways to lay
-// out a pane; the area icons; and the first screens in the leading organization. The design is
+// reference, each a whole window with the test's verdict under it; search; the area icons; and the first screens in the leading organization. The design is
 // in AREAS.md beside this file.
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Icon } from "@rouge-kit/components";
+import { Icon, Section } from "@rouge-kit/components";
 import type { FC } from "react";
 import { SETTINGS, THINGS, type Hue } from "./catalog.ts";
 import { STRUCTURES, type StructureId } from "./structures.ts";
@@ -14,8 +13,6 @@ import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
 import { COMPUTER, useSystem, type AppUpdatesState } from "./useSystem.ts";
 import { useSettingValues } from "./useSettingValues.ts";
 import { AreaTile } from "./areaTile.tsx";
-import { FormGroup } from "./formGroup.tsx";
-import { PaneLookContext } from "./paneLook.ts";
 import { SettingRow } from "./settingRow.tsx";
 import { Settings } from "./settings.tsx";
 
@@ -163,7 +160,7 @@ const SIZE: [number, number] = [1028, 840];
 const OPTIONS = { group: GROUP, size: SIZE, padding: 24, background: "sunken" } as const;
 
 export const Rooms = entry("Settings: one subject an area", () => (
-  <Candidate id="rooms" note="Leading candidate. Fourteen areas, one subject each, in five short groups; what shares an area follows three reviewers who sorted the settings without having seen ours. An area shows its settings on one page wherever they fit. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
+  <Candidate id="rooms" note="Leading candidate. Your own account first, then seventeen areas, one subject each, named with one word wherever one says it all. An area shows its settings on one page wherever they fit. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
 ), OPTIONS);
 
 export const Home = entry("Settings: home first", () => (
@@ -178,16 +175,6 @@ export const Reference = entry("Settings: as macOS does it (reference)", () => (
   <Candidate id="reference" note="The reference to beat, not a candidate: macOS's own organization (its pane names, General's sub-pages) filled with our settings, so the test compares organizations, not contents." />
 ), OPTIONS);
 
-export const AreaLines = entry("Settings: the sidebar's second line (compare)", () => (
-  <Page>
-    <Apart>
-      <Labelled><Caption>Names only (the lead)</Caption><Settings structure="rooms" initialPlace={{ area: "storage" }} width={880} height={780} testID="settings-names" /></Labelled>
-      <Labelled><Caption>With a second line</Caption><Settings structure="rooms" initialPlace={{ area: "storage" }} hasAreaLines width={880} height={780} testID="settings-lines" /></Labelled>
-    </Apart>
-    <Note $width="apart">Three reviewers who had not seen the design said where they would look for 66 things, from the sidebar alone. The first look was right for 64, 64 and 65 of them with names only, and for 64, 64 and 64 with the second line; with names only they were less often sure (24, 21 and 20 times leaning or guessing, against 14, 15 and 13). With the line, the sidebar needs a window about 740 points tall; with names only, about 540.</Note>
-  </Page>
-), { group: GROUP, size: [1904, 920], padding: 24, background: "sunken" });
-
 export const Search = entry("Settings: search", () => (
   <Page>
     <Apart>
@@ -197,22 +184,6 @@ export const Search = entry("Settings: search", () => (
     <Note $width="apart">Every setting is found by its name, by its other words (synonyms, other systems' names, the task in a person's words) and by its area's name; each key filters at once (a scan of about 150 settings takes well under a millisecond). A result says where the setting lives in this organization; a switch turns in the result itself; anything else opens its pane with the setting marked.</Note>
   </Page>
 ), { group: GROUP, size: [1904, 680], padding: 24, background: "sunken" });
-
-export const Panes = entry("Settings: pane layout (compare)", () => (
-  <Page>
-    <Apart>
-      <Labelled><Caption>Panels: grouped rows, descriptions under the label</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "updates" }} width={880} height={720} testID="settings-panels" />
-      </Labelled>
-      <Labelled><Caption>Form: a label column, descriptions under the control</Caption>
-        <PaneLookContext.Provider value="form">
-          <Settings structure="rooms" initialPlace={{ area: "updates" }} width={880} height={720} testID="settings-form" />
-        </PaneLookContext.Provider>
-      </Labelled>
-    </Apart>
-    <Note $width="apart">How a pane lays out its settings. Panels (the lead): each group on a rounded panel, a row's description under its label, the control at the end. Form: the classic form, labels in a column ending against their controls, no panels. Destructive actions (Erase, Reset, Uninstall) stand apart at a pane's end, in the danger color, and ask in a dialog with large controls.</Note>
-  </Page>
-), { group: GROUP, size: [1904, 860], padding: 24, background: "sunken" });
 
 export const Icons = entry("Settings: area icons (compare)", () => (
   <Page>
@@ -235,25 +206,29 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
   </Page>
 ), OPTIONS);
 
-export const WifiNetwork = screen("Wi-Fi & Network", "network", "Every way onto a network on one page: Wi-Fi and the networks in range, the known ones, VPN and private networks, shared folders, the cable and the proxy.");
-export const BluetoothPrinters = screen("Bluetooth & Printers", "devices", "What is paired with or plugged into this computer, each with its one way to add another.");
+export const YourAccount = screen("Your Account", "you", "You: your name and picture, your password, and how you sign in. The sidebar's first row, as on a Mac.");
+export const Accounts = screen("Accounts", "accounts", "The online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
+export const Network = screen("Network", "network", "Every way onto a network on one page: Wi-Fi and the networks in range, the known ones, VPN and private networks, shared folders, the cable and the proxy.");
+export const Devices = screen("Devices", "devices", "What is paired with or plugged into this computer, each with its one way to add another.");
 export const Screen = screen("Screen", "screen", "The display itself: its size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); the text's size beside it; brightness, with one switch that lets the screen and the keyboard's light follow the room (T601), absent where the light cannot be read; warmer colors at night. Turning off is one row away, with sleep.");
-export const DesktopAppearance = screen("Desktop & Appearance", "look", "How it looks: light or dark, the accent, the wallpaper, then the Dock, windows and screen corners.");
-export const SoundNotifications = screen("Sound & Notifications", "sound", "The volume and where sound goes first; the microphone; Do Not Disturb and each app's notifications.");
+export const Appearance = screen("Appearance", "look", "How it looks: light or dark, the accent, the wallpaper, then the Dock, windows and screen corners. The text's size is one row away, on Screen.");
+export const Sound = screen("Sound", "sound", "The volume and where sound goes first, then the microphone and the alerts.");
+export const Notifications = screen("Notifications", "notifications", "Do Not Disturb, then each app's notifications.");
 export const KeyboardMouse = screen("Keyboard & Mouse", "input", "The keyboard first, with the shortcut key (Command, Control, or by keyboard: T094) at its top; then the trackpad and the mouse, each with its own speed and scroll direction.");
 export const LanguageTime = screen("Language & Time", "language", "Language, region and time zone first; formats and the clock under them.");
-export const AppsAgents = screen("Apps & Agents", "apps", "Each app, what opens at sign-in or runs in the background, the default apps; then what agents can reach and their tools.");
-export const PrivacySecurity = screen("Privacy & Security", "privacy", "What apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, the encryption of your files, saved passwords, and whether the system is as it was made. The password and the screen lock live in You & Accounts, one row away.");
+export const Apps = screen("Apps", "apps", "Each app, what opens at sign-in or runs in the background, the default apps, and updating apps by themselves.");
+export const Agents = screen("Agents", "agents", "What agents can reach, whether their changes wait for you, and their tools.");
+export const Privacy = screen("Privacy", "privacy", "What apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, the encryption of your files, saved passwords, and whether the system is as it was made. The password and the screen lock live in Your Account, one row away.");
 export const AppDetail = entry("Settings: an app's page", () => (
   <Page>
     <Settings structure="rooms" initialPlace={{ area: "apps", app: "calls" }} testID="settings-app" />
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
-export const UpdatesAbout = screen("Updates & About", "updates", "The system: its update, going back to the previous version (D185), the channel, apps' updates; then this computer's version and name, and starting over, one row away. Here with an update ready.", NEEDS_A_LOOK);
-export const StorageBackup = screen("Storage & Backup", "storage", "Your files and where they are kept: the space left, then the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup. Here with a backup that did not finish.", NEEDS_A_LOOK);
-export const BatteryPower = screen("Battery & Power", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then turning the screen off and sleep, together.");
+export const SystemUpdates = screen("System & Updates", "updates", "The system: its update, going back to the previous version (D185), the channel; then this computer, its version and its name; starting over is one row away. Here with an update ready.", NEEDS_A_LOOK);
+export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, then the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup. Here with a backup that did not finish.", NEEDS_A_LOOK);
+export const Battery = screen("Battery", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then turning the screen off and sleep, together.");
+export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving. The text's size is one row away, on Screen.");
 
 // The battery's room in every organization, and its states.
 const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryLastSleep: undefined, batteryWattHours: undefined }));
@@ -265,8 +240,8 @@ const TALL = 1320;
 export const BatteryEverywhere = entry("Settings: battery in each organization", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>One subject an area: Battery & Power</Caption><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-rooms" /></Labelled>
-      <Labelled><Caption>Home first: Battery & Power, one step in</Caption><Settings structure="home" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-home" /></Labelled>
+      <Labelled><Caption>One subject an area: Battery</Caption><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-rooms" /></Labelled>
+      <Labelled><Caption>Home first: Battery, one step in</Caption><Settings structure="home" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-home" /></Labelled>
     </Apart>
     <Apart>
       <Labelled><Caption>By what you want to do: Battery & Storage</Caption><Settings structure="intents" initialPlace={{ area: "power" }} width={W} height={H} testID="settings-battery-intents" /></Labelled>
@@ -286,10 +261,10 @@ export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a
         <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.range": "days" }} width={W} height={TALL} testID="settings-battery-days" />
       </Labelled>
     </Apart>
-    <Labelled><Caption>A desktop, with no battery: the area is Power & Sleep</Caption>
+    <Labelled><Caption>A desktop, with no battery: the area is Power</Caption>
       <Fakes fakes={DESKTOP}><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-desktop" /></Fakes>
     </Labelled>
-    <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the area is named for what is left (Power & Sleep), and the power mode and sleep stay. ${FAKE}`}</Note>
+    <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the area is named for what is left (Power), and the power mode and sleep stay. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 2180], padding: 24, background: "sunken" });
 
@@ -304,7 +279,7 @@ const missing = (title: string, height: number, fakes: readonly Fake[], note: st
 ), { group: GROUP, size: [1028, height + 160], padding: 24, background: "sunken" });
 
 export const BatteryNone = missing("battery missing: no battery", 680, DESKTOP,
-  "A computer with no battery: nothing about the battery is there, not even an empty graph. The area is Power & Sleep, with the power mode and sleep.");
+  "A computer with no battery: nothing about the battery is there, not even an empty graph. The area is Power, with the power mode and sleep.");
 export const BatteryNoHistory = missing("battery missing: no history yet", 760, [NOTHING_RECORDED],
   "The first day: the live level is shown, and one line in the graph's place says it fills as the computer is used. The list of what used the battery comes with the record, and the last full charge once there has been one.");
 export const BatteryNoHealth = missing("battery missing: no health figure", 1340, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],
@@ -366,9 +341,9 @@ const AppUpdatesAlone: FC<{ readonly isOn: boolean; readonly testID: string }> =
   const { isOn, testID } = props;
   const { values, setValue } = useSettingValues({ "updates.apps": isOn });
   return (
-    <FormGroup title={undefined} footnote={undefined} testID={testID}>
-      {APP_UPDATES.map((s, i) => <SettingRow key={s.id} setting={s} values={values} isFirst={i === 0} isMarked={false} testID={`${testID}-${s.id}`} onChange={setValue} onOpenApp={() => {}} />)}
-    </FormGroup>
+    <Section testID={testID}>
+      {APP_UPDATES.map((s) => <SettingRow key={s.id} setting={s} values={values} isMarked={false} testID={`${testID}-${s.id}`} onChange={setValue} onOpenApp={() => {}} />)}
+    </Section>
   );
 };
 
@@ -384,8 +359,8 @@ const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly i
 export const AppUpdates = entry("Settings: updating apps automatically", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>As it usually is, on the Updates page</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "updates", thing: "updates" }} width={W} height={H} testID="settings-app-updates" />
+      <Labelled><Caption>As it usually is, at the end of Apps</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "apps" }} width={W} height={1100} testID="settings-app-updates" />
       </Labelled>
       <States>
         {APP_UPDATES_STATES.map(({ state, isOn, caption }) => (
@@ -395,6 +370,6 @@ export const AppUpdates = entry("Settings: updating apps automatically", () => (
         ))}
       </States>
     </Apart>
-    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice; it is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. The system's own updates are the separate switch at the top of the page. ${FAKE}`}</Note>
+    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice; it is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. It is with the apps, where every reviewer looked for it; the system's own updates are the separate switch in System & Updates. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 1140], padding: 24, background: "window" });

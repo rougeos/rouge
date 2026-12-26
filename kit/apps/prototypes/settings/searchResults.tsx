@@ -164,7 +164,7 @@ export const SearchResults: FC<SearchResultsProps> = props => {
               <Where>{whereOf(setting.id)}</Where>
             </Texts>
             <End role="none">
-              {canTurnInResult(setting, values, system) ? <Switch label={setting.title} isChecked={value === true} size="small" testID={`${testID}-${setting.id}-switch`} onChange={(v) => onChange(setting.id, v)} /> : null}
+              {canTurnInResult(setting, values, system) ? <Switch label={setting.title} isChecked={value === true} testID={`${testID}-${setting.id}-switch`} onChange={(v) => onChange(setting.id, v)} /> : null}
               {control.kind === "select" || control.kind === "segmented" ? <Value>{String(value)}</Value> : null}
               {control.kind === "info" || control.kind === "link" ? <Value>{control.value}</Value> : null}
               {!canTurnInResult(setting, values, system) ? <Icon icon={chevronRight} size={14} /> : null}

@@ -4,13 +4,11 @@
 // value that is only shown, or a control of its own (customSetting.tsx).
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { chevronRight } from "@rouge-kit/icons";
-import { Button, Dialog, Icon, Pressable, Row, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
+import { Button, Dialog, Pressable, Row, SectionRow, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { AppUpdatesRow } from "./appUpdatesRow.tsx";
 import { CustomSetting } from "./customSetting.tsx";
-import { FormRow } from "./formRow.tsx";
 import { appUpdatesNow, canChange } from "./shown.ts";
 import { strings } from "./strings.ts";
 import { useSystem } from "./useSystem.ts";
@@ -22,7 +20,6 @@ import { useSystem } from "./useSystem.ts";
 interface SettingRowProps {
   readonly setting: Setting;
   readonly values: ReadonlyMap<string, SettingValue>;
-  readonly isFirst: boolean;
   readonly isMarked: boolean;
   readonly testID: string;
   readonly onChange: (id: string, value: SettingValue) => void;
@@ -46,20 +43,6 @@ const End = tiwi.text`
   text-[12px]
   text-secondary
   shrink-0
-`;
-
-const Value = tiwi(Row)`
-  items-center
-  gap-1
-`;
-
-const ValueText = tiwi.text`
-  text-xs
-  text-secondary
-`;
-
-const Chevron = tiwi.view`
-  text-tertiary
 `;
 
 // A destructive action's button (LOCAL, for T279: "the destructive button"): the base button's
@@ -93,7 +76,7 @@ const CONFIRM: Record<string, { readonly title: string; readonly body: string; r
 };
 
 export const SettingRow: FC<SettingRowProps> = props => {
-  const { setting, values, isFirst, isMarked, testID, onChange, onOpenApp } = props;
+  const { setting, values, isMarked, testID, onChange, onOpenApp } = props;
   const system = useSystem();
   const [isAsking, setIsAsking] = useState(false);
   const control = setting.control;
@@ -102,28 +85,37 @@ export const SettingRow: FC<SettingRowProps> = props => {
   const confirm = CONFIRM[setting.id.split("@")[0]!];
 
   if (control.kind === "custom") {
-    return <CustomSetting setting={setting} values={values} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} onOpenApp={onOpenApp} />;
+    return <CustomSetting setting={setting} values={values} isMarked={isMarked} testID={testID} onChange={onChange} onOpenApp={onOpenApp} />;
   }
   if (setting.id === "updates.apps") {
-    return <AppUpdatesRow setting={setting} isOn={value === true} state={appUpdatesNow(values, system)} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} />;
+    return <AppUpdatesRow setting={setting} isOn={value === true} state={appUpdatesNow(values, system)} isMarked={isMarked} testID={testID} onChange={onChange} />;
   }
 
+  // A row that goes a step in presses as a whole; its page is not drawn in the prototype.
+  if (control.kind === "link") {
+    return <SectionRow label={setting.title} detail={setting.description} value={control.value !== "" ? control.value : undefined} isMarked={isMarked} testID={testID} onPress={() => {}} />;
+  }
+  if (control.kind === "info") {
+    return <SectionRow label={setting.title} detail={setting.description} value={control.value} isMarked={isMarked} testID={testID} />;
+  }
+  const isWaiting = !canChange(setting, values, system);
+
   return (
-    <FormRow label={setting.title} description={setting.description} isFirst={isFirst} isMarked={isMarked} testID={testID}>
+    <SectionRow label={setting.title} detail={setting.description} isDisabled={isWaiting} isLabelOfControl={control.kind !== "button"} isMarked={isMarked} testID={testID}>
       {control.kind === "switch" ? (
-        <Switch label={setting.title} isChecked={value === true} isDisabled={!canChange(setting, values, system)} size="small" testID={`${testID}-switch`} onChange={(v) => onChange(setting.id, v)} />
+        <Switch label={setting.title} isChecked={value === true} isDisabled={isWaiting} testID={`${testID}-switch`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
       {control.kind === "select" ? (
-        <Select label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} size="small" testID={`${testID}-select`} onChange={(v) => onChange(setting.id, v)} />
+        <Select label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} testID={`${testID}-select`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
       {control.kind === "segmented" ? (
-        <SegmentedControl label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} size="small" testID={`${testID}-segments`} onChange={(v) => onChange(setting.id, v)} />
+        <SegmentedControl label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} testID={`${testID}-segments`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
       {control.kind === "slider" ? (
         <SliderRow role="none">
           <End>{control.ends[0]}</End>
           <SliderBox role="none">
-            <Slider label={setting.title} value={Number(value)} min={0} max={1} size="small" testID={`${testID}-slider`} onChange={(v) => onChange(setting.id, v)} />
+            <Slider label={setting.title} value={Number(value)} min={0} max={1} testID={`${testID}-slider`} onChange={(v) => onChange(setting.id, v)} />
           </SliderBox>
           <End>{control.ends[1]}</End>
         </SliderRow>
@@ -133,18 +125,11 @@ export const SettingRow: FC<SettingRowProps> = props => {
           <DangerText>{control.label}</DangerText>
         </DangerButton>
       ) : null}
-      {control.kind === "button" && !control.isDestructive ? <Button size="small" testID={`${testID}-button`}>{control.label}</Button> : null}
-      {control.kind === "link" ? (
-        <Value role="none">
-          {control.value !== "" ? <ValueText>{control.value}</ValueText> : null}
-          <Chevron role="none"><Icon icon={chevronRight} size={14} /></Chevron>
-        </Value>
-      ) : null}
-      {control.kind === "info" ? <ValueText>{control.value}</ValueText> : null}
+      {control.kind === "button" && !control.isDestructive ? <Button testID={`${testID}-button`}>{control.label}</Button> : null}
       {isAsking && confirm != null ? (
         <Dialog title={confirm.title} description={confirm.body} confirmLabel={confirm.confirm} cancelLabel={strings.cancel} isDestructive testID={`${testID}-dialog`}
           onConfirm={() => setIsAsking(false)} onCancel={() => setIsAsking(false)} />
       ) : null}
-    </FormRow>
+    </SectionRow>
   );
 };

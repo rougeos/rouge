@@ -5,11 +5,10 @@
 // field above it and turns the page into results (settings.tsx).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column } from "@rouge-kit/components";
+import { Column, Section } from "@rouge-kit/components";
 import { placedOf } from "./catalog.ts";
 import { contentsOf, areasOf, type Structure } from "./structures.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { FormGroup } from "./formGroup.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
@@ -40,13 +39,6 @@ const Layout = tiwi(Column)`
   pb-8
 `;
 
-
-
-
-
-
-
-
 //
 // Component.
 //
@@ -57,21 +49,21 @@ export const HomePage: FC<HomePageProps> = props => {
 
   return (
     <Layout role="group" aria-label={strings.home} testID={testID}>
-      <FormGroup title={strings.everyday} footnote={undefined} testID={`${testID}-daily`}>
-        {home.daily.map((id, i) => (
-          <SettingRow key={id} setting={placedOf(id).setting} values={values} isFirst={i === 0} isMarked={false} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
+      <Section title={strings.everyday} testID={`${testID}-daily`}>
+        {home.daily.map((id) => (
+          <SettingRow key={id} setting={placedOf(id).setting} values={values} isMarked={false} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
         ))}
-      </FormGroup>
-      <FormGroup title={strings.needsALook} footnote={undefined} testID={`${testID}-attention`}>
-        {home.attention.map((id, i) => (
-          <SettingRow key={id} setting={placedOf(id).setting} values={values} isFirst={i === 0} isMarked={false} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
+      </Section>
+      <Section title={strings.needsALook} testID={`${testID}-attention`}>
+        {home.attention.map((id) => (
+          <SettingRow key={id} setting={placedOf(id).setting} values={values} isMarked={false} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
         ))}
-      </FormGroup>
-      <FormGroup title={strings.everything} footnote={undefined} testID={`${testID}-areas`}>
+      </Section>
+      <Section title={strings.everything} testID={`${testID}-areas`}>
         <ItemRows testID={`${testID}-area`} onOpen={onOpenArea} items={areasOf(structure).map((area) => ({
           id: area.id, title: area.title, detail: contentsOf(area), tile: { icon: area.icon, hue: area.hue }, goesIn: true,
         }))} />
-      </FormGroup>
+      </Section>
     </Layout>
   );
 };

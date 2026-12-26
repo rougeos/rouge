@@ -113,7 +113,7 @@ export const BatteryHistory: FC<BatteryHistoryProps> = props => {
     <Layout role="group" aria-label={strings.batteryOverTime} testID={testID}>
       <Head role="none">
         <Title role="heading">{range === "day" ? strings.batteryLevel : strings.batteryUsedDaily}</Title>
-        <SegmentedControl label={strings.batteryRange} size="small" value={range} testID={`${testID}-range`}
+        <SegmentedControl label={strings.batteryRange} value={range} testID={`${testID}-range`}
           onChange={(v) => { onChange("battery.range", v); select(undefined); }}
           options={[{ value: "day", label: strings.last24Hours }, { value: "days", label: strings.last10Days }]} />
       </Head>

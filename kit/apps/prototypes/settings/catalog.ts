@@ -348,15 +348,11 @@ export const THINGS: readonly Thing[] = [
         { id: "updates.status", title: "System", control: custom, also: ["check for updates", "software update", "new version", "install update", "upgrade"] },
         { id: "updates.auto", title: "Install Updates Automatically", description: "Downloaded in the background; the new version starts when the computer next restarts.", control: on() },
       ] },
-      { title: "The Previous Version", items: [
+      { items: [
         { id: "updates.previous", title: "Go Back", control: custom, also: ["rollback", "downgrade", "previous version", "undo update", "bad update", "revert"] },
       ] },
-      { title: "Channel", footnote: "Beta versions come earlier and may have problems. Only an administrator can change the channel.", items: [
+      { footnote: "Beta versions come earlier and may have problems. Only an administrator can change the channel.", items: [
         { id: "updates.channel", title: "Updates Channel", control: select("Stable", ["Stable", "Beta"]), also: ["beta", "insider", "preview", "testing"] },
-      ] },
-      { title: "Apps", items: [
-        { id: "updates.apps", title: "Update Apps Automatically", description: "Includes the App Store. Open apps use the new version the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
-        { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
       ] },
     ],
   },
@@ -378,10 +374,14 @@ export const THINGS: readonly Thing[] = [
         { id: "apps.mail", title: "Mail", control: select("Mail", ["Mail", "Thunderbird"]), also: ["default mail app"] },
         { id: "apps.pdf", title: "PDF Documents", control: select("Preview", ["Preview", "Browser"]), also: ["open with", "file association", "default app", "pdf"] },
       ] },
+      { title: "Updates", items: [
+        { id: "updates.apps", title: "Update Apps Automatically", description: "Includes the App Store. Open apps use the new version the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
+        { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
+      ] },
     ],
   },
   {
-    id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", summary: "Camera: 2 apps", essentials: 2, also: ["permissions", "security"],
+    id: "privacy", title: "Privacy", icon: handGlyph, hue: "blue", summary: "Camera: 2 apps", essentials: 2, also: ["permissions", "security"],
     groups: [
       { title: "What Apps Can Use", items: [
         { id: "privacy.kinds", title: "By Kind", control: custom, also: ["camera", "microphone", "screen recording", "location", "which app uses camera", "permissions", "app permissions"] },
@@ -479,12 +479,10 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "about", title: "About This Computer", icon: info, hue: "silver", summary: "Version 1.4", essentials: 2, also: ["system information", "specs"],
+    id: "about", title: "About This Computer", icon: info, hue: "silver", summary: "Version 1.4", essentials: 1, also: ["system information", "specs"],
     groups: [
       { items: [
         { id: "about.summary", title: "This Computer", control: custom, also: ["what computer", "model", "specs", "memory", "processor"] },
-      ] },
-      { items: [
         { id: "about.name", title: "Name", control: link("Home Laptop"), also: ["computer name", "hostname", "rename computer"] },
         { id: "about.version", title: "Version", control: infoValue("1.4 (2026.12.18)"), also: ["os version", "what version"] },
         { id: "about.serial", title: "Serial Number", control: infoValue("C02F81XYZ") },

@@ -3,11 +3,12 @@
 // is drawn by the same page, as an area of that one thing.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column } from "@rouge-kit/components";
+import { Column, Section } from "@rouge-kit/components";
 import { thingOf } from "./catalog.ts";
-import type { Area } from "./structures.ts";
+import type { Area, Block } from "./structures.ts";
+import { strings } from "./strings.ts";
+import { useBatteryStatus } from "./useBatteryStatus.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { FormGroup } from "./formGroup.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { ThingSection } from "./thingSection.tsx";
 
@@ -45,8 +46,15 @@ const Layout = tiwi(Column)`
 
 export const RoomPage: FC<RoomPageProps> = props => {
   const { area, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
+  const battery = useBatteryStatus();
   const shown = area.blocks.filter((b) => b.show !== "link");
   const links = area.blocks.filter((b) => b.show === "link");
+  // A page of several things names each, but not the one the page itself is named for.
+  const headingOf = (block: Block) => {
+    const thing = thingOf(block.thing);
+    const title = block.title ?? (thing.id === "battery" && battery.status === "noBattery" ? strings.noBattery : thing.title);
+    return shown.length > 1 && title !== area.title ? title : undefined;
+  };
 
   return (
     <Layout role="group" aria-label={area.title} testID={testID}>
@@ -55,7 +63,7 @@ export const RoomPage: FC<RoomPageProps> = props => {
           key={block.thing}
           thing={thingOf(block.thing)}
           isWhole={block.show === "full"}
-          hasHeading={shown.length > 1}
+          heading={headingOf(block)}
           values={values}
           markedId={markedId}
           testID={`${testID}-${block.thing}`}
@@ -65,12 +73,12 @@ export const RoomPage: FC<RoomPageProps> = props => {
         />
       ))}
       {links.length > 0 ? (
-        <FormGroup title={undefined} footnote={undefined} testID={`${testID}-links`}>
+        <Section testID={`${testID}-links`}>
           <ItemRows testID={`${testID}-links-list`} onOpen={onOpenThing} items={links.map((b) => {
             const t = thingOf(b.thing);
             return { id: t.id, title: b.title ?? t.title, detail: t.summary, tile: { icon: t.icon, hue: t.hue }, goesIn: true };
           })} />
-        </FormGroup>
+        </Section>
       ) : null}
     </Layout>
   );

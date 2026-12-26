@@ -4,8 +4,7 @@
 // row; with neither, the page leaves the whole part out (shown.ts).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row } from "@rouge-kit/components";
-import { FormRow } from "./formRow.tsx";
+import { Row, SectionRow, SectionRows } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
 
 //
@@ -16,6 +15,7 @@ interface BatteryHealthProps {
   readonly capacity: number | undefined;
   readonly cycles: number | undefined;
   readonly wattHours: string | undefined;
+  readonly isMarked: boolean;
   readonly testID: string;
 }
 
@@ -23,17 +23,9 @@ interface BatteryHealthProps {
 // Style.
 //
 
-const Layout = tiwi(Column)`
-  w-full
-`;
-
 const Value = tiwi.text`
   text-xs
   text-secondary
-
-  ${{
-    warning: "text-danger",
-  }}
 `;
 
 const Meter = tiwi(Row)`
@@ -59,29 +51,24 @@ const Fill = tiwi.view`
 //
 
 export const BatteryHealth: FC<BatteryHealthProps> = props => {
-  const { capacity, cycles, wattHours, testID } = props;
+  const { capacity, cycles, wattHours, isMarked, testID } = props;
   const isWorn = capacity != null && capacity < 80;
 
   return (
-    <Layout role="group" aria-label={strings.batteryHealth} testID={testID}>
-      {capacity != null ? (
-        <FormRow label={strings.batteryCondition} description={isWorn ? strings.wornNote : strings.normalNote(Math.round(capacity))} isFirst testID={`${testID}-condition`}>
-          <Value $warning={isWorn}>{isWorn ? strings.conditionWorn : strings.conditionNormal}</Value>
-        </FormRow>
-      ) : null}
-      {capacity != null ? (
-        <FormRow label={strings.capacity} description={wattHours} testID={`${testID}-capacity`}>
+    <SectionRows>
+      {capacity != null && (
+        <SectionRow label={strings.batteryCondition} detail={isWorn ? strings.wornNote : strings.normalNote(Math.round(capacity))} value={isWorn ? strings.conditionWorn : strings.conditionNormal}
+          isWarning={isWorn} isMarked={isMarked} testID={`${testID}-condition`} />
+      )}
+      {capacity != null && (
+        <SectionRow label={strings.capacity} detail={wattHours} isMarked={isMarked} testID={`${testID}-capacity`}>
           <Meter role="none">
             <Track role="none"><Fill role="none" style={{ w: `${Math.min(100, capacity)}%` }} /></Track>
             <Value>{`${Math.round(capacity)}%`}</Value>
           </Meter>
-        </FormRow>
-      ) : null}
-      {cycles != null ? (
-        <FormRow label={strings.cycles} description={undefined} isFirst={capacity == null} testID={`${testID}-cycles`}>
-          <Value>{String(cycles)}</Value>
-        </FormRow>
-      ) : null}
-    </Layout>
+        </SectionRow>
+      )}
+      {cycles != null && <SectionRow label={strings.cycles} value={String(cycles)} isMarked={isMarked} testID={`${testID}-cycles`} />}
+    </SectionRows>
   );
 };

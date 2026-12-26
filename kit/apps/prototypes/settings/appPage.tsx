@@ -2,16 +2,15 @@
 // "one obvious place to change their mind"). What it can use (camera, microphone, your files,
 // notifications), whether it opens at sign-in or keeps running (D85, D173: never unseen), its
 // size under its name, and at the bottom, apart, the actions that remove something. The same switches are
-// shown by kind in Privacy & Security: one truth, two ways in.
+// shown by kind in Privacy: one truth, two ways in.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow } from "@rouge-kit/icons";
-import { Column } from "@rouge-kit/components";
+import { Column, Section, SectionRow } from "@rouge-kit/components";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { useSystem } from "./useSystem.ts";
-import { FormGroup } from "./formGroup.tsx";
-import { PersonCard } from "./personCard.tsx";
+import { AreaTile } from "./areaTile.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
 
@@ -75,14 +74,16 @@ export const AppPage: FC<AppPageProps> = props => {
 
   return (
     <Layout role="group" aria-label={app.name} testID={testID}>
-      <PersonCard name={app.name} lines={[app.size]} initials={undefined} tile={{ icon: appWindow, hue: "indigo" }} action={undefined} testID={`${testID}-card`} />
+      <Section testID={`${testID}-card`}>
+        <SectionRow label={app.name} detail={app.size} picture={<AreaTile icon={appWindow} hue="indigo" size="large" />} testID={`${testID}-card-row`} />
+      </Section>
       {groups.map((g, gi) => (
-        <FormGroup key={gi} title={g.title} footnote={g.footnote} testID={`${testID}-g${gi}`}>
-          {g.items.map((s, i) => (
-            <SettingRow key={s.id} setting={s} values={merged} isFirst={i === 0} isMarked={s.id.split("@")[0] === markedId} testID={`${testID}-${s.id.split("@")[0]}`}
+        <Section key={gi} title={g.title} note={g.footnote} testID={`${testID}-g${gi}`}>
+          {g.items.map((s) => (
+            <SettingRow key={s.id} setting={s} values={merged} isMarked={s.id.split("@")[0] === markedId} testID={`${testID}-${s.id.split("@")[0]}`}
               onChange={onChange} onOpenApp={() => {}} />
           ))}
-        </FormGroup>
+        </Section>
       ))}
     </Layout>
   );

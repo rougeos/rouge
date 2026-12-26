@@ -6,7 +6,7 @@
 // into the rest (`essentials`), or a row into it (`link`).
 import type { Icon } from "@rouge-kit/icons";
 import { bell, globe, layoutGrid, plug, settings, user, volume2, wifi } from "@rouge-kit/icons";
-import { accessibilityGlyph, appearanceGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
+import { accessibilityGlyph, accountsGlyph, appearanceGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 
 //
@@ -20,7 +20,8 @@ export type Show = "full" | "essentials" | "link";
 export interface Block {
   readonly thing: ThingId;
   readonly show: Show;
-  /** A link's own words, where the thing's title is not what a person looks for there. */
+  /** The thing's name there, where its own is not what a person looks for: a link's words, or
+   *  the heading over it. */
   readonly title?: string;
 }
 
@@ -33,6 +34,8 @@ export interface Area {
   /** The row's second line, written by hand to fit one line: what is inside that the title does
    *  not already say (owner, T372: "No item should have a subtitle that takes two lines."). */
   readonly line?: string;
+  /** The person's own account: the sidebar draws it as their picture and name (accountRow.tsx). */
+  readonly isOwnAccount?: boolean;
   /** On a computer with no battery: what is left in the area names it. */
   readonly withoutBattery?: { readonly title: string; readonly line?: string };
 }
@@ -58,7 +61,7 @@ export interface Structure {
 // Constants.
 //
 
-const full = (thing: ThingId): Block => ({ thing, show: "full" });
+const full = (thing: ThingId, title?: string): Block => ({ thing, show: "full", title });
 const most = (thing: ThingId): Block => ({ thing, show: "essentials" });
 const link = (thing: ThingId, title?: string): Block => ({ thing, show: "link", title });
 
@@ -68,29 +71,34 @@ const single = (thing: ThingId, title?: string): Area => {
   return { id: thing, title: title ?? t.title, icon: t.icon, hue: t.hue, blocks: [full(thing)] };
 };
 
-// A: the areas, one subject each, in the order a person meets them. What shares an area, and what
-// was moved between the things, follows three reviewers who sorted the settings without having
-// seen ours (AREAS.md, "The groupings, reviewed").
+// A: the areas, one subject each: the person first, then the order they meet the rest in. One word
+// wherever one says it all (owner, T372: "too many items have "X & Y""); which words hold was tried
+// on three reviewers who saw the names alone (AREAS.md, "Shorter names").
 const ROOMS: readonly AreaGroup[] = [
   { areas: [
-    { id: "network", title: "Wi-Fi & Network", icon: wifi, hue: "blue", blocks: [full("wifi"), full("network")], line: "VPN, Shared Folders" },
-    { id: "devices", title: "Bluetooth & Printers", icon: bluetoothGlyph, hue: "blue", blocks: [full("bluetooth"), full("printers")], line: "Pair or Add a Device" },
+    { id: "you", title: "Your Account", icon: user, hue: "silver", blocks: [full("you")], line: "Password, Signing In", isOwnAccount: true },
+    { id: "accounts", title: "Accounts", icon: accountsGlyph, hue: "sky", blocks: [full("accounts"), full("people")], line: "Mail, Other People" },
+  ] },
+  { areas: [
+    { id: "network", title: "Network", icon: wifi, hue: "blue", blocks: [full("wifi"), full("network", "Other Connections")], line: "Wi-Fi, VPN" },
+    { id: "devices", title: "Devices", icon: bluetoothGlyph, hue: "blue", blocks: [full("bluetooth"), full("printers")], line: "Bluetooth, Printers" },
   ] },
   { areas: [
     { id: "screen", title: "Screen", icon: displayGlyph, hue: "blue", blocks: [full("display"), link("sleep", "Turning Off and Sleep")], line: "Size, Brightness" },
-    { id: "look", title: "Desktop & Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance"), full("wallpaper"), full("desktop")], line: "Dark, Wallpaper, Dock" },
-    { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")], line: "Volume, Do Not Disturb" },
+    { id: "look", title: "Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance"), full("wallpaper"), full("desktop"), link("display", "Size and Text Size")], line: "Wallpaper, Dock, Windows" },
+    { ...single("sound"), line: "Volume, Microphone" },
+    { ...single("notifications"), line: "Do Not Disturb, Each App" },
     { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad")], line: "Trackpad, Shortcuts" },
   ] },
   { areas: [
-    { id: "apps", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), full("agents")], line: "Default Apps, Uninstall" },
-    { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("you", "Password & Screen Lock")], line: "Permissions, Encryption" },
-    { id: "you", title: "You & Accounts", icon: user, hue: "silver", blocks: [full("you"), full("accounts"), full("people")], line: "Password, Other People" },
+    { ...single("apps"), line: "Default Apps, Uninstall" },
+    { ...single("agents"), line: "What They Can Reach" },
+    { id: "privacy", title: "Privacy", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("you", "Password & Screen Lock")], line: "Permissions, Encryption" },
   ] },
   { areas: [
-    { id: "battery", title: "Battery & Power", icon: powerGlyph, hue: "green", blocks: [full("battery"), full("sleep")], line: "Sleep, Screen Off", withoutBattery: { title: "Power & Sleep", line: "Power Mode, Screen Off" } },
-    { id: "storage", title: "Storage & Backup", icon: driveGlyph, hue: "graphite", blocks: [full("storage"), full("backup"), link("reset")], line: "Disk Space, Restore" },
-    { id: "updates", title: "Updates & About", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), link("about"), link("reset")], line: "Version, Go Back, Erase" },
+    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
+    { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage"), full("backup"), link("reset")], line: "Disk Space, Backup" },
+    { id: "updates", title: "System & Updates", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("about"), link("reset")], line: "Version, Go Back, Erase" },
   ] },
   { areas: [
     { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },

@@ -3,13 +3,12 @@
 // things, each starts under its own heading (its tile and name); alone on a page it needs none.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row } from "@rouge-kit/components";
+import { Column, Row, Section } from "@rouge-kit/components";
 import type { Setting, SettingGroup, Thing } from "./catalog.ts";
 import { isShown } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import { FormGroup } from "./formGroup.tsx";
 import { ItemRows } from "./itemRows.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
@@ -21,7 +20,8 @@ import { strings } from "./strings.ts";
 interface ThingSectionProps {
   readonly thing: Thing;
   readonly isWhole: boolean;
-  readonly hasHeading: boolean;
+  /** The heading over the thing; none where the page's name says it already. */
+  readonly heading: string | undefined;
   readonly values: ReadonlyMap<string, SettingValue>;
   readonly markedId: string | undefined;
   readonly testID: string;
@@ -40,9 +40,10 @@ const Layout = tiwi(Column)`
 `;
 
 // A section's name alone: the area's tile is in the sidebar already, and a tile on every section
-// made the page busy.
+// made the page busy. It starts where the rows' text does, as the sections' titles do.
 const Heading = tiwi(Row)`
   items-center
+  px-3
   pt-2
 `;
 
@@ -57,7 +58,7 @@ const HeadingText = tiwi.text`
 //
 
 export const ThingSection: FC<ThingSectionProps> = props => {
-  const { thing, isWhole, hasHeading, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
+  const { thing, isWhole, heading, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
   // What the computer has not, or cannot say, is not shown, and a group left empty goes with it.
   const system = useSystem();
   const battery = useBatteryStatus();
@@ -70,32 +71,31 @@ export const ThingSection: FC<ThingSectionProps> = props => {
 
   return (
     <Layout role="group" aria-label={title} testID={testID}>
-      {hasHeading ? (
+      {heading != null ? (
         <Heading role="none">
-          <HeadingText role="heading">{title}</HeadingText>
+          <HeadingText role="heading">{heading}</HeadingText>
         </Heading>
       ) : null}
       {groups.map((group, g) => (
-        <FormGroup key={g} title={group.title} footnote={footnoteOf(group)} testID={`${testID}-g${g}`}>
-          {group.items.filter(shows).map((setting, i) => (
+        <Section key={g} title={group.title} note={footnoteOf(group)} testID={`${testID}-g${g}`}>
+          {group.items.filter(shows).map((setting) => (
             <SettingRow
               key={setting.id}
               setting={setting}
               values={values}
-              isFirst={i === 0}
               isMarked={setting.id === markedId}
               testID={`${testID}-${setting.id}`}
               onChange={onChange}
               onOpenApp={onOpenApp}
             />
           ))}
-        </FormGroup>
+        </Section>
       ))}
       {hasMore ? (
-        <FormGroup title={undefined} footnote={undefined} testID={`${testID}-more`}>
+        <Section testID={`${testID}-more`}>
           <ItemRows testID={`${testID}-more-row`} onOpen={() => onOpenThing(thing.id)}
             items={[{ id: thing.id, title: strings.allOf(title), detail: thing.groups.slice(thing.essentials).map((g) => g.title ?? g.items[0]!.title).join(", "), goesIn: true }]} />
-        </FormGroup>
+        </Section>
       ) : null}
     </Layout>
   );

@@ -135,9 +135,9 @@ export interface SystemController {
 
 /** The made-up computer (exported for the fakes that change one part of it). */
 export const COMPUTER: SystemController = {
-  userName: "The Owner",
-  userInitials: "O",
-  userAddress: "owner@example.com",
+  userName: "Alex Martin",
+  userInitials: "AM",
+  userAddress: "alex@example.com",
   computer: { name: "Home Laptop", model: "14-inch laptop, 2026", chip: "12-core processor", memory: "32 GB", version: "1.4 (2026.12.18)" },
   networks: [
     { name: "Home Network", isSecured: true, bars: 3, isConnected: true },
@@ -152,9 +152,9 @@ export const COMPUTER: SystemController = {
   ],
   printers: ["Office Printer"],
   accounts: [
-    { id: "google", provider: "Google", address: "owner@example.com", fills: ["Mail", "Calendar", "Contacts"] },
-    { id: "work", provider: "Work Mail", address: "owner@work.example", fills: ["Mail", "Calendar"] },
-    { id: "apple", provider: "Apple Account", address: "owner@example.net", fills: ["Calendar", "Contacts", "Photos"] },
+    { id: "google", provider: "Google", address: "alex@example.com", fills: ["Mail", "Calendar", "Contacts"] },
+    { id: "work", provider: "Work Mail", address: "alex@work.example", fills: ["Mail", "Calendar"] },
+    { id: "apple", provider: "Apple Account", address: "alex@example.net", fills: ["Calendar", "Contacts", "Photos"] },
   ],
   people: [
     { name: "Partner", initials: "P", role: "Administrator" },

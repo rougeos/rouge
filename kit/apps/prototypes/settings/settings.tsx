@@ -26,6 +26,7 @@ import { isShown, summaryOf } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
+import { AccountRow } from "./accountRow.tsx";
 import { AreaRow } from "./areaRow.tsx";
 import { HomePage } from "./homePage.tsx";
 import { RoomPage } from "./roomPage.tsx";
@@ -53,8 +54,6 @@ export interface SettingsProps {
   readonly structure: StructureId;
   readonly initialPlace?: Place;
   readonly initialQuery?: string;
-  /** Each area's second line, whatever the structure says (the compare entry). */
-  readonly hasAreaLines?: boolean;
   readonly initialMark?: string;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
   readonly initialValues?: Readonly<Record<string, SettingValue>>;
@@ -174,7 +173,7 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, hasAreaLines, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
   // "no battery" does this: a battery that cannot be read just now keeps its room and its name.
@@ -253,6 +252,13 @@ export const Settings: FC<SettingsProps> = props => {
     go({ area: holder?.id ?? place.area, thing: holder?.blocks.some((b) => b.thing === id && b.show === "full") ? undefined : (id as ThingId) });
   };
 
+  const openArea = (id: string) => {
+    setQuery("");
+    setMark(undefined);
+    setHistory([]);
+    setPlace({ area: id });
+  };
+
   const onKey = (e: KeyDownEvent) => {
     if (e.key === "Escape") {
       setQuery("");
@@ -316,10 +322,12 @@ export const Settings: FC<SettingsProps> = props => {
               <AreaScroll role="list" aria-label={strings.areas} testID={`${testID}-areas`}>
                 {structure.groups.map((group, gi) => (
                   <Group key={gi} role="none" $spaced={gi > 0}>
-                    {group.areas.map((a) => (
-                      <AreaRow key={a.id} area={named(a)} contents={hasAreaLines ?? structure.showsContents ? contentsOf(named(a)) : undefined} isSelected={!isSearching && a.id === place.area}
-                        testID={`${testID}-area-${a.id}`} onPress={() => { setQuery(""); setMark(undefined); setHistory([]); setPlace({ area: a.id }); }} />
-                    ))}
+                    {group.areas.map((a) => {
+                      const row = { isSelected: !isSearching && a.id === place.area, testID: `${testID}-area-${a.id}`, onPress: () => openArea(a.id) };
+                      return a.isOwnAccount
+                        ? <AccountRow key={a.id} name={system.userName} initials={system.userInitials} title={a.title} isSelected={row.isSelected} testID={row.testID} onPress={row.onPress} />
+                        : <AreaRow key={a.id} area={named(a)} contents={structure.showsContents ? contentsOf(named(a)) : undefined} isSelected={row.isSelected} testID={row.testID} onPress={row.onPress} />;
+                    })}
                   </Group>
                 ))}
               </AreaScroll>
