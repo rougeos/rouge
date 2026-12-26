@@ -5,8 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T17:54Z
-blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
+updated: 2026-12-26T18:27Z
+blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
 ---
 
 ## Goal
@@ -186,3 +186,12 @@ The building starts the same way for both answers.
   - Not run: an image, x86_64, a real power cut, the full 30 minutes.
 - 2026-12-26T17:21Z blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
 - 2026-12-26T17:54Z blocked: The repaired first account is in the third joint branch with T1307 and T1621, whose account tests are running. It lands with the next full run.
+- 2026-12-26T18:07Z started
+- 2026-12-26T18:07Z The watch of the computer's answers (stage 1): a change is not to be lost for good when it comes while the program ends. Branch base/computer-watch, from main.
+- 2026-12-26T18:11Z On main, test CA1 was red once (run 51980147880): of four settings changed one right after the other, three were kept but applied only at the next start. The cause is found, the repair is being made, with a test that brings the case about on purpose.
+- 2026-12-26T18:23Z The watch of the computer's answers is repaired on base/computer-watch, local.
+  - A small unit now stands between the watch and the program, so a change that comes while the program ends is applied right after it.
+  - On a real systemd (259), with the program held at its end: before 3 of 3 changes were lost, now none. In random bursts under load: before 12 of 60, now 0 of 260.
+  - CA4 is new and does the same on the image; it has not run yet, since the Mac's memory allows no machine now.
+- 2026-12-26T18:23Z blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
+- 2026-12-26T18:27Z Read and accepted: base/computer-watch (a change that comes while the last one is being finished). In the fourth joint branch, base/joint-4, with CA1 to CA4 running on an image now.

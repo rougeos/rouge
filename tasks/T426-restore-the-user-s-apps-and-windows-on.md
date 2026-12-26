@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T17:17Z
+updated: 2026-12-26T18:25Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -295,3 +295,15 @@ Lean: 1
   - What is to be repaired is with the agent, most of it a line or two; some rare cases become lines under Limits on the page. It is the last round before main is merged in and the whole checks run.
 - 2026-12-26T15:36Z Step 3: the points of the second reading are in, 15 to repair, and I am at them. Then main is merged as a commit of its own, a hosted trial on both architectures, and the head goes to the coordinator.
 - 2026-12-26T17:17Z Step 3: the last repairs are read and accepted, no third reading. They stand on kit/joint-hh-2 with the apps' half (T1509), Files' own (T1684) and sleep (T1552); trials are running. One check is red on x86_64 only, the case of a start that ends before any app was started: being repeated and looked at before the whole runs.
+- 2026-12-26T17:30Z Step 3: the red check on x86_64 is repaired (f8f8413db). It waited fixed times, and its files lay on a disk that was slow that day; nothing in the compositor changed. The whole check six times in a row on each processor type: 105 of 105 each time (gh-51981345388, gh-51981358562).
+- 2026-12-26T17:31Z Step 3, the last round: the points of the second reading are taken; head f8f8413db on kit/t426-disk, with main merged.
+  - Trials on that head, arm64 (gh-51981345388) and x86_64 (gh-51981358562): 446 unit tests, the windows that come back six times in a row, windows_return, sandboxed and the linter, all green.
+  - The check had a hole: it never read what the compositor tells the service manager, so late cases judged less than they said. It is read now, and an end that needs a kill fails.
+  - Not checked: the whole check and a desktop run on this head, and a real session. It is with the coordinator.
+- 2026-12-26T18:01Z Step 3 (windows come back at the next sign-in) and step 4 (our own apps, T1509) are on main with the thirtieth build (4f3325d13).
+  - Left here: the showing on a real start with two apps, several windows and a draft, and with a screen that is missing. It needs an image with this build, and Files with several windows (T1709).
+- 2026-12-26T18:24Z Main's desktop run on the thirtieth build (51986543689) is red in one part of eight, on x86_64: twice a window came back at an older place, or as a new one, after the desktop was started again. The same step is green in the seven other places and was in the branch's whole run.
+  - Read in the code: at a start the desktop writes its small safety file first and reads the record of windows after it, and waits 100 ms at most for both. On a disk that stalls longer, an app that opens in that time is taken for a new one, and its windows lose their places.
+  - A control comes first. Then the places are given as soon as they are read. It goes into the next build.
+- 2026-12-26T18:25Z Main's desktop run on 4f3325d13 is red in x86_64, windows_return on pixman: the second start did not have the record within the 100 ms of its first picture, and an app that asked for its session then was told a new one.
+  - The record is read after the guard's file is written and synced, so a disk that stalls there holds the places up too. Repair on kit/t1739-service-manager: the places are given as they are read, before the guard is written, and an app that asks before that waits for its answer.
