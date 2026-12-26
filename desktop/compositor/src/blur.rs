@@ -2213,7 +2213,7 @@ void main() {
 
 /// `body` with every tap held within `bounds` (the first and the last texel's middle, as
 /// clamp to edge has it), for a part of a picture that is a picture of its own to the filter.
-fn within(body: &str) -> String {
+fn holding(body: &str) -> String {
     let held = "uniform vec4 bounds;\nvec4 tap(vec2 p) { return texture2D(tex, clamp(p, bounds.xy, bounds.zw)); }\n";
     format!("{held}{}", body.replace("texture2D(tex, ", "tap("))
 }
@@ -2324,7 +2324,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
     }
     let made = (|| -> Result<Programs, String> {
         let (down, up, last) = r.with_context(|gl| Ok::<_, String>((step(gl, DOWN)?, step(gl, UP)?, step(gl, LAST)?))).map_err(|e| e.to_string())??;
-        let (down_within, up_within) = r.with_context(|gl| Ok::<_, String>((step(gl, &within(DOWN))?, step(gl, &within(UP))?))).map_err(|e| e.to_string())??;
+        let (down_within, up_within) = r.with_context(|gl| Ok::<_, String>((step(gl, &holding(DOWN))?, step(gl, &holding(UP))?))).map_err(|e| e.to_string())??;
         let cut = r
             .compile_custom_texture_shader(
                 shader(CUT),
@@ -2356,7 +2356,7 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, cut, sat, fbo, quad })
+        Ok(Programs { down, up, last, down_within, up_within, cut, sat, fbo, quad })
     })();
     match made {
         Ok(p) => {

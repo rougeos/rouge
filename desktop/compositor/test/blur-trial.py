@@ -39,6 +39,12 @@ windows forwards then backwards:
 Besides the steps it prints the pictures made anew a frame: those the passes
 work in, and those a blur's result is written into.
 
+And a trial (T1590) of several blurs sharing their steps, against each with its
+own, and against one blur of the same area; one, two, three and five windows,
+of one size and of unlike sizes, and the pictures compared:
+
+    python3 -I test/blur-trial.py --share [--size 2560x1600@2 ...] [--seconds 3]
+
 It ends what it started, and puts back the settings it changed. It prints no
 name of a card or a driver.
 """
@@ -196,6 +202,9 @@ def slow_table(title, rows, most):
 # The windows of `--sizes`, by the sizes of what their blurs read: (name, widths). A width is in
 # units of 64 pixels of what a blur reads; `one` has half the pixels of each other scene.
 SCENES = (("one", (20,)), ("two same", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
+# The windows of `--share`: the unlike ones have the area of the equal ones of their count.
+SHARED_SCENES = (("one", (14,)), ("two equal", (14, 14)), ("two unlike", (10, 18)), ("three equal", (12, 12, 12)), ("three unlike", (8, 12, 16)),
+                 ("five equal", (8, 8, 8, 8, 8)), ("five unlike", (6, 7, 8, 9, 10)))
 # A unit of height, the same in every scene.
 HEIGHT_UNITS = 14
 
@@ -210,7 +219,7 @@ class Sizes(Trial):
         for code in (29, 125):
             self.ask(cmd="test_key", code=code, state="release")
 
-    def scene(self, widths):
+    def scene(self, widths, animate=True, at=None):
         """A moving window behind each of the windows with a material, which lie side by side
         at scale 2, each as wide as `widths` says. What to close, and what the compositor should
         then say each blur reads."""
@@ -226,20 +235,24 @@ class Sizes(Trial):
         for units in widths:
             places.append((x, y, side(units), h))
             x = 90 + -(-(x + side(units) + 90 - 90) // 32) * 32
-        if places[-1][0] + places[-1][2] > out["size"][0] // 2 - 90:
+        if at:
+            places = [(x, y, w, h) for (x, y), (_, _, w, h) in zip(at, places)]
+        elif places[-1][0] + places[-1][2] > out["size"][0] // 2 - 90:
             sys.exit(f"--sizes: the screen is too small for the windows: {places}")
         self.ask(cmd="set_alignment", hold=0)
         behind, probes, moving, shown = [], [], [], []
         close = lambda: self.close_all(behind, probes)
         try:
-            for x, y, w, h in places:
+            for i, (x, y, w, h) in enumerate(places):
                 before = set(self.windows())
-                behind.append(subprocess.Popen([os.path.join(self.target, "examples", "test-client"), "96", "96", "d04020", "blur trial", "animate"],
+                # Still ones are each of a color of their own, to show a neighbor's pixels.
+                color = "d04020" if animate else ("d04020", "20c040", "2040d0", "e0d020", "20d0d0")[i % 5]
+                behind.append(subprocess.Popen([os.path.join(self.target, "examples", "test-client"), "96", "96", color, "blur trial", *(["animate"] if animate else [])],
                                                env=self.env, stdout=subprocess.DEVNULL))
                 small = self.opened(before) or sys.exit("a moving window did not open")
-                at = (x + (w - 96) // 2, y + (h - 96) // 2)
-                self.move(small, *at)
-                moving.append((small["id"], at))
+                spot = (max(x + (w - 96) // 2, 0), y + (h - 96) // 2)
+                self.move(small, *spot)
+                moving.append((small["id"], spot))
             for x, y, w, h in places:
                 before = set(self.windows())
                 probes.append(hc.Probe(self.target, self.env))
@@ -261,7 +274,8 @@ class Sizes(Trial):
         except BaseException:
             close()
             raise
-        return close, sorted([64 * units * times, 64 * HEIGHT_UNITS * times] for units in widths)
+        # At the screen's edges a blur reads less, and what it reads is not asserted.
+        return close, None if at else sorted([64 * units * times, 64 * HEIGHT_UNITS * times] for units in widths)
 
     def close_all(self, behind, probes):
         for probe in probes:
@@ -271,28 +285,76 @@ class Sizes(Trial):
             one.wait()
         hc.wait_for(lambda: not self.windows(), 10) or sys.exit("a window of the trial stayed")
 
-    def read(self, widths, seconds):
+    def read(self, widths, seconds, share="off", with_one=True):
         """The steps' readings of one scene, one query round the pass, and the frames, blurs and
         pictures made while the steps were read."""
         close, want = self.scene(widths)
         try:
-            self.ask(cmd="set_material", on=True, reblur=True)
+            self.ask(cmd="set_material", on=True, reblur=True, **({} if share == "off" else {"share": share}))
             time.sleep(1.0)
             stats = self.ask(cmd="material")["stats"]
             if sorted(stats["regions"]) != want or stats["admitted"] != len(widths):
                 sys.exit(f"--sizes: the blurs read {stats['regions']}, meant {want} ({stats['admitted']} admitted)")
+            if share != "off" and stats["shared"][0] != len(widths):
+                sys.exit(f"--share: {stats['shared'][0]} blurs shared their steps, meant {len(widths)}")
             self.ask(cmd="card_times", mode="steps")
             f0, s0 = hc.frames(self.ctl), self.ask(cmd="material")["stats"]
             time.sleep(seconds)
             f1, s1 = hc.frames(self.ctl), self.ask(cmd="material")["stats"]
             times = self.ask(cmd="card_times")["times"]
-            one = self.measure("one", seconds, False)[0]
+            one = self.measure("one", seconds, False)[0] if with_one else {}
             counts = {k: s1[k] - s0[k] for k in ("blurs", "working_made", "out_made")}
-            return {"times": times, "one": one, "frames": f1 - f0, "regions": want, **counts}
+            filled = s1.get("shared", [0, 0, 0])
+            return {"times": times, "one": one, "frames": f1 - f0, "regions": want, "filled": filled, **counts}
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=True, reblur=False)
+            self.ask(cmd="set_material", on=True, reblur=False, **({} if share == "off" else {"share": "off"}))
             close()
+
+    def pictures(self, widths, at=None):
+        """The screen with still windows, drawn each way, against each blur with its own steps:
+        for each way the pixels that differ and the largest difference of a channel."""
+        close = self.scene(widths, False, at)[0]
+        try:
+            shots = {}
+            for way in ("off", "clamp", "borders"):
+                self.ask(cmd="set_material", on=True, reblur=True, share=way)
+                self.ask(cmd="bench", frames=3)
+                time.sleep(0.3)
+                if way != "off" and self.ask(cmd="material")["stats"]["shared"][0] != len(widths):
+                    sys.exit(f"--share: the blurs did not share their steps: {self.ask(cmd='material')['stats']}")
+                shots[way] = hc.png_rgba(self.ask(cmd="picture")["png"])[2]
+            said = []
+            for way in ("clamp", "borders"):
+                differ, most = 0, 0
+                for a, b in zip(shots["off"], shots[way]):
+                    if a != b:
+                        for i in range(0, len(a), 4):
+                            d = max(abs(a[i + c] - b[i + c]) for c in range(3))
+                            differ += d > 0
+                            most = max(most, d)
+                said.append(f"{way}: {differ} pixels differ, by at most {most}")
+            return "; ".join(said)
+        finally:
+            self.ask(cmd="set_material", on=True, reblur=False, share="off")
+            close()
+
+    def share(self, seconds):
+        print("-- the pictures, shared against each its own", flush=True)
+        for name, widths in SHARED_SCENES:
+            print(f"{name}: {self.pictures(widths)}", flush=True)
+        out = self.ask(cmd="info")["output"]
+        w, h = (v // 2 for v in out["size"])
+        side = 32 * (2 if out["size"][0] >= 5120 else 1) * 14 - 180
+        corners = [(0, 90), (w - side, h - side)]
+        print(f"two at the screen's edges: {self.pictures((14, 14), corners)}", flush=True)
+        for way, order in (("forwards", 1), ("backwards", -1)):
+            for name, widths in SHARED_SCENES[::order]:
+                runs = [("each its own", widths, "off"), ("shared, held", widths, "clamp"), ("shared, borders", widths, "borders")]
+                if len(widths) > 1:
+                    runs.append(("one of the area", (sum(widths),), "off"))
+                rows = [(label, self.read(what, seconds, share, False)) for label, what, share in runs[::order]]
+                sizes_table(f"{way}: {name}", rows)
 
     def sizes(self, seconds):
         for way, scenes in (("forwards", SCENES), ("backwards", SCENES[::-1])):
@@ -313,6 +375,8 @@ def sizes_table(title, rows):
         print(line.format(label, *(r[key] for _, r in rows)))
     for label, key in (("work made/frame", "working_made"), ("out made/frame", "out_made")):
         print(line.format(label, *(f"{r[key] / max(r['frames'], 1):.2f}" for _, r in rows)))
+    if any(r.get("filled", [0])[0] for _, r in rows):
+        print(line.format("shared pictures", *("-" if not r["filled"][2] else f"{r['filled'][2] / 1e6:.3f} Mpx, {100 * r['filled'][1] / r['filled'][2]:.0f}% filled" for _, r in rows)))
 
     def ms(series):
         said = cell(series)
@@ -391,15 +455,19 @@ def own_size():
 
 
 def headless(a):
-    own = () if a.sizes else (own_size(),)
+    own = () if a.sizes or a.share else (own_size(),)
     sizes = a.size or list(dict.fromkeys(s for s in (*own, "2560x1600@2", "5120x2880@2") if s))
     for spec in sizes:
         size, scale = spec.split("@")
         hc.SIZE = tuple(int(v) for v in size.split("x"))
         with tempfile.TemporaryDirectory(prefix="rouge-blur-trial-") as rt:
             env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": str(a.hz)}
-            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not a.sizes)
+            comp, ctl, cenv, log = hc.start(a.renderer, a.target, rt, "blur-trial", env, ("--no-shell-folders", "--scale", scale), plain=not (a.sizes or a.share))
             try:
+                if a.share:
+                    print(f"\n== headless {size} at {scale}, paced at {a.hz} Hz, wallpaper on: shared steps", flush=True)
+                    Sizes(ctl, cenv, a.target, True).share(a.seconds)
+                    continue
                 if a.sizes:
                     print(f"\n== headless {size} at {scale}, paced at {a.hz} Hz, wallpaper on: by size", flush=True)
                     Sizes(ctl, cenv, a.target, True).sizes(a.seconds)
@@ -437,6 +505,7 @@ def main():
     ap.add_argument("--renderer", default="auto", choices=["auto", "gles", "pixman"], help="headless")
     ap.add_argument("--seconds", type=float, default=10.0, help="each measurement's length")
     ap.add_argument("--sizes", action="store_true", help="headless, instead: several blurred windows by the sizes of what they read")
+    ap.add_argument("--share", action="store_true", help="headless, instead: several blurs sharing their steps (T1590)")
     ap.add_argument("--slow", action="store_true", help="instead: the slow passes, traced by their parts, at the screen's pace")
     ap.add_argument("--records", type=int, default=30, help="with --slow: the most slow passes printed of a run")
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked", help="where the compositor is built")
@@ -444,8 +513,8 @@ def main():
     a.target = os.path.abspath(a.target)
     # Ended from outside, it still puts back what it changed.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    if a.sizes and not a.headless:
-        ap.error("--sizes moves windows: --headless")
+    if (a.sizes or a.share) and not a.headless:
+        ap.error("--sizes and --share move windows: --headless")
     if a.headless:
         headless(a)
     elif a.socket:
