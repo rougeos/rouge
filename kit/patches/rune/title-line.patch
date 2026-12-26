@@ -1,27 +1,29 @@
-edit: a title line, and the sizes of the headings from the field
+Subject: [PATCH] edit: a title line, and heading sizes and weight from the field
 
-What: a field's first line may be its document's title
-(TextEdit::set_title_line). It is drawn as a heading of level 1 and stays a
-paragraph in the model: a list, a quote or code is never set on it, Return in
-it starts a paragraph, and nothing about it is an undo step. RichStyle takes
-the size of each heading level, as a multiple of the text's, and a heading's
-weight; the defaults are the sizes and the weight that were built in.
+A field's first line can be its document's title (TextEdit::set_title_line). It is drawn as a
+heading of level 1 and stays a paragraph in the model: a list, a quote or code is never set on it,
+Return in it starts a paragraph, and nothing about it is an undo step. A heading in the model does
+not serve for that: Return in an empty one only clears it, and Backspace records a step that shows
+nothing.
 
-An empty heading above other lines is now as tall as one with words, and its
-caret with it: it was a line of the text's height, so the page moved when a
-heading's last letter went. The field gives an empty span for it, which holds
-the size.
+RichStyle takes the size of each heading level, as a multiple of the text's, and a heading's
+weight. The defaults are the sizes and the weight that were built in.
 
-Why: a note is one field whose first line is its title, 24 pt over a text of
-14 (T791). A heading in the model would not do: Return in an empty one only
-clears it, and Backspace records a step that shows nothing.
+An empty heading above other lines is now as tall as one with words, and so is its caret. It had
+the height of a line of text, so the page moved as a heading's last letter went. The field gives an
+empty span for such a line, which holds the size and is part of the layout's key.
 
-RichStyle has two fields more, so a literal of it that names every field names
-these too (one test does).
+A literal of RichStyle that names every field names the two new ones. A text that is empty as a
+whole has the field's own style, as before.
 
-Not changed: a field without a title line whose headings have words; a text
-that is empty as a whole, which has the field's own style.
 
+diff --git a/changelog/unreleased/field-title-line-and-heading-sizes.md b/changelog/unreleased/field-title-line-and-heading-sizes.md
+new file mode 100644
+index 00000000..ef1d97da
+--- /dev/null
++++ b/changelog/unreleased/field-title-line-and-heading-sizes.md
+@@ -0,0 +1 @@
++- **A text field can have a title line, and sets its heading sizes.** `TextEdit::set_title_line` draws the first line as a level 1 heading while the model keeps it a paragraph: Return starts a paragraph, and no list, quote or code is set on it. `RichStyle::heading_sizes` and `heading_weight` replace the built-in values, which stay the defaults. An empty heading above other lines keeps a heading's height and caret.
 diff --git a/crates/rune-edit/src/display.rs b/crates/rune-edit/src/display.rs
 index 072744d6..f481302b 100644
 --- a/crates/rune-edit/src/display.rs

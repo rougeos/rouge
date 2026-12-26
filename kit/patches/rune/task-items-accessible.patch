@@ -1,20 +1,22 @@
-a11y: a task in a text field is a checkbox
+Subject: [PATCH] a11y: a task in a text field is a checkbox
 
-What: each Block::Task of a field is a node of its own round its lines' text,
-as a heading is: a checkbox with the item's text as its name, checked when the
-task is done. Its press is the press on the box: it goes to the field's
-on_input_press with InputPress::task, so the app has one place that turns it,
-and the caret stays. A field that is disabled or has no such handler gives it
-no press.
+Each Block::Task of a field is a node of its own round its lines' text, as a heading is: a checkbox
+with the item's text as its name, checked when the task is done. Its press goes to the field's
+on_input_press with InputPress::task, as a press on the box does, so a caller has one place that
+turns it. A field that is disabled or has no such handler gives it no press.
 
-Why: without it a reader reads a to-do list as plain lines, and nothing but a
-pointer turns an item (T791).
+Without it a screen reader reads a list of tasks as plain lines, and only a pointer can turn an
+item. Bullets and numbers are read as text, as before. So are the tasks of a field past the length
+whose lines are nodes.
 
-Not changed: bullets and numbers, which are read as text; a field past the
-length whose lines are nodes (64 KB), whose tasks are its text alone.
 
-Applies over task-items.patch.
-
+diff --git a/changelog/unreleased/task-checkboxes-for-assistive-clients.md b/changelog/unreleased/task-checkboxes-for-assistive-clients.md
+new file mode 100644
+index 00000000..6835c00c
+--- /dev/null
++++ b/changelog/unreleased/task-checkboxes-for-assistive-clients.md
+@@ -0,0 +1 @@
++- **A task in a text field is a checkbox for assistive clients.** Each `Block::Task` is a node with its text as its name and its state, and its press reaches `on_input_press` as a press on the box does.
 diff --git a/crates/rune-runtime-a11y/src/a11y/actions.rs b/crates/rune-runtime-a11y/src/a11y/actions.rs
 index 94cb2488..5514d8e3 100644
 --- a/crates/rune-runtime-a11y/src/a11y/actions.rs

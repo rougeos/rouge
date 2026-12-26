@@ -385,6 +385,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`, in the pin from `d851b8a4`): a menu that scrolls shows its highlighted row in the same frame | behaviour `long-menus`: `long.surface.arrows`, with T1543 | T1543 |
 | A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`, in the pin from `320e3eb8`) | behaviour `told`: every step's picture is the one of a window that tells all of it, and typing tells a few hundredths of it | T1568 |
 | A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`, in the pin from `d6837cfe`) | behaviour `compositor-gone`, the case `starting`: an app whose compositor goes as it makes its first window ends, and does not spin | T1583 |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `c2266c17`, in the pin from `54f3a7e3`): an emptied title keeps its height | behaviour `document-lists`: `an-empty-title-is-as-tall`, `not-in-the-title` | T791 |
+| A task is a third kind of list item, whose box is pressed (`task-items.patch`, `19748266`, in the pin from `54f3a7e3`); Return in an empty nested item goes up one level | behaviour `document-lists`: `a-press-…`, `return-goes-up-a-level` | T791 |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `54f3a7e3`, in the pin from `54f3a7e3`) | behaviour `document-lists`: `a-task-is-a-checkbox`, `a-reader-presses-…` | T791 |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines: the first line whole, the cut in the second | T861 |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
 | A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
@@ -489,6 +492,9 @@ This is the renderer's part of the running list of patches that their own projec
 | A popup's host can run a closure with that popup's own `Tx` (`popup-tx.patch`, `d851b8a4`) | yes | a window can be asked from outside its handlers and a popup could not |
 | A window drawn whole tells the compositor only what changed (`window-present-damage.patch`, `320e3eb8`) | yes | upstream does it for layer-shell surfaces only (its head of 2026-12-23); without it a caret makes the compositor redraw the whole window wherever no kept picture is used |
 | A Wayland app whose connection fails ends its event loop (`wayland-failed-connection-ends-the-loop.patch`, `d6837cfe`) | yes | without it an app whose compositor goes while events are queued spins for ever; not looked for in upstream's newer heads |
+| A field's first line can be its document's title, and the field gives the headings' sizes (`title-line.patch`, `c2266c17`) | the sizes and the empty heading's height: yes; the title line: ours | an emptied heading moved the page; a title that is no heading in the model is what our documents ask for |
+| A task is a third kind of list item (`task-items.patch`, `19748266`) | yes | beside bullets and numbers, as every notes app has it |
+| A task in a text field is a checkbox for assistive clients (`task-items-accessible.patch`, `54f3a7e3`) | yes, with the one before it | without it only a pointer turns a task |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -3085,7 +3091,7 @@ size.
 
 ### Text: a title line, and the sizes of headings from the field (T791)
 
-- **What**: `proposed/title-line.patch`. A field's first line may be its document's title
+- **What**: `title-line.patch`. A field's first line may be its document's title
   (`TextEdit::set_title_line`): drawn as a heading of level 1, a paragraph in the model, never an
   item of a list, and nothing about it to undo. `RichStyle` takes the headings' sizes, as multiples
   of the text's, and their weight.
@@ -3097,10 +3103,11 @@ size.
 - **Tests**: none in the renderer but the literal of one. In the framework: behaviour
   `document-lists` (`an-empty-title-is-as-tall`, `not-in-the-title`).
 - **Upstream**: the headings' sizes and the empty heading, a candidate; the title line, ours.
+- **In the pin**: `c2266c17` (in `54f3a7e3`), on `d6837cfe`.
 
 ### Text: a task as a third kind of list item (T791)
 
-- **What**: `proposed/task-items.patch`. `Block::Task` beside bullets and numbers, with the same
+- **What**: `task-items.patch`. `Block::Task` beside bullets and numbers, with the same
   nesting, Return and Backspace. Its box is drawn where a bullet is; a press on it reaches the field's
   `on_input_press` with its line (`InputPress::task`) and leaves the caret.
 
@@ -3109,15 +3116,17 @@ size.
   for every rich field.
 - **Tests**: none in the renderer. In the framework: behaviour `document-lists`.
 - **Upstream**: a candidate.
+- **In the pin**: `19748266` (in `54f3a7e3`), on `c2266c17`.
 
 ### A task in a text field is a checkbox for assistive clients (T791)
 
-- **What**: `proposed/task-items-accessible.patch`. Each task is a node round its line's text, as a
+- **What**: `task-items-accessible.patch`. Each task is a node round its line's text, as a
   heading is: a checkbox with the line as its name, whose press is the press on the box.
 - **Unchanged**: bullets and numbers; a field past 64 KB, whose lines are no nodes.
 - **Tests**: none in the renderer. In the framework: behaviour `document-lists`
   (`a-task-is-a-checkbox`, `a-reader-presses-it`), read over AT-SPI.
 - **Upstream**: a candidate, with the one before it.
+- **In the pin**: `54f3a7e3`, on `19748266`.
 
 ## Open
 

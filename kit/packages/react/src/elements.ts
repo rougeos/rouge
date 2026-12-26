@@ -377,8 +377,9 @@ export interface InputProps extends BaseProps {
   /** A multi-line field whose text is a document: its first line is drawn as the title, and the value
    *  carries its lists as marks at a line's start, two spaces before them for each level: `- `, `1. `,
    *  `- [ ] ` and `- [x] `. The field draws them, and typing one starts a list. A backslash before what
-   *  looks like a mark says that it is text. Every offset (`initialSelection`, `onSelectionChange`) is
-   *  the value's. */
+   *  looks like a mark says that it is text. The value is this field's own to read: it looks like
+   *  Markdown and is not, so give it to no Markdown reader. Every offset (`initialSelection`,
+   *  `onSelectionChange`) is the value's. */
   document?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;

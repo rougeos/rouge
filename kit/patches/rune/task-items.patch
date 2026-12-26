@@ -1,25 +1,24 @@
-edit: a task as a third kind of list item
+Subject: [PATCH] edit: a task as a third kind of list item
 
-What: Block::Task { level, done }, beside Bullet and Numbered. It nests,
-continues with Return, ends with Return or Backspace and is undone as they
-are; the item that Return starts is to be done. TextEdit::toggle_task turns
-the box of a line, as one undo step that leaves the selection. The box is
-drawn where a bullet is, in the colors of RichStyle::task, and
-InputPress::task gives the line whose box was pressed to a field's
-on_input_press, which may claim the press: the caret and the focus stay. Over
-a box the pointer is the arrow.
+Block::Task { level, done } stands beside Bullet and Numbered. It nests, continues with Return,
+ends with Return or Backspace and is undone as they are; the item that Return starts is to be done.
+TextEdit::toggle_task turns the box of a line, as one undo step that leaves the selection.
 
-Return in an empty nested item, of any kind, goes up one level, as Backspace
-at its start does. It ended the whole list.
+The box is drawn where a bullet is, in the colors of RichStyle::task. InputPress::task gives the
+line whose box was pressed to the field's on_input_press. A handler that claims the press leaves
+the caret and the focus where they are. Over a box the pointer is the arrow.
 
-A copy as HTML gives a task as a bullet's item.
+Return in an empty nested item, of any kind, goes up one level, as Backspace at its start does. It
+ended the whole list. A copy as HTML gives a task as a bullet's item.
 
-Why: a note's to-do list (T791).
 
-What an assistive client is told of a task is task-items-accessible.patch.
-
-Applies over title-line.patch.
-
+diff --git a/changelog/unreleased/task-lists-in-text-fields.md b/changelog/unreleased/task-lists-in-text-fields.md
+new file mode 100644
+index 00000000..96be054f
+--- /dev/null
++++ b/changelog/unreleased/task-lists-in-text-fields.md
+@@ -0,0 +1 @@
++- **Task lists in rich text fields.** `Block::Task { level, done }` is a list item with a box, drawn in the colors of `RichStyle::task`; it nests, continues and is undone as bullets are. `InputPress::task` tells a field's `on_input_press` whose box was pressed and `TextEdit::toggle_task` turns it as one undo step. Return in an empty nested item of any list now goes up one level instead of ending the list.
 diff --git a/crates/rune-edit/src/history_json.rs b/crates/rune-edit/src/history_json.rs
 index 26e7f6ac..cfc3a127 100644
 --- a/crates/rune-edit/src/history_json.rs

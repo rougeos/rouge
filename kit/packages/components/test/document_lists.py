@@ -12,8 +12,10 @@ read after each: the string with the lists' marks.
 - the button's edit: the selected lines, again to take it back, and from the title a line under it;
   the field has the focus after it, so the person types on;
 - a list copied, cut and pasted is the same list, and the caret is told in the string's units;
-- the first line is as tall empty as with words;
-- a task is a checkbox for an assistive client, with its line as its name, which can press it.
+- the first line is as tall empty as with words, and the empty lines under it as the text, at scale 1
+  and at 1.5;
+- a task is a checkbox for an assistive client, with its line as its name, which can press it: the
+  right one too after a task of several lines and an empty one, with a title and without.
 
 Linux, in the shard's session:
 
@@ -95,6 +97,29 @@ CASES = [
 ]
 
 
+def empty_title(a, tag):
+    """Takes the title's words away, over two empty lines and one with words: every line is as tall as
+    it was, and under the one before it."""
+    def lines():
+        found = []
+        for _ in range(4):
+            found.append(caret(a)[1])
+            write("<Down>")
+        write("<ctrl+Home>")
+        return found
+    before = lines()
+    write("<shift+End>", "<BackSpace>")
+    says(a, f"no-title{tag}", ["", "", "", "end"])
+    after = lines()
+    is_same = all(abs(b[1] - n[1]) <= 0.7 and abs(b[3] - n[3]) <= 0.7 for b, n in zip(before, after))
+    check(f"document-lists.an-empty-title-is-as-tall{tag}", is_same and before[0][3] > 25 and all(l[3] < 19 for l in after[1:]), {"with words": before, "empty": after})
+    return before[0]
+
+
+def swaymsg(*args):
+    return subprocess.run(["swaymsg", *args], capture_output=True, text=True, check=True, timeout=5).stdout
+
+
 def assistive(state):
     subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", state], check=state == "on", capture_output=True, timeout=10)
 
@@ -104,7 +129,7 @@ def main():
         check("document-lists.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive("on")  # before the start: a window keeps what it found then
-    a = App(bundle=BUNDLE, size="620x420", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="760x420", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
@@ -165,15 +190,8 @@ def main():
         want = f"{len(at) // 2}-{len(at) // 2 + 3}"
         check("document-lists.the-caret-in-the-string", place == want, {"caret": place, "wanted": want})
 
-        start(a, "body", "ctrl+Home")
-        with_words = caret(a)[1]
-        write("<shift+End>", "<BackSpace>")
-        says(a, "no-title", ["", "one", "two"])
-        without = caret(a)[1]
-        write("<Down>")
-        under = caret(a)[1]
-        check("document-lists.an-empty-title-is-as-tall", abs(with_words[3] - without[3]) <= 0.6 and with_words[3] > 25 and abs(under[1] - without[1] - without[3]) <= 1.1,
-              {"with words": with_words, "empty": without, "the line under it": under})
+        start(a, "gaps", "ctrl+Home")
+        with_words = empty_title(a, "")
         start(a, "empty")
         alone = caret(a)[1]
         check("document-lists.an-empty-document-has-the-titles-caret", abs(alone[3] - with_words[3]) <= 0.6, {"with words": with_words, "empty": alone})
@@ -192,6 +210,28 @@ def main():
         says(a, "a-reader-presses-it", "1. one\n  - [x] deep\n2. two\n\nend")
         wait_for(lambda: boxes() == [("deep", True)])
         check("document-lists.a-reader-is-told", boxes() == [("deep", True)], boxes())
+
+        long = "a task of several lines " * 8
+        for text, title in (("several", "Title"), ("untitled", "")):
+            start(a, text)
+            wait_for(lambda: len(boxes()) == 3)
+            check(f"document-lists.each-task-is-one-checkbox-{text}", [(n.strip(), on) for n, on in boxes()] == [(long.strip(), False), ("", False), ("last", False)], boxes())
+            for name, want in (("last", (" ", "x")), (long, ("x", "x"))):
+                box = next((n for n in reader.walk() if n["role"] == CHECK_BOX and n["name"].strip() == name.strip()), None)
+                if box:
+                    reader.call(box["path"], "org.a11y.atspi.Action.DoAction", "0")
+                says(a, f"a-reader-presses-{'the-last' if name == 'last' else 'the-first'}-{text}", [title, f"- [{want[0]}] {long}", "- [ ] ", f"- [{want[1]}] last"])
+
+        # Last: at another scale the session's pointer is no longer where it says.
+        start(a, "gaps", "ctrl+Home")
+        output = json.loads(swaymsg("-t", "get_outputs", "-r"))[0]
+        try:
+            swaymsg("output", output["name"], "scale", "1.5")
+            wait_for(lambda: json.loads(swaymsg("-t", "get_outputs", "-r"))[0]["scale"] == 1.5)
+            a.inspect.idle(5)
+            empty_title(a, "-at-1.5")
+        finally:
+            swaymsg("output", output["name"], "scale", repr(output["scale"]))
     finally:
         a.stop()
         assistive("off")
