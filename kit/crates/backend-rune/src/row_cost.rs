@@ -14,8 +14,10 @@ static OUT: LazyLock<Option<Mutex<Sender<String>>>> = LazyLock::new(|| {
     std::env::var_os("KIT_TRACE")?;
     let (send, recv) = std::sync::mpsc::channel::<String>();
     std::thread::spawn(move || {
-        for line in recv {
-            let _ = writeln!(std::io::stderr(), "{line}");
+        for mut line in recv {
+            // In one write: the app's JavaScript writes to the same file, on its own thread.
+            line.push('\n');
+            let _ = std::io::stderr().write_all(line.as_bytes());
         }
     });
     Some(Mutex::new(send))
