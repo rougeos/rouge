@@ -219,6 +219,20 @@ impl Backend {
         shrink.blur_gles.is_last_drawn
     }
 
+    /// OpenGL ES's blur asking the driver for everything anew, or keeping it (blur.rs,
+    /// `Cache::asks_each_time`); given back: which it is now. A change blurs everything again.
+    pub fn material_each_time(&mut self, on: Option<bool>) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        if let Some(on) = on.filter(|on| *on != shrink.blur_gles.asks_each_time) {
+            shrink.blur_gles.asks_each_time = on;
+            shrink.blur_gles.blur_again();
+        }
+        shrink.blur_gles.asks_each_time
+    }
+
     fn gles(&mut self) -> Option<&mut GlesRenderer> {
         match self {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),

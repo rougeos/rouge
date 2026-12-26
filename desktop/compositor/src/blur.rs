@@ -1100,6 +1100,10 @@ pub struct Cache<T> {
     /// OpenGL ES: the picture drawn by one more step into a picture of the box, the way before
     /// T1563, to be held against the new one on a real card (`set_material` `last_step`).
     pub is_last_drawn: bool,
+    /// OpenGL ES: each blur asks the driver for everything anew (a framebuffer, its
+    /// completeness at every step, the version, every picture's filtering), the way before
+    /// T1563, to be held against the new one on a real card (`set_material` `each_time`).
+    pub asks_each_time: bool,
     /// pixman only (OpenGL ES is always live): while the compositor's grab
     /// moves a window, its picture may be kept as it was and made again once
     /// the grab ends. None: the rule, `FREEZE_OVER_MS`; Some: forced (the
@@ -1132,6 +1136,7 @@ impl<T> Default for Cache<T> {
             again: false,
             reblur: false,
             is_last_drawn: false,
+            asks_each_time: false,
             freeze: None,
             held: false,
             refresh: false,
@@ -1322,6 +1327,8 @@ pub struct Job<'a> {
     /// OpenGL ES: the picture drawn by one more step into a picture of the box, the old way,
     /// where it is else the filter's first level (`Cache::is_last_drawn`).
     pub is_last_drawn: bool,
+    /// OpenGL ES: everything asked of the driver anew (`Cache::asks_each_time`).
+    pub asks_each_time: bool,
 }
 
 /// Where a material is: its parts within its outline, cut to the output and made disjoint
@@ -1624,7 +1631,7 @@ where
             let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
             let parts = [PxPart::new(at, [0.0; 4])];
             let (seen, inside) = ([at], [at]);
-            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn };
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time };
             // Counted with neither the blurs nor their pieces.
             let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
             cache.tried_again(now, res);
@@ -1742,7 +1749,7 @@ where
                 _ => made,
             };
             let ins = inside(&o.parts, o.outline.as_ref());
-            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn };
+            let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, asks_each_time: cache.asks_each_time };
             let tm = Instant::now();
             let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
@@ -1872,6 +1879,12 @@ struct Programs {
     last: Step,
     cut: GlesTexProgram,
     sat: GlesTexProgram,
+    /// What the filter asks the driver for once and keeps: the framebuffer it draws through,
+    /// the quad's corners, and whether there is a word for old pixels that do not matter
+    /// (OpenGL ES 3). They go with the context.
+    fbo: ffi::types::GLuint,
+    quad: ffi::types::GLuint,
+    discards: bool,
 }
 
 /// A program of the filter's, drawn by `filter`, with where its inputs are (`sat`: the last one's
@@ -1932,6 +1945,7 @@ fn step(gl: &ffi::Gles2, body: &str) -> Result<Step, String> {
         gl.UseProgram(program);
         gl.Uniform1i(at(c"tex"), 0);
         gl.Uniform1f(at(c"alpha"), 1.0);
+        gl.Uniform1f(at(c"sat"), SATURATION);
         gl.UseProgram(0);
         Ok(Step { program, size: at(c"size"), matrix: at(c"matrix"), tex_matrix: at(c"tex_matrix"), off: at(c"off"), sat: at(c"sat") })
     }
@@ -2131,7 +2145,18 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
             )
             .map_err(|e| e.to_string())?;
         let sat = r.compile_custom_texture_shader(shader(SAT), &[UniformName::new("sat", UniformType::_1f)]).map_err(|e| e.to_string())?;
-        Ok(Programs { down, up, last, cut, sat })
+        let (fbo, quad, discards) = r
+            .with_context(|gl| {
+                let (mut fbo, mut quad) = (0, 0);
+                gl.GenFramebuffers(1, &mut fbo);
+                gl.GenBuffers(1, &mut quad);
+                gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
+                gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
+                gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+                (fbo, quad, discards(gl))
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Programs { down, up, last, cut, sat, fbo, quad, discards })
     })();
     match made {
         Ok(p) => {
@@ -2166,6 +2191,8 @@ struct Draw<'a> {
     off: [f32; 2],
     /// Which of a frame's steps it is (card_times.rs).
     times_as: CardStep,
+    /// `dst` was made for this blur: whether it can be drawn into is not yet known.
+    is_new: bool,
 }
 
 /// The filter's steps in one go: our own GL calls, with nothing handed over to the graphics
@@ -2175,12 +2202,13 @@ struct Draw<'a> {
 /// What the library expects back: it sets the viewport, the scissor test, blending, its program
 /// and its textures' filters anew for what it draws, and binds its target in every frame; the
 /// vertex array and the texture unit are left as it leaves them, unused and unbound.
-fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), String> {
+fn filter(r: &mut GlesRenderer, p: &Programs, draws: &[Draw<'_>], fail: bool, each_time: bool) -> Result<(), String> {
     let divisors = r.capabilities().contains(&Capability::Instancing);
     let times = card_times::of(r);
     r.with_context(|gl| {
-        // SAFETY: the context is current (`with_context`); the textures and programs live in it
-        // and are held through the calls; `QUAD` is static and read only while the array is on.
+        // SAFETY: the context is current (`with_context`); the textures, programs, framebuffer and
+        // buffer live in it and are held through the calls; `QUAD` is static and read only while
+        // the array is on.
         unsafe {
             // Errors from before are not this blur's. A few turns at most: a lost context
             // says so for ever.
@@ -2189,18 +2217,17 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                     break;
                 }
             }
-            // OpenGL ES 3 has the word for "what is in there does not matter".
-            let version = gl.GetString(ffi::VERSION);
-            let discards = !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2");
-            let mut fbo = 0;
-            gl.GenFramebuffers(1, &mut fbo);
+            let (discards, mut fbo) = if each_time { (discards(gl), 0) } else { (p.discards, p.fbo) };
+            if each_time {
+                gl.GenFramebuffers(1, &mut fbo);
+            }
             gl.BindFramebuffer(ffi::FRAMEBUFFER, fbo);
             gl.Disable(ffi::SCISSOR_TEST);
             gl.Disable(ffi::BLEND);
             gl.ActiveTexture(ffi::TEXTURE0);
-            gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+            gl.BindBuffer(ffi::ARRAY_BUFFER, if each_time { 0 } else { p.quad });
             gl.EnableVertexAttribArray(0);
-            gl.VertexAttribPointer(0, 2, ffi::FLOAT, ffi::FALSE, 0, QUAD.as_ptr().cast());
+            gl.VertexAttribPointer(0, 2, ffi::FLOAT, ffi::FALSE, 0, if each_time { QUAD.as_ptr().cast() } else { std::ptr::null() });
             if divisors {
                 // The library's last draw may have left this one stepping once a rectangle.
                 gl.VertexAttribDivisor(0, 0);
@@ -2212,7 +2239,8 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                     break;
                 }
                 gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, d.dst.tex_id(), 0);
-                if gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
+                // A picture that was drawn into once can be again.
+                if (each_time || d.is_new) && gl.CheckFramebufferStatus(ffi::FRAMEBUFFER) != ffi::FRAMEBUFFER_COMPLETE {
                     res = Err("a picture of the filter cannot be drawn into".to_string());
                     break;
                 }
@@ -2241,14 +2269,13 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
                 gl.UniformMatrix3fv(d.step.matrix, 1, ffi::FALSE, matrix.as_ptr());
                 gl.UniformMatrix3fv(d.step.tex_matrix, 1, ffi::FALSE, tex_matrix.as_ptr());
                 gl.Uniform2f(d.step.off, d.off[0], d.off[1]);
-                gl.Uniform1f(d.step.sat, SATURATION);
+                if each_time {
+                    gl.Uniform1f(d.step.sat, SATURATION);
+                }
                 gl.BindTexture(ffi::TEXTURE_2D, d.src.tex_id());
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
-                // Past its edge a picture has the edge's own pixels: left as they are made, they
-                // repeat, and the bottom of the screen showed in the blur at its top.
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+                if each_time {
+                    clamp_and_smooth(gl);
+                }
                 gl.DrawArrays(ffi::TRIANGLE_STRIP, 0, 4);
                 if let Some(t) = &times {
                     t.end(gl, d.times_as);
@@ -2256,8 +2283,15 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
             }
             gl.BindTexture(ffi::TEXTURE_2D, 0);
             gl.DisableVertexAttribArray(0);
-            gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
-            gl.DeleteFramebuffers(1, &fbo);
+            if each_time {
+                gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
+                gl.DeleteFramebuffers(1, &fbo);
+            } else {
+                // Left attached, the last picture would be held for as long as the framebuffer.
+                gl.FramebufferTexture2D(ffi::FRAMEBUFFER, ffi::COLOR_ATTACHMENT0, ffi::TEXTURE_2D, 0, 0);
+                gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
+                gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+            }
             let error = gl.GetError();
             if res.is_ok() && error != ffi::NO_ERROR {
                 res = Err(format!("GL error {error:#x} in the filter"));
@@ -2266,6 +2300,34 @@ fn filter(r: &mut GlesRenderer, draws: &[Draw<'_>], fail: bool) -> Result<(), St
         }
     })
     .map_err(|e| format!("{e:?}"))?
+}
+
+/// Whether the context has OpenGL ES 3's word for "what is in there does not matter".
+///
+/// # Safety
+/// The context is current.
+unsafe fn discards(gl: &ffi::Gles2) -> bool {
+    // SAFETY: the caller's; the string is the driver's, read at once.
+    unsafe {
+        let version = gl.GetString(ffi::VERSION);
+        !version.is_null() && !std::ffi::CStr::from_ptr(version.cast()).to_bytes().starts_with(b"OpenGL ES 2")
+    }
+}
+
+/// How the bound texture is sampled by the filter: smoothly, and past its edge it has the
+/// edge's own pixels (left as they are made, they repeat, and the bottom of the screen showed
+/// in the blur at its top).
+///
+/// # Safety
+/// The context is current.
+unsafe fn clamp_and_smooth(gl: &ffi::Gles2) {
+    // SAFETY: the caller's.
+    unsafe {
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+        gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+    }
 }
 
 /// One step of the filter: the level it reads (0: the backdrop, k: halved k times).
@@ -2340,7 +2402,8 @@ fn blur_gles(
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
-    if chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1) {
+    let is_chain_new = chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1);
+    if is_chain_new {
         *chain = None;
         let mut v = Vec::with_capacity(n as usize + 1);
         for k in 0..=n {
@@ -2349,6 +2412,19 @@ fn blur_gles(
         if let Some(t) = &times {
             t.textures(v.len());
         }
+        // How they are sampled is theirs for as long as they are kept.
+        r.with_context(|gl| {
+            for t in &v {
+                // SAFETY: the context is current; the textures are ours.
+                unsafe {
+                    gl.BindTexture(ffi::TEXTURE_2D, t.tex_id());
+                    clamp_and_smooth(gl);
+                }
+            }
+            // SAFETY: the context is current.
+            unsafe { gl.BindTexture(ffi::TEXTURE_2D, 0) };
+        })
+        .map_err(|e| format!("{e:?}"))?;
         *chain = Some((size, v));
     }
     mark(Part::Pictures);
@@ -2376,7 +2452,9 @@ fn blur_gles(
     mark(Part::Behind);
     // One frame of the library's.
     *pieces += 1;
-    let out = match old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t)) {
+    let kept = old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t));
+    let is_out_new = kept.is_none();
+    let out = match kept {
         Some(t) => t,
         None => {
             if let Some(t) = &times {
@@ -2398,12 +2476,14 @@ fn blur_gles(
             Pass::Halve { from } => {
                 let (src, dst) = (&levels[from], &levels[from + 1]);
                 let (from, dst) = if from == 0 && n == 1 && !is_last_drawn { (cut(2.0), &out) } else { (part(dst, 2.0), dst) };
-                Draw { src, from, dst, step: p.down, off: off(src, o), times_as: CardStep::Halve }
+                let is_new = if std::ptr::eq(dst, &out) { is_out_new } else { is_chain_new };
+                Draw { src, from, dst, step: p.down, off: off(src, o), times_as: CardStep::Halve, is_new }
             }
             Pass::Double { from } => {
                 let (src, dst) = (&levels[from], &levels[from - 1]);
                 let (from, dst) = if from == 2 && !is_last_drawn { (cut(0.5), &out) } else { (part(dst, 0.5), dst) };
-                Draw { src, from, dst, step: p.up, off: off(src, o / 2.0), times_as: CardStep::Double }
+                let is_new = if std::ptr::eq(dst, &out) { is_out_new } else { is_chain_new };
+                Draw { src, from, dst, step: p.up, off: off(src, o / 2.0), times_as: CardStep::Double, is_new }
             }
             // The last doubling, from the first halving's texels of the box, into the picture of the box.
             Pass::Last { from } => {
@@ -2412,13 +2492,18 @@ fn blur_gles(
                     (at.loc.x.saturating_sub(region.loc.x) as f64 / 2.0, at.loc.y.saturating_sub(region.loc.y) as f64 / 2.0).into(),
                     (at.size.w as f64 / 2.0, at.size.h as f64 / 2.0).into(),
                 );
-                Draw { src, from: shown, dst: &out, step: p.last, off: off(src, o / 2.0), times_as: CardStep::Last }
+                Draw { src, from: shown, dst: &out, step: p.last, off: off(src, o / 2.0), times_as: CardStep::Last, is_new: is_out_new }
             }
         })
         .collect();
-    filter(r, &draws, job.fail)?;
+    let filtered = filter(r, &p, &draws, job.fail, job.asks_each_time);
     drop(draws);
     mark(Part::Filter);
+    // Pictures of a chain that failed may not all have been looked at: made again.
+    if filtered.is_err() {
+        *chain = None;
+    }
+    filtered?;
     Ok((out, covers))
 }
 
@@ -2432,7 +2517,7 @@ pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times
     let at = Rectangle::from_size((CALLS_PX, CALLS_PX).into());
     let parts = [PxPart::new(at, [0.0; 4])];
     let (seen, inside) = ([at], [at]);
-    let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false };
+    let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, asks_each_time: false };
     let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;
     load.picture = Some(picture);
     Ok(())
