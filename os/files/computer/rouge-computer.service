@@ -1,6 +1,7 @@
 # What the computer itself remembers: its language, keyboard, time zone and
 # name (T863; os/docs/computer-answers.md). Runs once the machine area is
-# open, and again when the folder changes (rouge-computer.path).
+# open, and again when the folder changes (rouge-computer.path,
+# rouge-computer-changed.service).
 [Unit]
 Description=The computer's language, keyboard, time zone and name
 # Not Wants=: closing the area takes the watched folder away, which starts

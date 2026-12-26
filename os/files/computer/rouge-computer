@@ -186,22 +186,22 @@ def write_all(fd, data):
         data = data[n:]
 
 
-def rename2(fd, a, b, flags):
-    """renameat2 in one folder; Python has no call for it."""
+def rename2(a_fd, a, b_fd, b, flags):
+    """renameat2; Python has no call for it."""
     libc = ctypes.CDLL(None, use_errno=True)
-    if libc.renameat2(fd, os.fsencode(a), fd, os.fsencode(b), ctypes.c_uint(flags)) != 0:
+    if libc.renameat2(a_fd, os.fsencode(a), b_fd, os.fsencode(b), ctypes.c_uint(flags)) != 0:
         e = ctypes.get_errno()
         raise OSError(e, os.strerror(e), a)
 
 
-def exchange(fd, a, b):
+def exchange(a_fd, a, b_fd, b):
     """The two names change files, in one step: neither is ever missing."""
-    rename2(fd, a, b, 2)
+    rename2(a_fd, a, b_fd, b, 2)
 
 
-def rename_to_free(fd, a, b):
+def rename_to_free(a_fd, a, b_fd, b):
     """FileExistsError if there is a file `b`."""
-    rename2(fd, a, b, 1)
+    rename2(a_fd, a, b_fd, b, 1)
 
 
 def identity(s):
@@ -256,6 +256,9 @@ class Folder:
         finally:
             os.close(parent)
         # A folder of its own: the path unit does not see what changes in it.
+        # In the folder itself this writes only what puts an answer right: each
+        # write there starts it again, and one that is tried at every run, as
+        # on a full disk, would do so for ever.
         self.kept_fd = self.open("kept", self.fd)
 
     @staticmethod
@@ -266,7 +269,8 @@ class Folder:
         except FileExistsError:
             pass
         fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
-        os.fchmod(fd, 0o700)
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+            os.fchmod(fd, 0o700)
         return fd
 
     def look(self):
@@ -369,25 +373,25 @@ class Folder:
         tmp = ".new-" + name
 
         def came_out():
-            return identity(os.stat(tmp, dir_fd=self.fd, follow_symlinks=False))
+            return identity(os.stat(tmp, dir_fd=self.kept_fd, follow_symlinks=False))
         if good is None:
-            self.clear(tmp, self.fd)
-            os.rename(name, tmp, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+            self.clear(tmp, self.kept_fd)
+            os.rename(name, tmp, src_dir_fd=self.fd, dst_dir_fd=self.kept_fd)
             if came_out() != identity(bad.stat):
                 try:
-                    rename_to_free(self.fd, tmp, name)
+                    rename_to_free(self.kept_fd, tmp, self.fd, name)
                 except FileExistsError:
-                    self.clear(tmp, self.fd)    # a newer one still
+                    self.clear(tmp, self.kept_fd)    # a newer one still
                 return False
         else:
-            self.prepare(self.fd, name, good)
+            self.prepare(self.kept_fd, name, good)
             meant, restored = identity(bad.stat), True
             while True:
                 put_in = came_out()
                 try:
-                    exchange(self.fd, tmp, name)
+                    exchange(self.kept_fd, tmp, self.fd, name)
                 except FileNotFoundError:
-                    self.clear(tmp, self.fd)    # taken back meanwhile
+                    self.clear(tmp, self.kept_fd)    # taken back meanwhile
                     return False
                 if came_out() == meant:
                     break
@@ -395,10 +399,10 @@ class Folder:
                 # in: it goes back, and what went in is to come out.
                 meant, restored = put_in, False
             if not restored:
-                self.clear(tmp, self.fd)
+                self.clear(tmp, self.kept_fd)
                 return False
         self.clear(name + ".refused", self.fd)
-        os.rename(tmp, name + ".refused", src_dir_fd=self.fd, dst_dir_fd=self.fd)
+        os.rename(tmp, name + ".refused", src_dir_fd=self.kept_fd, dst_dir_fd=self.fd)
         os.fsync(self.fd)
         return True
 
@@ -527,9 +531,9 @@ def run():
                 time.sleep(STILL_SECONDS)
             before = folder.look()
             answered = once(folder)
-            # Nothing starts this again for what comes while it looks: a path
-            # unit does not watch while its service runs. So the list is
-            # written before the last look.
+            # What comes from here on starts this again. But whoever waits for
+            # the end of this run reads its list, so that is written before the
+            # last look.
             still = folder.look() == before
             if still:
                 write_whole(ANSWERED, (json.dumps({"answered": answered}) + "\n").encode())
