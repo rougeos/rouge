@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:52Z
+updated: 2026-12-26T19:02Z
 blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
@@ -57,3 +57,5 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T18:51Z blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 - 2026-12-26T18:52Z Replay with bash build/t1751-watch/replay. The README, checked and repeat logs, and recorded per-case requests are ready. Current effective zero on battery can come from the image. It does not mean zero is an available battery choice.
   - Generated permission answers do not establish actual authority. T372 review, the installed service, connection limits and hardware still need separate checks.
+- 2026-12-26T19:02Z OS clarified the current TEST image reports 600 and 1,800 seconds. A separate switch inhibits sleep there. The earlier zero readings are generated edge cases or possible fallback values.
+  - Never is limited to idle sleep. After a wake without input, the computer still returns to sleep in two minutes.

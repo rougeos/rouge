@@ -5,8 +5,8 @@ status: in-progress
 owner: Files placement agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:09Z
-blocked: Waiting for T1711 to repeat the single-window result on the installed app and T1709 for the two-window comparison.
+updated: 2026-12-26T19:03Z
+blocked: The installed one-window comparison passed. T1709 needs two live browsers before checking both orders of closing.
 parent: T1490
 ---
 
@@ -40,3 +40,9 @@ Use the delivered Files launcher on a compatible installed image when available.
 - 2026-12-26T15:32Z blocked: Waiting for T1711 to repeat the single-window result on the installed app and T1709 for the two-window comparison.
 - 2026-12-26T15:33Z The OS coordinator will include close and reopen after moving and resizing in the T1711 test PC check. Asked for the observed bounds and folder. A second window remains with T1709.
 - 2026-12-26T17:09Z OS merged build 28 in c58e166b8. T1711 will check the moved browser when the image finishes building. The inspection of two windows still needs T1709.
+- 2026-12-26T19:00Z On the test PC, installed Files on main's image (desktop 4d1679ffb), by hand.
+  - One window moved and sized while in Documents, closed with its button and opened again: same place, same size, Home. The folder did not come back.
+  - Two windows closed in both orders: not done there.
+- 2026-12-26T19:03Z I compared the bounds from the installed desktop on image 4b00596c4, Kit 4d1679ffb, with the staged T1706 result. Files opened from the strip at 980 × 600 at (822, 449). OS selected Documents and moved and resized it to 860 × 519 at (1142, 309).
+  - After closing with the button and opening from the strip again, it showed Home at exactly 860 × 519 at (1142, 309). The single window keeps its placement and starts a new visit.
+- 2026-12-26T19:03Z blocked: The installed one-window comparison passed. T1709 needs two live browsers before checking both orders of closing.

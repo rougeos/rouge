@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T15:31Z
+updated: 2026-12-26T19:03Z
+blocked: Check the two close orders when T1709 provides two browsers. Check restart with open windows on the image with T1684 and T1509.
 parent: T423
 ---
 
@@ -21,7 +22,7 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 
 ## Done when
 
-- [ ] Files is closed with its last window and opened again: the window is where it was, with the size it had
+- [x] Files is closed with its last window and opened again: the window is where it was, with the size it had
 - [ ] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
 - [ ] After a restart with windows open, each still comes back at its own place
 
@@ -68,3 +69,7 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-26T15:21Z T1706 checks close and reopen with one and two windows on the desktop. Restart with open windows still needs Kit T1509 and T1684.
 - 2026-12-26T15:26Z A second Activate does not create a second browser. Open visits a folder in the current browser. T1706 can check one window on the desktop. T1709 covers the New Window command and the two-window check after T1684.
 - 2026-12-26T15:31Z Replayed the T1706 evidence against the arm64 guest. After a resize and close, the staged 022b60835 browser opened Home at the exact prior bounds of 886 × 528 at (82, 142), with a new database row. The installed 013dce3f2 browser returned to the original 980 × 600 at (150, 97).
+- 2026-12-26T16:47Z blocked: T1711 will supply the installed desktop for T1706. T1709 covers the second browser and T1684 the desktop restore offer. A staged single browser has passed, with no installed result yet.
+- 2026-12-26T19:03Z T1706 passed on the installed test PC with image 4b00596c4. After closing from Documents, Files opened in Home at the same 860 × 519 size and (1142, 309) position.
+- 2026-12-26T19:03Z checked: Files is closed with its last window and opened again: the window is where it was, with the size it had
+- 2026-12-26T19:03Z blocked: Check the two close orders when T1709 provides two browsers. Check restart with open windows on the image with T1684 and T1509.
