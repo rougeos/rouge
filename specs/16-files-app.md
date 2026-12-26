@@ -296,7 +296,9 @@ Before reuse, open the current entry by its exact name and check access, identit
 
 **Open in [Q538](open-questions.md) (T1207).** Should an app set aside about 1 MB in advance for window state, outside file history and backups? Windows would still reopen from a reactive database. Restoring a backup on a different machine would lose their positions, folder choices and panel sizes. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) still applies while this is open.
 
-In T1632 a competing writer could use space freed by a reserve file. A separate database with preallocated space completed 200 of 200 small updates in each case tried on a full account. A clean close can remove the write-ahead log and prevent a later write. Check a clean restart, a first launch, new window rows and concurrent sessions on the target system before relying on it.
+In T1632 a competing writer could use space freed by a reserve file. On the target kernel, a running test app using the current database setup crashed on its first write to a full account (Kit T1694). A preallocated database completed all 200 updates to existing rows in each case tested, including while another program filled the account.
+
+A clean close can remove the write-ahead log and prevent a later write. Check a clean restart, a first launch, new window rows and concurrent sessions on the target system before relying on preallocation.
 
 Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work, whatever the answer. A failed write must never cause Files to repeat a transfer.
 
@@ -305,6 +307,8 @@ Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/a
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
 The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
+
+An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 
 ### Folder sort options
 
