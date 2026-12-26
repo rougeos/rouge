@@ -32,6 +32,7 @@ rouge-apps               person   services/apps/apps.bst
 rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
+rouge-secrets            person   services/secrets/secrets.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
@@ -41,6 +42,7 @@ rouge-now-playing        person   services/now-playing/now-playing.bst
 reserved rouge-accounts
 reserved rouge-apple
 reserved rouge-compositor
+reserved rouge-computer
 reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys

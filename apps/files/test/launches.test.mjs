@@ -1323,6 +1323,11 @@ test("only ending the Files session stops transfers and closes admission before 
   assert.equal(rows()[0].phase, "conflict");
   assert.equal(rows()[3].isQueued, true);
   assert.equal(calls.length, 3);
+  // The last browser retired only its own row. All four transfers
+  // still belong to the same live Files database and session.
+  assert.deepEqual(queue.requests.read().map(row => [row.request.name, row.state]), [
+    ["conflict", "answered"], ["published", "claimed"], ["copying", "claimed"], ["queued", "pending"],
+  ]);
 
   const dialog = session.requestDialog({ kind: "open" }, new AbortController().signal);
   dialog.subscribe(() => {

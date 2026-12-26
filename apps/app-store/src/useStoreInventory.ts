@@ -38,6 +38,8 @@ export interface StoreInventoryController {
   } | undefined;
   /** A lost reply leaves the result unknown. The service can still be working. */
   readonly refreshState: Refresh | undefined;
+  /** A search result can be pressed before the next render of a reload or refresh. */
+  readonly isCurrent: () => boolean;
   /** Follow one source at a time. Switching stops only the previous watch. */
   readonly refresh: (source: string) => void;
   /** Retire the offer and recheck local state after an operation. */
@@ -173,5 +175,5 @@ export const useStoreInventory = controller(function useStoreInventory(
   const page = selection && !restartCheckId && (active || refreshState) ? {
     selection, source, installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent,
   } : undefined;
-  return { inventory, restartCheckId, isLoading, isStale, failure, page, refreshState, refresh, rereadLocal, reload };
+  return { inventory, restartCheckId, isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload };
 });

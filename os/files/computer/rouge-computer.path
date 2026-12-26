@@ -1,0 +1,23 @@
+# Starts rouge-computer.service when systemd's services have written the
+# computer's language, keyboard, time zone or name.
+[Unit]
+Description=Watch the computer's language, keyboard, time zone and name
+# By default a path unit starts before basic.target, and the machine area
+# after it: a loop, which systemd breaks by dropping one of the jobs, the
+# machine area's own among them (seen in one start of six, T863). Nor is it
+# after rouge-computer.service: it always starts before what it starts.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+After=rouge-machine-area.service
+# It watches a folder of the area: it ends before the area is closed, and
+# starts again (WantedBy= below) when the area is opened again.
+PartOf=rouge-machine-area.service
+ConditionPathIsMountPoint=/var/lib/rouge/area
+
+[Path]
+PathChanged=/var/lib/rouge/area/shared/computer
+Unit=rouge-computer.service
+
+[Install]
+WantedBy=multi-user.target rouge-machine-area.service

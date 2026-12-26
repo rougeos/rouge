@@ -25534,7 +25534,10 @@ def warm_up(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", None, ("--shell", f"{probe} --connect {sock}"))
     client, sh = None, None
     try:
-        sh = ShellProbe(listener)
+        # It once took llvmpipe over a minute (a median is 4 s). Given up on
+        # after 20, it left that wait to the first step, whose checks failed.
+        wait_for(lambda: os.path.exists(ctl), 90)
+        sh = ShellProbe(listener, 90)
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
             env=cenv, stdout=subprocess.DEVNULL)

@@ -5,6 +5,8 @@ import type { StoreInventoryController } from "./useStoreInventory.ts";
 import { useStoreJobs, type StoreJobsSource } from "./useStoreJobs.ts";
 
 interface Request {
+  /** The automatic group displayed at the press, if any. */
+  readonly automaticJob?: string;
   readonly reply: { readonly kind: "sending" } | ServiceResult<{ readonly job: string }>;
   readonly cancelReply?: { readonly kind: "sending" } | ServiceResult<Record<string, never>>;
   readonly isPending: boolean;
@@ -16,6 +18,7 @@ export interface StoreUpdatesController {
    *  including failures when the group as a whole succeeded. */
   readonly job: AppJob | undefined;
   readonly updateAll: (() => void) | undefined;
+  readonly updateNow: (() => void) | undefined;
   readonly cancel: (() => void) | undefined;
 }
 
@@ -23,8 +26,19 @@ function finished(job: AppJob): boolean {
   return job.step === "done" || job.step === "failed" || job.step === "cancelled";
 }
 
-function busy(jobs: readonly AppJob[]): boolean {
-  return jobs.some(job => job.kind === "updateAll" && !finished(job));
+function isActiveGroup(job: AppJob): boolean {
+  return job.kind === "updateAll" && !finished(job);
+}
+
+function uniqueGroup(jobs: readonly AppJob[], id: string): AppJob | undefined {
+  const matches = jobs.filter(row => row.job === id);
+  const row = matches[0];
+  return id && matches.length === 1 && row.kind === "updateAll" && row.source === undefined &&
+    row.appId.kind === "missing" && row.appId.reason === "many" ? row : undefined;
+}
+
+function isInterruptible(job: AppJob): boolean {
+  return job.step === "waiting" || job.step === "preparing" || job.step === "downloading";
 }
 
 // One owner for the Updates inventory, above the windows that read it.
@@ -35,12 +49,17 @@ export const useStoreUpdates = controller(function useStoreUpdates(
   const { inventory, rereadLocal } = store;
   const { snapshot } = useStoreJobs(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
-  const isBusy = !jobs || busy(jobs);
+  const active = jobs?.filter(isActiveGroup);
+  const isBusy = !active || active.length > 0;
+  const running = jobs && active?.length === 1 ? uniqueGroup(jobs, active[0].job) : undefined;
   const reading = useMemo(() => ({}), [snapshot.kind, inventory, isBusy]);
   const [request, setRequest] = useState<Request & { reading: object }>();
-  const receipt = request?.reply.kind === "done" ? request.reply.value.job : undefined;
-  const job = receipt ? jobs?.find(row => row.job === receipt && row.kind === "updateAll" &&
-    row.appId.kind === "missing" && row.appId.reason === "many" && row.by === "person") : undefined;
+  // UpdateAll takes no expected ID. If the automatic group ended in
+  // transit, even a successful receipt can describe a different group.
+  const returned = request?.reply.kind === "done" ? request.reply.value.job : undefined;
+  const receipt = request?.automaticJob && request.automaticJob !== returned ? undefined : returned;
+  const acknowledged = jobs && receipt ? uniqueGroup(jobs, receipt) : undefined;
+  const job = acknowledged?.by === "person" ? acknowledged : undefined;
 
   // A completion can precede its receipt, or be entirely automatic.
   // One local read covers all new ends and any concurrent reconnect.
@@ -54,7 +73,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     if (interruptions.current !== source.interruptions || next.some(id => !ends.current.has(id))) {
       // A still outstanding check can have sampled the group before it
       // finished. Let the new inventory start a fresh check in its place.
-      if (request?.reply.kind === "unknown") {
+      if (!receipt) {
         verifying.current?.abort();
         verifying.current = undefined;
       }
@@ -66,7 +85,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
     ends.current = new Set(next);
-  }, [source, jobs, isBusy, rereadLocal, request]);
+  }, [source, jobs, isBusy, rereadLocal, receipt]);
 
   useEffect(() => {
     if (isBusy || job) {
@@ -87,9 +106,9 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     void call(appsService.watch, {}, { signal: check.signal }).then(result => {
       if (check.signal.aborted) return;
       verifying.current = undefined;
-      if (result.kind !== "done" || busy(result.value.jobs)) return;
+      if (result.kind !== "done" || result.value.jobs.some(isActiveGroup)) return;
       const live = current(source);
-      if (live.kind !== "value" || busy(live.value.jobs)) return;
+      if (live.kind !== "value" || live.value.jobs.some(isActiveGroup)) return;
       setRequest({ ...request, isPending: false });
       if (!hasRefreshed.current) rereadLocal();
     });
@@ -113,17 +132,22 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     return signal;
   }
 
-  const updateAll = isBusy || request?.isPending ? undefined : () => {
+  function start(automaticJob?: string) {
     const signal = take();
     if (!signal) return;
     hasRefreshed.current = false;
-    setRequest({ reply: { kind: "sending" }, isPending: true, reading });
+    setRequest({ automaticJob, reply: { kind: "sending" }, isPending: true, reading });
     void call(appsService.updateAll, {}, { signal }).then(reply => {
-      if (!signal.aborted) setRequest({ reply, isPending: reply.kind === "done" || reply.kind === "unknown", reading });
+      if (!signal.aborted) {
+        setRequest({ automaticJob, reply, isPending: reply.kind === "done" || reply.kind === "unknown", reading });
+      }
     });
-  };
-  const cancel = job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
-    (job.step === "waiting" || job.step === "preparing" || job.step === "downloading") ? () => {
+  }
+  const updateAll = isBusy || request?.isPending ? undefined : () => start();
+  const updateNow = running?.by === "itself" && isInterruptible(running) && !request?.isPending
+    ? () => start(running.job) : undefined;
+  const cancel = job && running === job && request?.isPending && (!request.cancelReply || request.cancelReply.kind === "notSent") &&
+    isInterruptible(job) ? () => {
       const signal = take();
       if (!signal) return;
       setRequest({ ...request, cancelReply: { kind: "sending" } });
@@ -131,7 +155,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
         if (!signal.aborted) setRequest(last => last?.isPending && last.reply === request.reply ? { ...last, cancelReply } : last);
       });
     } : undefined;
-  const actions = { request, job, updateAll, cancel };
+  const actions = { request, job, updateAll, updateNow, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };

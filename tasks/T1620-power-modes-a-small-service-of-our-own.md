@@ -5,7 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:53Z
+updated: 2026-12-26T13:37Z
 parent: T1186
 ---
 
@@ -31,3 +31,11 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 
 - 2026-12-26T11:53Z started
 - 2026-12-26T11:53Z Reading done: our page, unit, G15, service.md, the kernel's documentation, the interface's public page. No source of the old program opened.
+- 2026-12-26T12:00Z Observed the packaged daemon from outside (throwaway container, plain files for /sys): modes, values, two-mode cases, errors, a change made by the firmware.
+  - Design written: build/t1620/design.md (local). No code yet.
+- 2026-12-26T12:00Z blocked: The coordinator reads the design before any code
+- 2026-12-26T12:04Z Design accepted by the coordinator, with a simplification (the ACPI file alone where it is there; no Landlock). Building on base/power-modes.
+- 2026-12-26T12:04Z unblocked
+- 2026-12-26T12:46Z Code, unit, rules, docs, G15 and the sleep script written on base/power-modes. Waiting for a slot of the shared build lock to compile.
+- 2026-12-26T12:55Z Waiting 37 minutes so far for one of the three slots of the shared build lock (the crate's tests).
+- 2026-12-26T13:37Z Waiting again for a slot of the shared build lock (release build, lint, pinning the crates): about 30 minutes so far.

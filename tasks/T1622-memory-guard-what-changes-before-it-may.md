@@ -1,0 +1,29 @@
+---
+id: T1622
+title: Memory guard: what changes before it may pause apps
+status: queued
+owner: t1308-guard
+area: os
+created: 2026-12-26
+updated: 2026-12-26T12:08Z
+parent: T1308
+---
+
+## Goal
+
+The memory guard may pause apps when memory runs out, and nobody at the computer can be hurt by it.
+
+The guard lands as a watcher: it writes down when it would pause, and pauses nothing. The second reading, on 2026-12-26, judged it with pausing switched on. It found three things that have to change first, and four smaller ones. None of them touches what is shipped.
+
+The desktop's dialog (T1485) and this come before the switch. The switch itself is a change of its own, with a full run and a trial on the test PC.
+
+## Done when
+
+- [ ] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- [ ] An app of ours that was ended while paused opens again
+- [ ] One person's programs cannot end the pause for the others, tried in a test
+- [ ] Both outside harnesses have read the guard as it is after that
+
+## Log
+
+- 2026-12-26T12:08Z Codex has read the guard too. Its points are again about pausing, not about what lands. Beside the first reader's: a group that is renamed or moved while it is paused, a list that cannot be read at a start, freeing memory that goes on after "go on", and readings that failed and count as calm. The full text is with the OS coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:58Z
+updated: 2026-12-26T12:22Z
 blocked: Waits for the round on T643, where the feel of the zoom and the pan is judged. Nothing is asked here.
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
@@ -91,3 +91,25 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - Not covered: a display at 2x, which is where the picture tool left the large picture out (T1146); dark; the other two entries just opened.
   - The entry is cut off at its right side in these captures: the trial's window is 1000 points wide, for the hosted machine's small screen. The preview opens at 1440 by 900, where the entry of 760 points has room.
 - 2026-12-24T02:58Z blocked: Waits for the round on T643, where the feel of the zoom and the pan is judged. Nothing is asked here.
+- 2026-12-26T12:02Z The owner on 26 December in T643, “When zoomed smaller than window size, there's a bug where the content disappears to the right. In the same way, zoom to fit is glitchy.” Also, “When zooming in/out, the scrollbars don't change size seamlessly.”
+  - Try Zoom view, a large picture, at 200%. Pan right, then choose Fit or 50% before motion settles. Repeat at rest. Compare the fitted axis with an axis that still has overflow.
+  - T1120 traced a possible offset correction on d434b46a3. An old horizontal offset of 648 applied as a pan when the width fits can turn a centered x of 216 into 864. This needs confirmation on the native view. Check the scrollbar range against the animated picture too.
+- 2026-12-26T12:02Z started: The owner's words of 26 December on the zoom are in: content goes off to the right below the window's size, Fit is glitchy, and the scroll bars do not change size with the zoom. Finding the cause before any change.
+- 2026-12-26T12:10Z The branch is on today's main, and a trial of the two findings runs on the code as it was seen.
+  - It chooses Fit and 50% from 200%: at rest, in a fling, in the return from each edge and with the fingers still moving, on both sides together and on each alone. It also closes a pinch that scrolling goes on after.
+  - In every drawn frame it reads where the picture is and how long each bar's thumb is.
+  - What the code says so far:
+  - **The picture that goes away:** when Fit makes the scrolled box smaller, the offset falls back to 0. If a fling or a return from an edge is still running, that fall is taken for a pan by the person and moves the picture by as much.
+  - **The bars:** they take the final length when a command starts, and none during a pinch, as only the picture is on the spring.
+- 2026-12-26T12:22Z Both findings are reproduced on the code as it was seen, in a trial that chooses Fit and 50% from 200% (gh-51945754823).
+  - **The picture that goes away**
+  - At rest, all is right.
+  - In a fling, Fit leaves the picture 557 points to the side and 292 down.
+  - In the return from the near edge it leaves the view altogether and stays out.
+  - In the return from the far edge it rests 72 points to the side.
+  - With the fingers still moving, 255 points.
+  - **The bars**
+  - From 200% to 300%, the thumb goes from its first length to its last in one frame: 76 points at once, where the picture asks for 12 at most.
+  - In a pinch it does not change at all until the fingers lift.
+  - Towards Fit it is gone in one frame.
+  - Both are repaired in the code, and the same trial runs on that now.

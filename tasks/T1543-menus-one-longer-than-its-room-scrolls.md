@@ -5,9 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T23:26Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:38Z
 parent: T535
 preview: canvas kit/t1543-long-menus: Menu: long; Select: long
 ---
@@ -38,6 +36,21 @@ What I would most like to hear: whether the arrow is visible enough (it has the 
 2. Not yet: I say what to change
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T11:20Z option 2: Not yet: I say what to change
+
+## Thread
+
+- 2026-12-26T11:19Z owner: Feedback:
+  - Let's make sure the arrow area takes the same space as one item. Also, the arrow should be more centered in that area.
+  - Could we make it so that the scrollview always ends up exactly at an item at the start and end? Pretty much only allow the overflow dropdown to still be a multiple of item height + arrow area. We might need a new flag on the base scrollview to support that.
+- 2026-12-26T11:20Z agent, state: read; looking at how to do both
+- 2026-12-26T11:20Z agent: both can be done: the renderer already has scroll snapping, so no new renderer work
+  - the arrow gets one item's height, centered, and the menu shows whole items only
+  - one limit to show you: separators and headings are shorter than an item, so in a menu that has them the two ends cannot both be exact at every position
+  - it needs a rebuild of the preview; I will post here when there is something to look at
 
 ## Done when
 
@@ -200,3 +213,12 @@ Lean: 1
 - 2026-12-25T23:26Z checked: Each new check was seen to fail with its fault put back, and the whole kit run is read
 - 2026-12-25T23:26Z Accepted at 2c0dfbd22 (73e666336 and one comment). The whole kit run 51858445194 read by me too: 0 FAIL on both processor types and on both macOS versions, none of main's 5,851 checks missing, 123 new. Every new check was seen red with its fault put back. What is left is the owner's look; T1553 and T1550 land with it.
 - 2026-12-25T23:26Z assigned: kit-coordinator
+- 2026-12-26T11:20Z answered: option 2 (Not yet: I say what to change)
+- 2026-12-26T11:20Z Owner in the thread, 2026-12-26T11:19Z, on the look (their words):
+  - "Let's make sure the arrow area takes the same space as one item. Also, the arrow should be more centered in that area."
+  - "Could we make it so that the scrollview always ends up exactly at an item at the start and end? Pretty much only allow the overflow dropdown to still be a multiple of item height + arrow area. We might need a new flag on the base scrollview to support that."
+- 2026-12-26T11:20Z Plan for the owner's two remarks, sent to kit-coordinator, nothing changed yet: the renderer's own scroll snapping (no fork commit), menu height rounded to whole rows plus arrow areas, the arrow area one row high with its mark centered. Open: separators and group labels are not a row high. Waiting for the coordinator: the preview's worktree has to be moved and rebuilt.
+- 2026-12-26T12:18Z Iteration 2 built on the Mac with the proposed renderer patch; pictures taken, pushed kit/t1543-long-menus eb7c6735b.
+  - Submenu and select end on whole rows; a menu with a separator still cuts the row by its bottom arrow at rest.
+  - Scrolling behaviour not checked yet. Waiting for kit-coordinator on how to handle the separator case.
+- 2026-12-26T12:38Z Coordinator chose B (#11069): the renderer's end clip stops at the last whole row. Written as ScrollFade::whole and ScrollPos::past, a second patch against the same pin; arrow moved to the middle of what is clear. Building on the Mac now.

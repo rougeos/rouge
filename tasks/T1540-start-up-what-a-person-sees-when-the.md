@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:30Z
+updated: 2026-12-26T13:05Z
 parent: T054
 ---
 
@@ -85,3 +85,10 @@ Lean: 1
   - The first part is started: the small signed program that draws the screen, with a code for the phone to scan and an address.
   - The address is not known yet. It is asked of the owner; nothing is held up by it.
   - The second part, counting the failed starts, waits for T054's first stage on main.
+- 2026-12-26T12:08Z part 1 built: one C file with clang and lld-link from freedesktop-sdk, 9.7 KB, QR code made when shown; tests C1 to C6 pass in QEMU on both architectures; main's image jobs are done, so it may be pushed
+- 2026-12-26T12:39Z part 1 pushed to base/cannot-start (be0b2fbcb), run 51948918845; pictures of both screens kept; seen in QEMU only
+- 2026-12-26T13:03Z run 51948918845 green: both images, aarch64 lint, C1 to C6 under Secure Boot (2 min), unsigned program refused; not a full run; waits for the outside readings and the owner's look at the help words
+- 2026-12-26T13:04Z The first part works and is signed; its selective run 51948918845 is green, also under Secure Boot. The coordinator looked at the pictures: the firmware's own letters are too small to read on a 4K screen and sit in a corner.
+  - Before the owner sees it, the program draws its own letters, in one block in the middle, sized by the screen's height.
+  - Still needed from the owner: the web address for help, and a look at the screen.
+- 2026-12-26T13:05Z part 1, the look: the coordinator asks for our own letters in the desktop's font, sized by screen height; rework started on base/cannot-start

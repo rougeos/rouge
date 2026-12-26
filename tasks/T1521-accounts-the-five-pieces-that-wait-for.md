@@ -5,8 +5,8 @@ status: in-progress
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:38Z
-blocked: Ready. It waits for the outside readings, and they wait for the owner's answer in T1487.
+updated: 2026-12-26T13:31Z
+blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
 parent: T1487
 ---
 
@@ -87,3 +87,4 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
   - The branch waits for the second outside reader only (T1487). The reading material is ready.
 - 2026-12-25T21:35Z One more small repair on the joint branch, found by a new check of the installer's: the sign-in screen's user had no fixed number, so its file would have moved the numbers of the service users after it. It is 849 now. Goes with the final run.
 - 2026-12-26T11:38Z The owner's answer in T1487 lets the readings go on: a fresh reader reads the nine pieces now. Main is merged into the branch, and all local checks pass. Its last full run starts when the readings are in and main's new image is saved.
+- 2026-12-26T13:31Z blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.

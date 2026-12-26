@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T11:37Z
+updated: 2026-12-26T12:41Z
 ---
 
 ## Goal
@@ -54,3 +54,8 @@ Lean: 1
   - The installer (T1559, T1561) follows when its last change has passed its tests.
   - Codex reads all of it when it is back, today at 14:24 on the Mac's clock. What it finds is repaired on main.
 - 2026-12-26T11:37Z checked: It is settled what stands in for the missing reading until Codex answers again
+- 2026-12-26T11:57Z Codex is back since 11:47Z, ten hours early, and reads all the pieces now, beside the fresh readers.
+  - Six pieces are read by the fresh readers so far: signing out, app passwords, the card in containers, the sign-in screen, the folder totals, the room and the folders on disk. Two serious points and about twenty smaller ones; each is checked in the code first, and the repairs are under way.
+  - One of them became a task of its own: a folder opens again after a power cut even when its last seconds are lost (T1621).
+- 2026-12-26T12:36Z Both second readings of the three pieces are done (2026-12-26). Their points are with the three authors. Next: the repairs, one tree, whole runs.
+- 2026-12-26T12:41Z The second reading of the installer is written

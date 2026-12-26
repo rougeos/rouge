@@ -5,9 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T09:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T13:44Z
 ---
 
 ## Goal
@@ -37,6 +35,20 @@ I recommend the first. Two minutes after a stray wake is enough to look at the s
 3. Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T12:40Z option 1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+
+## Thread
+
+- 2026-12-26T12:41Z agent: What "after a wake" means, with an example.
+  - Your laptop sleeps on the desk with its lid open. The cat walks over the keyboard, or a USB device sends a stray signal, and the computer wakes up. Nobody is there.
+  - Without a rule of its own it would now wait the full 10 or 30 minutes before it sleeps again, each time this happens. With it, it looks for a key or the mouse for 2 minutes, and if there is none it goes back to sleep.
+  - As soon as you touch anything, the normal times count: 10 minutes on battery, 30 plugged in.
+  - We saw this on the test PC: a USB device woke it 14 minutes into a sleep, and it then stayed on.
+  - Settings: noted as decided (D430). The times can be changed for battery and for plugged in, each with "Never".
+- 2026-12-26T12:51Z agent: A correction to my last message: you named "never" for the power adapter only. So that is what is decided. On battery Settings offers times, and "Never" there only if you want it too.
 
 ## Done when
 
@@ -99,3 +111,9 @@ Lean: 1
 - 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
   - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
   - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.
+- 2026-12-26T12:40Z answered: option 1 (After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always); Explain the "after a wake" case. I don't understand. Also, yes we'll need settings to change this, like disabling sleep on power adapter for example.
+- 2026-12-26T12:41Z The owner's times are recorded as D430: 10 minutes on battery, 30 plugged in, 2 minutes after a wake that nobody follows. Settings can change the times and switch sleep off while plugged in.
+  - What "after a wake" means is explained in the thread, as asked.
+  - The desktop's half is T1552; the system's half follows it.
+- 2026-12-26T13:44Z The desktop has the form of the file it reads (T1552): one number, which the OS changes with the charger and with the setting. If the file is missing, the computer stays awake.
+  - Next here: the guard that writes it and that keeps the computer awake for text consoles and remote sign-ins, and the login service's settings. It is built when the desktop's half is near.

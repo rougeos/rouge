@@ -1,12 +1,11 @@
 ---
 id: T1490
 title: Files: the first window opened takes the place of the one closed last
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T18:47Z
-blocked: the owner's answer on T423
+updated: 2026-12-26T14:00Z
 parent: T423
 ---
 
@@ -29,3 +28,20 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 ## Log
 
 - 2026-12-24T18:47Z blocked: the owner's answer on T423
+- 2026-12-25T01:26Z Seen on the test PC (lab image of ab7a8fe60), a Files window at Downloads, moved, then a restart of the computer: Files opens at Home and at the place of a new window.
+  - Its row is in windows.sqlite with the right folder; nobody asks for it. That comes with step 3 of T426, which is not on main yet, so item 3 here is not true today.
+  - Until then every restart leaves one more row: 41 on that computer, all but one at Home. Rows that nobody will ask for again need an end, also after step 3.
+- 2026-12-26T09:51Z unblocked
+- 2026-12-26T09:51Z The owner said yes on T423: always back where it was (D245). Nothing of the framework is missing for this; "Give the id from the window's first render on" in kit/docs/app-structure.md says how.
+- 2026-12-26T13:39Z D245 settled the placement rule. Files should keep the last closed window’s position without reopening its old folder. Checking the database and first window identity against T426 before the next implementation.
+- 2026-12-26T13:46Z started
+- 2026-12-26T13:49Z The current code uses the same key for SQLite writes, the first Window ID and the Open answer. Reusing that key directly would let an older controller write to the replacement. I will keep a fresh row key and save only a placement ID at explicit close.
+  - Kit T426 still needs its restore launch. Existing restore keys and unrelated rows must remain available. The generated host can observe the initial ID and size, but cannot show physical placement.
+- 2026-12-26T13:53Z Reproduced three failures against ab7de7994 using generated launches. Both a new first frame and a reopened Open acknowledgement used a new placement after explicit close. Kit expects the window ID shown on screen in that reply.
+- 2026-12-26T13:55Z First candidate separates desktop placement from the SQLite row that owns the folder, selection and sidebar. A first frame reads only the available ID. Creating its row checks the saved windows again in case another one opened during the read.
+  - The three regressions now pass. Initial Files types and 112 generated checks passed, 19 platform-specific checks skipped here. Next I am checking both close orders, concurrent startup, a failed first render and the v5 upgrade.
+- 2026-12-26T13:56Z Kit clarified that an empty restore reply cannot say whether more windows will be offered later. The first candidate waited for the entire saved list to empty, which would block placement indefinitely on a database with unclaimed rows.
+  - I am changing eligibility to the first new browser without another mounted or pending browser. Keep every unrelated row, and reserve each saved window’s own placement for its later restore.
+- 2026-12-26T14:00Z Both close orders, an unrelated late restore, stale controller writes, a failed launch and a racing placement claim passed. A v5 database kept its saved window and pending transfer through rollback and migration to v6.
+  - Using Kit’s React reconciler and a generated native host, the first window carried the retired placement ID. The Open answer resolved to the root of that window even though its SQLite key differed.
+- 2026-12-26T14:00Z Kit confirms an empty initial restore does not rule out a later offer. First means no current window on an ordinary launch. Preserve dormant windows for now. T1678 tracks retiring obsolete rows once the framework can notify Files of restore requests.
