@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T22:26Z
+updated: 2026-12-26T23:27Z
 parent: T1117
 ---
 
@@ -44,3 +44,5 @@ It touches files that the joint branch changes, so it starts after that has land
 - 2026-12-26T22:08Z Review points repaired. Root and unit checks on the build machine under way; the push waits for the image run in progress to end.
 - 2026-12-26T22:24Z Review points repaired and pushed (293c6782f); root and unit checks pass on the build machine; the image run and the root-test run are in progress.
 - 2026-12-26T22:26Z The last repair round is read and accepted. New in it: the sharing of space runs right after a sign-in and not at the next tick, so that a person who copies much at once finds the room. An image run is under way; it lands after the seventh joint branch.
+- 2026-12-26T23:21Z A new account now sets aside only the smallest folder; flush tests given a lower ceiling. Pushed; image and root-test runs in progress.
+- 2026-12-26T23:27Z The refused eighth account: the rule was at fault. A new account now sets aside only the smallest folder and gets its share at the first sign-in. The coordinator read the change: right, and less code than before. The full runs are under way.
