@@ -124,7 +124,9 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
-[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The service handoff and precise idle timing remain open (Q165).
+[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
+
+The system can turn its automatic update into a manual one with the same job ID. `UpdateAll` takes no ID. The displayed group may finish before the request arrives. Recheck the group at the press and compare the returned ID before offering Cancel. A different job is a separate update. Offer to restart an open app when the installed list reports `restart` for that app.
 
 ## Storage in Settings
 

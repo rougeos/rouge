@@ -7,12 +7,12 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 ## 26 December review (T1625)
 
 1. **Protect work on disk.** Write each transfer to SQLite before the engine runs it. Derive open windows, their sidebar widths and transfer status from the database. T1637 connects a committed request and a separate claim to the current queue (T881). Keep uncertain outcomes available without assuming a transfer can resume. OS T1632 measures space for a final write on a full account (T1207).
-2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action.
+2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action. Confirm whether a busy Mac misses changes to the selected file’s size or modification time (T1648).
 3. **Fix the active previews.** Redesign T797 around one transfer, its speed and a dock at the foot of the sidebar. Review the motion of the shared progress bar with Kit (T804). Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
 4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing, discovery and the name of the store (T508). Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
 5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
 6. **Follow the platform changes.** Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
-7. **Recover the missing reports.** Review the local days of 24 and 25 December separately (T1328, T1623).
+7. **Reports.** The [24 December](../reports/2026-12-24/apps.md) and [25 December](../reports/2026-12-25/apps.md) reports are back on the board (T1328, T1623).
 
 ## Order of work
 
@@ -56,7 +56,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Store (T508).** Search a catalog with thousands of entries, explain access on the app page and show when an update will run (T851). Keep the automatic update setting in Settings (T852). Refresh the SQLite search index in the background (T892). Compare existing catalog readers first (T1003). Verify direct screenshot loading before moving it to a registry endpoint (T893). Show Update Now and ask first if apps need to close (T1338).
   - T1470 traces a search and selected app on return while the catalog changes.
   - T1472 binds a press to the exact result in the current search. Use the selected source for the page even when another source offers the same app.
-- **Settings (T498).** Connect battery, power and updates to the T372 layout. Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
+- **Settings (T498).** Connect battery, power and updates to the T372 layout. Use the computer’s two idle sleep settings for battery and mains power (D430). Check defaults reached from Files (T645) and a viewer replaced during a choice (T1291, Kit T1290).
   - The update preference survived two fresh Settings readers on arm64 (T1450). Check x86_64 and the visible control after design approval.
   - T1454 confirmed the saved viewer in Files and Settings across three processes on arm64. Clearing the choice remains untested.
   - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.

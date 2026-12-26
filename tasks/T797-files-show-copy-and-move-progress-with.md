@@ -5,9 +5,11 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:21Z
+updated: 2026-12-26T12:50Z
+blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
+waiting: the owner
 parent: T117
-preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
+preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
 ---
 
 ## Goal
@@ -49,6 +51,9 @@ Compare a compact summary, a window with all transfers and a separate window for
   - 4. I want simpler UI, simpler window chrome. Go back to the drawing board.
 - 2026-12-26T12:19Z agent, state: seen
 - 2026-12-26T12:21Z agent, state: I’ll start over with a quieter window and one transfer, keeping its speed visible. I’ll move the docked version into the sidebar and work with Kit on smooth progress and the indeterminate bar.
+- 2026-12-26T12:45Z agent, iteration 7: I started over with a single copy in a smaller window. Close or minimize it to keep the speed and progress at the foot of the sidebar. Click there to bring it back. The small × beside the bar stops just that copy.
+  - Try Together to pop one transfer into a separate window. The stacked layers button puts it back. These are simulated transfers.
+  - Does this feel simpler? Kit is still revising the motion and the bar for jobs of unknown size.
 
 ## Done when
 
@@ -130,3 +135,17 @@ Compare a compact summary, a window with all transfers and a separate window for
   - “Indeterminate progress bars look buggy right now.”
   - “Can we have progress bar move continuously instead of at each update?”
   - “I want simpler UI, simpler window chrome. Go back to the drawing board.”
+- 2026-12-26T12:29Z started: Starting a separate preview with one compact copy window. The collapsed transfer goes at the foot of the Files sidebar. I’ll use Kit for progress and preserve the current sample.
+- 2026-12-26T12:32Z Prepared a separate worktree from a2361de83. The previous transfer preview stays registered. The new sample uses the current Files meter and Kit’s local T804 progress control.
+  - On current main a move is a rename. It will have a status without a rate. Two generated copies can show the combined speed and the same readings in separate windows.
+- 2026-12-26T12:38Z The opening sample shows one copy in a plain Kit frame, with the filename, destination, bar, Stop and two readings. The close and minimize controls dock the operation.
+  - The first sidebar drawing clipped the byte total. It now shows 41% and 123.5 MB/s below the bar. The group reads 164.5 MB/s. Popping out the archive leaves 123.5 MB/s in the group and 41 MB/s in its own window.
+  - The separate window now fits below the group. Scoped types and light and dark 1× drawings passed. The updated shared motion is still with Kit.
+- 2026-12-26T12:40Z The Copy and move sample now has a small Stop beside each copying bar. A request says Stopping while the simulated copy is pending. Stopped follows its cancellation result. The other copy retains its own measured rate.
+  - The group can dock while a separate window stays visible. The whole sidebar item brings all transfers together. Timing and input still need a live review after design.
+- 2026-12-26T12:41Z Signed 5aae394c4 on the local kit/t797-quiet preview branch. Copy and move, sidebar, together and separate use the current Files canvas. The previous preview remains registered.
+  - The Files type check passed. The four entries and eight private states drew in light and dark at both scales. All file counts and cancellation responses are generated.
+  - Kit T804 still owns the new motion. These drawings use 3e651e15a. No input or motion checks, live file changes, workflow or push.
+- 2026-12-26T12:45Z preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
+- 2026-12-26T12:45Z Reviewed the single copy, collapsed sidebar, group and split samples at 5aae394c4 with the T804 draft. The sidebar now fits both percentage and speed. The one-file window has no toolbar and separates Stop from docking. Sample data only. Kit’s revision to the motion is pending.
+- 2026-12-26T12:50Z blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
