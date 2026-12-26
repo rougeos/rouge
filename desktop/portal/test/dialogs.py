@@ -357,7 +357,7 @@ def rights(desk):
     check("an app outside a sandbox: no choice, for nothing would keep it", (seen := given("org.example.System")) == (None, DONE, True), seen)
     check("an app with no entry: the same", (seen := given("org.example.Unknown")) == (None, DONE, True), seen)
     check("an app whose entry is damaged: no choice, reading only", (seen := given("org.example.Damaged")) == (None, DONE, False), seen)
-    check("and the log names it", '"org.example.Damaged": its installed entry cannot be read' in desk.log(), desk.log()[-300:])
+    check("and the log names it", '"org.example.Damaged": neither its installed entry nor Flatpak says' in desk.log(), desk.log()[-300:])
     if os.geteuid() != 0:  # root writes it all the same
         (desk.folder / "one.txt").chmod(0o400)
         check("a file the person cannot write: reading only, whatever was chosen", (seen := given("org.example.Editor", "save")) == ("save", DONE, False), seen)
@@ -1088,7 +1088,7 @@ def disks(desk):
         dialog.choose(desk.folder, "one.txt")
         check("after 5 s the dialog comes without it, and the file is given to read only",
               desk.ended(asked) == DONE and 4.9 < waited < 5 + AT_ONCE and asked.result[1]["writable"] is False, (asked.result, waited))
-        check("the log says which app it was", f'"{dialog.details["app"]}": its installed entry cannot be read' in desk.log(), desk.log()[-300:])
+        check("the log says which app it was", f'"{dialog.details["app"]}": neither its installed entry nor Flatpak says' in desk.log(), desk.log()[-300:])
         asked = Asked(desk)
         desk.wait(0.2)
         check("closed while its entry is read: ended at once", asked.response is None and asked.close() < AT_ONCE / 2 and desk.ended(asked, AT_ONCE / 4) == ENDED, asked.result)

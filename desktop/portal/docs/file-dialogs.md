@@ -468,7 +468,7 @@ The request to Files has `access` where the choice can be kept, and only there (
 - **In a sandbox:** the app's installed entry has `X-Flatpak`, which Flatpak writes into each entry that it installs (read).
 - **What it reaches by itself:** the service asks Flatpak for `~/user`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
 - **An app that may only read there has the choice.** It is held to reading by its own right, and saves through what it is given (tried).
-- **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 ms, and some 10 MB for that moment.
+- **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 to 10 ms, and some 10 MB for that moment.
 - **Hardly any app has the choice today:** all installed apps are given `~/user`. It is to become the person's yes for each app (D190), and the choice then shows for those that were told no.
 
 ### Folders

@@ -480,7 +480,7 @@ impl Dialogs {
             Entry::Sandboxed => open.request.offer_access(),
             Entry::Unreadable => {
                 let app = open.request.app.clone();
-                self.say_once("its installed entry cannot be read, or not in time: it can only read what is chosen", &app, now);
+                self.say_once("neither its installed entry nor Flatpak says in time what it may do: it can only read what is chosen", &app, now);
             }
             Entry::Shows | Entry::Free => {}
         }
