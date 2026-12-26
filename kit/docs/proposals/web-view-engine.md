@@ -9,7 +9,7 @@ How claims are marked: **[src]** read in the public page that is linked. **[code
 1. **Layer:** our own embedding on Chrome's upper layer (`chrome/`), with a window class of ours that draws nothing. Chrome already has two such classes side by side, and its extensions work with no window at all **[run]**.
 2. **Process:** the engine is a program of its own, one for each app that shows a page, inside that app's sandbox. It hands over pictures. A crash leaves the window standing.
 3. **The line:** the messages between the framework and that program carry the interface number. Everything of Chromium's is on the engine's side.
-4. **Sandbox:** the way today's Flatpak browsers use, made stricter with two things we already use for pictures: no network, and the kernel's own file and signal rules for each page. It widens nothing. Today's way holds on our image with no permission added. **The stricter part is untried with Chromium, and is still the point most likely to change this plan** (section 3).
+4. **Sandbox:** the way today's Flatpak browsers use, made stricter with two things we already use for pictures: no network, and the kernel's own file and signal rules for each page. It widens nothing. On x86_64 our image gives all it needs, with no permission added. **Chromium itself has not been tried in the stricter way, and that is still the point most likely to change this plan** (section 3).
 5. **Size:** about 400 MB unpacked, and a weekly repair rewrites four fifths of it **[run]**. It should be shared between accounts before the browser is public.
 6. **Build:** 40 to 55 minutes on 64 rented processors for Linux, 3.5 hours for a Mac. A free hosted runner cannot do it in one job.
 7. **Cost of machines:** about $18 a release for Linux, $53 for four targets, at published prices. Chromium had 68 stable releases in the last twelve months.
@@ -19,7 +19,7 @@ How claims are marked: **[src]** read in the public page that is linked. **[code
 
 **What I am least sure of,** worst first:
 
-1. **The sandbox.** Chromium runs in Flatpak on our image, on x86_64, in today's way. That its pages' processes accept the stricter way is my inference, and nothing was run with 16 KiB memory pages yet.
+1. **The sandbox.** Chromium runs in Flatpak on our image in today's way, and a probe shows that the stricter place holds, both on x86_64. That Chromium's own page processes work in that place is my inference, and nothing was run with 16 KiB memory pages yet.
 2. **The work.** "Tens of patches, not hundreds" is a guess, and so is what an upgrade costs us, until step 6 of the first month.
 3. **Memory for each app.** 220 to 310 MB is a sum from the desk study, not a measurement of this design.
 4. **Licenses and terms.** The codec fees come from a search result, and I have not read Google's terms for the extension store and the list of dangerous sites.
@@ -178,18 +178,20 @@ It needs no build. The base system's coordinator runs it (T1674) with Flathub's 
 | --- | --- | --- | --- |
 | 1 | Chromium starts under the ceiling, `chrome://sandbox` is read | It starts without `--no-sandbox`, and names both the Flatpak sandbox and the filter as on | **Passed** |
 | 2 | For each page's process, `/proc/PID/status` and `/proc/PID/ns` are read from outside | The filter is on, no privilege is left, and mount and process namespaces are not the app's | **Passed.** All pages share one such place |
-| 3 | A probe takes the zygote's place: one portal call without network, 20 copies, each under Landlock and a filter | From one copy: no file of the person's or the app's, no network, no bus, no signal to, trace of or memory of another copy | Not yet on our image. The probe is written, and its copies' part passed on hosted computers, x86_64 and arm64 (T1676) |
+| 3 | A probe takes the zygote's place: one portal call without network, 20 copies, each under Landlock and a filter | From one copy: no file of the person's or the app's, no network, no bus, no signal to, trace of or memory of another copy | **Passed:** 14 tries, all refused, and each seen to succeed where the walls are left out (T1676) |
 | 4 | Chromium is killed 200 times while pages open | No process is left after 5 seconds | **Passed** |
 | 5 | The package is replaced by the next build while a window is open, then ten new pages are opened | All open, all of the old version | **Passed.** The next start had the new one |
 | 6 | Time to a new page's process | Under 100 ms | **Passed** |
 
-Left: step 3 on our image, and all six on the image with 16 KiB pages.
+Left: all six on the image with 16 KiB pages.
 
 Memory beside the same build outside Flatpak is not compared: nothing is run outside a sandbox for it.
 
 **What step 5 does not show.** There the engine was the app's own package, and the portal holds that build. As an extension it is not held (the trap above). The third step of the first month tries that.
 
-**What each answer means.** All pass: A+, and the plan stands. Step 3 fails: C goes to the owner, with what it opens, beside A alone, which now is seen to hold and is what today's Flatpak browsers give. If both are refused, a web view shows only an app's own pages and known sign-in sites, and the browser waits.
+**What step 3 does not show.** The probe stood in the page's place, not Chromium. Its pages must still work with no network and under Landlock. Asking for both is a change to Chromium, so the first build of ours tries it (step 5 of the first month).
+
+**What it means.** On x86_64 the plan stands: A+. If the 16 KiB image fails where x86_64 passed, that is a fault to find, not another plan. If Chromium's pages cannot work under A+, C goes to the owner, with what it opens, beside A alone, which is what today's Flatpak browsers give. If both are refused, a web view shows only an app's own pages and known sign-in sites, and the browser waits.
 
 ### What the trial showed about today's way
 
@@ -200,9 +202,10 @@ Memory beside the same build outside Flatpak is not compared: nothing is run out
 For A+ this means:
 
 - **Pages can lose the network.** They load through the network service, by messages, and that one keeps it **[inf]**.
-- **A+ shuts in pages, not these two.** A page that breaks into one of them reaches at most what the app has: its saved sign-ins and its network. The person's files, which lie behind them in ordinary Chrome, are out of reach here **[inf]**.
+- **A+ shuts in pages, not these two.** A page that breaks into one of them reaches at most what the app has: its saved sign-ins, its network, and the person's own files. Every app of ours gets `~/user` (D24, D26), and the probe read a file there from the app's sandbox. From a page's place it was not there.
 - **For an app with one sign-in page** that is little. For the browser it is every site's sign-ins, as in ordinary Chrome on Linux.
 - **Shutting them in further is later work:** the network service has a sandbox that can be switched on, and the graphics process could take file rules of its own **[inf]**. Neither holds up the first month.
+- **Or the browser gets less.** It could go without `~/user` and reach a file only when the person picks it, a switch that the app model already names (`specs/03-app-model.md`). That is a change to a default of the owner's, so it is a proposal here and not part of the plan.
 
 ### In both places
 
@@ -359,11 +362,11 @@ In order. Each step can stop the ones after it. I give no dates: only the builds
 
 | # | Step | With | Proves | Turn back if |
 | --- | --- | --- | --- | --- |
-| 1 | The rest of the sandbox trial of section 3 | Prebuilt Chromium, the probe, our image | Pages can be shut in the stricter way on our system, also with 16 KiB pages | A+ fails, and the owner accepts neither C nor A alone |
+| 1 | The rest of the sandbox trial of section 3 | Prebuilt Chromium, the probe, our image with 16 KiB pages | The same answers there as on x86_64 | The engine does not run there, and the cause is not ours to mend |
 | 2 | The engine in a program of its own, behind the messages | Prebuilt CEF, today's adapter | The line, a crash that leaves the window, who owns a picture, memory for each app | Pictures or keys arrive clearly later than in one process |
 | 3 | That program as an extension, replaced under an open app | The same | Delivery and the number (with T1662) | A new engine cannot come without a new app |
 | 4 | Stock Chromium on a rented machine, Linux, twice, then after a one-line change | The owner's yes to renting | Time, cost, the same bits twice, the time after a patch | A release costs many times the table above |
-| 5 | Our window class and picture path; one tab in a window of ours, one extension | That machine | The layer: item 1 of the answer | The class cannot stay apart, and patches spread through `chrome/` |
+| 5 | Our window class and picture path; one tab in a window of ours, one extension; its pages under A+ | That machine | The layer, and the stricter sandbox with Chromium itself | The class cannot stay apart, and patches spread through `chrome/`. Or pages cannot work under A+, and the owner accepts neither C nor A alone |
 | 6 | The same patches carried to the next version two weeks later | The same | What an upgrade costs us: conflicts, hours, tokens | It cannot be done within the two weeks |
 
 Step 6 is the real decision. Before it, everything but the patches is of use with CEF too.
@@ -410,4 +413,4 @@ By when an answer holds up work. Step 1, the rest of the sandbox trial, needs no
 | 6 | H.264 and AAC: in the engine, in a package beside it, or not at all? | A package beside it, and a lawyer's reading before the first public release | The reading, and perhaps fees later. Without them many videos do not play |
 | 7 | The extension store, the list of dangerous sites and some updates are Google's services, and some need keys from Google. Do we use them? | Yes for the store and the list, after their terms are read. I have not read them | Addresses and requests go to Google, which people should be told. Without the store, extensions are installed from files |
 
-**Not asked yet:** loosening Flatpak for the engine alone (C). It comes only if step 1 shows that A+ is not enough.
+**Not asked yet:** loosening Flatpak for the engine alone (C). It comes only if step 5 shows that Chromium's pages cannot work under A+.
