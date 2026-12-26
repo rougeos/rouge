@@ -210,7 +210,7 @@ If one of these fails, the whole request ends with an error. An answer is never 
 - **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, on a thread of its own. No entry: the app has not said it. An entry that cannot be read: reading only. The same when four others are being read at that moment.
 - **A choice waits for the entry, one second at most** after its look, and is then given for reading only. Without that wait an app got its file to read only for no reason, when the answer overtook the reading (seen once, on a busy machine). Nothing waits where the entry decides nothing: a save, or a file the person cannot write.
 
-**Folders are off at first,** until the owner has said what an app may do with one (section 11). When they come, some are never given to an app, whatever the answer (decided, the kit coordinator): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
+**Folders are off until section 13 is built.** Some are never given to an app (decided, the kit coordinator, and for the home folder the owner): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
 
 **The front end** then gives the app access, by folder and name (read). That is what lets an editor save by putting a new file in the old one's place.
 
@@ -290,7 +290,7 @@ The service keeps one record for each request, in one place, changed by one task
 
 **The app is told, and most apps will not say so.** The portal has one number for all of this, 2, and no room for a reason. GTK 3, GTK 4, Qt 6 and Firefox each treat 2 exactly as a cancel (read in their sources, 2026-12-23): GTK 4 even reports "Dismissed by user". So D504's "an error, not silence" holds on the bus and not on the screen.
 
-**Proposed: the desktop says it itself**, in one short notice that names the app and what to do: "Firefox asked for a file, but Files is not responding. Try again." It is shown for every row above but the first and the last: never for what an app can bring about by itself. There is one at a time, and no second one about the same app within a minute. This is a question for the owner (section 11). Until there is something to show it with, it is a line in the journal.
+**Decided (the owner, 2026-12-26): the desktop says it itself**, in one short notice that names the app and what to do: "Firefox asked for a file, but Files is not responding. Try again." It is shown for every row above but the first and the last: never for what an app can bring about by itself. There is one at a time, and no second one about the same app within a minute. What shows it is in section 13.
 
 ## 8. What an app learns, and what it keeps
 
@@ -401,15 +401,13 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 
 | | Whose | Lean |
 | --- | --- | --- |
-| **A folder that a person picks for an app:** what may the app do with what is in it? D239 left it open, and D190 allows folders through this dialog. Off until this is answered | the owner | Read and save everything in it, as with a file. The folders of section 5 are never given |
-| **Who says that a dialog failed,** as most apps will not (section 7) | the owner | The desktop, in a short notice |
 | **A file replaced between the choice and the access** | the owner, T929 | Stop, in the dialog |
 | **Access that stays:** where a person sees and takes back the files an app was given | the kit coordinator to place | Settings, beside the app's other permissions |
 | **The front end's last step** (section 5) | the OS coordinator, T341 | |
 | **A dialog when the person quits Files** | Apps | The dialogs end with it, with 2 |
 | **The numbers** of sections 4 and 6, the 1,000 first of all: whole camera folders hold more | set by measurement, with T659 | |
 
-**Left out at first:** folders, several names to save, the app's extra menus in the dialog, and Open With (it is a request of its own, T625).
+**Left out at first:** folders until section 13 is built, several names to save, the app's extra menus in the dialog, and Open With (it is a request of its own, T625).
 
 ## 12. Who builds what
 
@@ -417,6 +415,53 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 | --- | --- |
 | This service's half: the interface, the records, the look | T935 |
 | The framework's half in Files: the three messages, the signal for each request, `pinChoice` | T625's agent, once this page is accepted |
+| Section 13: `access` in the framework's half, and the call with which our own apps ask, our word in it | the kit coordinator to place |
 | The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
 | The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
 | `FileChooser` in `rouge.portal` and `rouge-portals.conf`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |
+
+## 13. Reading only, folders, and the notice
+
+**Decided** (the owner, 2026-12-26, on T935): "A. Yes, but could we offer both readonly and read-write dialogs? And maybe even provide a choice to the user within the dialog? (With the default being what the app requested). B. Yes for desktop showing a reason."
+
+So a picked folder may be read and saved into, but never the whole home folder. In an Open, for files and for folders, the person may choose reading only. This refines D239. Nothing of this section is built, and none of it is tried.
+
+### What an app can ask for
+
+- **An app cannot ask for reading only** (read). Beside `handle_token`, `OpenFile` takes `accept_label`, `modal`, `multiple`, `directory`, `filters`, `current_filter`, `choices` and `current_folder`. None of them says it, on the portal's main branch neither, and the front end drops any other word without an error.
+- **So the default comes from two places.** For a whole app, from D239's word in its entry. For one request of our own framework's apps, from a word of ours. An app that has neither begins with reading and saving.
+- **Our word goes through `choices`,** the app's extra menus, which the front end passes on and answers unchanged (read): a check mark with the id `com.rougeos.readsOnly`, `true` or `false`. The service takes it out of the menus. Another maker's app may send it too: it only sets where the control begins.
+- **The front end does not tell an app whether it may save** (read). Ours finds it in the answer to that word. Any other finds the file write-protected.
+
+### What passes between the service and Files
+
+One key, `access` (`s`), in the request and in the answer of an `open`: `save` for reading and saving, or `read`. In the request it is where the control begins, in the answer what it said when the person confirmed.
+
+| | The control | The app gets |
+| --- | --- | --- |
+| The app has said nothing | begins with reading and saving | what the person chose |
+| Our word is in the request | begins as asked | what the person chose |
+| The entry says that the app only shows files, or cannot be read within a second | none | reading only |
+| The person cannot write one of the chosen items | shows reading only, and cannot be changed while that item is chosen | reading only, for all of them: the portal has one word for a whole answer |
+| The app is outside a sandbox | none: nothing could hold the app to it | the plain path |
+
+- **Why a viewer gets no control:** the app itself says that it never saves. The right would be of no use to it, and D239 holds it to its word.
+- **Without `access` in the request, Files draws no control.** Files says as it registers that it can draw one, as for `several`. If it cannot, the default holds. If it can, and its answer lacks the word, that is reading only.
+- **The service still decides.** It looks at each item again (section 5) and can only take away. The entry is now read before Files is asked, not after.
+
+### Folders
+
+- **The document portal gives a folder with all that is in it,** for reading or for reading and saving (read). Reading only then holds at every depth: for opening to write, new files, renaming and removing. A file that the app already holds open for writing stays writable.
+- **A change of mind is possible** (read): the same folder or file, picked again, has the new right in place of the old one, in both directions. A file in it that was picked by itself keeps its own.
+- **Otherwise the right stays,** through restarts. The document portal has a call to take it back; where a person does that is open (section 11).
+- **The service looks at the folder alone,** not at everything in it. What is never given is in section 5.
+
+### The notice
+
+- **What carries it:** the desktop's notifications (T1599). **Until they exist: a line in the journal, and nothing on the screen.** Nothing on the desktop is made to show a sentence today: the menu bar's center has Caps Lock and levels, and the launcher's notice is inside its own panel (read). So an image that offers the dialogs before the banners would not yet do what the owner decided.
+- **The service sends the case and the app's id, not a sentence.** The shell finds the app's name and writes the text in the person's language.
+- **Files hangs, crashes or does not start:** "Firefox asked for a file, but Files is not responding. Try again." This text is the owner's. Proposed beside it, since that one would not be true: "Firefox wanted to save a file, but Files is not responding. Try again.", and for a chosen file that could not be handed over: "Firefox did not get the file you chose. Try again."
+
+### What Files draws
+
+One control at the foot of an Open dialog, when the request has `access`. It begins as the request says each time, and does not remember the last dialog. Its words and its look are Apps', with the owner (T659).
