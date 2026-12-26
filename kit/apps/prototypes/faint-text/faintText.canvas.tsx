@@ -97,7 +97,7 @@ export const FaintControls = entry("Faint text: Preview, menus, disabled (compar
     <FaintPair
       title={t`A menu. Paste cannot be used`}
       today={t`Shortcuts and the label: 2.1 light, 2.7 dark`}
-      proposed={t`5.3 light, 6.6 dark`}
+      proposed={t`5.3 light, 6.2 dark`}
       render={look => <FaintMenu look={look} />}
     />
     <FaintPair

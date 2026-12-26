@@ -31,7 +31,8 @@ Open: the stronger second gray on the see-through material, asked with the secon
 ## The numbers
 
 Computed from `design/theme.css`, light / dark, then read from the pictures' pixels at scale 2 for
-the places the entries draw: the two agree to within 0.1. The Apps review measured 2.12 and 2.54 for
+the places the entries draw: the two agree to within 0.1, but for the menu in dark, which the entry draws
+on the canvas's gray and not over a window (6.2 to 6.3 there, 6.6 computed). The Apps review measured 2.12 and 2.54 for
 an empty folder, as the pictures give.
 
 | Where the text stands | Primary | Secondary | Tertiary | Placeholder |
