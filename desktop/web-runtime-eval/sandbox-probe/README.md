@@ -6,9 +6,10 @@ A trial tool (T1676): step 3 of the sandbox trial in `kit/docs/proposals/web-vie
 
 ## Build
 
-On Linux, from this folder, static, so that it runs in any runtime:
+On Linux, from this folder, static, so that it runs in any runtime. With rustup, name the framework's toolchain first; no file here does:
 
 ```sh
+export RUSTUP_TOOLCHAIN=1.99.1   # the channel in kit/rust-toolchain.toml
 rustup target add "$(uname -m)-unknown-linux-musl"
 cargo build --release --locked --target "$(uname -m)-unknown-linux-musl"
 ```
