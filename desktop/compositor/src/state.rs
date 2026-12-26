@@ -1686,22 +1686,6 @@ impl Comp {
     ) -> Option<i32> {
         use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
-        // TRIAL (T1796), never to land: the Command key (125) is given to the app named
-        // org.trial.Other as the left Control (29). The release goes as the press went.
-        let code = {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            static SWAPPED: AtomicBool = AtomicBool::new(false);
-            let swap = if code.raw() != 125 + 8 || std::env::var_os("ROUGE_TRIAL_COMMAND").is_none() {
-                false
-            } else if pressed {
-                let other = self.seat.get_keyboard().unwrap().current_focus().is_some_and(|f| crate::feed::app_id_of(&f) == "org.trial.Other");
-                SWAPPED.store(other, Ordering::Relaxed);
-                other
-            } else {
-                SWAPPED.swap(false, Ordering::Relaxed)
-            };
-            if swap { smithay::input::keyboard::Keycode::new(29 + 8) } else { code }
-        };
         // The kernel's number of the key.
         let number = code.raw().saturating_sub(8);
         if !pressed {

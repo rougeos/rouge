@@ -1,6 +1,6 @@
-"""Trial (T1796): two GTK 4 windows under our compositor, patched to give Command as Control to
-the one named org.trial.Other. Does it copy, and what happens to a key held over a change of
-window. Run from kit/: python3 trial-t1796/gtk.py TOOLKITS_ROOT COMPOSITOR"""
+"""Trial (T1796): windows of other makers (GTK 4, Qt 6) under our compositor. The test input presses
+the key sequences that a compositor which translates Command would send them; nothing in the
+compositor is changed. Run from kit/: python3 trial-t1796/gtk.py TOOLKITS_ROOT COMPOSITOR"""
 import json
 import os
 import subprocess
@@ -15,7 +15,7 @@ import toolkits  # noqa: E402
 
 root, binary = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 rt = tempfile.mkdtemp(prefix="t1796-")
-env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_TRIAL_COMMAND="1")
+env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
 env.pop("WAYLAND_DISPLAY", None)
 log = open(os.path.join(rt, "compositor.log"), "w")
 comp = subprocess.Popen([binary, "--headless", "--size", "1280x800", "--socket", "toolkits", "--control",
@@ -46,8 +46,8 @@ def windows():
 
 
 apps = []
-for name in ("org.trial.Ours", "org.trial.Other"):
-    p = subprocess.Popen([sys.executable, os.path.join(HERE, "entry.py"), name],
+for name, script in (("org.trial.One", "entry.py"), ("org.trial.Two", "entry.py"), ("org.trial.Qt", "qtentry.py")):
+    p = subprocess.Popen([sys.executable, os.path.join(HERE, script), name],
                          env=toolkits.client_env(root, rt, []), stdout=subprocess.PIPE,
                          stderr=open(os.path.join(rt, name + ".log"), "w"))
     apps.append(p)
@@ -78,7 +78,7 @@ def click(name):
         raise SystemExit(f"FAIL: {name} did not get the keyboard: {windows()}")
 
 
-CODES = {"a": 30, "b": 48, "c": 46, "v": 47, "d": 32, "e": 18, "right": 106, "cmd": 125}
+CODES = {"a": 30, "b": 48, "c": 46, "v": 47, "d": 32, "e": 18, "x": 45, "right": 106, "cmd": 125, "ctrl": 29, "shift": 42, "insert": 110}
 
 
 def down(k):
@@ -96,8 +96,14 @@ def tap(k):
     up(k)
 
 
+def chord(mod, k):
+    down(mod)
+    tap(k)
+    up(mod)
+
+
 def step(title):
-    time.sleep(0.6)
+    time.sleep(0.8)
     for line in LINES:
         print("   ", line)
     LINES.clear()
@@ -105,41 +111,47 @@ def step(title):
 
 
 print("windows:", {n: (w["x"], w["y"], w["width"], w["height"]) for n, w in windows().items()})
-step("1. the input arrives: abc typed into Other")
-click("org.trial.Other")
-for k in "abc":
-    tap(k)
-step("2. Command-A, Command-C, Right, Command-V in Other (expect abcabc)")
-down("cmd")
-tap("a")
-tap("c")
-up("cmd")
-tap("right")
-down("cmd")
-tap("v")
-up("cmd")
-step("3. Command held in Other, the pointer moves the keyboard to Ours, V, release, D")
-click("org.trial.Other")
-down("cmd")
-click("org.trial.Ours")
-tap("v")
-up("cmd")
-tap("d")
-step("4. back to Other: E (no modifier may be left)")
-click("org.trial.Other")
+for name in ("org.trial.One", "org.trial.Qt"):
+    step(f"{name} 1. abc typed (the input arrives)")
+    click(name)
+    for k in "abc":
+        tap(k)
+    step(f"{name} 2. Command as it is today: Command held, A, C")
+    down("cmd")
+    tap("a")
+    tap("c")
+    up("cmd")
+    step(f"{name} 3. the three letters again, then Control-A, Control-Insert, Right, Shift-Insert (expect the text twice)")
+    chord("ctrl", "a")
+    for k in "abc":
+        tap(k)
+    chord("ctrl", "a")
+    chord("ctrl", "insert")
+    tap("right")
+    chord("shift", "insert")
+    step(f"{name} 4. translated by combination: Command down, then at A: Command up, Control-A, Command down; then the same for C, V")
+    down("cmd")
+    for k in "acvv":
+        up("cmd")
+        chord("ctrl", "insert" if k == "c" else k)
+        down("cmd")
+    up("cmd")
+step("5. the whole key given as Control, held over a change of window: what the second window is told")
+click("org.trial.One")
+down("ctrl")
+click("org.trial.Two")
 tap("e")
-step("5. Command held in Ours, the keyboard moves to Other, V (the reverse)")
-click("org.trial.Ours")
+up("ctrl")
+tap("d")
+step("6. by combination: Command held over the change of window, then V translated")
+click("org.trial.One")
 down("cmd")
-click("org.trial.Other")
-tap("v")
+click("org.trial.Two")
+up("cmd")
+chord("ctrl", "v")
+down("cmd")
 up("cmd")
 tap("d")
-step("6. Command-V in Ours, not swapped (Ours sees Super, and GTK does nothing with it)")
-click("org.trial.Ours")
-down("cmd")
-tap("v")
-up("cmd")
 step("end")
 for p in apps + [comp]:
     p.terminate()
