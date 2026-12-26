@@ -2538,6 +2538,7 @@ impl Comp {
             self.render_after(screen, wait);
             return;
         }
+        self.take_finished_for_pass();
         self.backend.set_material_held(self.grab_window.is_some());
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(screen),

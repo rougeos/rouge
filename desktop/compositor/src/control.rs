@@ -1120,7 +1120,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Frames { output } => match named_screen(state, output.as_deref()) {
-            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start()}),
+            Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
             Err(e) => json!({"ok": false, "error": e}),
         },
         Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {

@@ -8,7 +8,7 @@ use std::{
 
 use smithay::{
     backend::{
-        allocator::{Fourcc, dmabuf::Dmabuf, format::FormatSet},
+        allocator::{Format, Fourcc, Modifier, dmabuf::Dmabuf, format::FormatSet},
         drm::DrmNode,
         egl::{EGLContext, EGLDevice, EGLDisplay, native::EGLSurfacelessDisplay},
         renderer::{
@@ -91,6 +91,10 @@ impl Backend {
     pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
         match self {
             Backend::Headless(h) => {
+                if let Some(node) = h.test_node {
+                    let formats = [Fourcc::Xrgb8888, Fourcc::Argb8888].map(|code| Format { code, modifier: Modifier::Linear });
+                    return Some((node, formats.into_iter().collect()));
+                }
                 let HeadlessGfx::Gles { renderer, node, .. } = &h.gfx else { return None };
                 Some(((*node)?, renderer.dmabuf_formats()))
             }
@@ -452,6 +456,9 @@ pub struct Headless {
     draw_time: Duration,
     /// The check's: the next pass alone takes this much longer, as when a window opens.
     draw_once: Duration,
+    /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
+    /// are offered to clients, where the screen has no card of its own that would be.
+    test_node: Option<DrmNode>,
 }
 
 impl Headless {
@@ -478,6 +485,9 @@ impl Headless {
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
             draw_once: Duration::ZERO,
             draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
+                .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
+                .and_then(|path| DrmNode::from_path(path).ok()),
         })
     }
 }

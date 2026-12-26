@@ -36,6 +36,7 @@ mod opening;
 mod pieces;
 mod placed;
 mod places;
+mod ready;
 mod recognize;
 mod record;
 mod render;
@@ -453,6 +454,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.test_input = args.headless && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1");
     if state.test_input {
         state.test_fault = std::env::var("ROUGE_COMPOSITOR_TEST_FAULT").ok();
+        state.held.no_wake = std::env::var("ROUGE_COMPOSITOR_TEST_HELD_NO_WAKE").as_deref() == Ok("1");
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PING_MS").ok().and_then(|v| v.parse().ok()) {
             state.ping_delay = std::time::Duration::from_millis(ms);
         }
