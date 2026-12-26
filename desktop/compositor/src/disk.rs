@@ -382,8 +382,9 @@ mod tests {
         let stays = Some((true, false));
         // The end, whether a restore is under way, the disk; and then the marks that are
         // wanted, the first write, whether an app may start, and whether an end is answered.
+        type Row<'a> = (&'a End, bool, Paper, Marks, Marks, &'a str, bool, bool);
         #[rustfmt::skip]
-        let rows: &[(&End, bool, Paper, Marks, Marks, &str, bool, bool)] = &[
+        let rows: &[Row] = &[
             // Not read yet: nothing is written, and nothing is known to come back.
             (&no,     false, NotRead, off,   off,   NONE,   false, false),
             (&no,     false, NotRead, on,    on,    NONE,   true,  false),
@@ -498,8 +499,9 @@ mod tests {
     fn no_newer_record_keeps_the_marks_from_their_turn() {
         let (places, entries) = (Places::default(), Entries::default());
         let (on, off, went) = (Some((true, true)), Some((false, true)), Some((false, false)));
+        type Row<'a> = (&'a End, bool, Marks, Option<usize>, (bool, bool));
         #[rustfmt::skip]
-        let rows: [(&End, bool, Marks, Option<usize>, (bool, bool)); 11] = [
+        let rows: [Row; 11] = [
             (&End::No, true,  off,  Some(0), (true, true)),
             (&End::No, true,  on,   None,    (true, true)),
             // The session goes on after an end that was told.
