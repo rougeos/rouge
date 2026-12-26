@@ -37,6 +37,12 @@ Each entry says what changed, and one of:
   (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
   itself: this is for a screen that shows or sets the choice, as Settings does. `noService` in a sandbox
   and on a Mac.
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
 - **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
   "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
   - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
@@ -45,6 +51,12 @@ Each entry says what changed, and one of:
   - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
   - An app with one window that renders it from its start changes nothing.
   - To use it: build the native module again.
+- **New. In another app's Open dialog the person can choose whether that app may save or only read** (T1718). A request
+  has `access` where there is a choice, and an answer says what the person left it at. Name `access` in `serves` once your
+  dialog draws it; until then nothing changes. For Files alone ([packages/apps/README.md](../packages/apps/README.md),
+  "Dialogs for other apps").
+- **New. `pinChoice` answers `notAllowed` for a folder that no app is given** (T1718): Home as a whole, a hidden folder
+  in it, and what is neither in Home nor on a disk that was put in. Say so in the dialog, which is still open.
 - **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
   `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
   answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").

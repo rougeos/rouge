@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T16:05Z
+updated: 2026-12-26T17:57Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
@@ -219,3 +219,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-26T14:03Z preview: canvas kit/t659-save-layout: Save in Downloads; Save Below the List; Simple Save; Simple Attach; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 - 2026-12-26T16:05Z Agreed on Kit T1718 for editable Open requests. Only a request offering a choice shows it. Files checks whether the whole current selection is writable for display. The service checks the grant. A refused folder leaves the dialog open for another selection.
   - Advertise the choice only when the dialog can both draw it and return the answer. The current design review remains open.
+- 2026-12-26T17:57Z A same-name replacement can outlive the earlier reading in Open (T1741). Keep the original selection evidence until confirmation. Check the whole selection again and leave the access decision to the portal. T1746 covers Linux.

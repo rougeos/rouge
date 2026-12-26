@@ -1,11 +1,11 @@
 ---
 id: T1552
 title: Sleep: the desktop tells the system when nobody is there
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T16:53Z
+updated: 2026-12-26T18:01Z
 parent: T090
 ---
 
@@ -21,10 +21,10 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
 
 ## Done when
 
-- [ ] The compositor sets logind's idle hint on its own session: idle after the time it is given without input, in use at the first input, and in use when it starts
-- [ ] What keeps the screen on, as a film does, also keeps the session in use
-- [ ] After a wake it says in use and at once idle again, so that the wait begins at the wake
-- [ ] A compositor that stops or hangs never leaves the session marked idle while someone uses it; the way is agreed with the OS
+- [x] The compositor sets logind's idle hint on its own session: idle after the time it is given without input, in use at the first input, and in use when it starts
+- [x] What keeps the screen on, as a film does, also keeps the session in use
+- [x] After a wake it says in use and at once idle again, so that the wait begins at the wake
+- [x] A compositor that stops or hangs never leaves the session marked idle while someone uses it; the way is agreed with the OS
 
 ## Log
 
@@ -50,3 +50,24 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
   - The words to the service manager were tried under a real one with a stand-in: watched only from the word on, off again with 0, a hung program ended and started anew.
   - It is on the session's page as point 8 of the compositor's contract.
 - 2026-12-26T16:53Z Trial gh-51976026306: each of the seven faults is caught by the line meant for it, and 450 unit tests pass. The check was red in three of its five runs without a fault, for two faults of its own kind: a clock started after the change instead of before it, and a file read twice where a disk changes its time stamp after it was put in its place. Both repaired; ten runs in a row are under way (the next job).
+- 2026-12-26T17:07Z Ten runs of the check in a row are green (gh-51978424920, hosted arm64), and the whole of its step's neighbours once: 183 lines, no failure. The job itself was red for two lines of the linter in the restore work underneath (T426), which are repaired there.
+  - It waits for T426's last repairs, and then both have their whole runs in the thirtieth build.
+- 2026-12-26T17:34Z On the thirtieth build's tree: 496 checks on x86_64, none failing, the step of the sleep signal among them (gh-51980506410). The whole runs are running.
+- 2026-12-26T17:48Z A fault in the log, found on the build machine: a file with the times that is missing is told twice when the folder changes twice. The times and the signal to the login service are right. The repair comes with T1739, in the build after this one.
+- 2026-12-26T18:01Z checked: The compositor sets logind's idle hint on its own session: idle after the time it is given without input, in use at the first input, and in use when it starts
+- 2026-12-26T18:01Z checked: What keeps the screen on, as a film does, also keeps the session in use
+- 2026-12-26T18:01Z checked: After a wake it says in use and at once idle again, so that the wait begins at the wake
+- 2026-12-26T18:01Z checked: A compositor that stops or hangs never leaves the session marked idle while someone uses it; the way is agreed with the OS
+- 2026-12-26T18:01Z done
+
+## Result
+
+On main with the thirtieth build (4f3325d13).
+
+After the time the base system gives, without any input, the desktop tells the login service that nobody is there. The first input takes it back. A film that keeps the screen on keeps the machine awake too. After a wake that nobody follows it says so at once.
+
+While nobody is there the desktop is watched: five minutes without a sign of life, and it is started anew.
+
+Checked with stand-ins for the login service and the service manager, on both processor types. Not yet seen: a real computer going to sleep by it, and a desktop that truly hangs. The base system's own session test looks at both once its image has this build.
+
+A line in the log can come twice when the file with the times is missing. The repair is in T1739.

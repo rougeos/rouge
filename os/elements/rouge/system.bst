@@ -91,6 +91,8 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Room for the partition's metadata, made once (os/metadata-room/README.md).
+- rouge/metadata-room.bst
 # The computer's language, keyboard, time zone and name (T863).
 - rouge/computer.bst
 # Paired Bluetooth devices, kept in that area (T896).
@@ -101,6 +103,8 @@ depends:
 - rouge/sleep.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
+# The memory guard (T1308): watches, and pauses nothing as shipped.
+- rouge/memory-guard.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
 # The graphics card for a container that asks (spec 37, T1562).

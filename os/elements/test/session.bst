@@ -39,6 +39,18 @@ config:
   - install -Dm755 compositor-stopped "%{install-root}%{sessiondir}/compositor-stopped"
   - install -Dm644 graphical-session.target.conf "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.d/50-rouge-compositor.conf"
   - install -Dm644 rouge-session@.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service"
-  - install -Dm644 rouge-session-front.service "%{install-root}%{indep-libdir}/systemd/system/rouge-session-front.service"
+  # The sign-in screen and what puts it on the screen (T1306).
+  - install -Dm755 rouge-screen "%{install-root}%{sessiondir}/rouge-screen"
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system" rouge-greeter.service rouge-screen.service rouge-screen@.service rouge-screen-late.service rouge-screen.timer
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants"
+  - ln -s ../rouge-screen.timer "%{install-root}%{indep-libdir}/systemd/system/timers.target.wants/rouge-screen.timer"
+  - install -Dm644 50-rouge-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/50-rouge-screen.conf"
+  - install -Dm644 70-rouge-screen.rules "%{install-root}%{indep-libdir}/udev/rules.d/70-rouge-screen.rules"
+  - install -Dm644 rouge-greeter.pam "%{install-root}%{sysconfdir}/pam.d/rouge-greeter"
+  - install -Dm644 rouge-greeter.conf "%{install-root}%{indep-libdir}/sysusers.d/50-rouge-greeter.conf"
+  - |
+    for u in pipewire.socket pipewire.service pipewire-pulse.socket pipewire-pulse.service wireplumber.service filter-chain.service mpris-proxy.service; do
+      install -Dm644 rouge-greeter-user.conf "%{install-root}%{indep-libdir}/systemd/user/$u.d/50-rouge-greeter.conf"
+    done
   - install -Dm644 rouge-graphical.target "%{install-root}%{indep-libdir}/systemd/user/rouge-graphical.target"
   - install -Dm644 50-rouge-session.conf "%{install-root}%{indep-libdir}/systemd/logind.conf.d/50-rouge-session.conf"

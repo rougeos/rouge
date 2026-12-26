@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:01Z
+updated: 2026-12-26T18:03Z
 waiting: the owner
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -66,3 +66,4 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-26T16:53Z Inspected the current d4bba787f offscreen at 1× in light and dark. Downloads shows City guide.pdf selected with New Window enabled. The Home example has Close Window enabled. Each menu fits at the preview size.
   - The first scratch bundle resolved the main checkout’s older React package. Ran again with the worktree’s own dependencies and its freshly built module. These are separate stills with the menu or second visit preset. No native sibling window, shortcut delivery, focus or transition was tested.
 - 2026-12-26T17:01Z Kit’s launch fix is on main at be8a62d11. The current Files launcher rejects pending and queued Open requests when its window closes. Keep that test on each individual window in the multiwindow launcher.
+- 2026-12-26T18:03Z Kit’s T1509 is on main in 4f3325d13. T1748 checks restoration of two existing placements with independent reads. This leaves the starting folder for New Window and its design with the current review.

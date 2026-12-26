@@ -163,7 +163,8 @@ cmd_start() {
   if [ "$comp" = anvil ] || [ -n "$scale" ]; then
     mkdir -p "$dropin_dir" || die "cannot write $dropin"
     if [ "$comp" = anvil ]; then
-      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStart=\nExecStart=%s\n' "$ANVIL"
+      # For anvil only, a TEST compositor that cannot start behind another: it opens the card in front.
+      printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStartPre=+/usr/bin/chvt 8\nExecStart=\nExecStart=%s\n' "$ANVIL"
     else
       printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
     fi > "$dropin"
@@ -185,6 +186,8 @@ cmd_start() {
     sleep 0.5; i=$((i + 1))
   done
   [ "$st" = active ] || die "the compositor did not report ready in 60 s"
+  # The unit starts it behind whatever is in front: brought forward once ready.
+  loginctl activate "$(loginctl show-user "$uid" -p Display --value)" || die "cannot bring the session forward"
   cmd_status
 }
 

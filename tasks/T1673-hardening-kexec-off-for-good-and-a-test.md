@@ -1,11 +1,11 @@
 ---
 id: T1673
 title: Hardening: kexec off for good, and a test that devices are held to their own memory
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:01Z
+updated: 2026-12-26T17:36Z
 parent: T1668
 ---
 
@@ -20,8 +20,8 @@ Small. It goes with the next change of the base that is built anyway.
 
 ## Done when
 
-- [ ] The setting for kexec is in every image, and a test reads it
-- [ ] A test says whether devices are held to their own memory on a computer that can do it
+- [x] The setting for kexec is in every image, and a test reads it
+- [x] A test says whether devices are held to their own memory on a computer that can do it
 
 ## Log
 
@@ -32,3 +32,10 @@ Small. It goes with the next change of the base that is built anyway.
   - Tried on the test PC for one start: every device is held, no complaint of the kernel, the desktop as smooth and the start as fast as without. The smallest disk reads take a little longer, large ones do not.
   - Left: the joint branch's full run, and one look at a computer with an AMD processor when there is one.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:36Z checked: The setting for kexec is in every image, and a test reads it
+- 2026-12-26T17:36Z checked: A test says whether devices are held to their own memory on a computer that can do it
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. The running kernel cannot be replaced by another (KX1), and every device is held to the memory that its driver gave it (DM1).
