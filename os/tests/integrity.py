@@ -3137,7 +3137,7 @@ except (ValueError, KeyError, TypeError):
     crit24 = ("From inside a Flatpak app with the sound permission alone (com.rougeos.test.Sound): the server answers; "
               "a silent stream plays; a recording from a null source that the test makes gets its bytes; there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
-              "person's outside it.")
+              "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
     ev, checks = [], {}
     ev5, rchecks = [], {}
     ev24, checks24 = [], {}
@@ -3397,6 +3397,13 @@ except (ValueError, KeyError, TypeError):
                       f"sleep 1 && {mgr} pactl list short sources", timeout=60)
         checks24["the null source is there"] = rc == 0 and "g24-null" in o
         ev24.append(f"--- the sources (rc {rc})\n{o}")
+        # The machine has a beeper and the kernel a driver that makes a sound
+        # card of it (T1828).
+        _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
+                     "ls -d /sys/module/snd_pcsp", timeout=60)
+        checks24["the beeper is no sound output"] = (
+            "/sys/devices/platform/pcspkr\n1\n" in o.replace("\r", "") and "\n/sys/module/snd_pcsp" not in o.replace("\r", ""))
+        ev24.append(f"--- the beeper\n{o}")
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-guest.sh"), "/run/g3/sound-guest.sh")
         rc, o = rcrun(f"timeout 60 {U} sh -c 'flatpak run --command=bash com.rougeos.test.Sound -s "
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
@@ -3900,7 +3907,7 @@ except (ValueError, KeyError, TypeError):
     record("G3", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     ok5 = verdict(rchecks, lost and len(rchecks) < 13) if lost else all(rchecks.values()) and len(rchecks) == 13
     record("G5", title5, crit5, ok5, f"checks: {rchecks}\n" + "\n".join(ev5))
-    ok24 = verdict(checks24, lost and len(checks24) < 9) if lost else all(checks24.values()) and len(checks24) == 9
+    ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
