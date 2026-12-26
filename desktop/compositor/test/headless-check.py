@@ -22871,15 +22871,19 @@ class EdgeDesk:
         """The surfaces of the desktop's program."""
         self.desk(f"layer bar top 0 {self.BAR} 222222 anchor=tlr exclusive={self.BAR} keyboard=none")
         self.desk("layer dock top 200 40 664422 anchor=b keyboard=none")
-        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 anchor=tbr keyboard=exclusive")
+        self.column()
+
+    def column(self):
+        # (At the other side, as far as it is asked.)
+        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 anchor=tbl keyboard=exclusive")
 
     def do(self, cmd, **words):
         r = ask(self.ctl, {"cmd": cmd, **words}, timeout=30)
         assert r["ok"], (cmd, words, r)
         return r
 
-    def say(self, line, piece=None):
-        wrote = (piece or self.desk)("feed-write " + (json.dumps(line) + "\n").encode().hex())
+    def say(self, line):
+        wrote = self.desk("feed-write " + (json.dumps(line) + "\n").encode().hex())
         assert wrote == "wrote", wrote
 
     def say_in(self):
@@ -23043,11 +23047,11 @@ def edge(renderer, target, work):
                 f"{name}: never the other way, and at its place {at[-1] if at else 0:.2f} s after it set off (at most {1.75 * whole + 0.05:.2f})")
 
         # Turned round on its way.
-        whole_picture = []
+        kept = []
 
         def turn():
             d.say({"area": "back"})
-            whole_picture.append(d.picture())
+            kept.append(d.do("picture")["png"])  # (Read later: that takes longer than a frame.)
         got = d.follow(d.say_in, turn, 100)
         seen = list(got.values())
         times = [t - seen[0][0] + 0.05 for t, _ in seen]
@@ -23062,7 +23066,7 @@ def edge(renderer, target, work):
         stopped = compared(seen, turned(k, False))
         say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
             f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
-        rows = whole_picture[0]
+        rows = [bytes(r) for r in png_rgba(kept[0])[2]]
         at = d.edge_in(rows[d.ROW])
         torn = [y for y in range(d.BAR + 20, SIZE[1] - 20) if at is None or rows[y] != d.away[y][:4 * (SIZE[0] - at)] + d.inn[y][4 * (SIZE[0] - at):]]
         say(at and 60 < at < d.END and not torn, f"on its way every row is the desktop up to the edge and what lies beside it from there: {at} in, rows {torn[:5]} are not")
@@ -23075,7 +23079,10 @@ def edge(renderer, target, work):
         makes = lambda: ask(d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["made"]
         made, tall = makes(), SIZE[1] - d.BAR
         for name, act, at in (("in", d.say_in, d.END), ("back", lambda: d.say({"area": "back"}), 0)):
+            # (The first frame counted is the one after the first that is drawn.)
             d.do("frame_cost", mode="pixels", age=1)
+            d.do("test_motion", x=d.at["desktop"][0] + bool(at), y=d.at["desktop"][1])
+            d.rests()
             n = d.drawn()[0]
             act()
             there = d.is_at(at)
@@ -23086,7 +23093,7 @@ def edge(renderer, target, work):
             strip, changed = d.END * tall, p["sum"]["changed"]
             say(there and n >= 20, f"{name}: it moves with the screen's own refreshes: {n} frames at 60 a second")
             say(p["frames"] == n and strip <= changed <= strip + n * 4 * side * side,
-                f"{name}: each frame draws what lies between the old edge and the new, and the corners, once: {changed} pixels in {n} frames, the strip is {strip}, a corner {side * side}")
+                f"{name}: each frame draws what lies between the old edge and the new, and the corners, once: {changed} pixels in {p['frames']} frames of {n}, the strip is {strip}, a corner {side * side}")
         say(makes() == made, f"the corners' pictures are kept meanwhile: made {made} times, then {makes()}")
         say(d.window("configures") == configures, f"and no window is told anything: {configures}, then {d.window('configures')}")
 
@@ -23098,15 +23105,15 @@ def edge(renderer, target, work):
             got = d.pressed(where)
             say(got == want and d.told()[-1]["end"] == d.END and d.edge_in(d.row()) == d.END, f"a press on the {where}: {got} events for the window and the desktop's program (want {want}), and the edge stays in")
         for where, want in (("window", (2, 0)), ("desktop", (0, 0)), ("dock", (0, 2))):
-            backs = d.told()[-1]["backs"]
+            backs, configures = d.told()[-1]["backs"], d.window("configures")
             got, gone = d.pressed(where), d.is_at(0)
             say(got == (0, 0) and gone and d.told()[-1] == {"end": 0, "backs": backs + 1, "why": "press"}, f"a press on the {where} gives the edge back and reaches nobody: {got}, {d.told()[-1]}")
-            say(d.typed() == (1, 0), f"and the keyboard is the window's again: {d.window('kfocus')}")
+            typed, now = d.typed(), d.window("configures")
+            say(typed == (1, 0) and now == configures, f"and the keyboard is the window's again, which is told nothing else: a key {typed}, {configures} then {now}")
             got = d.pressed(where)
             say(got == want, f"the next press on the {where} is an ordinary one: {got}")
             d.pressed("window")
             d.into()
-        say(d.window("configures") == configures, f"no window was told anything by all this: {configures}, then {d.window('configures')}")
 
         # Menus.
         d.point("column")
@@ -23124,9 +23131,8 @@ def edge(renderer, target, work):
         d.desk("popup-destroy")
         say(told.startswith("ok done 0") and on == "kfocus popup" and d.typed() == (0, 1) and d.told()[-1]["end"] == d.END, f"a menu of the bar's opens and has the keyboard, and then the column has it: {told}, {on}")
         d.back()
-        told = d.desk(f"popup-of {d.COLUMN} -80 120 60 ff0000")
-        d.desk("popup-destroy")
-        say(told == "ok done 1", f"one the column opens while the edge is away is over at once: {told}")
+        told = d.desk(f"popup-ask {d.COLUMN}")
+        say(told == "done 1 configured false", f"one the column opens while the edge is away is over at once: {told}")
         d.pressed("window")
         d.window("popup 60 60 ff00ff grab last")
         on = d.window("kfocus")
@@ -23150,10 +23156,10 @@ def edge(renderer, target, work):
         # The other piece asked for the area too.
         with open(os.path.join(d.rt, d.name + ".log")) as f:
             refused = f.read().count("shell piece `late`: `area` refused")
-        told = d.told(d.late)
-        d.say({"area": "in", "end": d.END}, d.late)
+        wrote = d.late("feed-write " + (json.dumps({"area": "in", "end": d.END}) + "\n").encode().hex())
         time.sleep(0.3)
-        say(refused == 1 and told == [] and d.edge_in(d.row()) == 0, f"only the first piece that asks has the area: refused {refused} time in the log, told {told}, and not heard")
+        say(refused == 1 and d.told(d.late) == [] and wrote.startswith("refused") and d.edge_in(d.row()) == 0,
+            f"only the first piece that asks has the area: refused {refused} time in the log, told {d.told(d.late)}, and its feed takes no word: {wrote}")
     finally:
         d.close()
 
@@ -23232,21 +23238,26 @@ def edge_ends(renderer, target, work):
         say(near[0] < near[1] and now == {"end": 0, "backs": backs + 2, "why": "lock"}, f"the lock gives it back at once, and an ask meanwhile is over: {near[0]} off the desktop and {near[1]} off the column in the first frame, {now}")
         say(d.is_at(0) and d.typed() == (1, 0), "unlocked, it is still away, and the keyboard is the window's")
 
-        # The surface, and an ask that waits for it.
-        for change, again in ((f"layer-keyboard {d.COLUMN} none", f"layer-keyboard {d.COLUMN} exclusive"), (f"layer-unmap {d.COLUMN}", f"layer-map {d.COLUMN} {d.WIDE} 0 0122aa44"), (f"layer-destroy {d.COLUMN}", None)):
+        # The surface, and an ask that waits for it. (The movement is seen by now: from here on the edge is
+        # where it goes at once.)
+        d.say({"motion": "reduced"})
+        takes = f"layer-keyboard {d.COLUMN} exclusive"
+        draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
+        # (One whose picture was taken away begins anew, and asks for the keyboard again.)
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: (d.desk(draws), d.desk(takes))), ("layer-destroy", d.column)):
             d.into()
             backs = d.told()[-1]["backs"]
-            d.desk(change)
-            over("surface", f"`{change.split()[0]}` of the column gives the edge back")
+            d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))
+            over("surface", f"`{change}` of the column gives the edge back")
             d.say_in()
             time.sleep(0.2)
             waits = d.told()[-1]["end"], d.edge_in(d.row())
-            answer = d.desk(again) if again else d.dress()
+            answer = again()
             say(waits == (0, 0) and d.is_at(d.END), f"an ask waits for it to be ready: {waits}, then {answer}, {d.told()[-1]}")
             d.back()
         d.into()
         backs, closed = d.told()[-1]["backs"], d.desk("layers-closed")
-        d.desk(f"layer {d.COLUMN} top {d.WIDE} 0 0122aa44 keyboard=exclusive")
+        d.column()
         over("surface", f"a second surface of that name takes the first one's place ({closed}, then {d.desk('layers-closed')})")
         d.into()
         say(d.desk("layers-closed") != closed, "which is closed, and the new one is the column")
@@ -23273,7 +23284,8 @@ def edge_ends(renderer, target, work):
         pid = None
         d.desk = ShellProbe(d.listeners["desk"], 20)
         d.dress()
-        d.into()
+        places = [p for _, p in d.follow(d.say_in).values()]
+        say(places and places[-1] == d.END and set(places) <= {0, d.END}, f"what the program said of motion holds for the next one, which has not said it: {places}")
         backs = d.told()[-1]["backs"]
         # (A child of its goes on with its connection, and so with the surface.)
         pid = int(d.desk("outlive").split()[1])
@@ -23287,7 +23299,6 @@ def edge_ends(renderer, target, work):
 
         # Screens.
         d.do("test_screen_add", width=800, height=600)
-        d.away = d.picture()
         d.into()
         backs = d.told()[-1]["backs"]
         d.do("test_click", x=SIZE[0] + 400, y=300)
@@ -28785,6 +28796,8 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
+    # T1731: 28.4 s pixman, 28.2 s gles on a hosted arm64 runner; its ends without the movement of the last half.
+    "edge": (28, 28), "edge_ends": (22, 22),
     # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
     # 21.1 s on run 51463737468.
     "opening": (20, 20),
