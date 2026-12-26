@@ -1092,7 +1092,16 @@ impl Comp {
             if u.waiting.is_empty() {
                 return;
             }
-            let monitor = u.waiting.remove(0);
+            let mut monitor = u.waiting.remove(0);
+            // As the card says now: a session that started behind another may find it changed.
+            let taken: Vec<crtc::Handle> = u.heads.iter().map(|h| h.found.crtc).collect();
+            match on_manager!(&u.card, |m| monitor.found.again(m.device(), &taken)) {
+                Ok(found) => monitor.found = found,
+                Err(e) => {
+                    tracing::warn!("the screen on {} stays dark: {e}", monitor.connector_name);
+                    continue;
+                }
+            }
             let Some(id) = self.screens.free_id() else {
                 tracing::warn!("at most {} screens: {} stays dark", crate::screens::SCREENS_MAX, monitor.connector_name);
                 return;
@@ -1197,7 +1206,7 @@ impl Comp {
                                 }
                                 (!f.is_empty, f.states)
                             })
-.map_err(|e| format!("{e:?}"))
+                            .map_err(|e| format!("{e:?}"))
                     })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
@@ -1584,15 +1593,12 @@ impl Comp {
             has_states.push((head.id, state));
         }
         u.heads[0].flip.taken(Instant::now());
-        if has_states[0].1.is_none() {
+        if has_states[0].1.is_none() && !u.own {
             // Before the scene of its first commit is made. (If that fails, the
             // permission to open is used up all the same, and the password is
             // asked.)
             self.lock_on(crate::lock::Event::Front, "the session is in front");
-            let Backend::Udev(u) = &self.backend else { return Ok(()) };
-            if !u.own {
-                return self.set_up_screen();
-            }
+            return self.set_up_screen();
         }
         for (id, state) in &has_states {
             let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
