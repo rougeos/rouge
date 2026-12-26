@@ -136,7 +136,7 @@ def shares(a):
 
 def segments(n):
     """The segments' starts, from the track's."""
-    return [n[id][0] - n["bar"][0] for id in ("bar-first", "bar-second") if id in n]
+    return [rect[0] - n["bar"][0] for part in ("bar-first", "bar-second") for id, rect in n.items() if id.startswith(part)]
 
 
 def visible(n):
@@ -160,7 +160,7 @@ def unknown(a):
     a.action("unknown")
     time.sleep(0.5)
     frames = record(a, lambda: None, 4.0, is_looping=True)
-    frames = [(t, n) for t, n in frames if "bar" in n and "bar-first" in n]
+    frames = [(t, n) for t, n in frames if "bar" in n and segments(n)]
     span = (frames[-1][0] - frames[0][0]) if frames else 0
     empty = longest(frames, lambda n: visible(n) < 16)
     print(f"MEASURE progress-bar.unknown: {len(frames)} frames over {round(span)} ms; under 16 pt of segment for at most {round(empty)} ms; least {round(min((visible(n) for _, n in frames), default=0), 1)} pt", flush=True)
