@@ -33,6 +33,9 @@ const STEP_FILE = process.env.STEP_FILE!;
 const ROWS: RowData[] = Array.from({ length: 500 }, (_, i) => ({ id: i, name: `Row ${i} of a long list` }));
 const LINES = Array.from({ length: 8 }, (_, i) => `Line ${i + 1} of what a window shows`);
 const PICTURE = { width: 160, height: 90 };
+/** A list moves its rows by a place of its own, and a window with one is told whole. Without it the
+ *  other steps reach the comparing. */
+const HAS_LIST = !process.env.TOLD_NO_LIST;
 
 //
 // Style.
@@ -106,7 +109,6 @@ const Patch = tiwi.view`
   absolute
   w-24
   h-12
-  right-2
   bg-blue-500
 `;
 
@@ -179,10 +181,10 @@ const App: FC = () => {
           <Hover />
           <Raised />
           {picture ? <Image source={{ pixels: picture }} style={{ w: 160, h: 90 }} label="Picture" /> : null}
-          <Template items={ROWS} keyField="id" rowHeight={28} row={r => <Row><Label>{r.name}</Label></Row>} />
+          {HAS_LIST ? <Template items={ROWS} keyField="id" rowHeight={28} row={r => <Row><Label>{r.name}</Label></Row>} /> : null}
         </Main>
       </Ground>
-      {shown.patch === undefined ? null : <Mark style={{ top: 20 + shown.patch * 90 }} />}
+      {shown.patch === undefined ? null : <Mark style={{ abs: [450, 20 + shown.patch * 90] }} />}
       {shown.isOver ? <Over><Label>Over the window</Label></Over> : null}
     </Window>
   );
