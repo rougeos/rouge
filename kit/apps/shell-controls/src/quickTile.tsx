@@ -1,4 +1,4 @@
-// One quick control (T203, after the owner's "let's design better quick controls for action
+// One quick control of the Control Center (controlColumn.tsx; T203, after the owner's "let's design better quick controls for action
 // center. Let's maybe take some inspiration from Android for that."; kit/design/notifications.md,
 // section 13): a tile that toggles a setting in one press, as Android's quick settings do, in our
 // look, on the column's black and in the dark appearance.
@@ -17,7 +17,10 @@
 // 2026-12-22: "Adding the "in progress" ring above the control center items shifts their
 // content. That shouldn't be the case."). A press changes
 // only the fill (D62: nothing on hover).
-import type { FC, RefObject } from "react";
+//
+// A tile with no `onToggle` turns nothing on or off and opens nothing: it is its icon and its two
+// lines, plain text for assistive technology and no button.
+import type { FC, Ref } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
@@ -50,9 +53,11 @@ interface QuickTileProps {
   /** Previews only: the menu open. */
   readonly isMenuInitiallyOpen?: boolean;
   /** The tile's toggle, for the focus to go to (the first tile, when the Control Center opens). */
-  readonly toggleRef?: RefObject<HostNode | null>;
+  readonly toggleRef?: Ref<HostNode>;
+  /** As wide as one of the column's two tiles, where the row does not share its width out. */
+  readonly isFixedWidth?: boolean;
   readonly testID: string;
-  readonly onToggle: () => void;
+  readonly onToggle?: () => void;
   readonly onMenu?: (value: string) => void;
 }
 
@@ -61,8 +66,6 @@ interface QuickTileProps {
 //
 
 const Tile = tiwi(Row)`
-  w-0
-  grow
   items-stretch
   h-14
   rounded-[18px]
@@ -70,6 +73,16 @@ const Tile = tiwi(Row)`
   overflow-hidden
 
   ${{
+    width: {
+      shared: `
+        w-0
+        grow
+      `,
+      fixed: `
+        w-[176px]
+        shrink-0
+      `,
+    },
     look: {
       on: `
         bg-accent
@@ -177,16 +190,41 @@ const Chevron = tiwi(Pressable)`
   }}
 `;
 
+// What a tile that is no control shows, laid out as a toggle's.
+const Fact = tiwi(Row)`
+  grow
+  min-w-0
+  items-center
+  gap-1.5
+  ps-2
+  pe-2
+`;
+
 //
 // Component.
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, testID, onToggle, onMenu } = props;
+  const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, toggleRef, isFixedWidth, testID, onToggle, onMenu } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
+  if (onToggle === undefined) {
+    return (
+      <Tile role="none" $look="off" $width={isFixedWidth ? "fixed" : "shared"} testID={testID}>
+        <Fact role="none">
+          <Disc role="none" $look="off">
+            {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
+          </Disc>
+          <Texts role="none">
+            <Name>{label}</Name>
+            <Status>{status}</Status>
+          </Texts>
+        </Fact>
+      </Tile>
+    );
+  }
   return (
-    <Tile role="group" aria-label={label} $look={state}>
+    <Tile role="group" aria-label={label} $look={state} $width={isFixedWidth ? "fixed" : "shared"}>
       <Toggle ref={toggleRef} label={`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}

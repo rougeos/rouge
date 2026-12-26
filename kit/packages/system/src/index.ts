@@ -15,7 +15,7 @@ export { useSystemValue } from "./useSystemValue.ts";
 export { useSystemWrite } from "./useSystemWrite.ts";
 export type { SystemRefusal, SystemWrite } from "./useSystemWrite.ts";
 export { brightnessStep, lights } from "./powerService.ts";
-export type { AutomaticBrightness, AutomaticBrightnessWrite, Light } from "./powerService.ts";
+export type { AutomaticBrightness, AutomaticBrightnessWrite, DisplayBrightness, DisplayBrightnessWrite, Light } from "./powerService.ts";
 export { current, watch, write } from "./family.ts";
 export type { WriteResult } from "./family.ts";
 export { callService, followService } from "./serviceCall.ts";
