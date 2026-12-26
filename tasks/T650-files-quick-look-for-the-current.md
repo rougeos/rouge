@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:15Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T102
 preview: canvas kit/t650-compare: Quick Look Inset; Quick Look
 ---
@@ -78,6 +77,10 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Select High noon and press Space. Up shows portrait Dawn. Down from High noon shows square Last light. Moonrise takes 1.3 seconds to load. Try moving again before it finishes. The title, picture and dimensions should stay together. Damaged shows the error case.
   - These are sample images. I reviewed the stills and Kit checked the resize in motion. The transition to Damaged and live window controls still need a check.
   - Which layout do you prefer, and how does the resize feel?
+- 2026-12-26T11:08Z owner: That's interesting, but:
+  - 1. No need to animate between pictures.
+  - 2. The spacing in the top bar is messed up. It should be the same as for windows that have the default window top bar (that don't have a larger header like our apps).
+- 2026-12-26T12:02Z agent, state: I’ll remove the animation between pictures and match the standard window title bar spacing.
 
 ## Done when
 

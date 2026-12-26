@@ -5,8 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-24T00:57Z
-waiting: the owner
+updated: 2026-12-26T11:16Z
 preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
 ---
 
@@ -68,6 +67,9 @@ What is not known yet and comes first, as a short written design: where each val
   - what differs: the artwork is left of the housing with no title, and a new song's title drops out under it for 3 seconds (press Next song); the right side is empty until the live level comes
   - try: rest on the artwork, then Volume up or Caps Lock while the panel is out; Plain is iteration 3, unchanged
   - your turn: yes, or what to change
+- 2026-12-26T11:06Z owner: - Let's align the height of the menu bar exactly to the notch height. Not sure we need to waste extra pixels under it.
+  - Let's add a non-animated visualizer so that I can see what it will look like with it added. Also: how are we doing on the work to get the live visualizer working?
+- 2026-12-26T11:16Z agent: How the live visualizer is doing: it had not been started. The song itself, the volume, Caps Lock and the brightness came first. It has its own task now, T1614, and an agent starts on it today. The still version you asked for comes in this thread, with the menu bar exactly as tall as the camera housing.
 
 ## Done when
 

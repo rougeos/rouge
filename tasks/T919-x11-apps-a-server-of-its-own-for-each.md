@@ -1,11 +1,11 @@
 ---
 id: T919
 title: X11 apps: a server of its own for each, the base's half
-status: queued
-owner: coordinator
+status: in-progress
+owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:45Z
+updated: 2026-12-26T12:15Z
 parent: T346
 ---
 
@@ -27,3 +27,13 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - [ ] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
 - [ ] Memory and start time of one server measured on the lab PC
 - [ ] Read by both outside harnesses before it merges
+
+## Log
+
+- 2026-12-26T11:32Z assigned: t919-x11
+- 2026-12-26T11:32Z The owner answered T346 today: "Yes, dragging out comes later." So the desktop's design for X11 apps stands, and the first two items start now.
+  - They do not need the change in our Flatpak. That third item still waits for T527.
+  - The program starts as released. The desktop's patch for dragging into X11 apps follows, with its notice (D423).
+- 2026-12-26T11:32Z started
+- 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
+- 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.

@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:34Z
+updated: 2026-12-26T06:32Z
 parent: T535
 ---
 
@@ -74,6 +74,7 @@ It is seen only where menus are in a surface of their own: today the menu bar's 
 - 2026-12-25T22:34Z checked: The compositor's whole check and the framework's are green on the tree that lands
 - 2026-12-25T22:34Z assigned: kit-coordinator
 - 2026-12-25T22:34Z done
+- 2026-12-26T06:32Z The red round that was never explained is a different fault, it seems, from the one seen now: in run 51906760403 (arm64) `leaving-at-once` was red because the Escape never closed the menu, so no popup left at all. The compositor's counts, added here, show it. Filed as T1584.
 
 ## Result
 

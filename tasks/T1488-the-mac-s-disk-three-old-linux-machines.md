@@ -1,13 +1,11 @@
 ---
 id: T1488
 title: The Mac's disk: three old Linux machines and what Docker no longer uses
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-25T06:01Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:53Z
 parent: T626
 ---
 
@@ -36,10 +34,14 @@ The disk has 226 GB free. It lost about 230 GB in the last two days, so at that 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:26Z option 1: Yes to both
+
 ## Done when
 
-- [ ] The owner has said what may go
-- [ ] It is gone, and the free space before and after is in the log
+- [x] The owner has said what may go
+- [x] It is gone, and the free space before and after is in the log
 
 ## Log
 
@@ -48,3 +50,15 @@ Lean: 1
   - A storage trial of the OS part held 81 GB at its largest and took the free space from 199 to 175 GB within minutes. Its agent now keeps one test disk at a time, deletes each at once and stops at 130 GB free.
   - What is deleted inside the Linux machines comes back to the Mac.
   - For the question here: the image that OS builds with (bst2, 2.6 GB) stays in any case. The rest of the images and the build cache is not from the OS part.
+- 2026-12-26T11:26Z answered: option 1 (Yes to both)
+- 2026-12-26T11:53Z checked: The owner has said what may go
+- 2026-12-26T11:53Z checked: It is gone, and the free space before and after is in the log
+- 2026-12-26T11:53Z Done on the owner's yes (option 1).
+  - The three old Linux machines are deleted. They held caches, old build folders and trials of the first weeks; nothing in them was at work and no repository lay there. Free space: 149 GB before, 208 GB after.
+  - Docker's unused images and its build cache are cleared, the Mac part's old ones with that coordinator's word. Free space after: 297 GB.
+  - Kept: the nine data volumes, the two images that builds use (bst2 and fedora:44), and the image of one stopped container.
+- 2026-12-26T11:53Z done
+
+## Result
+
+The three old Linux machines and what Docker no longer used are gone, on the owner's yes. The Mac has 297 GB free, where it had 149 GB. The data volumes and the two images that builds use were kept.

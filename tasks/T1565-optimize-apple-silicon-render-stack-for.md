@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T22:47Z
+updated: 2026-12-26T12:37Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
 ## Done when
 
 - [x] Complete full-stack audit of aurora GPU, apple-drm DCP, compressed modifiers, Mesa, and IRQ/DVFS paths with a ranked, measurement-backed cut list
-- [ ] Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
+- [x] Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
 - [ ] Land high-leverage Apple Silicon render-stack optimizations and verify sustained 120 Hz frame-time budget (<8.33 ms with headroom) including uncached real-time blur on M1 (and 5K external display when connected)
 
 ## Log
@@ -34,3 +34,12 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
   - Ranked kernel/driver opportunities identified for live M1 measurement and A/B testing: inter-frame GPU idle power-gating delay, scanout modifier negotiation (compressed tiled vs linear), kernel preemption mode and timer tick resolution, GPU DVFS ramp and dma_fence_set_deadline handling, IRQ core affinity, and app-side uclamp.
   - Handed DRM plane, scanout modifier, and compositor GLES hot-path findings to kit-coordinator via direct message for joint T1566/T1563/T1567 planning.
   - Staged untracked M1 profiling script under build/t1565/ to capture live baseline and zero-rebuild boot-argument A/B readings on the next bare-metal M1 boot.
+- 2026-12-26T07:44Z Completed live bare-metal M1 render-stack and scheduler profiling on main 5a715184c (all raw figures delivered to kit-coordinator and os-coordinator via direct message and kept under untracked build/):
+  - Confirmed compositor and app frame pipelines run on Apple M1 GPU hardware with zero periodic GL library stall and zero TBDR regression on clear-instead.
+  - Confirmed active desktop scanout falls back to uncompressed linear layout because apple-drm and stock Mesa 26.2.8 do not currently intersect on a tiled compressed scanout modifier.
+  - Confirmed GPU inter-frame power-gating and lowest-clock floor are the dominant paced-120 Hz bottleneck (awake GPU already clears the 120 Hz budget including 5K uncached blur); runtime debug_flags does not override boot-time firmware delay, so fixing this requires a clean aurora kernel change (coordinated with os-coordinator).
+  - Confirmed foreground thread uclamp eliminates paced CPU clock slowdown on both P- and E-cores, and preempt=full improves wakeup latency under load with zero measurable idle power cost.
+- 2026-12-26T07:44Z checked: Profile bare-metal M1 (agx_stats pstate/busy_ns, per-process DRM fdinfo, modifier readback, GLES timer queries) and quantify every millisecond of frame and uncached-blur cost
+- 2026-12-26T12:37Z Verified the aurora OpGuard display-deadline hold prototype on bare-metal M1 and dropped it: holding OpGuard alone does not prevent G13 firmware power-gating or improve GPU frame time.
+  - Kept the apple-drm deadline-delivery fix (apple_crtc_next_vblank_start) as a clean standalone commit queued for the next kernel batch after independent and OS review.
+  - Next on pristine main: measure whether G13 GPU DVFS ramps up automatically under 120 Hz-paced blur load (first-half-second late frames, steady-state frame time, and power/thermals) before considering any clock policy change.

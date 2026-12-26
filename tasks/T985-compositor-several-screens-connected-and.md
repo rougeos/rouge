@@ -2,10 +2,10 @@
 id: T985
 title: Compositor: several screens, connected and taken away while in use
 status: in-progress
-owner: t985-two-screens
+owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T05:26Z
+updated: 2026-12-26T12:35Z
 ---
 
 ## Goal
@@ -134,3 +134,34 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T05:26Z Part C is on main in f3a28fc9e: a screen that goes hands its windows and its bar to the next one; kit run 51897486052 and desktop run 51899452460, read job by job.
   - A real session still has one screen. More of them come and go in our tests only.
   - At work: the pace of two screens and what the second one costs (part D).
+- 2026-12-26T06:02Z Part D, on the try branch: the check's lines were seen red with their faults, but one (a maximized window's room for a shadow), whose window had no frame; repaired, run again now.
+  - A menu that alone reached onto the second screen was not drawn there; repaired, and the check holds it.
+  - A pass still grows with the other screen's windows, about 3 us a window (was 5). Written as cuts 8 and 9 in frame-cost.md, as the coordinator decided.
+  - A busy 120 Hz screen misses nothing beside a 60 Hz one whose pass takes up to 3 ms; at 6 ms none or half, by how the refreshes fall.
+- 2026-12-26T06:18Z Part D is on kit/t985-step-2-d at db182b9fe (two commits, on db7bb42aa); every line of its check was seen red with its fault. The whole desktop run of the branch is started.
+- 2026-12-26T06:36Z The whole desktop run on part D's own branch (db182b9fe, run 51908194865, both processor types), read by the coordinator: 6,944 checks on each type of the compositor's steps, the new step `screens_pace` among them on both painters.
+  - One line is red, on arm64: the blur check's limit for bare stripes. The branch was made before main widened that limit (5b92600d6), and main measures the very same value and passes. So nothing of part D is red.
+  - Part D is in the next build's branch (67567cd7e) with two small changes of the coordinator's: a comment put back on its function, and one sentence of the frame-cost page.
+- 2026-12-26T06:36Z Part D, last of the measuring (hosted runners): a busy 120 Hz screen beside a 60 Hz one whose pass takes 6 ms missed none or about half of its refreshes, by how the two happen to fall; up to 3 ms none. The timing lines of the check pass pinned to 2 and to 4 processors. The scene two-screens of frame-cost.py ran.
+- 2026-12-26T06:36Z assigned: kit-coordinator
+- 2026-12-26T06:52Z assigned: t985-real-screens
+- 2026-12-26T06:53Z started
+- 2026-12-26T06:57Z Step 3, plan accepted: four parts behind ROUGE_COMPOSITOR_SCREENS=all. First a trial of a screen taken up with no waiting call (kit/t985-nowait-try, not for landing; job gh-51912303293), which also asks whether the virtual card's connector status sends the kernel's notice.
+- 2026-12-26T07:07Z Step 3 trial (gh-51912939733, virtual card): a screen lit by a thread and taken up by a DrmCompositor of its own holds our thread 1.3 to 1.5 ms (19.7 ms with the output manager), 30 takes, no failed commit; the first screen can be taken the same way. A connector status write sends the kernel's notice. Figures and the list of what the manager does sent to the coordinator.
+- 2026-12-26T07:10Z Step 3, part A written on kit/t985-step-3 (from joint-bb): a head for every connected connector with the switch on, panel first, names from the monitor; a hosted build, clippy and unit tests are running.
+- 2026-12-26T07:13Z Part D is on main in bd5ef0d4f and f16a608ac, and with it the whole second step; kit run 51909631493 and desktop run 51909634369, read job by job.
+  - Each screen is drawn at its own pace, and a pass goes only through the windows that reach its screen.
+  - A moving window, a menu, the pointer and a title ask for a picture only of the screens that show them.
+  - A real session still has one screen. Step 3 is real connectors, and it needs a real machine with a monitor to be seen.
+- 2026-12-26T07:18Z Step 3, part A: build without warnings, clippy and 371 unit tests pass (gh-51914028189). Running: the screens' check on virtual cards with 1 to 3 connectors, both renderers, clean and with faults put back (gh-51914561656, a trial copy kit/t985-step-3-try).
+- 2026-12-26T07:40Z Step 3, part A: the screens' check is clean (62 of 62, the plane check 40 of 40) and six faults are each red on their own lines (gh-51914919323). Time of a pass with one screen, ten rounds by turns: median 4.93 ms before, 4.94 switch off, 4.93 switch on (gh-51916319168). Main's build 24 merged into the branch; its whole desktop run is started (51916822711).
+- 2026-12-26T07:42Z Step 3, part A read whole and accepted by the coordinator, with three small points to repair: a waiting monitor is looked at again when the session comes to the front, one double call, one line's place. It is off unless a switch in the environment is set. On virtual cards with two and three monitors its check passes 62 of 62, and each of six planted faults turned it red.
+- 2026-12-26T07:46Z Step 3: part A accepted by the coordinator, with three small repairs, made. Part B (monitors that come and go) is written; its check and faults are running on a hosted runner (gh-51917429670).
+- 2026-12-26T08:06Z Step 3, part B (monitors that come and go): the screens' check is clean on a hosted runner, 120 of 120, and four faults are red on their own lines (gh-51918123153). The whole desktop run on the branch's head is started.
+- 2026-12-26T08:28Z Step 3, part B: the whole desktop run is green on the branch (51919867243: screens 134 of 134, planes 40 of 40, 371 unit tests). Both faults that had not been seen are answered (gh-51919864836).
+- 2026-12-26T09:31Z Step 3, part C1 (the monitors are asked on a thread of its own): the whole desktop run is green (51926587681: screens 130 of 130, planes 40 of 40, 372 unit tests); three faults red (gh-51925392996).
+- 2026-12-26T09:51Z For step 5, from the owner's answer on T423 (D245): a window comes back on its display when that display returns, always where it can be reached. A window that was maximized or full screen and moved to another display while it was: the place it goes back to is carried over to that display, whole inside it.
+- 2026-12-26T10:10Z Step 3, part C2 (a thread lights each new screen): the whole desktop run is green (51930713722: screens 138 of 138, planes 40 of 40, 373 unit tests); five faults red (gh-51930730699).
+- 2026-12-26T10:51Z Step 3, part C3 (a refused screen is tried with less; a thread is given up after 10 s): the whole desktop run is green (51935347242: screens 162 of 162, planes 40 of 40, 374 unit tests); four faults red (gh-51933220596). Sent to the coordinator for reading; part D is next.
+- 2026-12-26T12:31Z Step 3, parts A to C are with the coordinator for reading (head of kit/t985-step-3); waiting on its answer before part D.
+- 2026-12-26T12:35Z Step 3, A to C accepted by the coordinator. Today's main merged into kit/t985-step-3 (6e4ac3239) and its whole desktop run started; part D begins.

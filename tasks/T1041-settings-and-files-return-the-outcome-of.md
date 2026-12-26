@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T21:56Z
+updated: 2026-12-26T12:36Z
 blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
 parent: T802
 ---
@@ -72,3 +72,8 @@ Check the smallest request that can reach Files with the exact entry under Home 
 - 2026-12-24T20:45Z blocked: built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December)
 - 2026-12-24T21:10Z Kit coordinator: the rest of run 51661230356 is read too: x86_64 and macOS 27 pass, with nothing missing. Only the second outside reading is left before it lands.
 - 2026-12-24T21:56Z assigned: kit-coordinator
+- 2026-12-26T06:04Z Merged with today's main (d07260cc4); plain tests pass. The framework's whole check runs on this tree, on arm64. Next: the second outside reading.
+- 2026-12-26T06:32Z The framework's whole check on the merged branch (d07260cc4, arm64, run 51906760403), read by the coordinator: all of this task's own checks pass (`show-in-files.*`, 18 names), and every name main has on these machines is there. Two lines are red, both of one menu in `popup_blur`: an Escape sent right after the menu's first picture never closed it.
+  - This branch changes nothing about menus. The fault is filed as T1584. The branch gets a whole green run before it lands; it waits for the second outside reading.
+- 2026-12-26T12:33Z Points of an outside reading, taken: each group checked in the source, a list of repairs sent to kit-coordinator before any code.
+- 2026-12-26T12:36Z The points of a second outside reading are taken: the agent's list of repairs is approved, and one check goes with each. After them it goes into one tree with the password at the lock (T1516) and the windows' return (T426), with whole runs of its own.

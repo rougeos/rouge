@@ -55,10 +55,11 @@ const TABLE: &[(&str, Rule)] = &[
     // learns of its own ones only. Whether another maker's app may is open
     // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
     ("rouge_restore_manager_v1", NotApps),
-    // A window says that it is a dialog, and modal (T664; dialogs.rs).
+    // The owner, T1541, D246: a window says that it is a dialog, and modal
+    // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
-    // A window's handle, for the portal to put a dialog above it (T664;
-    // foreign.rs). An app in a sandbox gives its own out and uses none: it has
+    // The owner, T1541, D246: a window's handle, for the portal to put a
+    // dialog above it (T664; foreign.rs). An app in a sandbox gives its own out and uses none: it has
     // nothing to put above another app's window.
     ("zxdg_exporter_v2", All),
     ("zxdg_importer_v2", NotApps),

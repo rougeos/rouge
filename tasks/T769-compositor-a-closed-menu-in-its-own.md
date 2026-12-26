@@ -2,12 +2,10 @@
 id: T769
 title: Compositor: a closed menu in its own surface fades
 status: in-progress
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T05:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:35Z
 ---
 
 ## Goal
@@ -32,6 +30,10 @@ Without it, other apps' menus close at once, as today. An app has to ask for the
 2. Only our own apps
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T09:15Z option 1: Yes, every app may use it
 
 ## Done when
 
@@ -103,3 +105,9 @@ Lean: 1
 - 2026-12-23T18:13Z Checked with T760 on tonight's main (gh-51401734372, arm64): it compiles, the types are clean, no plain test fails, the popups' 48 checks and the menus' 22 pass. Ready to land after T760.
 - 2026-12-24T00:11Z The framework's half is ready for the seventh tree: kit/t769-framework 5eb6dc32d, on T760's head, with main and the sixth tree in it. The popups' check passes whole (65 checks, os.surface.exit and os.surface.sandboxed among them; gh-51467110663, arm64).
 - 2026-12-24T05:05Z The framework's half and the compositor's protocol are on main in 7bc111e50. Who may use it for apps that are not ours is with the owner; until then our own apps only.
+- 2026-12-26T09:15Z answered: option 1 (Yes, every app may use it)
+- 2026-12-26T09:19Z The owner: every app may use it (D244). Written on kit/t769-every-app: the request is offered to every client, and the two checks that held the old rule hold the new one. Nothing has run on it yet.
+  - It lands after both outside readings, since an app in a sandbox can now call this code. The first is under way.
+  - The image's list of what a sandboxed app is offered changes with it (OS).
+- 2026-12-26T09:19Z assigned: kit-coordinator
+- 2026-12-26T12:35Z The owner's answer is recorded as D244 (3967ee1c0): every app may have its menus fade. The code follows once the points of its outside reading are repaired.

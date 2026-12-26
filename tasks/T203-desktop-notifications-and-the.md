@@ -1,13 +1,12 @@
 ---
 id: T203
 title: Desktop: notifications and the notification center, candidates to choose from
-status: in-progress
+status: done
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-25T07:03Z
-waiting: the owner
-preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
+updated: 2026-12-26T12:35Z
+preview: canvas kit/t203-round3: Desktop: notifications and controls on black; Desktop: Control Center, a menu open
 ---
 
 ## Goal
@@ -161,6 +160,31 @@ Lean: 1
   - Measured: the notices in the panel move as the standard asks. For banners I corrected a fault since (the first one slid in from the edge of the screen); that correction is not measured yet.
   - To see it: Open Preview again. Clear a notice in the panel, then close the panel and press Message, next to Post.
   - Your turn: is the design right now? 'Yes' settles it; otherwise, which of the three is still off?
+- 2026-12-26T08:22Z owner: Does the panel content still blur in/out as it enters/leaves?
+- 2026-12-26T08:22Z agent, state: seen: checking it in the version you have
+- 2026-12-26T08:22Z agent: No. As the preview opens, the panel's content has no blur, coming in or leaving. It fades and grows from 96% of its size in 0.25 s, and leaves the same way in 0.2 s. Notices and banners have no blur either.
+  - I took the blur out on 23 December, when you said the panel's animations were not the standard ones: the standard has none.
+  - To compare, set the Motion switch to "With the panel's blur (before)", then close and open the panel with the clock.
+  - I recommend leaving it without blur, so the panel moves like everything else that uses the standard.
+  - Your turn: without blur, as it opens now, or with it?
+- 2026-12-26T08:24Z owner: In terms of standard animation I was talking about the motion. I do want the blur.
+- 2026-12-26T08:24Z agent, state: working on it: the panel's blur back, with the standard movement
+- 2026-12-26T08:25Z agent, iteration 10: The blur is back: the panel's content blurs as it fades, in and out. I had misread your remark of 23 December.
+  - The movement stays the standard one: 0.25 s in and 0.2 s out, 40 ms after the edge.
+  - Notices and banners still fade without a blur. A new Blur switch, next to Motion, shows them with it: choose "Notices and banners too", then clear a notice, or close the panel and press Message.
+  - I have looked at still pictures only, where a blur does not show.
+  - Close the preview and open it again to get this version.
+  - Your turn: should notices and banners blur too? And is the rest of the design right as it opens?
+- 2026-12-26T08:29Z agent: Now seen partway, in pictures taken during the movement: the panel's content blurs as it comes in and as it leaves.
+  - With the Blur switch on "Notices and banners too", a banner's text and picture blur as well, but its glass keeps a fairly sharp edge on the right for that fifth of a second. If you choose blur for banners, I will look into that edge.
+  - The two questions above stand.
+- 2026-12-26T08:30Z owner: Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit.
+  - Rest of design is good. Let's ship that for not. We'll iterate for details later.
+- 2026-12-26T08:31Z agent, state: working on it: the blur on notices and banners
+- 2026-12-26T08:31Z agent: Thank you. Notices and banners now blur as they fade, like the panel. The design is settled as the entry opens, and the next step is getting it onto main: merge, checks, then the landing.
+  - Standard entrances and exits with and without blur, for every app: passed to the Kit coordinator, because it changes the framework and not just this design.
+  - Kept for the later details: the sharp edge a banner's glass keeps on the right while the rest blurs.
+  - Nothing is needed from you.
 
 ## Done when
 
@@ -169,7 +193,7 @@ Lean: 1
   - the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app),
   - light and dark,
   - and one inbox question for the owner
-- [ ] The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
+- [x] The real piece of the shell, with what it needs from the base and from apps, is a task of its own: T1599
 
 ## Log
 
@@ -498,3 +522,111 @@ Lean: 1
   - This round's agent now takes messages as "t203-design-round": its former name is used by another agent.
   - For the landing: main is 1537 commits ahead, with one conflict, in desktop.tsx. The battery is in the icon set now (2351a60d4, T619), so batteryGlyph.ts goes in that merge.
   - Nothing is merged before the answer.
+- 2026-12-26T08:23Z The owner asked in the thread (2026-12-26T08:22Z): "Does the panel content still blur in/out as it enters/leaves?"
+  - Answered from the code (6520b100d, the version their preview had): no. The content plays enter-scale and exit-scale with the 40 ms delay, and the framework adds a blur only where blur-fade is named. Notices and banners name none either.
+  - The Motion switch, "With the panel's blur (before)", brings it back to compare.
+  - Recommended: no blur, as the standard. Asked that one thing: without blur, as it opens now, or with it?
+- 2026-12-26T08:25Z Tenth iteration posted: the panel's content blurs again as it fades.
+  - The owner, 2026-12-26T08:24Z: "In terms of standard animation I was talking about the motion. I do want the blur."
+  - So the standard is the movement (Appear, 0.25 s in and 0.2 s out, 40 ms behind the edge), with blur-fade on the panel's content. It is no longer an option of the Motion switch.
+  - For the landing: the panel is an exception to "Appear has no blur" to write down, with the owner's words.
+  - Asked: should notices and banners blur too? The new Blur switch shows both; as it opens, they do not.
+  - Checked: tsc clean, 10 entries rendered, 0 failed. Not checked yet: the blur partway, frame by frame.
+- 2026-12-26T08:27Z For the landing, the coordinator's word: kit/design/motion.md says that the standard names the movement, and that a blur may go with the fade; the panel is the case the owner chose. My answer of 23 December (Appear without a blur, for this panel) rested on a misreading of their remark.
+- 2026-12-26T08:29Z The tenth iteration (458541bcc), seen partway in pictures from the build machine (run passed).
+  - The panel's content blurs in both directions, on the entry itself as it opens. Its fade starts and ends as before.
+  - With the Blur switch on, a banner's text and picture blur both ways too.
+  - One flaw there: the banner's glass keeps a fairly sharp edge on its end side while the rest blurs. Not looked into: it matters only if the owner wants banners to blur. Told in the thread.
+  - Not looked at: a notice in the panel blurring as it is cleared.
+- 2026-12-26T08:31Z The owner declared the design right in the thread, 2026-12-26T08:30Z, answering the tenth iteration (458541bcc):
+  - "Yes, let's add the blur to the notices and banners too. And let's actually expand the standard animation library to have entrance/exit standard animations with and without blur so that other apps can benefit. Rest of design is good. Let's ship that for not. We'll iterate for details later."
+  - In this change: notices and banners blur as they fade, as the panel does. Being done now.
+  - Outside this change: the standard entrance and exit with and without blur, for every app. It goes to the coordinator.
+- 2026-12-26T08:31Z The approved design is 58638730d: "Desktop: notifications and controls on black (compare)" as it opens.
+  - Notices and banners blur as they fade, in and out; the Blur switch is gone. tsc clean; 10 entries rendered, unchanged at rest but for that switch.
+  - Values: column 392 pt; edge on Move (0.4 s in, 0.3 s back); content 40 ms behind it, on Appear with a blur (0.25 s in, 0.2 s out); notices and banners the same, the rest on Resize; a 72 pt fade under a notice's buttons.
+  - Passed to the coordinator: the standard entrance and exit with and without blur, for every app.
+  - For later: a banner's glass keeps a sharp edge on its end side while it blurs.
+  - Waiting for the coordinator's word to start the landing (merge, checks, records, one workflow run).
+- 2026-12-26T08:32Z The coordinator gave its word to start the landing, the workflow run included (2026-12-26T08:32Z).
+  - T203 lands on today's classes. The named standard with and without blur is T1596, and T203 does not wait for it.
+  - Order: drop the compare-only switches; write the checks, the documents and the refinements of D207 and D210; merge main once, when the coordinator says its build is on it; then one whole kit run on the merged tree.
+  - The refinements are read by the coordinator before they land.
+- 2026-12-26T08:32Z The approved version seen partway in pictures (58638730d, build machine, run passed): a notice blurs as it leaves the panel, alone or with Clear All, and what is under it follows; the panel and banners as before.
+- 2026-12-26T08:37Z preview: canvas kit/t203-round3: Desktop: notifications and controls on black; Desktop: Control Center, a menu open
+- 2026-12-26T08:42Z The choices not taken are out of the code (48f8be96a, pushed, no run).
+  - Gone: the switches for motion, edge, controls, sliders, fade, clock, order, dock, corners and banners, and what stood behind them: the round and square tiles, the filled bar, the layouts B and C, the notices under their app's name, the separate Control Center item, the re-centered dock, the bay.
+  - Kept: the older candidates of 18 December ("Desktop: notifications (compare)" and its cases), which this round does not touch.
+  - Compared with the approved pictures: identical to the pixel, light and dark, but for reworded captions.
+  - The entries lose "(compare)" from their names; the preview of this task follows.
+  - Found: "Desktop: Control Center, a menu open" stops the off-screen render. A tile alone with its menu open does it too; the library's own menu entries render. Looked at again after main is merged, which has reworked menus (T760, T769).
+- 2026-12-26T08:47Z Main is merged at the twenty-fifth build (4b14802da, pushed, no run yet).
+  - Two conflicts, both in the prototype: the area takes both sides (the lock screen's wallpaper and hidden bar from main, the crop on the standard motion from here).
+  - The battery comes from the icon set (T619); the copy made for this round is gone.
+  - The list of motion exceptions holds one thing for the desktop, the 40 ms delay, with the owner's words as its reason; its check passes, and so does the type check.
+  - The checks are rewritten for the approved design (3ca838c4f). Their first try did not start, by a fault in my own script; they run again on the merged tree now, before the whole run.
+- 2026-12-26T08:49Z The documents and the two records are written on the branch, not landed; the coordinator reads the records first.
+  - kit/design/notifications.md, section 15: the design as approved, with its values, what is checked and what is open.
+  - D207 and D210: a refinement of 2026-12-26 each, with the owner's words of 08:24Z and 08:30Z whole, and that the reading of 23 December ("the standard has none") was a mistake.
+  - kit/docs/motion.md: the column, the notices and the banners are on the set; a blur may go with the fade; a box on motion-resize that holds nothing needs a width of its own.
+  - The glass that keeps a sharp edge while a banner blurs is T1598.
+- 2026-12-26T08:49Z Found why "Desktop: Control Center, a menu open" stopped the off-screen render: a fault of the entry, not of the framework.
+  - A menu shown open in an entry belongs in the library's Preview, which makes it neither modal nor the system's own menu. The entry left it out, so the open menu held the canvas and it could not go on to the next entry.
+  - Wrapped now, as the library's own menu entries are; to be seen in the next pictures.
+- 2026-12-26T08:53Z The checks of the approved design pass on the merged tree (0c1931847, build machine): 42 of the column and the Control Center, two rounds, none failed or unjudged; the older candidates' checks pass too.
+  - Measured there: the edge on 0.4 s and 0.3 s, the content, a notice and a banner on 0.25 s and 0.2 s with a blur of at most 12 pt, and the content 52 ms behind the edge (40 asked; the check allows 20 either way, a frame or so).
+  - Each new motion check was seen failing with its fault put in: no blur, a delay of 120 ms, a banners' area with no width of its own.
+  - Found on the way: a tile's chevron did not answer to the name it was given; mended.
+  - Next: the pictures from a hosted runner, the menus shown open among them, then the whole run.
+- 2026-12-26T09:00Z Before the whole run (71d68a51d, pushed, no run yet):
+  - The coordinator read section 15 and the refinements of D207 and D210 and accepted them as they stand (08:58Z); the index rows and the paragraph in specs/02 are the coordinator's, in the landing commit.
+  - The menus shown open render now, on Linux too, where the entry had stopped as on the Mac.
+  - The workflow's picture check, run on the pictures beforehand, found the two live entries' notes running past their stage. They are short now and point to section 15.
+  - The JavaScript checks of the unit job pass on the Mac.
+  - Every prototype is being rendered with the workflow's own picture checks on a hosted runner; the whole run starts when that is clean.
+- 2026-12-26T09:08Z The whole kit run is started on the merged tree: run 51925960047 at 71d68a51d, arm64. No push to the branch until it has ended.
+  - Before it: all 123 prototype entries rendered on a hosted runner, 0 failed, and the workflow's picture checks printed no failure.
+  - Not covered: x86_64 and macOS (no Rust changed), and a look at the merged tree on the Mac, where main has no native module for this Rust yet.
+- 2026-12-26T09:30Z The whole run ended red on one check (run 51925960047, 71d68a51d): conformance, first-frame.entries, on "…, a 1280 by 800 screen". Every other arm64 job passed, the six behaviour shards among them.
+  - The fault is real and mine: a desktop that appears with its column already open played the column's entrance, from an empty black to the whole. Before this round such a column was there at once; that was lost when the entrance became a class.
+  - Every still entry with the column open has it. Only this one was caught, as the others' column lies outside the window the check looks at (1280 by 800).
+  - Mended in a3603f79c: open as the desktop appears, it is there at once; opened later, it comes in as approved. Nothing of the approved design changes.
+  - Being tried now, with a larger window too, and with the fault put back.
+- 2026-12-26T09:33Z Correction: a3603f79c does not mend the first-frame fault; the entry before this one said it did, before the trial had run.
+  - Tried on the build machine: the check still fails on the 1280 by 800 entry. With a window that shows the whole screen, all six entries that open with the column fail, with the commit and without it.
+  - The behaviour checks pass on that head; they do not look at this.
+  - No whole run is started. Next: why the commit changes nothing.
+- 2026-12-26T09:38Z The first-frame fault is mended in 89569e060, tried on the build machine this time.
+  - The cause: the hook that told "there from the start" from "came later" set its answer just after the first render. That goes out straight after the element itself, and when no frame was drawn in between, the entrance still played. It was a race.
+  - Now it is known at the first render. The check passes for all twelve entries it judges here, twice as it is and twice with a window that shows the whole screen. With the old hook put back, the six entries that open with the column fail.
+  - The notices in the column used the same hook, so they may have played an entrance of their own inside the column's, in what the owner saw too. My first check for it could not tell (it read the same with the fault and without); the second is being tried.
+  - No whole run is started yet.
+- 2026-12-26T09:43Z The notices in the column: nothing the owner saw changes.
+  - With the old hook, opened by a press, they came with the column as a whole, as they do now (read on the drawn frames). Only a desktop that appears with its column open was wrong.
+  - The new check for it fails when every notice is given an entrance of its own: 29 pt of blur too much. Its reading of the opacity could not see that, so it now looks both ways; that form is being tried.
+- 2026-12-26T09:46Z The whole run is started on 4171e1bb9 (arm64, by hand).
+  - Before it, on the build machine: first frames 12 of 12, behaviour 51 checks in each of two rounds, no failure.
+  - The new check for the notices catches its fault by the blur alone; the opacity it also reads does not show it.
+- 2026-12-26T09:47Z The run on 4171e1bb9 is cancelled: reading the diff, I found that the mend had taken something approved away.
+  - In a column opened empty, "No Notifications" went without its fade when a notice arrived.
+  - Repaired in cf56d28ff, with a check of its own; being tried on the build machine, with the fault put back too.
+- 2026-12-26T09:52Z The whole run is started again: 51930871681 on b40f2a917 (arm64, by hand).
+  - Before it, on the build machine: 52 behaviour checks in each of two rounds, no failure, none unjudged; the first frames 12 of 12 on the commit before, and only a check's own code changed since.
+  - The new check for the empty column's text fails when its exit is taken away.
+- 2026-12-26T10:12Z The whole run is green: 51930871681 on b40f2a917 (arm64, by hand). Ready for the coordinator to read and land.
+  - Four of the motion checks were not judged there, as the runner drew too few frames: the content coming, its 40 ms, the content going, and the empty column's text going.
+  - On the build machine, the same commit, all four pass in two rounds, with nothing unjudged.
+  - The first three were unjudged in the first whole run too, so a hosted runner may never judge them.
+  - Not run: x86_64 and macOS. Not done: a look at the merged tree in a window on the Mac.
+- 2026-12-26T11:52Z On main as 046c8cabb, landed by the coordinator: every file of the branch is there as it was at b40f2a917.
+  - 5d3396bb5, on main after it, changes how two of the motion checks judge a slow runner. It is not mine; I have read its message and not run it.
+  - Nothing is left at work on this branch. The task stays open for the coordinator to close.
+- 2026-12-26T12:35Z reworded item 3 of 'Done when'; it was: The chosen design built as a shell piece in the desktop prototype; what it needs from the base system and from apps listed for the OS coordinator
+- 2026-12-26T12:35Z checked: The real piece of the shell, with what it needs from the base and from apps, is a task of its own: T1599
+- 2026-12-26T12:35Z done
+
+## Result
+
+The design is on main in 046c8cabb, as the owner shipped it on 2026-12-26: the notifications and the Control Center in one column, opened from the clock, with the blur as it comes and goes; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- It is a prototype in the canvas. The real one is T1599.
+- The standard entrance and exit with and without a blur, for every app, is T1596; the sharp edge of a banner's glass is T1598.

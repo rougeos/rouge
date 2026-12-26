@@ -5,9 +5,8 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:49Z
+updated: 2026-12-26T12:02Z
 blocked: Waiting for the owner’s review of the recovery actions and long names in iteration 2. T862 covers the faint count and Favorites label.
-waiting: the owner
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -26,6 +25,8 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T19:49Z agent, iteration 2: Similar Names shows three documents in a narrow window. The middle of each name shortens so you can still see the revision and extension.
   - Folder Access, Empty Folder and No Matches now keep the Name and Kind headings above the message and actions. The samples use generated files.
   - Can you tell the three documents apart and find the action you need when a folder fails to open?
+- 2026-12-26T10:05Z owner: Yes that's all good. But let's standardize these empty screen placeholders. Another task has been tracking this. And to be clear: the "quiet" look that I liked for the others, might not work as well here, so let's make sure to update the other task with some of these examples. We can then make this a standard component that all apps can use.
+- 2026-12-26T12:02Z agent, state: The existing design is approved. I’ve sent Kit the empty folder and failed listing examples for T951 so the shared component can handle both.
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T07:26Z
+updated: 2026-12-26T12:35Z
 ---
 
 ## Goal
@@ -72,3 +72,21 @@ Waits for T613 to land. A short note of the design comes before the code:
   - The launcher shows the icons of the installed apps, Flatpak's among them (T1284, where opening them is the fault).
   - That answers 'an icon in a window on the image', which was open here.
   - Still open: our own drawings in the image, which wait for the owner's answer on the icon set (T224; round 8 is shown).
+- 2026-12-26T08:10Z The owner has taken the icon set as a starting point (T224), so step 1 can go on: service-files writes our apps' icon and its line, and Files takes its drawing from the set. With the icons agent.
+- 2026-12-26T08:10Z Step 1, our own apps' icons on the image, is taken by the icons agent (kit coordinator, 2026-12-26): the owner's answer on the set (T224) was what it waited for.
+  - It is: kit-react service-files writes Icon=<id> and the drawing at icons/hicolor/scalable/apps/<id>.svg, as package does, with its tests and the check of the declaration; and Files' placeholder becomes the set's drawing.
+  - Branch kit/t869-own-icons, from main once today's build is on it. Reading and drafting until then.
+- 2026-12-26T08:13Z Step 1 is drafted and waits for today's build to be on main; then it goes on kit/t869-own-icons and through the workflow.
+  - service-files writes Icon=<id> and the drawing at icons/hicolor/scalable/apps/<id>.svg. The check of the drawing is package's own, moved to one file that both commands use.
+  - An app with no kit.icon gets three files, as before. A drawing that is not there, or no square SVG, is refused with its name, and nothing is written.
+  - Files' placeholder is replaced by the set's drawing. It is a copy, since the drawing must be in the app's own folder; a test fails while the two differ.
+  - All tests of the command package pass on the Mac.
+  - Found: today's apps/files.bst accepts exactly three files, and integrity G8 runs the command in the installed folder, which holds no drawing. Both need the base's change in the same commit as the pin that brings this command.
+  - That change is written, and its two scripts were run against the new command on a scratch root in the Linux machine. Not run: the element's build, and G8 on an image.
+- 2026-12-26T08:44Z Step 1 is pushed: kit/t869-own-icons at e8def1a79, from main with today's build (013dce3f2). All 88 tests of the command package pass on the Mac.
+  - Running: the kit workflow, 51923558454, and a hosted job that puts Files' new entry through desktop-file-validate.
+- 2026-12-26T09:10Z Step 1 is checked and ready to land: kit/t869-own-icons at e8def1a79.
+  - The kit workflow is green on arm64 (run 51923558454): unit, pictures, conformance and all six behaviour parts. The two new tests ran in its unit job and passed.
+  - desktop-file-validate accepts Files' entry with its Icon= line, and refuses an entry broken on purpose (hosted run 51923793290).
+  - Not run: x86_64 and macOS, which the workflow leaves out as nothing of theirs changed; the element's build and G8 on an image, which come with the pin.
+- 2026-12-26T12:35Z Step 1 is on main in 6db3698b0: the framework writes an app's icon and its line in the entry, for an app built into the image as for an installed one. The image takes it with its next pin.

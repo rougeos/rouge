@@ -1,13 +1,11 @@
 ---
 id: T642
 title: Table — Show thumbnails for visible image rows in Files
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T02:01Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:35Z
 parent: T524
 preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
 ---
@@ -36,6 +34,10 @@ Open Preview shows the three side by side, in light and in dark.
 
 Lean: 3
 
+## Answer
+
+- 2026-12-26T08:37Z option 3: Rounded corners and a thin line (my pick)
+
 ## Thread
 
 - 2026-12-23T12:04Z owner: Yes for accent. But only when that panel has focus (it acts like the focus ring on other controls). And yes for the outlined look for images.
@@ -61,12 +63,23 @@ Lean: 3
   - Every picture in a row now has this outline by itself.
   - To look at: "Table: pictures in rows", in three row heights; and "Lists: the selection follows the focus", where you can click in one list and then in the other, or press Tab.
   - Is the look right now, for the pictures and for the accent in every list and table that has the focus?
+- 2026-12-26T08:37Z owner: - Accent color logic is good (3rd example, where the accent color is only used where the focus actually is).
+  - Picture previews are good.
+  - Which of small/regular/large is currently used in the other files app work? Is it regular?
+- 2026-12-26T08:37Z agent, state: seen
+- 2026-12-26T08:37Z agent: Yes, regular, with one difference: Files sets its rows to 26 pt, and regular is 24.
+  - The text (13 pt) and the icons and pictures (16 pt) are the same as in the regular example.
+  - On December 17 you chose 24 pt for tables. I would bring Files to 24 as well, so that it is simply regular. Shall we, or do you prefer 26 there?
+  - The accent and the pictures stay as you see them. I am now bringing them up to date with main and running the checks.
+- 2026-12-26T08:43Z owner: Yes, let's move to the standard 24. Ship it.
+- 2026-12-26T08:43Z agent, state: seen
+- 2026-12-26T08:44Z agent: Files goes to the standard 24, and the rest ships as you saw it, once its checks are through.
 
 ## Done when
 
 - [x] A sample picture draws at the correct aspect ratio in the existing icon space. The regular icon stays if the image is missing or fails.
 - [x] Support bounded work on visible rows as the table opens, scrolls, resizes, sorts and changes folders. Keep row identity, selection and keyboard navigation intact.
-- [ ] Tell Apps the supported API and revision to use for T524.
+- [x] Tell Apps the supported API and revision to use for T524.
 
 ## Log
 
@@ -183,3 +196,35 @@ Lean: 3
 - 2026-12-24T02:01Z The check of what small pictures leave (decoded-pixels.small.gone) was red once on the sixth tree, with nothing kept: what is in use is 0.32 to 0.44 MiB on it and on main, 80 turns.
   - The process's own figure moves by itself since the checks start an app with two memory pools, as the image does: 0 to 5.4 MiB in 10 turns, against 0.4 to 0.7 with the usual number, in turns in one job (gh-51486422504).
   - The check now judges what is in use, at most 1 MiB; a planted leak fails it, which the old limit of 8 would have let through.
+- 2026-12-26T08:37Z answered: option 3 (Rounded corners and a thin line (my pick))
+- 2026-12-26T08:37Z The owner declared the look right, on iteration 3 (2026-12-26T08:37Z).
+  - "Accent color logic is good (3rd example, where the accent color is only used where the focus actually is)."
+  - "Picture previews are good."
+  - On the choice of a picture's edge: option 3, rounded corners and a thin line. That is what the branch draws.
+  - They asked which size Files uses: regular, but Files sets rows of 26 pt where regular is 24. Asked back whether Files should go to 24, their choice for tables in T029.
+  - Next: main is merged into the branch, then the checks.
+- 2026-12-26T08:42Z What the rounds settled is one change on today's main: kit/t642-look, 89f553342. The branch of the preview stays as it is.
+  - Looked at off screen in light and dark: pictures in rows, the selection that follows the focus, and a name edited in its row, which was not there during the rounds and is now drawn in the accent too.
+  - Found by reading: when an edit ends, the table may draw its selected row gray for a frame before the focus is back. The gray look hid that. New checks read the row's color in every frame drawn; a hosted job now shows whether it happens.
+- 2026-12-26T08:44Z The owner, 2026-12-26T08:43Z, on the height of Files' rows: "Yes, let's move to the standard 24. Ship it."
+  - The line is in the Files app (rowHeight in filesTable.tsx), so it goes to the apps coordinator. The sample of Files' table in the canvas follows it here.
+- 2026-12-26T09:13Z The first hosted job on the settled look (gh-51923375096, on 89f553342) found one real fault and several checks that still held the old look.
+  - The fault: when an edit ended, or a press took it to another row, the selection was gray for a frame before it was the accent again. The table counted itself without the focus between the field and itself. It now listens to the focus within it.
+  - The checks: a picture's colors on screen (its thin line lies over the outer pixels), the ring's evenness on a row in the accent (the ring is the row's own color there), and three of the prototypes, which took a table's own look for the gray.
+  - All in bb9b1ed05; job gh-51926633475 runs the same parts again.
+- 2026-12-26T09:49Z Job gh-51926633475 on bb9b1ed05 (arm64): 1346 checks pass and 1 fails; the pictures' checks 1191 pass, none fails. With the picture's edge taken out of the source, its three new checks fail, as they should.
+  - The one that fails: pressing another row while a name is edited still drew one gray frame. A press focuses what takes keys, and the table took none during an edit, so nothing had the focus until our own call a moment later.
+  - Repaired in b67522d28: the table goes on naming one key, Escape, which the field takes first. Main is merged in (f61be699a); the types and the 190 plain tests of the components package pass. The next job runs the edit's check three times, with the tables and Files.
+- 2026-12-26T10:13Z Ready for the full run: kit/t642-look at f61be699a, with main of today merged in.
+  - Job gh-51930499513 on that head (arm64): 1135 checks pass, none fails: the edit's check three times, the tables and lists, the prototypes with Files. The row keeps its color in every frame as an edit ends and as another row is pressed.
+  - The pictures' checks (1191 pass) and the settled scenes ran on bb9b1ed05, before the last change to the table's keys and the merge. x86_64 and macOS: only in the full run.
+- 2026-12-26T11:53Z On main as da943d46f. Apps has the API and that revision for T524, by message and in T524's log.
+  - Still open in Files, not here: the row height of 24 the owner asked for (rowHeight in filesTable.tsx).
+- 2026-12-26T11:54Z checked: Tell Apps the supported API and revision to use for T524.
+- 2026-12-26T12:35Z done
+
+## Result
+
+On main in da943d46f: 24-point rows, small pictures with a rounded corner and a thin line of their own shape, and a selection in the accent only where the keyboard is; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- Files sets its own row height until its next change; the apps' coordinator does that.
+- An app's icon in a row without that line is with T772.

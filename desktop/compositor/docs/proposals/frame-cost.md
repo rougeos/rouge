@@ -21,6 +21,10 @@ are never on together, so the counting is in none of the times. `"off"` (the sta
     python3 -I test/frame-cost.py                  # headless, every scene, two sizes
     python3 -I test/frame-cost.py --read SECONDS   # in the running session
 
+Headless, the scene `two-screens` (T985) adds a 5120x2880 screen at 2 beside one of 2560x1600 at 2,
+with a moving window on each, and reads each screen by itself. On a hosted runner each screen's
+frames changed 0.26 million pixels and wrote 0.27: nothing of one screen is drawn on the other.
+
 It says how much is drawn and where our processor time goes. Frames, late frames and the longest gap
 on a real machine are the OS's script: `lab/smooth.sh -n NAME --levers none --loads none`.
 
@@ -187,6 +191,16 @@ microseconds with three windows.
 | 5 | A video in a window on a plane of its own | counted: the video's area, 2.1 million at 5K (1.8 at 2560x1600) | what lies over it vanishes under a wrong order; a change of way each time a menu crosses it | as 1, with a menu moved over the video |
 | 6 | The material's ring drawn once, the blur's picture and the window's pixels together | at most the material's own pixels: 0.9 million at 5K in a drag, none when content changes (counted); what it saves of the time is a guess | a drawing program of our own for windows over a material | the counts of the two material scenes, and pictures compared |
 | 7 | The list of what to draw kept while nothing changed | guess: under 0.1 ms of processor time a frame | a change missed is a stale screen | the processor steps of `frame_cost`, and the whole desktop check |
+| 8 | With several screens: each window's reach kept, and marked stale by what changes it, in place of being found at each pass | measured: about half of 3 us a pass for each window on another screen | a missed mark is a window that is not drawn: a commit, a move, a resize, a mode, a popup, a picture that fades and a screen's change each need one | the `screens_pace` step, and a long random run of changes |
+| 9 | With several screens: the library's `Space::refresh` only when a window or a screen changed | measured: about two fifths of the same 3 us | an app not told that its window came to a screen or left it; or a change in the library we would carry | the outputs each surface is told of, in the `screens` steps |
+
+Rows 8 and 9 are the two costs that a window on another screen still has (T985, step 2, part D; not
+cut for now). The time of a pass with 60 such windows was 390 us on the CPU painter and 634 on the
+card's in software before part D, and is 261 and 463 us, against 89 and 256 with none (a hosted arm64
+runner; all the figures are in [several-screens.md](several-screens.md)). The shares are of each
+step's time on another such runner. A window's reach is found once a pass where the pass's callbacks
+and its frames go out together, and twice where the callbacks went at the refresh before it, since
+windows can move in between.
 
 Nothing in the drawing of the scene itself comes near the first four.
 
@@ -196,3 +210,57 @@ and the look would change) and the rounded corners.
 A video in a window can only go to a plane, and an app's picture to the screen, if the app draws
 into the card's memory. Apps that draw into ordinary memory are copied to the card each time, which
 none of the cuts above removes.
+
+## A few passes that take several times as long (T1582)
+
+On a real machine a few passes, at even distances, took several times as long as the others. The
+time was inside the graphics library, on whichever call of ours came next, and not in our code. It
+comes where a pass hands its work to the card, after a set number of such hand-overs, whatever else
+the pass does: more draws or more settings change nothing.
+
+One of the hand-overs was ours. The blur told the card at each step of its filter that the old
+pixels of the step's picture did not matter, and that call is handed over on its own. A clear of the
+whole picture says the same to a card that draws in tiles, and is not. The filter clears now, and
+the pictures are the same to the byte. The long pass comes less often, but it has not gone: each
+window drawn still adds hand-overs of the library's own, so on a busy desktop it comes more often
+than over a single window.
+
+The software painter pays a little for the clear, since it has to write the pixels. Only our own
+checks use it: a session with no card draws with the processor's painter, which this does not touch.
+
+## Two blurred windows of different sizes (T1587)
+
+A blur is made in steps, each into a working picture. The compositor kept one set of those, for the
+next blur that read the same size. With two blurred windows of different sizes, each blur threw the
+other's set away and made its own. It was point 3 of T608.
+
+Counted with every blur made in every frame (`test/blur-trial.py --sizes`), the working pictures made
+a frame by the card's painter, before the change:
+
+| Windows | Working pictures made a frame |
+| --- | --- |
+| Two that read the same size | 0 |
+| Two that read different sizes | 14 |
+| Three that read different sizes | 21 |
+| Two of one size, the set thrown away between them (a control) | 14 |
+
+The processor's painter made 0, 2, 3 and 2. On one of the two real machines the making was a cost
+that showed, and it was the control's too, so it was the making and nothing else about two sizes. On
+the other it did not show.
+
+Now there is one set a size in place of one for all:
+
+- A set goes, before the pass's blurs, once no material reads its size: a resized window leaves
+  none behind. While a window is moved, the sizes a grid's step away are kept too, since what its
+  blur reads changes by that as it goes.
+- The sets hold at most two screens' worth of bytes, a screen being 4 bytes a pixel: 33 MB at
+  2560x1600, 118 MB at 5120x2880. Past that, the set used longest ago goes first. One set of a blur
+  that reads the whole screen is 22 MB and 79 MB (the card's painter at 2).
+- With no blur for half a second (`REST`), all but the last used are given back. A still desktop
+  holds one set, as before.
+
+The steady counts are now 0 and 0, on both painters, and what is seen is the same to the byte. The
+check is the `materials` step's lines marked `(sizes)`.
+
+A set cut down from one larger one was not taken: the filter would read other pixels at a region's
+edge, and the pictures would differ.

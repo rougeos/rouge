@@ -586,10 +586,14 @@ export function checkFolder(dir) {
         // In a row, the ring is over the row's fill, which on a selected row is close enough to the
         // ring over the background to be counted as more of it (the name edited in a table, T754).
         const inRow = controls.rowOf.get(n)?.bounds;
-        const ringColour = ringOver(inRow ? besideIn(pic, [inRow[0] - ox, inRow[1] - oy, inRow[2], inRow[3]], box) : under);
+        const ground = inRow ? besideIn(pic, [inRow[0] - ox, inRow[1] - oy, inRow[2], inRow[3]], box) : under;
+        const ringColour = ringOver(ground);
         const [ix0, iy0, , iy1] = devBox(pic, box);
         const onRingFill = dist(at(pic, ix0 + 2 * scale, Math.round((iy0 + iy1) / 2)), ringColour) <= 60;
-        const ring = n.role === "slider" || onRingFill ? null : ringWidths(pic, box, ringColour);
+        // On a row in the accent, the ring, the accent at half strength, is the row's own color: there
+        // is nothing to measure, and the row itself says where the focus is (T642).
+        const isRingUnseen = dist(ground, ringColour) <= 4;
+        const ring = n.role === "slider" || onRingFill || isRingUnseen ? null : ringWidths(pic, box, ringColour);
         if (ring) {
           row.ring = ring;
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);

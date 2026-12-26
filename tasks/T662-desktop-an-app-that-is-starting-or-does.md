@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T09:55Z
+updated: 2026-12-26T10:56Z
 waiting: the owner
 preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
@@ -29,6 +29,21 @@ What exists: the launch knows when it was asked and when the first window came, 
   - An app counts as not answering after 3 seconds without an answer, and as taking long to open after 10 seconds without a window.
   - Your turn: 1, 2 and 3, and anything to change.
 - 2026-12-23T23:31Z agent: This is a design to try over made-up apps: nothing of it is in the desktop yet.
+- 2026-12-26T10:44Z owner: 1. We're going to need a better standard spinner design. Get the coordinator to put an agent on that.
+  - 2. The message on click of a stuck app: yes.
+  - 3. Not sure we need "not answering" in the menu bar. We can just gray out the menus or something (if we had some).
+  - 4. The idea of having stuck apps in the menu bar is interesting. But I would only do it when not answering, and only the icons, not text. Also, when an app quit unexpectedly, that can be a standard notification in the notification center.
+- 2026-12-26T10:44Z agent, state: Seen, all four. Drawing 3 and 4 now; the spinner goes to the coordinator
+- 2026-12-26T10:47Z agent, iteration 2: Your four points, drawn, with the notifications you approved this morning.
+  - 1. The spinner: passed to the coordinator, who is to put an agent on a new standard one. The one here is a stand-in.
+  - 2. The message on a click stays as it was.
+  - 3. No words in the bar: the name and the menus of an app in front that does not answer go gray. Today's real bar has no menus yet, so there only the name would.
+  - 4. The bar shows an app's icon only while it does not answer. Its menu says which app it is and offers Force Quit. An app that quits unexpectedly is now a normal notification, and stays in the notification center.
+  - One gap this leaves until there is a dock: an app that hangs before its first window shows nowhere, and only a restart of the session or a terminal ends it. I would accept that and leave it to the dock.
+  - Your turn, two questions:
+  - Should the app in front have its icon in the bar too? My pick: yes, so every stuck app is in one place. The switch at the top shows both.
+  - When you force an app to quit that still answers, should it ask first? My pick: yes, since work may be lost. One that is stuck quits at once.
+- 2026-12-26T10:49Z agent: The new standard spinner is now T1609, with an agent of its own. This round keeps today's until you have picked one there.
 
 ## Done when
 
@@ -198,3 +213,30 @@ What exists: the launch knows when it was asked and when the first window came, 
 - 2026-12-24T09:55Z The reload trial ran on the test PC (systemd 261.5). Across a daemon-reload a running app's unit keeps its state and its InvocationID; the manager says UnitRemoved and UnitNew for it between Reloading true and Reloading false. The whole answer is with t486-app-lifetime.
 - 2026-12-24T09:55Z The OS coordinator's record of a reload on the test PC (systemd 261.5) agrees with the helper on main: no removal counts as an end between Reloading true and false, the list is read again after it, and a unit said to be new starts nothing. No change of code.
   - To do with the next step here: kit/system/README.md still says that this order is not recorded from an image.
+- 2026-12-26T10:02Z The page on app states says now where a state is said in the dock: by the icon and in the first line of its menu. The name over an icon stays the app's name while it is opening (the owner on T780, 2026-12-26).
+  - Words only, on kit/t662-dock-name at 1e5f21e99, two commits from main, ready to be taken along. No code of T662 makes a text for the dock's name, so nothing else changes.
+- 2026-12-26T10:44Z The owner on the first design round, 2026-12-26, in the thread:
+  - "1. We're going to need a better standard spinner design. Get the coordinator to put an agent on that."
+  - "2. The message on click of a stuck app: yes."
+  - "3. Not sure we need "not answering" in the menu bar. We can just gray out the menus or something (if we had some)."
+  - "4. The idea of having stuck apps in the menu bar is interesting. But I would only do it when not answering, and only the icons, not text. Also, when an app quit unexpectedly, that can be a standard notification in the notification center."
+  - Settled: the message on a click. The spinner is passed to the coordinator. The next iteration draws 3 and 4.
+- 2026-12-26T10:45Z What the owner's four remarks mean for the page and the code (the round's drawing is with its own agent):
+  - No code changes yet: the hook gives each app's condition and nothing of its look. The notification will need one addition there, to be told once for each end.
+  - Still open for the owner: whether Force Quit asks first. Their remarks do not answer that question.
+  - A consequence to show them: an app that hangs before its first window counts as opening, never as not answering. With the bar's icon only for not answering, nothing shows it until there is a dock (T780).
+  - The page follows once the design is called right.
+- 2026-12-26T10:47Z preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
+- 2026-12-26T10:47Z Iteration 2 of the bar's round is posted (kit/t662-bar, 5863693cd), after the owner's four remarks. kit/t203-round3 is merged in, for the approved notifications.
+  - In front and stuck: the name and the menus are gray, with no words. The icons of stuck apps stand before the status items, each with a menu that says which app and offers Force Quit.
+  - Quit unexpectedly: a banner, then the notification center, with Open.
+  - Asked again, because the owner's numbers were remarks and not answers to ours: whether Force Quit asks first. Asked new: whether the app in front has its icon too.
+  - Said to the owner: an app that hangs before its first window has no sign until there is a dock.
+  - Checked: the type check, and off-screen pictures of six settings in light and dark. The presses are not tried live.
+- 2026-12-26T10:49Z The new standard spinner the owner asked for is T1609 (the coordinator). This round keeps today's spinner until the owner has picked.
+  - For the page, when the design is right: the library's MenuBar needs a way to be shown gray and take no press. The coordinator says it is one line of the bar's own build, with no task of its own.
+- 2026-12-26T10:56Z The presses of iteration 2 are tried and work: hosted job gh-51937324286 on 5863693cd, 15 steps, none failed.
+  - It covers an icon's menu and its Force Quit, the message on the window with Wait and Force Quit, and the notification of an app that quit: the banner goes by itself, the notification center keeps it, and Open there takes it away.
+  - The job before it (gh-51936844915) failed one step because the check pressed the notice's row and not its Open button.
+  - Not tried: the keyboard, and the Open button on the banner itself.
+  - Waits for the owner: the icon of the app in front, and whether Force Quit asks first.

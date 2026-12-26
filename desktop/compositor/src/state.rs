@@ -106,6 +106,8 @@ pub struct WinData {
     pub radius: Option<u32>,
     /// Its frame's own copies (frames.rs).
     pub frame: crate::frames::WinFrame,
+    /// The screens whose passes have it (screens.rs).
+    pub passes: crate::screens::Passes,
     /// The fitted size it was sent at its first place (T299), and the
     /// pending size before it: the fitted size stays pending, so that every
     /// configure until the client acknowledges one carrying it carries it
@@ -432,6 +434,8 @@ pub struct Comp {
     pub lock: crate::lock::Lock,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    /// The passes that are due are to be drawn (render.rs, `draw_due`).
+    pub due_queued: bool,
     /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
     pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
@@ -631,6 +635,7 @@ impl Comp {
             leaving,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
             frame_draws: Default::default(),
+            due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
@@ -2322,11 +2327,12 @@ impl Comp {
         let under = self.surface_under(pos);
         self.glide_over(under.as_ref().map(|u| &u.0));
         let pointer = self.seat.get_pointer().unwrap();
+        let was = self.screen_at(pointer.current_location());
         self.pointer_motion(&pointer, pos, under, time);
-        // The pointer is drawn by us: it moved, so the output changed. It is
-        // not drawn over the cover (render.rs).
+        // The pointer is drawn by us: it moved, so the screen it left and the one it is on
+        // changed. It is not drawn over the cover (render.rs).
         if !self.lock.is_shut() {
-            self.schedule_redraw();
+            self.schedule_redraw_on(was.bit() | self.screen_at(pos).bit());
         }
     }
 
@@ -2739,9 +2745,6 @@ impl CompositorHandler for Comp {
         }
     }
 }
-
-/// How far past a window its frame and its shadow reach, at most, in points.
-const AROUND: i32 = 128;
 
 /// The surface a tree of subsurfaces hangs on (itself, for one that is in none).
 fn tree_root(surface: &WlSurface) -> WlSurface {
@@ -3222,30 +3225,21 @@ impl Comp {
     }
 
     /// The screens that show the tree of `root`, a bit each (`ScreenId::bit`); none for what
-    /// is not seen. A cursor or a drag's picture, which may cross from one to the next, is
-    /// every screen's.
+    /// is not seen. The cursor and a drag's picture are drawn where the pointer is alone.
     fn screens_showing(&self, root: &WlSurface) -> u8 {
-        let every = || self.screens.ids().fold(0, |all, s| all | s.bit());
         if let Some(window) = self.space.elements().find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
             // With one screen there is nothing to tell apart.
             if self.screens.is_one() {
-                return every();
+                return self.main_screen().bit();
             }
-            let Some(at) = self.space.element_location(window) else { return every() };
-            let mut area = window.bbox_with_popups();
-            area.loc += at - window.geometry().loc;
-            // Its frame and its shadow reach past it.
-            area.loc -= Point::from((AROUND, AROUND));
-            area.size += Size::from((2 * AROUND, 2 * AROUND));
-            let on = self.screens.ids().filter(|&s| self.output_rect(s).overlaps(area)).fold(0, |on, s| on | s.bit());
-            return if on == 0 { every() } else { on };
+            return self.window_screens(window);
         }
         let screen = self.surface_screen(root);
         if layer_map_for_output(&self.screens[screen].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
             return screen.bit();
         }
         if matches!(&self.cursor_status, CursorImageStatus::Surface(s) if s == root) || self.drag_icon() == Some(root) {
-            return every();
+            return self.pointer_screen().bit();
         }
         // A popup: shown where its own root is.
         if let Some(p) = self.popups.find_popup(root)
@@ -3419,7 +3413,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
         self.unmapped.push(window);
     }
 
@@ -3654,7 +3648,7 @@ impl XdgShellHandler for Comp {
     fn title_changed(&mut self, surface: ToplevelSurface) {
         // A server frame's title piece follows it, and so do the shell's
         // pieces (feed.rs), if it has the focus.
-        self.schedule_redraw();
+        self.schedule_redraw_on(self.screens_showing(surface.wl_surface()));
         self.feed_changed(surface.wl_surface());
     }
 }
@@ -3799,7 +3793,14 @@ impl SeatHandler for Comp {
             self.tell_scale_tree(s, self.scale(self.pointer_screen()));
         }
         self.cursor_status = image;
-        self.schedule_redraw();
+        if self.screens.is_one() {
+            self.schedule_redraw();
+        } else {
+            // Where the pointer is, is not to be asked here: the library may hold the pointer
+            // while it says this, and would wait for itself.
+            self.handle.insert_idle(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
+            self.loop_signal.wakeup();
+        }
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {

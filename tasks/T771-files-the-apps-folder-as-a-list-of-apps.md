@@ -5,9 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:02Z
+updated: 2026-12-26T12:02Z
 blocked: Waiting for owner feedback on iteration 5. It shows a warning before opening generated app data. T1115 covers the administrator setting separately.
-waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
 
@@ -43,6 +42,11 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T23:51Z agent, iteration 5: Select Notes and choose Show App Data. The new warning names the app, explains that the files may be private and says you can copy them elsewhere. Cancel is the default.
   - Try Music as well. Its saved data is still available after removal. Calendar has no data, so the action stays disabled.
   - These examples use generated files. The administrator setting is separate in T1115. Is the warning clear before you open the folder?
+- 2026-12-26T10:51Z owner: I wouldn't show installed vs built-in. Just say installed, but some apps will have move to trash greyed out.
+  - Also, I'm not 100% sure we need the bar at the bottom. We could just have these be context menu actions.
+- 2026-12-26T10:51Z owner: Warning is clear! Line height in dialogs is a little tight. Have another agent take a look and show me options.
+- 2026-12-26T10:52Z owner: Move to trash dialog is good. But I would say "Keep data and settings" and "Keep nothing".
+- 2026-12-26T12:02Z agent, state: I’ll use “Keep data and settings” and “Keep nothing”, put all installed apps together and disable Move to Trash where it is unavailable. I’ll compare context actions without the bottom bar. Kit is trying roomier dialog text in T1612.
 
 ## Done when
 

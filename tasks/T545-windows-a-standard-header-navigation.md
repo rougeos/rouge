@@ -5,9 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T07:03Z
+updated: 2026-12-26T12:32Z
 waiting: the owner
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
 ---
 
 ## Goal
@@ -79,6 +79,33 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Close the preview and open it again.
   - your turn: which window, Panel, Lowered or No Panel? And do the two buttons in Messages look right to you?
 - 2026-12-23T14:56Z agent, state: main merged into the branch: the same design, with main's new Wi-Fi icon and its lists that fade at their ends; iteration 5 still waits for your choice of window
+- 2026-12-26T07:47Z owner: The problem right now is that I'm not sure that I want to support two app layout (the "panel" version, and the borderless version). So I'd like to see if we can find a way to make settings/messages work with the panel first before we go in a different direction. Can we have another option where the panel is not full height, and we put the header above it, in the toolbar, with search and/or buttons in that same bar?
+- 2026-12-26T07:47Z agent, state: seen
+- 2026-12-26T07:48Z agent, state: Working on it: a panel that starts under the toolbar, with the header in the toolbar itself, for Settings and Messages.
+- 2026-12-26T07:58Z agent, iteration 6: Yes, and it works with the panel: the header is now in the toolbar, with the panel under it, in Settings and Messages
+  - This is the layout Files already has, so every window would share one layout. The bar is the usual 44 pt, and the lights, the toolbar's button, Back, the title, the buttons and search are all centered on one line.
+  - It is the new first choice under Window, called Toolbar, and the preview opens on it. Your other picks are kept: the 20 pt title, and Back naming the parent.
+  - Start From has three ways to fill the bar. "In the toolbar" shows them side by side in both apps.
+  - Title Centered: Back, the title and two buttons. Search stays in the sidebar.
+  - Title Centered, With Search, which it opens on: search moves to the end of the bar. In a small window the field narrows, and the title sits right against the buttons.
+  - As in Files: Back and Forward, the title at the start, then the buttons and search.
+  - My pick is Title Centered. In both apps search is about what is in the sidebar, so it belongs above it, and the bar stays calm in a small window.
+  - Two things you give up: the soft header, because nothing scrolls under the title any more, and the full-height content you had asked for in Settings.
+  - The controls also set the title's place, search, the buttons and the bar's height one by one. Help and More in Settings are examples and do nothing, like the two in Messages.
+  - Close the preview if it is open, and open it again.
+  - your turn: does this layout work for both apps? If so, does search go in the toolbar or stay in the sidebar?
+- 2026-12-26T12:27Z owner: I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons.
+  - Then the title can be truly centered in the window.
+- 2026-12-26T12:27Z agent, state: seen
+- 2026-12-26T12:28Z agent, state: Working on it: the buttons right after the window's lights, and the title centered on the whole window.
+- 2026-12-26T12:32Z agent, iteration 7: The buttons now come right after the window controls, and the title is centered in the window, in Settings and Messages
+  - In Settings that is the sidebar's button, then Back. In Messages it is New Message. They no longer depend on how wide the sidebar is.
+  - The title is on the window's center, and stays there when Back comes and goes. Only a very long title slides aside, and then it is cut.
+  - This also makes room for search in the toolbar. In iteration 6 the title sat right against the buttons in an 800 pt window; now there is space around it, and search keeps its full width.
+  - So I change my pick to Title Centered, With Search, which the preview opens on. Search is then in the same place as in Files, and the sidebar starts with its list in every window.
+  - Because it is centered on the window, the title is no longer centered over the panel: it sits a little to the left of the content below it.
+  - Close the preview if it is open, and open it again.
+  - your turn: is this the header? If so, does search stay in the toolbar, and is 20 pt still the right size for the title up there?
 
 ## Done when
 
@@ -173,3 +200,30 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-25T07:03Z On it again, 2026-12-25 07:05Z: the session had been stopped since about 15:00Z on the 23rd, its three listeners with it. They are running again, and nothing had come in: the owner has not written since iteration 5.
   - The owner's preview was opened on 2026-12-24 at 00:46Z and its window is still open, on this branch at 610a4dd67. Its native module is current.
   - main is 1,458 commits ahead, with three conflicts (messages.tsx, windowFrame.tsx, windowContent.tsx). Not merged now: the open window reloads what changes in this worktree, and it would change under the owner while they judge it. It is merged with the owner's next remark.
+- 2026-12-26T07:48Z The owner answered iteration 5 (2026-12-26T07:47Z), in their words:
+  - "The problem right now is that I'm not sure that I want to support two app layout (the \"panel\" version, and the borderless version). So I'd like to see if we can find a way to make settings/messages work with the panel first before we go in a different direction. Can we have another option where the panel is not full height, and we put the header above it, in the toolbar, with search and/or buttons in that same bar?"
+  - So: No Panel is set aside for now; the panel is tried first. Next: a fourth window shape, the panel under the toolbar, with the header, search and buttons in the bar.
+- 2026-12-26T07:51Z main merged into the preview's branch (the owner's preview window was closed by then).
+  - Conflicts in messages.tsx, windowContent.tsx and windowFrame.tsx: main's versions, with this round's preview options put back on them.
+  - main's library now has Back and Forward as standard commands, with the mouse's back and forward buttons: the prototype's own two are gone and it uses those.
+  - Nothing compiled: the native module is the one made by main's workflow. tsc clean; both entries render.
+- 2026-12-26T07:58Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: in the toolbar (compare)
+- 2026-12-26T07:58Z Iteration 6 posted (commit c87237f57): a fourth window shape, Toolbar. The header is in the window's 44 pt bar and the panel starts under it, the layout Files has, in Settings and in Messages.
+  - Three ways to fill the bar: Title Centered (search in the sidebar; proposed), Title Centered With Search (what it opens on, as the owner asked to see it), As in Files.
+  - One component for both apps (toolbarHeader.tsx): a way back or none, the title, buttons or none, search or none.
+  - Measured in the rendered tree at 800 pt wide: everything in the bar centers on y = 22; the centered title is on the panel's center to 0.1 pt in both apps. With search in the bar it is still so in Settings, and 10 pt off in Messages.
+  - Found while measuring: a stand-in opposite Back and the buttons, meant to balance a centered title, did nothing, as what grows in this renderer grows from no width. Removed from the two older headers too: their pictures are byte for byte the same.
+  - Checked: tsc clean; both entries rendered light and dark and looked at, with long titles, 640 pt windows, an area page with no Back, and the three older shapes. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
+  - Not checked: anything in a live window (clicks, typing in the search field, the cross-fade in motion). No test suite and no workflow was run.
+  - What the owner would give up with it, said in the thread: the soft header, and Settings' full-height content (T372).
+- 2026-12-26T12:28Z The owner answered iteration 6 (2026-12-26T12:27Z), in their words:
+  - "I think having some buttons aligned with the sidebar is weird. They should be left aligned to the window control buttons."
+  - "Then the title can be truly centered in the window."
+  - So: the layout with the header in the toolbar goes on. The sidebar's button, New Message and Back come right after the lights, and the title centers on the window, not on the panel. Where search goes is not answered yet.
+- 2026-12-26T12:32Z Iteration 7 posted (commit db319aa80): the toolbar's buttons and Back right after the lights, the title centered on the window.
+  - The header is now in the window frame's own toolbar, as Files' is, and no longer drawn over the bar from the content.
+  - Measured in the rendered tree at 800 pt wide, in both apps: first button at 80 pt, the title's center at 400 (399.9 in Settings), everything in the bar on y = 22, search 180 pt wide. At 600 pt, with search in the bar, the title is still on the center and search is 135 pt.
+  - Found and fixed before posting: a very long title touched the buttons when search was in the bar; the panel in Messages started 8 pt lower than in Settings.
+  - My recommendation changed: search in the toolbar, as there is room for it now and it is where Files has it.
+  - Checked: tsc clean; both entries rendered light and dark; long titles, a 600 pt window, an area page with no Back, a 60 pt bar. 20 pictures of the ordinary Messages, window and toolbar entries are byte for byte those of main's own files.
+  - Not checked: anything in a live window. The header reaches back over the lights' room with an empty box, to center the title: whether the lights still take the pointer under it has to be checked in phase 2, before this goes in the library. No test suite and no workflow was run.

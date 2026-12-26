@@ -5,8 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T13:30Z
-waiting: the owner
+updated: 2026-12-26T12:21Z
 parent: T117
 preview: canvas kit/t1421-files-transfer-results: Apps/Files/Copy and move; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — compact; Apps/Files/Copy and move — check destinations
 ---
@@ -43,6 +42,13 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-24T11:50Z agent, iteration 6: Open Copy and move — check destinations. Collapse the transfers, choose Close Browser, then Finish Active Transfers. The three warnings now stay in the window until you close it.
   - Try popping out the photo first. Closing the group leaves that photo in its own window. Rejoin brings it back. While a transfer is running its speed stays visible.
   - This example uses simulated files. Does Close clear the results you expect?
+- 2026-12-26T12:19Z owner: We're trying to do too much here. UI is wayyy too busy.
+  - 1. Let's try using the bottom of the sidebar instead of the bottom of the content when docked.
+  - 2. Indeterminate progress bars look buggy right now.
+  - 3. Can we have progress bar move continuously instead of at each update?
+  - 4. I want simpler UI, simpler window chrome. Go back to the drawing board.
+- 2026-12-26T12:19Z agent, state: seen
+- 2026-12-26T12:21Z agent, state: I’ll start over with a quieter window and one transfer, keeping its speed visible. I’ll move the docked version into the sidebar and work with Kit on smooth progress and the indeterminate bar.
 
 ## Done when
 
@@ -117,3 +123,10 @@ Compare a compact summary, a window with all transfers and a separate window for
   - The four short arm64 copies in T1447 gave no measured interval. Keep their speeds absent instead of showing zero. This checks the numbers independently of how the window displays them.
 - 2026-12-24T13:12Z T1461 found that two close updates after a stall can hide newly written bytes. Delaying only the window clock did not lose speed. T1462 corrects the underlying rate for every view.
 - 2026-12-24T13:30Z T1471 exercised two concurrent real copies in the arm64 test account with the virtual disk capped at 10 MiB/s. The copies averaged 9.787 MiB/s together, but 176 timer ticks showed zero and 49 had no rate. The queue agreed with the seven reports. Kit T1474 tracks the long reporting gap. No visible window or physical device was tested.
+- 2026-12-24T13:42Z T1478 reproduced 19.575 seconds between a Stop request and cancellation on a slow Home copy. Both originals and the other copy survived. T1480 covers this wait and distinguishes stopping a copy from skipping a conflict.
+- 2026-12-26T12:21Z Owner, 26 December 2026
+  - “We're trying to do too much here. UI is wayyy too busy.”
+  - “Let's try using the bottom of the sidebar instead of the bottom of the content when docked.”
+  - “Indeterminate progress bars look buggy right now.”
+  - “Can we have progress bar move continuously instead of at each update?”
+  - “I want simpler UI, simpler window chrome. Go back to the drawing board.”

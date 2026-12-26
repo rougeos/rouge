@@ -5,7 +5,7 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-17
-updated: 2026-12-25T09:35Z
+updated: 2026-12-26T12:24Z
 blocked: Its first stage is finished and tested. It lands after the second outside reading, which waits for the owner's answer in T1487. Its second stage is T1540.
 ---
 
@@ -64,3 +64,5 @@ Design the way out: the boot loader's try counter so a bad update falls back to 
 - 2026-12-25T07:20Z run 51741685137: only part B failed (the refusal now repaired); G1, G2, G3 and their start times passed. Pushed 89f80ae28, run 51746370127
 - 2026-12-25T07:55Z run 51746370127: all passed but B5, a test that read the record during a first start; the by-hand waits were 2 to 3 s. Test repaired and committed, not pushed
 - 2026-12-25T09:35Z blocked: Its first stage is finished and tested. It lands after the second outside reading, which waits for the owner's answer in T1487. Its second stage is T1540.
+- 2026-12-26T12:11Z Review points repaired in the updater (counting an entry, staged entries that cannot be read at a start); with T1489's, not pushed.
+- 2026-12-26T12:24Z The second outside reading found that a computer could fall back to its old version without writing down why. Repaired and on the joint branch. All its points are answered.

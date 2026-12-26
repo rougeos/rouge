@@ -5,7 +5,7 @@ status: in-progress
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-24T09:51Z
+updated: 2026-12-26T12:33Z
 waiting: the owner
 preview: canvas kit/t1116-window-motion: Prototypes/Windows/Windows: opening and closing (try)
 ---
@@ -32,6 +32,12 @@ First a design on a page, with the check of T620 in it. The look and its values 
   - Which look do you want, and with which values? Turn on Hold a point and drag to stop anywhere in the motion. The line at the bottom of the page keeps the values, so you need not write them down.
   - My lean: Top first (tilt) out of the dock icon for a window opened from the dock, and Standard for every other window, as those have no icon to come from. Each closes the same way back. Is that split what you want?
   - One thing to know: a window that fades in from nothing is about 7% visible in its first picture and half visible after 66 ms. A look that starts more opaque shows its content sooner (Start opacity, under the desktop).
+- 2026-12-26T12:32Z owner: The animation still looks very slow when blur is activated. Is this using the new blur optimizations that were worked on on main?
+- 2026-12-26T12:32Z agent, state: seen
+- 2026-12-26T12:32Z agent, state: checking which renderer the page runs with, and what its blur costs
+- 2026-12-26T12:33Z agent: No. That work is in the desktop itself, and this page runs in the app framework on your Mac, which has a blur of its own. Here the whole desktop behind the window is blurred again in every frame.
+  - On the desktop, the plan is to blur it once as the motion starts, and then move the window as one finished picture.
+  - I am changing the page to do the same, so that you can judge the motion. It comes as iteration 3.
 
 ## Done when
 
@@ -97,3 +103,4 @@ First a design on a page, with the check of T620 in it. The look and its values 
 - 2026-12-24T05:05Z The page on the compositor's motion is on main in 8321c5d02. No code of it lands before the owner's word.
 - 2026-12-24T09:51Z No word from the owner yet on iteration 2, ten hours after it was posted. The wait on the thread is running again.
   - The preview is ready to open: the native module it needs is kept, so a press builds nothing. The workflow keeps it until 2026-12-26T23:09Z.
+- 2026-12-26T09:52Z For the compositor's half: with T828 the title bar's ground is drawn by the compositor itself, as our own windows' material is, and no longer by the painter's pieces. A window that leaves has to take it along. To agree between the two agents once the look is chosen.

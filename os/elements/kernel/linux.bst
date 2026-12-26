@@ -82,6 +82,30 @@ variables:
       kernel_arch: arm64
 
 config:
+  # On aarch64 a thread's turn ends when it is over, and not at the next tick,
+  # up to 4 ms later (T1588, D419; spec 34 section 9). Linux does this on
+  # x86_64 by itself and leaves it off on aarch64; there is no option for it
+  # and no word on the command line, so its default is changed here. The
+  # x86_64 kernel is not touched. A Linux that switches it on by itself stops
+  # the build here: drop both steps then.
+  (?):
+  - arch == "aarch64":
+      install-commands:
+        (<):
+        - |
+          set -e
+          f=kernel/sched/features.h
+          [ "$(grep -cx 'SCHED_FEAT(HRTICK, false)' "${f}")" = 1 ] || { echo "${f}: HRTICK's default is not where it was: look at this step again (T1588)" >&2; exit 1; }
+          sed -i 's/^SCHED_FEAT(HRTICK, false)$/SCHED_FEAT(HRTICK, true)/' "${f}"
+          grep -n 'SCHED_FEAT(HRTICK' "${f}"
+        (>):
+        - |
+          set -e
+          cfg=$(ls %{install-root}%{indep-libdir}/modules/*/config)
+          grep -qx 'CONFIG_SCHED_HRTICK=y' "${cfg}"
+          if grep -qx 'CONFIG_HRTIMER_REARM_DEFERRED=y' "${cfg}"; then
+            echo "this Linux ends a turn on time on aarch64 by itself: drop the two steps (T1588)" >&2; exit 1
+          fi
   install-commands:
   - |
     set -e

@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T00:41Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
 ---
@@ -58,6 +57,9 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-24T00:41Z agent, iteration 7: Select Lake at dusk, press Return and type Lake at dusk.png over the highlighted part. The list hid .jpg, so Files asks before changing it to .png. Use “.png” keeps just that extension. Keep both extensions keeps .png.jpg.
   - For a visible extension, change Map.pdf to Map.png. Cancel returns to the draft. To try a conflict, type Map.pdf over the highlighted part of Lake at dusk.
   - These are sample files. Does the choice between changing and keeping both extensions feel clear?
+- 2026-12-26T11:00Z owner: Let's see an option with two buttons instead of a checkbox.
+  - Also, does macOS show the extension on rename when it's hidden in base view?
+- 2026-12-26T12:02Z agent, state: I’ll compare two actions for the extension change and check what Finder does when an extension is hidden.
 
 ## Done when
 
