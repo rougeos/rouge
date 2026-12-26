@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 import time
@@ -15,7 +16,7 @@ sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, centre, pointer, window_rect
 from checks import check, failures
 from driving import click, typed, wait_for
-from reading import node, walk
+from reading import in_view, node, walk
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
@@ -158,6 +159,70 @@ def exercise(app, home):
         check(f"files-home.selected-{index}", "selected" in states, states)
 
 
+def show_item(bundle):
+    """T1710. Use Kit's asker and its measured items, with the shipping Files on the session bus."""
+    sys.path.insert(0, str(KIT / "packages/components/test"))
+    from show_in_files import CHANGED, ID, SHOWN, World, owner_pid
+
+    world = World()
+    app = None
+    try:
+        folder, old = b"kitshow-folder", b"kitshow-old"
+        for i in range(80):
+            world.write(folder, f"Item-{i}".encode())
+        # The byte name would look like the literal escape without Files' disambiguation.
+        names = (b"Anchor", b"Z-\xff", br"Z-\xFF")
+        for name in names:
+            world.write(folder, name)
+        anchor, odd, literal = (world.measure(folder, n) for n in names)
+        for name in (b"gone", b"before", b"after"):
+            world.write(old, name)
+        gone, replaced = (world.measure(old, n) for n in (b"gone", b"before"))
+        os.unlink(world.path(old, b"gone"))
+        os.replace(world.path(old, b"after"), world.path(old, b"before"))
+
+        app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
+                  env={**launch_env(world.home), "KIT_NEW_INSTANCE": None})
+        pid = app.p.pid
+        app.wait_sockets()
+        assert wait_for(lambda: owner_pid(ID) == pid, 50) and window_rect(pid) is None
+        answer = world.ask(gone)
+        time.sleep(.3)  # Allow an incorrect late open to reach sway before the valid request.
+        check("files-show.windowless-changed", answer == CHANGED and owner_pid(ID) == pid
+              and window_rect(pid) is None, answer)
+
+        def shown(measured, label, case):
+            answer = world.ask(measured)
+            selected = [r for r in walk(node(app, "files-table-list"))
+                        if r.get("role") == "row" and "selected" in r.get("states", [])]
+            labels = [r.get("label") or "" for r in selected]
+            visible, bounds = in_view(app, "files-table-list", selected[0]["id"]) if len(selected) == 1 else (False, [])
+            check("files-show." + case, answer == SHOWN and owner_pid(ID) == pid and window_rect(pid)
+                  and visible and label in labels[0] and ("⟨/" in label) == ("⟨/" in labels[0]),
+                  {"answer": answer, "selection": labels, "bounds": bounds})
+
+        shown(anchor, "Anchor", "first-window")
+        click(app, "files-toolbar-search")
+        typed("anchor")
+        assert wait_for(lambda: rows(app) == ["Anchor"])
+        click(app, "files-table-Anchor")
+
+        def filtered():
+            return rows(app) == ["Anchor"] and "selected" in node(app, "files-table-Anchor").get("states", [])
+
+        assert wait_for(filtered)
+        answer = world.ask(replaced)
+        check("files-show.active-changed", answer == CHANGED and filtered(), answer)
+        shown(odd, r"Z-\xFF ⟨/FF⟩", "hidden-byte-name")
+        click(app, "files-toolbar-back")
+        check("files-show.back", wait_for(filtered), rows(app))
+        shown(literal, r"Z-\xFF", "hidden-literal")
+    finally:
+        if app:
+            app.stop()
+        shutil.rmtree(world.root)
+
+
 def main():
     kit = MANIFEST["kit"]
     scripts = MANIFEST["scripts"]
@@ -166,6 +231,7 @@ def main():
     check("files-home.window-defaults", SIZE == [980, 600] and kit["titleBar"] == "hidden"
           and kit["minSize"] == [680, 360] and not overrides, {"kit": kit, "overrides": overrides})
     args = shlex.split(scripts["start"])
+    bundle = str(APP / args[args.index("--bundle") + 1])
     # A Mac-backed Linux mount can transcode undecodable filenames.
     output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
@@ -175,13 +241,14 @@ def main():
             (home / folder).mkdir(parents=True)
         for name in (".profile", "A.txt", "Z.txt", "Documents/.private", "Documents/Guide.md"):
             (home / name).touch()
-        app = App(bundle=str(APP / args[args.index("--bundle") + 1]), cwd=APP, size=None,
+        app = App(bundle=bundle, cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
                   env={**launch_env(root), "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
         finally:
             app.stop()
+    show_item(bundle)
 
 
 if __name__ == "__main__":
