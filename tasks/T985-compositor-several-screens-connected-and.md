@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T00:42Z
+updated: 2026-12-26T02:18Z
 ---
 
 ## Goal
@@ -92,3 +92,18 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - The difference of a few hundredths of a millisecond that part 1 seemed to have for windows with round corners is not there: ten rounds of each of its commits, by turns, lie within the noise of the code before it (gh-51867536163).
   - At work: part 3, the last of step 1.
 - 2026-12-26T00:42Z Correction to the last entry: part 3, the last of step 1, is not at work. It is built and accepted (93ba965ed) and lands with the next build. Part A of step 2 is at work.
+- 2026-12-26T01:02Z Step 2 part A is ready to land: kit/t985-step-2-a at f5c81b0ff, two commits on 93ba965ed.
+  - Each surface and client is told its own screen's scale; a change of scale closes and moves only that screen's; what a screen's last frame showed is kept for it.
+  - Both commits build without warnings, 367 unit tests and clippy pass. Desktop run 51872152966: 6598 PASS, 0 FAIL on each processor type, as before.
+  - Times, ten rounds by turns (gh-51872149951): every median within 0.04 ms.
+  - No new check, so no fault was put in.
+- 2026-12-26T01:15Z Part A of step 2 (what was right only with one screen) is accepted and in the next joint tree. Desktop run 51872152966: 6,620 checks a type, 0 failed. Ten rounds by turns show no difference in frame time (gh-51872149951).
+- 2026-12-26T01:24Z Step 2 B: headless screens can be added. First two checks pass but one assertion, which was the check's own (it sampled a point the probe leaves black). Fixed; a clean run and four faults are running (gh-51877200466).
+- 2026-12-26T01:42Z Step 2 B at 7e7dd1e6ac on kit/t985-step-2-b: lock cover on a screen that comes while locked, and the coordinator's three per-screen faults fixed. gh-51878250506: build 0 warnings, 368 unit tests, clippy, step screens PASS on both painters; each new line red with its fault. Next: redraw only the screen that needs it.
+- 2026-12-26T02:13Z A second screen with its own scale and refresh (job 51880691959): 120 pictures a second there and 60 on the first, and a new window opens on the screen of the app's last.
+  - Three lines were red in the clean run. The check was corrected after reading it against the code: its window never takes a new size by itself, and the pointer was aimed below it. The rerun has to show it.
+- 2026-12-26T02:14Z The corrected check of a second screen with its own scale and refresh is clean on both painters, and four planted faults are each red on their own line (job 51881493927).
+  - Shown: each app is told its own screen's scale, 60 pictures a second on one screen and 120 on the other, maximize takes the second screen's room, new windows open beside their app's last, and the pointer crosses over.
+  - Not shown yet: a fault that turns the maximize line red.
+- 2026-12-26T02:18Z On main: the last part of step 1 (c7089d406) and the first part of step 2 (1f6e36fd7); kit run 51878237684 and desktop run 51878240395, read job by job.
+  - At work: a second screen that comes, in our tests; then one that goes; then what it costs.
