@@ -2,11 +2,11 @@
 // panel and not a control in it. It has the focus from the start, and nothing else in the panel ever
 // takes it. The keys in `keys` go to the panel before the field's own editing. At its end is the way
 // between the apps and the list of shortcuts (T741), a button that leaves the field its focus.
-import type { FC } from "react";
+import { useLayoutEffect, useRef, type FC } from "react";
 import { Icon, Pressable, Row } from "@rouge-kit/components";
 import { keyboard, layoutGrid, search } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import type { KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -77,10 +77,20 @@ const Switch = tiwi(Pressable)`
 export const LauncherField: FC<LauncherFieldProps> = props => {
   const { text, placeholder, keys, activeID, view, testID, onChangeText, onKey, onSwitch } = props;
 
+  // The panel that the button turns into mounts its field as the other one goes, which still has
+  // the focus then: `autoFocus` leaves it where it is, so the field asks for it outright.
+  const input = useRef<HostNode>(null);
+  useLayoutEffect(() => {
+    if (input.current) {
+      native.focus(input.current);
+    }
+  }, []);
+
   return (
     <Layout role="none">
       <Icon icon={search} size={22} stroke={1.75} />
       <Input
+        ref={input}
         autoFocus
         role="textbox"
         aria-label={placeholder}
