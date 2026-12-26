@@ -90,7 +90,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 ## In the image
 
-`units/` holds what the base system installs: the user unit, the bus's service file, and the front end's two files, `rouge.portal` (what this program implements) and `rouge-portals.conf` (which portals the desktop answers). Those two name an interface only once it is there.
+`units/` holds what the base system installs: the user unit, the bus's service file, and `rouge.portal`, what this program implements. It names an interface only once it is there: on the image that line alone offers it to apps, for the base system's `rouge-portals.conf` (`os/files/services/portal/`) takes each portal from the first service that lists it. The `rouge-portals.conf` here is for trials without the image.
 
 The unit may read the person's folder and write nowhere, and has no network and no devices. The whole of `test/check.py` passes with the program confined by these lines.
 

@@ -381,7 +381,7 @@ The service keeps one record for each request, in one place, changed by one task
 - **A GTK 4 app outside a sandbox** asks for our dialogs by itself, with no setting, as soon as they are named. Until then it shows its own. Told to use portals only, as it does in a sandbox, it showed nothing at all until then, and no error either.
 - **Named, and no Files:** the app hears 2 at once. **Named, and a Files that does not serve them:** nothing appears for 30 seconds, then 2. GTK shows no dialog of its own in either case.
 
-So the two lines go into the image in the same change as a Files that serves the dialogs, and never before it.
+So the dialogs are named in the image in the same change as a Files that serves them, and never before it. **One line does it there:** `FileChooser` in `rouge.portal`. The image has a `rouge-portals.conf` of its own by now, which takes each portal from the first of our services that lists it (T1536; read).
 
 **What an installed app does until then** (tried on 2026-12-23 with published Flatpak apps on hosted machines: Flatpak 1.18.6 as released, the front end 1.22.1, access to the home folder taken away). First with the two files as the image has them, `FileChooser` not named:
 
@@ -431,7 +431,7 @@ Not covered by this trial: the image, whose Flatpak has patches of ours and a pe
 | Section 13: folders and `access` in the framework's half | the kit coordinator to place. **Before an image offers the dialogs:** that half refuses a word it does not know (section 4), so every Open of a sandboxed app would fail |
 | The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
 | The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
-| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |
+| `FileChooser` in `rouge.portal`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |
 
 ## 13. Reading only, folders, and the notice
 
