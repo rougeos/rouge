@@ -4900,6 +4900,73 @@ class LocaleBus(LoginBus):
                      "sss", body, conn=self.locale)
 
 
+def person(renderer, target, rt, own, session, say, has, writes, line, told):
+    """The person's own layout (D421), in its file: over the computer's while it is
+    there."""
+    A, W, Y = (KEYS[c] for c in "awy")
+    file = os.path.join(own, f"{os.geteuid()}.json")
+
+    def put(text):
+        with open(file + ".new", "w") as f:
+            f.write(text)
+        os.rename(file + ".new", file)
+
+    bus = LocaleBus(os.path.join(rt, "bus-person"), "de")
+    comp, ctl, cenv, log_file = start(renderer, target, rt, "wayland-layout-person", {**session("bus-person"), "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    pr = Probe(target, cenv)
+    path = os.path.join(rt, "wayland-layout-person.log")
+    try:
+        pr("toplevel 300 200 ff0000")
+        assert has(pr, "German")
+        os.mkdir(os.path.dirname(own), 0o700)
+        time.sleep(0.2)
+        os.mkdir(own, 0o700)
+        time.sleep(0.2)
+        put('{"layout":"fr,us","variant":"","more":1}')
+        got = has(pr, "French"), writes(ctl, pr, A, W)
+        say(got == (True, "qz"), f"the person's file, in a folder made after the start: its layout holds: {got}")
+        asked = len(bus.asks)
+        bus.changed("us")
+        wait_for(lambda: len(bus.asks) > asked, 3)
+        time.sleep(0.4)
+        got = told(pr).name
+        say(got == "French", f"and holds while the computer's changes: {got}")
+        os.remove(file)
+        got = has(pr, "English (US)")
+        say(got, f"the file goes: the computer's last layout holds: {told(pr).name}")
+        put('{"layout":"de","variant":""}')
+        assert has(pr, "German")
+        for text, words, what in (('{"layout":"zz","variant":""}', "cannot be used", "a layout that does not exist"),
+                                  ("de", "cannot be read", "a file that is not the form"),
+                                  ('{"layout":"fr"}' + " " * 4096, "cannot be read", "a file too long"),
+                                  ('{"layout":"../fr","variant":""}', "cannot be used", "a name that is none")):
+            put(text)
+            got = has(pr, "English (US)")
+            time.sleep(0.2)
+            got = got, line(path, f"the person's keyboard layout {words}: the computer's holds")
+            say(got == (True, 1), f"{what}: the computer's holds, with one line for its kind: {got}")
+            put('{"layout":"de","variant":""}')
+            assert has(pr, "German")
+    finally:
+        pr.close()
+        stop(comp, log_file)
+
+    # There at the start: it is what the first key is typed with, with a service
+    # that never answers.
+    bus = LocaleBus(os.path.join(rt, "bus-first"), how="silent")
+    put('{"layout":"fr","variant":""}')
+    comp, ctl, cenv, log_file = start(renderer, target, rt, "wayland-layout-first", {**session("bus-first"), "ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 300 200 ff0000")
+        got = told(pr).name, writes(ctl, pr, A, W), told(pr).keymaps
+        say(got == ("French", "qz", 1), f"there at the start: the first keymap a window is given is the person's: {got}")
+    finally:
+        pr.close()
+        stop(comp, log_file)
+        os.remove(file)
+
+
 def keyboard_layout(renderer, target, work):
     """T1774: the keyboard types with the layout that the computer is set to, as
     the locale service says it, and follows a change: in a window, under held
@@ -4929,7 +4996,10 @@ def keyboard_layout(renderer, target, work):
     threading.Thread(target=reads, daemon=True).start()
     say = lambda ok, what: check(ok, f"{renderer}: {what} (T1774)")
     # As a session's start, which alone asks the service.
+    # Where the person's own layout is kept: not there yet, nor the folder above it.
+    own = os.path.join(rt, "run", "keyboard")
     session = lambda bus: {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/{bus}", "STATE_DIRECTORY": os.path.join(rt, "state"),
+                           "ROUGE_KEYBOARD_FOLDER": own,
                            "PATH": tools + ":" + os.environ.get("PATH", ""), "XKB_CONFIG_EXTRA_PATH": mine}
     # The keys' codes, by what they write on the American layout.
     A, Q, W, Y, Z = (KEYS[c] for c in "aqwyz")
@@ -5071,6 +5141,8 @@ def keyboard_layout(renderer, target, work):
         bus.locale.shutdown(socket.SHUT_RDWR)
         got = bool(wait_for(lambda: line(log, "the computer's keyboard layout is not followed"), 3)), writes(c.ctl, win, Y), c.comp.poll()
         say(got == (True, "z", None), f"the bus goes: one line, and what was there stays: {got}")
+
+    person(renderer, target, rt, own, session, say, has, writes, line, told)
 
     # No answer at all, and no such service: the start does not wait, and the
     # environment's layout holds.

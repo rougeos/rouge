@@ -1,10 +1,20 @@
-//! The keyboard's layout, as the computer is set to it (T1774).
+//! The keyboard's layout, as the person or the computer is set to it (T1774).
 //!
-//! The system's locale service (`org.freedesktop.locale1`) keeps it, and the
-//! installer and the first-start setup write it there. We type with its layout and
-//! variant, and follow a change. Until it has answered, and when it says nothing
-//! that can be used, the keymap that the seat was made with holds (state.rs,
-//! `XKB_DEFAULT_*`).
+//! What holds, the first of these that there is:
+//!
+//! 1. **The person's own** (D421): a file of the base system's, `FOLDER`/<uid>.json.
+//! 2. **The computer's:** the system's locale service (`org.freedesktop.locale1`)
+//!    keeps it, and the installer and the first-start setup write it there.
+//! 3. The keymap that the seat was made with (state.rs, `XKB_DEFAULT_*`).
+//!
+//! We type with a source's layout and variant, the first of each where it has
+//! several, and follow a change.
+//!
+//! - **The person's file** is on a memory disk. It is read where the loop runs, at
+//!   the start before any key is taken, and again at each change in its folder.
+//!   The folder, and the one above, may be made after our start.
+//!
+//! The computer's:
 //!
 //! - **On a thread of its own,** with a connection of its own, since the service
 //!   may take its time and the start waits for nobody. It has nothing of the
@@ -22,13 +32,29 @@
 //! - **What does not work** leaves the keymap that was there, with one line in the
 //!   log for each kind, and no value in it.
 
-use std::{collections::HashMap, future::poll_fn, io, path::Path, pin::pin, task::Poll, thread, time::Duration};
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    fs::File,
+    future::poll_fn,
+    io::{self, Read},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    },
+    path::{Path, PathBuf},
+    pin::pin,
+    task::Poll,
+    thread,
+    time::Duration,
+};
 
 use smithay::{
     input::keyboard::{SerializedMods, xkb},
     reexports::calloop::{
-        LoopHandle,
+        Interest, LoopHandle, Mode, PostAction,
         channel::{Event, Sender, channel},
+        generic::Generic,
     },
 };
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
@@ -45,6 +71,10 @@ const XKB: &str = "/usr/share/X11/xkb";
 const NAME: usize = 64;
 /// The eight real modifiers, which have the same place in every keymap.
 const REAL: u32 = 0xff;
+/// Where the base system keeps a person's own layout.
+const FOLDER: &str = "/run/rouge/keyboard";
+/// The longest file of it that is read.
+const FILE_MOST: u64 = 4096;
 
 const BUS: &str = "org.freedesktop.DBus";
 const LOCALE: &str = "org.freedesktop.locale1";
@@ -59,13 +89,132 @@ const GONE: &str = "the locale service has gone: the keyboard's layout stays";
 const EMPTY: &str = "the locale service says no layout: the keyboard's layout stays";
 const UNUSABLE: &str = "the locale service's layout is not a name that is taken: the keyboard's layout stays";
 const UNKNOWN: &str = "the computer's layout cannot be compiled: the keyboard's layout stays";
+const PERSON_UNREAD: &str = "the person's keyboard layout cannot be read: the computer's holds";
+const PERSON_UNUSED: &str = "the person's keyboard layout cannot be used: the computer's holds";
 
-pub fn start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
+/// The keymaps of the sources, and which one the seat has.
+#[derive(Default)]
+pub struct Layouts {
+    seats: String,
+    computer: Option<String>,
+    person: Option<String>,
+    /// What was last found in the person's file.
+    found: Option<Result<Chosen, ()>>,
+    /// The seat's now.
+    has: String,
+    said: Vec<&'static str>,
+}
+
+impl Layouts {
+    fn holds(&self) -> &String {
+        self.person.as_ref().or(self.computer.as_ref()).unwrap_or(&self.seats)
+    }
+}
+
+/// The person's file.
+#[derive(serde::Deserialize, Clone, PartialEq)]
+struct Chosen {
+    layout: String,
+    #[serde(default)]
+    variant: String,
+}
+
+/// The names in the file. None: there is no file.
+fn chosen(file: &Path) -> Option<Result<Chosen, ()>> {
+    let open = File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file);
+    let read = |file: File| -> Result<Chosen, ()> {
+        if !file.metadata().map_err(drop)?.is_file() {
+            return Err(());
+        }
+        let mut text = Vec::new();
+        file.take(FILE_MOST + 1).read_to_end(&mut text).map_err(drop)?;
+        if text.len() as u64 > FILE_MOST {
+            return Err(());
+        }
+        serde_json::from_slice(&text).map_err(drop)
+    };
+    match open {
+        Ok(file) => Some(read(file)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => Some(Err(())),
+    }
+}
+
+/// Watches `folder`, or while it is not there the nearest one above it that is, so
+/// that its making is told.
+fn watch(inotify: &OwnedFd, folder: &Path) -> io::Result<()> {
+    const CHANGES: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_DELETE;
+    let add = |dir: &Path| -> io::Result<()> {
+        let path = std::ffi::CString::new(dir.as_os_str().as_bytes())?;
+        // SAFETY: a plain libc call; the path is NUL-terminated.
+        match unsafe { libc::inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), CHANGES) } {
+            0.. => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        }
+    };
+    let mut last = None;
+    loop {
+        let there = folder.ancestors().find(|dir| dir.is_dir()).ok_or(io::ErrorKind::NotFound)?;
+        // (Looked again once it is watched: one below may have been made meanwhile.)
+        if last == Some(there) {
+            return Ok(());
+        }
+        add(there)?;
+        last = Some(there);
+    }
+}
+
+/// `folder`: instead of the base system's (the check's).
+pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
+    state.layouts.seats = state.seat.get_keyboard().unwrap().keymap_file().as_str().to_owned();
+    state.layouts.has = state.layouts.seats.clone();
+    if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
+        tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
+    }
+    let handle = state.handle.clone();
+    computer_start(&handle)
+}
+
+/// The person's file, read now, before any key is taken, and from then on as its
+/// folder changes.
+fn person_start(state: &mut Comp, folder: PathBuf) -> io::Result<()> {
+    // SAFETY: a plain libc call, and a new descriptor of our own.
+    let inotify = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        OwnedFd::from_raw_fd(fd)
+    };
+    // SAFETY: geteuid cannot fail.
+    let file = folder.join(format!("{}.json", unsafe { libc::geteuid() }));
+    // Read once it is watched, so that no change is missed.
+    let watched = watch(&inotify, &folder);
+    state.person_look(&file);
+    watched?;
+    state
+        .handle
+        .insert_source(Generic::new(inotify, Interest::READ, Mode::Level), move |_, inotify, state| {
+            let mut buf = [0u8; 4096];
+            // SAFETY: reading into a local buffer of its size; the events are not parsed.
+            while unsafe { libc::read(inotify.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            if let Err(e) = watch(inotify, &folder) {
+                tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
+            }
+            state.person_look(&file);
+            Ok(PostAction::Continue)
+        })
+        .map(drop)
+        .map_err(|e| io::Error::other(e.to_string()))
+}
+
+fn computer_start(handle: &LoopHandle<'static, Comp>) -> Result<(), String> {
     let (tell, told) = channel();
     handle
         .insert_source(told, |event, _, state| {
             if let Event::Msg(keymap) = event {
-                state.keymap_take(keymap);
+                state.layouts.computer = Some(keymap);
+                state.keymap_take();
             }
         })
         .map_err(|e| e.to_string())?;
@@ -231,25 +380,77 @@ fn keymap_of(layouts: &str, variants: &str) -> Result<String, &'static str> {
 }
 
 impl Comp {
-    /// The seat types with `keymap` from now on. Every client is sent it, and what
+    fn person_look(&mut self, file: &Path) {
+        let found = chosen(file);
+        // (Its folder may change without it.)
+        if found == self.layouts.found {
+            return;
+        }
+        self.layouts.found = found.clone();
+        let mut said = None;
+        self.layouts.person = found.and_then(|read| match read {
+            Ok(Chosen { layout, variant }) => keymap_of(&layout, &variant).map_err(|_| said = Some(PERSON_UNUSED)).ok(),
+            Err(()) => {
+                said = Some(PERSON_UNREAD);
+                None
+            }
+        });
+        if let Some(line) = said
+            && !self.layouts.said.contains(&line)
+        {
+            self.layouts.said.push(line);
+            tracing::warn!("{line}");
+        }
+        self.keymap_take();
+    }
+
+    /// The seat types with what holds now. Every client is sent its keymap, and what
     /// is held is pressed in it, so that its release lets it go.
-    fn keymap_take(&mut self, keymap: String) {
+    fn keymap_take(&mut self) {
+        let keymap = self.layouts.holds().clone();
+        if keymap == self.layouts.has {
+            return;
+        }
         let keyboard = self.seat.get_keyboard().unwrap();
         // The library makes a new state, and what was locked (Caps Lock, Num Lock) is not in it.
         let SerializedMods { locked, .. } = keyboard.modifier_state().serialized;
-        if let Err(e) = keyboard.set_keymap_from_string(self, keymap) {
-            tracing::warn!("the computer's keymap is not taken: {e}");
+        if let Err(e) = keyboard.set_keymap_from_string(self, keymap.clone()) {
+            tracing::warn!("a keymap is not taken: {e}");
             return;
         }
+        self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
-        tracing::info!("the keyboard types with the computer's layout");
+        tracing::info!("the keyboard's layout has changed");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_persons_file_is_bounded_and_passes_over_what_it_does_not_know() {
+        let folder = std::env::temp_dir().join(format!("rouge-layout-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("1.json");
+        assert!(chosen(&file).is_none());
+        let names = |text: &[u8]| {
+            std::fs::write(&file, text).unwrap();
+            chosen(&file).unwrap().ok().map(|c| (c.layout, c.variant))
+        };
+        assert_eq!(names(br#"{"layout":"ch,us","variant":",x","more":1}"#), Some(("ch,us".into(), ",x".into())));
+        assert_eq!(names(br#"{"layout":"de"}"#), Some(("de".into(), String::new())));
+        for bad in [&b""[..], b"{}", b"de", br#"{"layout":5}"#] {
+            assert_eq!(names(bad), None);
+        }
+        let mut long = br#"{"layout":"de"}"#.to_vec();
+        long.resize(FILE_MOST as usize, b' ');
+        assert!(names(&long).is_some());
+        long.push(b' ');
+        assert_eq!(names(&long), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn only_the_first_of_a_list_and_only_a_name() {

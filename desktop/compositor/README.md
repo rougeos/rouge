@@ -31,8 +31,10 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
-  - **The keyboard's layout** is the computer's (T1774, `src/layout.rs`): `X11Layout` and `X11Variant`
-    of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
+  - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
+    person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
+    system writes it, 4 KiB at most), read at the start and at each change. The computer's is
+    `X11Layout` and `X11Variant` of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
     alone, and followed as it changes. Model and options stay. Until the service has answered, and
     when what it says cannot be used, the keymap of `XKB_DEFAULT_*` or the last one holds, with one
     line in the log for each kind of trouble. **It is asked only in a session's start**, which is
@@ -3200,7 +3202,8 @@ with a program of a few lines under a real one.
 Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
 at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
 the lock's password field is there; a window opened after it; what cannot be used; a service that goes and comes; a
-flood of signals; a bus that goes; a service that never answers, and none. What a client types is what the probe makes
+flood of signals; a bus that goes; a service that never answers, and none; and the person's own file, over the
+computer's while it is there, in a folder made after the start. What a client types is what the probe makes
 of the keys by the keymap it was given (`typed`).
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion

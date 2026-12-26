@@ -617,8 +617,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             Ok(login) => state.away_start(login, std::env::var_os("ROUGE_IDLE_AFTER_FILE")),
             Err(e) => tracing::warn!("the login service is not asked when the machine stops, nor told that nobody is there: {e}"),
         }
-        // The computer's keyboard layout (layout.rs); without it the seat's own keymap holds.
-        if let Err(e) = layout::start(&state.handle) {
+        // The person's or the computer's keyboard layout (layout.rs); without them the seat's own
+        // keymap holds.
+        if let Err(e) = layout::start(&mut state, std::env::var_os("ROUGE_KEYBOARD_FOLDER")) {
             tracing::warn!("the computer's keyboard layout is not followed: {e}");
         }
         ending::listen(&runtime, &state.handle).map_err(|e| tracing::warn!("no socket for the session's end: {e}")).ok()
