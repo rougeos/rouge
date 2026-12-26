@@ -4847,7 +4847,7 @@ def windows_come_back(renderer, target, work):
         for p in probes:
             p.close()
         probes.clear()
-        # (What it told who started it is read: with that socket full the next one waits.)
+        # (What it told who started it is read. A socket that is full is `session_ready`'s.)
         while select.select([note], [], [], 0)[0]:
             note.recv(4096)
 
@@ -6829,10 +6829,15 @@ def session_ready(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BOUND, ZONE = 2.0, 32
 
-    def case(name, shells, body, pieces=None):
+    def case(name, shells, body, pieces=None, is_full=False):
         ns = os.path.join(rt, name + ".notify")
         note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         note.bind(ns)
+        if is_full:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s, contextlib.suppress(BlockingIOError):
+                s.setblocking(False)
+                while True:
+                    s.sendto(b"X=1", ns)
         env = dict(os.environ, XDG_RUNTIME_DIR=rt, NOTIFY_SOCKET=ns, PATH=bindir + ":" + os.environ.get("PATH", ""),
                    XDG_STATE_HOME=os.path.join(rt, "state"), ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -6988,6 +6993,34 @@ def session_ready(renderer, target, work):
             listener.close()
 
     case("ready-no-zone", ["--shell-reserving", f"{probe} --connect {os.path.join(rt, 'no-zone.sock')}"], no_zone)
+
+    # (k) Who started us reads nothing, and its socket is full: nothing waits for it, and
+    # READY=1 is there once it reads (T1739).
+    def full(ready, lines, ctl, cenv, t0, name):
+        def answer():
+            t = time.monotonic()
+            try:
+                is_ok = ask(ctl, {"cmd": "windows"}).get("ok")
+                return time.monotonic() - t if is_ok else 9
+            except (OSError, ValueError):
+                return 9  # (It has ended.)
+
+        wait_for(lambda: os.path.exists(ctl), 3)
+        waits = [answer()]
+        while time.monotonic() < t0 + 2.5:
+            time.sleep(0.02)
+            waits.append(answer())
+        told = lines("does not take", "READY=1")
+        check(len(told) == 1 and max(waits) < 0.5 and not lines("READY=1 sent"),
+              f"{renderer}: with the service manager's socket full nothing waits for it, and the log says so once: {len(told)}, the longest answer {max(waits) * 1000:.0f} ms of {len(waits)} (T1739)")
+        until, got, n = time.monotonic() + 5, None, 0
+        while got is None and time.monotonic() < until:
+            got, n = ready(1), n + 1
+        again = ready(0.4)
+        check(got is not None and again is None and len(lines("does not take")) == 1 and len(lines("has taken it now", "READY=1")) == 1,
+              f"{renderer}: READY=1 comes once it reads, and once: after {n - 1} others, again {again} (T1739)")
+
+    case("ready-full", [], full, is_full=True)
 
     # (h) A reserving piece whose zone comes after READY at the bound (seen
     # on a laptop with a slow disk: the strip's first frame 5.5 s after the
