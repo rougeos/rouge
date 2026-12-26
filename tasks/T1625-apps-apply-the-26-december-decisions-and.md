@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T12:51Z
+updated: 2026-12-26T13:16Z
 parent: T118
 ---
 
@@ -27,3 +27,5 @@ Resume from the feedback in Tasks. Record the settled decisions, distinguish pro
 - 2026-12-26T12:34Z D538 through D543 cover Store search, screenshots and Update Now, Task Manager, Preview and Notes. The system catalog reader comparison remains open. Kit accepted the Task Manager handoff and the separate Preview windows.
   - T775 has a new comparison with folder choices. T797 starts again with a simple copy window and sidebar summary. Kit is revising progress motion.
 - 2026-12-26T12:51Z The 24 December work log again reflects what was known on that date. The current plan and app specs hold the newer decisions. T797 iteration 7 and T775 iteration 5 await review. T1648 checks two timeouts in five Files detail tests reported by Kit.
+- 2026-12-26T13:16Z The revised Onboarding sample now waits for the owner in T497. Task Manager is tracing focus after Quit and trying the single-copy choice from D541. Kit T1661 covers the missing disclosure in Table. T634 and T644 compare explicit buttons for Rename and Open With.
+  - Kit began web view research. Sent the Browser window needs in T503 and recorded the proposed delivery dependency on OS T1662.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:00Z
+updated: 2026-12-26T13:17Z
 parent: T118
 ---
 
@@ -35,3 +35,4 @@ The owner accepted the standard row height in T642. Bring Files onto the default
 - 2026-12-26T12:43Z In 51946648963 the arm64 app suites passed 881 cases with two decoder-absence skips. Verified all 135 targeted cases, all 65 Files behavior cases and answering.two. All three openings showed 22 correct rows.
   - Shard 4 stopped on an empty size reply after window.min-prop.opens, blocking x86_64. Five isolated runs with the same modules passed the next size in 51948814021. Requested one retry of failed jobs at 12:43 UTC on the same commit. Check by 13:23 UTC.
 - 2026-12-26T13:00Z The retry of behaviour-4 on arm64 passed in job 160617664728. The x86_64 build is running in job 160622565490 on the same e9c5898f6 tree. No repeat of the empty window size reply.
+- 2026-12-26T13:17Z The x86_64 unit job 160624236199 passed, including the 135 targeted app checks. Files passed 658 and skipped one helper fallback. Preview passed 26 and skipped one unsupported decoder case. Store passed 136. The full window jobs are still running.

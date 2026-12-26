@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:56Z
+updated: 2026-12-26T13:16Z
 parent: T508
 ---
 
@@ -42,3 +42,6 @@ I suggest showing progress. Update Now would give the existing job priority as a
 - 2026-12-26T12:50Z Implemented the Store action on local branch kit/t1338-update-now at d2f2349e0. Update Now sends one explicit request for the group. Only the matching receipt and a current personal group permit Cancel. A lost or changed receipt grants no ownership.
   - A delayed check could leave Update All blocked after a replacement finished. The new reading now retires that stale check. All 144 generated Store checks passed, as did strict types and controller structure. No live service or app closures. Design review remains open.
 - 2026-12-26T12:56Z Reviewed d2f2349e0. The receipt and the personal group must agree for Cancel. A different group cannot take over this action. The Store controller is in the combined trial with T1637 at 63f088773. The window and installed service remain separate checks.
+- 2026-12-26T13:05Z The hosted arm64 trial at 63f088773 passed all 144 Store tests, including the eight Update Now cases. The x86_64 trial at ab7de7994 has the same Store sources.
+- 2026-12-26T13:16Z Hosted x86_64 run 51951814328 passed on ab7de7994. All 144 Store checks passed, including the eight Update Now cases.
+  - Full Kit run 51952901489 started on the same commit for arm64 and x86_64. Check by 13:55 UTC.

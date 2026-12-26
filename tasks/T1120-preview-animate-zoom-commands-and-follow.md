@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:53Z
-blocked: Awaiting the matching Kit T1118 Mac module for e798fc9e3 and coordinator review before changing the registered T643 sample.
+updated: 2026-12-26T13:03Z
+blocked: Awaiting the corrected T1118 motion module after Kit’s edge regression check. The existing T643 preview stays in place.
 parent: T643
 ---
 
@@ -90,3 +90,5 @@ Keep this design round on T643. The first window and launch checks can continue 
   - The four drawings and two private open-menu states use the earlier native module. The first light 2× PDF picture was blank twice. The page appeared after 0.6 s in a separate offscreen capture.
   - Kit T337 reserves the shortcut space for the checkmark. No change to Kit or production. Shared motion, actual menu actions and physical input remain unverified.
 - 2026-12-26T12:53Z blocked: Awaiting the matching Kit T1118 Mac module for e798fc9e3 and coordinator review before changing the registered T643 sample.
+- 2026-12-26T13:03Z The first Mac motion run 51950508534 uncovered a regression at the edge. With the scroll position 46 points beyond the edge, the picture moved only about 7. Kit withdrew e798fc9e3 before distributing a module. A replacement at 6b1856a6b is under test. Fit and 50% during an actual glide remain unverified on the Mac.
+- 2026-12-26T13:03Z blocked: Awaiting the corrected T1118 motion module after Kit’s edge regression check. The existing T643 preview stays in place.
