@@ -2148,12 +2148,15 @@ pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
         let (fbo, quad, discards) = r
             .with_context(|gl| {
                 let (mut fbo, mut quad) = (0, 0);
-                gl.GenFramebuffers(1, &mut fbo);
-                gl.GenBuffers(1, &mut quad);
-                gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
-                gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
-                gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
-                (fbo, quad, discards(gl))
+                // SAFETY: the context is current; `QUAD` is static, and copied by the call.
+                unsafe {
+                    gl.GenFramebuffers(1, &mut fbo);
+                    gl.GenBuffers(1, &mut quad);
+                    gl.BindBuffer(ffi::ARRAY_BUFFER, quad);
+                    gl.BufferData(ffi::ARRAY_BUFFER, std::mem::size_of_val(&QUAD) as isize, QUAD.as_ptr().cast(), ffi::STATIC_DRAW);
+                    gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
+                    (fbo, quad, discards(gl))
+                }
             })
             .map_err(|e| e.to_string())?;
         Ok(Programs { down, up, last, cut, sat, fbo, quad, discards })
