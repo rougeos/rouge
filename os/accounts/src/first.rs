@@ -21,9 +21,11 @@
 //! installed system ends after it, whatever came of it, and also when `state`
 //! finds an account and nothing is under way.
 //!
-//! While a person reads the key, no lock is held and neither the key nor the
-//! password is kept. Other answers: `busy` (another creation is under way),
-//! `not-new`, and `unavailable` with its reason.
+//! While a person reads the key, neither the key nor the password is kept and
+//! no lock of the accounts is held, but the service's own turn here is, the
+//! whole time, so that a setup started again waits for the undoing. Other
+//! answers: `busy` (another creation is under way), `not-new`, and
+//! `unavailable` with its reason.
 
 use crate::check;
 use crate::form;
