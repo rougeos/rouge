@@ -255,7 +255,7 @@ mod tests {
     use super::*;
 
     fn rec(name: &str, uid: u32, gid: u32) -> Record {
-        Record { user_name: name.into(), uid, gid, real_name: name.into(), admin: false, language: None, layout: None, luks_uuid: String::new(),
+        Record { user_name: name.into(), uid, gid, real_name: name.into(), admin: false, language: None, layout: None, variant: None, luks_uuid: String::new(),
                  vk_check: String::new(), keys: vec![], generation: 1, provisional: false }
     }
 

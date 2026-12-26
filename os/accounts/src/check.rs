@@ -207,15 +207,21 @@ pub(crate) fn ended(pidfd: RawFd) -> bool {
     }
 }
 
-/// Until there is something to read on `s`, for as long as that takes; None
-/// once the session's leader has ended, whatever there is to read.
-fn awaited(s: RawFd, leader: RawFd) -> Option<()> {
+/// Until there is something to read on `s`, for as long as that takes, or
+/// until `end`; None then, and once the process of `leader` has ended, whatever
+/// there is to read.
+pub(crate) fn awaited(s: RawFd, leader: RawFd, end: Option<Instant>) -> Option<()> {
     let mut p = [s, leader].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     loop {
+        // Rounded up, so that a wait that is over is over.
+        let left = end.map_or(-1, |e| i32::try_from(e.saturating_duration_since(Instant::now()).as_micros().div_ceil(1000)).unwrap_or(i32::MAX));
         // SAFETY: two pollfds.
-        let r = unsafe { libc::poll(p.as_mut_ptr(), 2, -1) };
+        let r = unsafe { libc::poll(p.as_mut_ptr(), 2, left) };
         if r > 0 {
             return (p[1].revents == 0).then_some(());
+        }
+        if r == 0 {
+            return None;
         }
         if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             return None;
@@ -229,7 +235,7 @@ fn awaited(s: RawFd, leader: RawFd) -> Option<()> {
 /// connection is over.
 fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration) -> Result<(usize, Instant), Option<Answer>> {
     let mut line = [0u8; LINE_MAX];
-    awaited(s.as_raw_fd(), leader).ok_or(None)?;
+    awaited(s.as_raw_fd(), leader, None).ok_or(None)?;
     loop {
         match s.read(&mut line[..1]) {
             Ok(0) => return Err(None),

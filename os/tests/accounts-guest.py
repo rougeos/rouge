@@ -16,7 +16,7 @@ one command at a time:
     ag.py calibrate                   time each request kind
     ag.py partA ROUNDS | partC [META_ROUNDS] | partD PAIRS | partE N
     ag.py crashscan SINCE             service crashes in this boot's journal
-    ag.py first                       FA1 to FA4: the first account, on a machine with none
+    ag.py first [LAST]                FA1 to FA4, or to LAST: the first account, on a machine with none
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
     ag.py requests FROM               the service's own times of the requests since byte FROM of its log
@@ -4342,8 +4342,8 @@ class SetupScreen:
         return self.hear()
 
     def create(self, **more):
-        r = self.ask({"op": "create", "user": FA, "name": "First Person", "language": "fr_CH.UTF-8", "layout": "ch(fr)",
-                      "length": len(FA_PW), **more}, FA_PW)
+        r = self.ask({"op": "create", "user": FA, "name": "First Person", "language": "fr_CH.UTF-8", "layout": "ch",
+                      "variant": "fr", "length": len(FA_PW), **more}, FA_PW)
         if "recovery_key" in r:
             FA_KEYS.append(r["recovery_key"])
         return r
@@ -4366,11 +4366,23 @@ def first_state():
     return first_ask({"op": "state"}).get("answer")
 
 
+ID_FILES = ("/etc/subuid", "/etc/subgid")
+
+
+def first_ranges():
+    """The lines of the first account in each of the two files."""
+    out = []
+    for path in ID_FILES:
+        with open(path) as f:
+            out.append([l.strip() for l in f if l.startswith(f"{FA}:")])
+    return out
+
+
 def first_left():
-    """What there is of any account on the disk: nothing, on a new machine."""
-    names = [f"{d}/{n}" for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents") if os.path.isdir(d) for n in os.listdir(d)]
-    with open("/etc/subuid") as f:
-        return names + [l.strip() for l in f if l.startswith(f"{FA}:")]
+    """What there is of any account on the disk: nothing, on a new machine. A
+    folder that is not there to be looked in is an error."""
+    names = [f"{d}/{n}" for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents") for n in os.listdir(d)]
+    return names + [l for lines in first_ranges() for l in lines]
 
 
 def first_nothing_left(seconds=20):
@@ -4404,11 +4416,33 @@ def first_restart(how=("restart",)):
     end = time.time() + 60
     while not os.path.exists(FIRST) and time.time() < end:
         time.sleep(0.1)
-    return rc, out
+    if rc != 0 or not os.path.exists(FIRST):
+        raise RuntimeError(f"systemctl {' '.join(how)}: {rc} {out[-300:]}; its socket is {'' if os.path.exists(FIRST) else 'not '}there")
+
+
+def first_reset():
+    """The machine as a factory reset leaves it for the service: no folder, no
+    record, no wiped identity. Nobody is signed in and no request is under way."""
+    for d in (IMAGES, f"{AREA}/users", f"{AREA}/intents"):
+        for n in os.listdir(d):
+            os.unlink(f"{d}/{n}")
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(f"{AREA}/revoked")
+    first_restart()
+
+
+def first_kept():
+    """What a stale word may not change: the record, the folder's header and the two
+    files, each the same file and not one written anew."""
+    out = {}
+    for path in (f"{AREA}/users/{FA}.json", f"{IMAGES}/{FA}.home", *ID_FILES):
+        st = os.stat(path)
+        with open(path, "rb") as f:
+            out[path] = [st.st_ino, hashlib.sha256(f.read(16 << 20)).hexdigest()[:16]]
+    return out
 
 
 def fa1(say):
-    say("the setup screen's user is there, or stands in", SETUP, first_setup_user())
     say("nothing of an account is on the disk", first_left(), not first_left())
     st = os.stat(FIRST)
     say("the socket is that user's alone", [oct(st.st_mode & 0o777), st.st_uid], (st.st_mode & 0o777, st.st_uid) == (0o600, SETUP[1]))
@@ -4477,6 +4511,23 @@ def fa2(say):
     say("confirm says to start again", r, r == {"answer": "again"})
     s.close()
     undone("a creation that was disturbed")
+    s = shown("root makes an account of the same name")
+    ok, reply, _ = fe("create", FA, "--size", "512M", env={"NEWPASSWORD": "another-password"})
+    say("that account is made", reply.get("error"), ok)
+    before = first_kept()
+    r = s.ask({"op": "confirm"})
+    say("the stale confirm says to start again", r, r == {"answer": "again"})
+    s.close()
+    kept = first_kept()
+    say("the other account and both files of ID ranges are as they were", kept, kept == before and all(first_ranges()))
+    r = first_state()
+    say("the computer is not new", r, r == "not-new")
+    ok, reply, _ = fe("signin", FA, env={"PASSWORD": "another-password"})
+    say("the other account's person signs in", reply.get("error"), ok)
+    ok, reply, _ = fe("signout", FA)
+    say("and out", reply.get("error"), ok)
+    first_reset()
+    undone("folders and records emptied, as by a factory reset")
 
 
 def fa3(say):
@@ -4490,10 +4541,11 @@ def fa3(say):
     say("the one account is an administrator's", users, list(users) == [FA] and users[FA]["admin"] is True)
     with open(f"{AREA}/users/{FA}.json") as f:
         rec = json.load(f)
-    kept = [rec.get(k) for k in ("realName", "language", "layout")]
-    say("the record keeps the name, the language and the layout", kept, kept == ["First Person", "fr_CH.UTF-8", "ch(fr)"])
-    ranges = [l for l in first_left() if l.startswith(f"{FA}:")]
-    say("its ID range is in place", ranges, len(ranges) == 1)
+    kept = [rec.get(k) for k in ("realName", "language", "layout", "variant")]
+    say("the record keeps the name, the language and the keyboard", kept, kept == ["First Person", "fr_CH.UTF-8", "ch", "fr"])
+    # The rule of os/accounts/src/subid.rs.
+    want = [f"{FA}:{0x70000000 + (rec[k] - 1000) * 0x40000}:65536" for k in ("uid", "gid")]
+    say("its ID range is in both files, and is its own", first_ranges(), first_ranges() == [[w] for w in want])
     for what, secret in (("password", FA_PW), ("recovery key", FA_KEYS[-1])):
         ok, reply, secs = fe("signin", FA, env={"PASSWORD": secret})
         say(f"signs in with the {what}", [reply.get("error"), round(secs, 2)], ok)
@@ -4514,18 +4566,26 @@ def fa3(say):
 
 
 def fa4(say):
-    logs = sh(["journalctl", "-b", "--no-pager", "-o", "cat"])[1]
+    rc, journal = sh(["journalctl", "-b", "--no-pager", "-o", "cat"])
+    say("the journal is read", [rc, len(journal)], rc == 0 and "rouge-accounts" in journal)
+    logs = [journal]
     for path in (OPS_LOG, WINDOWS):
         with contextlib.suppress(FileNotFoundError), open(path, errors="replace") as f:
-            logs += f.read()
+            logs.append(f.read())
+    logs = "\n".join(logs)
     say("the logs tell of the creations", logs.count('"confirm"'), '"confirm"' in logs)
-    say("the keys that were shown", len(FA_KEYS), len(FA_KEYS) == 5)
+    say("the keys that were shown", len(FA_KEYS), len(FA_KEYS) == 6)
     found = sum(k in logs for k in (*FA_KEYS, FA_PW))
     say("those of them, or the password, that a log has", found, found == 0)
 
 
-def cmd_first(*only):
-    return run_checks([("FA1", fa1), ("FA2", fa2), ("FA3", fa3), ("FA4", fa4)], only)
+def cmd_first(last="FA4"):
+    """The parts in their order, up to `last`: each goes on from what the one before it
+    left (FA3 needs FA2's keys, FA4 the logs of them all), so none runs alone."""
+    parts = [("FA1", fa1), ("FA2", fa2), ("FA3", fa3), ("FA4", fa4)]
+    if not first_setup_user():
+        raise RuntimeError(f"the user {SETUP[0]} has another number than {SETUP[1]}")
+    return run_checks(parts[:[p[0] for p in parts].index(last) + 1])
 
 
 # --- where the disk's space is (T803) -----------------------------------------------

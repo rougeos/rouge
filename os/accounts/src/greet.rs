@@ -592,11 +592,18 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
 
 /// The number of the user `name`, as the system knows it.
 pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
-    // SAFETY: a name with its end; the result is read at once, and no other
-    // thread of the service calls getpwnam.
-    let p = unsafe { libc::getpwnam(name.as_ptr()) };
-    // SAFETY: not null: an entry of libc's.
-    (!p.is_null()).then(|| unsafe { (*p).pw_uid })
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut found = std::ptr::null_mut();
+    // The entry's texts: a user of the image's own.
+    let mut texts = [0u8; 4096];
+    // SAFETY: a name with its end; a place for the entry and one, with its
+    // size, for its texts, all of them this call's own.
+    let r = unsafe { libc::getpwnam_r(name.as_ptr(), entry.as_mut_ptr(), texts.as_mut_ptr().cast(), texts.len(), &mut found) };
+    if r != 0 {
+        eprintln!("the user {name:?}: {}", io::Error::from_raw_os_error(r));
+    }
+    // SAFETY: not null: `entry`, filled in.
+    (r == 0 && !found.is_null()).then(|| unsafe { (*found).pw_uid })
 }
 
 /// Make the socket and answer on it, on threads of their own. Nothing where

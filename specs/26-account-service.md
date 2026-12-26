@@ -226,18 +226,22 @@ For the coordinator to mark decided. The code is `os/accounts/src/first.rs`; the
 
 **The way in.** A second socket, `/run/rouge/first-account`, 0600, for the user `rouge-setup` only. The service compares the caller's user ID, as the kernel gives it, and closes any other connection without a word, root's too. An image without that user has no socket.
 
+- The user ID is enough for now; the setup screen's own unit narrows it later (T863, stage 5).
+- The socket stays after setup, so that `state` can say `not-new`. Every `create` is then refused, before a lock is taken or a log is written.
+
 **New** is worked out at each request and never stored: no account record, readable or not; no wiped identity (section 6.4); no folder image. An unfinished image does not count. What cannot be read is an error, never "new".
 
 - The first account closes the way in for good: the last administrator cannot be wiped (D131), and a wiped identity would close it too.
 - A folder image that another computer left on the partition also makes the computer not new. Only a factory reset leads out.
+- The wipe of an account whose identity could no longer be read, from the record or the folder, leaves nothing to put on the list. A computer with no other account is then new again, and that is right: nobody could sign in to it.
 
 **The requests.** One to a connection, each after the line `{"answer":"ready"}`, each a line of JSON. A line arrives whole within 10 s.
 
 | Request | Answers |
 | --- | --- |
 | `{"op":"state"}` | `new`, `not-new`, `unavailable` |
-| `{"op":"create","user","name","language","layout","length":N}`, then the N bytes of the password | `key` with `recovery_key`; `not-new`, `busy`, `unavailable` |
-| `{"op":"confirm"}`, on the connection that was sent the key | `done`, `again` |
+| `{"op":"create","user","name","language","layout","variant","length":N}`, then the N bytes of the password | `key` with `recovery_key`; `not-new`, `busy`, `unavailable` |
+| `{"op":"confirm"}`, on the connection that was sent the key | `done`, `again`, `unavailable` |
 
 - `unavailable` has a `reason`: `request`, `user`, `name`, `password`, `space`, `memory` or `error`. The text of an error goes to the log only.
 - All of the fields are needed, and any other one is refused, `admin` and `size` among them. The account is an administrator's and its folder may take the whole partition, whoever asks.
@@ -245,18 +249,33 @@ For the coordinator to mark decided. The code is `os/accounts/src/first.rs`; the
 
 **The creation is held open.** Steps 1 to 4 of section 6.3 make the folder under its unfinished name, and the recovery key is sent. `confirm` runs steps 5 to 8. Until then there is no account.
 
-- **Without a `confirm` nothing is left.** A closed connection, any other line, or 30 minutes: the service undoes the creation at once. A power cut or a crash: the recovery of section 6.3 undoes it at the next start.
+- **Without a `confirm` nothing is left.** A closed connection, the end of the calling process, any other line, or 30 minutes: the service undoes the creation at once. A power cut or a crash: the recovery of section 6.3 undoes it at the next start.
 - **No lock is held while the person reads the key.** Any other request may run, and one for the same name undoes the creation, as it undoes any that was cut short.
-- **`confirm` looks again.** Under the administrators' lock and the account's: the computer is still new, and the creation's own intent still stands (no user ID is given twice between two starts, so the ID in it tells one creation from another). Otherwise the answer is `again`, and nothing is left. The setup screen then asks for the `state` before it starts over.
+- **`confirm` looks again**, under the administrators' lock and the account's: the computer is still new, and the creation's own intent still stands (no user ID is given twice between two starts, so the ID in it tells one creation from another). Only then are the account's lines written in `/etc/subuid` and `/etc/subgid`, and no refresh comes between them and the record.
+- **Only its own creation is undone.** An account of the same name that was made meanwhile, or another operation's intent, is not touched.
 - **One at a time.** A second `create` waits 5 s for the first, its undoing included, and is then told `busy`.
 - **Secrets.** The password is zeroed once the folder is made, the key once it is sent. Neither is logged.
 - **What it costs.** After an undone creation the name and the password are typed again, and a key already written down opens nothing. Each one also uses up a user ID until the next start, so the first account's may be 1001.
 
+**What `confirm` answers.**
+
+| Answer | It means | The setup screen |
+| --- | --- | --- |
+| `done` | the account is there, durably | goes on |
+| `again` | it certainly is not, and nothing is left of it | starts over |
+| `unavailable`, or no answer at all | it cannot be told: the disk failed after the publishing had begun, or the connection was cut | connects again and asks for the `state`: `not-new` means that the account was made, `new` that it starts over |
+
+The record decides: where it is there and its folder can be synced, a failed recovery does not matter. There is one case in which `not-new` is said of an account that is not there: the disk failed between the folder's rename and the record, and then failed the undoing too. The next start undoes it, and the computer is new again.
+
 **A cut just after `confirm`** leaves no account, or a whole one whose key was seen. This answers section 15, question 2 for the first account only.
 
-**Language and layout.** Two optional fields of the record, `language` and `layout`, by name (`fr_CH.UTF-8`, `ch(fr)`), at most 64 characters. As the display name, they are in the area's copy and the in-folder one, and not in the header, which can be read offline. Only their form is checked. Nothing reads them yet: the session is to (T863, stage 2).
+**Language and keyboard.** Three optional fields of the record, at most 128 characters each. As the display name, they are in the area's copy and the in-folder one, and not in the header, which can be read offline.
 
-**Tests.** The two searches of section 12 also run a held creation, with the person's word as part of the state: there is never an account before it, and once recovered the computer is new exactly while it has had no account. Part FA (FA1 to FA4) does it on a machine without accounts.
+- `language`, as `LANG` has it: `fr_CH.UTF-8`.
+- `layout` and `variant`, as localed has them in `XKBLAYOUT` and `XKBVARIANT`: `ch` and `fr`, or lists with commas in the same order. A layout may have no variant, so `variant` may be empty, or `,oss`.
+- Only their form is checked: each name begins with a letter or a digit, and `..` is refused. Nothing reads them yet: the session is to (T863, stage 2).
+
+**Tests.** The two searches of section 12 also run a held creation, confirmed and not, with the person's word as part of the state: before it the computer is still new, and once recovered it is new exactly while it has had no account. Each search first shows that its creation gets to its end when nothing is in its way. Part FA (FA1 to FA4) does it on a machine without accounts.
 
 ## 7. Taking a folder back after a crash
 

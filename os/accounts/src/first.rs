@@ -4,12 +4,16 @@
 //! two requests, one to a connection, each after `{"answer":"ready"}`:
 //!
 //! - `{"op":"state"}`: `new` or `not-new`.
-//! - `{"op":"create","user":…,"name":…,"language":…,"layout":…,"length":N}` and
-//!   the N bytes of the password, and no other field: the account is an
-//!   administrator's and may take the whole partition, whoever asks. The answer is
-//!   `{"answer":"key","recovery_key":…}`, and there is no account yet. It is
-//!   published by `{"op":"confirm"}` on the same connection: `done`, or `again` if
-//!   anything came between. A closed connection, any other line or `HOLD` undoes it.
+//! - `{"op":"create","user":…,"name":…,"language":…,"layout":…,"variant":…,
+//!   "length":N}` and the N bytes of the password, and no other field: the
+//!   account is an administrator's and may take the whole partition, whoever
+//!   asks. The answer is `{"answer":"key","recovery_key":…}`, and there is no
+//!   account yet.
+//!
+//! `{"op":"confirm"}` on the same connection publishes it: `done`, it is there;
+//! `again`, it certainly is not, since something came between; `unavailable`, it
+//! cannot be told, and a new connection's `state` says. A closed connection, the
+//! end of the calling process, any other line or `HOLD` undoes it.
 //!
 //! While a person reads the key, no lock is held and neither the key nor the
 //! password is kept. Other answers: `busy` (another creation is under way),
@@ -21,13 +25,13 @@ use crate::greet::{line, send, turn, uid_of, ARRIVE, TURN};
 use crate::own;
 use crate::record::{self, Record};
 use crate::signin;
-use crate::steps::{self, Created, NewAccount, Res};
+use crate::steps::{self, Created, NewAccount, NotDone, RecoveryKey};
 use crate::turns;
 use crate::util;
 use rouge_peer::session::{Peer, Real, Session};
 use serde_json::{json, Value};
 use std::io::{self, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -38,9 +42,10 @@ const SOCKET: &str = "/run/rouge/first-account";
 const CONNECTIONS: usize = 4;
 /// How long a creation waits for its person.
 const HOLD: Duration = Duration::from_secs(30 * 60);
-/// A display name may be 256 characters, each written as `\uXXXX\uXXXX`.
-const LINE_MAX: usize = 4096;
-const FIELDS: [&str; 6] = ["op", "user", "name", "language", "layout", "length"];
+/// The longest request there can be, its end included: every value as long as
+/// it may be, and each of its characters written as `\uXXXX`, or as two of them.
+const LINE_MAX: usize = 5760;
+const FIELDS: [&str; 7] = ["op", "user", "name", "language", "layout", "variant", "length"];
 
 fn unavailable(reason: &str) -> Value {
     json!({"answer": "unavailable", "reason": reason})
@@ -50,6 +55,8 @@ fn unavailable(reason: &str) -> Value {
 fn refused(e: &str) -> Value {
     if e == steps::NOT_NEW {
         json!({"answer": "not-new"})
+    } else if e == turns::BUSY {
+        json!({"answer": "busy"})
     } else if e.starts_with("NoDiskSpace") {
         unavailable("space")
     } else if e == turns::NO_MEMORY {
@@ -59,16 +66,18 @@ fn refused(e: &str) -> Value {
     }
 }
 
-/// The account that a request asks for, but for its password; else what is
-/// wrong with it.
-fn asked(req: &Value) -> Result<NewAccount<'_>, &'static str> {
+/// The account that a request asks for, but for its password, and that one's
+/// length; else what is wrong with it.
+fn asked(req: &Value) -> Result<(NewAccount<'_>, u64), &'static str> {
     let fields = req.as_object().ok_or("request")?;
     if fields.keys().any(|k| !FIELDS.contains(&k.as_str())) {
         return Err("request");
     }
     let text = |k: &str| fields.get(k).and_then(Value::as_str).ok_or("request");
-    let (user, real_name, language, layout) = (text("user")?, text("name")?, text("language")?, text("layout")?);
-    if !record::valid_locale_name(language) || !record::valid_locale_name(layout) {
+    let (user, real_name) = (text("user")?, text("name")?);
+    let (language, layout, variant) = (text("language")?, text("layout")?, text("variant")?);
+    let length = fields.get("length").and_then(Value::as_u64).ok_or("request")?;
+    if !record::valid_language(language) || !record::valid_layout(layout) || !record::valid_variant(variant) {
         return Err("request");
     }
     if !util::valid_name(user) || record::system_names_and_ids().0.iter().any(|n| n == user) {
@@ -78,67 +87,73 @@ fn asked(req: &Value) -> Result<NewAccount<'_>, &'static str> {
         return Err("name");
     }
     // The ID, the size and the rest of the answer are the service's to give.
-    Ok(NewAccount { user, uid: 0, real_name, admin: true, language: Some(language), layout: Some(layout), size: 0, password: b"" })
+    Ok((NewAccount { user, uid: 0, real_name, admin: true, language: Some(language), layout: Some(layout), variant: Some(variant),
+                     size: 0, password: b"" }, length))
 }
 
 /// The recovery key, sent; gone from memory whether it was or not.
-fn send_key(s: &mut impl Write, mut key: String) -> bool {
+fn send_key(s: &mut impl Write, key: RecoveryKey) -> bool {
     // Sized up front: nothing is moved and left behind. A key is letters,
     // digits and dashes, which JSON writes as they are.
     let mut text = String::with_capacity(64 + key.len());
     text.push_str("{\"answer\":\"key\",\"recovery_key\":\"");
     text.push_str(&key);
     text.push_str("\"}\n");
-    util::zero(&mut key);
     let sent = s.write_all(text.as_bytes()).is_ok();
     util::zero(&mut text);
     sent
 }
 
-/// The creation that waits for its person: `made` becomes the account at
-/// their word, and at anything else `undo` leaves nothing of it.
-fn held(s: &mut UnixStream, made: Created, hold: Duration, gone: &dyn Fn() -> bool,
-        confirm: impl FnOnce(&Record) -> Res<()>, undo: impl FnOnce(&str)) {
-    let Created { record, recovery_key, .. } = made;
-    let end = Instant::now() + hold;
-    let confirmed = send_key(s, recovery_key) && line::<64>(s, end) == Some(json!({"op": "confirm"})) && !gone();
-    if !confirmed {
-        return undo(&record.user_name);
-    }
-    let answer = match confirm(&record) {
-        Ok(()) => "done",
-        Err(_) => {
-            undo(&record.user_name);
-            "again"
-        }
-    };
-    send(s, &json!({"answer": answer}));
+/// Whether the caller has gone: its end of the connection closed, or its
+/// process ended.
+fn gone(s: RawFd, leader: RawFd) -> bool {
+    turns::hung_up(s) || check::ended(leader)
 }
 
-fn create(s: &mut UnixStream, leader: &OwnedFd, req: &Value, busy: &Mutex<()>) {
+/// The creation that waits for its person: `made` becomes the account at
+/// their word, and at anything else `undo` leaves nothing of it.
+fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
+        confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) {
+    let Created { record, recovery_key, .. } = made;
+    let end = Instant::now() + hold;
+    let confirmed = send_key(s, recovery_key)
+        && check::awaited(s.as_raw_fd(), leader, Some(end)).is_some()
+        && line::<64>(s, Instant::now() + ARRIVE) == Some(json!({"op": "confirm"}))
+        && !gone(s.as_raw_fd(), leader);
+    if !confirmed {
+        return undo(&record);
+    }
+    let answer = match confirm(&record) {
+        Ok(()) => json!({"answer": "done"}),
+        Err(NotDone::Undone(_)) => json!({"answer": "again"}),
+        Err(NotDone::Unknown(_)) => unavailable("error"),
+    };
+    send(s, &answer);
+}
+
+fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
     let refuse = |s: &mut UnixStream, v: Value| {
         send(s, &v);
     };
-    let new = match asked(req) {
-        Ok(n) => n,
+    let (new, length) = match asked(req) {
+        Ok(a) => a,
         Err(why) => return refuse(s, unavailable(why)),
     };
-    let length = req["length"].as_u64().and_then(|l| usize::try_from(l).ok()).unwrap_or(0);
+    let length = usize::try_from(length).unwrap_or(usize::MAX);
     let Some(mut password) = signin::password(s, length) else { return refuse(s, unavailable("password")) };
     if password.bytes().len() > form::NEW_MAX {
         return refuse(s, unavailable("password"));
     }
     let caller = s.as_raw_fd();
-    let gone = || turns::hung_up(caller) || check::ended(leader.as_raw_fd());
     // One at a time, its undoing included.
-    let Some(_one) = turn(busy, TURN, gone) else {
+    let Some(_one) = turn(busy, TURN, || gone(caller, leader)) else {
         return refuse(s, json!({"answer": "busy"}));
     };
     turns::serving(s);
     let made = own::first_make(NewAccount { password: password.bytes(), ..new });
     drop(password);
     match made {
-        Ok(made) => held(s, made, HOLD, &gone, own::first_confirm, own::first_undo),
+        Ok(made) => held(s, made, HOLD, leader, own::first_confirm, own::first_undo),
         Err(e) => refuse(s, refused(&e)),
     }
 }
@@ -150,16 +165,13 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     }
     let Some(req) = line::<LINE_MAX>(&mut s, Instant::now() + ARRIVE) else { return };
     if req["op"] == "create" {
-        return create(&mut s, &leader, &req, busy);
+        return create(&mut s, leader.as_raw_fd(), &req, busy);
     }
     let answer = if req == json!({"op": "state"}) {
         match own::first_is_new() {
             Ok(true) => json!({"answer": "new"}),
             Ok(false) => json!({"answer": "not-new"}),
-            Err(e) => {
-                eprintln!("first account: whether this computer is new: {e}");
-                unavailable("error")
-            }
+            Err(e) => refused(&e),
         }
     } else {
         unavailable("request")
@@ -192,32 +204,38 @@ mod tests {
     use std::io::Read;
 
     fn request() -> Value {
-        json!({"op": "create", "user": "ann", "name": "Ann B.", "language": "fr_CH.UTF-8", "layout": "ch(fr)", "length": 8})
+        json!({"op": "create", "user": "ann", "name": "Ann B.", "language": "fr_CH.UTF-8", "layout": "ch", "variant": "fr", "length": 8})
+    }
+
+    fn with(k: &str, v: Value) -> Value {
+        let mut r = request();
+        r[k] = v;
+        r
     }
 
     #[test]
     fn a_request_names_the_account_and_nothing_else() {
         let req = request();
-        let a = asked(&req).ok().unwrap();
-        assert_eq!((a.user, a.real_name, a.admin, a.language, a.layout), ("ann", "Ann B.", true, Some("fr_CH.UTF-8"), Some("ch(fr)")));
+        let (a, length) = asked(&req).ok().unwrap();
+        assert_eq!((a.user, a.real_name, a.admin, length), ("ann", "Ann B.", true, 8));
+        assert_eq!((a.language, a.layout, a.variant), (Some("fr_CH.UTF-8"), Some("ch"), Some("fr")));
         for (k, v) in [("admin", json!(true)), ("admin", json!(false)), ("size", json!("1G")), ("uid", json!(1000)), ("password", json!("x"))] {
-            let mut r = request();
-            r[k] = v;
-            assert_eq!(asked(&r).err(), Some("request"), "{k}");
+            assert_eq!(asked(&with(k, v)).err(), Some("request"), "{k}");
         }
-        for (k, v, why) in [("user", json!("../x"), "user"), ("user", json!(7), "request"),
-                            ("name", json!("a:b"), "name"), ("language", json!("fr\nX=1"), "request"), ("layout", json!(""), "request"),
-                            ("layout", Value::Null, "request")] {
+        for k in FIELDS.iter().filter(|k| **k != "op") {
             let mut r = request();
-            r[k] = v;
-            assert_eq!(asked(&r).err(), Some(why), "{k}");
+            r.as_object_mut().unwrap().remove(*k);
+            assert_eq!(asked(&r).err(), Some("request"), "no {k}");
+        }
+        for (k, v, why) in [("user", json!("../x"), "user"), ("user", json!(7), "request"), ("name", json!("a:b"), "name"),
+                            ("length", json!("8"), "request"), ("length", json!(-1), "request"), ("length", json!(8.5), "request"),
+                            ("language", json!("fr\nX=1"), "request"), ("layout", json!(""), "request"), ("variant", Value::Null, "request")] {
+            assert_eq!(asked(&with(k, v.clone())).err(), Some(why), "{k} {v}");
         }
         assert_eq!(asked(&json!([])).err(), Some("request"));
         // The names of the machine that this runs on, if it has any.
         for name in record::system_names_and_ids().0.iter().filter(|n| util::valid_name(n)) {
-            let mut r = request();
-            r["user"] = json!(name);
-            assert_eq!(asked(&r).err(), Some("user"), "{name}");
+            assert_eq!(asked(&with("user", json!(name))).err(), Some("user"), "{name}");
         }
     }
 
@@ -244,37 +262,68 @@ mod tests {
     }
 
     #[test]
+    fn a_user_is_found_by_name_or_not_at_all() {
+        assert_eq!(uid_of(c"no-such-user-here"), None);
+        // As the machine that this runs on has them, if it has any.
+        for line in std::fs::read_to_string("/etc/passwd").unwrap_or_default().lines().take(3) {
+            let p: Vec<&str> = line.split(':').collect();
+            assert_eq!(uid_of(&std::ffi::CString::new(p[0]).unwrap()), p[2].parse().ok(), "{line}");
+        }
+    }
+
+    #[test]
     fn an_error_is_named_and_its_text_kept_back() {
         assert_eq!(refused(steps::NOT_NEW), json!({"answer": "not-new"}));
+        assert_eq!(refused(turns::BUSY), json!({"answer": "busy"}));
         assert_eq!(refused("NoDiskSpace: x"), unavailable("space"));
         assert_eq!(refused(turns::NO_MEMORY), unavailable("memory"));
         assert_eq!(refused("/var/lib/x: Permission denied"), unavailable("error"));
     }
 
-    /// A creation held for `says`, sent once the key has come: what the setup
-    /// screen read after it, and what was done, in order.
-    fn hold(says: Option<&str>, hold: Duration, gone: bool, confirms: bool) -> (String, Vec<String>) {
+    /// What the setup screen does once it has the key.
+    enum Then {
+        Says(&'static str),
+        Closes,
+        /// Its process ends, and another still holds the connection.
+        Ends,
+        /// Nothing: the time it has is over.
+        Waits,
+    }
+
+    const LONG: Duration = Duration::from_secs(600);
+
+    /// A creation held for `then`: what the screen read after the key, and what
+    /// was done, in order. No outcome hangs on how fast this runs.
+    fn hold(then: Then, confirms: Result<(), NotDone>) -> (String, Vec<String>) {
         let (mut screen, mut s) = UnixStream::pair().unwrap();
+        // Readable once its other end is closed, as a pidfd is once its
+        // process has ended.
+        let (process, leader) = UnixStream::pair().unwrap();
+        let mut process = Some(process);
         let did = Mutex::new(Vec::new());
-        let made = Created { record: record::sample("ann"), recovery_key: "abcd-efgh".into(), root: Vec::new() };
+        let made = Created { record: record::sample("ann"), recovery_key: steps::key_for_tests("abcd-efgh"), root: Vec::new() };
         let mut after = String::new();
+        let time = if matches!(then, Then::Waits) { Duration::ZERO } else { LONG };
         std::thread::scope(|sc| {
             sc.spawn(|| {
-                held(&mut s, made, hold, &|| gone, |r| {
+                held(&mut s, made, time, leader.as_raw_fd(), |r| {
                     did.lock().unwrap().push(format!("confirm {}", r.user_name));
-                    if confirms { Ok(()) } else { Err("disturbed".into()) }
-                }, |u| did.lock().unwrap().push(format!("undo {u}")));
+                    confirms
+                }, |r| did.lock().unwrap().push(format!("undo {}", r.user_name)));
                 s.shutdown(std::net::Shutdown::Both).unwrap();
             });
             let told = b"{\"answer\":\"key\",\"recovery_key\":\"abcd-efgh\"}\n";
             let mut key = vec![0; told.len()];
             screen.read_exact(&mut key).unwrap();
             assert_eq!(key, told);
-            assert!(did.lock().unwrap().is_empty(), "something was done before the person's word");
-            match says {
-                Some("") => screen.shutdown(std::net::Shutdown::Both).unwrap(),
-                Some(line) => screen.write_all(line.as_bytes()).unwrap(),
-                None => {}
+            if !matches!(then, Then::Waits) {
+                assert!(did.lock().unwrap().is_empty(), "something was done before the person's word");
+            }
+            match then {
+                Then::Says(line) => screen.write_all(line.as_bytes()).unwrap(),
+                Then::Closes => screen.shutdown(std::net::Shutdown::Both).unwrap(),
+                Then::Ends => drop(process.take()),
+                Then::Waits => {}
             }
             let _ = screen.read_to_string(&mut after);
         });
@@ -283,29 +332,48 @@ mod tests {
 
     #[test]
     fn only_the_persons_word_makes_the_account() {
-        let long = Duration::from_secs(60);
         let yes = "{\"op\":\"confirm\"}\n";
+        let confirmed = |answer: &str| (format!("{answer}\n"), vec!["confirm ann".to_string()]);
         let undone = (String::new(), vec!["undo ann".to_string()]);
-        assert_eq!(hold(Some(yes), long, false, true), ("{\"answer\":\"done\"}\n".into(), vec!["confirm ann".into()]));
-        assert_eq!(hold(Some(yes), long, false, false), ("{\"answer\":\"again\"}\n".into(), vec!["confirm ann".into(), "undo ann".into()]));
-        // Closed, said otherwise, ended before it was read, or never said.
-        assert_eq!(hold(Some(""), long, false, true), undone);
-        for other in ["{\"op\":\"state\"}\n", "{\"op\":\"confirm\",\"admin\":true}\n", "yes\n", &"x".repeat(80)] {
-            assert_eq!(hold(Some(other), long, false, true), undone, "{other}");
+        // Its three outcomes. What became of it is `confirm`'s to settle.
+        assert_eq!(hold(Then::Says(yes), Ok(())), confirmed("{\"answer\":\"done\"}"));
+        assert_eq!(hold(Then::Says(yes), Err(NotDone::Undone("disturbed".into()))), confirmed("{\"answer\":\"again\"}"));
+        assert_eq!(hold(Then::Says(yes), Err(NotDone::Unknown("a disk's error".into()))),
+                   confirmed("{\"answer\":\"unavailable\",\"reason\":\"error\"}"));
+        for other in ["{\"op\":\"state\"}\n", "{\"op\":\"confirm\",\"admin\":true}\n", "yes\n",
+                      "more than the longest line that is read, with no end, and so no word of anyone's"] {
+            assert_eq!(hold(Then::Says(other), Ok(())), undone, "{other}");
         }
-        assert_eq!(hold(Some(yes), long, true, true), undone);
-        assert_eq!(hold(None, Duration::from_millis(50), false, true), undone);
+        assert_eq!(hold(Then::Closes, Ok(())), undone);
+        assert_eq!(hold(Then::Ends, Ok(())), undone);
+        assert_eq!(hold(Then::Waits, Ok(())), undone);
     }
 
     #[test]
     fn the_longest_request_fits_its_line() {
-        // As the longest a client may write it: every character escaped.
+        let list = |n: usize| "a".repeat(n);
         let mut r = request();
-        for (k, n) in [("user", 31), ("language", 64), ("layout", 64)] {
-            r[k] = json!("a".repeat(n));
+        for (k, v) in [("user", list(31)), ("name", "\u{1f600}".repeat(256)), ("language", list(record::LOCALE_MAX)),
+                       ("layout", list(record::LOCALE_MAX)), ("variant", list(record::LOCALE_MAX))] {
+            r[k] = json!(v);
         }
-        r["name"] = json!("");
-        assert!(r.to_string().len() + 256 * 12 < LINE_MAX);
-        assert!(record::valid_real_name(&"\u{1f600}".repeat(256)) && !record::valid_real_name(&"a".repeat(257)));
+        r["length"] = json!(form::MAX);
+        let (a, _) = asked(&r).ok().unwrap();
+        assert_eq!(a.real_name.chars().count(), 256);
+        // One character more of any is refused.
+        for k in ["user", "name", "language", "layout", "variant"] {
+            let longer = with(k, json!(format!("{}a", r[k].as_str().unwrap())));
+            assert!(asked(&longer).is_err(), "{k}");
+        }
+        // Every character of every value written the longest way.
+        let written: Vec<String> = r.as_object().unwrap().iter().map(|(k, v)| match v.as_str() {
+            Some(t) => format!("\"{k}\":\"{}\"", t.encode_utf16().map(|u| format!("\\u{u:04x}")).collect::<String>()),
+            None => format!("\"{k}\":{v}"),
+        }).collect();
+        let text = format!("{{{}}}\n", written.join(","));
+        assert!(text.len() <= LINE_MAX && text.len() + 256 > LINE_MAX, "{} bytes, and {LINE_MAX} are read", text.len());
+        let (mut screen, mut s) = UnixStream::pair().unwrap();
+        screen.write_all(text.as_bytes()).unwrap();
+        assert_eq!(line::<LINE_MAX>(&mut s, Instant::now() + LONG), Some(r));
     }
 }

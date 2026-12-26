@@ -25,7 +25,7 @@ use crate::subid;
 use crate::sys;
 use crate::turns;
 use crate::steps::Hook;
-use crate::steps::{self, Created, Ctx, Images, NewAccount, Res};
+use crate::steps::{self, Created, Ctx, Images, NewAccount, NotDone, Res};
 use crate::store::{Area, Note};
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
@@ -383,26 +383,31 @@ fn op_create(req: &Value) -> R {
     };
     let _a = slow::lock(ADMINS_LOCK, admin_lock());
     let t0 = Instant::now();
-    let mut made = make_account(steps::create, NewAccount {
+    let made = make_account(|c, a| {
+        give_lines(a.user, a.uid)?;
+        slow::timed(MAKING, || steps::create(c, a))
+    }, NewAccount {
         user: name,
         uid: 0,
         real_name: s(req, "real_name").unwrap_or(name),
         admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
         language: None,
         layout: None,
+        variant: None,
         size,
         password: pw.bytes(),
     })?;
     let mut v = json!({"user": name, "uid": made.record.uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
     // Moved, not copied: the answer is zeroed once sent.
-    v["recovery_key"] = Value::String(std::mem::take(&mut made.recovery_key));
+    v["recovery_key"] = Value::String(made.recovery_key.take());
     Ok(v)
 }
 
-/// A new account by `how` (`steps::create`, or `steps::make` for one that is
-/// published later), with the ID it is given here. The caller holds the
+const MAKING: &str = "making the folder";
+
+/// A new account by `how`, with the ID it is given here. The caller holds the
 /// administrators' lock.
-fn make_account(how: fn(&Ctx, &NewAccount) -> Res<Created>, new: NewAccount) -> Res<Created> {
+fn make_account(how: impl FnOnce(&Ctx, &NewAccount) -> Res<Created>, new: NewAccount) -> Res<Created> {
     let name = new.user;
     let (sys_names, sys_ids) = crate::record::system_names_and_ids();
     if sys_names.iter().any(|n| n == name) {
@@ -448,8 +453,7 @@ fn make_account(how: fn(&Ctx, &NewAccount) -> Res<Created>, new: NewAccount) -> 
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
         let uid = subid::take(&used)?;
-        give_lines(name, uid)?;
-        slow::timed("making the folder", || how(&ctx(), &NewAccount { uid, ..new }))
+        how(&ctx(), &NewAccount { uid, ..new })
     })
 }
 
@@ -457,10 +461,15 @@ fn make_account(how: fn(&Ctx, &NewAccount) -> Res<Created>, new: NewAccount) -> 
 /// subordinate IDs, beside those of the records.
 fn give_lines(name: &str, uid: u32) -> Res<()> {
     let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+    give_lines_locked(name, uid)
+}
+
+/// The same for a caller that holds the refresh lock.
+fn give_lines_locked(name: &str, uid: u32) -> Res<()> {
     let mut with_new = svc().area.records()?;
     with_new.push(Record { user_name: name.to_string(), uid, gid: uid, real_name: String::new(), admin: false, language: None,
-                           layout: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(), generation: 0,
-                           provisional: false });
+                           layout: None, variant: None, luks_uuid: String::new(), vk_check: String::new(), keys: Vec::new(),
+                           generation: 0, provisional: false });
     subid::write(&with_new).map_err(|e| format!("{} and {} could not be written ({e}); no account was created", subid::SUBUID, subid::SUBGID))?;
     Ok(())
 }
@@ -468,47 +477,63 @@ fn give_lines(name: &str, uid: u32) -> Res<()> {
 // --- what the setup screen's requests (first.rs) ask of the service ---------
 
 pub(crate) fn first_is_new() -> Res<bool> {
-    steps::is_new(&ctx())
+    steps::is_new(&ctx()).inspect_err(|e| eprintln!("whether this computer is new: {e}"))
 }
 
 /// The first account's folder, an administrator's that may grow to the whole
 /// partition; no account yet. It waits for `first_confirm` or `first_undo` with no
 /// lock held, so any other request, or a restart, may undo it meanwhile.
 pub(crate) fn first_make(new: NewAccount) -> Res<Created> {
+    // Looked at first with no lock and no word in the log: this is all that
+    // a request comes to on a computer that is not new.
+    let still_new = || first_is_new()?.then_some(()).ok_or_else(|| steps::NOT_NEW.to_string());
+    still_new()?;
     let mut made = None;
     logged("create", new.user, || {
         let _a = slow::lock(ADMINS_LOCK, admin_lock());
-        if !first_is_new()? {
-            return Err(steps::NOT_NEW.into());
-        }
-        made = Some(make_account(steps::make, NewAccount { admin: true, size: partition_size(), ..new }).map_err(maybe_full)?);
+        still_new()?;
+        let how = |c: &Ctx, a: &NewAccount| slow::timed(MAKING, || steps::make(c, a));
+        made = Some(make_account(how, NewAccount { admin: true, size: partition_size(), ..new }).map_err(maybe_full)?);
         Ok(Value::Null)
     })?;
     made.ok_or_else(|| "no folder was made".into())
 }
 
-/// The account, once its person has the recovery key. An error: there is none,
-/// and `first_undo` is to follow.
-pub(crate) fn first_confirm(rec: &Record) -> Res<()> {
+/// The account, once its person has the recovery key. Where there is certainly
+/// none, nothing is left of the creation either.
+pub(crate) fn first_confirm(rec: &Record) -> Result<(), NotDone> {
     let name = &rec.user_name;
-    logged("confirm", name, || {
+    let mut done = Ok(());
+    let _ = logged("confirm", name, || {
         let _a = slow::lock(ADMINS_LOCK, admin_lock());
         // Not `with_user`: its recovery is what undoes this creation.
         let ul = user_lock(name);
         let _u = slow::lock(USERS_LOCK, &ul);
-        // Again: any refresh since has left them out.
-        let r = give_lines(name, rec.uid).and_then(|()| steps::confirm(&ctx(), rec));
+        {
+            // From the lines to the record: a refresh between them, which any
+            // request may ask for, would leave the lines out again.
+            let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
+            done = steps::confirm(&ctx(), rec, || give_lines_locked(name, rec.uid));
+        }
         refresh();
-        r.map(|()| Value::Null)
-    })
-    .map(|_| ())
+        match &done {
+            Ok(()) => Ok(Value::Null),
+            Err(NotDone::Undone(e) | NotDone::Unknown(e)) => Err(e.clone()),
+        }
+    });
+    done
 }
 
-/// Nothing is left of a creation that was not confirmed: what any request for
-/// its user does first.
-pub(crate) fn first_undo(name: &str) {
-    if let Err(e) = with_user(name, || Ok(())) {
-        eprintln!("{name}: undoing the first account: {e}");
+/// Nothing is left of a creation that was not confirmed. Another account of that
+/// name, made meanwhile, is not touched.
+pub(crate) fn first_undo(rec: &Record) {
+    let name = &rec.user_name;
+    let ul = user_lock(name);
+    let _u = slow::lock(USERS_LOCK, &ul);
+    match steps::undo(&ctx(), rec) {
+        Ok(Some(done)) => recovered(&done),
+        Ok(None) => {}
+        Err(e) => eprintln!("{name}: undoing the first account: {e}"),
     }
 }
 

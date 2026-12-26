@@ -1509,9 +1509,10 @@ FA = {
     "FA2": ("The recovery key comes before the account, and without a yes there is none", "after the key: no account "
             "in the list, other requests answered in under 2 s, a second creation told busy; the connection dropped, another line sent, the "
             "service killed, or another request for that name: no folder, record, note of the creation or ID range is "
-            "left, and the computer is still new; the last of these is told to start again"),
+            "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
+            "to another account meanwhile: that account and both files of ID ranges are untouched"),
     "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
-            "administrator's, with its name, language and layout; it signs in with the password and with the recovery "
+            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
             "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
     "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
             "that were shown, nor the password"),
