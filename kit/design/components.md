@@ -292,6 +292,14 @@ Shared by menus, selects and dialogs. When a popup closes, focus goes back to th
 - **Activity dots:** dots that pulse in a wave (opacity 15% to 82%, 650 ms, staggered); still under reduced motion.
 - **Accessibility:** a busy or status label on the container; the animation itself hidden.
 
+## 20a. Progress bar
+
+A 6 pt capsule in fill-3, filled with the accent from its start (`ProgressBar`, T804). It takes a label and a share from 0 to 1, or no share while the total is not known. The words beside it are the app's.
+
+- A share greater than none shows at least a round end.
+- The fill goes on a straight line to each new share, over about the time between the last two (0.2 to 2 s), one update behind and never past what was measured. Done takes 0.2 s; a share that goes down is set at once.
+- Total not known: segments cross a tinted track, the next coming in as one goes out. With reduced motion the tinted track stands alone, and a share is set at once.
+
 ## 21. Image and image preview
 
 **For:** showing an image that may still be loading, and opening it larger.

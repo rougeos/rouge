@@ -48,6 +48,13 @@ Each entry says what changed, and one of:
   website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
   preview finds them by title.
 
+- **New. `ProgressBar`** (T804): `<ProgressBar label={t`Copying 3 items`} value={share} />`, with `share` from 0 to
+  1, or `undefined` while the total is not known. The fill moves evenly from each share to the next by itself, so
+  give it the measured share each time you have one, once a second is enough; do not animate or smooth it in the app.
+- **New. The role `progressbar`** (T804): for an element of your own that shows how far something is, with its
+  `range`. Without a range assistive technology is told that the share is not known. `ProgressBar` has it.
+- **New. `linear` on a slide loop** (T804): `loop: { k: "slide", p, to, linear: true }` in a `style` sweeps at one
+  speed; without it the sweep eases in and out, as before.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
