@@ -138,7 +138,7 @@ class App:
             argv = [sys.executable, src, name[-1]]
         elif name == "kit":
             env.pop("WAYLAND_DEBUG")
-            cwd = os.path.abspath("kit/apps/demo")
+            cwd = os.path.abspath("kit/apps/template")
             argv = ["node", os.path.abspath("kit/packages/cli/node/cli.mjs"), "start", "--bundle", "dist/typed.mjs"]
         elif self.terminal:
             argv, pipe = TERMINALS[name](f"stty raw -echo; exec cat > {self.out}"), False

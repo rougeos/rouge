@@ -32,7 +32,7 @@ U=https://github.com/electron/electron/releases/download/v45.8.2
 curl -sSfL -o "$E/electron-v45.8.2-linux-arm64.zip" "$U/electron-v45.8.2-linux-arm64.zip"
 curl -sSfL -o "$E/sums" "$U/SHASUMS256.txt"
 (cd "$E" && grep ' \*electron-v45.8.2-linux-arm64.zip$' sums | sha256sum -c - && python3 -c 'import zipfile;zipfile.ZipFile("electron-v45.8.2-linux-arm64.zip").extractall("app")' && chmod +x app/electron app/chrome_crashpad_handler)
-(cd kit/apps/demo && node ../../packages/cli/node/cli.mjs build --entry src/typedTrial.tsx --out dist/typed.mjs --css src/app.css)
+(cd kit/apps/template && node ../../packages/cli/node/cli.mjs build --entry src/typedTrial.tsx --out dist/typed.mjs --css src/app.css)
 export LD_LIBRARY_PATH=$D/root/usr/lib64
 script=$1; shift
 python3 "desktop/compositor/test/typed/$script" --root build/toolkits/root --compositor desktop/compositor/target/release/rouge-compositor --electron "$E/app/electron" "$@"
