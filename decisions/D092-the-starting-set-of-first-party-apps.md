@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D500, D502, D511, D537]
+refined_by: [D500, D502, D511, D537, D544]
 specs:
   - specs/17-first-party-apps.md
 ---
@@ -94,6 +94,8 @@ Task Manager is a working title. The owner left the feature set open (Q503).
 ## Productivity suite added on 26 December 2026
 
 [D537](D537-productivity-suite.md) adds word processing, spreadsheets and presentations to the list on 26 December 2026. File formats remain open in Q536.
+
+[D544](D544-standalone-apps.md) names the browser Cosmos and identifies the first two standalone downloads.
 
 ## Links
 

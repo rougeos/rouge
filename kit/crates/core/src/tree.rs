@@ -145,6 +145,8 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
+    /// The keys of the nodes this batch has deleted ([`Tree::has_lost`]).
+    lost_keys: HashSet<String>,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
@@ -325,6 +327,7 @@ impl Tree {
             for c in n.children {
                 self.delete(c, root, gone)
             }
+            self.lost_keys.insert(n.key);
         }
     }
 
@@ -606,6 +609,17 @@ impl Tree {
             None => self.arrangements.remove(&id),
         };
         self.bump(id);
+    }
+
+    /// A new batch of ops starts: what the one before deleted is forgotten.
+    pub fn start_batch(&mut self) {
+        self.lost_keys = HashSet::new();
+    }
+
+    /// Whether this batch deleted what was keyed `key`, and nothing is keyed so now: the focus
+    /// still names it until the next frame, and is on nothing.
+    pub fn has_lost(&self, key: &str) -> bool {
+        self.lost_keys.contains(key) && self.find_key(key).is_none()
     }
 
     /// The effects queued since the last call, in order, for a program that draws one root.

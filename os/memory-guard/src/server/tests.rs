@@ -1,0 +1,141 @@
+use super::*;
+use std::os::unix::net::UnixStream;
+
+#[test]
+fn calls() {
+    let call = |s: &str| parse(s.as_bytes());
+    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Watch","more":true}"#), Some(Call::Watch { more: true }));
+    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.End","parameters":{"id":7}}"#), Some(Call::End(7)));
+    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Resume","parameters":{}}"#), Some(Call::Resume));
+    assert_eq!(call(r#"{"method":"com.rougeos.MemoryGuard.Release","parameters":{"uid":1000}}"#), Some(Call::Release(1000)));
+    for bad in ["", "{}", r#"{"method":"Resume"}"#, r#"{"method":"com.rougeos.MemoryGuard.End","parameters":{"id":"7"}}"#] {
+        assert_eq!(call(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn others_are_one_line_without_names() {
+    let unit = |uid, id, path: &str, bytes| Unit { uid, id, path: path.into(), bytes };
+    let units = [
+        unit(1001, 5, "app.slice/app-x-com.their.app-1.scope", 30 * MIB + 5),
+        unit(1000, 6, "app.slice/app-x-com.my.app-1.scope", 10 * MIB + 4095),
+        unit(1001, 7, "app.slice/secret.service", 12 * MIB),
+    ];
+    let s = state(true, &units, 1000);
+    assert_eq!(s["units"].as_array().unwrap().len(), 2);
+    assert_eq!(s["units"][0]["app"], "com.my.app");
+    assert_eq!(s["units"][1], json!({"id": 0, "app": null, "name": null, "kind": "others", "bytes": 42 * MIB, "yours": false}));
+    assert_eq!(s["units"][0]["bytes"], 10 * MIB);
+    let text = s.to_string();
+    assert!(!text.contains("their") && !text.contains("secret"));
+    assert_eq!(state(false, &[], 1000), json!({"paused": false, "units": []}));
+}
+
+fn server() -> (Server, std::path::PathBuf) {
+    let path = crate::cgroups::test_dir("server").join("socket");
+    let accounts = UnixListener::bind(path.with_extension("accounts")).unwrap();
+    (Server::new(UnixListener::bind(&path).unwrap(), accounts).unwrap(), path)
+}
+
+fn person(_: &UnixStream, _: bool) -> Option<Who> {
+    Some(Who::Person { uid: 1000, session: "1".into() })
+}
+
+#[test]
+fn two_connections_a_session_and_none_for_a_stranger() {
+    let (mut s, path) = server();
+    let _all: Vec<UnixStream> = (0..3).map(|_| UnixStream::connect(&path).unwrap()).collect();
+    s.serve(Duration::ZERO, person);
+    assert_eq!(s.connections.len(), 2);
+    let mut stranger = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, |_, _| None);
+    assert_eq!(s.connections.len(), 2);
+    assert_eq!(stranger.read(&mut [0; 1]).unwrap(), 0, "closed");
+}
+
+#[test]
+fn a_watcher_is_told_at_each_change_and_a_slow_call_is_dropped() {
+    let (mut s, path) = server();
+    let mut c = UnixStream::connect(&path).unwrap();
+    c.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Watch\",\"more\":true}\0").unwrap();
+    assert_eq!(s.serve(Duration::ZERO, person), [(0, Some(Call::Watch { more: true }))]);
+    s.publish(false, &[]);
+    s.publish(false, &[]);
+    s.publish(true, &[]);
+    let mut got = [0; 4096];
+    let n = c.read(&mut got).unwrap();
+    assert_eq!(got[..n].iter().filter(|b| **b == 0).count(), 2);
+    let mut slow = UnixStream::connect(&path).unwrap();
+    slow.write_all(b"{").unwrap();
+    s.serve(Duration::from_secs(1), person);
+    s.serve(Duration::from_secs(12), person);
+    s.serve(Duration::from_secs(12), person);
+    assert_eq!(s.connections.len(), 1);
+}
+
+#[test]
+fn a_session_that_closed_a_connection_has_room_for_the_next() {
+    let (mut s, path) = server();
+    let _watch = UnixStream::connect(&path).unwrap();
+    let order = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, person);
+    drop(order);
+    let mut next = UnixStream::connect(&path).unwrap();
+    next.write_all(b"{\"method\":\"com.rougeos.MemoryGuard.Resume\"}\0").unwrap();
+    assert_eq!(s.serve(Duration::ZERO, person).len(), 1);
+}
+
+#[test]
+fn the_account_service_has_a_socket_of_its_own() {
+    let (mut s, path) = server();
+    let who = |session: usize| {
+        move |_: &UnixStream, accounts: bool| {
+            Some(if accounts { Who::Accounts } else { Who::Person { uid: 1000, session: session.to_string() } })
+        }
+    };
+    // Every place of the desktop's socket is taken.
+    let mut all = Vec::new();
+    for n in 0..MOST {
+        all.push(UnixStream::connect(&path).unwrap());
+        s.serve(Duration::ZERO, who(n));
+    }
+    let _one_more = UnixStream::connect(&path).unwrap();
+    s.serve(Duration::ZERO, who(MOST));
+    assert_eq!(s.connections.len(), MOST);
+    // Three sign-outs at once, as at a restart with three people signed in.
+    let releases: Vec<UnixStream> = (0..3)
+        .map(|n| {
+            let mut c = UnixStream::connect(path.with_extension("accounts")).unwrap();
+            write!(c, "{{\"method\":\"com.rougeos.MemoryGuard.Release\",\"parameters\":{{\"uid\":{n}}}}}\0").unwrap();
+            c
+        })
+        .collect();
+    assert_eq!(s.serve(Duration::ZERO, who(0)).len(), 3);
+    assert_eq!(s.connections.len(), MOST + releases.len());
+}
+
+#[test]
+fn a_caller_without_end_shuts_the_desktops_socket_for_a_moment() {
+    let ms = Duration::from_millis;
+    let (mut s, path) = server();
+    let listened = |s: &Server, at| {
+        let mut fds = Vec::new();
+        s.poll_fds(at, &mut fds);
+        fds.len() - s.connections.len()
+    };
+    let who = |_: &UnixStream, accounts: bool| accounts.then_some(Who::Accounts);
+    let _many: Vec<UnixStream> = (0..AT_ONCE + 1).map(|_| UnixStream::connect(&path).unwrap()).collect();
+    assert_eq!((listened(&s, ms(0)), s.shut_for(ms(0))), (2, None));
+    s.serve(ms(1000), who);
+    assert_eq!(s.refused, AT_ONCE as u64);
+    assert_eq!((listened(&s, ms(1010)), s.shut_for(ms(1010))), (1, Some(ms(40))));
+    // The one that waits stays where it is; the account service is let in.
+    let _release = UnixStream::connect(path.with_extension("accounts")).unwrap();
+    s.serve(ms(1010), who);
+    assert_eq!((s.refused, s.connections.len()), (AT_ONCE as u64, 1));
+    assert_eq!((listened(&s, ms(1050)), s.shut_for(ms(1050))), (2, None));
+    s.serve(ms(1050), who);
+    assert_eq!(s.refused, AT_ONCE as u64 + 1);
+    // Fewer than that many shut nothing.
+    assert_eq!(s.shut_for(ms(1050)), None);
+}

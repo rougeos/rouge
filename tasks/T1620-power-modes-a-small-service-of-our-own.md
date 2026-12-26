@@ -5,7 +5,8 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:04Z
+updated: 2026-12-26T14:47Z
+blocked: Both outside readings, by the coordinator
 parent: T1186
 ---
 
@@ -36,3 +37,23 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T12:00Z blocked: The coordinator reads the design before any code
 - 2026-12-26T12:04Z Design accepted by the coordinator, with a simplification (the ACPI file alone where it is there; no Landlock). Building on base/power-modes.
 - 2026-12-26T12:04Z unblocked
+- 2026-12-26T12:46Z Code, unit, rules, docs, G15 and the sleep script written on base/power-modes. Waiting for a slot of the shared build lock to compile.
+- 2026-12-26T12:55Z Waiting 37 minutes so far for one of the three slots of the shared build lock (the crate's tests).
+- 2026-12-26T13:37Z Waiting again for a slot of the shared build lock (release build, lint, pinning the crates): about 30 minutes so far.
+- 2026-12-26T13:50Z Crate: 17 tests and clippy clean. The real unit in a Linux machine passed the image test's parts that need no screen; found and fixed there: as PID 1 the service did not end when asked. Now waiting for a lock slot to pin the crates.
+- 2026-12-26T14:05Z Committed on base/power-modes (signed, local, not pushed). Not done: the Apple variant's drop-in (the device's path differs per chip and is not in any document), an image build, the parts of G15 that need a session at a screen.
+  - The coordinator reads it next.
+- 2026-12-26T14:05Z blocked: The coordinator reads the branch; then both outside readings
+- 2026-12-26T14:05Z A platform profile the unit does not open is no longer offered (else a Mac without its drop-in would list modes that cannot be set). Testing again, behind the shared lock.
+- 2026-12-26T14:27Z Done on base/power-modes, committed and signed, not pushed: 18 tests and clippy clean, the crates pinned and tracked by BuildStream.
+  - Waiting for the coordinator's reading.
+- 2026-12-26T14:27Z blocked: The coordinator reads the branch; then both outside readings
+- 2026-12-26T14:31Z The service is written and read whole by the coordinator: about 760 lines, one setting to change, polkit asked for every change, no value of a caller's reaches a file.
+  - Three small repairs are asked for. Then both outside readers get it, since it runs as root.
+  - Tried so far in a machine with systemd on made-up files: 7 of 8 parts pass, the eighth differs only in the wording of another bus program.
+  - Not tried yet: a real processor, a sleep, an image.
+- 2026-12-26T14:31Z unblocked
+- 2026-12-26T14:31Z Read and accepted by the coordinator; making its three repairs (the watch of a file that goes, a bound on questions to polkit, one sentence of the page).
+- 2026-12-26T14:32Z The three repairs are committed, local: 21 tests, clippy and service-check sources pass. Ready for the two outside readers.
+- 2026-12-26T14:32Z blocked: Both outside readings, by the coordinator
+- 2026-12-26T14:47Z The platform profile of a computer without ACPI is opened by one line that follows the kernel's own link, so no hardware variant adds anything (dbafb7e54). Both outside readings are running.

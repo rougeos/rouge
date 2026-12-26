@@ -349,6 +349,8 @@ pub struct Comp {
     pub launcher: crate::launcher::Launcher,
     /// An app that opens, while nobody has the keyboard (opening.rs).
     pub opening: crate::opening::Opening,
+    /// The core's speed asked for the thread that draws (speed.rs).
+    pub speed: crate::speed::Speed,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The longest a held system key repeats (`key_repeat_start`).
@@ -594,6 +596,7 @@ impl Comp {
             key_fates: Default::default(),
             launcher: Default::default(),
             opening: Default::default(),
+            speed: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,

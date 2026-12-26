@@ -78,6 +78,8 @@ enable dev-zram0.swap
 # never the session (rouge/memory.bst, spec 32 section 2).
 enable systemd-oomd.service
 enable systemd-oomd.socket
+# The memory guard (rouge/memory-guard.bst, task T1308): watches only.
+enable rouge-memory.service
 
 # --- Security, TPM, audit -----------------------------------------------------
 # polkit's authentication helper.
@@ -100,6 +102,10 @@ enable systemd-journald-audit.socket
 # The machine area (D110) and the account service (D114, D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
+# The computer's language, keyboard, time zone and name, kept in the area
+# (T863, os/docs/computer-answers.md).
+enable rouge-computer.service
+enable rouge-computer.path
 # The machine ID of a machine without a TPM, kept on @machine (T260).
 enable rouge-machine-id-keep.service
 enable rouge-accounts.service
@@ -115,6 +121,14 @@ enable fwupd-refresh.timer
 # signs, and a drop-in of rouge/presets.bst keeps the unit from running in an
 # image without one (spec 24 section 12.7).
 enable systemd-boot-update.service
+# A version on trial (spec 08): its deadline, on a start the boot loader
+# counts, and the going back from a version that did not start. The check of
+# such a start hangs on boot-complete.target (rouge/update.bst).
+enable rouge-boot-deadline.timer
+enable rouge-boot-fallback.service
+# The rest of an update that takes more than one restart (task T1489); it does
+# nothing unless one is under way.
+enable rouge-update-then.service
 # Clears a failed-boot marker; skipped unless one was recorded.
 enable systemd-boot-clear-sysfail.service
 # The initramfs unpacked at shutdown, so that the root is unmounted cleanly.

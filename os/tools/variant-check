@@ -26,7 +26,8 @@ The rules, path by path:
    named literally in the variant's list), AND in the variant's own list
    (os/files/variants/NAME/allowed-paths, one pattern a line), which the
    variant keeps as narrow as it can; or when its element is one derived
-   from the kernel and the path is one that element writes.
+   from the kernel and the path is one that element writes; or when its element
+is one of ours that a variant lists (LISTED) and the path is one of its own.
 
 What the map does not show: files written by integration commands when the
 image is composed (the module index, the dynamic linker's cache), which
@@ -46,6 +47,13 @@ a variant element must not carry integration commands of its own other than
    os/files/machine-area/machine-secret, so the build and the start apply
    the same one. The owners map has no file modes: that the executable is
    root's and writable by no one else is checked at start only.
+
+5. Boot pieces on the EFI partition (T261; the guide's "Boot pieces on the
+   EFI partition"): a variant's files under usr/lib/rouge/variants/NAME/esp/
+   come with a manifest.toml there, and nothing of a variant is under
+   usr/share/rouge/variants/NAME/esp/. The manifest's content and the
+   pieces' hashes are checked by seal-image (rouge-esp-pieces check), which
+   reads the files; this check sees only paths.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all, `{name}`
 the variant's name. Exit status 0 when every file passes, 1 otherwise, 2 on
@@ -81,6 +89,21 @@ DERIVED = {
         "usr/share/licenses/freedesktop-sdk/linux-firmware/**",
     ],
     "rouge:rouge/initramfs.bst": ["usr/lib/modules/*/initramfs.img"],
+}
+
+# Elements of ours that are in no generic image and that a variant lists, and
+# what each may add (os/docs/hardware-variant.md, "Boot pieces on the EFI
+# partition").
+LISTED = {
+    "rouge:rouge/esp-pieces.bst": [
+        "usr/libexec/rouge/esp-pieces",
+        "usr/lib/systemd/system/rouge-esp-pieces.service",
+        "usr/lib/systemd/system/rouge-esp-pieces-confirm.service",
+        "usr/lib/systemd/system/multi-user.target.wants/rouge-esp-pieces.service",
+        "usr/lib/systemd/system/multi-user.target.wants/rouge-esp-pieces-confirm.service",
+        "usr/lib/systemd/system/bootc-finalize-staged.service.d/50-rouge-esp-pieces.conf",
+        "usr/lib/rouge/area.d/rouge-esp-pieces.conf",
+    ],
 }
 
 # Files of the kernel-derived elements whose content follows the kernel.
@@ -207,6 +230,7 @@ def check(name, g, v, own):
     in_own = matcher(own, name)
     generated = matcher(GENERATED, name)
     derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
+    listed = {e: matcher(ps, name) for e, ps in LISTED.items()}
     mine = f"rouge:variants/{name}/"
     bad = keeper_rule(name, g, v)
     counts = {"same": 0, "replaced": 0, "generated": 0, "derived": 0, "variant": 0}
@@ -239,8 +263,17 @@ def check(name, g, v, own):
                     counts["variant"] += 1
             elif ve in derived and derived[ve](p):
                 counts["derived"] += 1
+            elif ve in listed and listed[ve](p):
+                counts["variant"] += 1
             else:
                 bad.append(f"added     {p}  by {ve}, which is not the variant's")
+    esp_lib = f"usr/lib/rouge/variants/{name}/esp/"
+    esp_files = [p for p in v if p.startswith(esp_lib)]
+    if esp_files and esp_lib + "manifest.toml" not in v:
+        bad.append(f"added     {esp_lib}: {len(esp_files)} file(s) and no manifest.toml (boot pieces are declared there)")
+    for p in sorted(v):
+        if p.startswith(f"usr/share/rouge/variants/{name}/esp/"):
+            bad.append(f"added     {p}: boot pieces go under {esp_lib}, not under /usr/share")
     return bad, counts
 
 

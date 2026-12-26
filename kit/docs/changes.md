@@ -29,6 +29,31 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
+  `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
+  that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
+  focus, and a focus the app moves in that change still wins.
+- **Note. What is brought into view keeps the content's padding in sight** (T1628). `native.reveal`,
+  the keys moving a selection and the focus moving now stop as far from a scroll view's edges as the
+  padding of the view, plus that of the one box that holds its content, so a padded list's first and
+  last rows are no longer flush with the edge. It is one number for every edge: a row in the middle
+  stops that far from the edge too. A view that was made larger or given a margin to get this can
+  drop it.
+
+- **Note. A link that wraps has one focus ring** (T284). The keyboard focus, hover and press rings of a
+  `Link` over several lines are one outline around the lines, with round corners, instead of a ring a line.
+  Where two lines do not overlap sideways, each keeps its own. Nothing to change in an app.
+- **New. A package can keep its canvas entries out of the canvas's own list** (T1654): `"isListedInCanvas": false`
+  in its package.json's `kit` block, for entries that are not there to be browsed (screenshots for the
+  website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
+  preview finds them by title.
+
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
@@ -63,6 +88,9 @@ Each entry says what changed, and one of:
   `"accent"` may drop it.
 - **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
   column's `pictureLook`, which was there only to compare, is gone.
+- **New. The speaker for a volume: `volumeLevel(level, isMuted)`** of `@rouge-kit/icons` (T619), the level
+  from 0 to 1: crossed out when muted or silent, one wave, two waves, as the desktop's overlay shows it.
+  `volume1` and `volumeX` have filled twins now, so all three can be drawn with `isFilled`.
 
 ## 2026-12-25
 

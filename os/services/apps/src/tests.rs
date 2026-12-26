@@ -8,9 +8,10 @@ use crate::flatpak::Half;
 use crate::framework::TooOld;
 use crate::halves::{self, Halves, Part, Task, Word};
 use crate::jobs::Jobs;
+use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -562,7 +563,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let none = root().join("none");
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), uid: 0, repeat: Duration::from_millis(200) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;
@@ -1878,13 +1879,15 @@ fn a_watch_hears_of_a_change() {
     let its = service.clone();
     let ended = std::thread::spawn(move || its.answer(&mut theirs));
     ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    // A change that is never told ends the test.
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     let mut reader = BufReader::new(ours.try_clone().unwrap());
     let mut next = || {
         let mut piece = Vec::new();
         reader.read_until(0, &mut piece).unwrap();
         serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()
     };
-    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates}, "continues": true});
+    let state = |updates: &str| json!({"parameters": {"jobs": [], "updates": updates, "open_mark": "m"}, "continues": true});
     assert_eq!(next(), state("on"));
     let off = call(&service, r#"{"method":"com.rougeos.Apps.SetUpdates","parameters":{"on":false}}"#);
     assert_eq!(off[0].0, json!({"parameters": {"updates": "off"}}));
@@ -1895,6 +1898,256 @@ fn a_watch_hears_of_a_change() {
     drop((ours, reader));
     ended.join().unwrap();
     assert_eq!(service.watches.load(Ordering::SeqCst), 0);
-    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off"}}));
+    assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0, json!({"parameters": {"jobs": [], "updates": "off", "open_mark": "m"}}));
     assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Cancel","parameters":{"job":"1-1"}}"#)[0].0, json!({"error": "com.rougeos.Apps.UnknownJob", "parameters": {}}));
 }
+
+// A start that has said what it is of and not yet its pid, or that died
+// there, is not open. Without the folder nothing was ever started.
+#[test]
+fn what_is_open_is_read_from_the_notes_of_each_start() {
+    let dir = fresh("runtime");
+    let folder = dir.join(".flatpak");
+    assert_eq!(open::of(&folder), Ok(vec![]));
+    let mut ended = Command::new("true").spawn().unwrap();
+    let dead = ended.id();
+    ended.wait().unwrap();
+    instance(&dir, 1, "Open", Some(std::process::id()));
+    instance(&dir, 2, "Starting", None);
+    instance(&dir, 3, "Ended", Some(dead));
+    // What is beside a start's folder, and what has no number, is not one.
+    std::fs::create_dir_all(folder.join("1-private")).unwrap();
+    std::fs::write(folder.join("4"), "").unwrap();
+    let one = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: "c1".into() };
+    assert_eq!(open::of(&folder), Ok(vec![one]));
+    // A file in its place: it is there, and no folder to list.
+    let broken = fresh("runtime");
+    std::fs::write(broken.join(".flatpak"), "").unwrap();
+    assert_eq!(open::of(&broken.join(".flatpak")), Err("not-known"));
+}
+
+/// The notes are read, and in no time.
+fn read_at_once(runtime: &Path) -> Or<Vec<Running>> {
+    let folder = runtime.join(".flatpak");
+    let (say, said) = mpsc::channel();
+    std::thread::spawn(move || say.send(open::of(&folder)));
+    said.recv_timeout(Duration::from_secs(5)).expect("the reading ends")
+}
+
+// What no start of Flatpak's leaves there is not waited for and not read.
+#[test]
+fn a_note_that_is_no_small_plain_file_is_not_known() {
+    for name in ["pid", "info"] {
+        // With a whole start beside it, so that the reading gets that far.
+        let start = || {
+            let dir = fresh("runtime");
+            instance(&dir, 1, "Open", Some(std::process::id()));
+            let note = dir.join(".flatpak/1").join(name);
+            (dir, note)
+        };
+        let (dir, note) = start();
+        std::fs::remove_file(&note).unwrap();
+        assert!(Command::new("mkfifo").arg(&note).status().unwrap().success());
+        assert_eq!(read_at_once(&dir), Err("not-known"), "a pipe as {name}");
+        // All holes: no room is taken, and it would all be read.
+        let (dir, note) = start();
+        std::fs::OpenOptions::new().write(true).open(&note).unwrap().set_len(1 << 30).unwrap();
+        assert_eq!(read_at_once(&dir), Err("not-known"), "1 GB as {name}");
+        let (dir, note) = start();
+        let elsewhere = dir.join("elsewhere");
+        std::fs::rename(&note, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &note).unwrap();
+        assert_eq!(read_at_once(&dir), Err("not-known"), "a link as {name}");
+    }
+}
+
+#[test]
+fn a_start_that_cannot_be_understood_is_not_left_out() {
+    let of = |name: &str, says: Option<&str>| {
+        let dir = fresh("runtime");
+        instance(&dir, 1, "Open", Some(std::process::id()));
+        let note = dir.join(".flatpak/1").join(name);
+        match says {
+            Some(says) => std::fs::write(note, says).unwrap(),
+            None => std::fs::remove_file(note).unwrap(),
+        }
+        open::of(&dir.join(".flatpak"))
+    };
+    for pid in ["", "no number", "0", "-1"] {
+        assert_eq!(of("pid", Some(pid)), Err("not-known"), "{pid:?}");
+    }
+    assert_eq!(of("info", None), Err("not-known"));
+    for info in ["", "no key file", "[Application]\nname=org.example.Open\n", "[Instance]\nbranch=stable\n"] {
+        assert_eq!(of("info", Some(info)), Err("not-known"), "{info:?}");
+    }
+    // A runtime alone is no app, and a build may not say which it is.
+    assert_eq!(of("info", Some("[Runtime]\nname=org.example.Platform\n[Instance]\nbranch=1\n")), Ok(vec![]));
+    let unsaid = Running { id: "org.example.Open".into(), branch: "stable".into(), commit: String::new() };
+    assert_eq!(of("info", Some("[Application]\nname=org.example.Open\n[Instance]\nbranch=stable\n")), Ok(vec![unsaid]));
+}
+
+#[test]
+fn too_many_starts_are_not_known() {
+    let dir = fresh("runtime");
+    let make = |all: std::ops::Range<u32>| all.for_each(|i| std::fs::create_dir_all(dir.join(format!(".flatpak/{i}"))).unwrap());
+    make(0..1024);
+    assert_eq!(read_at_once(&dir), Ok(vec![]));
+    make(1024..100_000);
+    assert_eq!(read_at_once(&dir), Err("not-known"));
+}
+
+// `now` and List look in the session's folder, which the environment names:
+// each case is a process of its own.
+#[test]
+fn the_session_folder_is_where_it_looks() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_FOLDER";
+    let name = "the_session_folder_is_where_it_looks";
+    match std::env::var(INSIDE).as_deref() {
+        Ok("open") => assert_eq!(open::now().unwrap().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["org.example.Open"]),
+        // Nothing seen is not nothing open: neither `restart` nor the mark.
+        Ok("broken") => {
+            let apps = account(&format!("{}/ok", serve(base().join("repo"))));
+            install(&apps, EDITOR);
+            let list = apps.list().unwrap();
+            assert_eq!((&list.apps[0].restart, &list.open_mark), (&Err("not-known"), &Err("not-known")));
+        }
+        Ok(other) => panic!("no such folder: {other}"),
+        Err(_) => {
+            let open = fresh("runtime");
+            instance(&open, 1, "Open", Some(std::process::id()));
+            in_session(&open, INSIDE, "open", name);
+            let broken = fresh("runtime");
+            std::fs::write(broken.join(".flatpak"), "").unwrap();
+            in_session(&broken, INSIDE, "broken", name);
+        }
+    }
+}
+
+/// What Flatpak writes of one start of an app, in a session's folder.
+fn instance(runtime: &Path, number: u32, name: &str, pid: Option<u32>) {
+    let folder = runtime.join(format!(".flatpak/{number}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("info"), format!("[Application]\nname=org.example.{name}\n\n[Instance]\nbranch=stable\napp-commit=c{number}\n")).unwrap();
+    if let Some(pid) = pid {
+        std::fs::write(folder.join("pid"), pid.to_string()).unwrap();
+    }
+}
+
+/// Runs one test again in a process whose session's folder is this one, with
+/// `inside` set to `value`.
+fn in_session(runtime: &Path, inside: &str, value: &str, test: &str) {
+    let out = Command::new(std::env::current_exe().unwrap()).args([test, "--test-threads", "1"]).env("XDG_RUNTIME_DIR", runtime).env(inside, value).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+}
+
+// A held Watch says another mark when there is one, and nothing for the same.
+#[test]
+fn a_watch_hears_of_another_mark() {
+    let mark = Arc::new(Mutex::new(Ok("one".to_string())));
+    let mut service = service(account(&format!("{}/ok", serve(base().join("repo")))), 5000, 5000);
+    let its_mark = mark.clone();
+    let inner = Arc::get_mut(&mut service).unwrap();
+    inner.marks = Marks::new(Box::new(move || its_mark.lock().unwrap().clone()), Duration::ZERO);
+    // No answer is repeated while this runs.
+    inner.repeat = Duration::from_secs(60);
+    let (mut ours, mut theirs) = UnixStream::pair().unwrap();
+    let ended = std::thread::spawn({
+        let service = service.clone();
+        move || service.answer(&mut theirs)
+    });
+    ours.write_all(b"{\"method\":\"com.rougeos.Apps.Watch\",\"more\":true}\0").unwrap();
+    ours.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut reader = BufReader::new(ours.try_clone().unwrap());
+    let mut next = || {
+        let mut piece = Vec::new();
+        reader.read_until(0, &mut piece).unwrap();
+        serde_json::from_slice::<Value>(&piece[..piece.len() - 1]).unwrap()["parameters"].take()
+    };
+    assert_eq!(next()["open_mark"], "one");
+    // Looked at again, more than once.
+    std::thread::sleep(Duration::from_millis(2500));
+    *mark.lock().unwrap() = Ok("two".into());
+    assert_eq!(next()["open_mark"], "two");
+    *mark.lock().unwrap() = Err("not-known");
+    let answer = next();
+    assert_eq!((&answer["open_mark_missing"], answer.get("open_mark")), (&json!("not-known"), None));
+    drop((ours, reader));
+    ended.join().unwrap();
+}
+
+#[test]
+fn the_watchers_share_one_reading() {
+    let reads = Arc::new(AtomicU32::new(0));
+    let marks = |every| {
+        let counted = reads.clone();
+        let read = move || {
+            std::thread::sleep(Duration::from_millis(100));
+            Ok(counted.fetch_add(1, Ordering::SeqCst).to_string())
+        };
+        Marks::new(Box::new(read), every)
+    };
+    // Eight at the same moment, while the one reading takes its time.
+    let held = marks(Duration::from_secs(3600));
+    let all = std::sync::Barrier::new(8);
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                all.wait();
+                assert_eq!(held.get(), Ok("0".to_string()));
+            });
+        }
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    // And an old one is read again.
+    let short = marks(Duration::from_millis(10));
+    assert_eq!(short.get(), Ok("1".to_string()));
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(short.get(), Ok("2".to_string()));
+}
+
+// A watcher waits for what is left of the last look, and one that comes when
+// there is none gets a look of its own.
+#[test]
+fn a_new_watcher_alone_gets_a_fresh_look() {
+    let reads = Arc::new(AtomicU32::new(0));
+    let mut service = service(account(&format!("{}/ok", serve(base().join("repo")))), 5000, 5000);
+    let counted = reads.clone();
+    Arc::get_mut(&mut service).unwrap().marks = Marks::new(Box::new(move || Ok(counted.fetch_add(1, Ordering::SeqCst).to_string())), Duration::from_secs(3600));
+    assert_eq!(service.marks.due(), Duration::ZERO);
+    for seen in ["0", "1"] {
+        assert_eq!(call(&service, r#"{"method":"com.rougeos.Apps.Watch"}"#)[0].0["parameters"]["open_mark"], seen);
+    }
+    let left = service.marks.due();
+    assert!(left > Duration::from_secs(3500) && left < Duration::from_secs(3600), "{left:?}");
+}
+
+#[test]
+fn the_mark_is_of_what_is_open() {
+    let open = |id: &str, commit: &str| Running { id: id.into(), branch: "stable".into(), commit: commit.into() };
+    let mark = |all: &[Running]| open::mark(all);
+    let (a, b) = (open("org.example.A", "1"), open("org.example.B", "1"));
+    assert_eq!(mark(&[a.clone(), b.clone()]), mark(&[b.clone(), a.clone()]));
+    let beta = Running { branch: "beta".into(), ..a.clone() };
+    let others = [vec![], vec![a.clone()], vec![beta], vec![a.clone(), a.clone()], vec![open("org.example.A", "2")], vec![open("org.example.A", "2"), b.clone()], vec![a, b]];
+    let marks: std::collections::BTreeSet<String> = others.iter().map(|o| mark(o)).collect();
+    assert_eq!(marks.len(), others.len(), "{marks:?}");
+    assert!(marks.iter().all(|m| m.len() == 16));
+}
+
+// What an app says of itself goes into the note of every start of it, which
+// the service reads again and again while it is open.
+#[test]
+fn an_app_that_says_too_much_of_itself_is_not_installed() {
+    let source = copied();
+    let repo = source.join("repo");
+    let app = |id: &str, names: u32| {
+        format!("app {id} org.example.Platform 1; {{ printf '\\n[Session Bus Policy]\\n'; for i in $(seq {names}); do echo \"org.example.Name$i.of.a.long.enough.name=talk\"; done; }} >> {id}/metadata; flatpak build-export repo {id} stable\n")
+    };
+    publish(&repo, &(app("org.example.Says", 1000) + &app("org.example.SaysMore", 1600)));
+    let apps = account(&format!("{}/ok", serve(repo.clone())));
+    assert!(pull(&apps, &asked(&apps, "org.example.Says")).is_ok());
+    halves::clean(&apps, false).unwrap();
+    assert_eq!(pull(&apps, &asked(&apps, "org.example.SaysMore")), Err((Reason::Failed, None)));
+}
+

@@ -13,7 +13,8 @@
           "restart": false
         }
       ],
-      "updates": "off"
+      "updates": "off",
+      "open_mark": "0123456789abcdef"
     }
   }
 ]

@@ -143,6 +143,7 @@ const PREVIEW_STATES: readonly { label: string; preview: string; fakes: readonly
   { label: "Its native module being built", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "building", since: NOW_S - 40, estimate: 150 }) },
   { label: "Open", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "open" }) },
   { label: "Failed", preview: ROUND_PREVIEW, fakes: previewing(ROUND_PREVIEW, { state: "failed", reason: "no worktree on this machine has kit/t123-lock-screen checked out" }) },
+  { label: "A website from a branch, closed", preview: "web branding/t1645-home: /", fakes: previewing("web branding/t1645-home: /", { state: "closed" }) },
   { label: "A page", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "ready", host: "claude.ai" }) },
   { label: "A page whose address is not here", preview: PAGE_PREVIEW, fakes: previewing(PAGE_PREVIEW, { state: "missing" }) },
 ];

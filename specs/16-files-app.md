@@ -30,6 +30,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
 
+Downloads starts as a removable favorite for the account’s standard Downloads folder (T658, 26 December 2026). People can replace it with another favorite. Each app chooses where it downloads files. Changing that app’s choice leaves the Files sidebar and existing files alone.
+
 ## Quick Look and native file dialogs
 
 [Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.
@@ -130,7 +132,7 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - The 980 × 600 pt window opens with a 200 pt sidebar. The first sample showed Home, Desktop, Documents and Downloads in Favorites. T658 updates the sample for D407. The contents of Home still include every entry, including Pictures and Music when present.
 - Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
-- Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+- Files uses the standard 24 pt table rows approved in T642. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
 ## Copy and move progress
 
@@ -292,11 +294,21 @@ Before reuse, open the current entry by its exact name and check access, identit
 
 ### Window state
 
+**Open in [Q538](open-questions.md) (T1207).** Should an app set aside about 1 MB in advance for window state, outside file history and backups? Windows would still reopen from a reactive database. Restoring a backup on a different machine would lose their positions, folder choices and panel sizes. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) still applies while this is open.
+
+In T1632 a competing writer could use space freed by a reserve file. On the target kernel, a running test app using the current database setup crashed on its first write to a full account (Kit T1694). A preallocated database completed all 200 updates to existing rows in each case tested, including while another program filled the account.
+
+A clean close can remove the write-ahead log and prevent a later write. Check a clean restart, a first launch, new window rows and concurrent sessions on the target system before relying on preallocation.
+
+Files currently opens one database for windows and transfer records. Keep transfer requests, their claims and results in backed-up data alongside other durable work, whatever the answer. A failed write must never cause Files to repeat a transfer.
+
 Files uses the app ID `com.rougeos.Files` and stores its SQLite database in `~/apps/com.rougeos.Files/data/` (T495). Confirm the namespace before the first release as agreed in [D227](../decisions/D227-app-ids-under-com-rougeos.md).
 
 Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
 
 The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
+
+An empty restore request does not establish that a window is obsolete. An offer accepted just before expiry can survive a session ending and be offered again at a later sign-in (T1678). Age alone cannot tell Files that a saved window is safe to forget.
 
 ### Folder sort options
 

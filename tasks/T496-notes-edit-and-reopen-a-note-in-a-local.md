@@ -2,11 +2,11 @@
 id: T496
 title: Notes — Edit and reopen a note in a local library
 status: in-progress
-owner: apps-t496
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:01Z
-blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
+updated: 2026-12-26T14:19Z
+blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
 parent: T118
 preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
@@ -93,3 +93,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.
 - 2026-12-24T05:28Z T1248 found that closing the window holding an unsaved note can discard the draft even if Quit would ask about it. Keep the editor mounted across that close. The sample with two windows saved the full edit on one Retry.
   - This exercised Kit’s JavaScript dispatch with a modeled native host. The preview is unchanged and live integration remains open.
+- 2026-12-26T14:19Z started: The owner wants the first paragraph to serve as the title in a single editor, plus Search and a New Note icon in the sidebar.
+- 2026-12-26T14:19Z blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.

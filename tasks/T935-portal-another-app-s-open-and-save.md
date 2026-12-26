@@ -5,8 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:40Z
-blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+updated: 2026-12-26T14:51Z
 ---
 
 ## Goal
@@ -261,3 +260,8 @@ Lean: 1
   - the coordinator has accepted the service's half for the two outside readers, who start after 22:24Z today
   - until their findings come the branch does not move
 - 2026-12-26T12:40Z blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+- 2026-12-26T14:34Z Both outside readers have the service's half (f2623194b) now. Their points come to the agent through the coordinator, after each is checked in the source.
+- 2026-12-26T14:51Z unblocked
+- 2026-12-26T14:51Z Both outside readers are done with the service's half; the coordinator has checked their points in the source
+  - the repairs come as few commits on the same branch, each with a case that is seen red without it
+  - first a few questions are answered from the sources and by a trial, then the code

@@ -66,6 +66,7 @@ mod ffi {
         pub fn g_variant_get_uint64(v: *mut c_void) -> u64;
         pub fn g_key_file_ref(f: File) -> File;
         pub fn g_key_file_new() -> File;
+        pub fn g_key_file_to_data(f: File, length: *mut usize, e: Failure) -> *mut c_char;
         pub fn g_key_file_unref(f: File);
         pub fn g_key_file_load_from_data(f: File, data: Text, size: usize, flags: c_int, e: Failure) -> c_int;
         pub fn g_key_file_get_groups(f: File, n: *mut usize) -> Texts;
@@ -136,11 +137,6 @@ mod ffi {
         pub fn flatpak_related_ref_should_download(r: Object) -> c_int;
         pub fn flatpak_related_ref_get_subpaths(r: Object) -> *const Text;
         pub fn flatpak_installed_ref_get_subpaths(r: Object) -> *const Text;
-        pub fn flatpak_instance_get_all() -> *mut GPtrArray;
-        pub fn flatpak_instance_get_app(i: Object) -> Text;
-        pub fn flatpak_instance_get_branch(i: Object) -> Text;
-        pub fn flatpak_instance_get_commit(i: Object) -> Text;
-        pub fn flatpak_instance_is_running(i: Object) -> c_int;
         pub fn flatpak_installation_cleanup_local_refs_sync(i: Object, c: Object, e: Failure) -> c_int;
         pub fn flatpak_installation_prune_local_repo(i: Object, c: Object, e: Failure) -> c_int;
         pub fn flatpak_transaction_new_for_installation(i: Object, c: Object, e: Failure) -> Object;
@@ -473,28 +469,6 @@ pub struct Related {
 pub fn arch() -> String {
     // SAFETY: a text that lives as long as the process.
     unsafe { text(ffi::flatpak_get_default_arch()) }.unwrap_or_default()
-}
-
-/// An app that is open: one start of it, and the build that it is of.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Running {
-    pub id: String,
-    pub branch: String,
-    /// Empty when Flatpak's note of the start does not say.
-    pub commit: String,
-}
-
-pub fn running() -> Vec<Running> {
-    // SAFETY: an array of FlatpakInstance that is ours; their texts are
-    // their own.
-    let Some(all) = NonNull::new(unsafe { ffi::flatpak_instance_get_all() }) else { return Vec::new() };
-    let is_open = |i: &Object| unsafe { ffi::flatpak_instance_is_running(i.ptr()) != 0 };
-    let open = objects(all).into_iter().filter(is_open).filter_map(|i| unsafe {
-        let get = |f: unsafe extern "C" fn(*mut c_void) -> *const c_char| text(f(i.ptr()));
-        let id = get(ffi::flatpak_instance_get_app)?;
-        Some(Running { id, branch: get(ffi::flatpak_instance_get_branch).unwrap_or_default(), commit: get(ffi::flatpak_instance_get_commit).unwrap_or_default() })
-    });
-    open.collect()
 }
 
 /// What Flatpak wrote beside a build when it put it in place.
@@ -967,6 +941,14 @@ impl KeyFile {
         // SAFETY: the bytes live through the call, which reads `len` of them.
         did(|e| unsafe { ffi::g_key_file_load_from_data(file.0.as_ptr(), data.as_ptr().cast(), data.len(), 0, e) })?;
         Ok(file)
+    }
+
+    /// How many bytes it is, written out.
+    pub fn size(&self) -> usize {
+        let mut length = 0;
+        // SAFETY: this file; the text given is ours, given back once.
+        unsafe { ffi::g_free(ffi::g_key_file_to_data(self.0.as_ptr(), &mut length, null_mut()).cast()) };
+        length
     }
 
     /// Every key with its group, in the file's order. A group whose name is

@@ -2,11 +2,10 @@
 id: T524
 title: Files image thumbnails in directory listings
 status: in-progress
-owner: Preview window agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T12:18Z
-blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
+updated: 2026-12-26T14:20Z
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -233,3 +232,7 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-24T08:28Z In T1336 I replayed 32 generated visits using Kit’s current folder mapping. The trial used each app’s cache alone, stayed in memory if it could not use that cache and discarded a hit after a concurrent replacement. T939 still covers retention and size. No persistent writes in the app.
 - 2026-12-24T12:01Z In T1425 the arm64 image read a generated JPEG and PNG as thumbnails while Quick Look held the original picture. At 2× the two grid images arrived in 10 to 16 ms and the rapid return to List in 7.5 to 8.4 ms. The selected column picture used inferred bounds. The window and persistent cache are separate.
 - 2026-12-24T12:18Z I checked T1433 across all 132 processes. The 32 MiB trial included the index. Both approaches retained 31 column pictures after rereading both lists. The priority matters when returning straight to Columns or Large Icons. See T939 and spec 16.
+- 2026-12-26T11:53Z Kit's part (T642) is on main at da943d46f, so the icon, the thumbnail and the selection's edge no longer wait.
+  - The interfaces are those of 4715f1182: picture on the column, onRowsInView on the table, decodedImage. The picture's corner and thin line, and the accent selection while the table has the focus, come by themselves.
+- 2026-12-26T14:19Z started: Kit T642 and T767 are on main. Connect the existing queue to the visible rows at 16 points and check replacement, fallback and invalidation.
+- 2026-12-26T14:20Z unblocked: The table can display the thumbnail beside each visible name. Preserve the original comparison while integrating on the current Kit version.

@@ -10,7 +10,8 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
 | Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | [First setup](#first-setup) hands off to personal choices at first sign-in (D528). |
 | Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
-| Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
+| Cosmos | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Browser built on the framework’s web view for this OS, macOS and Windows (D69, D544). |
+| Apple ecosystem support | A separate download alongside Cosmos (D544). | Product name and supported platforms remain open. |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
 | Photos | "Support for multiple libraries. Each library can have a different adapter for sync. Non destructive edits." | |
@@ -18,14 +19,14 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Word processor | Create and edit formatted documents. | [D537](../decisions/D537-productivity-suite.md). DOCX is a candidate (Q536). |
 | Spreadsheet editor | Create and edit workbooks. | [D537](../decisions/D537-productivity-suite.md). XLSX is a candidate (Q536). |
 | Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
-| Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
+| [Video player](#video-player) | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
 | Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
 | Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
 | Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
-| App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
+| Store (working title) | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:
 
@@ -39,6 +40,10 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Standalone apps
+
+[Publish Cosmos and Apple ecosystem support separately](../decisions/D544-standalone-apps.md). Each will have its own [download page](39-website.md#6-standalone-app-sub-sites-decided-2026-12-26) in the same family as the main site (T1663). Kit is researching the shared web view (T1656). Separate engine updates on Linux remain a proposal (T1662).
+
 ## Productivity suite
 
 **Decided in [D537](../decisions/D537-productivity-suite.md) (T1635).** Plan three first-party editors covering the roles of Pages, Numbers and Keynote in iWork. The names, release order and feature scope are open.
@@ -46,6 +51,14 @@ Across the apps:
 **Open in [Q536](open-questions.md) (T1636).** The owner suggested DOCX for documents, XLSX for workbooks and PPTX for presentations. Compare using each format directly with importing and exporting it. A file that looks right on opening can still lose content when saved.
 
 Try a small edit, save, then reopen the result in both the new editor and the originating application. Check whether pagination and tables survive in a document, formulas across sheets still calculate, and slide layouts and speaker notes remain intact. Include an edit away from an unsupported feature to see whether it survives untouched.
+
+## Video player
+
+**Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
+
+**Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
+
+Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
 ## First setup
 
@@ -80,6 +93,8 @@ Keep the resource readings read-only (D523). The desktop checks the original lau
 [Defer a second recovery file](../decisions/D543-notes-defer-recovery-file.md) (T977). If the SQLite write fails, keep the unsaved text available for retry and warn before an ordinary close. A forced exit can still lose those edits.
 
 ## Browsing the Store
+
+Store is a working title. The owner ruled out “App Store” and asked to compare the names in use on other systems ([Q537](open-questions.md), T1667).
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
 
@@ -124,7 +139,11 @@ If the system cannot read its bundled apps, keep showing the apps it found in th
 
 Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
 
-[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The service handoff and precise idle timing remain open (Q165).
+[Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
+
+The system can turn its automatic update into a manual one with the same job ID. `UpdateAll` takes no ID. The displayed group may finish before the request arrives. Recheck the group at the press and compare the returned ID before offering Cancel. A different job is a separate update. Offer to restart an open app when the current installed list reports `restart` for that app.
+
+An app can close while its Store page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
 ## Storage in Settings
 

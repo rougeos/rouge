@@ -73,9 +73,9 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
   const peer = [];
   const jobs = storeJobs(call);
   const readers = Array.from({ length: readerCount }, () => []);
-  function Reader({ log, cancel, updateAll }) {
+  function Reader({ log, cancel, updateAll, updateNow }) {
     const reading = useStoreJobs(jobs);
-    useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel, updateAll }); });
+    useLayoutEffect(() => { log.push({ snapshot: reading.snapshot, cancel, updateAll, updateNow }); });
     return null;
   }
   let firstLayout;
@@ -95,7 +95,9 @@ async function session(t, useController = useAppAccess, readerCount = 0) {
         firstLayout = undefined;
       });
       if (firstLayout) return createElement(Child, { owner, press: firstLayout.child });
-      return selection && readers.map((log, key) => createElement(Reader, { key, log, cancel: owner.cancel, updateAll: owner.updateAll }));
+      return selection && readers.map((log, key) => createElement(Reader, {
+        key, log, cancel: owner.cancel, updateAll: owner.updateAll, updateNow: owner.updateNow,
+      }));
     } else views.push(useController(selection, call, call));
     return null;
   }
@@ -311,15 +313,15 @@ const source = { name: "store", title: "Store", ours: true, state: "on", branch:
   catalogue: { path: "/generated/apps", asked: 50 } };
 const active = { id, source: "previous", commit: "old", place: "account", disk: 425,
   in_image: true, running: true, update_missing: "unknown-source" };
-const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured" };
+const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured", open_mark: "one" };
 const page = { id, offer };
 const offline = { kind: "failed", error: "io.rouge.Apps.Offline", parameters: {} };
 
-const available = { apps: [], image_apps: "known", sources: [source, { ...source, name: "second" }] };
+const available = { apps: [], image_apps: "known", sources: [source, { ...source, name: "second" }], open_mark: "one" };
 const offered = { ...listing, can: "yes" };
 const selectedJob = { id, source: "store", kind: "install", job: "ours", by: "person", step: "waiting" };
 const completed = { ...selectedJob, step: "done", changed: true, restart: false };
-const snapshot = (...jobs) => ({ jobs, updates: "on" });
+const snapshot = (...jobs) => ({ jobs, updates: "on", open_mark: "one" });
 
 async function installing(t, readerCount) {
   const s = await session(t, useStoreActions, readerCount);
@@ -2599,8 +2601,8 @@ function catalogSession(t) {
     });
     return promise.finally(() => { active--; });
   }
-  function Probe({ store, architecture, reader, locale }) {
-    views.push(useStoreCatalogs(store, architecture, reader, locale));
+  function Probe({ store, architecture, reader, locale, query }) {
+    views.push(useStoreCatalogs(store, architecture, reader, locale, query));
     return null;
   }
   let root;
@@ -2612,9 +2614,9 @@ function catalogSession(t) {
   return {
     calls,
     get current() { return views.at(-1); },
-    async show(store, architecture = "x86_64", reader = read, locale = "fr") {
+    async show(store, architecture = "x86_64", reader = read, locale = "fr", query = "") {
       const before = views.length;
-      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale }));
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader, locale, query }));
       await act(() => { if (root) root.update(tree); else root = create(tree); });
       return views[before];
     },
@@ -2701,6 +2703,96 @@ test("a new language prepares all search keys again without changing an earlier 
   assert.deepEqual(matches(partial, "isparta"), ["second"]);
   assert.deepEqual(matches(first, "ısparta"), []);
 });
+
+test("a held search result follows the exact listing across a same-ID reorder and leaves the build to Look", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  await s.calls[0].answer(available);
+  const show = () => c.show(s.current, "x86_64", undefined, "en", "paint");
+  await show();
+  await c.calls[1].answer([entry("stable", "paint"), entry("beta", "preview")]);
+  const { matches, selectionFor } = c.current;
+  const [row] = matches;
+  assert.equal(selectionFor({ ...row }), undefined);
+  await c.calls[0].answer([entry("stable", "paint")]);
+  assert.deepEqual(c.current.matches.map(item => item.source), ["store", "second"]);
+  assert.deepEqual(matches, [row]);
+  assert.equal(c.current.matches[1], row);
+  const selected = selectionFor(row);
+  assert.deepEqual(selected, { id, offer: { source: "second" } });
+  const published = c.current.matches;
+  await s.select(selected);
+  assert.deepEqual(s.calls[1].parameters, { id, source: "second" });
+  await s.calls[1].answer({ ...listing, source: "second" });
+  await show();
+  assert.equal(c.current.matches, published);
+  assert.equal(c.current.pageCatalog.offeredFor(s.current).description, "preview");
+  assert.equal(selectionFor(row), undefined);
+});
+
+test("a search action expires across query, language and reader changes, and on close", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  await s.calls[0].answer({ apps: [], sources: [source] });
+  const show = (query, locale = "en", reader) => c.show(s.current, "x86_64", reader, locale, query);
+  const entries = [entry("stable", "paint")];
+  await show("paint");
+  await c.calls[0].answer(entries);
+  const { matches: [row], selectionFor } = c.current;
+  const choice = { id, offer: { source: "store" } };
+  assert.deepEqual(selectionFor(row), choice);
+  await show("audio");
+  assert.deepEqual(c.current.matches, []);
+  assert.equal(selectionFor(row), undefined);
+  assert.equal(c.current.selectionFor(row), undefined);
+  await show("");
+  const cleared = c.current.selectionFor;
+  assert.deepEqual(cleared(row), choice);
+  await show("paint");
+  assert.equal(selectionFor(row), undefined);
+  assert.equal(cleared(row), undefined);
+  const restored = c.current.selectionFor;
+  assert.deepEqual(restored(row), choice);
+  assert.equal(c.calls.length, 1);
+  await show("paint", "fr");
+  assert.equal(restored(row), undefined);
+  await c.calls[1].answer(entries);
+  const translated = c.current;
+  assert.equal(translated.selectionFor(row), undefined);
+  assert.deepEqual(translated.selectionFor(translated.matches[0]), choice);
+  await show("paint", "fr", async () => entries);
+  assert.equal(translated.selectionFor(translated.matches[0]), undefined);
+  assert.equal(c.current.selectionFor(translated.matches[0]), undefined);
+  const latest = c.current;
+  assert.deepEqual(latest.selectionFor(latest.matches[0]), choice);
+  await c.close();
+  assert.equal(latest.selectionFor(latest.matches[0]), undefined);
+});
+
+for (const action of ["reload", "refresh"]) {
+  test(`a ${action} retires a search press before rendering the stale inventory`, async t => {
+    const s = await session(t, useStoreInventory);
+    const c = catalogSession(t);
+    await s.calls[0].answer({ apps: [], sources: [source] });
+    await c.show(s.current);
+    await c.calls[0].answer([entry("stable", "paint")]);
+    const { matches: [row], selectionFor } = c.current;
+    assert.deepEqual(selectionFor(row), { id, offer: { source: "store" } });
+    await act(() => {
+      if (action === "refresh") s.current.refresh("store");
+      else s.current.reload();
+      assert.equal(selectionFor(row), undefined);
+    });
+    await c.show(s.current);
+    assert.deepEqual(c.current.matches, []);
+    if (action === "refresh") await s.calls[1].answer({ step: "done", changed: true });
+    await s.calls.at(-1).answer({ apps: [], sources: [{ ...source, state: "off" }] });
+    await c.show(s.current);
+    assert.equal(selectionFor(row), undefined);
+    assert.equal(c.current.selectionFor(row), undefined);
+    assert.deepEqual(c.current.matches, []);
+  });
+}
 
 test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
   const s = await session(t, useStoreInventory);
@@ -2965,7 +3057,7 @@ for (const first of ["receipt", "completion"]) {
   });
 }
 
-test("T1337 a current automatic sweep is passive, an unrelated job is independent", async t => {
+test("T1337 an automatic sweep waits for an explicit press, an unrelated job is independent", async t => {
   const s = await updates(t);
   const [, watch] = s.calls;
   const stale = s.current.updateAll;
@@ -3129,4 +3221,181 @@ test("T1337 a failed sweep refreshes once without changing the automatic update 
   assert.equal(s.current.cancel, undefined);
   assert.equal(s.readers[1].at(-1).snapshot.value.updates.value, "off");
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "List"]);
+});
+
+const automaticGroup = { ...group, by: "itself" };
+
+for (const first of ["receipt", "watch"]) {
+  test(`T1338 Update Now claims the same group only after both answers, ${first} first`, async t => {
+    const s = await updates(t);
+    const watch = s.calls[1];
+    const [a, b] = s.readers;
+    await watch.progress(snapshot(automaticGroup, part));
+    const press = a.at(-1).updateNow;
+    assert.equal(typeof press, "function");
+    assert.equal(s.current.updateAll, undefined);
+    await act(() => { press(); b.at(-1).updateNow(); });
+    const send = s.calls.at(-1);
+    assert.equal(send.method, "UpdateAll");
+    assert.deepEqual(send.parameters, {});
+    assert.equal(s.current.updateNow, undefined);
+    if (first === "receipt") await send.answer({ job: group.job });
+    else await watch.progress(snapshot(group, part));
+    assert.equal(s.current.job, undefined);
+    assert.equal(s.current.cancel, undefined);
+    if (first === "watch") await send.answer({ job: group.job });
+    else await watch.progress(snapshot(group, part));
+    assert.equal(s.current.job.job, automaticGroup.job);
+    assert.equal(s.current.job.by, "person");
+    const staleCancel = s.current.cancel;
+    assert.equal(typeof staleCancel, "function");
+    await watch.progress(snapshot(group, { ...group, job: "another" }));
+    assert.equal(s.current.cancel, undefined);
+    await act(() => {
+      watch.deliver(snapshot({ ...group, step: "downloading", percent: 90 }, part));
+      staleCancel();
+      press();
+    });
+    await act(() => { a.at(-1).cancel(); b.at(-1).cancel(); });
+    const cancel = s.calls.at(-1);
+    assert.equal(cancel.method, "Cancel");
+    assert.deepEqual(cancel.parameters, { job: group.job });
+    await cancel.answer({});
+    assert.equal(s.current.request.isPending, true);
+    await watch.progress(snapshot({ ...group, step: "cancelled" }));
+    assert.equal(s.current.request.isPending, false);
+    assert.equal(s.current.job.step, "cancelled");
+    assert.equal(typeof s.current.updateAll, "function");
+    assert.equal(s.current.updateNow, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Cancel", "List"]);
+  });
+}
+
+test("T1338 Update Now refuses stale, solo, ambiguous and replaced jobs, even before render", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  const solo = { ...selectedJob, kind: "update", by: "itself" };
+  const other = { ...automaticGroup, job: "next" };
+  for (const rows of [
+    [solo], [group], [automaticGroup, other], [automaticGroup, { ...solo, job: group.job }],
+    [{ ...automaticGroup, id_missing: "shared" }], [{ ...automaticGroup, step: "future" }],
+    [{ ...automaticGroup, step: "installing" }], [{ ...automaticGroup, job: "" }],
+  ]) {
+    await watch.progress(snapshot(...rows));
+    assert.equal(s.current.updateNow, undefined);
+    assert.equal(s.current.cancel, undefined);
+  }
+  await watch.progress(snapshot({ ...automaticGroup, step: "preparing" }));
+  const old = s.current.updateNow;
+  assert.equal(typeof old, "function");
+  await act(() => { watch.deliver(snapshot(other)); old(); });
+  const next = s.current.updateNow;
+  await watch.progress(snapshot(automaticGroup));
+  await act(() => { old(); next(); });
+  const prior = s.current.updateNow;
+  await act(s.current.store.rereadLocal);
+  await s.calls.at(-1).answer(available);
+  await act(prior);
+  const current = s.current.updateNow;
+  await act(() => {
+    watch.deliver(snapshot({ ...automaticGroup, step: "cancelled" }));
+    current();
+  });
+  assert.equal(s.current.updateNow, undefined);
+  assert.equal(s.current.request, undefined);
+  await s.unmount();
+  await act(current);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "List"]);
+});
+
+for (const receipt of ["lost", "replacement"]) {
+  test(`T1338 ${receipt} receipt grants no ownership, cancellation or automatic repeat`, async t => {
+    const s = await updates(t);
+    const watch = s.calls[1];
+    await watch.progress(snapshot({ ...automaticGroup, step: "downloading", percent: 20 }));
+    const press = s.current.updateNow;
+    assert.equal(typeof press, "function");
+    await act(press);
+    const send = s.calls.at(-1);
+    const observed = receipt === "lost" ? group : { ...group, job: "another" };
+    await watch.progress(snapshot(observed));
+    if (receipt === "lost") await send.finish({ kind: "unknown", reason: "closed" });
+    else await send.answer({ job: observed.job });
+    await act(press);
+    assert.equal(s.current.request.isPending, true);
+    assert.equal(s.current.request.automaticJob, group.job);
+    assert.equal(s.current.job, undefined);
+    assert.equal(s.current.cancel, undefined);
+    assert.equal(s.current.updateNow, undefined);
+    await watch.progress(snapshot({ ...observed, step: "cancelled" }));
+    await s.calls.findLast(c => c.method === "List").answer(currentList);
+    await s.calls.findLast(c => c.method === "Watch").answer(snapshot());
+    assert.equal(s.current.request.isPending, false);
+    assert.equal(s.current.job, undefined);
+    assert.equal(typeof s.current.updateAll, "function");
+    assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "List"]);
+  });
+}
+
+test("T1338 staging can finish before its receipt and only the reported result says to restart", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  await watch.progress(snapshot(automaticGroup));
+  assert.equal(typeof s.current.updateNow, "function");
+  await act(s.current.updateNow);
+  const send = s.calls.at(-1);
+  await watch.progress(snapshot({ ...groupDone, restart: true }, part));
+  assert.equal(s.current.job, undefined);
+  await send.answer({ job: group.job });
+  assert.equal(s.current.job.needsRestart, true);
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.cancel, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "List"]);
+});
+
+test("T1338 a refused takeover and reconnect never repeat the press or revive stale actions", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const s = await updates(t);
+  const watch = s.calls[1];
+  await watch.progress(snapshot(automaticGroup));
+  const first = s.current.updateNow;
+  assert.equal(typeof first, "function");
+  await act(first);
+  await s.calls.at(-1).finish({ kind: "failed", error: "com.rougeos.Apps.Busy", parameters: {} });
+  assert.equal(s.current.request.isPending, false);
+  assert.equal(s.current.job, undefined);
+  const retry = s.current.updateNow;
+  assert.equal(typeof retry, "function");
+  await watch.finish({ kind: "unknown", reason: "closed" });
+  assert.equal(s.current.updateNow, undefined);
+  await act(() => t.mock.timers.tick(1_000));
+  await s.calls.at(-1).progress(snapshot(automaticGroup));
+  await s.calls.at(-1).answer(available);
+  await act(() => { first(); retry(); });
+  assert.equal(typeof s.current.updateNow, "function");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "UpdateAll", "Watch", "List"]);
+});
+
+test("T1338 a mismatched receipt cannot leave a stale verification blocking the next press", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  await watch.progress(snapshot(automaticGroup));
+  await act(s.current.updateNow);
+  await s.calls.at(-1).answer({ job: "replacement" });
+  await watch.progress(snapshot({ ...groupDone, by: "itself" }));
+  const first = s.calls.findLast(c => c.method === "Watch");
+  assert.notEqual(first, watch);
+  const replacement = { ...group, job: "replacement" };
+  await act(() => {
+    watch.deliver(snapshot(groupDone, replacement));
+    watch.deliver(snapshot(groupDone, { ...groupDone, job: replacement.job }));
+  });
+  await s.calls.findLast(c => c.method === "List").answer(available);
+  await first.answer(snapshot(replacement));
+  await s.calls.findLast(c => c.method === "Watch").answer(snapshot());
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.current.request.isPending, false);
+  assert.ok(first.signal.aborted);
+  assert.equal(typeof s.current.updateAll, "function");
+  assert.equal(s.calls.filter(c => c.method === "UpdateAll").length, 1);
 });

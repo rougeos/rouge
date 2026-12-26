@@ -220,13 +220,14 @@ test("the same id can leave and return before the next render", async t => {
 
 const record = { ...unreadableImage.List.apps[0], id: alpha[0], installation: "first", others: [] };
 const account = (...apps) => ({
-  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known" }),
+  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known", open_mark: "one" }),
 });
 
 function inventory(receive = async () => "refused") {
   const reads = [];
   const sends = [];
   const removal = removalSession(
+    "keepOrDelete",
     signal => {
       const pending = Promise.withResolvers();
       reads.push({ ...pending, signal });
@@ -665,7 +666,7 @@ function service() {
   const removal = removalJobs(async (method, params) => {
     calls.push(method.method);
     if (method.method === "List") return state.inventory;
-    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on" }) };
+    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on", open_mark: "one" }) };
     assert.equal(method.method, "Remove");
     sends.push(params);
     return state.remove(params);
@@ -674,7 +675,7 @@ function service() {
     assert.equal(method.method, "Watch");
     assert.deepEqual(params, {});
     const { resolve, promise } = Promise.withResolvers();
-    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on" }));
+    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on", open_mark: "one" }));
     streams.push({ signal, publish, resolve });
     signal.addEventListener("abort", () => resolve(disconnected), { once: true });
     publish(...state.snapshot);
@@ -683,6 +684,29 @@ function service() {
   const ask = removal.select(record.id).request;
   return { removal, lifetime, calls, sends, streams, state, ask };
 }
+
+test("the sender determines the removal choices, including while the old build is running", async () => {
+  const { ask, calls, state, sends } = service();
+  const capable = inventory();
+  const request = capable.removal.select(record.id).request;
+  state.inventory = { kind: "notSent", reason: "noService" };
+  assert.equal(await ask(), undefined);
+  assert.equal(await capable.answer(request, state.inventory), undefined);
+  for (const running of [false, true]) {
+    const open = running ? [{ commit: "old", version: "1", date: 1, count: 1 }] : [];
+    state.inventory = account({ ...installed, running, open, restart: running });
+    const both = await capable.answer(request, state.inventory);
+    assert.equal(both.canDeleteData, true);
+    both.cancel();
+    const question = await ask();
+    assert.equal(question.defaultChoice, "keep");
+    assert.equal(question.canDeleteData, false);
+    assert.equal(await question.confirm(), "choose");
+    assert.equal(await question.confirm("delete"), "refused");
+  }
+  assert.deepEqual(calls, ["List", "List", "List"]);
+  assert.deepEqual(sends, []);
+});
 
 test("T1345 a confirmed removal follows the job and rereads inventory after Close", async t => {
   const db = await LiveDb.open(":memory:");

@@ -5,7 +5,8 @@ status: in-progress
 owner: t1614-visualizer
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T12:19Z
+updated: 2026-12-26T14:14Z
+blocked: Waiting: the helper's part (622a404ae) for kit-coordinator to land; the feed's 'away' for T1516 and T426; the bar's drawing for T555's look.
 parent: T555
 ---
 
@@ -39,3 +40,7 @@ The desktop's own helper program reads what the computer plays, turns it into a 
   - Job gh-51945217463 passed: levels 20 PASS, sound 28, sound-real 17, licences; 9 faults each turned its check red.
   - The capture asks a 1 s cycle: at 20 ms it cut the server's cycle from 2048 to 512 samples for every player.
   - Not done: the feed's away (waits for T1516 and T426), the bar's drawing (waits for T555's look), the bar's frame cost.
+- 2026-12-26T13:59Z blocked: Waiting: the helper's part (622a404ae) for kit-coordinator to land; the feed's 'away' for T1516 and T426; the bar's drawing for T555's look.
+- 2026-12-26T13:59Z Nothing running: step 2's helper part was reported to kit-coordinator and waits there.
+- 2026-12-26T14:14Z The helper's half is on main in 49a01ff0a: what the computer plays as a few numbers, some twenty times a second, only while something asks. The bar's half waits for the look (T555, with the owner).
+- 2026-12-26T14:14Z The helper's part is on main (the twenty-seventh build, 49a01ff0a). The bar's half still waits for T555's look; the feed's 'away' for T1516 and T426.

@@ -5,7 +5,9 @@ status: in-progress
 owner: t054-fallback
 area: os
 created: 2026-12-25
-updated: 2026-12-26T12:39Z
+updated: 2026-12-26T14:02Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T054
 ---
 
@@ -22,43 +24,28 @@ It is settled before the sign-in screen goes into the product image (T1306).
 
 ## Choice
 
-When a computer cannot start, may it show this screen?
+Is this the screen for a computer that cannot start, and which web address does it name for help?
 
-Rouge first tries by itself: three starts of the newest version, then three of the version before. That takes a few minutes. Only when nothing starts does it stop and show:
+The picture is build/t1540/pictures/cannot-start-1920x1080.png in the project's folder, with the other sizes and the installation's screen beside it. It is drawn by a small signed program that runs before the system. It is the screen you chose, with the pointer to help you asked for.
 
-This computer could not start.
+What changed since your answer:
+- The words are drawn in our own font, in the middle of the screen, and grow with it. On a 4K screen the first form was too small to read.
+- A square code for a phone's camera stands at the right. It opens the help address and hands over the code of the failure.
+- The code is said once, in the sentence about help, and no longer on a line of its own.
 
-It tried several times and then stopped to wait for you.
-Nothing has been deleted.
+When an installation is cut off, the same screen says: The installation did not finish. This computer has no system on it yet. Put the USB stick in and restart to install again.
 
-> Try again
-Try the earlier version
-Turn off
+What is missing is the address. It is built into the signed program, so it has to stay good for years: short, on a domain of ours, readable on a phone without scripts. The picture shows a stand-in, example.invalid.
 
-Choose with the arrow keys, then press Enter.
-This computer turns itself off in 5 minutes.
-
-Code A-1.20261224.2900
-
-It is the same screen when the system starts but the sign-in screen never appears, for instance with a broken graphics driver. Nobody is offered a text login or a command line there.
-
-It draws without the system or the graphics driver, so it is plain white text on black.
-
-I recommend the first. The code at the bottom is what a person can read to someone who helps.
-
-1. Yes, this screen with these words (Recommended)
-2. Yes, but shorter: the first line, the three choices, and when it turns off
-3. Yes, and offer a text sign-in when only the sign-in screen is broken
+1. The screen is right; the address is /help on the project's own domain, which I name here
+2. The screen is right; I choose the address later
+3. I want something changed
 
 Lean: 1
 
-## Answer
-
-- 2026-12-26T11:29Z option 1: Yes, this screen with these words (Recommended); Let's also provide some pointers to get help from us.
-
 ## Done when
 
-- [ ] A design with the words on each screen, short enough for the owner to judge in a minute
+- [x] A design with the words on each screen, short enough for the owner to judge in a minute
 - [ ] For each moment: what draws the screen, what it depends on, and how it is reached on purpose in a test
 - [x] The owner's answer on the words and the choices is recorded
 
@@ -87,3 +74,13 @@ Lean: 1
   - The second part, counting the failed starts, waits for T054's first stage on main.
 - 2026-12-26T12:08Z part 1 built: one C file with clang and lld-link from freedesktop-sdk, 9.7 KB, QR code made when shown; tests C1 to C6 pass in QEMU on both architectures; main's image jobs are done, so it may be pushed
 - 2026-12-26T12:39Z part 1 pushed to base/cannot-start (be0b2fbcb), run 51948918845; pictures of both screens kept; seen in QEMU only
+- 2026-12-26T13:03Z run 51948918845 green: both images, aarch64 lint, C1 to C6 under Secure Boot (2 min), unsigned program refused; not a full run; waits for the outside readings and the owner's look at the help words
+- 2026-12-26T13:04Z The first part works and is signed; its selective run 51948918845 is green, also under Secure Boot. The coordinator looked at the pictures: the firmware's own letters are too small to read on a 4K screen and sit in a corner.
+  - Before the owner sees it, the program draws its own letters, in one block in the middle, sized by the screen's height.
+  - Still needed from the owner: the web address for help, and a look at the screen.
+- 2026-12-26T13:05Z part 1, the look: the coordinator asks for our own letters in the desktop's font, sized by screen height; rework started on base/cannot-start
+- 2026-12-26T13:56Z the new look is on base/cannot-start (0efb0077e), run 51954644507 green: own letters in the desktop's font, sized by screen height, pictures at five sizes; plain text without graphics; waits for the coordinator's and the owner's look
+- 2026-12-26T14:01Z asked: Is this the screen for a computer that cannot start, and which web address does it name for help? The preview shows it as it is drawn today, by a small signed program that runs before the system. It is the screen you chose, with the pointer to help you asked for. What changed since your answer: - The words are drawn in our own font, in the middle of the screen, and grow with it. On a 4K screen the first form was too small to read. - A square code for a phone's camera stands at the right. It opens the help address and hands over the code of the failure. - The code is said once, in the sentence about help, and no longer on a line of its own. When an installation is cut off, the same screen says: The installation did not finish. This computer has no system on it yet. Put the USB stick in and restart to install again. What is missing is the address. It is built into the signed program, so it has to stay good for years: short, on a domain of ours, readable on a phone without scripts. The picture shows a stand-in, example.invalid. (1: The screen is right; the address is /help on the project's own domain, which I name here; 2: The screen is right; I choose the address later; 3: I want something changed)
+- 2026-12-26T14:01Z checked: A design with the words on each screen, short enough for the owner to judge in a minute
+- 2026-12-26T14:02Z reworded: Is this the screen for a computer that cannot start, and which web address does it name for help? The picture is build/t1540/pictures/cannot-start-1920x1080.png in the project's folder, with the other sizes and the installation's screen beside it. It is drawn by a small signed program that runs before the system. It is the screen you chose, with the pointer to help you asked for. What changed since your answer: - The words are drawn in our own font, in the middle of the screen, and grow with it. On a 4K screen the first form was too small to read. - A square code for a phone's camera stands at the right. It opens the help address and hands over the code of the failure. - The code is said once, in the sentence about help, and no longer on a line of its own. When an installation is cut off, the same screen says: The installation did not finish. This computer has no system on it yet. Put the USB stick in and restart to install again. What is missing is the address. It is built into the signed program, so it has to stay good for years: short, on a domain of ours, readable on a phone without scripts. The picture shows a stand-in, example.invalid. (1: The screen is right; the address is /help on the project's own domain, which I name here; 2: The screen is right; I choose the address later; 3: I want something changed)
+- 2026-12-26T14:02Z The new look is built and signed (0efb0077e, run 51954644507 green, C1 to C6 with it). The coordinator has looked at it in three sizes and shown it to the owner. A full run comes before the merge.

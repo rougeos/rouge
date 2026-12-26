@@ -33,6 +33,7 @@ rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
 rouge-x11                person   services/x11/x11.bst
+rouge-secrets            person   services/secrets/secrets.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
@@ -41,19 +42,26 @@ rouge-x11                person   services/x11/x11.bst
 # cannot fall behind.
 reserved rouge-accounts
 reserved rouge-apple
+reserved rouge-boot
 reserved rouge-compositor
+reserved rouge-computer
 reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
+reserved rouge-esp-pieces
 reserved rouge-flatpak-remotes
+reserved rouge-gpu-cdi
 reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
 reserved rouge-machine
 reserved rouge-marker
+reserved rouge-memory
+reserved rouge-metadata-room
 reserved rouge-mtest
+reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin
