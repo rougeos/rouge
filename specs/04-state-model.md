@@ -491,7 +491,7 @@ What none of these stop: an app with network access reading documents and sendin
 2. Delete `~/apps/org.example.App/`: the app's record and data.
 3. `flatpak uninstall org.example.App`, then `flatpak uninstall --unused`, in the user's installation: code, override, exports, and runtimes no other app of this user needs.
 4. `flatpak permission-reset org.example.App` against the user's permission store: portal grants and document-portal entries.
-5. Delete the desktop's files keyed by the app ID: `~/config/xdg/config/autostart/org.example.App.desktop` (Background portal), `~/config/xdg/data/applications/org.example.App*` (DynamicLauncher), notification and default-app entries in `~/config/desktop/`.
+5. Delete the desktop's files keyed by the app ID: `~/config/xdg/config/autostart/org.example.App.desktop` (Background portal), `~/config/xdg/data/applications/org.example.App*` (DynamicLauncher), default-app entries in `~/config/desktop/`. Its notifications go too, also when the app is removed and its data kept (T770). They lie in `~/config/cache/desktop/notices.db`, which only the desktop's program opens, so that program deletes them as the app goes. If the person is not signed in then, it compares with the installed apps at their next sign-in ([the page](../kit/docs/proposals/notifications-and-controls.md), section 6; not built yet, T1599).
 6. Files the app wrote into `~/user` stay.
 
 If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-app-model.md) section 4.2).
