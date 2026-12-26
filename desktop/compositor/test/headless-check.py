@@ -25168,7 +25168,7 @@ STEP_SECONDS = {
     "materials": (38, 38),
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
-    "card_times": (14, 42),
+    "card_times": (5, 60),
     "blur_look": (0, 120),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.

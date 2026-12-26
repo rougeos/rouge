@@ -375,13 +375,13 @@ pub fn frame_end(r: &mut GlesRenderer, t: &CardTimes, drawn: bool) {
     let mut s = t.0.borrow_mut();
     let cpu = thread_cpu_ms() - s.cpu_began;
     let now = s.now.take();
-    if let Some(traces) = &mut s.traces {
-        if let Some(mut pass) = traces.now.take().filter(|_| drawn) {
-            let after = usage();
-            pass.usage = std::array::from_fn(|k| after[k] - pass.began[k]);
-            pass.cores.1 = core();
-            traces.ended = Some(pass);
-        }
+    if let Some(traces) = &mut s.traces
+        && let Some(mut pass) = traces.now.take().filter(|_| drawn)
+    {
+        let after = usage();
+        pass.usage = std::array::from_fn(|k| after[k] - pass.began[k]);
+        pass.cores.1 = core();
+        traces.ended = Some(pass);
     }
     if !drawn {
         s.free.extend(now.into_iter().flat_map(|f| f.queries).map(|(_, id)| id));
