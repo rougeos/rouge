@@ -31,7 +31,7 @@ from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 FAKES = os.path.join(KIT, "system", "target", "release")
 SCREEN_WIDTH, BAR_HEIGHT, COLUMN, SURFACE, CARD = 1200, 28, 392, 384, 360
-ESC, TAB, DOWN, DELETE = 1, 15, 108, 111
+ESC, TAB, DOWN, DELETE, KEY_A, KEY_B = 1, 15, 108, 111, 30, 48
 FILES = "org.example.Files"
 START = "0123456789abcdef0123456789abcdef"
 
@@ -184,6 +184,10 @@ class Notices:
                 return True
         return False
 
+    def field(self):
+        """The window's text field."""
+        return next((node for node in walk(self.opened[0].inspect.tree()) if node.get("id") == "sh-field"), {})
+
     def stop(self):
         for w in self.opened:
             w.stop()
@@ -208,6 +212,13 @@ def checks(n):
     if not (ready and is_maximized):
         return
     had = d.focused()
+    # Something typed in the window's field before there is a banner, and more while one stands.
+    window_at = n.windows()[0]
+    x, y, w, h = n.field()["bounds"]
+    n.click(round(window_at["x"] + x + w / 2), round(window_at["y"] + y + h / 2))
+    time.sleep(0.3)
+    d.key(KEY_A)
+    typed_before = wait_for(lambda: n.field().get("value") == "a", 3)
 
     n.quits(FILES, START)
     banner = n.comes("appQuit")
@@ -217,7 +228,10 @@ def checks(n):
           {"banner": banner})
     check("notices.the-banners-place", bool(rect) and rect[0] + rect[2] == SCREEN_WIDTH - 8 and rect[1] == BAR_HEIGHT + 8 and rect[2] == CARD,
           {"rect": rect})
-    check("notices.the-keyboard-stays", d.focused() == had, {"focused": d.focused(), "was": had})
+    d.key(KEY_B)
+    typed = wait_for(lambda: n.field().get("value") == "ab", 3)
+    check("notices.the-keyboard-stays", bool(typed_before and typed) and d.focused() == had,
+          {"field": n.field().get("value"), "focused": d.focused(), "was": had})
     n.keep("banner-app-quit")
 
     # A double press on the window's title bar, beside the card and inside the banners' surface:
@@ -314,12 +328,15 @@ def checks(n):
     os.kill(pid, signal.SIGKILL)
     restarted = wait_for(lambda: d.pid() != pid and d.node("menu-bar-clock"), 30, 0.2)
     time.sleep(2)
-    check("notices.a-program-started-again-tells-nothing-twice", bool(restarted) and not n.banners(), {"restarted": bool(restarted), "banners": [b["id"] for b in n.banners()]})
+    # Do Not Disturb holds a banner back here, so a notice told again shows as one not seen.
+    said = json.dumps(d.node("menu-bar-clock"))
+    check("notices.a-program-started-again-tells-nothing-twice", bool(restarted) and not n.banners() and "new notifications" not in said,
+          {"restarted": bool(restarted), "banners": [b["id"] for b in n.banners()], "clock": said})
     n.open_column()
     after = sorted(r["id"] for r in n.listed())
     check("notices.the-rows-hold", after == before and len(after) > 0, {"before": before, "after": after})
     state = json.dumps(d.node("control-center-do-not-disturb"))
-    check("notices.do-not-disturb-holds", "Do Not Disturb, On" in state or "selected" in state or "pressed" in state or "checked" in state, {"tile": state})
+    check("notices.do-not-disturb-holds", "Do Not Disturb, On" in state, {"tile": state})
 
     # Open Again starts the app, and its notice goes.
     n.close_column()
