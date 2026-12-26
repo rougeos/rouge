@@ -1,9 +1,11 @@
 """Real Files windows in headless sway. Only the in-process open request is test-driven."""
+import contextlib
 from contextlib import closing
 import json
 import math
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 from unittest.mock import patch
@@ -27,11 +29,17 @@ ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
 def opened(root, *, full=False):
+    """The saved windows, from a copy: the app keeps the database itself for its own process. The log is
+    copied first, so that what goes from it into the database meanwhile is in one of the two at least."""
     db = root / "apps" / ID / "data/windows.sqlite"
-    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as connection:
-        records = connection.execute(
-            "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
-        return records if full else [record[:3] for record in records]
+    with tempfile.TemporaryDirectory() as into:
+        with contextlib.suppress(FileNotFoundError):
+            shutil.copy(f"{db}-wal", into)
+        shutil.copy(db, into)
+        with closing(sqlite3.connect(Path(into) / db.name)) as connection:
+            records = connection.execute(
+                "select window_key, path, selected, direction from open_windows order by rowid").fetchall()
+    return records if full else [record[:3] for record in records]
 
 
 def usage(pid, home):

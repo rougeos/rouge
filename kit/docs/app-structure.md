@@ -398,6 +398,22 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## The app's database
+
+`await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
+threads. The ordinary way keeps a second file beside the database in shared memory, and when the disk is
+full the first write to it ends the whole app (T1694). Opened like this there is no such file, and the
+write throws "database or disk is full", which the app shows as it shows any write that failed.
+
+- **Another process is refused** with "database is locked". A new start of the app waits up to five
+  seconds for the last one, which may still be ending. A database that another process has to open says so:
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+- **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
+  file, the system takes away the lock that keeps other processes out, without a word, and two writers can
+  then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
+- A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
+  the copy, as `apps/files/test/reopen.py` does.
+
 ## Work under way
 
 An app says that it is doing something a quit would cut short, and the person is asked before the
@@ -1076,10 +1092,11 @@ type Launch =
   one token under two names, as toolkits differ in which they read (T1296). `startApp`, `openFile`,
   `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
-  second start starts a second process.
+  second start starts a second process, which cannot open the app's database while the first has it.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
   that owns no name and serves nothing, for development and the test harness only (which sets
-  `KIT_NEW_INSTANCE=test`); the two share the app's database (D501) at the developer's risk. It is
+  `KIT_NEW_INSTANCE=test`). It needs a home of its own if the app has a database: the first process has
+  that of the app's own home to itself ([above](#the-apps-database)). It is
   refused for an app that runs without a window, but in dev mode or under the harness.
 
 The template: the root opens its window on a launch, and hands what to show to its controller.
