@@ -32,8 +32,8 @@ const TABLE: &[(&str, Rule)] = &[
     // The owner, T511: every app may ask to come forward, and only the
     // person's last press lets it (activation.rs).
     ("xdg_activation_v1", All),
-    // Asked back by the owner (T609): what is copied is to be given at a
-    // paste only, a task of its own.
+    // The owner, T781: every app is told that something is copied, and what it
+    // is only right after the person's press in it (pasted.rs).
     ("wl_data_device_manager", All),
     // The owner, T609. (What is only selected is given to nobody: there is
     // no primary selection here.)
