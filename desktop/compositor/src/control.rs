@@ -1101,7 +1101,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (Err(e), _) | (_, Err(e)) => json!({"ok": false, "error": e}),
             }
         }
-        Request::Frames => json!({"ok": true, "frames": state.screens[state.main_screen()].frames, "uptime_ms": state.ms_since_start()}),
+        Request::Frames => json!({"ok": true, "frames": state.screens[state.main_screen()].frames, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
         Request::FrameCost { mode, age } => state.frame_cost(mode.as_deref(), age),
         Request::TestClick { .. } | Request::TestButton { .. } | Request::TestDrag { .. } | Request::TestMotion { .. } | Request::TestKey { .. } | Request::Close { .. } | Request::TestPiece { .. }
             | Request::TestScroll { .. }

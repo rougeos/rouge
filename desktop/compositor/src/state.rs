@@ -52,7 +52,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_children, get_parent, get_role, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, add_pre_commit_hook, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -374,6 +374,8 @@ pub struct Comp {
     pub glide_of: crate::glide::GlideOf,
     /// Which toolkit each client draws with (toolkit.rs).
     pub toolkits: crate::toolkit::Reads,
+    /// Commits that wait for their pictures (ready.rs).
+    pub held: crate::ready::Held,
     /// The touchpad's hold or pinch in progress, as sent to clients (scroll.rs).
     pub holds: crate::scroll::Holds,
     /// The touchpads' settings and the touchpads the input library has
@@ -513,6 +515,7 @@ impl Comp {
             socket_name,
             dh,
             toolkits: crate::toolkit::Reads::new(&handle),
+            held: Default::default(),
             handle,
             loop_signal,
             // Room for nobody until main says the limit.
@@ -2478,7 +2481,7 @@ fn size_left(w: &Window) {
         return;
     };
     let now = w.geometry().size;
-    if now != given && (d.fit.is_some() || resizing || crate::mode::outstanding(tl) > 0) {
+    if now != given && (d.fit.is_some() || resizing || crate::mode::outstanding(tl) > 0 || crate::mode::is_ack_waiting(tl)) {
         return;
     }
     if now != given && d.taken.is_some_and(|(size, answer)| size == given && answer != now) {
@@ -2597,6 +2600,7 @@ impl CompositorHandler for Comp {
     /// so that its first buffer can be drawn at it.
     fn new_surface(&mut self, surface: &WlSurface) {
         self.tell_scale_one(surface);
+        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| state.hold_unfinished(surface));
     }
 
     /// A surface's parents are walked by the compositor, at most
@@ -2647,7 +2651,9 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
-                if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+                if let Some(d) = window.user_data().get::<RefCell<WinData>>()
+                    && !window.toplevel().is_some_and(crate::mode::is_ack_waiting)
+                {
                     d.borrow_mut().drawing = None;
                 }
                 self.shape_commit(&window);
