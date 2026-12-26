@@ -18,7 +18,7 @@ pub enum How {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
     SignOut,
-    Stop { how: How, even_with_others: bool },
+    Stop(How),
 }
 
 /// A `T` written as an object and as nothing else: serde's derived readers
@@ -46,27 +46,24 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 #[serde(deny_unknown_fields)]
 struct Raw {
     method: String,
-    #[serde(default)]
-    parameters: Object<Parameters>,
+    #[serde(default, rename = "parameters")]
+    _parameters: Object<Parameters>,
     #[serde(default)]
     more: bool,
 }
 
+/// No call has any.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct Parameters {
-    #[serde(rename = "evenWithOthers")]
-    even_with_others: Option<bool>,
-}
+struct Parameters {}
 
 /// The call in `b`, or the answer to what is not one.
 pub fn parse(b: &[u8]) -> Result<Call, Answer> {
     let Object(raw) = serde_json::from_slice::<Object<Raw>>(b).map_err(|_| Answer::BadRequest {})?;
-    let call = match (raw.method.as_str(), raw.parameters.0.even_with_others) {
-        ("com.rougeos.Leave.SignOut", None) => Call::SignOut,
-        ("com.rougeos.Leave.Restart", Some(even_with_others)) => Call::Stop { how: How::Restart, even_with_others },
-        ("com.rougeos.Leave.ShutDown", Some(even_with_others)) => Call::Stop { how: How::ShutDown, even_with_others },
-        ("com.rougeos.Leave.SignOut" | "com.rougeos.Leave.Restart" | "com.rougeos.Leave.ShutDown", _) => return Err(Answer::BadRequest {}),
+    let call = match raw.method.as_str() {
+        "com.rougeos.Leave.SignOut" => Call::SignOut,
+        "com.rougeos.Leave.Restart" => Call::Stop(How::Restart),
+        "com.rougeos.Leave.ShutDown" => Call::Stop(How::ShutDown),
         _ => return Err(Answer::NoSuchMethod {}),
     };
     // There can be a second reply, and Varlink sends one only to a caller
@@ -74,18 +71,12 @@ pub fn parse(b: &[u8]) -> Result<Call, Answer> {
     if raw.more { Ok(call) } else { Err(Answer::ExpectedMore {}) }
 }
 
-/// What keeps the computer from stopping: who holds it and why, in their own
+/// What the system has to finish first: which program and why, in its own
 /// words, cleaned (`rule::clean`).
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub who: String,
     pub why: String,
-}
-
-#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
-pub struct Person {
-    pub name: String,
-    pub lines: Vec<Line>,
 }
 
 /// Why it did not work. The desktop has the words; the journal has the cause.
@@ -107,8 +98,10 @@ pub enum Reason {
     NotYet,
 }
 
-/// The one reply after which the call stays open.
-pub const BEGUN: &[u8] = br#"{"parameters":{},"continues":true}"#;
+/// The one reply after which the call stays open. It names its state, so that
+/// another one can be added before it: a caller covers the screen at `begun`
+/// and at nothing else.
+pub const BEGUN: &[u8] = br#"{"parameters":{"state":"begun"},"continues":true}"#;
 
 /// The last reply. When all goes well there is none: the caller ends with
 /// its session.
@@ -117,9 +110,12 @@ pub const BEGUN: &[u8] = br#"{"parameters":{},"continues":true}"#;
 pub enum Answer {
     #[serde(rename = "com.rougeos.Leave.Held")]
     Held { lines: Vec<Line> },
-    #[serde(rename = "com.rougeos.Leave.OthersSignedIn")]
-    OthersSignedIn {
-        people: Vec<Person>,
+    /// Others are signed in, so it takes an administrator (D422). Nothing was
+    /// begun, and nothing in a call changes that.
+    #[serde(rename = "com.rougeos.Leave.AdministratorNeeded")]
+    AdministratorNeeded {
+        /// Their account names, and nothing of what they do.
+        people: Vec<String>,
         /// How many more there are than are in `people`.
         more: usize,
     },
@@ -147,38 +143,43 @@ mod tests {
 
     #[test]
     fn calls_are_read_strictly() {
-        let restart = |s: &str| parse(format!(r#"{{"method":"com.rougeos.Leave.Restart",{s}}}"#).as_bytes());
-        assert_eq!(restart(r#""parameters":{"evenWithOthers":true},"more":true"#), Ok(Call::Stop { how: How::Restart, even_with_others: true }));
-        assert_eq!(parse(br#"{"method":"com.rougeos.Leave.SignOut","more":true}"#), Ok(Call::SignOut));
-        assert_eq!(parse(br#"{"method":"com.rougeos.Leave.SignOut","parameters":{},"more":true}"#), Ok(Call::SignOut));
-        for bad in [
-            r#""more":true"#,
-            r#""parameters":{},"more":true"#,
-            r#""parameters":null,"more":true"#,
-            r#""parameters":[true],"more":true"#,
-            r#""parameters":{"evenWithOthers":1},"more":true"#,
-            r#""parameters":{"evenWithOthers":null},"more":true"#,
-            r#""parameters":{"evenWithOthers":true,"evenWithOthers":false},"more":true"#,
-            r#""parameters":{"evenWithOthers":true,"user":"paul"},"more":true"#,
-            r#""parameters":{"evenWithOthers":true},"more":true,"oneway":true"#,
-        ] {
-            assert_eq!(restart(bad), Err(Answer::BadRequest {}), "{bad}");
+        for (method, call) in [("SignOut", Call::SignOut), ("Restart", Call::Stop(How::Restart)), ("ShutDown", Call::Stop(How::ShutDown))] {
+            let with = |s: &str| parse(format!(r#"{{"method":"com.rougeos.Leave.{method}"{s}}}"#).as_bytes());
+            assert_eq!(with(r#","more":true"#), Ok(call));
+            assert!(with(r#","parameters":{},"more":true"#).is_ok());
+            assert_eq!(with(r#","parameters":{}"#), Err(Answer::ExpectedMore {}));
+            // No parameter goes past the others who are signed in, the one
+            // that once did included.
+            for bad in [
+                r#","parameters":null,"more":true"#,
+                r#","parameters":[],"more":true"#,
+                r#","parameters":{"evenWithOthers":true},"more":true"#,
+                r#","parameters":{"evenWithOthers":false},"more":true"#,
+                r#","parameters":{"user":"paul"},"more":true"#,
+                r#","more":true,"oneway":true"#,
+                r#","more":true,"evenWithOthers":true"#,
+                r#","more":true,"more":true"#,
+            ] {
+                assert_eq!(with(bad), Err(Answer::BadRequest {}), "{method} {bad}");
+            }
         }
-        for bad in [&b""[..], b"{}", b"[]", br#"["com.rougeos.Leave.SignOut",{},true]"#, br#"{"method":"com.rougeos.Leave.SignOut","parameters":{"evenWithOthers":true},"more":true}"#] {
+        for bad in [&b""[..], b"{}", b"[]", br#"["com.rougeos.Leave.SignOut",{},true]"#] {
             assert_eq!(parse(bad), Err(Answer::BadRequest {}));
         }
         assert_eq!(parse(br#"{"method":"com.rougeos.Leave.Sleep","more":true}"#), Err(Answer::NoSuchMethod {}));
-        assert_eq!(restart(r#""parameters":{"evenWithOthers":true}"#), Err(Answer::ExpectedMore {}));
     }
 
     #[test]
     fn answers_are_varlink_errors() {
         assert_eq!(Answer::NotAllowed {}.bytes(), br#"{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}"#);
         assert_eq!(Answer::Failed { reason: Reason::NotYet }.bytes(), br#"{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}"#);
-        let people = vec![Person { name: "marie".into(), lines: vec![Line { who: "Files".into(), why: "Copying \"a\"".into() }] }];
         assert_eq!(
-            String::from_utf8(Answer::OthersSignedIn { people, more: 2 }.bytes()).unwrap(),
-            r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"marie","lines":[{"who":"Files","why":"Copying \"a\""}]}],"more":2}}"#
+            String::from_utf8(Answer::AdministratorNeeded { people: vec!["marie".into(), "jo".into()], more: 2 }.bytes()).unwrap(),
+            r#"{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo"],"more":2}}"#
+        );
+        assert_eq!(
+            String::from_utf8(Answer::Held { lines: vec![Line { who: "fwupd".into(), why: "Writing \"a\"".into() }] }.bytes()).unwrap(),
+            r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"fwupd","why":"Writing \"a\""}]}}"#
         );
     }
 }

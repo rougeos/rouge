@@ -6833,14 +6833,15 @@ def t_leave_service():
             v.poweroff()
     c, a = esp_fields(calls), esp_fields(after)
     no = r"[01]\.\d NotAllowed {}(; .*)?"
-    others = re.escape('OthersSignedIn {"people":[{"name":"bob","lines":[{"who":"Files","why":"Copying 214 photos"}]}],"more":0}')
+    others = r"[01]\.\d " + re.escape('AdministratorNeeded {"people":["bob"],"more":0}')
     held = re.escape('Held {"lines":[{"who":"firmware","why":"Being written"}]}')
     # What each line has to be, whole. The seconds are the design's: at once,
     # within a second of the login service taking it back (5 s), 45 s.
     want = {
         "signin-ann": "0", "signin-bob": "0", "sessions": "ann bob",
         "root": no, "service": no, "behind": no, "behind-signout": no, "sandbox": no,
-        "others": r"[01]\.\d " + others, "held": r"[01]\.\d " + held,
+        "others": others, "others-off": others, "others-past": r"[01]\.\d BadRequest {}",
+        "both-stay": "ann bob open open b false", "held": r"[01]\.\d " + held, "bob-out": "0 closed",
         "refused": r'[01]\.\d Failed {"reason":"refused"}',
         "taken-back": r'0\.\d begun; [456]\.\d Failed {"reason":"takenBack"}',
         "unit-by-ann": "[1-9][0-9]*", "unit-stop": "[1-9][0-9]*", "unit-other": "[1-9][0-9]*",
@@ -6854,24 +6855,27 @@ def t_leave_service():
     wrong = [f"{k}: {c.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, c.get(k) or "")]
     closed = a.get("closed") or ""
     try:
-        first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folders-closed-ms") or -1)
+        first, last = int(a.get("leave-stopped-ms") or -1), int(a.get("folder-closed-ms") or -1)
     except ValueError:
         first = last = -1
-    # Taken twice before that start: the one taken back, and the last.
-    good = (up and a.get("taken") == "2" and re.search(r'"signed_out":\["(ann","bob|bob","ann)"\]', closed) is not None
+    # Taken twice before that start, each past Ann's own line: the one taken
+    # back, and the last. None of those asked while Bob was signed in.
+    good = (up and a.get("taken") == "2" and '"signed_out":["ann"]' in closed
             and '"data_may_be_lost":false' in closed and 0 < first <= 3000 and 0 < last <= 20000)
     record("LV2", "One call to sign out or restart, for the person at the screen alone, says when it did not work",
-           "Ann is at the screen, Bob signed in behind her with a line that he is copying. rouge-leave answers NotAllowed "
-           "to root, a system service, Bob (four connections of his that say nothing among them) and a sandboxed app of Ann's. To Ann it names Bob and his line, and a line of "
-           "the system's; says at once that a masked restart is refused, within 7 s that the login service took one back, "
-           "within 5 s that the sign-out's unit failed (and six times more in a row), and after 45 s that a sign-out that takes 50 s "
-           "has not happened yet (and it does). With an account service that stands still altogether it says after 25 s "
-           "that the sign-out failed, and it does not happen later either. A person may not start that unit, "
+           "Ann is at the screen, Bob signed in behind her, each with a line that keeps the computer from stopping. "
+           "rouge-leave answers NotAllowed to root, a system service, Bob (four connections of his that say nothing among them) and "
+           "a sandboxed app of Ann's. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
+           "of his line; a parameter does not go past that, and 7 s later both are signed in still. It names a line of the "
+           "system's. Once Bob has signed out, Ann's own line holds nothing: it says at once that a masked restart is refused, within 7 s that the "
+           "login service took one back, within 5 s that the sign-out's unit failed (and six times more in a row), and after 45 s that a "
+           "sign-out that takes 50 s has not happened yet (and it does). With an account service that stands still altogether it says "
+           "after 25 s that the sign-out failed, and it does not happen later either. A person may not start that unit, "
            "nor its own user stop it or start another. A sign-out ends her session and keeps 100 MB just written, and a "
-           "sign-in that comes during it waits and succeeds. A restart although Bob is signed in stops rouge-leave "
-           "within 3 s and closes both folders within 20 s, with nothing lost", not wrong and good,
+           "sign-in that comes during it waits and succeeds. A restart, with nobody else signed in, goes through: it stops rouge-leave "
+           "within 3 s and closes her folder within 20 s, with nothing lost", not wrong and good,
            "\n".join(["not as wanted: " + w for w in wrong] or ["every call as wanted"])
-           + f"\nafter the restart: rouge-leave stopped {first} ms and both folders closed {last} ms after it\ncalls:\n{calls}\nafter:\n{after}")
+           + f"\nafter the restart: rouge-leave stopped {first} ms and her folder closed {last} ms after it\ncalls:\n{calls}\nafter:\n{after}")
 
 
 def t_ending():

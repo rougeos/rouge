@@ -2,29 +2,30 @@
 # Inside the TEST image, as root (integrity test LV2, task T878): the service
 # rouge-leave, called by the programs of two people at one screen, Ann in
 # front and Bob behind her.
-#   calls   every call that ends without a restart, then a sign-out, a
+#   calls   every call that ends without a restart: first with Bob signed in,
+#           then, once he has signed out, with Ann alone; then a sign-out, a
 #           sign-in while it is under way, and Ann back at the screen
-#   restart Ann restarts the computer although Bob is signed in
-#   after   (at the next start) what the start before says, both folders
+#   restart Ann, alone, restarts the computer past a line of her own
+#   after   (at the next start) what the start before says, and her folder
 # Each line of output is a name and what was seen; os/tests/integrity.py
 # (t_leave_service) says what it has to be.
 pw=lv2-password; L=/run/systemd/io.systemd.Login
 export SYSTEMD_PAGER=cat
 cat > /run/lv2-client.py <<'E2'
-"""METHOD [true|false]: the replies in short, each with the second it came at, on one line."""
+"""METHOD [PARAMETER]: the replies in short, each with the second it came at, on one line."""
 import json, socket, sys, time
 t = time.monotonic(); s = socket.socket(socket.AF_UNIX); out = []
 def say(what): out.append(f"{time.monotonic() - t:.1f} {what}")
 try:
     s.connect("/run/rouge-leave/socket")
     c = {"method": "com.rougeos.Leave." + sys.argv[1], "more": True}
-    if len(sys.argv) > 2: c["parameters"] = {"evenWithOthers": sys.argv[2] == "true"}
+    if len(sys.argv) > 2: c["parameters"] = {sys.argv[2]: True}
     s.sendall(json.dumps(c).encode() + b"\0"); buf = b""
     while b := s.recv(65536):
         buf += b
         while b"\0" in buf:
             m, buf = buf.split(b"\0", 1); m = json.loads(m)
-            say("begun" if m.get("continues") else m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")))
+            say(m["parameters"]["state"] if m.get("continues") else m["error"].rsplit(".", 1)[-1] + " " + json.dumps(m["parameters"], separators=(",", ":")))
 except OSError as e: say(f"ended ({e.strerror})")
 print("; ".join(out))
 E2
@@ -71,11 +72,11 @@ calls)
     done
     session bob 8; session ann 9
     echo "sessions $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')"
-    as bob "systemd-inhibit --what=shutdown --mode=block --who=Files '--why=Copying 214 photos' sleep 9999 >/dev/null 2>&1 &"
-    as ann "systemd-inhibit --what=shutdown --mode=block --who=Notes '--why=Not saved' sleep 9999 >/dev/null 2>&1 &"; sleep 1
-    echo "root $($c Restart true)"
-    echo "service $(systemd-run -q --wait --pipe --uid=rouge-example $c Restart true 2>&1)"
-    echo "behind $(as bob "$c Restart true")"
+    line() { as "$1" "systemd-inhibit --what=shutdown --mode=block --who=Files '--why=Copying 214 photos' sleep 9999 >/dev/null 2>&1 &"; }
+    line bob; line ann; sleep 1
+    echo "root $($c Restart)"
+    echo "service $(systemd-run -q --wait --pipe --uid=rouge-example $c Restart 2>&1)"
+    echo "behind $(as bob "$c Restart")"
     echo "behind-signout $(as bob "$c SignOut")"
     # Four that say nothing: answered all the same, and Ann is served after.
     echo "silent $(as bob "python3 -I /run/lv2-silent.py")"
@@ -89,14 +90,22 @@ exec systemd-run -q --user --scope --unit=app-flatpak-org.example.Fake-1 setpriv
     --ro-bind /tmp/lv2-info /.flatpak-info "$@"
 E2
     chmod 755 /run/lv2-box
-    echo "sandbox $(as ann "/run/lv2-box $c Restart true")"
-    echo "others $(as ann "$c Restart false")"
+    echo "sandbox $(as ann "/run/lv2-box $c Restart")"
+    # With Bob signed in: it takes an administrator, and no parameter goes past that.
+    echo "others $(as ann "$c Restart")"
+    echo "others-off $(as ann "$c ShutDown")"
+    echo "others-past $(as ann "$c Restart evenWithOthers")"
+    # Longer than programs may delay a restart that was taken (5 s).
+    sleep 7
+    echo "both-stay $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')$(for u in ann bob; do mountpoint -q /home/$u && echo -n 'open '; done)$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
     systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; sleep 1
-    echo "held $(as ann "$c ShutDown true")"
+    echo "held $(as ann "$c ShutDown")"
     systemctl stop lv2-line
-    systemctl mask --runtime -q reboot.target; echo "refused $(as ann "$c Restart true")"; systemctl unmask --runtime -q reboot.target
+    # From here on Ann is alone, with a line of her own.
+    rouge-accounts signout bob >/dev/null; echo "bob-out $? $(mountpoint -q /home/bob && echo open || echo closed)"
+    systemctl mask --runtime -q reboot.target; echo "refused $(as ann "$c Restart")"; systemctl unmask --runtime -q reboot.target
     systemd-run -q --collect --unit=lv2-slow systemd-inhibit --what=shutdown --mode=delay --who=slow --why=slow sleep infinity; sleep 1
-    (sleep 2; systemctl mask --runtime -q reboot.target) & echo "taken-back $(as ann "$c Restart true")"; wait
+    (sleep 2; systemctl mask --runtime -q reboot.target) & echo "taken-back $(as ann "$c Restart")"; wait
     systemctl unmask --runtime -q reboot.target; systemctl stop lv2-slow
     # The base's unit, refused to a person and to the service's own user for anything but a start.
     echo "unit-by-ann $(as ann 'systemctl --no-ask-password start rouge-leave-signout@bob.service >/dev/null 2>&1; echo $?')"
@@ -134,14 +143,16 @@ E2
     for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
     echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
     echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
-    session ann 9
+    session ann 9; line ann; sleep 1
     echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"
     echo "score $(systemd-analyze security rouge-leave.service --no-pager | tail -1)"
     journalctl -b -o cat --no-pager -u rouge-leave.service -u 'rouge-leave-signout@*' | tail -60
     ;;
 restart)
     logger -t lv2 "asked $(date +%s%3N)"
-    : > /run/lv2/out-ann; echo "$c Restart true | tee /home/ann/user/last" > /run/lv2/ask-ann
+    # For the check that times every restart (os/tests/person_times.py).
+    echo "person-times: order restart"
+    : > /run/lv2/out-ann; echo "$c Restart | tee /home/ann/user/last" > /run/lv2/ask-ann
     ;;
 after)
     j() { journalctl -b -1 -o cat --no-pager "$@"; }
@@ -149,6 +160,6 @@ after)
     echo "closed $(j -u rouge-accounts.service | grep -o '{.*"signed_out".*}' | tail -1)"
     asked=$(j -t lv2 | awk '/^asked/{t=$2} END{print t}')
     echo "leave-stopped-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-leave.service | awk -v a="$asked" '/Stopping |Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
-    echo "folders-closed-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk -v a="$asked" '/Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
+    echo "folder-closed-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk -v a="$asked" '/Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
     ;;
 esac

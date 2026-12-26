@@ -2,7 +2,7 @@
 //! be read is a `Fault`, never an empty list.
 
 use crate::messages::{How, Line};
-use crate::rule::{clean, Blocker, Someone, LINES};
+use crate::rule::{clean, is_system, Blockers, Someone, LINES};
 use rouge_peer::write_message;
 use serde::Deserialize;
 use std::io::{self, BufRead, BufReader, Read};
@@ -69,8 +69,9 @@ struct LongReply<L> {
 #[derive(Deserialize)]
 enum Never {}
 
-enum One<T, L> {
-    Whole(T),
+enum One<'a, T, L> {
+    /// With the reply as it came, for what `T` leaves out.
+    Whole(T, &'a [u8]),
     Long(L),
 }
 
@@ -192,21 +193,9 @@ struct UserIs {
     name: String,
 }
 
-#[derive(Deserialize)]
-struct Inhibitor {
-    context: InhibitorIs,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct InhibitorIs {
-    #[serde(flatten)]
-    whose: Whose,
-    who: Option<String>,
-    why: Option<String>,
-}
 /// All of a line but its two texts, which are the holder's own.
 #[derive(Deserialize)]
-struct LongInhibitor {
+struct Inhibitor {
     context: Whose,
 }
 #[derive(Deserialize)]
@@ -217,6 +206,17 @@ struct Whose {
     #[serde(rename = "UID")]
     uid: u32,
 }
+/// The two texts, looked for in the system's lines alone.
+#[derive(Deserialize, Default)]
+struct Texts {
+    context: TextsAre,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase")]
+struct TextsAre {
+    who: Option<String>,
+    why: Option<String>,
+}
 
 impl Login {
     /// Ask `method` and give each reply to `take`. The end is Ok(None), or
@@ -226,7 +226,7 @@ impl Login {
     /// is nothing to list, or that an order is taken (seen with systemd
     /// 261.5; its own description of the interface names an error for the
     /// first).
-    fn ask<T, L>(&self, method: &str, parameters: &str, more: bool, end: Instant, mut take: impl FnMut(One<T, L>)) -> Result<Option<String>, Fault>
+    fn ask<T, L>(&self, method: &str, parameters: &str, more: bool, end: Instant, mut take: impl FnMut(One<'_, T, L>)) -> Result<Option<String>, Fault>
     where
         T: for<'a> Deserialize<'a>,
         L: for<'a> Deserialize<'a>,
@@ -239,6 +239,7 @@ impl Login {
         let mut from = BufReader::with_capacity(64 << 10, Timed { s, end });
         loop {
             let mut buf = Vec::new();
+            let whole;
             (&mut from).take(REPLY_MAX as u64).read_until(0, &mut buf).map_err(|e| fault(e.to_string()))?;
             let (one, head) = if buf.last() == Some(&0) {
                 buf.pop();
@@ -247,7 +248,8 @@ impl Login {
                     return Ok(head.error);
                 }
                 let r: Reply<T> = serde_json::from_slice(&buf).map_err(|e| fault(e.to_string()))?;
-                (r.parameters.map(One::Whole), head)
+                whole = buf;
+                (r.parameters.map(|t| One::Whole(t, &whole)), head)
             } else if buf.len() == REPLY_MAX {
                 let all = buf.chain(Rest { from: &mut from, is_over: false });
                 let r: LongReply<L> = serde_json::from_reader(BufReader::new(all)).map_err(|e| fault(format!("a reply over the bound: {e}")))?;
@@ -273,8 +275,8 @@ impl Login {
     /// the other way to say that there is nothing to list.
     fn list<T: for<'a> Deserialize<'a>>(&self, method: &str, parameters: &str, more: bool, none: &str, end: Instant) -> Result<Vec<T>, Fault> {
         let mut out = Vec::new();
-        let last = self.ask(method, parameters, more, end, |one: One<T, Never>| match one {
-            One::Whole(t) => out.push(t),
+        let last = self.ask(method, parameters, more, end, |one: One<'_, T, Never>| match one {
+            One::Whole(t, _) => out.push(t),
             One::Long(never) => match never {},
         })?;
         match last {
@@ -299,45 +301,49 @@ impl Login {
         users.into_iter().find(|u| u.context.uid == uid).map(|u| u.context.name).ok_or_else(|| Fault::new(format!("no user {uid} is signed in")))
     }
 
-    /// Everyone the login service knows, once each: those signed in, and
-    /// those of whom only programs are left.
-    pub fn everyone(&self, end: Instant) -> Result<Vec<Someone>, Fault> {
+    /// Everyone who is signed in, once each.
+    pub fn signed_in(&self, end: Instant) -> Result<Vec<Someone>, Fault> {
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
         let users: Vec<User> = self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?;
-        let mut all: Vec<Someone> = users.into_iter().map(|u| Someone { uid: u.context.uid, name: clean(&u.context.name), is_signed_in: false }).collect();
-        for s in sessions.iter().filter(|s| s.is_of_a_person()) {
-            match all.iter_mut().find(|u| u.uid == s.context.uid) {
-                Some(u) => u.is_signed_in = true,
+        let mut all: Vec<Someone> = Vec::new();
+        for uid in sessions.iter().filter(|s| s.is_of_a_person()).map(|s| s.context.uid) {
+            if all.iter().all(|p| p.uid != uid) {
                 // Signed out between the two lists: known by the number.
-                None => all.push(Someone { uid: s.context.uid, name: String::new(), is_signed_in: true }),
+                let name = users.iter().find(|u| u.context.uid == uid).map_or_else(String::new, |u| clean(&u.context.name));
+                all.push(Someone { uid, name });
             }
         }
         Ok(all)
     }
 
-    /// The lines that keep the computer from stopping, at most LINES of one
-    /// account's. Those that only delay it, or are about sleep, are not
-    /// among them.
+    /// The lines that keep the computer from stopping. Those that only delay
+    /// it, or are about sleep, are not among them.
     ///
-    /// One over the bound counts like any other, for the account it belongs
-    /// to, without its texts.
-    pub fn blockers(&self, end: Instant) -> Result<Vec<Blocker>, Fault> {
-        let mut out: Vec<Blocker> = Vec::new();
-        let last = self.ask("io.systemd.Login.ListInhibitors", "{}", true, end, |one: One<Inhibitor, LongInhibitor>| {
-            let (whose, who, why) = match one {
-                One::Whole(i) => (i.context.whose, i.context.who, i.context.why),
-                One::Long(i) => (i.context, None, None),
+    /// Of a person's line nothing is kept, and its texts are not looked at.
+    /// One of the system's over the bound holds like any other, without its
+    /// texts.
+    pub fn blockers(&self, end: Instant) -> Result<Blockers, Fault> {
+        let mut out = Blockers::default();
+        let last = self.ask("io.systemd.Login.ListInhibitors", "{}", true, end, |one: One<'_, Inhibitor, Inhibitor>| {
+            let (whose, reply) = match one {
+                One::Whole(i, reply) => (i.context, reply),
+                One::Long(i) => (i.context, &[][..]),
             };
             // Any mode but `delay` counts, one we do not know too.
-            let is_blocker = whose.mode != "delay" && whose.what.iter().any(|w| w == "shutdown");
-            if is_blocker && out.iter().filter(|b| b.uid == whose.uid).count() < LINES {
+            if whose.mode == "delay" || !whose.what.iter().any(|w| w == "shutdown") {
+                return;
+            }
+            if !is_system(whose.uid) {
+                out.has_a_persons = true;
+            } else if out.systems.len() < LINES {
+                let texts = serde_json::from_slice::<Reply<Texts>>(reply).ok().and_then(|r| r.parameters).unwrap_or_default().context;
                 let text = |t: Option<String>| clean(&t.unwrap_or_default());
-                out.push(Blocker { uid: whose.uid, line: Line { who: text(who), why: text(why) } });
+                out.systems.push(Line { who: text(texts.who), why: text(texts.why) });
             }
         })?;
         match last {
             None => Ok(out),
-            Some(e) if e == "io.systemd.Login.NoSuchInhibitor" && out.is_empty() => Ok(out),
+            Some(e) if e == "io.systemd.Login.NoSuchInhibitor" && out == Blockers::default() => Ok(out),
             Some(e) => Err(Fault::new(format!("ListInhibitors: {e}"))),
         }
     }
@@ -349,7 +355,7 @@ impl Login {
             How::ShutDown => "io.systemd.Shutdown.PowerOff",
         };
         let end = Instant::now() + ORDER_TIME;
-        match self.ask(method, &format!(r#"{{"skipInhibitors":{past_lines}}}"#), false, end, |_: One<Nothing, Never>| {}) {
+        match self.ask(method, &format!(r#"{{"skipInhibitors":{past_lines}}}"#), false, end, |_: One<'_, Nothing, Never>| {}) {
             Ok(None) => Ok(()),
             Ok(Some(e)) if e == "io.systemd.Shutdown.BlockedByInhibitor" => Err(NotTaken::Held),
             Ok(Some(e)) if e == "io.systemd.Shutdown.AlreadyInProgress" => Err(NotTaken::MayBe(e)),

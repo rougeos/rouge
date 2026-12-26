@@ -5,8 +5,10 @@ One call each, for the person at the screen (task T878). The desktop's menu call
 Varlink on `/run/rouge-leave/socket`, one call a connection, asked with `"more": true` because there may be a second reply:
 
 - `com.rougeos.Leave.SignOut()`
-- `com.rougeos.Leave.Restart(evenWithOthers: bool)`
-- `com.rougeos.Leave.ShutDown(evenWithOthers: bool)`
+- `com.rougeos.Leave.Restart()`
+- `com.rougeos.Leave.ShutDown()`
+
+With someone else signed in, a restart and a shutdown take an administrator ([D422](../../../decisions/D422-a-restart-with-someone-else-signed-in.md)). The service cannot ask one yet, so it says who is signed in and does nothing. Nothing in a call goes past that.
 
 ## The answers
 
@@ -14,9 +16,9 @@ The first comes at once:
 
 | Reply | Meaning |
 | --- | --- |
-| `{"parameters":{},"continues":true}` | Begun. The call stays open. |
+| `{"parameters":{"state":"begun"},"continues":true}` | Begun. The call stays open. |
 | `com.rougeos.Leave.Held` `{lines: [{who, why}]}` | The system has to finish something first, a firmware update for example. Nothing passes it. `who` and `why` are the holder's own words, in the language it was written in. |
-| `com.rougeos.Leave.OthersSignedIn` `{people: [{name, lines: [{who, why}]}], more}` | Other people are signed in, or their programs are still in the middle of something; `lines` is what. `more` is how many people there are beside those in `people`. Ask the person, then call again with `evenWithOthers: true`. |
+| `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in: `people` are their account names, ten at most, and `more` is how many there are beside those. Nothing was begun. Say who it is; they can sign out first. |
 | `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, or is in a sandbox. |
 | `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first. Nothing was begun, and nothing was refused: offer to try again. |
 | `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it. Nothing was begun, and trying again will not help. |
@@ -24,7 +26,15 @@ The first comes at once:
 
 A connection that is closed without any reply met more calls at that moment than there are places for: try again. So a caller does not wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
 
-At most ten people, three lines each, 120 characters a text. A name without an account behind it is the account's number, and a text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link. The caller's own lines are not in any answer: the desktop reads those itself and asks before it calls (T858).
+At most three lines, 120 characters a text. A name without an account behind it is the account's number, and a text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link.
+
+What the others are doing is in no answer. The caller's own lines are not either: the desktop reads those itself and asks before it calls (T858).
+
+**What will be added,** so that a caller written today goes on working: the service will ask for an administrator's password. A reply with another `state` then comes before "begun", and a new error for a question that was given up.
+
+- Cover the screen at `"state":"begun"` and at nothing else. A state you do not know means: wait for the next reply.
+- An error you do not know means that it does not happen: say so.
+- `AdministratorNeeded` stays, for a place where nobody can be asked.
 
 After "begun", when all goes well, nothing more comes: the caller ends with its session. When it does not, the last reply is `Failed`, with the reason:
 
@@ -41,8 +51,8 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 
 1. The person at the screen is the one whose session is the active one on `seat0`. The caller's user ID, which the kernel gives, must be theirs: asked before anything of the call is read, and again after it. The call never names a person.
 2. A restart is held by a shutdown line of mode `block` or `block-weak` whose holder is root or a system account. The login service takes that account from the bus, not from what the line says.
-3. Everyone else who is signed in, or who has such a line without being signed in any more, is named first. Only `evenWithOthers` goes past them.
-4. It asks the login service, past the lines of people's programs only when there are some. With no line at all the login service checks again itself.
+3. Everyone else who has a session, at the screen or from afar, is signed in, and it takes an administrator. Not someone whose session is ending, or of whom only programs are left.
+4. It asks the login service, past the lines of people's programs only when there are some. Of those it looks at the account and the kind, never at the texts. With no line at all the login service checks again itself.
 5. For a sign-out it starts `rouge-leave-signout@NAME.service`, a unit of the base's that runs `rouge-accounts signout NAME`.
 
 **What gives it the right** is not in this folder: a polkit rule and that unit, in `os/files/leave-rights`, installed by an element of the base. A change to the service cannot widen them.
@@ -50,17 +60,18 @@ After "begun", when all goes well, nothing more comes: the caller ends with its 
 ## Threat list
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
-- **What it can do that its caller cannot.** Restart and power off while someone else is signed in or past someone's line, and start the one unit that signs a person out. It has no capability, no network and no state.
-- **Who gets what.** A program of the person at the screen, outside a sandbox: all three calls. Everyone else, root and system services included: `NotAllowed`. The desktop cannot be told from that person's other unsandboxed programs, and is given nothing more ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)): any of them could restart the machine before, unless another person was signed in or held a line. That is what they gain.
+- **What it can do that its caller cannot.** Restart and power off past a person's line, and start the one unit that signs a person out. It has no capability, no network and no state.
+- **What it has the right to and does not do.** Restart while someone else is signed in. The login service compares the sessions with whoever asks it, and that is this service: the caller's own session is another's to it, so it asks for this right each time. That nobody else is signed in is checked here alone (`rule.rs`).
+- **Who gets what.** A program of the person at the screen, outside a sandbox: all three calls. Everyone else, root and system services included: `NotAllowed`. The desktop cannot be told from that person's other unsandboxed programs, and is given nothing more ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)): any of them could restart the machine before, unless another person was signed in or held a line. What they gain is that another account's line does not stop them.
 - **A person signed in elsewhere** (another account behind the switch, or from afar) can sign nobody out and restart nothing. The same person, signed in both at the screen and from afar, is one person here: a call from afar passes.
-- **What it reads that others control.** From the person at the screen, one message of at most 4096 bytes within 10 s, into its type; from anyone else nothing. The names and texts of lines, from any person's program: cleaned of control characters and of those that turn the direction of writing, cut to 120 characters, never put into a command or the journal. The account name, from the login service: checked against the account service's rule before it goes into a unit's name.
+- **What it reads that others control.** From the person at the screen, one message of at most 4096 bytes within 10 s, into its type; from anyone else nothing. The texts of the system's lines and the names of accounts: cleaned of control characters and of those that turn the direction of writing, cut to 120 characters, never put into a command or the journal. The account name, from the login service: checked against the account service's rule before it goes into a unit's name.
 - **When it cannot tell.** `Failed` with `unknown`, and nothing is begun. A list in which the caller is missing is not believed. When the login service cannot give its list, the answer is `unknown`: the menu says so, and the power button is left.
 - **How long it may take.** The questions before the order have 10 s together, the order itself 10 s.
 - **Limits.** Four calls per user ID and 16 in all, root apart: 21 threads made at the start, and one program at most for each that serves, so `TasksMax=41`; `MemoryMax=48M` (seen: 22 MB, with four calls at once over thousands of lines). Another account's call is answered before it is read, so a silent connection holds its place for that moment only. Four other accounts that keep opening them can still turn a call away; the next one gets through. A sandboxed app shares its person's four, and holds one for the moment of the check. That person's own programs can fill their four; they could end the desktop too.
 
 ## What is left open
 
-- **A gap of milliseconds.** When a person's line has to be passed, the order says "past every line". A line of the system's that starts between the look and the order does not hold then. A firmware update that begins in that moment is cut. The same for someone who signs in at that moment.
+- **A gap of milliseconds.** When a person's line has to be passed, the order says "past every line". A line of the system's that starts between the look and the order does not hold then. A firmware update that begins in that moment is cut. Someone who signs in at that moment is signed out by the restart.
 - **The login service has no separate right** for a restart through kexec or for one of the programs alone: polkit gives this user those too. The code asks for neither.
 - **A folder that would not close** before a restart is reported by the account service in its log only. Nobody sees it at the next sign-in (a follow-up of T878).
 

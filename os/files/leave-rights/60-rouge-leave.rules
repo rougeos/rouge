@@ -1,10 +1,13 @@
 // What the user rouge-leave may do beyond nothing (T878). It is given here,
 // by the base, so that the service cannot widen it.
 //
-// Restart and power off, with others signed in and past a line that keeps
-// the computer from stopping: rouge-leave asks about both before
-// (os/services/leave/src/rule.rs). And start the one unit that signs a
-// person out: not stop it, not restart it, not start another.
+// Restart and power off, past a line of a person's program that keeps the
+// computer from stopping, and "with others signed in": the login service
+// compares the sessions with whoever asks, and that is rouge-leave, so the
+// person's own session is another's to it (tried: without that right it
+// refuses every restart). That nobody else is signed in is checked by
+// rouge-leave itself (os/services/leave/src/rule.rs). And start the one unit
+// that signs a person out: not stop it, not restart it, not start another.
 //
 // The login service has no separate right for a restart through kexec or of
 // the programs alone, so those are open to this user too; it asks for

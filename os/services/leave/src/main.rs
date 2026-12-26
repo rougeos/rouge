@@ -4,8 +4,11 @@
 //! one call per connection, asked with `more`:
 //!
 //!   com.rougeos.Leave.SignOut()
-//!   com.rougeos.Leave.Restart(evenWithOthers: bool)
-//!   com.rougeos.Leave.ShutDown(evenWithOthers: bool)
+//!   com.rougeos.Leave.Restart()
+//!   com.rougeos.Leave.ShutDown()
+//!
+//! With someone else signed in, the last two do nothing: they take an
+//! administrator (D422), whom it cannot ask yet.
 //!
 //! It answers at once that it has begun, or why it has not. After "begun"
 //! the call stays open. When all goes well the caller ends with its session
@@ -119,7 +122,7 @@ impl Service {
         }
         match call {
             Call::SignOut => self.sign_out(s, uid, until),
-            Call::Stop { how, even_with_others } => self.stop(s, uid, how, even_with_others, until),
+            Call::Stop(how) => self.stop(s, uid, how, until),
         }
     }
 
@@ -175,20 +178,20 @@ impl Service {
         }
     }
 
-    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, even_with_others: bool, until: Instant) -> Option<Answer> {
-        // Twice: a line that came between the look and the order is then
-        // seen, and named.
+    fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant) -> Option<Answer> {
+        // Twice: a line of the system's that came between the look and the
+        // order is then seen, and named.
         for _ in 0..2 {
-            let (blockers, everyone) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.everyone(until)?))) {
+            let (blockers, signed_in) = match self.login.blockers(until).and_then(|b| Ok((b, self.login.signed_in(until)?))) {
                 Ok(both) => both,
                 Err(e) => return Some(unknown(e)),
             };
             // The caller was at the screen a moment ago: a list without
             // them is not one to read "nobody else" from.
-            if !everyone.iter().any(|p| p.uid == uid && p.is_signed_in) {
+            if !signed_in.iter().any(|p| p.uid == uid) {
                 return Some(unknown(Fault::new(format!("uid {uid} is not among those signed in"))));
             }
-            let past_lines = match rule::decide(uid, even_with_others, &blockers, &everyone) {
+            let past_lines = match rule::decide(uid, blockers, &signed_in) {
                 Decision::No(a) => return Some(a),
                 Decision::Go { past_lines } => past_lines,
             };
@@ -269,7 +272,7 @@ impl Service {
             match &a {
                 Answer::Failed { reason } => eprintln!("rouge-leave: uid {}: failed: {reason:?}", c.uid()),
                 Answer::Held { .. } => eprintln!("rouge-leave: uid {}: held by the system", c.uid()),
-                Answer::OthersSignedIn { .. } => eprintln!("rouge-leave: uid {}: others are signed in", c.uid()),
+                Answer::AdministratorNeeded { .. } => eprintln!("rouge-leave: uid {}: others are signed in", c.uid()),
                 _ => {}
             }
             let _ = write_message(&mut s, &a.bytes(), WRITE_TIME);

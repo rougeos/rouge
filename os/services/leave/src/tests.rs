@@ -145,11 +145,12 @@ impl Drop for Fake {
 }
 
 fn message(call: &Call) -> Vec<u8> {
-    let (method, parameters) = match call {
-        Call::SignOut => ("SignOut", "{}".into()),
-        Call::Stop { how, even_with_others } => (if *how == How::Restart { "Restart" } else { "ShutDown" }, format!(r#"{{"evenWithOthers":{even_with_others}}}"#)),
+    let method = match call {
+        Call::SignOut => "SignOut",
+        Call::Stop(How::Restart) => "Restart",
+        Call::Stop(How::ShutDown) => "ShutDown",
     };
-    format!(r#"{{"method":"com.rougeos.Leave.{method}","parameters":{parameters},"more":true}}"#).into_bytes()
+    format!(r#"{{"method":"com.rougeos.Leave.{method}","more":true}}"#).into_bytes()
 }
 fn failed(why: &str) -> String {
     format!(r#"{{"error":"com.rougeos.Leave.Failed","parameters":{{"reason":"{why}"}}}}"#)
@@ -157,13 +158,14 @@ fn failed(why: &str) -> String {
 fn begun() -> String {
     String::from_utf8(BEGUN.to_vec()).unwrap()
 }
-fn restart(even_with_others: bool) -> Call {
-    Call::Stop { how: How::Restart, even_with_others }
+fn needed(people: &[&str]) -> String {
+    format!(r#"{{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{{"people":{people:?},"more":0}}}}"#)
 }
 fn line(uid: u32, what: &str, mode: &str) -> String {
     format!(r#"{{"parameters":{{"context":{{"What":[{what}],"Who":"W","Why":"Y","Mode":"{mode}","UID":{uid}}},"runtime":{{}}}}}}"#)
 }
 const NOT_ALLOWED: &str = r#"{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}"#;
+const RESTART: Call = Call::Stop(How::Restart);
 const HELD: &str = r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"W","why":"Y"}]}}"#;
 const LINES: &str = "io.systemd.Login.ListInhibitors";
 
@@ -171,7 +173,7 @@ const LINES: &str = "io.systemd.Login.ListInhibitors";
 fn only_the_person_at_the_screen() {
     let f = Fake::new();
     for uid in [0, 1001, 854] {
-        for c in [Call::SignOut, restart(true)] {
+        for c in [Call::SignOut, RESTART, Call::Stop(How::ShutDown)] {
             assert_eq!(f.call(uid, c).0, [NOT_ALLOWED]);
         }
     }
@@ -184,7 +186,7 @@ fn only_the_person_at_the_screen() {
     ] {
         f.says("io.systemd.Login.ListSessions", &[&[session]]);
         f.says("io.systemd.Login.ListSeats", &[&[&format!(r#"{{"parameters":{{"runtime":{{"ActiveSession":{seat}}}}}}}"#)]]);
-        assert_eq!(f.call(1000, restart(true)).0, [NOT_ALLOWED], "{session}");
+        assert_eq!(f.call(1000, RESTART).0, [NOT_ALLOWED], "{session}");
     }
     assert!(f.orders().is_empty() && !Path::new(&f.dir.join("systemctl.args")).exists());
 }
@@ -195,14 +197,14 @@ fn what_cannot_be_read_is_never_begun() {
         for bad in [&[][..], &["nonsense"], &[r#"{"continues":true}"#, "{}"], &[r#"{"error":"org.varlink.service.PermissionDenied","parameters":{}}"#], &[r#"{"parameters":{}}"#], &[r#"{"parameters":{"context":{"UID":"0"}},"continues":true}"#]] {
             let f = Fake::new();
             f.says(method, &[bad]);
-            assert_eq!(f.call(1000, restart(true)).0, [failed("unknown")], "{method} {bad:?}");
+            assert_eq!(f.call(1000, RESTART).0, [failed("unknown")], "{method} {bad:?}");
             assert!(f.orders().is_empty());
         }
     }
     // Nobody is signed in, says the login service, but someone calls.
     let f = Fake::new();
     f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &["{}"]]);
-    assert_eq!(f.call(1000, restart(false)).0, [failed("unknown")]);
+    assert_eq!(f.call(1000, RESTART).0, [failed("unknown")]);
     assert!(f.orders().is_empty());
     // A list that ends in the middle, or with an error after its first part.
     let first = line(1001, r#""sleep""#, "block").replace("}}}", r#"}},"continues":true}"#).replace(r#""runtime":{}}},"#, r#""runtime":{}},"#);
@@ -210,7 +212,7 @@ fn what_cannot_be_read_is_never_begun() {
     for rest in [&[][..], &[r#"{"error":"io.systemd.TimedOut","parameters":{}}"#]] {
         let f = Fake::new();
         f.says(LINES, &[&[&[first.as_str()], rest].concat()]);
-        assert_eq!(f.call(1000, restart(true)).0, [failed("unknown")]);
+        assert_eq!(f.call(1000, RESTART).0, [failed("unknown")]);
     }
 }
 
@@ -219,13 +221,13 @@ fn the_systems_line_holds_and_a_persons_does_not() {
     let f = Fake::new();
     for mode in ["block", "block_weak", "a-mode-of-the-future"] {
         f.says(LINES, &[&[&line(0, r#""sleep","shutdown""#, mode)]]);
-        assert_eq!(f.call(1000, restart(true)).0, [r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"W","why":"Y"}]}}"#], "{mode}");
+        assert_eq!(f.call(1000, RESTART).0, [HELD], "{mode}");
     }
     assert!(f.orders().is_empty());
     let mut n = 0;
-    for (l, skip) in [(line(0, r#""shutdown""#, "delay"), false), (line(0, r#""sleep","idle""#, "block"), false), (line(1000, r#""shutdown""#, "block"), true)] {
+    for (l, skip) in [(line(0, r#""shutdown""#, "delay"), false), (line(0, r#""sleep","idle""#, "block"), false), (line(1000, r#""shutdown""#, "block"), true), (line(1001, r#""shutdown""#, "block"), true)] {
         f.says(LINES, &[&[&l]]);
-        assert_eq!(f.call(1000, restart(false)).0[0], begun(), "{l}");
+        assert_eq!(f.call(1000, RESTART).0[0], begun(), "{l}");
         n += 1;
         assert_eq!(f.orders().len(), n);
         assert!(f.orders()[n - 1].contains(&format!(r#""skipInhibitors":{skip}"#)), "{l}");
@@ -238,8 +240,8 @@ fn more(l: &str) -> String {
 }
 
 /// A line over the bound is what it is, without its texts: the system's
-/// holds, a person's is passed or named, wherever it stands in the list, and
-/// what comes after it is read.
+/// holds, a person's is passed, wherever it stands in the list, and what comes
+/// after it is read.
 #[test]
 fn a_line_too_long_to_keep_is_still_somebodys() {
     // Its text looks like the end of a reply, and like a list that goes on.
@@ -249,18 +251,16 @@ fn a_line_too_long_to_keep_is_still_somebodys() {
         assert!(serde_json::from_str::<serde_json::Value>(&more(&long(1001))).is_ok());
         let f = Fake::new();
         let sleep = more(&line(1000, r#""sleep""#, "block"));
-        for lines in [&[long(1000)][..], &[sleep, long(1000)], &[more(&long(1000)), line(1000, r#""sleep""#, "block")]] {
+        for lines in [&[long(1000)][..], &[sleep, long(1001)], &[more(&long(1000)), line(1000, r#""sleep""#, "block")]] {
             let lines: Vec<&str> = lines.iter().map(|l| l.as_str()).collect();
             f.says(LINES, &[&lines]);
-            assert_eq!(f.call(1000, restart(false)).0[0], begun());
+            assert_eq!(f.call(1000, RESTART).0[0], begun());
             assert!(f.orders().last().unwrap().contains(r#""skipInhibitors":true"#));
         }
-        f.says(LINES, &[&[&long(1001)]]);
-        assert_eq!(f.call(1000, restart(false)).0, [r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"1001","lines":[{"who":"","why":""}]}],"more":0}}"#]);
         f.says(LINES, &[&[&long(0)]]);
-        assert_eq!(f.call(1000, restart(true)).0, [r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"","why":""}]}}"#]);
+        assert_eq!(f.call(1000, RESTART).0, [r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"","why":""}]}}"#]);
         f.says(LINES, &[&[&more(&long(1001)), &line(0, r#""shutdown""#, "block")]]);
-        assert_eq!(f.call(1000, restart(true)).0, [HELD]);
+        assert_eq!(f.call(1000, RESTART).0, [HELD]);
         assert_eq!(f.orders().len(), 3);
     }
     // Exactly at the bound, one less and one more, the NUL counted.
@@ -270,7 +270,7 @@ fn a_line_too_long_to_keep_is_still_somebodys() {
         assert_eq!(l.len() as i64, (1 << 20) - 1 + n);
         let f = Fake::new();
         f.says(LINES, &[&[&l]]);
-        let first = &f.call(1000, restart(true)).0[0];
+        let first = &f.call(1000, RESTART).0[0];
         assert!(first.contains(if n <= 0 { r#"[{"who":"W","why":"yyy"# } else { r#"[{"who":"","why":""}]"# }), "{n}: {}", &first[..90]);
     }
     // One that ends with the connection: not known. Nor a session's reply
@@ -279,46 +279,43 @@ fn a_line_too_long_to_keep_is_still_somebodys() {
     let mut cut = line(1001, r#""shutdown""#, "block").replace(r#""Y""#, &format!("{:?}", "y".repeat(2 << 20)));
     cut.truncate(2 << 20);
     f.says(LINES, &[&[&cut]]);
-    assert_eq!(f.call(1000, restart(true)).0, [failed("unknown")]);
+    assert_eq!(f.call(1000, RESTART).0, [failed("unknown")]);
     let f = Fake::new();
     f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &[&PAUL.replace(r#""user""#, &format!("{:?}", "user".repeat(1 << 19)))]]);
-    assert_eq!(f.call(1000, restart(true)).0, [failed("unknown")]);
+    assert_eq!(f.call(1000, RESTART).0, [failed("unknown")]);
 }
 
-/// Thousands of lines of one account's hide neither another's nor the
-/// system's, which come last.
+/// Thousands of lines of people's do not hide the system's, which comes last.
 #[test]
 fn thousands_of_lines_hide_none() {
     let f = Fake::new();
-    let mut lines = vec![more(&line(1000, r#""shutdown""#, "block")); 3000];
-    lines.push(more(&line(1001, r#""shutdown""#, "block")));
+    let lines = vec![more(&line(1000, r#""shutdown""#, "block")); 3000];
     let all = |last: &str| lines.iter().map(|l| l.as_str()).chain([last]).map(String::from).collect::<Vec<_>>();
     let says = |v: Vec<String>| f.says(LINES, &[&v.iter().map(|l| l.as_str()).collect::<Vec<_>>()]);
-    says(all(&line(1000, r#""sleep""#, "block")));
-    assert_eq!(f.call(1000, restart(false)).0, [r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"1001","lines":[{"who":"W","why":"Y"}]}],"more":0}}"#]);
     says(all(&line(0, r#""shutdown""#, "block")));
-    assert_eq!(f.call(1000, restart(true)).0, [HELD]);
+    assert_eq!(f.call(1000, RESTART).0, [HELD]);
     assert!(f.orders().is_empty());
+    says(all(&line(1000, r#""sleep""#, "block")));
+    assert_eq!(f.call(1000, RESTART).0[0], begun());
 }
 
 /// Two people who are not signed in any more, one of whom only programs are
-/// left and one whose session is closing: named once they have a line.
+/// left and one whose session is closing: the computer may stop, with a line
+/// of theirs or without.
 #[test]
-fn whoever_has_a_line_is_named_by_name() {
-    for uid in [1002, 1003] {
-        let f = Fake::new().with_marie();
-        f.says("io.systemd.Login.ListUsers", &[&[&more(PAUL_USER), &PAUL_USER.replace("1000", &uid.to_string()).replace("paul", "jo")]]);
-        let sessions = [
-            PAUL.replace(r#"}}}"#, r#"}},"continues":true}"#),
-            PAUL.replace("1000", "1002").replace(r#""user""#, r#""manager""#).replace(r#"}}}"#, r#"}},"continues":true}"#),
-            PAUL.replace("1000", "1003").replace(r#""active""#, r#""closing""#),
-        ];
-        let sessions: Vec<&str> = sessions.iter().map(|s| s.as_str()).collect();
+fn who_is_not_signed_in_any_more_holds_nobody() {
+    let f = Fake::new();
+    let sessions = [
+        more(PAUL),
+        more(&PAUL.replace("1000", "1002").replace(r#""user""#, r#""manager""#)),
+        PAUL.replace("1000", "1003").replace(r#""active""#, r#""closing""#),
+    ];
+    let sessions: Vec<&str> = sessions.iter().map(|s| s.as_str()).collect();
+    for (lines, skip) in [("{}".into(), false), (line(1002, r#""shutdown""#, "block"), true), (line(1003, r#""shutdown""#, "block"), true)] {
         f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &sessions]);
-        assert_eq!(f.call(1000, restart(false)).0[0], begun(), "without a line");
-        f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &sessions]);
-        f.says(LINES, &[&[&line(uid, r#""shutdown""#, "block")]]);
-        assert_eq!(f.call(1000, restart(false)).0, [r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"jo","lines":[{"who":"W","why":"Y"}]}],"more":0}}"#], "{uid}");
+        f.says(LINES, &[&[&lines]]);
+        assert_eq!(f.call(1000, RESTART).0[0], begun(), "{lines}");
+        assert!(f.orders().last().unwrap().contains(&format!(r#""skipInhibitors":{skip}"#)), "{lines}");
     }
 }
 
@@ -336,7 +333,7 @@ fn silent_connections_of_others_hold_nothing() {
         })
         .collect();
     assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
-    assert_eq!(f.call(1000, restart(false)).0[0], begun());
+    assert_eq!(f.call(1000, RESTART).0[0], begun());
     drop(silent);
 }
 
@@ -349,7 +346,7 @@ fn the_questions_have_one_end() {
         f.says(method, &[&[HANGS]]);
         let svc = Service { ask_time: Duration::from_secs(2), ..f.service(3) };
         let (mut mine, mut its) = UnixStream::pair().unwrap();
-        write_message(&mut mine, &message(&restart(true)), WRITE_TIME).unwrap();
+        write_message(&mut mine, &message(&RESTART), WRITE_TIME).unwrap();
         let t = Instant::now();
         assert_eq!(svc.serve(&mut its, 1000), Some(Answer::Failed { reason: Reason::Unknown }), "{method}");
         assert!((1900..9000).contains(&t.elapsed().as_millis()), "{method}: {:?}", t.elapsed());
@@ -359,10 +356,10 @@ fn the_questions_have_one_end() {
     let f = Fake::new();
     f.says("io.systemd.Login.ListSessions", &[&[&format!("{SLOW}{PAUL}")]]);
     f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
-    assert_eq!(f.call(1000, restart(true)).0[0], begun());
+    assert_eq!(f.call(1000, RESTART).0[0], begun());
     let svc = Service { ask_time: Duration::from_secs(2), ..f.service(3) };
     let (mut mine, mut its) = UnixStream::pair().unwrap();
-    write_message(&mut mine, &message(&restart(true)), WRITE_TIME).unwrap();
+    write_message(&mut mine, &message(&RESTART), WRITE_TIME).unwrap();
     assert_eq!(svc.serve(&mut its, 1000), Some(Answer::Failed { reason: Reason::Unknown }));
     assert_eq!(f.orders().len(), 1);
     // Its queue is full: nobody takes the connection.
@@ -379,15 +376,42 @@ fn the_questions_have_one_end() {
     assert!(matches!(nobody.stop(How::Restart, false), Err(NotTaken::Refused(_))));
 }
 
+/// With Marie signed in too, no call of Paul's restarts or shuts down, and
+/// what she is doing is in no answer.
 #[test]
-fn others_are_named_and_passed_only_when_said() {
+fn others_take_an_administrator() {
+    for how in [How::Restart, How::ShutDown] {
+        for lines in ["{}", &line(1001, r#""shutdown""#, "block"), &line(1000, r#""shutdown""#, "block")] {
+            let f = Fake::new().with_marie();
+            f.says(LINES, &[&[lines]]);
+            assert_eq!(f.call(1000, Call::Stop(how)).0, [needed(&["marie"])], "{how:?} {lines}");
+            assert!(f.orders().is_empty());
+        }
+    }
+    // The system's line is said first: an administrator would not help.
     let f = Fake::new().with_marie();
-    f.says(LINES, &[&[&line(1001, r#""shutdown""#, "block")]]);
-    assert_eq!(f.call(1000, restart(false)).0, [r#"{"error":"com.rougeos.Leave.OthersSignedIn","parameters":{"people":[{"name":"marie","lines":[{"who":"W","why":"Y"}]}],"more":0}}"#]);
-    assert!(f.orders().is_empty());
+    f.says(LINES, &[&[&line(0, r#""shutdown""#, "block")]]);
+    assert_eq!(f.call(1000, RESTART).0, [HELD]);
+    // Signed out between the two lists: known by the number.
     let f = Fake::new().with_marie();
-    assert_eq!(f.call(1000, Call::Stop { how: How::ShutDown, even_with_others: true }).0[0], begun());
+    f.says("io.systemd.Login.ListUsers", &[&[PAUL_USER]]);
+    assert_eq!(f.call(1000, RESTART).0, [needed(&["1001"])]);
+    // The one that once went past the others is no call any more.
+    let f = Fake::new().with_marie();
+    let (mut mine, mut its) = UnixStream::pair().unwrap();
+    write_message(&mut mine, br#"{"method":"com.rougeos.Leave.Restart","parameters":{"evenWithOthers":true},"more":true}"#, WRITE_TIME).unwrap();
+    assert_eq!(f.service(3).serve(&mut its, 1000), Some(Answer::BadRequest {}));
+    // Alone, each is the login service's own order.
+    let f = Fake::new();
+    assert_eq!(f.call(1000, Call::Stop(How::ShutDown)).0[0], begun());
     assert_eq!(f.orders(), [r#"{"method":"io.systemd.Shutdown.PowerOff","parameters":{"skipInhibitors":false},"more":false}"#]);
+    // Someone who signs in while the order is refused for a line is seen at
+    // the second look.
+    let f = Fake::new().with_marie();
+    f.says("io.systemd.Login.ListSessions", &[&[PAUL], &[PAUL], &[PAUL], &[&more(PAUL), &PAUL.replace("1000", "1001")]]);
+    f.says("io.systemd.Shutdown.Reboot", &[&[r#"{"error":"io.systemd.Shutdown.BlockedByInhibitor","parameters":{}}"#]]);
+    assert_eq!(f.call(1000, RESTART).0, [needed(&["marie"])]);
+    assert_eq!(f.orders().len(), 1);
 }
 
 #[test]
@@ -396,10 +420,10 @@ fn a_line_that_comes_between_is_named() {
     let none = r#"{"error":"io.systemd.Login.NoSuchInhibitor","parameters":{}}"#; // the other way to say so
     f.says(LINES, &[&[none], &[&line(0, r#""shutdown""#, "block")]]);
     f.says("io.systemd.Shutdown.Reboot", &[&[r#"{"error":"io.systemd.Shutdown.BlockedByInhibitor","parameters":{"who":"W","why":"Y"}}"#]]);
-    assert_eq!(f.call(1000, restart(true)).0, [r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"W","why":"Y"}]}}"#]);
+    assert_eq!(f.call(1000, RESTART).0, [HELD]);
     assert_eq!(f.orders().len(), 1);
     f.says(LINES, &[&[none]]);
-    assert_eq!(f.call(1000, restart(true)).0, [failed("refused")], "refused twice for a line nobody sees");
+    assert_eq!(f.call(1000, RESTART).0, [failed("refused")], "refused twice for a line nobody sees");
     assert_eq!(f.orders().len(), 3);
 }
 
@@ -408,21 +432,21 @@ fn a_restart_that_does_not_happen_is_said() {
     let f = Fake::new();
     // It prepares for a second, then the login service takes it back.
     f.program("busctl", "n=$(cat $0.n 2>/dev/null || echo 0); echo $((n + 1)) > $0.n; [ $n -lt 2 ] && echo b true || echo b false");
-    let (r, t) = f.call(1000, restart(false));
+    let (r, t) = f.call(1000, RESTART);
     assert_eq!(r, [begun(), failed("takenBack")]);
     assert!(t < Duration::from_secs(9), "{t:?}");
     // No word, no bus, or a login service that started again: the time.
     for busctl in ["echo b false", "exit 1", "exec sleep 60", "echo b true"] {
         f.program("busctl", busctl);
-        let (r, t) = f.call(1000, restart(false));
+        let (r, t) = f.call(1000, RESTART);
         assert_eq!(r, [begun(), failed("notYet")], "{busctl}");
         assert!((3000..9000).contains(&t.as_millis()), "{busctl}: {t:?}");
     }
     f.says("io.systemd.Shutdown.Reboot", &[&[r#"{"error":"io.systemd.System","parameters":{"errno":13}}"#]]);
-    assert_eq!(f.call(1000, restart(false)).0, [failed("refused")]);
+    assert_eq!(f.call(1000, RESTART).0, [failed("refused")]);
     for maybe in [&[][..], &[r#"{"error":"io.systemd.Shutdown.AlreadyInProgress","parameters":{}}"#]] {
         f.says("io.systemd.Shutdown.Reboot", &[maybe]);
-        assert_eq!(f.call(1000, restart(false)).0, [failed("notYet")]);
+        assert_eq!(f.call(1000, RESTART).0, [failed("notYet")]);
     }
 }
 
@@ -460,7 +484,7 @@ fn a_name_that_is_not_an_accounts_goes_into_no_unit() {
 #[test]
 fn a_caller_that_is_gone_frees_its_place() {
     let f = Fake::new();
-    for call in [Call::SignOut, restart(false)] {
+    for call in [Call::SignOut, RESTART] {
         let (mut mine, mut its) = UnixStream::pair().unwrap();
         write_message(&mut mine, &message(&call), WRITE_TIME).unwrap();
         let t = Instant::now();
