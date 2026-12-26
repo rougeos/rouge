@@ -1,5 +1,5 @@
 // The preview of the menu bar over an app in full screen (T1639): the screen, scaled so that the
-// whole of it is seen, and under it the three choices. The pointer is read in the screen's own
+// whole of it is seen, and under it the four choices. The pointer is read in the screen's own
 // points, whatever the scale; the room above the screen counts as its top row, as a real screen's
 // edge would stop the pointer there.
 import { useRef, type FC } from "react";
@@ -17,6 +17,7 @@ import { useFullScreenBar, type FullScreenApp } from "./useFullScreenBar.ts";
 
 type Wait = "0.15" | "0" | "0.3";
 type WayOut = "button" | "none";
+type UnderBar = "down" | "covered";
 
 //
 // Constants.
@@ -26,7 +27,7 @@ const SCREEN_W = 1440;
 const SCREEN_H = 900;
 /** The room around the screen, and under it for the choices and the line about the key. */
 const MARGIN = 32;
-const UNDER = 88;
+const UNDER = 128;
 
 //
 // Style.
@@ -83,6 +84,7 @@ export const FullScreenStage: FC = () => {
     app: knob<FullScreenApp>("film", ["film", "library", "game"]),
     wait: knob<Wait>("0.15", ["0.15", "0", "0.3"]),
     wayOut: knob<WayOut>("button", ["button", "none"]),
+    under: knob<UnderBar>("down", ["down", "covered"]),
   });
   const page = useRef<HostNode>(null);
   const box = useRef<HostNode>(null);
@@ -110,6 +112,7 @@ export const FullScreenStage: FC = () => {
             isFullScreen={bar.isFullScreen}
             isBarShown={bar.isShown}
             hasWayOut={k.wayOut === "button"}
+            isMovedDown={k.under === "down"}
             isStill={isSnapshot()}
             openMenu={undefined}
             onHold={bar.hold}
@@ -121,9 +124,9 @@ export const FullScreenStage: FC = () => {
       </ScreenBox>
       <Choices role="none">
         <Choice role="none">
-          <Label><Tr>App</Tr></Label>
+          <Label><Tr>Shown</Tr></Label>
           <SegmentedControl
-            label={t`App`}
+            label={t`Shown`}
             size="small"
             testID="full-screen-app-choice"
             value={k.app}
@@ -140,6 +143,17 @@ export const FullScreenStage: FC = () => {
             value={k.wait}
             options={[{ value: "0.15", label: t`0.15 s` }, { value: "0", label: t`None` }, { value: "0.3", label: t`0.3 s` }]}
             onChange={(wait) => setKnobs({ wait })}
+          />
+        </Choice>
+        <Choice role="none">
+          <Label><Tr>The app</Tr></Label>
+          <SegmentedControl
+            label={t`The app`}
+            size="small"
+            testID="full-screen-under"
+            value={k.under}
+            options={[{ value: "down", label: t`Moves down with the bar` }, { value: "covered", label: t`Stays, the bar covers its top` }]}
+            onChange={(under) => setKnobs({ under })}
           />
         </Choice>
         <Choice role="none">

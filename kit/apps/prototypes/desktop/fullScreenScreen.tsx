@@ -1,8 +1,8 @@
 // A screen of 1440 by 900 points with one app in full screen and the menu bar over it (T1639). The
 // bar is the desktop's own, black, and slides over the app, which keeps its size.
-import type { FC } from "react";
+import { useLayoutEffect, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { useCommandRegistry } from "@rouge-kit/commands";
+import { STANDARD_COMMANDS, useCommandRegistry } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { BarMenuContext } from "./bar-menu-context.ts";
 import { DesktopBar } from "./desktop.tsx";
@@ -19,6 +19,8 @@ interface FullScreenScreenProps {
   readonly isFullScreen: boolean;
   readonly isBarShown: boolean;
   readonly hasWayOut: boolean;
+  /** The app's picture moves down with the bar, at its own size; otherwise the bar covers its top. */
+  readonly isMovedDown: boolean;
   /** Previews only: no scene moves. */
   readonly isStill: boolean;
   /** Previews only: this menu of the bar open. */
@@ -49,13 +51,26 @@ const Screen = tiwi.view`
   }}
 `;
 
+// It takes the bar's own class as it moves, so that its top edge stays on the bar's lower edge.
 const AppArea = tiwi.view`
   absolute
-  inset-0
+  inset-x-0
+  h-[900px]
   flex
   flex-col
 
   ${{
+    at: {
+      still: "top-0",
+      back: `
+        top-0
+        motion-move-out
+      `,
+      down: `
+        top-7
+        motion-move
+      `,
+    },
     windowed: `
       items-center
       justify-center
@@ -88,9 +103,14 @@ const BarPlace = tiwi.view`
 //
 
 export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
-  const { app, isFullScreen, isBarShown, hasWayOut, isStill, openMenu, onHold, onMenu, onLeave, onEnter } = props;
+  const { app, isFullScreen, isBarShown, hasWayOut, isMovedDown, isStill, openMenu, onHold, onMenu, onLeave, onEnter } = props;
   const commands = useCommandRegistry(FULL_SCREEN_KEYMAP, FULL_SCREEN_MENUS);
   const name = app === "film" ? t.string`Film` : app === "library" ? t.string`Library` : t.string`Game`;
+  // The menus' items are there to be seen as usable: each does nothing.
+  useLayoutEffect(() => {
+    const handlers = STANDARD_COMMANDS.map((c) => commands.register(commands.root, c, () => {}, { isEnabled: true }));
+    return () => handlers.forEach((h) => h.remove());
+  }, [commands]);
   const pressApp = () => {
     onHold(true);
     onHold(false);
@@ -102,6 +122,7 @@ export const FullScreenScreen: FC<FullScreenScreenProps> = props => {
         role="none"
         testID="full-screen-app"
         $windowed={!isFullScreen}
+        $at={!isFullScreen || !isMovedDown ? "still" : isBarShown ? "down" : "back"}
         onTrack={(e) => {
           if (e.phase !== "move") {
             onHold(e.phase === "down");
