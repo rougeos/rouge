@@ -1,11 +1,11 @@
 ---
 id: T1776
 title: Accounts: a person's own language and keyboard reach their session
-status: queued
+status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:19Z
+updated: 2026-12-26T22:27Z
 parent: T863
 ---
 
@@ -29,3 +29,4 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
 - 2026-12-26T20:19Z Settled with Kit: the account service publishes each person's own keyboard in a small file, /run/rouge/keyboard/<uid>.json, there before the sign-in and replaced when it changes. The desktop watches it (T1774) and follows the computer's keyboard where the file is missing.
   - The language goes into the session's environment; a change holds from the next sign-in.
   - Built after T1557, which works on the same service.
+- 2026-12-26T22:27Z started

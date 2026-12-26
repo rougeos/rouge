@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:51Z
+updated: 2026-12-26T22:25Z
 parent: T1595
 ---
 
@@ -35,3 +35,4 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 - 2026-12-26T19:10Z Agreed with Kit on one form for the license texts of crates that bring none (T1738): one folder in the repository with an index, the texts, and a script that every element runs. Kit's lines come first, ours after them.
 - 2026-12-26T19:23Z Kit's script and folder for the license texts of crates that bring none are built (T1738). They come with the thirty-second desktop, and our own lines and elements follow with that change of version.
 - 2026-12-26T19:51Z First build of the image with the license texts: green on x86_64 (51989779103), the product images too. A check on every element holds it from here on.
+- 2026-12-26T22:25Z Pushed base/license-texts with [image]: collect step in bootc, anvil, power, portal, secrets, power modes, idle guard and xwayland-satellite; 17 lines added to the index. Each element's step passed on its fetched sources; waiting for the hosted build.
