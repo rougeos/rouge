@@ -154,7 +154,7 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile
     if !(if picked.are_folders { facts.is_dir() } else { facts.is_file() }) {
         return Err(Unfit::NotAllowed);
     }
-    if picked.are_folders && !may_be_given(&found, &picked.home) {
+    if picked.are_folders && !path_of(&found).is_ok_and(|path| may_be_given(&found, &path, &picked.home)) {
         return Err(Unfit::NotAllowed);
     }
     meanwhile();
@@ -171,28 +171,32 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile
     Ok(Item { name: name.to_vec(), there, device, inode })
 }
 
+/// The kernel's own path of what is open.
+fn path_of(open: &File) -> io::Result<PathBuf> {
+    std::fs::read_link(format!("/proc/self/fd/{}", open.as_raw_fd()))
+}
+
 /// Whether an app may be given this open folder with all that is in it: one inside the person's Home, unless it is
 /// hidden there, or a mounted disk and what is on it. Never Home as a whole, nor what is beside it: the settings, the
 /// keys, the folders of apps. What cannot be told is not given.
 ///
 /// The service has the same list, and the last word (desktop/portal/docs/file-dialogs.md, section 5).
-fn may_be_given(folder: &File, home: &Path) -> bool {
+fn may_be_given(folder: &File, path: &Path, home: &Path) -> bool {
     // Folders are compared, and not their paths: more than one can lead to the same. From each its own parent is
     // opened, so no name is followed.
     let id = |facts: std::fs::Metadata| (facts.dev(), facts.ino());
-    let path = |open: &File| std::fs::read_link(format!("/proc/self/fd/{}", open.as_raw_fd()));
     let up = |from: &File| pin(from, c"..", libc::O_DIRECTORY);
-    let (Ok(home), Ok(own), Ok(mut here), Ok(mut above)) = (std::fs::metadata(home).map(id), path(folder), folder.metadata().map(id), up(folder)) else { return false };
+    let (Ok(home), Ok(mut here), Ok(mut above)) = (std::fs::metadata(home).map(id), folder.metadata().map(id), up(folder)) else { return false };
     if here == home {
         return false;
     }
-    let mut last = Ok(own.clone());
+    let mut last = path_of(folder);
     loop {
         match above.metadata().map(id) {
             Ok(found) if found == home => return last.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
             // The root is its own parent.
-            Ok(found) if found == here => return is_on_disk(&own),
-            Ok(found) => (here, last) = (found, path(&above)),
+            Ok(found) if found == here => return is_on_disk(path),
+            Ok(found) => (here, last) = (found, path_of(&above)),
             Err(_) => return false,
         }
         let Ok(parent) = up(&above) else { return false };
@@ -646,7 +650,8 @@ mod tests {
             fs::create_dir_all(account.0.join(folder)).expect("a folder");
         }
         let open = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(path).expect("a folder");
-        let is_given = |path: &Path, home: &Path| may_be_given(&open(path), home);
+        let given = |folder: &File, home: &Path| may_be_given(folder, &path_of(folder).expect("its path"), home);
+        let is_given = |path: &Path, home: &Path| given(&open(path), home);
         for (folder, expected) in [
             ("user/Photos", true),
             ("user/Photos/.git", true),
@@ -664,6 +669,9 @@ mod tests {
             assert!(!is_given(Path::new(folder), &home), "{folder}");
         }
         assert!(!is_given(&home.join("Photos"), &account.0.join("no home")), "with no Home, nothing is in it");
+        // Home can also be reached through a disk that is mounted a second time, or be on one.
+        assert!(!may_be_given(&open(&home), Path::new("/run/media/anna/DISK/user"), &home), "Home itself, whatever its path");
+        assert!(may_be_given(&open(&account.0), Path::new("/run/media/anna/DISK"), &home), "a disk");
         // The account's folder can have a link above it, as /home is one to /var/home.
         let beside = Scratch::new("beside");
         std::os::unix::fs::symlink(&account.0, beside.0.join("home")).expect("a link");
@@ -671,7 +679,7 @@ mod tests {
         // What is open is judged, and not the name that it had.
         let photos = open(&home.join("Photos"));
         fs::rename(home.join("Photos"), home.join(".Photos")).expect("moved");
-        assert!(!may_be_given(&photos, &home), "it is a hidden one now");
+        assert!(!given(&photos, &home), "it is a hidden one now");
     }
 
     #[test]
