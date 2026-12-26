@@ -126,6 +126,9 @@ Each entry says what changed, and one of:
   `AppIcon`) that is fitted to its box no longer makes the window draw a second time when it comes or moves.
   And one sized by its insets (`absolute inset-0`) is no longer said to have no size of its own.
 
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
+
 - **New. A shell surface tells when it gets the keyboard and loses it** (T1504): `addWindowSignalListener`
   with the surface (`SurfaceContext`) hears `focus` and `blur`, as for a window. The word comes the same way as
   typed letters, so after them; the compositor's feed does not.
