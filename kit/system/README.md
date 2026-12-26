@@ -48,7 +48,7 @@ apart at most, and the apps' folders, read again every five minutes. Between two
 sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
 the input's and the main loop's on its channel; for the player and the units the runtime's (which holds its
 loop) and the input's; for the apps one a folder on its watches, the one that writes their names, and the
-input's; for storage the one on its watch and timer, which the service's renewal wakes every 20 s, and the input's. The checks below count their wakeups.
+input's; for storage the one on its watch and timer, which the service's renewal wakes every 10 s, and the input's. The checks below count their wakeups.
 
 ## The families
 
@@ -67,7 +67,7 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
   it is gone. A timer on that clock waits for the moment, so a computer that slept says so as it
   wakes. A `taken` later than now is not understood.
 - **Lines.** `serial` and `taken` are not in them, and a line is written only when it says something
-  else than the last one. The service's renewal every 20 s renews the age and says nothing.
+  else than the last one. The service's renewal every 10 s renews the age and says nothing.
 - **Watching.** The file is opened by its name each time, as it is replaced by a rename. Its folder
   is watched; with no folder, the nearest parent that is there. So the account must be able to
   read the folder. Where no watch can be had the helper ends (`unknown`, started again as above).
