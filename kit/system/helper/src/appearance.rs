@@ -265,7 +265,9 @@ fn make(path: &Path, text: &[u8]) -> io::Result<()> {
 /// The lock every writer takes: on the folder, so that nothing is made for it. Dropping the folder
 /// gives it back. Only this family's writes wait for it: each family is a process of its own.
 fn lock(folder: &Path) -> Result<File, Failure> {
-    let held = File::open(folder).map_err(unavailable)?;
+    // Opened as a folder only: a pipe in its place would hold the thread until somebody wrote to it.
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let held = File::from(open(folder, flags, Mode::empty()).map_err(unavailable)?);
     let end = Instant::now() + LOCK_WAIT;
     loop {
         match flock(&held, FlockOperation::NonBlockingLockExclusive) {

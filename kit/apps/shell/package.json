@@ -12,7 +12,8 @@
     "readsShellFeed": true,
     "takesSystemKeys": true,
     "locksScreen": true,
-    "launcherSurface": "launcher"
+    "launcherSurface": "launcher",
+    "areaSurface": "column"
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-controls": "*",
     "@rouge-kit/shell-feed": "*",
     "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
