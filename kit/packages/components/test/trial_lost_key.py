@@ -66,7 +66,7 @@ def one(sc, trace, line, gap, key, form):
     name, code, expected = key
     wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
     if sc.wait_state(line, "bare")[0] != "bare":
-        return {"setup": "not bare before"}
+        return {"setup": "not bare before", "open": trace.is_open(), "reads": sc.read(line), "leaving": ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"]}
     before = menus.readout(sc.a, "out-picked")
     if EXACT:
         sc.material(False)
