@@ -81,7 +81,9 @@ for p in locks:
 names = {name for name, _ in locked}
 for row in index:
     kind = row[0]
-    if kind == "crate" and (row[1], row[2]) not in locked:
+    # A sixth field names the element that builds a crate whose lock is not one of these.
+    elsewhere = len(row) > 5 and there(row[5])
+    if kind == "crate" and (row[1], row[2]) not in locked and not elsewhere:
         failed.append(f"license texts: {row[1]} {row[2]} has a line and no lock of what ships holds it")
     if kind in ("source", "part"):
         url, commit = row[1:3] if kind == "source" else row[2:4]
