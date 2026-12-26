@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:31Z
+updated: 2026-12-26T13:49Z
 parent: T498
 ---
 
@@ -108,3 +108,4 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-26T12:06Z Second reading's two points being repaired on base/j1-numbers: a removed folder counts as a change; a request no longer commits. Unit 220 passed; planted faults and the hand run under way.
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.

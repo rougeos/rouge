@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T13:46Z
+updated: 2026-12-26T13:49Z
 ---
 
 ## Goal
@@ -108,3 +108,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
 - 2026-12-26T13:35Z Metadata room: still queued for the shared build lock, over an hour now.
 - 2026-12-26T13:46Z Metadata room: still queued for one of the two open build slots (over two and a half hours in all).
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.

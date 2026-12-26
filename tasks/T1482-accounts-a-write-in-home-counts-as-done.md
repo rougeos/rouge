@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T13:31Z
+updated: 2026-12-26T13:49Z
 parent: T1474
 ---
 
@@ -106,3 +106,4 @@ Measured by Apps in T1471.
   - Comments and one log line where the readings asked.
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.

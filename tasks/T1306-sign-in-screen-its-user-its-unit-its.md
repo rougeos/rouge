@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T13:31Z
+updated: 2026-12-26T13:49Z
 parent: T1276
 ---
 
@@ -124,3 +124,4 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 - 2026-12-26T11:54Z A second reading of the sign-in screen's part is in; repairing its points on a branch of the joint branch.
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
