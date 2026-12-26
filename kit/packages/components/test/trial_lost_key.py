@@ -7,11 +7,12 @@ click and sent a key a set time after its first picture, many times over, and ea
 `exact` is the scene that failed (popup_blur.py: scale 1, dark, hidden title bar, the material off
 and on again and a menu opened with it off before the judged opening). Gap -1 sends the key right
 after the click, before any picture."""
-import collections, itertools, os, random, sys, tempfile, time
+import collections, glob, itertools, os, random, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import popup_blur as blur  # noqa: E402
+import kitapp  # noqa: E402
 import overlay_surfaces as menus  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 
@@ -109,6 +110,10 @@ def one(sc, trace, line, gap, key, form):
 
 
 def main():
+    # A folder of its own for the apps' sockets and logs: the processes run side by side.
+    own = os.path.join(kitapp.ROOT, "tests", "run", NAME)
+    os.makedirs(own, exist_ok=True)
+    kitapp.run_folder = lambda: own
     tries, lost, setup = collections.Counter(), collections.Counter(), collections.Counter()
     end, scenes, total = time.time() + MINUTES * 60, 0, 0
     plan = list(itertools.product(GAPS, range(len(KEYS)), FORMS))
@@ -116,7 +121,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="t1584-") as work:
         while time.time() < end:
             scenes += 1
-            sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True)
+            try:
+                sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True)
+            except Exception:
+                for f in glob.glob(os.path.join(own, "app-*.err"))[:4]:
+                    print("    APP", f, open(f, errors="replace").read()[-1500:], flush=True)
+                raise
             try:
                 trace = Trace(sc.a.err_path)
                 rect = blur.learn(sc, lambda: blur.open_menu(sc))
