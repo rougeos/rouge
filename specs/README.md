@@ -7,6 +7,7 @@ One file per area. Each spec separates decisions from open questions.
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
 | [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
 | [apps-plan.md](apps-plan.md) | First-party apps, the handoff from Kit and dependencies on the desktop and OS | Working plan |
+| [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |
 | [apps-review-2026-12-23.md](apps-review-2026-12-23.md) | Existing app screens, concrete failures and follow-up checks | Design review |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |

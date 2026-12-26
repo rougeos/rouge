@@ -1,0 +1,35 @@
+# The Branding part's plan, in order
+
+**Status: the working plan of the branding coordinator, set on 2026-12-26 after the owner's direction below. It is an order of work, not a set of decisions; it changes as bricks land. The board (`tasks/`) holds each item's state.**
+
+The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."
+
+So the public part of this area delivers the public website under `web/` in this repository: TanStack Start on Vite and React, deployed to Cloudflare Workers, sharing the project's visual language ([kit/design/tokens.md](../kit/design/tokens.md)) and rendering live project records directly from the repository (`decisions/`). Communications strategy and non-public launch materials remain in their separate private repository.
+
+One test decides what comes next: **does it get a real, deployable site live early so the owner can iterate on design and content in seconds?**
+
+## What stands today
+
+- No website code or Cloudflare Worker configuration exists in the repository yet.
+- The design language and tokens live in [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css).
+- Over 100 decision records already exist in `decisions/` (`tools/decisions` checks their front matter and index), ready to drive the public RFD portal directly from git.
+- Naming and domain selection remain open (`Q79`), so copy, brand mark, and domain references are kept centralized and easy to rename in one place.
+
+## The bricks, in order
+
+| # | Brick | Why it is a brick | Task | State |
+| --- | --- | --- | --- | --- |
+| 1 | `web/` scaffold on TanStack Start + Vite + React + Cloudflare Workers (`wrangler`), isolated from `kit/`'s workspace lock check, with a lightweight `web.yml` CI check and local/preview loop | Nothing visual can be iterated on or deployed without a working build, local preview, and Worker bundle | T1643 | in progress (branch `branding/t1643-web-scaffold`) |
+| 1b | Cloudflare Worker deployment target and staging/production preview workflow | Decides where live previews and production deploy once the scaffold builds | T1647 | waiting on the owner (non-blocking) |
+| 2 | Shared web design tokens & base shell: light/dark appearance, typography (`Inter`, `Fira Code`), surfaces, hairlines, spacing, header/footer navigation, and a single centralized brand-name config | Every page needs the same quiet, dense, neutral look as the OS and clean renameability while `Q79` stays open | T1644 | queued |
+| 3 | Home page & vision showcase (design round with the owner via `tools/task preview --page ...`): product overview, core pillars, honest current status, and updates/waitlist entry point | Gives the project a real public face early so copy and visual direction can be refined across multiple rounds | T1645 | queued |
+| 4 | Public RFD portal (`/rfds` and `/rfds/:id`): reads `decisions/D*.md` at build time, with search, status/area filters, clean typography, and links to specs | Delivers on the Oxide-style public decision-records goal in `AGENTS.md` with zero manual duplication | T1646 | queued |
+| 5 | Ecosystem & proof pages (iterated as each area reaches real-hardware proof): App Framework (`kit`), Certified Hardware & Sleep Leaderboard ([27-certification.md](27-certification.md)), Compatibility/Sync, and Press/Media kit | Turns measured engineering milestones into clear public pages as each piece matures | TBD | later |
+
+## Rules for `web/`
+
+- **Isolated dependencies.** `web/` keeps its own `package.json` and `package-lock.json`, outside the root workspace in `package.json`, so website upgrades never interfere with `kit/`'s native reconciler, `lock-check.mjs`, or BuildStream image builds.
+- **Isolated CI.** `.github/workflows/web.yml` runs only on changes under `web/**` (and `decisions/**` once the RFD portal reads them) and never triggers OS, Kit, or Desktop workflows.
+- **Design rounds first.** Visual layouts and page designs go through preview rounds with the owner (`tools/task preview ID --page "<name>" --url ...`) before hardening and landing.
+- **Public-repo hygiene.** No secrets, personal details, private preview URLs, or local paths in tracked files. Brand name and domain strings come from one config file until `Q79` is settled.
+- **Weekly reviews.** Once `web/` has landed, schedule a weekly performance review (bundle size, Worker cold/warm latency, Lighthouse/Core Web Vitals, build time) and a weekly organization review of `web/`.
