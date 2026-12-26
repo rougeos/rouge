@@ -416,6 +416,7 @@ impl Device {
         if r < 0 {
             return Err(pass_err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(r as u32)
     }
 
@@ -430,7 +431,15 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("open {}", self.path), r));
         }
+        self.unlock_loop();
         Ok(())
+    }
+
+    /// The volume is open and holds the loop device: udev may probe it.
+    fn unlock_loop(&self) {
+        if let Some(dev) = &self._loop {
+            crate::sys::unlock_loop(dev);
+        }
     }
 
     /// The turn for one derivation that takes much memory (turns.rs), for the
@@ -563,6 +572,9 @@ impl Keys for Device {
         if len == 0 || len > (16 << 20) {
             return Err(format!("key slot {slot}: area of {len} bytes"));
         }
+        // Every caller holds the account's lock, as every change of a slot
+        // does, through whichever loop device; a direct write drops the
+        // cached pages it replaces.
         let mut area = vec![0u8; len as usize];
         self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
         let mut h = Sha256::new();

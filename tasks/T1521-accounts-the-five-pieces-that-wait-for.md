@@ -1,12 +1,11 @@
 ---
 id: T1521
 title: Accounts: the five pieces that wait for the outside reading land together
-status: in-progress
+status: done
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-26T13:31Z
-blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
+updated: 2026-12-26T17:35Z
 parent: T1487
 ---
 
@@ -22,7 +21,7 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 
 - [x] One local branch holds main and the five, each conflict resolved with both sides' purpose kept
 - [x] The checks that run without a full image pass on it, and what each piece promised is still there
-- [ ] After the readings: one push, one full run, one landing
+- [x] After the readings: one push, one full run, one landing
 
 ## Log
 
@@ -88,3 +87,10 @@ So they are merged into one branch ahead of time, on this side only. Nothing is 
 - 2026-12-25T21:35Z One more small repair on the joint branch, found by a new check of the installer's: the sign-in screen's user had no fixed number, so its file would have moved the numbers of the service users after it. It is 849 now. Goes with the final run.
 - 2026-12-26T11:38Z The owner's answer in T1487 lets the readings go on: a fresh reader reads the nine pieces now. Main is merged into the branch, and all local checks pass. Its last full run starts when the readings are in and main's new image is saved.
 - 2026-12-26T13:31Z blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
+- 2026-12-26T17:35Z checked: After the readings: one push, one full run, one landing
+- 2026-12-26T17:35Z unblocked
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main with the first joint branch: 299 results in one full run, and the update tests once more after a correction of one test's own set-up, all green.

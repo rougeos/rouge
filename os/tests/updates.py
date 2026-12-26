@@ -460,6 +460,18 @@ def control(machine, ctl, stop):
         time.sleep(0.5)
 
 
+# What each image that does not boot says on its console: the F tests judge
+# the way back only when it was really tried.
+FAILS_WITH = {"hang": "update test: this image hangs on purpose",
+              "noroot": "Failed to mount Root Partition"}
+
+
+def console_text(path):
+    """A serial log's text without the colour codes."""
+    with open(path, "rb") as f:
+        return re.sub(r"\x1b\[[0-9;:]*m", "", f.read().decode("utf-8", "replace"))
+
+
 def t_fail(tag):
     tid = f"F-{tag}"
     ctl = tempfile.mkdtemp(prefix="lab-ctl-", dir=A.work)
@@ -522,7 +534,9 @@ def t_fail(tag):
                  "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
         ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
                   f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
-        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
+        tried = FAILS_WITH[tag] in console_text(m.log)
+        ev.append(f"the new image's own line on the console ({FAILS_WITH[tag]!r}): {'there' if tried else 'NOT THERE'}")
+        ok = (tried and r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -532,7 +546,8 @@ def t_fail(tag):
         m.stop()
     shutil.rmtree(keydir, ignore_errors=True)
     record(tid, f"lab/update.sh to an image that does not boot ({tag})",
-           "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
+           "The new image was started (its own line is on the console), the script reports the failure "
+           "(exit 1, UPDATE FAILED) and the machine runs A again, "
            "with no person involved and nothing typed on its console while it runs A (the key given through SMBIOS, task T216)",
            "pass" if ok else "fail", "\n".join(ev), **extra)
 
@@ -551,8 +566,22 @@ def dev_machine(tid):
     return Machine(tid, overlay(tid), extra_args=smbios)
 
 
-def space(v):
-    """The account service's numbers (rouge-accounts space), or {}."""
+def space(v, wait=60):
+    """The account service's numbers (rouge-accounts space), or {}. Asked
+    again while a folder is busy (it has no numbers then), for `wait` seconds,
+    then an error."""
+    end = time.time() + wait
+    while True:
+        sp = space_once(v)
+        busy = [n for n, f in (sp.get("open") or {}).items() if f.get("busy")]
+        if not busy:
+            return sp
+        if time.time() > end:
+            raise RuntimeError(f"the folder of {busy} is still busy after {wait} s")
+        time.sleep(1)
+
+
+def space_once(v):
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
         # On the console, the shell's prompt can stand before the answer.
@@ -745,7 +774,8 @@ def t_room_update(tag):
         # update writes, unless the partition is below its reserve.
         chased = [(dev_of(x)["fs_size"], x.get("partition_free")) for x in helds[1:]
                   if dev_of(x)["fs_size"] < during[0] and (x.get("partition_free") or 0) >= (x.get("reserve") or 0)]
-        last = samples[-1] if samples else {}
+        # Asked anew: a sample may have found the folder busy.
+        last = space(v)
         staged = staged_image(v)
         ev.append(f"--- rouge-update --to {tag} ({secs:.0f} s):\n{up}")
         ev.append(f"dev's folder while the room was held: {during} ({len(during)} samples of {len(samples)}); "
@@ -821,7 +851,7 @@ def t_room_full(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp).get("free", 0)
+        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp)["free"]
         need = needed(tag)
         # Files that leave the folder 256 MiB less free than the room needs.
         keep = need - pfree + headroom(psize) - (256 << 20)
@@ -914,7 +944,7 @@ def t_room_cut(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        dfree = dev_of(sp).get("free", 0)
+        dfree = dev_of(sp)["free"]
         # 1 GiB of data at the top of the folder: a file allocated over all
         # but 1.2 GiB of its free space takes the lower chunks, the data is
         # written above it, then the first file is deleted. The take-back
@@ -997,6 +1027,17 @@ def retag(src, dst):
     return d["digest"]
 
 
+def drop_tag(tag):
+    """The layout's tag `tag` taken away, as a tag that was never published."""
+    path = os.path.join(A.layout, "index.json")
+    index = json.load(open(path))
+    index["manifests"] = [m for m in index["manifests"]
+                          if m.get("annotations", {}).get("org.opencontainers.image.ref.name") != tag]
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+
+
 def publish_index(src, dst):
     """Publish tag `src`'s manifest under `dst` as the published images are:
     an OCI index naming it for two architectures (both entries name the one
@@ -1039,7 +1080,7 @@ def kept_of(st):
     return (st.get("kept") or {}).get("digest")
 
 
-def restart(v, ev, what):
+def restart(v, ev, what, settled=False):
     mk = v.mark()
     v.send("\nsystemctl reboot\n")
     p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
@@ -1048,7 +1089,25 @@ def restart(v, ev, what):
         return False
     v.login(60)
     v.run(INSECURE)
+    # For an --auto that follows: it installs nothing on a first start, where
+    # a command typed by hand waits (those are typed at once, on purpose).
+    if settled and not uncounted(v)[0]:
+        ev.append(f"--- {what}: the start was not marked good")
+        return False
     return True
+
+
+def typed_at(v):
+    """Seconds since the kernel started, as a command is typed."""
+    return float(v.run("cut -d' ' -f1 /proc/uptime")[1].split()[0])
+
+
+def waited(v, typed):
+    """How long a command typed then had to wait for this start's check."""
+    _, out = v.run("systemctl show -P ActiveEnterTimestampMonotonic systemd-bless-boot.service")
+    at = int(out.split()[0]) / 1e6
+    return (f"typed {typed:.1f} s into the start; not a counted start" if not at else
+            f"typed {typed:.1f} s into the start; checked at {at:.1f} s: it waited {max(0, at - typed):.1f} s")
 
 
 def history_of(st):
@@ -1096,8 +1155,11 @@ def t_back(works, left, later, order_tags=()):
         V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
         V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
         retag(left, "follow")
-        rc, out = v.run("(rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
-        V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
+        typed = typed_at(v)
+        rc, out = v.run("rouge-update > /run/b1.out 2>&1; rc=$?; grep 'waiting until' /run/b1.out; tail -3 /run/b1.out; "
+                        "(exit $rc)", timeout=3600)
+        V.note("B1", "update", rc == 0 and staged_image(v) == x,
+               f"follow -> {left}; rouge-update: status {rc}; {waited(v, typed)}\n{out}")
         V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
         rc, out = v.run("rouge-update back 2>&1")
         st0 = update_status(v)
@@ -1161,7 +1223,7 @@ def t_back(works, left, later, order_tags=()):
                f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
         # B5: back again; then a later version under the tag: taken, record closed.
         rc, out = v.run("rouge-update back 2>&1")
-        ok = rc == 0 and restart(v, V.ev["B5"], "back")
+        ok = rc == 0 and restart(v, V.ev["B5"], "back", settled=True)
         V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
                f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
         idx = publish_index(later, "follow")
@@ -1177,7 +1239,9 @@ def t_back(works, left, later, order_tags=()):
         V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
                f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
                f"can go back {st.get('can_go_back')}")
-        ok = restart(v, V.ev["B5"], later)
+        # A version set aside is closed by a later one once that one has been
+        # good, not while it is on its first start.
+        ok = restart(v, V.ev["B5"], later, settled=True)
         st = update_status(v)
         V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
                f"after the restart: set aside {aside_of(st)}, history {history_of(st)}")
@@ -1190,7 +1254,7 @@ def t_back(works, left, later, order_tags=()):
                f"the updater's deployments, and its state folders (the one left is collected at the next update):\n{deps.strip()}")
         # B6: the updater's own rollback, noticed at the next run.
         v.run("bootc rollback 2>&1 | tail -1")
-        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
+        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback", settled=True) and image_digest(v) == w,
                f"bootc rollback, restart: runs {image_digest(v)}")
         rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
         st = update_status(v)
@@ -1272,7 +1336,7 @@ def t_order(v, V, tags, works, set_aside):
     retag(xt, "follow")
     rc, out = v.run("(rouge-update --auto 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
     staged = staged_image(v)
-    ok = rc == 0 and staged == xd and restart(v, ev, xt)
+    ok = rc == 0 and staged == xd and restart(v, ev, xt, settled=True)
     st = update_status(v)
     V.note("B7", "versioned", ok and image_digest(v) == xd and versions_shown(v)[0] == xv and kept_of(st) == works
            and st.get("set_aside") is None and history_of(st)[-1:] == [(set_aside[:19], "later")],
@@ -1309,16 +1373,119 @@ def t_order(v, V, tags, works, set_aside):
     st = update_status(v)
     V.note("B7", "later runs", ok and image_digest(v) == nd and versions_shown(v)[0] == nv and kept_of(st) == xd,
            f"after the restart: runs {image_digest(v)}, shown as {versions_shown(v)[0]}, kept {kept_of(st)}")
+    typed = typed_at(v)
     rc, out = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{xt} 2>&1", timeout=600)
     V.note("B7", "named: kept", rc == 0 and "rouge-update back" in out and "older" not in out and not staged_image(v),
            f"rouge-update --to {REGISTRY}/rouge-test:{xt} ({xv}, the version kept): status {rc}, staged "
-           f"{staged_image(v) or 'nothing'}\n{out}")
+           f"{staged_image(v) or 'nothing'}; {waited(v, typed)}\n{out}")
     rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:{mt} 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})", timeout=3600)
     said = [x for x in out.splitlines() if "taken because it was named" in x]
     V.note("B7", "named: older", rc == 0 and staged_image(v) == md and len(said) == 1 and mv in said[0] and nv in said[0]
            and "?" not in said[0],
            f"rouge-update --to {REGISTRY}/rouge-test:{mt} ({mv}, older than {nv}, not on the disk): status {rc}, staged "
            f"{staged_image(v) or 'nothing'}\n{out}")
+
+
+# -- a version that may not be skipped (task T1489) ----------------------------
+
+def then_times(v):
+    """This start, in seconds of its monotonic clock: when it was marked good
+    (0: never), and when rouge-update-then.service wrote its first line and
+    that it had staged (None: no such line)."""
+    _, out = v.run("systemctl show -P ActiveEnterTimestampMonotonic systemd-bless-boot.service")
+    times = [int(out.split()[0]) / 1e6]
+    for said in (": rouge-update: ", ": Staged "):
+        _, out = v.run(f"journalctl -b -u rouge-update-then.service -o short-monotonic --no-pager | grep -m1 '{said}'")
+        at = re.search(r"\[\s*(\d+\.\d+)\]", out)
+        times.append(float(at[1]) if at else None)
+    return times
+
+
+def t_between(between, newest, later):
+    """ST1 to ST3: the machine was installed following the tag `follow`, and
+    runs A, which has no version and so is older than every version. The tags
+    BETWEEN, NEWEST and LATER are versioned; NEWEST's and LATER's images list
+    BETWEEN's version as one not to be skipped, which the updater then looks
+    for under its number."""
+    from integrity import Verdicts
+    V = Verdicts({"ST1": ["follows", "said", "nothing staged"],
+                  "ST2": ["between staged", "two restarts", "runs", "newest staged by itself", "after the good mark",
+                          "runs newest"],
+                  "ST3": ["straight", "not looked for"]})
+    tid = "ST"
+    m = Machine(tid, overlay(tid))
+    version = label_of(between)
+    b, n, l = (layout_blobs(t)[0] for t in (between, newest, later))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        retag(newest, "follow")
+        drop_tag(version)
+        V.note("ST1", "follows", followed(v).endswith("/rouge-test:follow"), f"follows {followed(v)}")
+        rc, out = v.run("rouge-update 2>&1", timeout=600)
+        said = f"This update needs version {version} first, and {version} cannot be found. Nothing was changed."
+        V.note("ST1", "said", rc == 1 and said in out, f"rouge-update, no tag {version}: status {rc}\n{out}")
+        V.note("ST1", "nothing staged", not staged_image(v), f"staged {staged_image(v) or 'nothing'}")
+        retag(between, version)
+        rc, out = v.run("(rouge-update > /run/st2.out 2>&1; r=$?; grep restarts /run/st2.out; tail -4 /run/st2.out; exit $r)",
+                        timeout=3600)
+        V.note("ST2", "between staged", rc == 0 and staged_image(v) == b, f"tag {version} published; rouge-update: status {rc}, "
+               f"staged {staged_image(v) or 'nothing'} ({version} is {b}, the newest {n})\n{out}")
+        st = update_status(v)
+        V.note("ST2", "two restarts", "takes 2 restarts" in out and (st.get("then") or {}).get("digest") == n,
+               f"status: then {st.get('then')}")
+        ok = restart(v, V.ev["ST2"], version)
+        V.note("ST2", "runs", ok and image_digest(v) == b, f"after the restart: runs {image_digest(v)}")
+        # rouge-update-then.service, with nobody typing anything: its first try
+        # can come before this start's registry setting above, and it tries
+        # again.
+        end = time.time() + 900
+        # Until it has ended too: what it staged is counted after bootc is done.
+        while time.time() < end:
+            _, active = v.run("echo ACTIVE=$(systemctl is-active rouge-update-then.service)")
+            if staged_image(v) == n and "ACTIVE=inactive" in active:
+                break
+            time.sleep(15)
+        _, log = v.run("journalctl -b -u rouge-update-then.service --no-pager -o cat | tail -15")
+        st = update_status(v)
+        V.note("ST2", "newest staged by itself", staged_image(v) == n and st.get("then") is None,
+               f"rouge-update-then.service: staged {staged_image(v) or 'nothing'}, then {st.get('then')}\n{log}")
+        # The start BETWEEN is on was counted: what the service says it does
+        # comes after the start was marked good, by this start's own clock.
+        good_at, began, staged = then_times(v)
+        V.note("ST2", "after the good mark", None not in (began, staged) and 0 < good_at < began <= staged,
+               f"seconds since the kernel started: marked good at {good_at or 'never'}; rouge-update-then.service's "
+               f"first line at {began}, staged at {staged}")
+        ok = restart(v, V.ev["ST2"], "the newest")
+        st = update_status(v)
+        V.note("ST2", "runs newest", ok and image_digest(v) == n and kept_of(st) == b and st.get("then") is None,
+               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)}, then {st.get('then')}")
+        good, names = uncounted(v)
+        drop_tag(version)
+        retag(later, "follow")
+        offset = os.path.getsize(A.reglog)
+        rc, out = v.run("(rouge-update --auto 2>&1 | tail -6; exit ${PIPESTATUS[0]})", timeout=3600)
+        V.note("ST3", "straight", good and rc == 0 and staged_image(v) == l, f"the newest is good ({names}); follow -> "
+               f"{later}, no tag {version}: rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'}\n{out}")
+        asked = [r["path"] for r in registry_since(offset) if r["path"].endswith("/manifests/" + version)]
+        V.note("ST3", "not looked for", not asked, f"requests for {version}: {asked}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("ST1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    for t, title, crit in (
+            ("ST1", "A version that may not be skipped and is not published",
+             f"`rouge-update` exits 1 with the one sentence that {version} is needed and cannot be found, and stages nothing"),
+            ("ST2", "An update over a version that may not be skipped",
+             f"`rouge-update` stages {between} ({version}) and says two restarts, `status --json` names the newest as still "
+             f"to come; after the restart rouge-update-then.service stages the newest by itself, once that start has been "
+             f"marked good; after one more restart it runs, {between} is kept and nothing is left to come"),
+            ("ST3", "A computer that is new enough goes straight",
+             f"with a later version listing the same {version}, and no tag for it: staged directly, and {version} is "
+             f"never asked for")):
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 
 # -- power cuts on bootc's writes to the EFI partition (task T270) -------------
@@ -1560,6 +1727,64 @@ def t_cut_c(n, rnd):
            "works. bootc as built: 10 of 10 cuts after the finalize left a machine that does not start (run "
            "50730660452, x86_64; 9 of 9 on aarch64); patched: 10 of 10 started",
            "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_cut_d(n, rnd):
+    """Resets from inside within a second of `rouge-update` renaming the
+    staged entry to count it (the command's last second), then a start with a
+    staged entry that cannot be read."""
+    tid = "P-d"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    removed = "journalctl -b -o cat --no-pager -u rouge-boot-fallback.service | grep -c 'what was staged is removed'"
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        v.run("sysctl -q kernel.sysrq=1", check=True)
+        for i in range(1, n + 1):
+            v.run(INSECURE)
+            v.run("ls /boot >/dev/null; rm -rf /boot/loader/entries.staged; sync")
+            delay = rnd.uniform(0.0, 1.0)
+            mk = v.mark()
+            v.send(f"\n(rouge-update --to {REGISTRY}/rouge-test:ours >/dev/null 2>&1 &); "
+                   f"until ls /boot/loader/entries.staged/*+3.conf >/dev/null 2>&1; do sleep 0.02; done; "
+                   f"sleep {delay:.2f}; echo b > /proc/sysrq-trigger\n")
+            person_times.cut(v, "P-d: a reset as the staged entry is counted")
+            v2, note = started(m, v, since=mk, timeout=1800)
+            if v2 is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the rename: {note}")
+                ok = False
+                break
+            v.run("sysctl -q kernel.sysrq=1", check=True)
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            _, out = v.run(removed)
+            good = works and whole and booted_digest(v) == a and out.split()[-1] == "0"
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the rename: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: "
+                      f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}; removed at start: {out.split()[-1]}")
+        if ok:
+            v.run("for f in /boot/loader/entries.staged/*.conf; do : > \"$f\"; break; done; sync", check=True)
+            ok = restart(v, ev, "with an empty staged entry")
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            good = ok and works and not left
+            ok &= good
+            ev.append(f"a start with an empty staged entry: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: {left or 'none'}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut as `rouge-update` counts what it staged ({n} cuts), then a staged entry that cannot be read",
+           "Each time the machine starts on the image it ran, `bootc status` works and the staged entries are whole, "
+           "with nothing for the start to remove; a start with an empty staged entry removes it, and `bootc status` "
+           "works", "pass" if ok else "fail", "\n".join(ev))
 
 
 # -- rouge-install (task T214) --------------------------------------------------
@@ -1984,6 +2209,336 @@ def t_install():
         os.unlink(path)
 
 
+# -- G: a version on trial (spec 08, task T054) --------------------------------
+
+LOADER = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+ENTRIES_CMD = "ls /boot/loader/entries; echo ENTRIES-END"
+# Every file of the EFI partition with its size, time and hash; the loader's
+# random seed is written at every start, by systemd.
+ESP_CMD = ("cd /boot && find . -type f ! -path ./loader/random-seed -exec stat -c '%n %s %y' {} + | sort && "
+           "find . -type f ! -path ./loader/random-seed -exec sha256sum {} + | sort; cd /; echo ESP-END")
+GONE_BACK = "did not start; this computer runs"
+
+
+def entry_names(v, folder="/boot/loader/entries"):
+    _, out = v.run(f"ls {folder} 2>/dev/null; echo ENTRIES-END")
+    return sorted(l.strip() for l in out.split("ENTRIES-END")[0].split() if l.strip().endswith(".conf"))
+
+
+def counted(names):
+    return [n for n in names if "+" in n]
+
+
+def wait_for(v, cmd, want, timeout):
+    """`cmd` run every 3 s until its output matches `want`; (True or False, the last output)."""
+    end = time.time() + timeout
+    out = ""
+    while time.time() < end:
+        _, out = v.run(cmd)
+        if re.search(want, out, re.M):
+            return True, out
+        time.sleep(3)
+    return False, out
+
+
+def uncounted(v, timeout=120):
+    """No counter is left in the loader's entries (the start was marked good)
+    and the unit that takes it off has ended: until then nothing is staged."""
+    end = time.time() + timeout
+    while True:
+        names = entry_names(v)
+        busy = "activating" in v.run("systemctl is-active systemd-bless-boot.service")[1].split()
+        if names and not counted(names) and not busy:
+            return True, names
+        if time.time() > end:
+            return False, names
+        time.sleep(3)
+
+
+def follow_to(v, tag, ev, names=()):
+    """The tag the machine follows moved to TAG and `rouge-update` run; True
+    when it staged TAG with the new entry counted."""
+    retag(tag, "follow")
+    rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:follow 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})", timeout=3600)
+    staged_entries = entry_names(v, "/boot/loader/entries.staged")
+    ev.append(f"follow -> {tag}; rouge-update: status {rc}; staged entries {staged_entries}\n{out}")
+    return rc == 0 and any(n.endswith("+3.conf") for n in staged_entries)
+
+
+def reboot_until_login(v, timeout=600):
+    """Restart, and wait for a login on whatever version then runs; returns
+    (True, how many times the firmware started the loader)."""
+    mk = v.mark()
+    v.send("\nsystemctl reboot\n")
+    p, _ = v.wait([r"\(automatic login\)"], timeout, since=mk)
+    if p is None:
+        return False, 0
+    v.login(60)
+    v.run(INSECURE)
+    return True, v.text()[mk:].count("BdsDxe: starting")
+
+
+def first_version(v, ev):
+    """Update A to `two` through the tag the machine then follows, and let it
+    become good: the version the trials start from. Returns its digest."""
+    ok = follow_to(v, "two", ev) and reboot_until_login(v)[0]
+    good, names = uncounted(v)
+    if not (ok and good and image_digest(v) == layout_blobs("two")[0]):
+        raise RuntimeError(f"the first update did not become good: {names}")
+    return image_digest(v)
+
+
+def went_back(v, a, since, timeout):
+    """Wait, after a restart into a version that fails, until the version
+    before runs and has gone back for good: the loader tries three times."""
+    p, _ = v.wait([re.escape(GONE_BACK)], timeout, since=since)
+    if p is None:
+        return False
+    p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+    v.login(60)
+    ok, _ = wait_for(v, "systemctl is-active rouge-boot-fallback.service; systemctl list-jobs | grep -c rouge-boot-fallback",
+                     r"^0$", 120)
+    _, result = v.run("systemctl show -P Result rouge-boot-fallback.service")
+    v.run(INSECURE)
+    return ok and "success" in result.split()
+
+
+def counter_of_start(v):
+    """The entry the loader counted for this start, with its counter as it was
+    then (None: not counted)."""
+    _, out = v.run("cat /sys/firmware/efi/efivars/LoaderBootCountPath-" + LOADER +
+                   " 2>/dev/null | tail -c +5 | tr -d '\\000'; echo; echo VAR-END")
+    path = out.split("VAR-END")[0].strip().split()
+    return path[-1].split("\\")[-1] if path else None
+
+
+def trial_end(v, a, x, ev, what):
+    """True when the machine runs A, both entries are without a counter, and
+    status says X is set aside because it did not start."""
+    now, names, st = image_digest(v), entry_names(v), update_status(v)
+    aside = st.get("set_aside") or {}
+    ev.append(f"{what}: runs {now} (A is {a}), entries {names}, set aside {aside.get('digest')} "
+              f"(how {aside.get('how')}, reason {aside.get('reason')}), next change {st.get('next_change')}")
+    return now == a and not counted(names) and aside.get("digest") == x and aside.get("reason") == "did not start" \
+        and st.get("next_change") is None
+
+
+def t_trial_good():
+    """G1: a good update leaves no counter and an ordinary start writes
+    nothing; a power cut in the first start keeps the new version; cuts
+    between the renames."""
+    tid = "G1"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = image_digest(v)
+        x = layout_blobs("two")[0]
+        # A cut with the entry counted and nothing applied: A runs, and the
+        # next run stages and counts again.
+        ok &= follow_to(v, "two", ev)
+        m.vm.power_cut()
+        v, note = started(m)
+        ok &= v is not None and image_digest(v) == a
+        v.run(INSECURE)
+        ev.append(f"cut after staging: runs {image_digest(v)} (A is {a}); entries {entry_names(v)}")
+        # A later version staged over one that is staged and counted: its entry
+        # is the counted one.
+        ok &= follow_to(v, "panic", ev)
+        ok &= follow_to(v, "two", ev)
+        ok &= len(counted(entry_names(v, "/boot/loader/entries.staged"))) == 1
+        # One cut in the new version's first start, at the kernel's first line.
+        mk = v.mark()
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([r"Linux version \d"], 300, since=mk)
+        m.vm.power_cut()
+        v, note = started(m)
+        ok &= p is not None and v is not None
+        v.run(INSECURE)
+        entry = counter_of_start(v)
+        good, names = uncounted(v)
+        ev.append(f"one cut in the first start: the start after it was counted as {entry}; runs {image_digest(v)} "
+                  f"(new is {x}); entries {names}")
+        ok &= good and image_digest(v) == x
+        # An ordinary start after it writes nothing to the EFI partition.
+        _, before = v.run(ESP_CMD)
+        ok2, kernels = reboot_until_login(v)
+        time.sleep(30)
+        _, after = v.run(ESP_CMD)
+        same = before.split("ESP-END")[0] == after.split("ESP-END")[0]
+        ev.append(f"an ordinary start: {kernels} start; the EFI partition's files are "
+                  f"{'unchanged' if same else 'CHANGED:' + before + after}; entries {entry_names(v)}")
+        ok &= ok2 and same and kernels == 1
+        # --again counts too, and a cut right after the start was marked good
+        # keeps the mark.
+        for cmd in ("rouge-update back", "rouge-update --again"):
+            if cmd.endswith("back"):
+                rc, out = v.run(f"{cmd} 2>&1", timeout=900)
+                ok &= rc == 0 and reboot_until_login(v)[0] and image_digest(v) == a
+                ev.append(f"{cmd}: status {rc}; after the restart runs {image_digest(v)}, entries {entry_names(v)}")
+                continue
+            rc, out = v.run(f"{cmd} 2>&1", timeout=900)
+            names = entry_names(v)
+            ev.append(f"{cmd}: status {rc}: {out}; entries {names}")
+            ok &= rc == 0 and bool(counted(names))
+            ok &= reboot_until_login(v)[0]
+            v.run("until ! ls /boot/loader/entries | grep -q '+'; do sleep 0.2; done", timeout=200)
+            m.vm.power_cut()
+            v, note = started(m)
+            if v is None:
+                raise RuntimeError(f"no start after the cut: {note}")
+            names = entry_names(v)
+            ev.append(f"a cut right after it was marked good: runs {image_digest(v)}; entries {names}")
+            ok &= image_digest(v) == x and not counted(names)
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A good update leaves no counter; cuts around it keep a version that starts",
+           "The staged entry is counted (+3); a cut before the restart leaves A; one cut in the new version's first "
+           "start keeps the new version; once good no entry has a counter, and the next ordinary start changes no file "
+           "of the EFI partition (but systemd's random seed)", "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_panic():
+    """G2: a kernel that panics: back by itself after three starts; said why;
+    not taken again; the next version is. Then the same again (--again) with
+    a power cut while the computer goes back, twice."""
+    tid = "G2"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = first_version(v, ev)
+        x = layout_blobs("panic")[0]
+        ok &= follow_to(v, "panic", ev)
+        mk = v.mark()
+        t0 = time.time()
+        # Not a restart a person waits for: three failing starts are in it.
+        person_times.cut(v, "the version that starts panics")
+        v.send("\nsystemctl reboot\n")
+        ok &= went_back(v, a, mk, 600)
+        tries = v.text()[mk:].count("Kernel panic - not syncing")
+        ev.append(f"back after {time.time() - t0:.0f} s and {tries} panics")
+        ok &= tries == 3 and trial_end(v, a, x, ev, "after going back")
+        rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
+        ev.append(f"--auto: status {rc}: {out}")
+        ok &= rc == 0 and "set aside" in out and not entry_names(v, "/boot/loader/entries.staged")
+        _, out = v.run("rouge-update status")
+        ev.append(out)
+        ok &= "did not start" in out
+        # The same version again, on purpose, and a cut while it goes back:
+        # at its first word, and a moment later.
+        for delay in (0.0, 0.8):
+            rc, out = v.run("rouge-update --again 2>&1", timeout=900)
+            names = entry_names(v)
+            ev.append(f"--again: status {rc}: {out}; entries {names}")
+            ok &= rc == 0 and bool(counted(names))
+            mk = v.mark()
+            person_times.cut(v, "the version that starts panics")
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([re.escape(GONE_BACK)], 600, since=mk)
+            time.sleep(delay)
+            m.vm.power_cut()
+            v, note = started(m)
+            if p is None or v is None:
+                raise RuntimeError(f"no going back to cut, or no start after the cut: {note}")
+            v.run(INSECURE)
+            wait_for(v, "systemctl list-jobs | grep -c rouge-boot-fallback", r"^0$", 120)
+            _, journal = v.run("journalctl -b -o cat -u rouge-boot-fallback.service; "
+                               "systemctl show -P Result rouge-boot-fallback.service")
+            # Where the cut fell, as evidence: it is not the test's to choose.
+            fell = ("between the record and the rollback" if "the record was written before" in journal else
+                    "before the record" if GONE_BACK in journal else "after the rollback")
+            ev.append(f"cut {delay} s after the going back began: it fell {fell}")
+            ok &= "success" in journal.split()
+            ok &= trial_end(v, a, x, ev, f"cut {delay} s into going back")
+        # A later version is taken (A's image, gone from the disk by now).
+        ok &= follow_to(v, "a", ev)
+        ok2, _ = reboot_until_login(v)
+        good, names = uncounted(v)
+        ev.append(f"the next version: runs {image_digest(v)} (a is {layout_blobs('a')[0]}); entries {names}")
+        ok &= ok2 and good and image_digest(v) == layout_blobs("a")[0]
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A version whose kernel panics is left after three starts and not taken again by itself",
+           "Three starts of the new version, then A runs; status says it is set aside and did not start; --auto does "
+           "not take it; with --again and a cut while the computer goes back, A runs again with the record right and "
+           "no counter; the next version is taken and becomes good", "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_trial_never():
+    """G3: a version that comes up and never gets good (multi-user.target is
+    never reached; the deadline cut to 60 s in this image) is left after three
+    starts; `back` works on it; with a person signed in it is not restarted."""
+    tid = "G3"
+    ev, ok = [], True
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a = image_digest(v)
+        x = layout_blobs("stall")[0]
+        _, out = v.run("systemctl show -P TimersMonotonic rouge-boot-deadline.timer")
+        _, state = v.run("systemctl is-active rouge-boot-deadline.timer")
+        ev.append(f"the deadline shipped: {out}; on a start that is not counted the timer is {state.strip()}")
+        ok &= "OnBootUSec=5min" in out and "inactive" in state.split()
+        ok &= follow_to(v, "stall", ev)
+        mk = v.mark()
+        t0 = time.time()
+        person_times.cut(v, "the version that starts never gets good")
+        v.send("\nsystemctl reboot\n")
+        ok &= went_back(v, a, mk, 900)
+        restarts = v.text()[mk:].count("the start is not good in time")
+        ev.append(f"back after {time.time() - t0:.0f} s and {restarts} restarts at the deadline")
+        ok &= restarts == 3 and trial_end(v, a, x, ev, "after going back")
+        # On a later try: `back` while on trial.
+        rc, out = v.run("rouge-update --again 2>&1", timeout=900)
+        ok &= rc == 0 and reboot_until_login(v)[0]
+        _, state = v.run("systemctl is-active rouge-boot-deadline.timer")
+        rc, out = v.run("rouge-update back 2>&1", timeout=900)
+        ok &= "active" in state.split() and rc == 0 and reboot_until_login(v)[0]
+        now, names = image_digest(v), entry_names(v)
+        ev.append(f"on a counted start the timer is {state.strip()}; rouge-update back there: status {rc}; after the "
+                  f"restart runs {now} (A is {a}), entries {names}")
+        ok &= now == a and not counted(names)
+        rc, out = v.run("rouge-update --again 2>&1", timeout=900)
+        ok &= rc == 0
+        ok2, _ = reboot_until_login(v)
+        boot = v.run("cat /proc/sys/kernel/random/boot_id")[1].strip().splitlines()[-1]
+        _, si = v.run("NEWPASSWORD=g3-pass-t054 rouge-accounts create g3 >/dev/null; "
+                      "PASSWORD=g3-pass-t054 rouge-accounts signin g3 >/dev/null; echo RC=$?", timeout=300)
+        time.sleep(90)
+        v.login(60)
+        now = v.run("cat /proc/sys/kernel/random/boot_id")[1].strip().splitlines()[-1]
+        good, names = uncounted(v)
+        ev.append(f"--again, then a sign-in ({si.strip()}): 90 s later {'the same start' if now == boot else 'RESTARTED'}; "
+                  f"runs {image_digest(v)}; entries {names}")
+        ok &= ok2 and "RC=0" in si and now == boot and good and image_digest(v) == x
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A version that never gets good is left at its deadline; a sign-in keeps it",
+           "The deadline shipped is 5 minutes and runs on a counted start only; three starts each ending at the "
+           "deadline, then A runs and status says the version did not start; `back` works on a trial; on a later try a "
+           "person signs in: the start is good, and there is no restart",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 def main():
     global A
     ap = argparse.ArgumentParser()
@@ -2001,10 +2556,16 @@ def main():
                     help="B7: versions in order (task T265, stage B), after B6 on its machine (needs --back); four tags "
                          "whose images carry versions, OLDER's older than X's, NEWER's later, NAMED's older than NEWER's "
                          "with files not on the disk then")
-    ap.add_argument("--cuts", default="", metavar="A,B,C",
-                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+    ap.add_argument("--cuts", default="", metavar="A,B,C,D",
+                    help="P: power cuts after switch, rollback, in the finalize and as rouge-update counts (A to D cuts; T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
+    ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
+                    help="G: a version on trial (task T054). good: G1; panic: G2 (both: tags two, panic); "
+                         "never: G3 (tag stall)")
+    ap.add_argument("--between", default="", metavar="BETWEEN,NEWEST,LATER",
+                    help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
+                         "`follow`; three tags of the layout")
     ap.add_argument("--part", help="the workflow's job, which names this run's person-times result (PT-<part>)")
     A = ap.parse_args()
     person_times.install(vmtest)
@@ -2025,13 +2586,13 @@ def main():
         if A.install:
             t_install()
         if A.cuts:
-            na, nb, nc = (int(x) for x in A.cuts.split(","))
+            na, nb, nc, nd = (int(x) for x in A.cuts.split(","))
             seed = A.seed if A.seed is not None else int(time.time())
             print(f"cuts: seed {seed}", flush=True)
             import random
             rnd = random.Random(seed)
             for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
-                             ("P-a", lambda: t_cut_a(na, rnd))):
+                             ("P-a", lambda: t_cut_a(na, rnd)), ("P-d", lambda: t_cut_d(nd, rnd))):
                 t0 = time.time()
                 fn()
                 RESULTS[-1]["seconds"] = round(time.time() - t0)
@@ -2039,6 +2600,14 @@ def main():
                 print(f"[{name}] {RESULTS[-1]['seconds'] / 60:.1f} min", flush=True)
         if A.room:
             t_room(*A.room.split(","))
+        if A.trial == "good":
+            t_trial_good()
+        if A.trial == "panic":
+            t_trial_panic()
+        if A.trial == "never":
+            t_trial_never()
+        if A.between:
+            t_between(*A.between.split(","))
         if A.back:
             t_back(*A.back.split(","), order_tags=tuple(t for t in A.order.split(",") if t))
     finally:
@@ -2046,7 +2615,7 @@ def main():
         shutil.rmtree(A.work, ignore_errors=True)
     passed, evidence = person_times.report(A.out)
     # One id a job (the workflow's parts), so that the merged report keeps each.
-    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "MS")
+    part = A.part or ("I" if A.install else "P" if A.cuts else "B" if A.back else "F" if A.fail else "G" if A.trial == "good" else "GP" if A.trial == "panic" else "GN" if A.trial else "ST" if A.between else "MS")
     record(f"PT-{part}", f"No start, restart or shut-down was slow or hung in part {part}", person_times.CRITERION,
            "pass" if passed else "fail", evidence)
     bad = [r for r in RESULTS if r["result"] != "pass"]

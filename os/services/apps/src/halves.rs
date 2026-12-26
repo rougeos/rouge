@@ -17,6 +17,8 @@ use crate::flatpak::{self, Act, Error, Half, Installation, Installed, KeyFile, K
 use crate::framework::{self, TooOld};
 use crate::landlock::{shut_in, Access};
 use crate::lock;
+use crate::open;
+use crate::permissions;
 use crate::rules;
 use crate::sources::Source;
 use crate::wire::{Ask, Reason};
@@ -179,6 +181,12 @@ impl Watcher for Pulling<'_> {
             }
             if self.wanted.is_some_and(|(id, commit)| o.piece.kind == Kind::App && o.piece.id == id && o.commit != commit) {
                 return self.stop(only(Reason::Changed));
+            }
+            // Flatpak copies what an app says of itself into the note of each
+            // start, which is read all the while the app is open (open.rs).
+            if o.piece.kind == Kind::App && o.metadata.as_ref().is_some_and(|m| m.size() > permissions::METADATA_MAX) {
+                eprintln!("rouge-apps: {} is not installed or updated: it says more than 64 KiB about itself and what it asks for", o.piece);
+                return self.stop(only(Reason::Failed));
             }
         }
         let frameworks = match self.check_framework(plan) {
@@ -423,7 +431,7 @@ pub fn place(apps: &Apps, parts: &[Part]) -> Result<Word, Failure> {
         }
     }
     let new: Vec<(Piece, &str)> = parts.iter().filter_map(|p| Some((Piece::read(&p.piece)?, p.commit.as_str()))).filter(|(p, _)| p.kind == Kind::App).collect();
-    let restart = flatpak::running().iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit));
+    let restart = open::now().is_ok_and(|all| all.iter().any(|r| new.iter().any(|(p, commit)| p.id == r.id && p.branch == r.branch && r.commit != *commit)));
     Ok(Word::Placed { changed: now.is_some_and(|now| now != before), restart })
 }
 
@@ -488,8 +496,9 @@ pub fn leftovers(apps: &Apps, home: &Path, id: &str) -> Result<Word, Failure> {
     }
     let file = apps.account.join("overrides").join(id);
     stays(&file, std::fs::remove_file(&file));
-    // An app that is open goes on until it is closed, and uses them.
-    if !flatpak::running().iter().any(|r| r.id == id) {
+    // An app that is open goes on until it is closed, and uses them. They stay
+    // too when it cannot be told what is open.
+    if open::now().is_ok_and(|all| !all.iter().any(|r| r.id == id)) {
         for folder in ["cache", "tmp"].map(|f| home.join("apps").join(id).join(f)) {
             stays(&folder, std::fs::remove_dir_all(&folder));
         }

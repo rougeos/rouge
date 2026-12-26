@@ -382,7 +382,8 @@ impl Jobs {
         // What an `UpdateAll` ends with is said by its parts.
         let active: HashSet<String> = board.entries.iter().filter(|e| e.is_active()).map(|e| e.job.clone()).collect();
         board.entries.retain(|e| e.ended.is_none_or(|t| t.elapsed() < self.kept) || e.parent.as_ref().is_some_and(|p| active.contains(p)));
-        WatchAnswer { jobs: board.entries.iter().rev().map(Entry::row).collect(), updates: Setting(board.updates) }
+        // The mark is not the jobs' to say: the caller of a Watch fills it in.
+        WatchAnswer { jobs: board.entries.iter().rev().map(Entry::row).collect(), updates: Setting(board.updates), open_mark: Err("not-known") }
     }
 
     /// Waits for a change, or as long as `time`.

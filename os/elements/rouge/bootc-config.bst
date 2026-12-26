@@ -25,7 +25,7 @@ config:
   - install -Dm644 00-rouge.toml "%{install-root}%{indep-libdir}/bootc/install/00-rouge.toml"
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
-  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 80-rouge-preempt.toml
+  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml 75-rouge-device-memory.toml 80-rouge-preempt.toml
   # The picture of start-up (T217, D424): os/tools/seal-image puts it into the
   # signed start file (its .splash section), where the boot stub draws it.
   # How the real picture takes the placeholder's place: splash/make-splash.

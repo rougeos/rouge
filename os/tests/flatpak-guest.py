@@ -244,6 +244,9 @@ EXCLUDE = [
     # login state, devices, the account service's request log.
     "/var/log/journal", "/run/log", "/run/systemd", "/var/lib/systemd", "/run/udev", "/run/rouge/accounts",
     "/run/credentials", "/var/lib/private/systemd", "/var/log/audit",
+    # The account service's files of the disk's space, written by it at each
+    # sign-in and while anyone is signed in (T803; only root can write there).
+    "/run/rouge/space",
     # Other system services that may start during the test, with their own
     # state and private temporary folders (fwupd's refresh, for one).
     "/var/lib/fwupd", "/var/cache/fwupd", "/var/cache/fwupdmgr", "/run/motd.d",
@@ -451,6 +454,10 @@ def greedy(user):
     # The folder the third sub-sandbox is given (the runtime has no mkdir).
     as_user(user, f"mkdir -p {home}/apps/{GREEDY}/sandbox/sub")
     res["run"] = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/greedy.sh)\"", timeout=300)
+    # The account's file of the disk's space is not in a sandbox (SPC7, T803).
+    res["space"] = {"host": sh("ls /run/rouge/space")[1], "file": f"{uid_of(user)}.json",
+                    "app": as_user(user, f"flatpak run --command=bash {GREEDY} -c 'echo ran; for p in /run/rouge "
+                                         "/run/host/run/rouge; do [ -e $p ] && echo SEEN $p; done; true'")}
     data = f"{home}/apps/{GREEDY}"
     with open(f"{WORK}/spawn.sh", "w") as f:
         f.write(SPAWN)

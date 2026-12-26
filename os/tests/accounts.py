@@ -16,7 +16,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV14 and SV16, os/tests/service-guest.py), CT (containers: CT1 to CT11,
+service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -39,6 +39,7 @@ forwarded to its second console (journal-<part>.log). Exits non-zero if any
 result is not a pass.
 """
 import argparse
+import atexit
 import base64
 import functools
 import glob
@@ -47,8 +48,10 @@ import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -180,12 +183,15 @@ class Box:
         self.crash_hits = []
         self.homed_ran = []
         self.netdev = ""
-        self.extra = []
+        # Options of the disk and further arguments of QEMU, for a part that
+        # holds the disk (GB8) or needs a device (CT11).
+        self.drive_opts, self.extra_args = "", []
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
-                         console_log=self.journal, netdev_opts=self.netdev, extra_args=self.extra)
+                         console_log=self.journal, netdev_opts=self.netdev, drive_opts=self.drive_opts,
+                         extra_args=self.extra_args)
 
     def boot(self, tpm=None, prepare=True):
         self.v = self.vm(tpm)
@@ -638,6 +644,18 @@ def part_o():
     good = b.ag("pam", "u1", u1["pw"])["result"]
     gate = b.ag("pam-closing", "u1", timeout=600)["result"]
     b.ag("prep", "u1", "out")
+    notes = b.ag("notes", "u1", "u32", timeout=600)["result"]
+    one, two = notes.get("later_other", {}), notes.get("later_user", {})
+    record("O32", "The last sign-in and what a sign-out could not save",
+           "`list` ranks by last sign-in whoever signed in last and says of neither that anything was not saved; after "
+           "a sign-out that says data_may_be_lost it says so of that account, its place unchanged, until the "
+           "account's next sign-in",
+           one.get("u32", {}).get("last_signin", 0) > (one.get("u1", {}).get("last_signin") or 0) > 0
+           and two.get("u1", {}).get("last_signin", 0) > (two.get("u32", {}).get("last_signin") or 0) > 0
+           and not any(two.get(u, {}).get("unsaved") for u in ("u1", "u32"))
+           and notes.get("lost_signout") is True and notes.get("unsaved", {}).get("unsaved") is True
+           and notes.get("unsaved", {}).get("state") == "inactive" and notes.get("unsaved_same_place") is True
+           and notes.get("after_next_signin", {}).get("unsaved") is False, json.dumps(notes))
     record("O31", "No session begins in a folder that is closing",
            "the account step of PAM passes while the folder is open, is refused while a sign-out is held before the "
            "unmount and once the folder is closed, and the sign-out then ends well",
@@ -1490,7 +1508,7 @@ SG = os.path.join(HERE, "service-guest.py")
 
 
 SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
-SV_AFTER = ["SV8", "SV13", "SV14", "SV11"]
+SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
             "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
@@ -1544,6 +1562,10 @@ SV_TITLES = {
              "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
              "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
              "fails if SV2 failed"),
+    "SV15": ("The partition's metadata has its room, and keeps it", "after the restart: the test disk was "
+             "made with it, so at the first start rouge-metadata-room.service ran, before the account service started, "
+             "and found nothing to do, as at this start; the metadata's total on the test disk is what the rule says for its size, no "
+             "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
@@ -1566,7 +1588,7 @@ def sv_take(out, want, phase):
 
 
 def part_sv():
-    """SV1 to SV14: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
@@ -1750,7 +1772,41 @@ def gb_during_ok(r):
 
 
 def gb_after_ok(r):
-    return gb_in(r.get("signin") or {}) and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+    return gb_in(r.get("signin") or {}) and (r.get("loop") or {}).get("direct_io") is True and r.get("trash") is True and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def qmp(path, command, arguments):
+    """One command to a machine's QMP socket."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(30)
+        s.connect(path)
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"}, {"execute": command, "arguments": arguments}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "return" in r or "error" in r:
+                    break
+            if "error" in r:
+                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+
+
+def disk_writes_held(path, rate):
+    """The machine's disk held to `rate` bytes of writes a second; 0 frees it."""
+    qmp(path, "block_set_io_throttle", {"device": "main", "bps": 0, "bps_rd": 0, "bps_wr": rate,
+                                        "iops": 0, "iops_rd": 0, "iops_wr": 0})
+
+
+TOLD_SIZE, TOLD_RATE = 128 << 20, 10 << 20
+
+
+def gb_told_ok(r):
+    # Held to the rate, the whole size takes this long to arrive; less a fifth
+    # for what the throttle lets through at once.
+    return (r.get("direct_io") is True and r.get("block") == 4096 and r.get("on_disk_when_told", 0) >= r.get("size", 1 << 62)
+            and r.get("told_seconds", 0) >= 0.8 * TOLD_SIZE / TOLD_RATE)
 
 
 def gb_wipe_ok(r):
@@ -1760,17 +1816,37 @@ def gb_wipe_ok(r):
 
 
 def part_gb():
-    """GB1 to GB7: what a sign-out gives back of an emptied folder (T617,
+    """GB1 to GB8: what a sign-out gives back of an emptied folder (T617,
     D404; spec 31 section 5b). A machine of its own, its disk made 20 GiB so
     that a folder of 4 GiB can be emptied beside the reserve."""
     b = Box("GB")
     sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
     b.state["seed"] = A.seed
+    qsock = os.path.join(tempfile.mkdtemp(prefix="gb-"), "qmp.sock")  # short: a socket path has a length limit
+    atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
+    b.drive_opts, b.extra_args = ",id=main", ["-qmp", f"unix:{qsock},server=on,wait=off"]
     b.boot()
     r = b.ag("gb-alone", "g1", timeout=900)["result"]
     record("GB1", "With one account, a sign-out only cuts the folder's empty end",
            "a folder filled with 4 GiB and emptied to 512 MiB at its end: signed out with no chunk moved, under 3 s for the cut; the same person signs in right after, every file whole",
            gb_alone_ok(r), json.dumps(r, indent=1))
+    disk_writes_held(qsock, TOLD_RATE)
+    try:
+        r = b.ag("gb-told", "g1", str(TOLD_SIZE), timeout=600)["result"]
+    except BaseException:
+        try:
+            disk_writes_held(qsock, 0)
+        except Exception as e:  # noqa: BLE001
+            # What stopped the reading is the error to see.
+            print(f"GB8: the disk's writes were not given free again: {e!r}", flush=True)
+        raise
+    # After a good answer a failure here ends the part: the disk would stay
+    # slow for what follows.
+    disk_writes_held(qsock, 0)
+    record("GB8", "A write told as done is on the disk",
+           "the disk held to 10 MiB of writes a second, 128 MiB written into a folder, each part handed to the disk and waited for, nothing flushed: "
+           "all of it has reached the disk when the program is told so, and no sooner than the disk can take it; the folder's loop device has direct I/O and 4096-byte blocks",
+           gb_told_ok(r), json.dumps(r, indent=1))
     # g1 keeps the first layout; g2 is made one of the second (task T783), so
     # that one boot has both. From GB3 on, g2 is the one signed out.
     r = b.ag("gb-back", "g1", "g2", timeout=1800)["result"]
@@ -1832,12 +1908,40 @@ def part_gb():
            "with another account on the machine: the wipe succeeds, and its sign-out cuts and moves nothing of the folder that is removed next; "
            "the folder is one of the second layout, whose second mount is gone with it",
            gb_wipe_ok(r), json.dumps(r, indent=1))
+    space_checks(b)
     b.crashscan("0")
     crashes = b.crash_hits + b.console_crashes()
     evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
     b.poweroff()
     record("GB5", "No crash and no failed check during part GB", "no crash line, no event",
            not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
+SPC = {
+    "SPC2": ("An ordinary account's answer on where the space is holds nothing of another", "read whole: the version, view, serial, time, the "
+             "capacity and the six parts, which add up to it; no name or user ID of another account"),
+    "SPC3": ("An administrator's role given and taken shows at once", "with the role: a line for each other account, adding up to "
+             "the others' figure; without it: none; each as soon as the change is answered, with a higher serial"),
+    "SPC4": ("Only its account reads a file, and nobody but root writes it", "root's, its account's group, 0440, in root's folder 0755; "
+             "another account cannot read it; its own cannot write, add, remove, replace or open it up"),
+    "SPC5": ("A folder in the middle of a step is said, never counted as whole", "while another's sign-out is held: the others and "
+             "the unused space in part, busy; whole again after"),
+    "SPC6": ("A stopped service leaves no figures behind", "stopped: no file; started or killed: written anew, above every old serial"),
+    "SPC8": ("No file is left to the next one", "gone at sign-out and at wipe, before they are answered; a new account reads only its own"),
+    "SPC9": ("The figures are the disk's own", "two accounts, one signed out, after writes in each: capacity, used, free, others and "
+             "system against root's stat and statvfs, and the parts add up"),
+    "signed-in": ("The accounts of the space checks sign in", "-"),
+}
+
+
+def space_checks(b):
+    """SPC2 to SPC6, SPC8 and SPC9 (task T803), on part GB's machine."""
+    try:
+        got = b.ag("spc", timeout=1800)["result"]
+    except Exception:  # noqa: BLE001
+        got = {tid: ("error", traceback.format_exc()) for tid in SPC}
+    for tid in SPC:
+        record("SPC-in" if tid == "signed-in" else tid, *SPC[tid], *got.get(tid, (False, "not run")))
 
 
 def part_ct():
@@ -1850,7 +1954,7 @@ def part_ct():
     b = Box("CT")
     b.netdev = ",restrict=on"
     # A graphics card for CT11: virtio's, which has a render node.
-    b.extra = ["-device", "virtio-gpu-pci"]
+    b.extra_args = ["-device", "virtio-gpu-pci"]
     pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
     phase = "CT-before"
     try:
@@ -1862,6 +1966,12 @@ def part_ct():
         res, carry = sv_take(out, CT_BEFORE, phase)
         for tid, passed, evidence in res:
             record(tid, *CT_TITLES[tid], passed, evidence)
+        _, out = b.run(f"python3 -I /run/ct/cg.py spc7 ct1 '{pw['ct1']}' 2>>/run/ct/cg.err", timeout=900)
+        sp = last_json(out)
+        inside = sp["container"]
+        record("SPC7c", "A container does not see the files of where the space is", "rootless Podman runs and finds no "
+               "/run/rouge, while the account's file is there outside (task T803)",
+               sp["file"] in sp["host"].split() and inside[0] == 0 and "ran" in inside[1] and "SEEN" not in inside[1], json.dumps(sp))
         phase = "CT-after"
         b.poweroff()
         b.boot()
@@ -1888,7 +1998,7 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
-APPS_CHECKS = 67  # so that one that is not reached fails
+APPS_CHECKS = 68  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -2495,6 +2605,11 @@ def part_fp():
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
              and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
+    sp = g.get("space", {})
+    app = sp.get("app") or [1, ""]
+    record("SPC7", "A Flatpak does not see the files of where the space is", "the app the policy gives most runs and finds "
+           "no /run/rouge, while the account's file is there outside (task T803)",
+           sp.get("file", "none") in sp.get("host", "").split() and app[0] == 0 and "ran" in app[1] and "SEEN" not in app[1], json.dumps(sp))
     record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user and the two style files",
            "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
            "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
@@ -3050,10 +3165,10 @@ def stressed(name, run, short=None, full=None, lines=None):
 # job of its own.
 TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
-    Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
+    Part("O", part_o, "O", "O", ids=numbered("O", 32, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
@@ -3067,10 +3182,10 @@ TABLE = [
     # The requests at the moments when they are most likely to be slow, with
     # the lock screen's checks (370 s), and containers (150 s).
     Part("HC", part_hc, "short-6", "O", ids=numbered("HC", 7) + numbered("LK", 6)),
-    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11)),
+    Part("CT", part_ct, "short-6", "O", ids=numbered("CT", 11) + ("SPC7c",)),
     # What a sign-out gives back (420 s), and F4, the Flatpak test with the
     # network: a real Flathub install (80 s).
-    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 7)),
+    Part("GB", part_gb, "short-7", "O", ids=numbered("GB", 8) + numbered("SPC", 9, (1, 7))),
     Part("F4", part_f4, "short-7", "O", ids=("F4",)),
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).

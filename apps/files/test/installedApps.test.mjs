@@ -220,7 +220,7 @@ test("the same id can leave and return before the next render", async t => {
 
 const record = { ...unreadableImage.List.apps[0], id: alpha[0], installation: "first", others: [] };
 const account = (...apps) => ({
-  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known" }),
+  kind: "done", value: appsService.list.read({ apps, sources: [], image_apps: "known", open_mark: "one" }),
 });
 
 function inventory(receive = async () => "refused") {
@@ -666,7 +666,7 @@ function service() {
   const removal = removalJobs(async (method, params) => {
     calls.push(method.method);
     if (method.method === "List") return state.inventory;
-    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on" }) };
+    if (method.method === "Watch") return { kind: "done", value: method.read({ jobs: state.snapshot, updates: "on", open_mark: "one" }) };
     assert.equal(method.method, "Remove");
     sends.push(params);
     return state.remove(params);
@@ -675,7 +675,7 @@ function service() {
     assert.equal(method.method, "Watch");
     assert.deepEqual(params, {});
     const { resolve, promise } = Promise.withResolvers();
-    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on" }));
+    const publish = (...jobs) => onProgress(method.read({ jobs, updates: "on", open_mark: "one" }));
     streams.push({ signal, publish, resolve });
     signal.addEventListener("abort", () => resolve(disconnected), { once: true });
     publish(...state.snapshot);

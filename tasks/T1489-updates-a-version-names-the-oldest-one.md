@@ -1,12 +1,11 @@
 ---
 id: T1489
 title: Updates: a version names the oldest one it can follow, and an older computer goes over a step in between
-status: in-progress
+status: done
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:01Z
-blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
+updated: 2026-12-26T17:35Z
 ---
 
 ## Goal
@@ -19,10 +18,10 @@ Nobody should have to know about it: Settings shows one update, and at most a se
 
 ## Done when
 
-- [ ] An image names the oldest version it can follow; sealing refuses a wrong one
-- [ ] The updater takes the version in between first, found by its name, and says plainly what it does and why
-- [ ] A test goes over a stepping stone, and shows that a computer that is new enough goes straight
-- [ ] What is a stepping stone, and when one is needed, is written for those who publish a release
+- [x] An image names the oldest version it can follow; sealing refuses a wrong one
+- [x] The updater takes the version in between first, found by its name, and says plainly what it does and why
+- [x] A test goes over a stepping stone, and shows that a computer that is new enough goes straight
+- [x] What is a stepping stone, and when one is needed, is written for those who publish a release
 
 ## Log
 
@@ -73,3 +72,13 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - Decided by the OS coordinator: a listed version that does not start cannot be replaced by a build made after it, for now. Only our own publishing script stands in the way, no computer does, so the way is written when the case comes.
 - 2026-12-26T13:31Z blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:35Z checked: An image names the oldest version it can follow; sealing refuses a wrong one
+- 2026-12-26T17:35Z checked: The updater takes the version in between first, found by its name, and says plainly what it does and why
+- 2026-12-26T17:35Z checked: A test goes over a stepping stone, and shows that a computer that is new enough goes straight
+- 2026-12-26T17:35Z checked: What is a stepping stone, and when one is needed, is written for those who publish a release
+- 2026-12-26T17:35Z unblocked
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main. An image names the oldest version it can follow, and the updater goes over the version in between by itself. Tests ST1 to ST3 pass; for those who publish a release it is written in os/docs/ci.md.

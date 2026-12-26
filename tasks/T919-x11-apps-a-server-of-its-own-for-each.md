@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T16:31Z
+updated: 2026-12-26T17:08Z
 parent: T346
 ---
 
@@ -46,3 +46,5 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T15:14Z OS coordinator: the repairs of both outside readings are read and accepted (074e2ff11, not pushed). New with them: an app's server used to end as failed at every ordinary stop, which the test had hidden; it ends cleanly now.
   - X1 to X3 pass in a virtual machine on the Mac with these parts laid over an older image. Next is the full run, after the joint branch has landed.
 - 2026-12-26T16:31Z The satellite's tests are out of the image build (os/tests/satellite-upstream.sh runs them). They show a fault of the program: an X event can stay unhandled until something else wakes it, so a paste from a Wayland app can stall. Not fixed.
+- 2026-12-26T17:07Z Paste that could wait: an X event read while the satellite awaited a reply sat in its queue while it slept. Patch 0003 (ours) checks the queue before sleeping; 116 tests pass on arm64 and x86_64, edb78a860 (local).
+- 2026-12-26T17:08Z edb78a860 read and accepted: the third patch, by which the companion handles every waiting event before it sleeps. In the second joint branch with the rest of items 1 and 2.

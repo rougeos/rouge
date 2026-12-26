@@ -1,12 +1,11 @@
 ---
 id: T1448
 title: Store needs to know when the running build changes
-status: queued
+status: done
 owner: t1448-open-builds
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:28Z
-blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T17:36Z
 parent: T1445
 ---
 
@@ -16,8 +15,8 @@ In T1443 an installed update left version one open on version two. After normal 
 
 ## Done when
 
-- [ ] Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
-- [ ] Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
+- [x] Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
+- [x] Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
 
 ## Log
 
@@ -47,3 +46,11 @@ In T1443 an installed update left version one open on version two. After normal 
   - What is left: the full run of base/joint-1, and the landing.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.
+- 2026-12-26T17:36Z checked: Provide or identify an account-scoped change indication for current running builds once a new List can see the change. Preserve completed job history. Include the same number of processes after a replacement, where the commit changed.
+- 2026-12-26T17:36Z checked: Show the smallest supported consumer example for Kit and Store. Check a normal exit, immediate relaunch and interrupted reading without assuming a failed request means the app stopped.
+- 2026-12-26T17:36Z unblocked
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. The apps service says for each app which build is running, and gives a new mark when that changes. The Store takes it with its next desktop build (T1652).

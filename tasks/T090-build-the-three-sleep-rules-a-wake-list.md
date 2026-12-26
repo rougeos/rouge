@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T16:06Z
+updated: 2026-12-26T17:27Z
 blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
@@ -122,3 +122,5 @@ Lean: 1
   - Rule 1 is thereby read on both machines. What is left of it is the remote keyboard that woke the test PC, on an image with the newest rule.
   - Rule 2: the form of the file between the desktop and the base is settled with the desktop's coordinator. The desktop builds its half first (T1552).
 - 2026-12-26T16:06Z blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
+- 2026-12-26T17:22Z Idle sleep, the system's half: building on base/idle-sleep.
+- 2026-12-26T17:27Z Idle sleep: guard, units, settings and the record's why= written; building and trying them. The times call: coordinator chose Varlink on the guard's own socket, built after.

@@ -36,6 +36,13 @@
 # its composefs digest, depends on them, and the same version gives the same
 # config and manifest.
 #
+# The versions that no computer may skip on the way to this one (task T1489,
+# os/files/update/steps, which the image carries as usr/lib/rouge/update/steps)
+# become the label org.rouge.update.steps of a versioned image; sealing stops
+# when there is no list file, or the list is out of order or names a version
+# that is not older than SEAL_VERSION. SEAL_STEPS=FILE takes another list instead: the update tests
+# (/dev/null), whose made-up versions are older than every real one.
+#
 # The kernel's steps below need the relink kit of the image's kernel in the
 # tools (usr/src/rouge-kernel-relink/<release>). A kernel built with an empty
 # certificate slot (CONFIG_SYSTEM_EXTRA_CERTIFICATE: ours, and a hardware
@@ -309,6 +316,12 @@ python3 -I "${here}/initramfs-check" \
   --modules-builtin "${root}/usr/lib/modules/${kver}/modules.builtin" \
   "${work}/out/${kver}.efi" \
   || { echo "seal-image: the initramfs lacks a storage driver or a module's dependency" >&2; exit 1; }
+# 4c. A hardware variant's boot bundle and pieces for the EFI partition (T261): the
+#     manifest and its files, checked as the machine's own copy of
+#     rouge-esp-pieces will read them; each piece goes into the summary.
+pieces=$(python3 -I "${here}/../files/bootc/rouge-esp-pieces" check "${root}") \
+  || { echo "seal-image: the image's boot pieces are refused" >&2; exit 1; }
+if [ -n "${pieces}" ]; then echo "${pieces}"; fi
 grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
 if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
 
@@ -336,6 +349,14 @@ rm -rf "${work}/in"
 #     manifest only; step 6 checks the digest of the image as imported.
 labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
 [ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+# list:begin
+steps="${SEAL_STEPS:-${root}/usr/lib/rouge/update/steps}"
+if [ -n "${version}" ]; then
+  steps=$(python3 -I "${here}/../files/update/rouge_version.py" steps "${steps}" "${version}") \
+    || { echo "seal-image: the list of versions not to be skipped is wrong (see above)" >&2; exit 1; }
+  [ -z "${steps}" ] || labels+=("org.rouge.update.steps=${steps}")
+fi
+# list:end
 python3 -I "${here}/oci-labels" "${work}/sealed" "${labels[@]}" > "${work}/out/labels.txt"
 echo "labels: ${labels[*]}"
 cat "${work}/out/labels.txt"
@@ -382,6 +403,8 @@ if [ -n "${out}" ]; then
     echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
     echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
     echo "layers=${layers}"
+    # esp_piece=<folder on the ESP> bundle <sha256> <size> <variant> | <path> machine
+    if [ -n "${pieces}" ]; then echo "${pieces}"; fi
   } > "${out}/seal-summary.txt"
   # The image's version and the config and manifest written with the labels
   # (the manifest before any push compresses its layers; the config stays).

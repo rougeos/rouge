@@ -5,8 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:01Z
-blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
+updated: 2026-12-26T17:36Z
 parent: T114
 ---
 
@@ -110,3 +109,5 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-26T11:58Z The second reading is in: nothing in what ships, which only watches. Three points must change before pausing is switched on; they are a task of their own (T1622).
 - 2026-12-26T13:31Z blocked: The second outside reading is done. It lands with base/joint-1, after the last repairs there and a full run.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:36Z unblocked
+- 2026-12-26T17:36Z On main, and it only watches: pausing stays off until T1622's three points and the desktop's dialog (T1485) are done. MG1 passes in the full run with pausing on in the test.

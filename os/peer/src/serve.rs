@@ -34,8 +34,38 @@ pub(crate) fn take_activated(fd: RawFd) -> io::Result<UnixListener> {
         std::env::remove_var(v);
     }
     if !(ours && one) {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "no socket from systemd: start me through my .socket unit"));
+        return Err(no_socket());
     }
+    checked(fd)
+}
+
+fn no_socket() -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, "no socket from systemd: start me through my .socket unit")
+}
+
+/// The listening sockets of a service that has more than one, in the order
+/// of `names` (each .socket unit's `FileDescriptorName=`). All of them or an
+/// error. Call it once, before anything else opens a descriptor.
+pub fn listen_activated_named(names: &[&str]) -> io::Result<Vec<UnixListener>> {
+    let ours = std::env::var("LISTEN_PID").ok().and_then(|p| p.parse::<u32>().ok()) == Some(std::process::id());
+    let count = std::env::var("LISTEN_FDS").ok();
+    let given = std::env::var("LISTEN_FDNAMES").unwrap_or_default();
+    for v in ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"] {
+        std::env::remove_var(v);
+    }
+    let given: Vec<&str> = given.split(':').collect();
+    if !ours || count.and_then(|c| c.parse().ok()) != Some(names.len()) || given.len() != names.len() {
+        return Err(no_socket());
+    }
+    names.iter().map(|name| checked(LISTEN_FDS_START + at(&given, name)? as RawFd)).collect()
+}
+
+fn at(given: &[&str], name: &str) -> io::Result<usize> {
+    given.iter().position(|g| *g == name).ok_or_else(no_socket)
+}
+
+/// A descriptor from systemd, if it is a listening Unix stream socket.
+fn checked(fd: RawFd) -> io::Result<UnixListener> {
     let int = |opt| -> io::Result<libc::c_int> {
         let mut v: libc::c_int = 0;
         let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
@@ -47,7 +77,7 @@ pub(crate) fn take_activated(fd: RawFd) -> io::Result<UnixListener> {
         Ok(v)
     };
     if int(libc::SO_DOMAIN)? != libc::AF_UNIX || int(libc::SO_TYPE)? != libc::SOCK_STREAM || int(libc::SO_ACCEPTCONN)? != 1 {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "descriptor 3 is not a listening Unix stream socket"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a descriptor from systemd is not a listening Unix stream socket"));
     }
     // SAFETY: fcntl on a descriptor checked above.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };

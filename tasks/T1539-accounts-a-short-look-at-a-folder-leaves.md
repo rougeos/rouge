@@ -1,11 +1,11 @@
 ---
 id: T1539
 title: Accounts: a short look at a folder leaves no read error in the log
-status: queued
+status: done
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T09:43Z
+updated: 2026-12-26T17:36Z
 parent: T1482
 ---
 
@@ -19,8 +19,8 @@ The scanner leaves a device alone while its user holds a lock on it. The service
 
 ## Done when
 
-- [ ] The device of a folder is locked from its making until it is set up or let go, and not longer: the scanner still sees a folder that stays open
-- [ ] GB4 passes in a full run, and the kernel's log of the accounts tests has no read error of a loop device
+- [x] The device of a folder is locked from its making until it is set up or let go, and not longer: the scanner still sees a folder that stays open
+- [x] GB4 passes in a full run, and the kernel's log of the accounts tests has no read error of a loop device
 
 ## Log
 
@@ -30,3 +30,10 @@ The scanner leaves a device alone while its user holds a lock on it. The service
 - 2026-12-25T09:43Z Read and accepted (f2405b7a4, on the shared branch): the folder's device is locked from its making until the folder is open.
   - The read error could not be brought about on purpose, so the test checks the lock itself.
   - It goes with the shared branch, and both outside readers get it with the rest.
+- 2026-12-26T17:36Z checked: The device of a folder is locked from its making until it is set up or let go, and not longer: the scanner still sees a folder that stays open
+- 2026-12-26T17:36Z checked: GB4 passes in a full run, and the kernel's log of the accounts tests has no read error of a loop device
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. The folder's device is locked from its making until the folder is open; GB4 passes in the full run.

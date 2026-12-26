@@ -1,0 +1,11 @@
+# TEST IMAGE ONLY (task T1306): the sign-in screen starts because a graphics
+# card is there, and not before (spec 24 section 12.13: a unit with a terminal
+# must not start while a driver wakes its card). The firmware's simple
+# framebuffer is left to the timer: a driver's card takes its place.
+SUBSYSTEM!="drm", GOTO="rouge_screen_end"
+ENV{DEVTYPE}!="drm_minor", GOTO="rouge_screen_end"
+KERNEL!="card[0-9]*", GOTO="rouge_screen_end"
+# Not DRIVERS!=: that matches the card itself, which has no driver.
+DRIVERS=="simple-framebuffer", GOTO="rouge_screen_end"
+TAG+="systemd", ENV{SYSTEMD_WANTS}+="rouge-screen.service"
+LABEL="rouge_screen_end"

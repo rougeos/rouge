@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-26T16:41Z
+updated: 2026-12-26T17:36Z
 parent: T498
 ---
 
@@ -17,8 +17,8 @@ Start with what the current platform can measure. Never expose another accountâ€
 
 ## Done when
 
-- [ ] Identify existing measurements and missing sources. State where physical and logical sizes differ and how to avoid double-counting shared blocks, account images and shared runtimes.
-- [ ] Propose a least-access read-only interface and test on generated fixtures. Coordinate needed owner choices on visibility with Apps.
+- [x] Identify existing measurements and missing sources. State where physical and logical sizes differ and how to avoid double-counting shared blocks, account images and shared runtimes.
+- [x] Propose a least-access read-only interface and test on generated fixtures. Coordinate needed owner choices on visibility with Apps.
 
 ## Log
 
@@ -114,3 +114,6 @@ Start with what the current platform can measure. Never expose another accountâ€
   - For readers of the space file: after a file was written just before a sign-in, sign-out, creation or removal, "shared" and "system" can say "busy" for up to about five seconds.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).
+- 2026-12-26T17:36Z checked: Identify existing measurements and missing sources. State where physical and logical sizes differ and how to avoid double-counting shared blocks, account images and shared runtimes.
+- 2026-12-26T17:36Z checked: Propose a least-access read-only interface and test on generated fixtures. Coordinate needed owner choices on visibility with Apps.
+- 2026-12-26T17:36Z On main with the first joint branch: /run/rouge/space/<uid>.json, SPC1 to SPC9 pass in the full run. The form is in spec 26. Apps can read it in the next image.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T16:43Z
-blocked: The first account (base/first-account, c782b6df4) waits for the OS coordinator's review and three rulings, which are in the agent's report.
+updated: 2026-12-26T17:21Z
+blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.
 ---
 
 ## Goal
@@ -176,3 +176,12 @@ The building starts the same way for both answers.
 - 2026-12-26T16:43Z Review points repaired in the worktree, not committed yet.
   - 243 unit tests pass (239 before); the two searches now run three ways of making the account, 21,897 states, none wrong.
   - Next: deliberate breaks, the end-to-end test, the 65 root tests.
+- 2026-12-26T17:11Z All 18 deliberate breaks are caught by the unit tests; FA1 to FA4 pass once on the private stand.
+  - The root tests run now, then three more end-to-end repeats.
+  - A first root run was stopped: it shared its scratch folder with a leftover run of my own. Each has its own folder now.
+- 2026-12-26T17:21Z The review points are repaired and committed on base/first-account, local (03131e05c).
+  - 243 unit tests pass, and all 65 root tests.
+  - The searches run 21,897 states, none wrong; 18 of 18 deliberate breaks are caught.
+  - FA1 to FA4 pass 4 of 4 times on the private stand.
+  - Not run: an image, x86_64, a real power cut, the full 30 minutes.
+- 2026-12-26T17:21Z blocked: The repaired first account (base/first-account, 03131e05c) waits for the OS coordinator, who takes it into the joint branch with T1307 and T1621.

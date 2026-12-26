@@ -113,6 +113,9 @@ export interface InstalledApps {
   /** Bytes that the runtimes and extensions in the account take, all together. */
   readonly sharedDisk: Given<number, "not-measured">;
   readonly sources: readonly AppSource[];
+  /** A mark of the builds that are open now. When `watch` says another one, read `list` again. Only
+   *  compare it. Missing: it cannot be told, which does not mean that nothing is open. */
+  readonly openMark: Given<string, never>;
 }
 
 /** What else an app brings, as the machine lacks it. */
@@ -256,6 +259,8 @@ export interface AppJobs {
   /** Whether the service makes updates by itself. `not-readable`: what was saved cannot be read, and
    *  no updates are made until it is set again. Show what this says, not what was pressed. */
   readonly updates: Given<"on" | "off", "not-readable">;
+  /** As `list`'s `openMark`, of this moment. */
+  readonly openMark: Given<string, never>;
 }
 
 const NAME = "com.rougeos.Apps";
@@ -389,6 +394,7 @@ function readInstalled(answer: unknown): InstalledApps {
     imageApps,
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
+    openMark: givenText(o, "open_mark", []),
   };
 }
 
@@ -575,7 +581,7 @@ function readUpdates(o: Fields): AppJobs["updates"] {
 
 function readWatch(answer: unknown): AppJobs {
   const o = fieldsOf(answer);
-  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o) };
+  return { jobs: listOf(o.jobs, readJob), updates: readUpdates(o), openMark: givenText(o, "open_mark", []) };
 }
 
 function readJob(item: unknown): AppJob {

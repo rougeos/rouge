@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
 - **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
   `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
   answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").

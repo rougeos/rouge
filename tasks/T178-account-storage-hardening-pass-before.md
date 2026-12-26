@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T16:41Z
+updated: 2026-12-26T17:36Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 
 ## Done when
 
-- [ ] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
+- [x] Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
 - [ ] A slow growth of one folder does not fail another user's sign-in with Busy
 - [ ] Shutdown and a concurrent sign-in cannot interleave
 - [ ] Space left set aside by an interrupted operation is found and given back
@@ -117,3 +117,5 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
   - 22 unit tests and 6 on a real disk pass. The first real run on the test PC comes with the joint branch's image.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).
+- 2026-12-26T17:36Z checked: Headroom for the outer file system's own bookkeeping is enforced, or shown by a longer experiment not to be needed
+- 2026-12-26T17:36Z Item 1 is on main: the partition's own bookkeeping has its room and keeps it (SV15). The first run on a real disk with data comes with the test PC's next image.

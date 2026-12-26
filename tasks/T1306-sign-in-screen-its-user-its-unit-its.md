@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T16:41Z
+updated: 2026-12-26T17:36Z
 parent: T1276
 ---
 
@@ -21,13 +21,13 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
 
 ## Done when
 
-- [ ] The test image starts to a screen that takes a password, and the desktop comes
-- [ ] Killed ten times, the screen is back each time; a session that crashes past its limit leads back to it
-- [ ] Only rouge-greeter can open the helper's socket
+- [x] The test image starts to a screen that takes a password, and the desktop comes
+- [x] Killed ten times, the screen is back each time; a session that crashes past its limit leads back to it
+- [x] Only rouge-greeter can open the helper's socket
 - [ ] No console is seen between two sessions, in the lab's capture too
-- [ ] The list of accounts says who signed in last and what a sign-out could not save
-- [ ] The time to the screen has a limit in the image's tests (T1136); a sign-out keeps its own
-- [ ] Spec 34 section 6 says what is built; both outside harnesses have read it
+- [x] The list of accounts says who signed in last and what a sign-out could not save
+- [x] The time to the screen has a limit in the image's tests (T1136); a sign-out keeps its own
+- [x] Spec 34 section 6 says what is built; both outside harnesses have read it
 
 ## Log
 
@@ -133,3 +133,10 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, section 3. It fol
   - All its phases passed in a machine here. One check (the service ended between a session's start and its frame) failed once on a very busy machine and then passed: it is looked at again in the full run.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).
+- 2026-12-26T17:36Z checked: The test image starts to a screen that takes a password, and the desktop comes
+- 2026-12-26T17:36Z checked: Killed ten times, the screen is back each time; a session that crashes past its limit leads back to it
+- 2026-12-26T17:36Z checked: Only rouge-greeter can open the helper's socket
+- 2026-12-26T17:36Z checked: The list of accounts says who signed in last and what a sign-out could not save
+- 2026-12-26T17:36Z checked: The time to the screen has a limit in the image's tests (T1136); a sign-out keeps its own
+- 2026-12-26T17:36Z checked: Spec 34 section 6 says what is built; both outside harnesses have read it
+- 2026-12-26T17:36Z On main. The full run shows it: the screen takes the password and the desktop comes, it is back each time it ends, and only its own user opens the helper (G20, O32). Left: one look through the lab's capture, that no console is seen between two sessions.

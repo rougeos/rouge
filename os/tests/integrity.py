@@ -1637,7 +1637,7 @@ def t8():
 def t10():
     d = overlay("T10")
     crit = ("Recorded, not pass/fail: whether the disk boots with Secure Boot off, and how PCR 7 differs. "
-            "(No TPM-held secret exists yet, so T10's criterion in spec 21 cannot be tested)")
+            "(No secret is bound to the start-up state yet, so T10 records and judges nothing: spec 21)")
     with vm(d, "T10", secure=False) as v:
         p, _ = v.wait([LOGIN], 300)
         if p is None:
@@ -2124,6 +2124,89 @@ def screendump(qsock, name):
         out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                   + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
     return w, h, px
+
+
+def t_greeter():
+    """G20 (task T1306): the TEST image's sign-in screen and the base's half of
+    it, in a VM with a virtio display that asks for it: the greeter is what the
+    start shows, it comes back, a session's end and a sign-out bring it back, and its
+    helper signs in and undoes what does not come to a frame. The image's
+    compositor has no sign-in words yet, so os/tests/greeter-guest.py plays it
+    for the helper's checks. Then a VM with only the firmware's framebuffer."""
+    title = "The sign-in screen: what the start shows, how it comes back, and its helper (TEST image)"
+    crit = ("Where the credential rouge.test.greeter asks for it, the sign-in screen is on terminal 1, "
+            "in a greeter's session of a user with no capability, with no text login; it comes back after six kills "
+            "in a row within 12 s each; a session that ends, one killed past its limit and a sign-out each leave it in front; "
+            "a sign-out waits 2 s more at most with the screen's unit hanging; its helper answers its compositor "
+            "alone, signs in up to a shown frame, and leaves no folder, session or permission where it fails.")
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g20-"), "qmp.sock")
+    guest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "greeter-guest.py")
+    qmp = ["-qmp", f"unix:{qsock},server=on,wait=off"]
+    # The TEST image shows the sign-in screen only where it is asked for.
+    qmp += ["-smbios", "type=11,value=io.systemd.credential:rouge.test.greeter=1"]
+    ev, checks = [], {}
+    t0 = time.time()
+
+    def cover(name, limit):
+        """Whether the screen is the sign-in screen's cover: one dark ground
+        with the lock's sign in its middle and nothing else lit."""
+        end = time.time() + limit
+        while True:
+            w, h, px = screendump(qsock, name)
+            lit = [(i % w, i // w) for i in range(w * h) if px[3 * i + 1] > 0x80]
+            middle = [p for p in lit if abs(p[0] - w // 2) < 40 and abs(p[1] - h // 2) < 40]
+            if len(middle) > 100 and len(middle) == len(lit):
+                return True
+            if time.time() > end:
+                ev.append(f"--- {name}: {w}x{h}, {len(lit)} lit pixels, {len(middle)} of them in the middle")
+                return False
+            time.sleep(1)
+
+    def phase(v, name):
+        _, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
+        got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
+        for n, ok, _ in got:
+            checks[n] = ok == "True"
+        checks[f"{name}: its checks ran"] = bool(got)
+        ev.append(f"--- {name}\n{out[-5000:]}")
+
+    d = overlay("G20")
+    v = vm(d, "G20", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"] + qmp)
+    try:
+        v.start()
+        v.login(300)
+        if v.run("test -e /usr/lib/systemd/system/rouge-greeter.service")[0] != 0:
+            v.poweroff()
+            record("G20", title, crit, "recorded", "this image has no sign-in screen")
+            return
+        v.run("mkdir -p /run/g20 && chmod 755 /run/g20", check=True)
+        push_file(v, guest, "/run/g20/greeter-guest.py")
+        v.run("chmod 644 /run/g20/greeter-guest.py", check=True)
+        phase(v, "start")
+        checks["the screen shows it"] = cover("G20-start", 10)
+        for name in ("kills", "leaving", "failing", "helper"):
+            phase(v, name)
+        checks["the screen shows it at the end"] = cover("G20-end", 10)
+        v.poweroff()
+
+        # A computer whose card has no driver: the firmware's framebuffer.
+        v = vm(overlay("G20-fb"), "G20-fb", extra_args=["-vga", "none", "-device", "ramfb"] + qmp)
+        v.start()
+        v.login(300)
+        checks["firmware framebuffer only: the sign-in screen within the timer's time and 10 s"] = \
+            v.run("(for i in $(seq 100); do systemctl -q is-active rouge-greeter && exit 0; sleep 0.2; done; exit 1)",
+                  timeout=60)[0] == 0
+        checks["firmware framebuffer only: the screen shows it"] = cover("G20-fb", 15)
+        _, out = v.run("journalctl -b -u rouge-screen-late -u rouge-greeter -o short-monotonic --no-pager | tail -15")
+        ev.append(f"--- firmware framebuffer\n{out}")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G20 took {time.time() - t0:.0f} s")
+    record("G20", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
 
 
 def t_graphics():
@@ -2793,6 +2876,39 @@ def t_memory():
            "\n".join(ev))
 
 
+# Every check of os/tests/memory-guard-guest.py: one that was not reached fails.
+MG1_CHECKS = """
+account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
+shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
+paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
+password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
+stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
+""".split()
+
+
+def t_memory_guard():
+    """MG1: the memory guard as shipped and with pausing switched on (T1308,
+    spec 32 section 2.2), in a 4 GiB machine with no desktop."""
+    crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
+            "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
+            "the person's manager answers and refuses to stop it, a password is checked in under 5 s, End gives its "
+            "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
+            "when the service is killed or stopped, and a sign-out while paused ends in under 10 s")
+    d = overlay("MG1")
+    with vm(d, "MG1", memory=4096) as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory-guard-guest.py"), "/run/memory-guard-guest.py")
+        _, out = v.run("python3 -I /run/memory-guard-guest.py", timeout=900)
+        v.poweroff()
+    try:
+        checks = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        checks = {}
+    bad = [c for c in MG1_CHECKS if checks.get(c) is not True] + [c for c, good in checks.items() if not good]
+    record("MG1", "The memory guard: apps are paused and the person chooses", crit, not bad,
+           f"failed or not reached: {sorted(set(bad))}\n{out}")
+
+
 def comp_show(mgr, user, args):
     """systemctl show of the unit that runs the compositor in USER's session,
     with ARGS; `mgr` runs a command as that user."""
@@ -2941,7 +3057,7 @@ except (ValueError, KeyError, TypeError):
             f"echo manager_session=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_SESSION_ID=//p'); "
             f"echo manager_pid=$(systemctl show -P MainPID user@{uid}.service); "
             f"echo canary=$({mgr} systemctl --user show -P MainPID g5-canary.service 2>/dev/null); "
-            f"echo front_runs=$(journalctl -b -u rouge-session-front.service -o cat --no-pager | grep -c '^Finished'); "
+            f"echo front_runs=$(journalctl -b -u rouge-screen@{user}.service -o cat --no-pager | grep -c '^Finished'); "
             f"echo permit_file=$([ -e /run/rouge-session/{user}.permit ] && echo yes || echo no); "
             f"echo unit=$(systemctl is-active rouge-session@{user}.service); "
             f"pid=$(pgrep -u {uid} -f '^{ours}' | head -1); echo comp_pid=$pid; "
@@ -7415,6 +7531,35 @@ def check_kernel_reach(v):
            ok, f"{root}\n{out}")
 
 
+def check_kernel_stays(v):
+    """KX1, in N1's machine: the running kernel is not replaced by another
+    (files/hardening/60-rouge-kernel-stays.conf, task T1673), and root cannot
+    allow it again."""
+    _, out = v.run("f=/proc/sys/kernel/kexec_load_disabled; echo off=$(cat $f); echo 0 2>/dev/null > $f && echo undone=yes || echo undone=no; "
+                   "echo then=$(cat $f); "
+                   "echo \"set_by=$(grep -l '^kernel.kexec_load_disabled' /usr/lib/sysctl.d/*.conf /etc/sysctl.d/*.conf 2>/dev/null | tr '\\n' ' ')\"")
+    s = kv(out)
+    record("KX1", "The running kernel is not replaced by another",
+           "kernel.kexec_load_disabled reads 1, set by our file under /usr/lib/sysctl.d alone; root writing 0 is refused, and it still reads 1",
+           s.get("off") == "1" and s.get("undone") == "no" and s.get("then") == "1"
+           and s.get("set_by", "").split() == ["/usr/lib/sysctl.d/60-rouge-kernel-stays.conf"], out)
+
+
+def check_device_memory(v):
+    """DM1, in N1's machine, which has an emulated IOMMU: every device reaches
+    only the memory its driver gave it (files/bootc/75-rouge-device-memory.toml,
+    task T1673). A kind that says "identity" would reach all of it."""
+    _, out = v.run("echo word=$(grep -c -w 'intel_iommu=on' /proc/cmdline); echo guards=$(ls /sys/class/iommu | wc -l); "
+                   "echo groups=$(ls /sys/kernel/iommu_groups | wc -l); "
+                   "echo kinds=$(cat /sys/kernel/iommu_groups/*/type | sort -u | tr '\\n' ',')")
+    s = kv(out)
+    kinds = {k for k in s.get("kinds", "").split(",") if k}
+    record("DM1", "Every device reaches only the memory its driver gave it",
+           "in a machine with an IOMMU, the signed command line switches it on, the kernel finds it and puts the devices in groups, and every group's "
+           "kind is DMA or DMA-FQ, none identity",
+           s.get("word") == "1" and int(s.get("guards") or 0) >= 1 and int(s.get("groups") or 0) >= 1 and bool(kinds) and kinds <= {"DMA", "DMA-FQ"}, out)
+
+
 def t_node():
     """N1 (task T231): Node in the TEST image, built from source
     (rouge/nodejs.bst), runs what the desktop's shell and apps use; and
@@ -7433,7 +7578,8 @@ def t_node():
             "recorded, not judged")
     d = overlay("N1")
     ev, ok = [], True
-    with vm(d, "N1") as v:
+    # With an emulated IOMMU, for DM1.
+    with vm(d, "N1", extra_args=["-device", "intel-iommu"]) as v:
         v.login(300)
         _, out = v.run("/usr/libexec/rouge-test/node/rouge-test-node", timeout=180)
         k = kv(out)
@@ -7476,6 +7622,8 @@ def t_node():
         ev.append(f"-- fonts (recorded)\n{fonts}")
         check_attach(v)
         check_kernel_reach(v)
+        check_kernel_stays(v)
+        check_device_memory(v)
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
@@ -8282,10 +8430,11 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
-         "M1": t_memory}
+         "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
+TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) and G21 (what the compositor offers, T611)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
@@ -8298,7 +8447,7 @@ TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its 
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
-TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program) and KR1 (the kernel's log and modules by a socket)
+TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records N1, AT1 (only a parent may attach to a running program), KR1 (the kernel's log and modules by a socket), KX1 (the running kernel stays) and DM1 (devices are held to their own memory)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
