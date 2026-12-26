@@ -5,7 +5,9 @@ status: in-progress
 owner: t448-resize-corners
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:13Z
+updated: 2026-12-26T10:49Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -35,6 +37,24 @@ Another way: offer the protocol to dev environments by name. That would give eve
 
 Terminal's side is the apps coordinator's; the socket and the mark are the base's. T826 (how a person links an app to a dev environment) touches the same ground.
 
+## Choice
+
+May a program in a dev environment read what you last copied, when you have not pasted it yourself?
+
+Your own copy and paste in Terminal always work. As proposed, programs there may also copy without asking. This is only about a program that reads by itself, such as an editor with a paste key of its own, or a script.
+
+What you copied may be a password or a private message, from any app. A yes for your editor is also a yes for every package installed in that environment. Whatever you choose, it works only in the session you are typing in, right after you press a key, and never for what a password manager marked as a password.
+
+iTerm2 and Ghostty ask, Windows Terminal does not allow it, and VS Code allows it without asking.
+
+Nothing is built yet.
+
+1. Ask me once for each environment, and keep the answer: "Let programs in work read what you copy?" It can be changed in Settings. The cost is one question.
+2. Never. Nothing to answer, but such an editor's own paste key and such scripts get nothing.
+3. Always, without asking. Everything works at once, and any package there can read what you copied while you type.
+
+Lean: 1
+
 ## Done when
 
 - [ ] What copies and pastes in a dev environment is chosen: Terminal's own way, the protocol by name, or another
@@ -55,3 +75,18 @@ Terminal's side is the apps coordinator's; the socket and the mark are the base'
   - The real wl-copy, wl-paste and xclip fail within 0.1 s with a message. None hangs.
   - Small stand-ins by those names copy and paste in a script, in tmux and from inside an editor. With no terminal at all they fail at once and say so.
   - Next: the same in a rootless container on our image, with an older distribution's Neovim and tmux; then the page.
+- 2026-12-26T10:37Z The page is written, for both coordinators to read before the owner: `kit/docs/proposals/dev-environment-clipboard.md`, on `kit/t1031-clipboard` at ca629ebd5. Only text; nothing is built.
+  - An environment gets no way of its own to the desktop's clipboard. What is copied goes through Terminal or a linked app, on the terminal's own line.
+  - Small programs of ours by the names scripts call (wl-copy, pbcopy and others) are shown in every environment.
+  - One question for the owner: may a program there read what was last copied when the person did not paste it? The page recommends asking once for each environment.
+  - Tried in rootless containers on our aarch64 image (Podman 6.2.1; Ubuntu 24.04 and Debian 13), with a stand-in for Terminal and for wl-copy and wl-paste:
+  - A script copies and pastes, in tmux too. With no terminal, copying uses the one of the program that started it, and pasting fails at once with a message. Nothing hung.
+  - Older editors do less: Neovim 0.9.5 copies only inside tmux, and 0.10.4 by itself only over SSH. In the tmux of both, Neovim pastes tmux's last copy, not the desktop's.
+  - The virtual machine used for it is removed.
+  - Not tried: a Terminal of ours, an editor's own window, x86_64, and stand-ins for xclip, xsel, pbcopy and pbpaste.
+- 2026-12-26T10:45Z The OS coordinator accepted the page from the base's side, with four points. They are in it now, at 6a387f600.
+  - Where our tools are put was tried in four distributions on our image. A folder put first in the path is lost in Debian's login shells and under sudo.
+  - Each tool as a file of its own in /usr/local/bin holds: bash, sh, zsh and fish as login shells and sudo found ours first in Ubuntu 24.04, Debian 13, Fedora 43 and Alpine 3.21.
+  - A command run by su -, and sudo inside tmux, copy nothing and end with a message.
+  - The owner's question is written and goes to the inbox once both coordinators have read it.
+- 2026-12-26T10:49Z asked: May a program in a dev environment read what you last copied, when you have not pasted it yourself? Your own copy and paste in Terminal always work. As proposed, programs there may also copy without asking. This is only about a program that reads by itself, such as an editor with a paste key of its own, or a script. What you copied may be a password or a private message, from any app. A yes for your editor is also a yes for every package installed in that environment. Whatever you choose, it works only in the session you are typing in, right after you press a key, and never for what a password manager marked as a password. iTerm2 and Ghostty ask, Windows Terminal does not allow it, and VS Code allows it without asking. Nothing is built yet. (1: Ask me once for each environment, and keep the answer: "Let programs in work read what you copy?" It can be changed in Settings. The cost is one question.; 2: Never. Nothing to answer, but such an editor's own paste key and such scripts get nothing.; 3: Always, without asking. Everything works at once, and any package there can read what you copied while you type.)

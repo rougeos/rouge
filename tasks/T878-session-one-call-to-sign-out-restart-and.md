@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T09:47Z
+updated: 2026-12-26T10:47Z
 ---
 
 ## Goal
@@ -190,3 +190,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - 23 unit tests pass, and the image test's script gives all 34 lines as wanted in a container.
   - That test now counts the real starts of the sign-out's unit: with systemd's limit back in place it fails, as it should.
   - Nothing of stage 1 has run on an image before this run.
+- 2026-12-26T10:47Z The full run 51930269749 of stage 1 is read: every job green but one test, G8, which is not of this change.
+  - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
+  - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
+  - main is merged into the branch, with that desktop. It is pushed once main's own images are built.
