@@ -50,7 +50,7 @@ pub struct Document {
 /// The item a line starts, by the marks a document is written with, and how long its mark is.
 fn mark(line: &str) -> Option<(Line, usize)> {
     let spaces = line.len() - line.trim_start_matches(' ').len();
-    if spaces % 2 != 0 || spaces / 2 > MAX_LEVEL as usize {
+    if !spaces.is_multiple_of(2) || spaces / 2 > MAX_LEVEL as usize {
         return None;
     }
     let level = (spaces / 2) as u8;

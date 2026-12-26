@@ -97,9 +97,10 @@ CASES = [
 ]
 
 
-def empty_title(a, tag):
-    """Takes the title's words away, over two empty lines and one with words: every line is as tall as
-    it was, and under the one before it."""
+def empty_title(a, tag, scale=1):
+    """Takes the title's words away, over two empty lines and one with words. No line under it moves,
+    and its caret ends within a pixel of where it did: on a line with words it is rounded to the
+    display's pixels with the letters."""
     def lines():
         found = []
         for _ in range(4):
@@ -111,8 +112,10 @@ def empty_title(a, tag):
     write("<shift+End>", "<BackSpace>")
     says(a, f"no-title{tag}", ["", "", "", "end"])
     after = lines()
-    is_same = all(abs(b[1] - n[1]) <= 0.7 and abs(b[3] - n[3]) <= 0.7 for b, n in zip(before, after))
-    check(f"document-lists.an-empty-title-is-as-tall{tag}", is_same and before[0][3] > 25 and all(l[3] < 19 for l in after[1:]), {"with words": before, "empty": after})
+    (_, top, _, height), (_, top_after, _, height_after) = before[0], after[0]
+    near = 1 / scale + 0.1  # a pixel, and what the read-out's rounding adds
+    is_same = abs(top - top_after) <= near and abs(top + height - top_after - height_after) <= near
+    check(f"document-lists.an-empty-title-is-as-tall{tag}", is_same and height > 25 and before[1:] == after[1:] and all(l[3] < 19 for l in after[1:]), {"with words": before, "empty": after})
     return before[0]
 
 
@@ -229,7 +232,7 @@ def main():
             swaymsg("output", output["name"], "scale", "1.5")
             wait_for(lambda: json.loads(swaymsg("-t", "get_outputs", "-r"))[0]["scale"] == 1.5)
             a.inspect.idle(5)
-            empty_title(a, "-at-1.5")
+            empty_title(a, "-at-1.5", 1.5)
         finally:
             swaymsg("output", output["name"], "scale", repr(output["scale"]))
     finally:
