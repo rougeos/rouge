@@ -22160,6 +22160,12 @@ def lock_password(renderer, target, work):
         c.type("vexq")
         big = lambda: field_seen(png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2], 2)
         say(stage_is(c.ctl, "locked") and wait_for(lambda: big() == (4, None), 2), f"the field at scale 2: {big()}")
+        # A second screen, at another scale: each has the field in its own size.
+        second = ask(c.ctl, {"cmd": "test_screen_add", "width": 800, "height": 600})["output"]
+        small = lambda: field_seen(png_rgba(ask(c.ctl, {"cmd": "picture", "output": second})["png"])[2])
+        for text, dots in (("", 4), ("j", 5)):
+            c.type(text)
+            say(wait_for(lambda: big() == small() == (dots, None), 2), f"{dots} dots on each of two screens, at scale 2 and 1: {big()}, {small()}")
         text = c.logged()
         say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
 
