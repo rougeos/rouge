@@ -802,6 +802,7 @@ mod restore_proto {
     wayland_scanner::generate_client_code!("protocols/rouge-restore-v1.xml");
 }
 use restore_proto::{
+    rouge_restore_held_v1::{self, RougeRestoreHeldV1},
     rouge_restore_manager_v1::RougeRestoreManagerV1,
     rouge_restore_waiting_v1::{self, RougeRestoreWaitingV1},
 };
@@ -821,6 +822,10 @@ struct Sessions {
 }
 
 impl Sessions {
+    fn restore(&mut self, cx: &Ctx) -> &RougeRestoreManagerV1 {
+        self.restore.get_or_insert_with(|| cx.globals.bind(&cx.qh, 2..=2, ()).expect("rouge_restore_manager_v1"))
+    }
+
     /// What the compositor told since, or its error.
     fn told(cx: &mut Ctx) -> String {
         if cx.queue.roundtrip(&mut cx.state).is_err() {
@@ -1009,8 +1014,12 @@ impl Sessions {
             }
             // Which windows of the session with this id are to come back.
             ["waiting", id] => {
-                let m = self.restore.get_or_insert_with(|| cx.globals.bind(&cx.qh, 1..=1, ()).expect("rouge_restore_manager_v1"));
-                self.waiting = Some(m.get_waiting(id.to_string(), &cx.qh, ()));
+                self.waiting = Some(self.restore(cx).get_waiting(id.to_string(), &cx.qh, ()));
+                Self::told(cx)
+            }
+            // And which it may still be asked for.
+            ["held", id] => {
+                self.restore(cx).get_held(id.to_string(), &cx.qh, ());
                 Self::told(cx)
             }
             // These were all that it brings.
@@ -4907,6 +4916,16 @@ impl Dispatch<RougeRestoreWaitingV1, ()> for State {
         st.sessions_told.push(match ev {
             rouge_restore_waiting_v1::Event::Window { name } => name,
             rouge_restore_waiting_v1::Event::Done => "done".into(),
+        });
+    }
+}
+
+impl Dispatch<RougeRestoreHeldV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeRestoreHeldV1, ev: rouge_restore_held_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.sessions_told.push(match ev {
+            rouge_restore_held_v1::Event::Window { name } => name,
+            rouge_restore_held_v1::Event::Done => "done".into(),
+            rouge_restore_held_v1::Event::Unknown => "unknown".into(),
         });
     }
 }

@@ -103,13 +103,10 @@ struct Live {
     client: ClientId,
     object: XdgSessionV1,
     windows: HashMap<String, ToplevelSurface>,
-    waits: Option<Waits>,
-}
-
-/// An app that was not told yet whether its session is known.
-#[derive(Default)]
-struct Waits {
+    /// It was known as the app came.
     is_known: bool,
+    /// The app was not told yet whether it was.
+    waits: bool,
 }
 
 /// Whether the places of the last sessions are here.
@@ -242,9 +239,7 @@ impl Sessions {
     pub fn places_read(&mut self, places: Places) {
         self.reading = Reading::Over;
         for (id, l) in &mut self.live {
-            if let Some(waits) = &mut l.waits {
-                waits.is_known = places.knows(&l.app, id);
-            }
+            l.is_known |= places.knows(&l.app, id);
         }
         let now = std::mem::replace(&mut self.places, places);
         for k in now.all() {
@@ -256,6 +251,13 @@ impl Sessions {
     /// Whether a window of that name is there, shown or not.
     pub fn has_window(&self, session: &str, name: &str) -> bool {
         self.live.get(session).is_some_and(|l| l.windows.contains_key(name))
+    }
+
+    /// Whether an app's session was known before the program came that has it in use, or if
+    /// nobody has, whether it is.
+    pub fn was_known(&self, app: &str, session: &str) -> bool {
+        let app = Owner(Some(app.into()));
+        self.live.get(session).map_or_else(|| self.places.knows(&app, session), |l| l.app == app && l.is_known)
     }
 
     pub fn places(&self) -> &Places {
@@ -342,7 +344,7 @@ impl Comp {
     /// Whether the window's first configure waits for its session's answer.
     pub fn session_holds(&mut self, w: &Window) -> bool {
         let session = with(w, |s| s.named.as_ref().filter(|n| n.asked.is_some()).map(|n| n.session.clone())).flatten();
-        let waits = session.is_some_and(|id| self.sessions.live.get(&id).is_some_and(|l| l.waits.is_some()));
+        let waits = session.is_some_and(|id| self.sessions.live.get(&id).is_some_and(|l| l.waits));
         if waits && let Some(tl) = w.toplevel().filter(|t| !self.sessions.held.contains(t)) {
             self.sessions.held.push(tl.clone());
         }
@@ -374,10 +376,11 @@ impl Comp {
     /// get their first configure.
     fn sessions_answered(&mut self) {
         let is_over = self.sessions.reading != Reading::Awaited && std::mem::take(&mut self.sessions.are_waiting);
-        let waited: Vec<String> = if is_over { self.sessions.live.iter().filter(|(_, l)| l.waits.is_some()).map(|(id, _)| id.clone()).collect() } else { Vec::new() };
+        let waited: Vec<String> = if is_over { self.sessions.live.iter().filter(|(_, l)| l.waits).map(|(id, _)| id.clone()).collect() } else { Vec::new() };
         for id in waited {
             let Some(l) = self.sessions.live.get_mut(&id) else { continue };
-            if l.waits.take().is_some_and(|w| w.is_known) {
+            l.waits = false;
+            if l.is_known {
                 l.object.restored();
             } else {
                 l.object.created(id.clone());
@@ -473,6 +476,17 @@ impl Comp {
         }
     }
 
+    /// The names of all windows of an app's session, shown or not, each by the last one that it
+    /// had. (After another program of the app took the session over they are still there.)
+    pub fn session_names<'a>(&'a self, app: &'a str, session: &'a str) -> impl Iterator<Item = String> + 'a {
+        let is_its = move |w: &Window| {
+            let client = w.toplevel().and_then(|t| t.wl_surface().client());
+            client.as_ref().and_then(owner_of).is_some_and(|o| o.0.as_deref() == Some(app))
+        };
+        let all = self.space.elements().chain(&self.unmapped).filter(move |w| is_its(w));
+        all.filter_map(move |w| with(w, |s| s.last_name()).flatten().filter(|n| n.session == session).map(|n| n.name))
+    }
+
     /// A window's toplevel, or its session object, is gone: its name is free.
     pub fn session_window_gone(&mut self, w: &Window) {
         self.session_window_leaves(w);
@@ -531,7 +545,7 @@ impl Comp {
             return Err("the session is in use on this connection");
         }
         let is_known = known.as_ref().zip(app.as_ref()).is_some_and(|(id, a)| self.sessions.knows(a, id));
-        let waits = *reading == Reading::Awaited && known.as_ref().is_some_and(|id| live.get(id).is_none_or(|l| l.waits.is_some()));
+        let waits = *reading == Reading::Awaited && known.as_ref().is_some_and(|id| live.get(id).is_none_or(|l| l.waits));
         let Some(id) = known.or_else(new_handle) else {
             init.init(new, Session(None));
             return Ok(());
@@ -549,8 +563,8 @@ impl Comp {
             object.created(id.clone());
         }
         if let Some(app) = app {
-            let waits = waits.then(Waits::default);
-            self.sessions.live.insert(id, Live { app, client: client.id(), object, windows: HashMap::new(), waits });
+            let is_known = is_known && !waits;
+            self.sessions.live.insert(id, Live { app, client: client.id(), object, windows: HashMap::new(), is_known, waits });
         }
         Ok(())
     }
@@ -571,7 +585,7 @@ impl Comp {
             return Err((ses::Error::AlreadyMapped, "the toplevel has been committed already"));
         }
         let (app, session) = (live.app.clone(), id.cloned().unwrap_or_default());
-        let asked = (restores && live.waits.is_some()).then(|| name.clone());
+        let asked = (restores && live.waits).then(|| name.clone());
         let known = self.sessions.places.get(&app, &session, &name).cloned();
         if live.windows.contains_key(&name) || (!restores && known.is_some()) {
             return Err((ses::Error::NameInUse, "the session has a toplevel of that name"));
