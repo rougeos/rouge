@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 /// test_request_times.py there fails when the two differ.
 const LIMITS: &[(&str, u64)] = &[
     ("create", 7),
+    ("confirm", 3),
     ("signin", 5),
     ("passwd", 8),
     ("repair", 10),

@@ -479,11 +479,13 @@ pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Re
     Ok(rec)
 }
 
-/// The record taken back in at sign-in gets its display name back: one
-/// atomic write of the area's copy (the header copy has no display name).
-pub fn settle_provisional(ctx: &Ctx, user: &str, real_name: &str) -> Res<Record> {
+/// The record taken back in at sign-in gets back from `known`, the in-folder
+/// copy if there is one, what the header copy does not have: one atomic write
+/// of the area's copy.
+pub fn settle_provisional(ctx: &Ctx, user: &str, known: &Record) -> Res<Record> {
     let mut rec = record_of(ctx, user)?;
-    rec.real_name = real_name.to_string();
+    rec.real_name = known.real_name.clone();
+    (rec.language, rec.layout) = (known.language.clone(), known.layout.clone());
     rec.provisional = false;
     ctx.area.write_record(&rec)?;
     Ok(rec)
@@ -496,18 +498,27 @@ pub struct NewAccount<'a> {
     pub uid: u32,
     pub real_name: &'a str,
     pub admin: bool,
+    pub language: Option<&'a str>,
+    pub layout: Option<&'a str>,
     pub size: u64,
     pub password: &'a [u8],
 }
 
 pub struct Created {
-    #[allow(dead_code)]
     pub record: Record,
     pub recovery_key: String,
     pub root: Vec<String>,
 }
 
 pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
+    let made = make(ctx, a)?;
+    publish(ctx, &made.record)?;
+    Ok(made)
+}
+
+/// Steps 1 to 4: the folder, whole and closed, under its unfinished name. No
+/// account exists: whatever recovers this user next removes it.
+pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     let user = a.user;
     if ctx.area.read_record(user)?.is_some() || ctx.images.exists(user)? {
         return Err(format!("{user} already exists"));
@@ -543,6 +554,8 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             gid: a.uid,
             real_name: a.real_name.to_string(),
             admin: a.admin,
+            language: a.language.map(String::from),
+            layout: a.layout.map(String::from),
             luks_uuid: keys.uuid(),
             vk_check: vk_check(&keys.uuid(), &vk),
             keys: slots,
@@ -558,18 +571,56 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     ctx.hook.at("create", user, 3)?;
     let root = ctx.images.populate(user, &rec, a.password)?;
     ctx.hook.at("create", user, 4)?;
+    Ok(Created { record: rec, recovery_key: rk, root })
+}
+
+/// Steps 5 to 8: the folder that `make` left becomes the account's. Only while
+/// its intent stands: no ID is given twice between two starts, so the intent
+/// is that creation's, and nobody has undone it.
+pub fn publish(ctx: &Ctx, rec: &Record) -> Res<()> {
+    let user = &rec.user_name;
+    if ctx.area.read_intent(user)? != Some(Intent::Create { uid: rec.uid, published: false }) {
+        return Err(format!("{user}: the creation was undone meanwhile"));
+    }
     ctx.images.commit(user)?;
     ctx.hook.at("create", user, 5)?;
     // From here the account exists: a cut after this write is recovered as a
-    // complete creation, and the recovery key, returned only in the reply,
-    // may never have been seen (spec 26 sections 6.3 and 15).
-    ctx.area.write_record(&rec)?;
+    // complete creation, and the recovery key, unless it was shown before
+    // (`confirm`), may never have been seen (spec 26 sections 6.3 and 15).
+    ctx.area.write_record(rec)?;
     ctx.hook.at("create", user, 6)?;
     // Published, durably, before the intent goes: if a power cut undoes the
     // intent's removal, it comes back saying so, and never removes the image.
-    ctx.area.write_intent(user, &Intent::Create { uid: a.uid, published: true })?;
+    ctx.area.write_intent(user, &Intent::Create { uid: rec.uid, published: true })?;
     ctx.area.remove_intent(user)?;
-    Ok(Created { record: rec, recovery_key: rk, root })
+    Ok(())
+}
+
+// --- the first account (spec 26 section 6.9) --------------------------------------
+
+pub const NOT_NEW: &str = "this computer has an account, or had one";
+
+/// Whether this computer has never had an account: worked out from what is
+/// there, never stored. No record, readable or not; no wiped identity; no
+/// folder. An unfinished folder is no account's. What cannot be read is an
+/// error, never "new".
+pub fn is_new(ctx: &Ctx) -> Res<bool> {
+    Ok(ctx.area.record_names()?.is_empty() && ctx.area.revoked()?.is_empty() && ctx.images.names()?.is_empty())
+}
+
+/// Publish the first account, which `make` made and which waited, with no lock
+/// held, for its person to keep the recovery key. An error: there is no such
+/// account, and nothing is left of it but what the next recovery removes.
+pub fn confirm(ctx: &Ctx, rec: &Record) -> Res<()> {
+    let r = is_new(ctx).and_then(|new| if new { publish(ctx, rec) } else { Err(NOT_NEW.into()) });
+    r.or_else(|e| {
+        recover(ctx, &rec.user_name)?;
+        // One that failed after its record was written is whole.
+        match ctx.area.read_record(&rec.user_name)? {
+            Some(r) if r.uid == rec.uid => Ok(()),
+            _ => Err(e),
+        }
+    })
 }
 
 // --- wiping an account (spec 26 section 6.4) ------------------------------------
@@ -1321,7 +1372,7 @@ pub mod tests {
         pub fn account(&self, user: &str, pw: &str) -> String {
             let imgs = Imgs(self.disk.clone());
             let c = self.ctx(&imgs, &NoHook);
-            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, size: 1 << 30,
+            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, language: None, layout: None, size: 1 << 30,
                                                   password: pw.as_bytes() }).unwrap();
             made.recovery_key
         }
@@ -1570,7 +1621,7 @@ pub mod tests {
             let b = Bed::new(&format!("cr{cut}"));
             let imgs = Imgs(b.disk.clone());
             let r = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30,
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30,
                                          password: b"pw" });
             assert_eq!(r.is_ok(), cut == 7);
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
@@ -1583,11 +1634,107 @@ pub mod tests {
                 assert!(b.disk.imgs.borrow().get("u2").is_none(), "cut {cut}: image left");
                 assert_eq!(b.area.read_intent("u2").unwrap(), None);
                 // And it can be made again.
-                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false,
+                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None,
                                                              size: 1 << 30, password: b"pw" }).unwrap();
                 consistent(&b, "u2", "pw");
             }
         }
+    }
+
+    fn one(user: &str, uid: u32) -> NewAccount<'_> {
+        NewAccount { user, uid, real_name: "One", admin: true, language: Some("fr_CH.UTF-8"), layout: Some("ch(fr)"), size: 1 << 30, password: b"pw" }
+    }
+
+    #[test]
+    fn a_held_creation_is_no_account_until_it_is_confirmed() {
+        let b = Bed::new("first");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let made = make(&c, &one("u1", 1000)).unwrap();
+        assert!(b.area.read_record("u1").unwrap().is_none() && !imgs.exists("u1").unwrap());
+        assert!(b.disk.open_devs.borrow().is_empty(), "a device is open while the person reads");
+        assert_eq!(is_new(&c), Ok(true), "an unfinished folder is no account's");
+        confirm(&c, &made.record).unwrap();
+        let rec = b.area.read_record("u1").unwrap().unwrap();
+        assert!(rec.admin);
+        assert_eq!((rec.language.as_deref(), rec.layout.as_deref()), (Some("fr_CH.UTF-8"), Some("ch(fr)")));
+        settled(&b, "u1", "pw").unwrap();
+        assert!(full(&b, "u1", &made.recovery_key).is_ok());
+        assert_eq!(is_new(&c), Ok(false));
+    }
+
+    #[test]
+    fn a_held_creation_that_was_disturbed_is_no_account() {
+        // Undone by what another request, or a start, does first.
+        let b = Bed::new("first-undone");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let made = make(&c, &one("u1", 1000)).unwrap();
+        begin_request(&c, "u1", false).unwrap();
+        assert!(confirm(&c, &made.record).is_err());
+        assert!(b.area.read_record("u1").unwrap().is_none() && b.disk.imgs.borrow().is_empty());
+        // And asked again, it is made.
+        let made = make(&c, &one("u1", 1001)).unwrap();
+        confirm(&c, &made.record).unwrap();
+        // Another account came first: that one stays, alone.
+        let b = Bed::new("first-second");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let made = make(&c, &one("u1", 1000)).unwrap();
+        create(&c, &one("u2", 1001)).unwrap();
+        assert_eq!(confirm(&c, &made.record), Err(NOT_NEW.into()));
+        assert_eq!(b.area.record_names().unwrap(), ["u2"]);
+        assert_eq!((imgs.names().unwrap(), imgs.unfinished().unwrap()), (vec!["u2".to_string()], vec![]));
+        assert_eq!(b.area.read_intent("u1").unwrap(), None);
+        settled(&b, "u2", "pw").unwrap();
+    }
+
+    #[test]
+    fn a_failed_confirm_leaves_no_account_or_a_whole_one() {
+        for step in 5..=6u32 {
+            let b = Bed::new(&format!("first-fail{step}"));
+            let imgs = Imgs(b.disk.clone());
+            let made = make(&b.ctx(&imgs, &NoHook), &one("u1", 1000)).unwrap();
+            let r = confirm(&b.ctx(&imgs, &At { op: "create", step, check: None }), &made.record);
+            // From step 6 the record is written.
+            assert_eq!(r.is_ok(), step == 6, "{r:?}");
+            assert_eq!(b.area.read_record("u1").unwrap().is_some(), step == 6);
+            assert_eq!(is_new(&b.ctx(&imgs, &NoHook)), Ok(step != 6));
+            assert_eq!(b.area.read_intent("u1").unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn a_computer_is_new_only_if_all_of_it_can_be_read_and_is_empty() {
+        let b = Bed::new("new");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        assert_eq!(is_new(&c), Ok(true));
+        // A record that cannot be read is an account's.
+        let record = b.dir.join("accounts/users/u1.json");
+        std::fs::write(&record, b"{").unwrap();
+        assert_eq!(is_new(&c), Ok(false));
+        std::fs::remove_file(&record).unwrap();
+        // A list that cannot be read tells nothing.
+        let revoked = b.dir.join("accounts/revoked");
+        std::fs::write(&revoked, b"{").unwrap();
+        assert!(is_new(&c).is_err());
+        std::fs::remove_file(&revoked).unwrap();
+        // A folder with no account, as another computer left it.
+        b.account("u1", "pw");
+        b.area.remove_record("u1").unwrap();
+        assert_eq!(is_new(&c), Ok(false));
+        // An account that was wiped.
+        b.disk.imgs.borrow_mut().clear();
+        b.account("u1", "pw");
+        wipe(&c, "u1").unwrap();
+        assert!(b.area.record_names().unwrap().is_empty() && imgs.names().unwrap().is_empty());
+        assert_eq!(is_new(&c), Ok(false));
+        std::fs::remove_file(&revoked).unwrap();
+        // The records' folder that cannot be listed.
+        std::fs::remove_dir_all(b.dir.join("accounts/users")).unwrap();
+        std::fs::write(b.dir.join("accounts/users"), b"").unwrap();
+        assert!(is_new(&c).is_err());
     }
 
     #[test]
@@ -1617,7 +1764,7 @@ pub mod tests {
         let rec = take_back(&c, "u1", &[]).unwrap();
         assert_eq!((rec.uid, rec.admin, rec.keys.clone(), rec.generation), (before.uid, before.admin, before.keys.clone(), before.generation));
         assert!(rec.provisional);
-        let settled = settle_provisional(&c, "u1", &before.real_name).unwrap();
+        let settled = settle_provisional(&c, "u1", &before).unwrap();
         assert_eq!(settled.real_name, before.real_name);
         // Another machine's key: not taken in.
         b.area.remove_record("u1").unwrap();
@@ -1696,7 +1843,7 @@ pub mod tests {
         let b = Bed::new("du-create");
         let imgs = Imgs(b.disk.clone());
         let _ = create(&b.ctx(&imgs, &At { op: "create", step: 6, check: None }),
-                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, size: 1 << 30, password: b"pw" });
+                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" });
         crate::store::LOG.with(|l| l.borrow_mut().clear());
         recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
         check("create cut 6", &["fsync users"]);
@@ -1732,7 +1879,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             b.disk.fail_at.set(Some(fail));
             let r = create(&b.ctx(&imgs, &NoHook),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" });
             b.disk.fail_at.set(None);
             hit += b.disk.open_devs.borrow().contains("u2") as u32;
             reconcile(&b.ctx(&imgs, &NoHook), &no_lock, &no_kernel).unwrap();
@@ -1768,7 +1915,7 @@ pub mod tests {
         let b = Bed::new("rk");
         let imgs = Imgs(b.disk.clone());
         let made = create(&b.ctx(&imgs, &NoHook),
-                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, size: 1 << 30, password: b"pw" }).unwrap();
+                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" }).unwrap();
         assert!(b.disk.opens("u1", made.recovery_key.as_bytes()));
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().slot(KIND_RECOVERY), Some(1));
     }
@@ -1828,7 +1975,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             LAST_RK.with(|l| l.borrow_mut().clear());
             let _ = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" });
             // The key the creation made, whatever it returned.
             let rk = LAST_RK.with(|l| l.borrow().clone());
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
@@ -2326,16 +2473,60 @@ pub mod tests {
         report("password change", n, &bad);
     }
 
+    /// The first account as the service makes it (first.rs), and the person's
+    /// word to it: a file beside the area's own, so that it is part of the state.
+    fn first(b: &Bed, c: &Ctx, a: &NewAccount) {
+        if is_new(c) != Ok(true) {
+            return;
+        }
+        let _ = std::fs::remove_file(said(b));
+        let Ok(made) = make(c, a) else { return };
+        std::fs::write(said(b), b"").unwrap();
+        let _ = confirm(c, &made.record);
+    }
+
+    fn said(b: &Bed) -> std::path::PathBuf {
+        b.dir.join("accounts/said")
+    }
+
+    /// No account of `first` before its person's word.
+    fn waited_for(b: &Bed, held: bool, user: &str) -> Res<()> {
+        match held && !said(b).exists() && b.dir.join(format!("accounts/users/{user}.json")).exists() {
+            true => Err("an account before its person's word".into()),
+            false => Ok(()),
+        }
+    }
+
+    /// Once recovered, a computer is new exactly while it has had no account.
+    fn closed_by(b: &Bed, account: bool) -> Res<()> {
+        let imgs = Imgs(b.disk.clone());
+        match is_new(&b.ctx(&imgs, &NoHook))? {
+            new if new == account => Err(format!("new is {new}, an account is {account}")),
+            _ => Ok(()),
+        }
+    }
 
     #[test]
     fn every_reachable_state_of_a_creation_is_no_account_or_a_whole_one() {
-        let b = Bed::new("x-create");
+        for held in [false, true] {
+            creation_search(held);
+        }
+    }
+
+    fn creation_search(held: bool) {
+        let b = Bed::new(&format!("x-create-{held}"));
         let rk = "fixed-recovery-key".to_string();
         FIXED_RK.with(|f| *f.borrow_mut() = rk.clone());
         let op = |c: &Ctx| {
-            let _ = create(c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+            let a = NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" };
+            if held {
+                first(&b, c, &a);
+            } else {
+                let _ = create(c, &a);
+            }
         };
         let instant = |b: &Bed| -> Res<()> {
+            waited_for(b, held, "u2")?;
             if b.area.read_record("u2")?.is_some() {
                 if pass(b, "u2", "pw")? != Some(true) || pass(b, "u2", &rk)? != Some(true) {
                     return Err("an account whose password or recovery key does not pass".into());
@@ -2351,6 +2542,7 @@ pub mod tests {
             if !b.disk.open_devs.borrow().is_empty() {
                 return Err("a device is left open".into());
             }
+            closed_by(b, b.area.read_record("u2")?.is_some())?;
             if b.area.read_record("u2")?.is_some() {
                 settled(b, "u2", "pw")
             } else if b.disk.imgs.borrow().contains_key("u2") {
@@ -2361,7 +2553,7 @@ pub mod tests {
         };
         let (n, bad) = explore(&b, "u2", &op, &instant, &after);
         FIXED_RK.with(|f| f.borrow_mut().clear());
-        report("creation", n, &bad);
+        report(if held { "creation held for its person" } else { "creation" }, n, &bad);
     }
 
     #[test]
@@ -2423,7 +2615,8 @@ pub mod tests {
             } else if !b.area.is_revoked(&vk)? {
                 Err("wiped, but not revoked".into())
             } else {
-                Ok(())
+                // The way in for a first account stays closed.
+                closed_by(b, true)
             }
         };
         let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
@@ -2434,7 +2627,7 @@ pub mod tests {
     fn account_as(b: &Bed, user: &str, uid: u32, pw: &str) -> String {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
-        create(&c, &NewAccount { user, uid, real_name: user, admin: false, size: 1 << 30, password: pw.as_bytes() })
+        create(&c, &NewAccount { user, uid, real_name: user, admin: false, language: None, layout: None, size: 1 << 30, password: pw.as_bytes() })
             .unwrap()
             .recovery_key
     }
@@ -2495,7 +2688,7 @@ pub mod tests {
     fn a_creation_intent_brought_back_after_use_never_removes_the_image() {
         let b = Bed::new("f4");
         let imgs = Imgs(b.disk.clone());
-        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" };
+        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" };
         let probe = Bed::new("f4-probe");
         let pimgs = Imgs(probe.disk.clone());
         let n = points(|| {
@@ -2654,7 +2847,13 @@ pub mod tests {
     // can take it back in.
     #[test]
     fn every_reachable_state_of_a_first_start_keeps_the_first_account() {
-        let b = Bed::new("x-first");
+        for held in [false, true] {
+            first_start_search(held);
+        }
+    }
+
+    fn first_start_search(held: bool) {
+        let b = Bed::new(&format!("x-first-{held}"));
         std::fs::remove_dir_all(b.dir.join("accounts")).unwrap();
         let rk = "fixed-recovery-key".to_string();
         FIXED_RK.with(|f| *f.borrow_mut() = rk.clone());
@@ -2662,9 +2861,15 @@ pub mod tests {
             let Ok(area) = Area::open(&b.dir.join("accounts")) else { return };
             let Ok(key) = area.key() else { return };
             let ctx = Ctx { area: &area, images: c.images, hook: c.hook, key };
-            let _ = create(&ctx, &NewAccount { user: "u1", uid: 1000, real_name: "One", admin: true, size: 1 << 30, password: b"pw" });
+            let a = NewAccount { user: "u1", uid: 1000, real_name: "One", admin: true, language: None, layout: None, size: 1 << 30, password: b"pw" };
+            if held {
+                first(&b, &ctx, &a);
+            } else {
+                let _ = create(&ctx, &a);
+            }
         };
         let instant = |b: &Bed| -> Res<()> {
+            waited_for(b, held, "u1")?;
             if b.dir.join("accounts/users/u1.json").exists() && b.area.read_record("u1")?.is_some()
                 && (pass(b, "u1", "pw")? != Some(true) || pass(b, "u1", &rk)? != Some(true)) {
                 return Err("an account whose password or recovery key does not pass".into());
@@ -2675,6 +2880,7 @@ pub mod tests {
             instant(b)?;
             let finished = b.disk.imgs.borrow().get("u1").map(|i| i.finished).unwrap_or(false);
             let rec = b.area.read_record("u1").ok().flatten();
+            closed_by(b, rec.is_some())?;
             match (finished, rec) {
                 (true, None) => Err("an image whose account is gone and cannot be taken back in".into()),
                 (false, Some(_)) => Err("a record without its image".into()),
@@ -2691,7 +2897,7 @@ pub mod tests {
         };
         let (n, bad) = explore(&b, "u1", &op, &instant, &after);
         FIXED_RK.with(|f| f.borrow_mut().clear());
-        report("first start", n, &bad);
+        report(if held { "first start, held for its person" } else { "first start" }, n, &bad);
     }
 
     // Crash re-check, finding 1: a wipe of an account whose record cannot
@@ -2942,7 +3148,7 @@ pub mod tests {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
         b.disk.busy.set(true);
-        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, size: 1 << 30, password: b"pw" });
+        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, language: None, layout: None, size: 1 << 30, password: b"pw" });
         assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
         recover(&c, "u2").unwrap();
         assert!(b.disk.imgs.borrow().get("u2").is_none() && b.disk.open_devs.borrow().is_empty());
@@ -3029,7 +3235,8 @@ pub mod tests {
             } else if !b.area.is_revoked(&vk)? {
                 Err("wiped, but not revoked".into())
             } else {
-                Ok(())
+                // The way in for a first account stays closed.
+                closed_by(b, true)
             }
         };
         let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);

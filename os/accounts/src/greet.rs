@@ -53,9 +53,11 @@ const ENDING: Duration = Duration::from_secs(20);
 /// reads it.
 const PERMIT: Duration = READY.saturating_add(FRAME).saturating_add(Duration::from_secs(2));
 const LINE_MAX: usize = 256;
+/// The longest a request's line takes to arrive.
+pub(crate) const ARRIVE: Duration = Duration::from_secs(10);
 /// How long a sign-in waits for the one before it: one taken back ends its
 /// check and its sign-out first.
-const TURN: Duration = Duration::from_secs(5);
+pub(crate) const TURN: Duration = Duration::from_secs(5);
 
 /// What a try has done that its undoing has to know of.
 #[derive(Debug, Clone, PartialEq)]
@@ -485,7 +487,7 @@ fn listed(reply: &Value) -> Value {
     })
 }
 
-fn send(s: &mut impl Write, v: &Value) -> bool {
+pub(crate) fn send(s: &mut impl Write, v: &Value) -> bool {
     s.write_all(format!("{v}\n").as_bytes()).is_ok()
 }
 
@@ -511,7 +513,7 @@ fn list(s: &mut UnixStream, leader: &OwnedFd) {
 
 /// The one sign-in's place, waited for `limit` at most and not once the
 /// caller has gone.
-fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
+pub(crate) fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
     let end = Instant::now() + limit;
     loop {
         if gone() {
@@ -526,12 +528,11 @@ fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<Mu
     }
 }
 
-/// The request's line, a byte at a time so that none of the password is taken
-/// with it.
-fn line(s: &mut UnixStream) -> Option<Value> {
-    let mut buf = [0u8; LINE_MAX];
-    let end = Instant::now() + Duration::from_secs(10);
-    for n in 0..LINE_MAX {
+/// A request's line of at most `MAX` bytes, all of it by `end`: a byte at a time
+/// so that none of the password is taken with it.
+pub(crate) fn line<const MAX: usize>(s: &mut UnixStream, end: Instant) -> Option<Value> {
+    let mut buf = [0u8; MAX];
+    for n in 0..MAX {
         check::read_by(s, &mut buf[n..n + 1], end)?;
         if buf[n] == b'\n' {
             return serde_json::from_slice(&buf[..n]).ok();
@@ -545,7 +546,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
     if !check::ready(&mut s, leader.as_raw_fd()) {
         return;
     }
-    let Some(req) = line(&mut s) else { return };
+    let Some(req) = line::<LINE_MAX>(&mut s, Instant::now() + ARRIVE) else { return };
     match req["op"].as_str() {
         Some("list") => list(&mut s, &leader),
         Some("signin") => {
@@ -590,7 +591,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
 }
 
 /// The number of the user `name`, as the system knows it.
-fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
+pub(crate) fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
     // SAFETY: a name with its end; the result is read at once, and no other
     // thread of the service calls getpwnam.
     let p = unsafe { libc::getpwnam(name.as_ptr()) };

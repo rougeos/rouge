@@ -478,7 +478,7 @@ impl Area {
 
     /// The revoked list: every entry checked; a damaged list is an error,
     /// never read as empty.
-    fn revoked(&self) -> Res<Vec<(String, String)>> {
+    pub fn revoked(&self) -> Res<Vec<(String, String)>> {
         match read_json(&self.root.join("revoked"))? {
             Some(Value::Array(a)) => a
                 .iter()

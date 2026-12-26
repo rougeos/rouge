@@ -32,6 +32,8 @@ GIVEN = "an emptied folder given back"
 MANY = "many passwords at once"
 LIMITS = {
     ("create", ""): (7, "4.7 s, beside heavy writing; half are under 3.7 s"),
+    # The first account, once its recovery key is confirmed (T863).
+    ("confirm", ""): (3, "not measured on a runner yet"),
     ("signin", ""): (5, "2.0 s, on a partition of 1 TB; half are under 1.1 s"),
     ("passwd", ""): (8, "6.1 s, beside heavy writing; half are under 5.1 s"),
     ("repair", ""): (10, "3.9 s"),
