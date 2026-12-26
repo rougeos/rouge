@@ -26,6 +26,10 @@
 //   its own, when the key found no panel ready. The program can say one thing back,
 //   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
+// - For the piece that starts the last session's apps again (`restoresApps`, T426), the state line
+//   also says `"restore":{"start":["org.example.Mail"],…}`: the apps to start now, in that order. Each
+//   stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`.
+//
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
@@ -101,6 +105,8 @@ const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
 const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
+const restoreListeners = new Set<(start: readonly string[]) => void>();
+let appsToStart: readonly string[] = [];
 let area: DesktopArea | undefined;
 const lockedListeners = new Set<(isLocked: boolean) => void>();
 let locked: boolean | undefined;
@@ -134,6 +140,14 @@ function publishLauncher(state: LauncherState, openings: number | undefined): vo
   events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
 }
 
+function publishAppsToStart(start: readonly string[]): void {
+  if (start.length === appsToStart.length && start.every((id, i) => id === appsToStart[i])) {
+    return;
+  }
+  appsToStart = start;
+  restoreListeners.forEach((listener) => listener(start));
+}
+
 function publishLocked(isLocked: boolean): void {
   if (isLocked === locked) {
     return;
@@ -154,6 +168,12 @@ function publishArea(next: DesktopArea | undefined): void {
 function areaOf(value: unknown): DesktopArea | undefined {
   const { end, backs, why } = (value !== null && typeof value === "object" ? value : {}) as { end?: unknown; backs?: unknown; why?: unknown };
   return typeof end === "number" && typeof backs === "number" ? { end, backs, why: typeof why === "string" ? why : undefined } : undefined;
+}
+
+/** The apps a line says are to be started; none for one that is not understood. */
+function appsToStartOf(value: unknown): readonly string[] {
+  const start = value !== null && typeof value === "object" ? (value as { start?: unknown }).start : undefined;
+  return Array.isArray(start) ? start.filter((id): id is string => typeof id === "string") : [];
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -222,6 +242,9 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if ("restore" in message) {
+      publishAppsToStart(appsToStartOf(message.restore));
+    }
     if ("area" in message) {
       publishArea(areaOf(message.area));
     }
@@ -247,6 +270,7 @@ function openFeed(): void {
     publishFocus(undefined);
     publishCapsLock(undefined);
     publishArea(undefined);
+    publishAppsToStart([]);
   });
 }
 
@@ -303,6 +327,27 @@ export function askForLauncher(opening: number | undefined): void {
     writeSync(fd, `${JSON.stringify({ launcher: "open", opening })}\n`);
   } catch (e) {
     log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
+  }
+}
+
+/** The apps of the last session that are to be started now, and each change of the list; returns the
+ *  way to stop. */
+export function watchAppsToStart(listener: (start: readonly string[]) => void): { readonly now: readonly string[]; readonly stop: () => void } {
+  openFeed();
+  restoreListeners.add(listener);
+  return { now: appsToStart, stop: () => restoreListeners.delete(listener) };
+}
+
+/** Says of an app that was to be started that it runs, or that it could not be or has ended. */
+export function sayOfApp(word: "started" | "failed", id: string): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, id })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
   }
 }
 

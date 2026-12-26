@@ -11,7 +11,8 @@
 //!
 //! After a restart, the first launch an app is given is `restore`, when the desktop has windows of
 //! its waiting (restore.rs, T426). It is asked before any launch is handed over, and again at each
-//! that comes to the running app. Until it is known, and then until the app has answered `restore`
+//! that comes to the running app. A call that nobody pressed for, of the desktop's starting the app
+//! again, is that question and no launch (`ask_for_windows`, T1806). Until it is known, and then until the app has answered `restore`
 //! and its windows are there ([`BACK_WITHIN`] at most), launches wait here.
 //!
 //! One that only shows the app brings the window the person used last forward at once; with none open,
@@ -208,6 +209,17 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
     crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
     pending.held.push(Held { is_pressed: token.is_some(), event: Event::Launch { launch, ask: None }, live: Some(token) });
     // A running app is not told of an offer that the person has taken: it is asked.
+    if matches!(pending.gate, Gate::Open) {
+        ask_again(&mut pending);
+    }
+}
+
+/// A call to show the app that nobody pressed for, to one that has its launch or needs none: the
+/// app is given nothing for it. The desktop is asked again which windows wait, which is what such a
+/// call is for. A question that is under way, or to come at the start, is that already.
+pub(crate) fn ask_for_windows() {
+    let mut pending = waiting();
+    crate::trace_window("held", r#""item":"launch:without-press""#);
     if matches!(pending.gate, Gate::Open) {
         ask_again(&mut pending);
     }

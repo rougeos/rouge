@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
+  An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
+  windows that wait, its window comes up behind what the person does, and it must not count on a
+  press. An app that already runs, as Files does from the sign-in on, is asked once more on the bus
+  where it is still listed, and gets `restore` then. Such a call is never an `activate` of an app
+  that is there: with nothing left to restore it hears nothing. `startApp` takes two new options for such
+  callers, `isWithoutPress` and `isAlreadyRunning`.
+
 - **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
   `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
   [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for

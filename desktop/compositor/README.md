@@ -1945,7 +1945,8 @@ What a client can and cannot do today:
     100 ms at the most. The 7 days are by the date at the start, and by our own time from then on; a day that lies
     ahead counts as today. An offer that was taken is written as one until each window is here or the session ends.
   - **On the feed** its state line carries `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
-    setting, the apps to start now, and those that are offered. An app is in `start` until the piece says
+    setting, the apps to start now, and those that are offered. A `failed` gives up only what still waits:
+    for an app whose windows are all here it changes nothing. An app is in `start` until the piece says
     `{"restore":"started","id":"…"}` or `"failed"`. The person's words are `"open"` and `"dismiss"` for the offer,
     `{"restore":"setting","on":false}`, and `{"restore":"end","on":false}` for an end after which nothing is to come
     back (`src/feed.rs`).
