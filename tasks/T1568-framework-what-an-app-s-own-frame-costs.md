@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T02:18Z
+updated: 2026-12-26T03:12Z
 parent: T1566
 ---
 
@@ -51,3 +51,9 @@ First the reading and the list, no change to the framework.
   - A flick in a large window costs 0.271 ms to compare, over the bound of 0.15 ms (hosted runner). So a moved list is now told as one rectangle and its contents are not compared; that is built and being run.
   - The check now judges the module as it ships, against a run that tells every frame whole.
 - 2026-12-26T02:18Z On main in f906475b3: the bench's scenes of a changing patch also measure on a card that draws every frame whole; kit run 51878237684 and desktop run 51878240395, read job by job.
+- 2026-12-26T02:35Z gh-51882175520: a moved node told as its clip costs 0.124 ms in the middle at 1,706 shapes (bound 0.15), but tells more than comparing its rows did: the bench's flick 57 and 84 percent of the window, against 21 and 5. The lost frame, fill, norect and carried faults are seen red; the replaced-picture one never. A second flick does not end at the same place run to run, so the check now scrolls on by a wheel (gh-51884809822).
+- 2026-12-26T03:10Z Final job gh-51886571542 on the rows-comparing patch: stopped for the coordinator.
+  - The module as it would ship passes 29 of 29 steps; so do the runs with no kept picture, with and without a list, and with a lost frame. Faults seen red: lost frame kept, colors, a changed node forgotten, a rectangle not carried.
+  - The control run was red from the first flick on: a glide does not end at the same place in every run, so the rows of faults that scroll do not count yet.
+  - Over the bound: a flick in the large window is compared in 0.325 ms in the middle (0.30 allowed) and 9.2 ms at the 99th (0.60 allowed); 12 of 196 compares took over 0.6 ms.
+- 2026-12-26T03:12Z Coordinator's go: the bound is now by the thread's processor time and by the shape (0.17 ms middle, 0.30 at the 99th, for 1,000 shapes). Last job, gh-51888685769: that time beside the clock, both list scrolls by a wheel, and each fault's red lines named beforehand.

@@ -1,11 +1,11 @@
 ---
 id: T1576
 title: Lists: a React list in a tall window keeps rows ready where it scrolls to
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1576-list-band
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T01:49Z
+updated: 2026-12-26T03:10Z
 parent: T1566
 ---
 
@@ -39,3 +39,9 @@ The apps we ship use the template list, which does not have this: the core build
 - [ ] In a window with 60, 80 and 100 rows in view, a flick up and a flick down through a `VirtualList` waits for no row on a hosted runner, and a check counts the waits (red with today's code)
 - [ ] The rows in view are always inside the band, at any height and in both directions, with a unit test over heights and speeds
 - [ ] Memory and frame work at 800x600 and in a tall window, before and after, are in `kit/docs/lists.md`
+
+## Log
+
+- 2026-12-26T03:02Z assigned: t1576-list-band
+- 2026-12-26T03:02Z started
+- 2026-12-26T03:10Z Counted today's waits on a hosted runner: red at 60 and 80 rows in view (100 not reached, the app never went idle). A mounted row is about 8 KB, not 0.25 MB. The renderer mounts 0.75 viewport either side. Plan sent to kit-coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1563-live-blur
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T02:18Z
+updated: 2026-12-26T03:19Z
 parent: T530
 ---
 
@@ -90,3 +90,13 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
   - Still to show before it is taken: small materials (a strip 24 points high, a box of 60x40), and its faults seen red.
 - 2026-12-26T02:18Z The first cut is on main in 0098d4d75: the material's own draw takes the blur's first level, so a blur reads about a third of the pixels it read before, by count, and looks the same; kit run 51878237684 and desktop run 51878240395, read job by job.
   - Accepted for the next build: a third fewer calls to the driver at each blur, with the same picture. At work: one step fewer on the way up.
+- 2026-12-26T02:34Z A fault of the first cut, on main since 0098d4d75: where a blurred surface touches a screen edge, as the menu bar does, its outermost one or two pixels take their color from the opposite edge.
+  - Cause: the material's own draw now enlarges the blur's picture, and that picture repeats at its border instead of ending there. The way before drew it one to one and never read past the border.
+  - Not seen before the landing: the comparison had no surface at a screen edge. The coordinator looked at its pictures and did not ask for one. A strip over the whole width showed it (job 51881821402).
+  - The repair goes ahead of everything, with a check at each of the four edges. No image is made from main until it is in.
+- 2026-12-26T02:46Z The 145 of the second way (one step fewer on the way up) was the same fault at the edge. With the border set right its small cases are at most 5 of 255 from the approved look, bare, from 24 to 96 points high. It is taken once the small cases and the edges hold under both tints as well, and goes in after the repair.
+- 2026-12-26T03:04Z Cut 1 put the other side's pixels at a material touching a screen edge (a texture left with the default wrap): repaired on kit/t1563-edge, f15a46860, with a check at all four edges; the fault is red. Short jobs on both types running.
+- 2026-12-26T03:19Z The repair is on main in 2e0a0bfbe: a material at a screen's edge has its own edge's colors again.
+  - The check has materials at all four edges now, at scales 1, 1.5 and 2. With the repair no color is more than 3 of 255 from the approved blur. Without it all 27 lines are red, at 78 to 84.
+  - Desktop run 51887318798 on both types: green but for the check's first form. That one also held the inside of a small strip against the blur of the whole screen, where the approved blur differs as well. The line was taken out, and the check run again on both types (gh-51888404449, gh-51888409598).
+  - Next: fewer calls to the driver for each blur, on top of it.

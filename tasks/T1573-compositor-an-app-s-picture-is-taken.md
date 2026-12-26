@@ -2,10 +2,10 @@
 id: T1573
 title: Compositor: an app's picture is taken into a frame once it is finished
 status: in-progress
-owner: t1573-ready-pictures
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T01:56Z
+updated: 2026-12-26T02:55Z
 parent: T1566
 ---
 
@@ -22,9 +22,9 @@ It comes before an app's own picture is shown directly by default (T1567).
 ## Done when
 
 - [x] It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
-- [ ] A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
+- [x] A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
 - [ ] What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
-- [ ] A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
+- [x] A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
 - [ ] Checks, each seen red with its fault, and the whole desktop run green
 
 ## Log
@@ -40,3 +40,16 @@ It comes before an app's own picture is shown directly by default (T1567).
 - 2026-12-26T01:01Z checked: It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
 - 2026-12-26T01:03Z The change and its check step are on kit/t1573-ready-pictures (540f62b75). Hosted job gh-51874828861 builds it, runs the step, and puts six faults back one at a time.
 - 2026-12-26T01:56Z Branch put on kit/joint-v2 (merge 6027563f2), head fefe5068c. front_fullscreen read: it names a window by its mode and its place in the stack, so a held commit leaves the last finished picture on the plane. Hosted job gh-51880551242: clean step, seven faults, ten rounds by turns.
+- 2026-12-26T02:20Z Read by the coordinator, whole, and accepted with two small changes (fewer descriptors for a held picture, one log line a client).
+  - Job 51880551242: the clean run is green on both painters, and seven of seven planted faults are red.
+  - Ten rounds by turns on a hosted runner: with nothing held, no difference outside the noise. A commit held in every frame costs about 0.08 ms of the processor on OpenGL ES, and nothing on pixman.
+  - Next: the whole desktop run on the branch, with the workflow's own step that loads the kernel's test fences.
+- 2026-12-26T02:21Z kit-coordinator accepted the change (seven faults red, frame times). Two small changes made: a held picture is waited for on its own descriptors (fewer descriptors), and the line at 64 is once a client. Next: a short job, then the whole desktop run.
+- 2026-12-26T02:55Z Result: accepted by kit-coordinator, and taken as one commit into the next build's tree (kit/joint-y).
+  - Hosted job gh-51885937054, at the branch's last change: clippy clean, 368 unit tests passed, the step green on both painters, the two faults run again red.
+  - Shown earlier (gh-51883140236): seven of seven faults red; ten rounds by turns, finished pictures cost the same before and after.
+  - My own whole desktop run (51886789731) was stopped on the coordinator's word: the joint tree's run judges the change.
+  - Not ticked: the drag's and the pointer's pictures have no check of their own (they keep the last finished picture by the same hold); the whole desktop run is the joint tree's.
+- 2026-12-26T02:55Z checked: A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
+- 2026-12-26T02:55Z checked: A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
+- 2026-12-26T02:55Z assigned: kit-coordinator

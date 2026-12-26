@@ -1,0 +1,44 @@
+---
+id: T1578
+title: Framework: an app's drawing and JavaScript threads run at once when they wake
+status: queued
+owner: kit-coordinator
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T02:48Z
+parent: T1566
+---
+
+## Goal
+
+The desktop's own drawing thread asks the kernel for a short time slice, so that it runs at once when it wakes on a busy computer (T1577). An app needs the same for the two threads that make its frame: the one that draws, and the one that runs its JavaScript.
+
+The OS coordinator has tried the call from inside the sandbox: it is let through, and the kernel takes it. It needs no permission from us.
+
+The app's slice is 0.5 ms and the desktop's is 0.3 ms. The kernel lets a woken thread cut in only on one with a longer slice, so the desktop still goes before an app.
+
+A slice is not a larger share: a thread gets as much of the processor as before, in shorter turns.
+
+Not in this task: the request for a fast core, which the desktop makes as well. What it costs when many apps ask is still being read.
+
+## Done when
+
+- [x] On Linux an app's drawing thread and its JavaScript thread each ask once, at their start, for a time slice of 0.5 ms, through one function in `kit-core`; an app written in Rust gets it for its drawing thread too
+- [x] A check reads the slices of a running app from the kernel: the two threads have it, no other thread of the app and no program it starts does, and the nice value is as it was; red with each fault
+- [ ] A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
+- [ ] It is on main, and the OS coordinator has the commit
+
+## Log
+
+- 2026-12-26T02:35Z Branch kit/t1578-app-turns. Plan sent to the coordinator: one function in kit-core, called by the drawing loop and the JavaScript thread; the check goes into the launcher-pools part.
+- 2026-12-26T02:36Z Commit d91291448 on kit/t1578-app-turns: ask_for_short_turns() in kit-core, called by the drawing loop and the JavaScript thread; five check lines in the launcher-pools part.
+  - Trial started as hosted job gh-51884897656: one clean run and five faults.
+- 2026-12-26T02:48Z Hosted job gh-51884897656 passed (kernel 7.0, arm64): clean 11 PASS; each of five faults turned exactly its expected lines red.
+  - No drawing call: turns-drawing. No JavaScript call: turns-javascript. No reset-on-fork: turns-threads and turns-program. Keep-params: turns-drawing and turns-javascript. Nice +1: turns-nice.
+  - Node's own V8 and inspector threads and the JavaScript worker start before the calls. Kit's and the renderer's threads start after the drawing thread's call and are kept off the slice by reset-on-fork. No libuv pool thread existed at the reading.
+  - Not run: the full kit run, x86_64, macOS compile, the UNJUDGED path, a refusing kernel.
+  - threads.md and turns.rs speak of the compositor's 0.3 ms, which is on main only once T1577 is.
+- 2026-12-26T02:48Z checked: On Linux an app's drawing thread and its JavaScript thread each ask once, at their start, for a time slice of 0.5 ms, through one function in `kit-core`; an app written in Rust gets it for its drawing thread too
+- 2026-12-26T02:48Z checked: A check reads the slices of a running app from the kernel: the two threads have it, no other thread of the app and no program it starts does, and the nice value is as it was; red with each fault
+- 2026-12-26T02:48Z Accepted by the coordinator at d91291448, with hosted job gh-51884897656: clean run 11 PASS, five faults each red on its own lines. It goes into the next joint tree, whose kit run judges it. The worktree stays until it is on main.
+- 2026-12-26T02:48Z assigned: kit-coordinator

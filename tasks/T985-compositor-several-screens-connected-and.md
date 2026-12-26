@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T02:18Z
+updated: 2026-12-26T03:02Z
 ---
 
 ## Goal
@@ -107,3 +107,8 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - Not shown yet: a fault that turns the maximize line red.
 - 2026-12-26T02:18Z On main: the last part of step 1 (c7089d406) and the first part of step 2 (1f6e36fd7); kit run 51878237684 and desktop run 51878240395, read job by job.
   - At work: a second screen that comes, in our tests; then one that goes; then what it costs.
+- 2026-12-26T02:43Z Step 2 B complete on kit/t985-step-2-b-done (694ac2ef2), rebased onto joint-v2 (now on main). Added since: test_screen_set, screens to the right move at a size change, bench and frame_cost by output, per-screen checks each red with its fault. Whole desktop run started.
+- 2026-12-26T03:02Z Part B is accepted: more than one screen can be held in our tests, each drawn, scaled and paced on its own.
+  - Desktop run 51885607322 read on both types: every line of main's is there, and 17 new ones for each way of drawing.
+  - It goes into the next build as one commit (kit/joint-y). With one screen, a commit no longer pays for looking which screens showed the window before.
+  - Next is a screen that goes (part C).
