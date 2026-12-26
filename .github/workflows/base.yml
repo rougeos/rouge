@@ -1785,6 +1785,8 @@ jobs:
         # from the repository's npm workspace (os/files/kit-launcher/
         # node-modules.mjs; T257, T244): folders, one trailing /*, refusals.
         python3 -I os/tests/test_node_modules.py
+        # What a store reads of our apps, and what publishing refuses (T669).
+        python3 -I os/tests/test_app_catalogue.py
         for v in $products rouge-test; do
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
         done
