@@ -1159,6 +1159,12 @@ pub struct Stats {
     /// How many pieces the blurs handed to the graphics card since start: frames of the
     /// library's, each ended by a fence and a flush. pixman hands over none.
     pub pieces: u64,
+    /// Pictures made anew since start: those the passes work in, and those a blur's result is
+    /// written into (pixman imports a new one with every blur).
+    pub working_made: u64,
+    pub out_made: u64,
+    /// The size, in pixels, of what each admitted material's blur reads in the last prepass.
+    pub regions: Vec<(i32, i32)>,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
     /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
@@ -1581,7 +1587,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
     // First: a blur reads the fills of the windows behind it.
     share(elems, scale);
     crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
-    prepass(r, elems, scale, out, cache, false, |r, scratch, old, pieces, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, pieces));
+    prepass(r, elems, scale, out, cache, false, |r, scratch, old, stats, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain, old, stats));
     share(elems, scale);
 }
 
@@ -1589,7 +1595,7 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
     share(elems, scale);
     crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, _, _, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
+    prepass(r, elems, scale, out, cache, true, |r, scratch, _, stats, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman, stats));
     share(elems, scale);
 }
 
@@ -1612,9 +1618,9 @@ fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32,
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
-    // Given the picture kept before (to be written again) and the count of pieces handed over.
+    // Given the picture kept before (to be written again) and the counts to add to.
     // Gives the texture and the pass's pixels it covers.
-    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut u64, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
+    F: FnMut(&mut R, &mut Scratch, Option<R::TextureId>, &mut Stats, &[OutElem<R>], &Job<'_>) -> Result<(R::TextureId, Rect), String>,
 {
     let t0 = Instant::now();
     cache.again |= cache.reblur;
@@ -1633,7 +1639,7 @@ where
             let (seen, inside) = ([at], [at]);
             let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             // Counted with neither the blurs nor their pieces.
-            let res = blur(r, &mut cache.scratch, None, &mut 0, &[], &job).map(|_| ());
+            let res = blur(r, &mut cache.scratch, None, &mut Stats::default(), &[], &job).map(|_| ());
             cache.tried_again(now, res);
         }
         for &i in &idx {
@@ -1645,6 +1651,7 @@ where
         cache.scratch = Scratch::default();
         cache.stats.materials = idx.len();
         cache.stats.admitted = 0;
+        cache.stats.regions.clear();
         cache.finish(t0, None);
         return;
     }
@@ -1680,6 +1687,7 @@ where
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
+    st.regions.clear();
     let over = (0..idx.len()).filter(|&k| wanted[k] && !admitted[k]).count();
     st.without = st.without.saturating_add(over as u64);
     if over > 0 && !st.told_over {
@@ -1706,6 +1714,7 @@ where
         };
         let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
         let region = region_of(at, out_rect, scale);
+        cache.stats.regions.push((region.size.w, region.size.h));
         let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
         // What changed behind since the last frame, where the picture was made from: remembered,
         // and of account where this frame's box reads.
@@ -1751,7 +1760,7 @@ where
             let ins = inside(&o.parts, o.outline.as_ref());
             let job = Job { region: made.region, at: made.at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale, fail: cache.fail, is_last_drawn: cache.is_last_drawn, stops_at_two: cache.stops_at_two };
             let tm = Instant::now();
-            let res = blur(r, &mut cache.scratch, old, &mut cache.stats.pieces, &elems[start(elems, i)..], &job);
+            let res = blur(r, &mut cache.scratch, old, &mut cache.stats, &elems[start(elems, i)..], &job);
             let st = &mut cache.stats;
             match res {
                 Ok((tex, covers)) => {
@@ -2370,7 +2379,7 @@ fn blur_gles(
     job: &Job<'_>,
     chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
     old: Option<GlesTexture>,
-    pieces: &mut u64,
+    stats: &mut Stats,
 ) -> Result<(GlesTexture, Rect), String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
@@ -2394,6 +2403,7 @@ fn blur_gles(
         if let Some(t) = &times {
             t.textures(v.len());
         }
+        stats.working_made += v.len() as u64;
         // How they are sampled is theirs for as long as they are kept.
         r.with_context(|gl| {
             for t in &v {
@@ -2434,7 +2444,7 @@ fn blur_gles(
     drawn?;
     mark(Part::Behind);
     // One frame of the library's.
-    *pieces += 1;
+    stats.pieces += 1;
     let kept = old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t));
     let is_out_new = kept.is_none();
     let out = match kept {
@@ -2443,6 +2453,7 @@ fn blur_gles(
             if let Some(t) = &times {
                 t.textures(1);
             }
+            stats.out_made += 1;
             let made = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?;
             // The material's own draw enlarges it, and reads half a texel past its edge: the
             // edge's own pixels are there, not (as a texture is made) those of the other side.
@@ -2514,7 +2525,7 @@ pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times
     let parts = [PxPart::new(at, [0.0; 4])];
     let (seen, inside) = ([at], [at]);
     let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false, stops_at_two: true };
-    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;
+    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut Stats::default())?;
     load.picture = Some(picture);
     Ok(())
 }
@@ -2526,6 +2537,7 @@ fn blur_pixman(
     behind: &[OutElem<PixmanRenderer>],
     job: &Job<'_>,
     scratch: &mut Option<(Size<i32, Physical>, smithay::reexports::pixman::Image<'static, 'static>)>,
+    stats: &mut Stats,
 ) -> Result<(PixmanTexture, Rect), String> {
     if job.fail {
         return Err("made to fail by the check".into());
@@ -2537,6 +2549,7 @@ fn blur_pixman(
         let img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into())
             .map_err(|e| format!("{e:?}"))?;
         *scratch = Some((size, img));
+        stats.working_made += 1;
     }
     let img = &mut scratch.as_mut().ok_or("no scratch")?.1;
     let px = {
@@ -2552,6 +2565,7 @@ fn blur_pixman(
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
     let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover)?;
     let tex = r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))?;
+    stats.out_made += 1;
     Ok((tex, at))
 }
 
