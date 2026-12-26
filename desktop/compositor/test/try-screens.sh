@@ -43,8 +43,11 @@ PY
   timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-fault "the others are added before the first frame" src/udev.rs 'if !u.own || !u.active || u.is_waiting {' 'if !u.own || !u.active {'
 fault "the monitors are asked on our own loop" src/udev.rs 'if ask && u.ask_screens() {' 'if ask { std::thread::sleep(Duration::from_millis(300)); }
         if false {'
 fault "a notice while the monitors are asked is dropped" src/udev.rs 'if is_old {' 'if is_old && false {'
+echo "=== fault: screens are followed before the first frame (the unit test)"
+sed -i 's/    own \&\& active \&\& !is_waiting/    own \&\& active \&\& (!is_waiting || own)/' src/udev.rs
+cargo test --locked --profile checked --features scanout-check --bins main_ones_first_frame 2>&1 | grep -E 'test result|panicked' | head -6 || true
+git checkout -q -- src/udev.rs
 echo "=== end"
