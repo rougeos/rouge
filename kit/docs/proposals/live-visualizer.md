@@ -1,6 +1,6 @@
 # The live visualizer: from the sound the computer plays to a few bars
 
-T1614, step 1. A proposal: nothing is built.
+T1614, step 1, accepted 2026-12-26. Step 2, the helper's part, is `sound.levels` in `kit/system`.
 
 "Trial" below is hosted job gh-51940512287 (arm64, a sound server of its own, PipeWire 1.6.12,
 two null outputs). The image has 1.6.11. No real sound card, speaker or music was used.
@@ -10,7 +10,7 @@ two null outputs). The image has 1.6.11. No real sound card, speaker or music wa
 `kit-system sound` starts the sound server's recording tool as a child, as it starts the monitor:
 
 ```
-/usr/bin/pw-record --raw --rate 48000 --channels 1 --format f32 --latency 20ms
+/usr/bin/pw-record --raw --rate 48000 --channels 1 --format f32 --latency 1s
   -P '{ stream.capture.sink = true  node.passive = true  node.name = rouge-levels }' -
 ```
 
@@ -18,9 +18,13 @@ two null outputs). The image has 1.6.11. No real sound card, speaker or music wa
   published `rouge-dev` image (trial: its layers listed). Nothing to ask of OS.
 - **`node.passive` is required.** With nothing playing, a passive capture gets no bytes and the
   output stays suspended. Without it the capture keeps the output running forever (trial).
-- **The tool writes to a pipe 4096 bytes at a time** (trial). At 16 kHz, 16 bit, mono that is a
-  128 ms lump, too coarse. At 48 kHz, 16 bit, a lump is 43 ms (trial). At 48 kHz, `f32`, mono it
-  is 21 ms (worked out). 48 kHz is also the server's own rate, so it does not resample.
+- **`--latency` decides the server's own cycle**, which follows the shortest one asked (trial,
+  job gh-51943249882). Players here asked 100 ms, 200 ms and 1 s, and the cycle was 2048 samples
+  (43 ms). A capture asking 20 ms cut it to 512 (11 ms) for everybody: four times the wakeups.
+  Asking 100 ms or 1 s left it at 2048. So the capture asks 1 s. Not tried: a player that asks
+  for nothing, whose cycle of 1024 the capture may lengthen to 2048.
+- **What arrives:** 2048 samples every 43 ms, 4096 bytes a write (trial). 48 kHz is the server's
+  own rate, so it does not resample.
 - **The default output changes:** the server moves the capture to the new one by itself (trial).
 - **The last output goes:** the tool stays, with no bytes (trial). Started with no output, it
   exits with 1 (trial), so it is started again when `sound.output` shows an output.
@@ -33,11 +37,12 @@ two null outputs). The image has 1.6.11. No real sound card, speaker or music wa
 
 ## 2. The numbers
 
-- **Five bands:** 40 to 120, 120 to 350, 350 to 1000, 1000 to 3500, 3500 to 12000 Hz. If the look
-  of T555 settles on another count, the helper gives that many, spaced the same way.
+- **Bands:** as many as the app names (`sound.levels.5`, 1 to 8), equally many octaves wide from
+  40 Hz to 12 kHz. Five are 40, 125, 392, 1225, 3830, 12000 Hz.
 - **Transform:** our own radix-2 FFT (Cooley and Tukey) over 2048 samples (43 ms, 23 Hz a bin)
   with a Hann window. No new crate.
-- **25 times a second**, one window each 1920 samples. The data drives it, not a clock.
+- **At most 25 times a second**, a window each 1920 samples; with lumps of 43 ms about 23. The
+  data drives it, not a clock.
 - **Loudness:** each band's power in dB below a full-scale sine, `L`, plus 3 dB an octave above
   1 kHz (music has less power up there). One reference `R` for all bands:
   `R = max(R - 2 dB a second, loudest L, -40 dB)`. A band's level is `(L - (R - 30)) / 30`, held
@@ -65,13 +70,15 @@ The bar watches `sound.levels` only while all of these hold; without a watch the
 
 Under a full-screen window the bar is covered and does not know it, so the helper goes on.
 
-**Cost, processor milliseconds a second, two turns of 10 s each (trial, 16 and 48 kHz, `s16`):**
+**Cost, processor milliseconds a second, a player playing, two turns (trial, gh-51943249882):**
 
-| | nothing plays | playing, no capture | playing, capture |
+| the capture | none | asking 1 s (ours) | asking 20 ms |
 | --- | --- | --- | --- |
-| sound server | 0.01 | 1.45 to 1.48 | 1.68 to 1.85 |
-| session manager | 0.00 to 0.07 | 0.00 | 0.00 |
-| `pw-record` | 0.00 | not running | 0.86 to 1.07 |
+| the server's cycle, samples | 2048 | 2048 | 512 |
+| sound server | 1.22 to 1.49 | 1.33 to 1.65 | 1.82 to 2.12 |
+| `pw-record` | not running | 1.11 to 1.29 | 1.05 to 1.13 |
+
+With nothing playing, the server used 0.01 and `pw-record` 0.00 (gh-51940512287).
 
 - The helper's transform: 31 µs a window of 1024 (trial). For 2048, about 70 µs, so under 2 ms a
   second (worked out).
@@ -84,11 +91,12 @@ Under a full-screen window the bar is covered and does not know it, so the helpe
 
 ## 4. How far the bars lag
 
-An estimate, not a measurement: a lump of 21 ms, half the window (21 ms), up to 40 ms until the
-next reading, and a frame to draw: **about 50 to 100 ms** after the monitor has the sound. The
+An estimate, not a measurement: a lump of 43 ms, half the window (21 ms), and a frame to draw:
+**about 50 to 100 ms** after the monitor has the sound. The
 speaker plays the sound later than the monitor has it, by the output's buffer, which cancels
 part of this. Over Bluetooth the bars may run ahead instead. I expect neither to show at a glance.
-The trial's delay figures (92 to 106 ms) include the player's start and do not separate this.
+The first trial's delay figures (92 to 106 ms, at shorter cycles) include the player's start and
+do not separate this.
 
 ## 5. What an app can learn or do through it
 

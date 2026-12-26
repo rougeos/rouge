@@ -102,10 +102,13 @@ def node_id(name):
 
 
 def recorder():
-    for pid in children(helper.pid):
-        with open(f"/proc/{pid}/comm") as f:
-            if f.read().strip() in ("pw-record", "pw-cat"):
-                return pid
+    # A child is listed under the thread that started it.
+    for task in os.listdir(f"/proc/{helper.pid}/task"):
+        with open(f"/proc/{helper.pid}/task/{task}/children") as f:
+            for pid in map(int, f.read().split()):
+                with open(f"/proc/{pid}/comm") as c:
+                    if c.read().strip() in ("pw-record", "pw-cat"):
+                        return pid
 
 
 pipewire = start(["pipewire"]); time.sleep(1)
@@ -183,7 +186,12 @@ try:
     report(record is not None and line is None and woke == 0, "levels-rest-with-nothing-playing", f"{woke} wakeups of the tool in 3 s, {line}")
     player = start(["pw-play", TONE])
     line = heard()
-    report(line is not None, "levels-heard", json.dumps(line))
+    # The start of a tone is a click in every band: what it settles at is what counts. A steady
+    # tone writes no further lines.
+    while (more := out.next(1.0)) is not None:
+        line = more
+    bands = line["value"]["bands"] if line else [1] * 5
+    report(bands[2] >= 0.9 and bands[0] < 0.5 and bands[4] < 0.5, "levels-heard", json.dumps(line))
     wpctl("set-default", node_id("spare-out-1"))
     player.kill(); player.wait()
     time.sleep(1.0)
@@ -209,8 +217,9 @@ try:
     line = out.until(no_service)
     report(line is not None, "session-manager-gone", json.dumps(line))
     wireplumber = start(["wireplumber"])
-    line = out.until(lambda l: bool(value(l)), 8.0)
-    report(line is not None and line["value"]["name"] == "Speakers", "session-manager-back", json.dumps(line))
+    # A session manager that has just started may say for a moment that there is no output.
+    line = out.until(is_value(lambda v: v.get("name") == "Speakers"), 8.0)
+    report(line is not None, "session-manager-back", json.dumps(line))
 
     pipewire.terminate(); pipewire.wait(5)
     line = out.until(no_service)
@@ -221,8 +230,8 @@ try:
         wireplumber.kill(); wireplumber.wait()
     pipewire = start(["pipewire"]); time.sleep(1)
     wireplumber = start(["wireplumber"])
-    line = out.until(lambda l: bool(value(l)), 12.0)
-    report(line is not None and line["value"]["name"] == "Speakers", "server-back", json.dumps(line))
+    line = out.until(is_value(lambda v: v.get("name") == "Speakers"), 12.0)
+    report(line is not None, "server-back", json.dumps(line))
     time.sleep(1.0)
     player = start(["pw-play", TONE])
     line = heard(20.0)

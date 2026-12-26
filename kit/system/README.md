@@ -138,7 +138,8 @@ passed on. It is served only while watched: `{"watch":["sound.levels.5"]}`.
 - **The tool.** `pw-record` reads the output's monitor, `node.passive`, so that it never keeps an
   output running: with nothing playing it writes nothing, and nothing wakes. 200 ms with no data
   is told as zeros, once. It runs while something is watched, and follows the default output by
-  itself.
+  itself. It asks for a long cycle (`--latency 1s`), so that the server's stays what the players
+  ask for.
 - **The numbers.** A window of 2048 samples at 48 kHz (Hann), one transform of our own. A band's
   loudness is its power in dB below a full-scale sine, with 3 dB an octave added above 1 kHz.
   One reference for all bands follows the loudest, falling 2 dB a second, not below -40 dB; 30 dB

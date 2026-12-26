@@ -95,6 +95,16 @@ def last(got):
     return got[-1][1] if got else None
 
 
+def afresh():
+    """Watches again, so that the loudness read as 1 starts over."""
+    global held
+    watch()
+    mode("silence")
+    wait_for(lambda: not tool_runs(), 2)
+    watch(5)
+    held = [0.0] * 5
+
+
 def sound(text, seconds=1.0):
     """The levels `seconds` after the tool is told to play `text`: the last line, or the one before
     where nothing has changed since."""
@@ -118,7 +128,7 @@ try:
     report(line == {"source": "sound.levels.5", "state": "value", "value": {"bands": [0.0] * 5}}, "watched-says-zeros", line)
     held = [0.0] * 5
     wait_for(starts, 2)
-    wanted = ("--raw --rate 48000 --channels 1 --format f32 --latency 20ms -P "
+    wanted = ("--raw --rate 48000 --channels 1 --format f32 --latency 1s -P "
               "{ stream.capture.sink = true node.passive = true node.name = rouge-levels } -")
     report(starts() == [wanted], "starts-the-tool", starts())
     report(out.next(1.0) is None, "silence-says-nothing-more")
@@ -130,6 +140,8 @@ try:
     b = sound("silence")
     report(b == [0.0] * 5, "silence-is-none", b)
 
+    # The 6 kHz tone before is still what reads as 1, with its 8 dB of tilt: start over.
+    afresh()
     loud = sound("tone 440 0.5", 1.5)
     half = sound("tone 440 0.25", 0.6)
     report(loud[2] >= 0.95 and 0.7 <= half[2] <= 0.9, "half-as-loud-reads-lower", f"{loud[2]} then {half[2]}")
@@ -161,19 +173,20 @@ try:
     report(woke == 0 and set(before) == set(after), "rest-0-wakeups", f"{woke} wakeups in 3 s with the tool silent")
 
     # Another count beside it, and then alone.
+    count = len(starts())
     watch(5, 3)
     mode("tone 80 0.5")
     three = last(out.bands(1.0, "sound.levels.3"))
     watch(3)
     mode("tone 6000 0.5")
     five = out.bands(1.0)
-    report(three and len(three) == 3 and three[0] >= 0.9 and len(starts()) == 1 and len(five) <= 1, "bands-as-asked",
+    report(three and len(three) == 3 and three[0] >= 0.9 and len(starts()) == count and len(five) <= 1, "bands-as-asked",
            f"{three}, {len(five)} lines of five after, {len(starts())} starts")
 
     watch()
     gone = wait_for(lambda: not tool_runs(), 2)
     out.bands(0.2, "sound.levels.3")
-    report(gone and out.next(1.5) is None and len(starts()) == 1, "unwatched-ends-the-tool", f"gone {gone}, {len(starts())} starts")
+    report(gone and out.next(1.5) is None and len(starts()) == count, "unwatched-ends-the-tool", f"gone {gone}, {len(starts())} starts")
 
     mode("tone 440 0.02")
     watch(5)

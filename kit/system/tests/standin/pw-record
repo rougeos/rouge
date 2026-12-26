@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for the sound server's recording tool (`pw-record … -`), for levels.py only. It
 writes `f32` samples at 48 kHz as fast as sound comes, 4096 bytes at a time as the real one does,
-and does what $FAKE_SOUND/record says, read before each lump: `tone HZ AMPLITUDE`; `wobble`, a
-tone that is loud and quiet by turns of two lumps; `silence`, samples of zero; `stop`, nothing
+and does what $FAKE_SOUND/record says, read before each lump: `tone HZ AMPLITUDE`; `wobble`, a steady
+low tone and a high one whose loudness changes with every lump; `silence`, samples of zero; `stop`, nothing
 more (as with nothing playing, or a tool that hangs); `exit`, it ends with status 1; `flood`,
 bytes as fast as they are taken. Each start is written to $FAKE_SOUND/record.starts with its
 arguments, and its number to record.pid."""
@@ -27,11 +27,11 @@ while True:
     time.sleep(max(0.0, due - time.monotonic()))
     if mode[:1] == ["stop"]:
         continue
-    hz, amplitude = 0.0, 0.0
+    tones = []
     if mode[:1] == ["tone"]:
-        hz, amplitude = float(mode[1]), float(mode[2])
+        tones = [(float(mode[1]), float(mode[2]))]
     elif mode[:1] == ["wobble"]:
-        hz, amplitude = 440.0, 0.5 if lump % 4 < 2 else 0.1
-    samples = array.array("f", (amplitude * math.sin(2 * math.pi * hz * i / 48000) for i in range(n, n + 1024)))
+        tones = [(440.0, 0.5), (6000.0, 0.02 + 0.1 * (lump % 16) / 16)]
+    samples = array.array("f", (sum(a * math.sin(2 * math.pi * hz * i / 48000) for hz, a in tones) for i in range(n, n + 1024)))
     n, lump = n + 1024, lump + 1
     os.write(1, samples.tobytes())

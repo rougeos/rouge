@@ -203,25 +203,30 @@ impl Capture {
 
     fn watch(&mut self, counts: &[usize]) {
         self.sources.retain(|s| counts.contains(&s.meter.levels.len()));
+        let held = self.sources.len();
         for &n in counts {
-            if self.sources.iter().any(|s| s.meter.levels.len() == n) {
-                continue;
+            if !self.sources.iter().any(|s| s.meter.levels.len() == n) {
+                self.sources.push(Source { meter: Meter::new(n), last: String::new() });
             }
-            let mut source = Source { meter: Meter::new(n), last: String::new() };
-            if self.is_installed {
-                source.send();
-            } else {
-                lines::send(&json!({ "source": source.name(), "state": "noService" }));
-            }
-            self.sources.push(source);
         }
         if self.sources.is_empty() {
             self.end();
             self.restart_at = None;
             self.silent_at = None;
             self.pause = FIRST_PAUSE;
-        } else if self.child.is_none() && self.restart_at.is_none() && self.is_installed {
+            return;
+        }
+        let was_installed = self.is_installed;
+        if self.child.is_none() && self.restart_at.is_none() && self.is_installed {
             self.start();
+        }
+        // The new ones' first line. A tool found to be missing just now has said so to all.
+        for source in self.sources.iter_mut().skip(held) {
+            if self.is_installed {
+                source.send();
+            } else if !was_installed {
+                lines::send(&json!({ "source": source.name(), "state": "noService" }));
+            }
         }
     }
 
@@ -232,8 +237,11 @@ impl Capture {
         self.counted = (Instant::now(), 0);
         self.run += 1;
         let path = crate::sound::tool("pw-record");
+        // `--latency` is what the tool asks of the server's cycle, which follows the shortest one
+        // asked. A long one, so that the capture never makes the server wake more often than the
+        // players themselves ask (20 ms made it wake four times as often).
         let spawned = Command::new(&path)
-            .args(["--raw", "--rate", "48000", "--channels", "1", "--format", "f32", "--latency", "20ms", "-P"])
+            .args(["--raw", "--rate", "48000", "--channels", "1", "--format", "f32", "--latency", "1s", "-P"])
             .args(["{ stream.capture.sink = true node.passive = true node.name = rouge-levels }", "-"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
