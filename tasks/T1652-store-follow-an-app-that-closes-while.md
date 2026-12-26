@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:06Z
+updated: 2026-12-26T18:15Z
 blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 parent: T851
 ---
@@ -47,3 +47,6 @@ T1445 showed that an open Store page could still offer to restart an app after i
   - The three local TEST images predate the service change. T1745 prepares the installed comparison. The x86_64 jobs start after the arm64 run passes.
 - 2026-12-26T18:03Z All six arm64 window jobs are green. The x86_64 build started after them, about 23 minutes after the push. This run checks the two systems in sequence. Check the remaining jobs at 18:15 UTC.
 - 2026-12-26T18:06Z Replayed the merge with desktop 30 as a temporary tree. Its only changes are the same three Store files. All 152 Store checks, both controller structure checks and strict types passed with the new Kit packages. Waiting separately for x86_64 on the branch.
+- 2026-12-26T18:15Z The first wait ended at 18:15 UTC. The x86_64 build took 5m57s after arm64 and all nine test jobs are running. The longest arm64 suite took 18m28s.
+  - Asked Kit once about runner delays. Allow the second set until 18:39 UTC. No repeat run.
+- 2026-12-26T18:15Z Kit confirmed normal timing. The x86_64 jobs started at 18:09 UTC. Expect the last between 18:26 and 18:30 UTC. Running both architectures together would remove the 23 minute delay but use more workers on a failing branch.

@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T18:15Z
 parent: T498
 ---
 
@@ -27,3 +27,5 @@ Review the visible controls through T372 before checking the installed window.
 
 - 2026-12-26T18:14Z Reviewed the T090 interface at 6a9e92481 with Kit. Its current save writes the pair. A second administrator could change the other duration between a Watch and a save.
   - Asked OS how to avoid changing a newer value and how to check the current session’s ability to change either duration.
+- 2026-12-26T18:15Z OS accepted both changes for the next revision. GetTimes and Watch will report whether the caller can edit. SetTimes will accept just the duration being changed and leave the other alone.
+  - Wait for the actual field names before connecting the reader. Never on battery is still open.
