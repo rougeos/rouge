@@ -1,12 +1,12 @@
 ---
 id: D524
 title: Keep unfinished transfers visible in Files
-status: decided
+status: refined
 date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D529]
 refines: []
 specs:
   - specs/16-files-app.md
@@ -34,7 +34,7 @@ The owner chose to keep transfers in Files and explained why the window must com
 
 Bring back collapsed transfers in a dedicated window before the last browser disappears. Keep that window available while it is the only way to see unfinished work. Leave separate visible transfers in place. Switching windows never repeats a transfer.
 
-A crash can interrupt a copy. On reopening, report unfinished work without silently repeating it, replacing a file or deleting a source. The recovery format and cross-volume source removal remain open. The explicit Quit choice belongs before teardown. A termination signal calls for a safe stop immediately.
+A crash can interrupt a copy. On reopening, report unfinished work without silently repeating it, replacing a file or deleting a source. [D529](D529-files-transfer-requests.md) refined recovery on 26 December 2026. The question of removing a source after a cross-volume move is separate. The explicit Quit choice belongs before teardown. A termination signal calls for a safe stop immediately.
 
 ## Relationship to earlier decisions
 

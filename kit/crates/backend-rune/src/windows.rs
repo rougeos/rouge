@@ -224,6 +224,8 @@ pub(crate) fn closed_by_person(slot: Slot) -> Option<NodeId> {
     w.held = None;
     let node = w.node.take();
     t.closed.extend(node);
+    drop(t);
+    crate::front::set(slot, false);
     node
 }
 
@@ -751,6 +753,7 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
 /// The window closes: the person asked for it, or the app took its node away.
 pub(crate) fn close(slot: Slot) {
     let Some(handle) = of_slot(slot) else { return };
+    crate::front::set(slot, false);
     if is_kept(slot) {
         // The renderer calls no hook of a close for it.
         #[cfg(feature = "overlay-surfaces")]
@@ -765,6 +768,7 @@ pub(crate) fn close(slot: Slot) {
 fn gone(h: &mut Host) {
     let slot = h.slot;
     table().windows.retain(|w| w.slot != slot);
+    crate::front::set(slot, false);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);
     unanswered(share.map(|s| s.effects).unwrap_or_default());

@@ -5,9 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:55Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:34Z
 parent: T496
 ---
 
@@ -32,6 +30,10 @@ Either way, an ordinary Quit should warn while work remains unsaved.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T09:59Z wrote: The entire app is going to be designed around being reactive around a SQLite DB, I'm not sure we should heavily plan around db failures for now (literally nothing will work if the db doesn't work).
+
 ## Done when
 
 - [ ] Record the decision and its limits. If recovery storage is wanted, design the lifecycle and review its privacy and failure cases before implementing it.
@@ -40,3 +42,5 @@ Lean: 1
 
 - 2026-12-23T18:55Z started
 - 2026-12-23T18:55Z asked: If the Notes database refuses a write, should Notes try to save the unsaved edit in a separate private recovery file? I recommend trying only after a failed write. If it works, the next launch can offer to recover the text without changing a newer version. Remove that copy after a successful save or an explicit discard. This can help when the database is locked. A full or unavailable disk can still defeat both writes. A second copy also means extra private text that may outlive the note in a backup. Either way, an ordinary Quit should warn while work remains unsaved. (1: Try a private recovery copy after a failed write.; 2: Keep the unsaved edit in memory and warn before closing.)
+- 2026-12-26T09:59Z answered: The entire app is going to be designed around being reactive around a SQLite DB, I'm not sure we should heavily plan around db failures for now (literally nothing will work if the db doesn't work).
+- 2026-12-26T12:34Z D543 defers a second private copy. Keep the rejected edit in memory and protect ordinary close. An unexpected exit can still lose unsaved text.

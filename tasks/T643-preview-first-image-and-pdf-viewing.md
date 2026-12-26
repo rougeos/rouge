@@ -5,8 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T01:10Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T103
 preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
 ---
@@ -53,6 +52,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T01:10Z agent, iteration 6: The approved layout now uses Kit’s shared zoom and pan control. Start with View a large image in Fit. Put the pointer over the lighthouse and pinch out, then pan diagonally with two fingers. The image should move while the surrounding canvas stays still.
   - Try a few quick presses of Zoom In, then Fit. Zoom animates unless Reduce Motion is on. Read a PDF has the same controls on three sample pages.
   - Kit checked simulated input on Linux and macOS. A physical trackpad is still unverified. Does zoom stay where you expect, and does panning feel right at the edges?
+- 2026-12-26T11:10Z owner: That's pretty good.
+  - When zoomed smaller than window size, there's a bug where the content disappears to the right. In the same way, zoom to fit is glitchy.
+  - Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.
+  - When zooming in/out, the scrollbars don't change size seamlessly.
+  - Overall: good direction, but very buggy as-is.
+- 2026-12-26T11:56Z agent, state: I read your December 26 report. I’ll trace the centering and Fit glitches and scrollbar motion in the shared Kit control. Preview also needs menu commands and shortcuts for Zoom In, Zoom Out, Actual Size and Zoom to Fit.
 
 ## Done when
 
@@ -141,3 +146,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-24T01:10Z Reviewed the four generated examples at d796f537a on Kit d434b46a3 using the stamped hosted module. The larger images were blank in the initial 2× light captures and visible on redraw. Kit saw the same snapshot issue with a plain image.
   - The shared control passed 56 simulated checks on arm64 Linux and 13 on macOS. These do not cover a physical pinch in Preview.
 - 2026-12-24T01:10Z preview: canvas kit/t1120-preview-motion: View a large image in Fit; View an image; View a small image; Read a PDF
+- 2026-12-26T12:02Z The owner on 26 December, “Let's make sure we have menu items (and corresponding keyboard shortcuts) for zoom in/out/actually size/zoom to fit.”
+  - The motion pass still has defects. T1118 has the two zoom cases and scrollbar issue. T1120 traces the View menu and keyboard path.

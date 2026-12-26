@@ -5,9 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-26T12:02Z
 blocked: Waiting for owner feedback on the earlier and new Downloads locations.
-waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
 ---
@@ -34,6 +33,8 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T14:56Z agent, iteration 2: Browse Home shows an ordinary Downloads folder. The second example shows what happens after you choose Work/Incoming for new downloads.
   - Click Work/Incoming to find Trail map.pdf. Click Downloads under Earlier downloads to see City guide.pdf where you left it. Both locations use sample files.
   - Does having both destinations in the sidebar make it clear where to look?
+- 2026-12-26T08:32Z owner: The problem is that picking a "Downloads" folder is a per app setting. So I wouldn't bother with any of that for now. Let's keep the "Downloads" favorite as just a standard pointer to the actual Downloads folder. Users can remove that favorite and add another to a different folder if they like.
+- 2026-12-26T12:02Z agent, state: Downloads stays a removable favorite pointing to the actual Downloads folder. Each app chooses its own download location.
 
 ## Done when
 

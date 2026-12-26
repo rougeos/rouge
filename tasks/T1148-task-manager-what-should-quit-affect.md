@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:17Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:34Z
 parent: T506
 ---
 
@@ -35,6 +33,10 @@ Quit would let the app handle unsaved work. Force Quit would warn before stoppin
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:54Z option 1: Allow both, with an expandable row for individual copies
+
 ## Done when
 
 - [ ] Settle the scope of Quit and Force Quit in Q503. Keep control limited to the current account and independent of display names.
@@ -44,3 +46,6 @@ Lean: 1
 
 - 2026-12-24T01:17Z started: A reading can cover more than one launch. The desktop will need to identify the intended running copies separately from their shared name.
 - 2026-12-24T01:17Z asked: Suppose two copies of an app are running. Task Manager currently shows one row with their combined CPU and memory use. What should Quit and Force Quit affect? I recommend keeping one row and letting you expand it to choose a single copy. The combined row would clearly say “Quit Both” or show the count. This gives you a way to stop one stuck copy while keeping work in the other. Quit would let the app handle unsaved work. Force Quit would warn before stopping the selected copies. The desktop would limit both actions to your account and leave any newly started copy alone. (1: Allow both, with an expandable row for individual copies; 2: Always act on all copies in the row and show the count; 3: Show each running copy separately and act on one at a time)
+- 2026-12-26T11:54Z answered: option 1 (Allow both, with an expandable row for individual copies)
+- 2026-12-26T12:31Z T1151 already requires exact launch identifiers, a recheck on handoff and Kit’s T662 actions. Sent the owner’s choice of both group and single-copy actions to Kit. The controls remain a preview until the desktop supports them.
+- 2026-12-26T12:34Z D541 keeps both scopes in one expandable row. Kit confirmed T1151 will use the shared desktop path in T662. Keep the current account and recheck original launches before the action.

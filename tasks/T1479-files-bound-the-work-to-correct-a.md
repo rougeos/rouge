@@ -5,7 +5,8 @@ status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T13:40Z
+updated: 2026-12-26T11:57Z
+blocked: Paused for the requested Onboarding review after a failed single-edit comparison. Burst, steady writer and interruption trials remain.
 parent: T1133
 ---
 
@@ -21,3 +22,8 @@ T1403 showed that an edit can arrive after the first group finishes. Find a way 
 ## Log
 
 - 2026-12-24T13:40Z started
+- 2026-12-24T13:42Z The T1403 public listing can stay identical after an edit to a completed group. T1466 confirmed that readers still attached receive the update. I will test a shared pass in groups of 24 with a small set of changed names and a fixed limit on repeat requests.
+  - The comparison will use the existing watcher, a private observation of invalidation and an independent read of the same flat directory. No full sort or preview is involved.
+- 2026-12-26T11:57Z The interrupted 12,000-file pilot completed both controls. The first single edit left one stale size in both readers. All 32 notifications concerned other names, so the caller repeated no requests. The assertion stopped the pilot before the burst and steady cases.
+  - Saved the scripts and original output. The watcher timing still needs investigation before drawing conclusions.
+- 2026-12-26T11:57Z blocked: Paused for the requested Onboarding review after a failed single-edit comparison. Burst, steady writer and interruption trials remain.
