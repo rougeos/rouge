@@ -2562,17 +2562,17 @@ def on_black_checks(a):
     judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
     content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
     judge("onblack.content-comes-with-its-blur", content_in, content_seen)
-    # The notices come with the column, as a whole, with no entrance of their own inside its own. A
-    # recorded element's opacity and blur count those of what holds it, so a notice's are the column's.
+    # The notices come with the column, as a whole, with no entrance of their own inside its own: one
+    # that has none is recorded as faded and as blurred as the column that holds it.
     pairs = [(n["ob-panel-c-b2"], n["ob-reveal"]) for _, n in opening if n.get("ob-panel-c-b2") and n.get("ob-reveal")]
-    behind = max((c["opacity"] - v["opacity"] for v, c in pairs), default=None)
+    apart = max((abs(c["opacity"] - v["opacity"]) for v, c in pairs), default=None)
     softer = max((v["blur"] - c["blur"] for v, c in pairs), default=None)
     fading = sum(0.02 < c["opacity"] < 0.98 for _, c in pairs)
-    seen = {"frames of the fade": fading, "most opacity behind the column": behind, "most blur beyond it (pt)": softer}
+    seen = {"frames of the fade": fading, "most opacity apart from the column's": apart, "most blur beyond it (pt)": softer}
     if fading < 3:
         not_judged("onblack.notices-come-with-the-column", "under three frames of the fade were drawn", seen)
     else:
-        check("onblack.notices-come-with-the-column", behind <= 0.01 and softer <= 0.1, seen)
+        check("onblack.notices-come-with-the-column", apart <= 0.01 and softer <= 0.1, seen)
     if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
         not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
     else:
