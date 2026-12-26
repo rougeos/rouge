@@ -26,7 +26,7 @@ import { Button, Column, Icon, IconButton, Row, Slider, Switch } from "@rouge-ki
 import { NotificationCard, type NotificationCardControls, type NotificationCardMotion } from "./notificationCard.tsx";
 import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
-import { useIsSettled } from "./useIsSettled.ts";
+import { useCameLater } from "./useCameLater.ts";
 
 //
 // Types.
@@ -490,13 +490,14 @@ const EventTitle = tiwi.text`
 /** One app's notices in the column: the newest, or all of them, and the button that shows the rest. */
 const ColumnGroup: FC<ColumnGroupProps> = props => {
   const { source, notices, isOpen, motion, testID, card, onToggle } = props;
-  const isSettled = useIsSettled();
+  const shown = isOpen ? notices : notices.slice(0, 1);
+  const cameLater = useCameLater(shown.map(n => n.id));
   const name = SOURCES[source].name;
   const hasMore = notices.length > 1;
 
   return (
     <Group role={hasMore ? "group" : "none"} aria-label={hasMore ? S.groupOf(name, notices.length) : undefined} testID={hasMore ? testID : undefined} $motion={motion}>
-      {(isOpen ? notices : notices.slice(0, 1)).map(n => card(n, isSettled ? "both" : "leaves"))}
+      {shown.map(n => card(n, cameLater(n.id) ? "both" : "leaves"))}
       {hasMore ? (
         <GroupMore role="none">
           <Button size="small" variant="light" testID={`${testID}-toggle`} onPress={onToggle}>
@@ -511,17 +512,18 @@ const ColumnGroup: FC<ColumnGroupProps> = props => {
 /** The column's list: every app's notices, newest first. */
 const ColumnList: FC<ColumnListProps> = props => {
   const { notices, openSources, motion, testID, card, onToggleGroup } = props;
-  const isSettled = useIsSettled();
+  const groups = bySource(notices);
+  const cameLater = useCameLater(groups.map(g => g.source));
 
   return (
     <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced $motion={motion}>
-      {bySource(notices).map(g => (
+      {groups.map(g => (
         <ColumnGroup
           key={g.source}
           source={g.source}
           notices={g.notices}
           isOpen={openSources.includes(g.source)}
-          motion={isSettled ? "both" : "leaves"}
+          motion={cameLater(g.source) ? "both" : "leaves"}
           testID={`${testID}-group-${g.source}`}
           card={card}
           onToggle={() => onToggleGroup(g.source)}
@@ -535,7 +537,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
   const { design, notices, openSources, isDoNotDisturb, noticeControls, quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
-  const isSettled = useIsSettled();
+  const cameLater = useCameLater([notices.length ? "list" : "empty"]);
 
   const card = (n: Notice, motion: NotificationCardMotion | undefined) => (
     <NotificationCard
@@ -553,7 +555,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
   );
 
   const items = isBlack ? (
-    <ColumnList notices={notices} openSources={openSources} motion={isSettled ? "both" : "leaves"} testID={testID} card={card} onToggleGroup={onToggleGroup} />
+    <ColumnList notices={notices} openSources={openSources} motion={cameLater("list") ? "both" : "leaves"} testID={testID} card={card} onToggleGroup={onToggleGroup} />
   ) : (
     <Items role="list" aria-label={S.notifications} testID={`${testID}-list`}>
       {groups.map(g => {
@@ -583,7 +585,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
       {notices.length === 0 ? (
-        <Empty role="none" testID={`${testID}-empty`} $comes={isBlack && isSettled}>
+        <Empty role="none" testID={`${testID}-empty`} $comes={isBlack && cameLater("empty")}>
           <EmptyText>{S.empty}</EmptyText>
         </Empty>
       ) : (

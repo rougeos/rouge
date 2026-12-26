@@ -2562,6 +2562,10 @@ def on_black_checks(a):
     judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
     content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
     judge("onblack.content-comes-with-its-blur", content_in, content_seen)
+    # The notices come with the column, as a whole: none has an entrance of its own inside its own.
+    whole = {id: round(min(v), 3) for id in ("ob-panel-list", "ob-panel-event", "ob-panel-c-b2")
+             if (v := [n[id]["opacity"] for _, n in opening if n.get(id)])}
+    check("onblack.notices-come-with-the-column", len(whole) >= 2 and min(whole.values()) == 1, {"least opacity of its own": whole})
     if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
         not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
     else:

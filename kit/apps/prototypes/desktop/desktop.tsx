@@ -31,7 +31,7 @@ import { strings as files } from "../files/strings.ts";
 import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
-import { useIsSettled } from "./useIsSettled.ts";
+import { useCameLater } from "./useCameLater.ts";
 import { Frost } from "../frost.ts";
 
 //
@@ -610,7 +610,7 @@ const Status: FC<StatusProps> = props => {
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
   const { width, isOpen, screenWidth, screenHeight, panel, onReveal } = crop;
-  const isSettled = useIsSettled();
+  const cameLater = useCameLater(isOpen ? ["panel"] : []);
   useEffect(() => {
     if (isOpen) {
       onReveal?.();
@@ -621,7 +621,7 @@ const CropColumn: FC<CropColumnProps> = props => {
   }
 
   return (
-    <CropPanel role="none" testID={`${testID}-reveal`} $comes={isSettled} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }}>{panel}</CropPanel>
+    <CropPanel role="none" testID={`${testID}-reveal`} $comes={cameLater("panel")} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }}>{panel}</CropPanel>
   );
 };
 
