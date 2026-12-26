@@ -432,7 +432,7 @@ change comes whole in the manager's own signals, and nothing is read again but a
   follows. So a removal in between counts for nothing: the runs, their ends and what is being ended stay as they are.
   Once it is done the list is read again, and what the list does not have, or has as over, is dropped, with nothing
   said of how it ended. A unit that the manager will not tell of stays as it was. This order is from the manager's
-  source (systemd 261) and is not recorded from an image yet.
+  source (systemd 261), and was recorded twice on an image on the test PC, on 2026-12-24.
 - **A list that fails** makes the source `unknown`. It is read again after a pause, 1 second and doubled each time to
   60, and what was being ended still is: a manager that is slow is when that is needed.
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.

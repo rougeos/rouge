@@ -787,6 +787,25 @@ use session_proto::{
 
 const _SESSION_PROTOCOL: &[u8] = include_bytes!("../protocols/xdg-session-management-v1.xml");
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod restore_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-restore-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-restore-v1.xml");
+}
+use restore_proto::{
+    rouge_restore_manager_v1::RougeRestoreManagerV1,
+    rouge_restore_waiting_v1::{self, RougeRestoreWaitingV1},
+};
+
+const _RESTORE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-restore-v1.xml");
+
 /// Sessions of an app, and windows with names in them (`s ...`). What a
 /// request that the protocol forbids is answered with ends the connection:
 /// `error` and its code, and then nothing.
@@ -795,6 +814,8 @@ struct Sessions {
     manager: Option<XdgSessionManagerV1>,
     sessions: std::collections::HashMap<String, XdgSessionV1>,
     windows: std::collections::HashMap<String, (Win, Option<XdgToplevelSessionV1>)>,
+    restore: Option<RougeRestoreManagerV1>,
+    waiting: Option<RougeRestoreWaitingV1>,
 }
 
 impl Sessions {
@@ -844,7 +865,8 @@ impl Sessions {
             }
             // `name=NAME in=SESSION [add]`; `own`: drawn at the size asked for here, whatever it is
             // told; `max=WxH`, `min=WxH`; `over=W`; `late`: named after its first commit; `server`;
-            // `empty`: one more commit without a picture before its first; `waits`: no picture yet.
+            // `empty`: one more commit without a picture before its first; `waits`: no picture yet;
+            // `app=ID`: what it says that it is.
             ["open", w, width, height, rgb, flags @ ..] => {
                 let has = |f: &str| flags.contains(&f);
                 let with = |f: &str| flags.iter().find_map(|x| x.strip_prefix(f));
@@ -853,7 +875,7 @@ impl Sessions {
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let toplevel = xdg.get_toplevel(&cx.qh, ());
                 toplevel.set_title(format!("title of {w}"));
-                toplevel.set_app_id("org.rouge.CompositorProbe".into());
+                toplevel.set_app_id(with("app=").unwrap_or("org.rouge.CompositorProbe").into());
                 if let Some(over) = with("over=") {
                     toplevel.set_parent(Some(&self.windows[over].0.toplevel));
                 }
@@ -981,6 +1003,17 @@ impl Sessions {
             }
             ["end", s] => {
                 self.sessions.remove(*s).unwrap().destroy();
+                Self::told(cx)
+            }
+            // Which windows of the session with this id are to come back.
+            ["waiting", id] => {
+                let m = self.restore.get_or_insert_with(|| cx.globals.bind(&cx.qh, 1..=1, ()).expect("rouge_restore_manager_v1"));
+                self.waiting = Some(m.get_waiting(id.to_string(), &cx.qh, ()));
+                Self::told(cx)
+            }
+            // These were all that it brings.
+            ["brought"] => {
+                self.waiting.take().unwrap().brought();
                 Self::told(cx)
             }
             ["told"] => Self::told(cx),
@@ -4398,6 +4431,7 @@ delegate_noop!(State: WlCompositor);
 delegate_noop!(State: XdgActivationV1);
 delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgSessionManagerV1);
+delegate_noop!(State: RougeRestoreManagerV1);
 delegate_noop!(State: XdgDialogV1);
 delegate_noop!(State: ZxdgExporterV2);
 delegate_noop!(State: ZxdgImporterV2);
@@ -4839,6 +4873,15 @@ impl Dispatch<XdgSessionV1, ()> for State {
             xdg_session_v1::Event::Created { session_id } => format!("created {session_id}"),
             xdg_session_v1::Event::Restored => "restored".into(),
             xdg_session_v1::Event::Replaced => "replaced".into(),
+        });
+    }
+}
+
+impl Dispatch<RougeRestoreWaitingV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeRestoreWaitingV1, ev: rouge_restore_waiting_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.sessions_told.push(match ev {
+            rouge_restore_waiting_v1::Event::Window { name } => name,
+            rouge_restore_waiting_v1::Event::Done => "done".into(),
         });
     }
 }

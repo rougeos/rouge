@@ -352,6 +352,9 @@ enum Request {
     /// The places kept, the sessions in use and their windows, and whether a
     /// write is due (sessions.rs).
     TestPlaces,
+    /// The session comes to the front for the first time, if it started behind
+    /// another (`ROUGE_COMPOSITOR_TEST_BEHIND`; restore.rs).
+    TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
     TestUnits { entries: std::path::PathBuf, group: Option<String> },
@@ -546,7 +549,8 @@ pub fn inside_runtime(path: &Path, runtime: &Path) -> std::io::Result<std::path:
     Ok(dir.join(path.file_name().ok_or_else(|| std::io::Error::other("no file name"))?))
 }
 
-pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+/// The socket at `path`, and its file, which goes with what is returned.
+pub fn bind(path: &Path, runtime: &Path) -> std::io::Result<(UnixListener, ControlFile)> {
     let path = inside_runtime(path, runtime)?;
     // A socket left by a compositor that was killed is replaced; anything
     // else at that path is not touched.
@@ -569,8 +573,13 @@ pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -
     let listener = bound?;
     let m = std::fs::symlink_metadata(&path)?;
     let file = ControlFile { path, id: (m.dev(), m.ino()) };
-    remove_on_fatal(&file);
     listener.set_nonblocking(true)?;
+    Ok((listener, file))
+}
+
+pub fn listen(path: &Path, runtime: &Path, handle: &LoopHandle<'static, Comp>) -> std::io::Result<ControlFile> {
+    let (listener, file) = bind(path, runtime)?;
+    remove_on_fatal(&file);
     let token: Rc<RefCell<Option<RegistrationToken>>> = Rc::default();
     let token2 = token.clone();
     let t = handle
@@ -1182,6 +1191,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestKeysHeld { .. }
             | Request::TestIdle
             | Request::TestPlaces
+            | Request::TestFront { .. }
             | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::TestHandles
@@ -1232,8 +1242,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestPlaces => {
             let mut v = state.sessions.report();
+            v["on_disk"] = json!(state.restore.is_kept());
+            v["due"] = json!(v["due"] == true || state.restore.is_busy());
+            v["restore"] = state.restore_report();
             v["ok"] = json!(true);
             v
+        }
+        Request::TestFront { shift } => {
+            state.restore.test_shift = shift;
+            state.restore_in_front();
+            json!({"ok": true})
         }
         Request::TestUnits { entries, group } => {
             state.awake.places = crate::awake::Places { entries, group };
