@@ -120,8 +120,8 @@ const Popover = tiwi.view`
   border
   border-line
   shadow-xl
-  enter-scale
-  exit-scale
+  enter-standard
+  exit-standard
 `;
 
 const PopoverTitle = tiwi.text`

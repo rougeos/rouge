@@ -373,6 +373,14 @@ def t_enter_delay():
       not on the renderer's spring of 0.3 s, as it did until T291;
     - `enter-delay.reduced`: with reduced motion the wait stays and the entrance is a fade alone.
 
+    And the standard entrance and exit by their names (T1596), read in the same way:
+
+    - `standard-motion.plain`, `.blur`: `enter-standard` and `exit-standard`, and the two with
+      `-blur`. In on a spring of 0.25 s and out on one of 0.2 s, from and back to 96% of the size,
+      with no blur, or with one of 5 points (an eighth of the 40 of its smaller side) that goes
+      with the fade;
+    - `standard-motion.reduced`: with reduced motion both only fade, in and out.
+
     The start is worked out from each frame's opacity, on the spring it fades on (the standard's
     Appear: 0.25 s, no bounce). So it does not depend on which frames the machine drew."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -383,8 +391,8 @@ def t_enter_delay():
     ins = a.inspect
     ASKED, FRAME = 40, 1000 / 60
 
-    def recorded(act):
-        """The frames drawn while `act` runs: (ms since the first one that draws `edge`, nodes)."""
+    def recorded(act, since="edge"):
+        """The frames drawn while `act` runs: (ms since the first one that draws `since`, nodes)."""
         ins.idle(5)
         time.sleep(0.2)
         ins.call("lists", record=True)
@@ -392,7 +400,7 @@ def t_enter_delay():
         ins.idle(5)
         ins.present()
         frames = [(f["at"], f["nodes"]) for f in ins.call("lists", record=False).get("drawn") or []]
-        t0 = next((t for t, n in frames if "edge" in n), None)
+        t0 = next((t for t, n in frames if since in n), None)
         return [(round(t - t0, 1), n) for t, n in frames if t0 is not None and t >= t0]
 
     def shown(case, span=0.7):
@@ -427,6 +435,24 @@ def t_enter_delay():
             return None
         mx, mt = sum(x for x, _ in at) / len(at), sum(t for _, t in at) / len(at)
         return round(0.25 * sum((x - mx) * (t - mt) for x, t in at) / sum((x - mx) ** 2 for x, _ in at), 3)
+
+    def standard(case):
+        """The frames of a case coming and those of it going, each (ms, opacity, scale, blur)."""
+        def press():
+            a.action(f"show-{case}")
+            time.sleep(0.6)
+        ways = recorded(press), recorded(press, since="late")
+        return [[(t, n["late"]["opacity"], n["late"]["scale"], n["late"]["blur"]) for t, n in frames if "late" in n] for frames in ways]
+
+    def standard_verdict(case, radius):
+        coming, going = standard(case)
+        took = [duration([(t, p) for t, p, _, _ in coming]), duration([(t, 1 - p) for t, p, _, _ in going])]
+        parts = [f for f in coming + going if 0.02 < f[1] < 0.98]
+        # The blur to three quarters of a point, as near as the frames come to it beside a scale (T203).
+        off = [[round(x, 3) for x in f] for f in parts if abs(f[2] - (0.96 + 0.04 * f[1])) > 0.004 or abs(f[3] - radius * (1 - f[1])) > (0.75 if radius else 0)]
+        # Half the 0.05 s between the two ways, so that one taken for the other fails.
+        timed = all(d is not None and abs(d - asked) < 0.025 for d, asked in zip(took, (0.25, 0.2)))
+        check(f"standard-motion.{case}", timed and not off, {"springs_s": took, "asked_s": [0.25, 0.2], "frames_part_way": len(parts), "widest_blur": max((f[3] for f in parts), default=None), "off_t_opacity_scale_blur": off[:8]})
 
     def seen(frames):
         return {"started_ms": started(frames), "asked_ms": ASKED, "opacity": opacity(frames)[:14]}
@@ -472,9 +498,16 @@ def t_enter_delay():
         d = duration(op)
         check("enter-delay.scroll-area-curve", d is not None and 0.35 <= d <= 0.45, {"spring_s": d, "asked_s": 0.4, "the_renderers_own_s": 0.3})
 
+        standard_verdict("plain", 0)
+        standard_verdict("blur", 5)
+
         ins.call("reduced_motion", on=True)
         frames = shown("delay")
+        still = {f"{case}.{way}": fs for case in ("plain", "blur") for way, fs in zip(("in", "out"), standard(case))}
         ins.call("reduced_motion", on=None)
+        moved = {k: [f for f in fs if f[1] > 0 and (f[2] != 1 or f[3] > 0)][:4] for k, fs in still.items()}
+        faded = {k: sum(1 for f in fs if 0.02 < f[1] < 0.98) for k, fs in still.items()}
+        check("standard-motion.reduced", all(faded.values()) and not any(moved.values()), {"frames_part_way": faded, "scaled_or_blurred": {k: v for k, v in moved.items() if v}})
         op = opacity(frames)
         first = next((t for t, p in op if p), None)
         scales = {n["late"]["scale"] for _, n in frames if n.get("late", {}).get("opacity")}
