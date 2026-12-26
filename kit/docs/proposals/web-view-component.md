@@ -1,0 +1,535 @@
+# The web view as a developer writes it (proposal, T1658)
+
+2026-12-26. A paper design: nothing here is built beyond the first proof ([web-view.md](../web-view.md)). Part of T1656; the embedding is T1659, the way of a frame is T1660.
+
+Marks used for claims: **[doc]** verified in public documentation (linked), **[code]** read from our code, **[inf]** my inference.
+
+## The answer in ten lines
+
+1. A web page is an **object** (`WebPage`), and `<WebView page={page}/>` shows it. So a tab keeps its page, history and forms while the interface around it changes.
+2. An app reads one **state** snapshot (address, address on its way, title, progress, history, error, question). The framework orders it, so a late answer never replaces a newer one.
+3. Whatever a page asks of the app is a **question in the state**, answered later or never. Closing the page cancels it.
+4. Everything starts **refused**: new pages, downloads, permissions, the message channel, leaving the allowed sites.
+5. The element draws the ordinary things itself (dialogs, menus, lists, file chooser). The browser turns that off and draws its own.
+6. There is **no way to run a script in a page**, to read its cookies or passwords, or to pass a flag to the engine.
+7. A **profile** is a folder of the app's own, or nothing at all on disk (private). Two apps share nothing.
+8. Sign-in with an outside provider should **not** use a web view: it goes to the person's browser, and the app learns only the answer.
+9. Nothing in the interface names the engine, so the engine can be replaced or updated by itself.
+10. First version: what the browser's first window and a sign-in page need, on Linux and macOS, sandboxed.
+
+## 1. The shape
+
+It lives in a package of its own, `@rouge-kit/web` (today `WebView` is in `@rouge-kit/react` **[code]**). The packaging step then sees from the dependency that an app needs the engine, and the developer writes nothing else **[inf]**, to agree with T1662.
+
+| Name | What it is |
+| --- | --- |
+| `openWebPage(options)` | Makes a page that lives until `close()`. For tabs. |
+| `useWebPage(options)` | The same, closed when the component goes away; a changed `address` navigates. For one page in a screen. |
+| `useWebState(page)` | The page's state, redrawn on change. |
+| `<WebView page={page} label={…}/>` | Shows the page. Placed, clipped, rounded and animated like any element; T1660 finds no limit on that **[code, T1660]**. |
+| `privateProfile()`, `profile(name)` | Where a page's cookies and storage are (section 3). |
+| `fakeWebPage(state)` | A page with made-up state and a still picture, for the canvas and tests. No engine runs. |
+
+```ts
+interface WebState {
+  readonly address: string;          // the document on screen: what an address bar shows
+  readonly pending?: string;         // an address on its way, not yet the document
+  readonly origin: string;
+  readonly title: string;
+  readonly icon?: DecodedImage;
+  readonly progress?: number;        // 0 to 1; undefined when nothing is loading
+  readonly back: readonly WebVisit[];    // nearest first
+  readonly forward: readonly WebVisit[];
+  readonly security: "secure" | "insecure" | "broken";
+  readonly error?: WebError;         // the page itself failed; a failed picture or frame is not here
+  readonly life: "live" | "asleep" | "crashed" | "closed";
+  readonly question?: WebQuestion;   // the page is waiting for an answer
+  readonly sound: "quiet" | "playing" | "muted";
+  readonly zoom: number;
+  readonly found?: { readonly at: number; readonly count: number };
+  readonly pointedLink?: string;     // for a status line
+  readonly themeColor?: string;
+}
+```
+
+Commands are methods on the page: `go(address)`, `back(steps?)`, `forward(steps?)`, `reload()`, `stop()`, `find(text)`, `findNext(isBackward)`, `setZoom(factor)`, `setMuted(isMuted)`, `sleep()`, `close()`, `keep()` (an opaque record of its history, to open it again after a restart, D501).
+
+A page with no view is hidden: it keeps running and stops drawing. A page **asleep** has given up its process; showing it loads it again. Scroll position and history come back; what was typed in a form may not **[inf]**, so a browser does not put a page with unsent input to sleep.
+
+## 2. Three users
+
+### 2.1 A sign-in page in an app
+
+**With an outside provider (Google and the like): no web view.** The standard for native apps says they MUST NOT use an embedded view to sign in, because the app around it can read every keystroke ([RFC 8252, 8.12](https://www.rfc-editor.org/rfc/rfc8252)) **[doc]**. Google has refused such views since 2021 ([Google](https://developers.googleblog.com/upcoming-security-changes-to-googles-oauth-20-authorization-endpoint-in-embedded-webviews/)) **[doc]**.
+
+```ts
+// useProviderSignIn.ts
+export const useProviderSignIn = controller(function useProviderSignIn(accounts: AccountWriter): ProviderSignInController {
+  const signIn = async () => {
+    const press = takePress();
+    const request = accounts.startSignIn();   // the address, with a one-time secret
+    const answer = await signInWithBrowser(request.address, { returnsTo: request.returnsTo, press });
+    if (answer.kind === "returned") {
+      await accounts.finishSignIn(request, answer.address);
+    }
+  };
+  return { signIn };
+});
+```
+
+`signInWithBrowser` belongs to `@rouge-kit/apps`, beside `openSettings`. It is not built. It opens the person's browser and gives the app the one address the provider sends back. Apple's systems have the same shape ([ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession)) **[doc]**.
+
+**With a server that allows it (our own, or a self-hosted one): a web view.**
+
+```ts
+// useAccountSignIn.ts
+export const useAccountSignIn = controller(function useAccountSignIn(accounts: AccountWriter, onDone: () => void): AccountSignInController {
+  const [request] = useState(() => accounts.startSignIn());
+  const [isFailed, setFailed] = useState(false);
+  const page = useWebPage({
+    profile: privateProfile(),
+    address: request.address,
+    stays: [request.origin],          // nothing else loads in this view
+    endsAt: request.returnsTo,        // this address is never loaded; the app is given it
+    onEnd: (address) => void accounts.finishSignIn(request, address).then(onDone, () => setFailed(true)),
+  });
+  return { page, isFailed };
+});
+```
+
+```tsx
+// accountSignIn.tsx
+import type { FC } from "react";
+import { Column, Text } from "@rouge-kit/components";
+import { t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { useWebState, WebView } from "@rouge-kit/web";
+import { useAccountSignIn } from "./useAccountSignIn.ts";
+
+//
+// Props.
+//
+
+interface AccountSignInProps {
+  readonly accounts: AccountWriter;
+  readonly onDone: () => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  grow
+  gap-2
+  p-3
+`;
+
+const Origin = tiwi(Text)`
+  text-secondary
+`;
+
+const Page = tiwi(Column)`
+  grow
+  overflow-hidden
+  rounded-lg
+`;
+
+//
+// Component.
+//
+
+export const AccountSignIn: FC<AccountSignInProps> = props => {
+  const { accounts, onDone } = props;
+  const { page, isFailed } = useAccountSignIn(accounts, onDone);
+  const { origin } = useWebState(page);
+
+  return (
+    <Layout>
+      <Origin>{origin}</Origin>
+      {isFailed ? <Text><Tr>Sign-in did not finish.</Tr></Text> : null}
+      <Page>
+        <WebView page={page} label={t`Sign In`} />
+      </Page>
+    </Layout>
+  );
+};
+```
+
+The app is given one address and nothing else: there is no call for the page's text, cookies or input. This is the honest limit: the view runs for the app, so a hostile app could still capture what is typed **[inf]**. Only the browser's process is a real wall, which is why outside providers go there.
+
+### 2.2 A help page of our own files
+
+```tsx
+// help.tsx
+import type { FC } from "react";
+import { Column } from "@rouge-kit/components";
+import { t } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { appFiles, privateProfile, useWebPage, WebView } from "@rouge-kit/web";
+
+//
+// Constants.
+//
+
+const HELP = appFiles("help");   // the app's own folder, served as an origin of its own, never file://
+
+//
+// Props.
+//
+
+interface HelpProps {
+  readonly topic: string;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  grow
+`;
+
+//
+// Component.
+//
+
+export const Help: FC<HelpProps> = props => {
+  const { topic } = props;
+  const page = useWebPage({
+    profile: privateProfile(),
+    address: HELP.address(`${topic}.html`),
+    stays: [HELP.origin],
+    outside: "browser",     // a pressed link elsewhere opens in the person's browser
+    scripts: "off",
+  });
+
+  return (
+    <Layout>
+      <WebView page={page} label={t`Help`} />
+    </Layout>
+  );
+};
+```
+
+It has no controller: it reads and writes nothing outside the view. `outside: "browser"` needs a way to open a web link, which the framework does not have today (`openFile` takes paths only) **[code]**.
+
+### 2.3 One tab of a browser
+
+The tabs live in the app's own store, not in the tree, so that side tabs and top tabs draw the same pages.
+
+```ts
+// useTabs.ts (part)
+const open = (page: WebPage) => {
+  tabs.add(page);
+};
+const openAddress = (address: string) =>
+  open(openWebPage({
+    profile: profile("default"),
+    address,
+    onNewPage: open,                       // already made, with its opener; not calling close() keeps it
+    onDownload: downloads.start,           // download.save(), .cancel(), .state
+    onVisit: history.add,                  // every document committed, none merged away
+  }));
+```
+
+```tsx
+// browserTab.tsx
+import { useState, type FC } from "react";
+import { useCommandHandler } from "@rouge-kit/commands";
+import { Button, Column, IconButton, Row, SearchField, Text, TextInput, Toolbar } from "@rouge-kit/components";
+import { arrowLeft, arrowRight, rotateCw, x } from "@rouge-kit/icons";
+import { t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { useWebState, WebView, type WebPage } from "@rouge-kit/web";
+import { CloseTab, Find, NewTab, OpenAddress, ZoomIn, ZoomOut } from "./commands.ts";
+import { HistoryMenu } from "./historyMenu.tsx";
+import { PageQuestion } from "./pageQuestion.tsx";
+
+//
+// Constants.
+//
+
+// Keys the page never gets: the person can always leave it.
+const RESERVED = [NewTab, CloseTab, OpenAddress];
+
+//
+// Props.
+//
+
+interface BrowserTabProps {
+  readonly page: WebPage;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  grow
+`;
+
+const Progress = tiwi.view`
+  h-0.5
+  bg-accent
+`;
+
+const Page = tiwi(Column)`
+  grow
+`;
+
+const Failure = tiwi(Column)`
+  grow
+  items-center
+  justify-center
+  gap-2
+`;
+
+//
+// Component.
+//
+
+export const BrowserTab: FC<BrowserTabProps> = props => {
+  const { page } = props;
+  const state = useWebState(page);
+  const [typed, setTyped] = useState<string | undefined>(undefined);
+  const [isFinding, setFinding] = useState(false);
+  useCommandHandler(Find, () => setFinding(true));
+  useCommandHandler(ZoomIn, () => page.setZoom(state.zoom * 1.1));
+  useCommandHandler(ZoomOut, () => page.setZoom(state.zoom / 1.1));
+
+  return (
+    <Layout>
+      <Toolbar>
+        <HistoryMenu visits={state.back} onPick={(steps) => page.back(steps)}>
+          <IconButton icon={arrowLeft} label={t`Back`} isDisabled={state.back.length === 0} onPress={() => page.back()} />
+        </HistoryMenu>
+        <HistoryMenu visits={state.forward} onPick={(steps) => page.forward(steps)}>
+          <IconButton icon={arrowRight} label={t`Forward`} isDisabled={state.forward.length === 0} onPress={() => page.forward()} />
+        </HistoryMenu>
+        {state.progress === undefined
+          ? <IconButton icon={rotateCw} label={t`Reload`} onPress={() => page.reload()} />
+          : <IconButton icon={x} label={t`Stop`} onPress={() => page.stop()} />}
+        <TextInput
+          label={t`Address`}
+          value={typed ?? state.pending ?? state.address}
+          onChange={setTyped}
+          onCancel={() => setTyped(undefined)}
+          onSubmit={(address) => { setTyped(undefined); page.go(address); }}
+        />
+      </Toolbar>
+      {state.progress === undefined ? null : <Progress style={{ w: `${state.progress * 100}%` }} />}
+      {isFinding ? (
+        <Row>
+          <SearchField onChange={(text) => page.find(text)} onSubmit={() => page.findNext(false)} />
+          {state.found ? <Text><Tr>{state.found.at} of {state.found.count}</Tr></Text> : null}
+        </Row>
+      ) : null}
+      {state.question ? <PageQuestion question={state.question} /> : null}
+      {state.life === "crashed" || state.error ? (
+        <Failure>
+          <Text>{state.error ? <Tr>The page did not load.</Tr> : <Tr>The page stopped working.</Tr>}</Text>
+          <Button onPress={() => page.reload()}><Tr>Reload</Tr></Button>
+        </Failure>
+      ) : (
+        <Page>
+          <WebView page={page} label={state.title} reservedCommands={RESERVED} hasOwnQuestions />
+        </Page>
+      )}
+    </Layout>
+  );
+};
+```
+
+- **Title and icon** are in the same state; the tab list draws them.
+- **A permission question** is `state.question` with `kind: "permission"`, the site's origin, and `answer("allow" | "refuse")`. `PageQuestion` draws it beside the address. Which answers are remembered is the browser's to keep.
+- **A sleeping tab** needs no code here: showing it wakes it.
+- **A hidden tab** keeps its question until someone looks. A tab asking is marked in the list.
+
+## 3. Everything a page can ask
+
+"Proof" is the first proof on macOS **[code]**. Who: **E** engine, **F** framework, **A** app. "1" is needed in the first version; "2" before people use the browser daily; "3" later.
+
+| Asked | Proof | Who | The developer sees | Version |
+| --- | --- | --- | --- | --- |
+| Go, back, forward, reload, stop | yes | E, F | page methods, `state` | 1 |
+| Refuse a navigation; leave the allowed sites | no | F | `stays`, `outside`, `endsAt`; a list the framework checks, not a callback | 1 |
+| Links to other programs (`mailto:`) | no | F, A | a question; an ordinary app opens them on a press | 2 |
+| New window or tab | loads in the same view | E, A | `onNewPage(page)`, made already, keeps its opener; no handler closes it | 1 |
+| Alert, confirm, prompt, "leave this page?" | no | E, F | drawn by the element, or `state.question` | 1 |
+| Choose a file, a folder | no | F | the system's file dialog (D239); nothing to write | 1 (one file), 2 |
+| Download | no | E, A | `onDownload`; no handler refuses it, and the page's person is told | 2 (refuse with a notice in 1) |
+| Camera, microphone, place, notifications, clipboard reading, screen | refused | E, F, A | a question; refused unless the app holds that permission itself | 2 (refused in 1) |
+| Certificate failure | load error | E, F | `state.error`; only the browser may offer to go on | 1 (the error) |
+| Name and password of a server or proxy; client certificate | no | E, F | drawn by the element, or a question | 2 |
+| Context menu | no | E lists, F draws | our menu; an app may add its commands | 1 (copy, paste, back), 2 |
+| Select list, date picker | yes, drawn by the engine | E, F | nothing; later our own list from the engine's entries | 1 |
+| Tooltips | no | F | nothing | 1 |
+| Cursors | yes | E, F | nothing | 1 |
+| Drag and drop, both ways | no | E, F | nothing; a drop of files gives the page only those files | 2 |
+| Full screen | no | E, F, A | `state`; the browser hides its interface; Escape always leaves | 2 |
+| Printing | no | E, F | `page.print()`, our print dialog | 3 |
+| Spelling | no | E | the person's setting | 2 |
+| Input methods, emoji picker, dictation | forwarded, not tried | F, system | nothing; on our system it waits for the compositor's text input (T616) | 1 |
+| Copy, cut, paste, undo, select all from menus | keys only | F | the standard commands act on a focused page | 1 |
+| Keyboard shortcuts | page takes all | E, F | reserved ones declared beforehand; an unused key comes back to the app's commands | 1 |
+| Media keys, what is playing | no | E, F | `state.sound`, `setMuted`; the system's media interface is the app's declaration (D408) | 2 |
+| Find in page | no | E | `find`, `state.found` | 2 |
+| Zoom | no | E | `setZoom`, pinch | 2 |
+| Dark mode, reduced motion, language | no | F | follows the system; `colorScheme` to force it | 1 |
+| Accent, selection color, scroll bars | engine's own | E, F | follow the system's; nothing to write | 2 |
+| Focus and Tab in and out | Tab never leaves | E, F | part of our Tab order; Tab leaving is a notice from the engine, not a question | 1 |
+| Accessibility tree | no | E gives, F exposes | nothing | 2; blocks a release |
+| Page's title bar color | no | E | `state.themeColor` | 3 |
+| User agent | engine's own | F | not settable by ordinary apps; per page for the browser | 1 |
+| Saved passwords, passkeys | no | E, A | none in an app's view; the browser's own | 2 (browser) |
+| Picture in picture | no | E, F | a window of ours | 3 |
+| Page crashed, page hung | no | E, F | `state.life`, a hung question | 1 (crashed) |
+| Inspector | no | E | `page.inspect()`; development builds and the browser | 2 |
+| Extensions | no | E | `@rouge-kit/web/browser`, not for ordinary apps | 3 |
+| Protected media | no | E | set aside (the owner) | later |
+
+Where the three "cannot be asked" cases come from **[code, T1659: read in the engine's public headers]**: a new window is made inside one call, keys are routed in one call, and Tab leaving is a notice. All the others can be answered later.
+
+## 4. Profiles
+
+A profile is one person's web identity: cookies, site storage, cache, site permissions and saved sign-ins.
+
+| Question | Proposal |
+| --- | --- |
+| Who owns the folder | The app. It is inside the app's own data, so removing the app removes it, and backup follows the app's folder. |
+| What two apps share | The engine's files only. Never a cookie, a password or a process (T1659 recommends one engine process per app, inside the app's sandbox). |
+| Default for a web view | `profile("default")` of that app. Sign-in and help examples use a private one. |
+| Private | In memory only, gone when its last page closes. What the person saved as a download stays. Swap and the graphics driver's caches are outside what we can promise **[inf]**. |
+| The browser needs more | Many named profiles side by side in one window; list and delete them; clear by kind and time; site permissions listed and revoked; import; extensions per profile. |
+| What lives outside a profile | The browser's history, bookmarks, open tabs and sync: its own database, ours to design. |
+
+A page's profile is fixed when it is made. Passwords and passkeys belong to the system's keychain once it exists (Q180).
+
+## 5. How an app and a page talk
+
+Off unless asked for. For an app's own pages; the browser's first window uses none.
+
+```ts
+const player = webChannel({
+  origins: [HELP.origin],
+  fromPage: { seek: shape<{ seconds: number }>() },
+  toPage: { position: shape<{ seconds: number }>() },
+});
+const page = useWebPage({ profile: privateProfile(), address, channel: player, onMessage: (name, value) => … });
+page.send(player, "position", { seconds: 12 });
+```
+
+In the page: `kit.send("seek", { seconds: 4 })` and `kit.on("position", …)`.
+
+**The rules.** Messages are named, typed plain data, checked against the shape on arrival, with a size limit. Only the top document, only on a named origin, and the origin is read with each message. The channel stops when the document changes.
+
+**What must be impossible:**
+
+- A page calling anything the app did not declare, or a frame inside the page using the channel.
+- An origin written as `*`, or a plain `http` origin from the network.
+- The app running a script in a page. The proof's `eval` leaves the public interface.
+- An object of the app's appearing in the page, or a call that makes the page wait.
+- The app reading a page's cookies, passwords or form values, or another app's profile.
+- An app turning off the sandbox or certificate checks, or handing the engine a flag. Pages run sandboxed from the first version.
+
+The reasons are other systems' history: Android's first bridge put an object in every frame with no way to know who called ([Android](https://developer.android.com/privacy-and-security/risks/insecure-webview-native-bridges)) **[doc]**, and Microsoft asks developers to avoid generic proxies and to check the origin each time ([WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)) **[doc]**.
+
+## 6. Other systems
+
+| System | What a developer writes | Got right | Regrets in public |
+| --- | --- | --- | --- |
+| Apple, WebKit | `WKWebView` with delegates; since the 2025 releases a `WebPage` model beside `WebView` | State apart from the view ([WebPage](https://developer.apple.com/documentation/webkit/webpage)); private and named data stores ([WebKit](https://webkit.org/blog/14423/building-profiles-with-new-webkit-api/)); a new window keeps its configuration ([delegate](https://developer.apple.com/documentation/webkit/wkuidelegate/webview(_:createwebviewwith:for:windowfeatures:))) | The old in-process view, `UIWebView`, deprecated in 2018's release ([doc](https://developer.apple.com/documentation/uikit/uiwebview)) |
+| Microsoft, WebView2 | A control with events; web messages | Switches to turn off messages, objects, scripts, dialogs; crash events with advice ([events](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-related-events)); questions that can be answered later ([new window](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2newwindowrequestedeventargs)) | Those switches start on; the default data folder sits beside the program and can fail ([folders](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder)) |
+| Android WebView | A view with a client object | Origin-listed message listener ([WebViewCompat](https://developer.android.com/reference/androidx/webkit/WebViewCompat)); app files served as a web origin ([loader](https://developer.android.com/reference/androidx/webkit/WebViewAssetLoader)) | The object bridge ([risk](https://developer.android.com/privacy-and-security/risks/insecure-webview-native-bridges)); `file://` access settings deprecated ([risk](https://developer.android.com/privacy-and-security/risks/webview-unsafe-file-inclusion)); an unhandled renderer crash takes the app down ([client](https://developer.android.com/reference/android/webkit/WebViewClient)) |
+| The embedded framework (CEF) | C++ handlers | A handler for each question; off screen, downloads and permissions are refused by default | Off screen it cannot have extensions (T1656's desk study) |
+| Electron | A second window-like view and a preload script | A small named bridge; sender checks | The `<webview>` tag is advised against ([tag](https://www.electronjs.org/docs/latest/api/webview-tag)); `BrowserView` deprecated ([blog](https://www.electronjs.org/blog/migrate-to-webcontentsview)); permissions are approved by default ([checklist](https://www.electronjs.org/docs/latest/tutorial/security)) |
+
+All links read 2026-12-26. "Got right" and "Regrets" are my reading of those pages **[inf]**; deprecations and defaults are **[doc]**.
+
+Taken from them: page apart from view; questions answered later; refusal by default; files as an origin; a message channel with named origins; a crash never takes the app down.
+
+## 7. In Rust
+
+The same names, in the form of spec 13, section 5 (D64). Only `tiwi!` exists of the Rust interface today, so this is a proposal on a proposal.
+
+```rust
+// Help.
+tiwi! {
+    Layout = view "flex flex-col grow" {}
+}
+
+pub struct HelpProps {
+    pub topic: String,
+}
+
+pub fn help(props: HelpProps) -> Element {
+    let files = app_files("help");
+    let page = use_web_page(
+        PageOptions::new(files.address(&format!("{}.html", props.topic)))
+            .profile(Profile::private())
+            .stays([files.origin()])
+            .outside(Outside::Browser)
+            .scripts(Scripts::Off),
+    );
+    Layout::new().child(web_view(&page).label(t("Help")))
+}
+
+// Sign-in in a web view: the controller, then the component.
+pub fn use_account_sign_in(accounts: Accounts, on_done: Callback) -> AccountSignIn {
+    let request = use_state(|| accounts.start_sign_in());
+    let page = use_web_page(
+        PageOptions::new(request.address())
+            .profile(Profile::private())
+            .stays([request.origin()])
+            .ends_at(request.returns_to(), move |address| accounts.finish_sign_in(request.get(), address, on_done)),
+    );
+    AccountSignIn { page }
+}
+
+// A browser's tab: the part that differs from the above.
+let page = open_web_page(
+    PageOptions::new(address)
+        .profile(Profile::named("default"))
+        .on_new_page(open_tab)
+        .on_download(start_download),
+);
+let state = use_web_state(&page);
+match &state.question {
+    Some(Question::Permission(ask)) => permission_bar(ask),
+    Some(other) => page_question(other),
+    None => Element::empty(),
+}
+web_view(&page).reserved_commands(RESERVED).has_own_questions(true)
+```
+
+`WebState` is a struct and `Question` an enum, so a Rust app cannot forget a kind of question.
+
+## 8. Order
+
+**Before anything:** a page drawn on Linux (T1660), the engine sandboxed, and the engine as its own package (T1662). The line between the framework and the engine carries this interface in its own words, with a number (T1659).
+
+**First version: the browser's first window and a sign-in page.**
+
+- `WebPage`, `<WebView>`, the state with address and pending address apart, ordering of late answers.
+- Go, follow, back and forward with their lists, reload, stop, title, icon, progress, error, crash.
+- A page kept alive with no view, across side and top tabs.
+- The default and private profiles; `stays` and `endsAt`; `onNewPage`.
+- Dialogs, one-file chooser, a small context menu, Tab in and out, reserved shortcuts, editing commands, input methods, dark mode.
+- Downloads and permissions refused, visibly.
+- `fakeWebPage` for the canvas.
+
+The sign-in needs no more than this. The outside-provider sign-in (`signInWithBrowser`) is a separate, small piece of `@rouge-kit/apps`.
+
+**Second: a browser to use every day.** Accessibility, downloads, permissions, find, zoom, drag and drop, full screen, passwords, many profiles, sleeping tabs, restoring after restart, media, the inspector, app files and `outside: "browser"`, the message channel.
+
+**Later:** extensions, printing, picture in picture, protected media.
+
+**Two things the browser and the Store need that are not the component's:** the running engine's version and "a newer one waits for a restart" (noted in T503), and a picture of a page as an image, for tab previews and the restore picture. The proof keeps the last frame but cannot copy it out **[code, T1660]**.
+
+## For the owner
+
+1. **Sign-in with outside providers goes to the person's browser, not a view inside the app.** Recommended: yes. It is the standard and Google requires it. Cost: the person leaves the app for a moment, a browser must be installed (another one until ours ships), and we build the way back.
+2. **May every app open a web link in the person's browser, only on a press by them?** Recommended: yes, as apps may open a page of Settings (D234). Cost: an app can put data into the address it opens, and the person sees it only as the page loads.
+3. **May a web view inside an ordinary app ever use the camera, microphone, place, notifications or the screen?** Recommended: not in the first version; later only what the app itself was given, with a question naming the site. Cost: a video call page inside an app does not work until then.
+4. **Do web views inside apps fill saved passwords and passkeys?** Recommended: no, only the browser. Cost: a person types a password by hand in an app's own sign-in; question 1 spares them that for outside providers.
