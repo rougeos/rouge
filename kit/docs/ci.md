@@ -10,8 +10,7 @@ with its next piece of work, and reads the result when it is ready. The workflow
 1. Work on a branch named `kit/<task id>-<slug>` (for example `kit/t061-menu-keys`), in your own
    worktree, and push it to `origin`. Only pushes that change something under `kit/` other than
    its prose, the repository's `package.json` or `package-lock.json`, an app under `apps/` other
-   than its prose, the portal service (`desktop/portal`, its prose aside), `tools/task` or its tests, or
-   the workflow start a run: a push that changes only
+   than its prose, `tools/task` or its tests, or the workflow start a run: a push that changes only
    Markdown under `kit/` (docs, READMEs, `AGENTS.md`) or the canvas README's pictures starts none,
    so it needs no `[skip ci]`; the Tasks app's fixtures (`apps/tasks/fixture/*.md`) are test data
    and do start one. A new push cancels the run in progress on the same branch (never on
@@ -314,13 +313,6 @@ the changed compositor on `main`.
 The compositor's job also builds `rouge-touchpad-trace` and `rouge-touchpad-replay` (the touchpad
 workspace, `desktop/touchpad`) and hands them over beside it, for the part `probe-log` (T510), which
 replays a made trace into the compositor. A change to `desktop/touchpad` alone starts no kit run.
-
-It builds the portal service (`desktop/portal`) too, and hands `rouge-portal` over in the same
-artifact, for the part `portal-dialogs` (T1747): the two steps of the file dialogs' check that run
-the service against the framework's Files, with no display. So a change to `desktop/portal` alone,
-its prose aside, starts a kit run as well as the `desktop` one, which says `UNJUDGED` for those two.
-The part takes 25 s of its shard (arm64 and x86_64, hosted runs 52012178699 and 52012189956), most of
-it the step that waits for a Files that stands still.
 
 So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
 in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
