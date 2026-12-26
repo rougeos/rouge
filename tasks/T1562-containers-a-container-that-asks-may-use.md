@@ -5,7 +5,7 @@ status: in-progress
 owner: t-gpu-container
 area: os
 created: 2026-12-25
-updated: 2026-12-26T00:28Z
+updated: 2026-12-26T01:26Z
 blocked: Finished and tried on a real card. It lands after the second outside reading, which waits for the owner's answer in T1487 or for 26 December.
 parent: T215
 ---
@@ -68,3 +68,9 @@ What it opens: programs in a dev environment that compute or draw on the card.
   - The node of Nvidia's driver that sets the screen goes too: on the test PC every check passes without it.
   - Next: a run with the accounts and containers tests, then the second outside reading.
 - 2026-12-26T00:28Z Modeset node taken out; gpu-cdi.bst builds. Pushed; accounts run 51870862316. A first push of the earlier commit slipped out (a chained command) and its run was cancelled by the second
+- 2026-12-26T01:08Z Run 51870862316 (accounts) green at c2d5e6210; CT11 passes, the unit ran at a real start. Ready for both outside readers
+- 2026-12-26T01:18Z The repaired form's run is green (51870862316): the unit ran at a real start of the virtual machine, and the containers test passes. The second form is with the first outside reader.
+- 2026-12-26T01:26Z The first outside reader has read the second form: nothing that a person or a container could use, and no fault that keeps a computer from starting.
+  - Two small points repaired: no name is written for the AMD computing node when no AMD card is left (with a test), and a list is written in a safer way.
+  - Not taken: waiting for this before the sign-in, since nothing starts a container that early.
+  - What is left: the second outside reader, then the last full run.

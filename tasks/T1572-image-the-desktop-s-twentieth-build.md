@@ -1,11 +1,11 @@
 ---
 id: T1572
 title: Image: the desktop's twentieth build
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T00:37Z
+updated: 2026-12-26T01:01Z
 parent: T1566
 ---
 
@@ -19,3 +19,7 @@ It can be asked what a frame costs, step by step, and which formats, layouts and
 
 - [ ] The image is built from 05fb674bd on both architectures, and the full run is green
 - [ ] The desktop's two trials have run against the real session on the test PC, and their files are with the desktop's coordinator
+
+## Log
+
+- 2026-12-26T01:01Z started
