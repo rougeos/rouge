@@ -16,8 +16,7 @@ A copy as HTML gives a task as a bullet's item.
 
 Why: a note's to-do list (T791).
 
-Not in it: a checkbox in the accessibility tree for each task, with its line
-as the name. It is the next piece, before this is in an app.
+What an assistive client is told of a task is task-items-accessible.patch.
 
 Applies over title-line.patch.
 

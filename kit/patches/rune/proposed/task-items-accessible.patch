@@ -1,0 +1,253 @@
+a11y: a task in a text field is a checkbox
+
+What: each Block::Task of a field is a node of its own round its lines' text,
+as a heading is: a checkbox with the item's text as its name, checked when the
+task is done. Its press is the press on the box: it goes to the field's
+on_input_press with InputPress::task, so the app has one place that turns it,
+and the caret stays. A field that is disabled or has no such handler gives it
+no press.
+
+Why: without it a reader reads a to-do list as plain lines, and nothing but a
+pointer turns an item (T791).
+
+Not changed: bullets and numbers, which are read as text; a field past the
+length whose lines are nodes (64 KB), whose tasks are its text alone.
+
+Applies over task-items.patch.
+
+diff --git a/crates/rune-runtime-a11y/src/a11y/actions.rs b/crates/rune-runtime-a11y/src/a11y/actions.rs
+index 94cb2488..5514d8e3 100644
+--- a/crates/rune-runtime-a11y/src/a11y/actions.rs
++++ b/crates/rune-runtime-a11y/src/a11y/actions.rs
+@@ -14,7 +14,7 @@ use rune_a11y::{Action as Ak, ActionData, ActionRequest, NodeId as AkId, ScrollU
+ use super::node;
+ use super::semantic::{QueuedActionFence, SemanticActionFence, SemanticActionRejection};
+ use super::text;
+-use super::tree::{self, ROOT, element_id, split_id, sub_link};
++use super::tree::{self, ROOT, element_id, split_id, sub_block, sub_link};
+ use crate::el::Tx;
+ use crate::runtime::AppDriver;
+ use crate::a11y_ext::SemanticViewA11yExt;
+@@ -179,6 +179,7 @@ const LINE: f64 = 40.0;
+     }
+     let path = n.path.clone();
+     let link = sub_link(sub);
++    let task = sub_block(sub).and_then(|k| text::task_line(n.text_spec()?, k));
+     let handlers = n.handlers.get();
+     let enabled = !view.node_disabled(i);
+     let pressable = !view.node_press_disabled(i) && handlers.is_some_and(|h| h.on_press.is_some());
+@@ -200,6 +201,10 @@ const LINE: f64 = 40.0;
+         enabled && n.scroll.is_some(),
+     );
+     let focusable = view.can_focus(i);
++    if let Some(line) = task && enabled && request.action == Ak::Click {
++        host.queue_a11y(path.to_string(), A11yAct::Task(line), queued_fence);
++        return Ok(());
++    }
+     match (request.action, link) {
+         (Ak::Click, Some(k)) if enabled => host.queue_a11y_link(path.to_string(), k, queued_fence),
+         (Ak::ShowContextMenu, Some(k)) if enabled => {
+@@ -561,6 +566,19 @@ fn queue_delegate_to(
+             let SelectTextAct { anchor_path, anchor, focus_path, focus } = *sel;
+             host.set_caret_browse_selection(app, &path, anchor_path.into_string(), anchor, focus_path.into_string(), focus)
+         }
++        A11yAct::Task(line) => {
++            let (f, press) = {
++                let view = host.view();
++                let Some(i) = view.node_index(&path) else { return false };
++                if !view.allowed(i) || view.node_disabled(i) { return false; }
++                let Some(f) = view.node(i).input.as_deref().and_then(|inp| inp.on_input_press.clone()) else { return false };
++                let [x, y, ..] = view.drawn_box(i);
++                let pointer = view.pointer_event(i, x, y).with_mouse();
++                (f, crate::InputPress::new(crate::PointerPress { x, y }, pointer, None, None, crate::Mods::default(), 1).with_task(Some(line)))
++            };
++            host.log_event(|| format!("a11y task {line} {path}"));
++            Tx::took(f(app.states(), &press, tx), tx)
++        }
+         A11yAct::ScrollIntoView => {
+             tx.scroll_into_view(path);
+             true
+diff --git a/crates/rune-runtime-a11y/src/a11y/dump.rs b/crates/rune-runtime-a11y/src/a11y/dump.rs
+index af50f44a..fe91d950 100644
+--- a/crates/rune-runtime-a11y/src/a11y/dump.rs
++++ b/crates/rune-runtime-a11y/src/a11y/dump.rs
+@@ -349,7 +349,7 @@ impl<'t> Tree<'t> {
+             if !errs.is_empty() {
+                 entries.push(("spellingErrors".into(), Value::from(errs.as_slice())));
+             }
+-            if n.role() == Role::Heading {
++            if matches!(n.role(), Role::Heading | Role::CheckBox) {
+                 heading_errors.insert(id.0, errs);
+             }
+         }
+@@ -378,7 +378,7 @@ impl<'t> Tree<'t> {
+                 if c.is_spelling_error() && let Some(v) = c.value() {
+                     out.push(v);
+                 }
+-            } else if c.role() == Role::Heading {
++            } else if matches!(c.role(), Role::Heading | Role::CheckBox) {
+                 if let Some(prev) = cached.get(&cid) {
+                     out.extend_from_slice(prev);
+                 } else if visited.insert(cid) {
+diff --git a/crates/rune-runtime-a11y/src/a11y/text.rs b/crates/rune-runtime-a11y/src/a11y/text.rs
+index f737da30..69f871e0 100644
+--- a/crates/rune-runtime-a11y/src/a11y/text.rs
++++ b/crates/rune-runtime-a11y/src/a11y/text.rs
+@@ -5,10 +5,11 @@
+ 
+ #![cfg_attr(not(feature = "text-edit"), allow(dead_code, unused_imports))]
+ 
+-use rune_a11y::{Node as AkNode, NodeId as AkId, Rect as AkRect, Role, TextDirection, TextPosition, TextSelection};
++use rune_a11y::{Action as Ak, Node as AkNode, NodeId as AkId, Rect as AkRect, Role, TextDirection, TextPosition, TextSelection, Toggled};
+ use std::borrow::Cow;
+ 
+-use super::tree::{LINK_BASE, Walk, block_id, element_id, icon_id, line_id, lines_box_id, round};
++use super::tree::{BLOCK_BASE, ICON_BASE, LINK_BASE, Walk, block_id, element_id, icon_id, line_id, lines_box_id, round};
++use crate::edit::Block;
+ use crate::el::{Extract, TextSpec};
+ use crate::a11y_ext::SemanticViewA11yExt;
+ use crate::runtime::semantic::SemanticView;
+@@ -100,6 +101,25 @@ use lang::for_each_run;
+ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android"));
+ 
+ 
++/// Whether a text's headings and tasks are nodes of their own, round their lines' runs.
++#[doc(hidden)] pub fn has_block_nodes(spec: &TextSpec) -> bool {
++    spec.cold.blocks.iter().any(|b| b.is_heading() || matches!(b, Block::Task { .. }))
++}
++
++/// Whether paragraph `para` goes on with the heading before it, after a soft break.
++fn continues_heading(spec: &TextSpec, para: usize) -> bool {
++    let level = |p: usize| spec.cold.blocks.get(p).and_then(|b| b.heading_level());
++    para > 0 && level(para).is_some() && level(para) == level(para - 1) && spec.cold.soft_breaks.binary_search(&(para as u32)).is_ok()
++}
++
++/// The line of the task whose node is the text's `k`th block node ([`block_id`]).
++#[doc(hidden)] pub fn task_line(spec: &TextSpec, k: usize) -> Option<usize> {
++    let (line, block) = spec.cold.blocks.iter().enumerate()
++        .filter(|&(p, b)| matches!(b, Block::Task { .. }) || b.is_heading() && !continues_heading(spec, p))
++        .nth(k)?;
++    matches!(block, Block::Task { .. }).then_some(line)
++}
++
+ /// Whether element `i` emits `Role::TextRun` children (and associated line-split wrappers).
+ ///
+ /// Non-secure editable inputs always emit runs (unless routed through [`uses_long_field`]).
+@@ -146,7 +166,7 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
+     let runs = emits_text_runs(view, i);
+     let long_field = uses_long_field(view, i);
+     let found = (!long_field && runs).then(|| node_lines_local(view, i)).flatten();
+-    let has_heading = spec.cold.blocks.iter().any(|b| b.is_heading());
++    let has_heading = has_block_nodes(spec);
+     let mut deferred_links: Option<(Vec<Option<(AkId, AkNode)>>, Vec<bool>)> = None;
+     let db = view.drawn_box(i);
+     let box_base = [round(f64::from(db[0]) + w.shift[0]), round(f64::from(db[1]) + w.shift[1])];
+@@ -243,11 +263,12 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
+         } else {
+             struct OpenHeading {
+                 para: usize,
+-                level: u8,
++                block: Block,
+                 bounds: AkRect,
+                 label: String,
+                 runs: Vec<(AkId, AkNode)>,
+             }
++            let turns = view.allowed(i) && !view.node_disabled(i) && n.input.as_deref().is_some_and(|inp| inp.on_input_press.is_some());
+             let flush_heading = |open: &mut Option<OpenHeading>,
+                                  heading_idx: &mut usize,
+                                  parent: &mut AkNode,
+@@ -255,8 +276,14 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
+                 let Some(h) = open.take() else { return };
+                 let hid = block_id(n.id, *heading_idx);
+                 *heading_idx += 1;
+-                let mut hnode = AkNode::new(Role::Heading);
+-                hnode.set_level(usize::from(h.level.saturating_sub(1)));
++                let mut hnode = AkNode::new(if h.block.is_heading() { Role::Heading } else { Role::CheckBox });
++                match h.block {
++                    Block::Task { done, .. } => {
++                        hnode.set_toggled(if done { Toggled::True } else { Toggled::False });
++                        if turns { hnode.add_action(Ak::Click); }
++                    }
++                    block => hnode.set_level(usize::from(block.heading_level().unwrap_or(1).saturating_sub(1))),
++                }
+                 let trimmed = h.label.trim_end_matches(['\n', '\r']);
+                 if !trimmed.is_empty() {
+                     hnode.set_label(trimmed);
+@@ -287,17 +314,17 @@ const FIELD_SELECTION: bool = cfg!(any(target_os = "windows", target_os = "macos
+                     }
+                     byte_at += 1;
+                 }
+-                let blk = spec.cold.blocks.get(para_idx).copied().unwrap_or(crate::edit::Block::Paragraph);
+-                if let Some(level) = blk.heading_level() {
+-                    let is_soft = spec.cold.soft_breaks.binary_search(&(para_idx as u32)).is_ok();
++                let blk = spec.cold.blocks.get(para_idx).copied().unwrap_or(Block::Paragraph);
++                // Past the ids of blocks, a task is its text alone.
++                if blk.is_heading() || matches!(blk, Block::Task { .. }) && heading_idx + 1 < (ICON_BASE - BLOCK_BASE) as usize {
+                     let continues = open.as_ref().is_some_and(|h| {
+-                        h.para == para_idx || (is_soft && h.para + 1 == para_idx && h.level == level)
++                        h.para == para_idx || (h.para + 1 == para_idx && continues_heading(spec, para_idx))
+                     });
+                     if !continues {
+                         flush_heading(&mut open, &mut heading_idx, &mut out[me].1, &mut extras);
+                         open = Some(OpenHeading {
+                             para: para_idx,
+-                            level,
++                            block: blk,
+                             bounds,
+                             label: run_text.to_owned(),
+                             runs: vec![(id, run)],
+@@ -619,7 +646,7 @@ fn node_text_origin_with(view: SemanticView<'_>, i: usize, spec: &TextSpec, layo
+             if lang::has_span_lang(&spec.cold.span_styles) {
+                 lines = lang::split_lines_for_lang(Some(&content), lines, &spec.cold.span_styles, LINK_BASE as usize - 2, true);
+             }
+-            if !spec.redacted && !spec.cold.blocks.iter().any(|b| b.is_heading()) {
++            if !spec.redacted && !has_block_nodes(spec) {
+                 let wrappable = lang::flatten_wrappable_links(spec);
+                 if !wrappable.is_empty() {
+                     lines = lang::split_lines_for_link_ranges(Some(&content), lines, &wrappable, LINK_BASE as usize - 2, true);
+diff --git a/crates/rune-runtime-a11y/src/a11y/text/line_cache.rs b/crates/rune-runtime-a11y/src/a11y/text/line_cache.rs
+index d5eccd69..229baadb 100644
+--- a/crates/rune-runtime-a11y/src/a11y/text/line_cache.rs
++++ b/crates/rune-runtime-a11y/src/a11y/text/line_cache.rs
+@@ -140,7 +140,7 @@ impl LineCacheKey {
+             spec.cold.uncopied.hash(&mut h);
+             spec.cold.a11y_replacements.hash(&mut h);
+             if !spec.cold.links.is_empty() {
+-                (spec.redacted, spec.cold.blocks.iter().any(|b| b.is_heading())).hash(&mut h);
++                (spec.redacted, super::has_block_nodes(spec)).hash(&mut h);
+                 for l in &spec.cold.links {
+                     (l.start, l.end, l.label.is_none(), l.role == "link" || l.role.is_empty()).hash(&mut h);
+                 }
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree.rs b/crates/rune-runtime-a11y/src/a11y/tree.rs
+index eec6d334..f91e05e4 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree.rs
+@@ -62,6 +62,7 @@ const SUB: u32 = 16;
+ #[doc(hidden)] pub fn block_id(id: NodeId, k: usize) -> AkId { AkId((id.0 << SUB) | (BLOCK_BASE + k as u64).min(ICON_BASE - 1)) }
+ /// A named inline icon (`InlineIcon::label`), by its pill's index.
+ #[doc(hidden)] pub fn icon_id(id: NodeId, k: usize) -> AkId { AkId((id.0 << SUB) | (ICON_BASE + k as u64).min((1 << SUB) - 1)) }
++#[doc(hidden)] pub fn sub_block(sub: u64) -> Option<usize> { (BLOCK_BASE..ICON_BASE).contains(&sub).then(|| (sub - BLOCK_BASE) as usize) }
+ #[doc(hidden)] pub fn sub_link(sub: u64) -> Option<usize> { (LINK_BASE..BLOCK_BASE).contains(&sub).then(|| (sub - LINK_BASE) as usize) }
+ 
+ /// Whether `id` is a top-level sent node (an element slot, `ROOT`, `TOOLTIP`, or `ANNOUNCER`)
+diff --git a/crates/rune-runtime/src/runtime/semantic/hooks.rs b/crates/rune-runtime/src/runtime/semantic/hooks.rs
+index e49a0680..b2222d58 100644
+--- a/crates/rune-runtime/src/runtime/semantic/hooks.rs
++++ b/crates/rune-runtime/src/runtime/semantic/hooks.rs
+@@ -190,6 +190,8 @@ impl QueuedActionFence {
+     /// Set scroll offset on one or both axes (`set_x`/`set_y` select which axes update so a
+     /// single-axis request leaves the sibling axis at its live runtime offset).
+     ScrollTo { x: f64, y: f64, set_x: bool, set_y: bool },
++    /// Press the box of a text field's task, by its line.
++    Task(usize),
+     /// Delegate an unhandled element action to the nearest ancestor `El::on_a11y_action`.
+     Delegate(Box<DelegateAct>),
+     /// Delegate a text action to the element's own `El::on_a11y_text_action`.
+@@ -214,6 +216,7 @@ impl fmt::Debug for A11yAct {
+             Self::ScrollIntoView => f.write_str("ScrollIntoView"),
+             Self::Scroll { x, y, pages } => f.debug_struct("Scroll").field("x", x).field("y", y).field("pages", pages).finish(),
+             Self::ScrollTo { x, y, set_x, set_y } => f.debug_struct("ScrollTo").field("x", &set_x.then_some(*x)).field("y", &set_y.then_some(*y)).finish(),
++            Self::Task(line) => f.debug_tuple("Task").field(line).finish(),
+             Self::Delegate(d) => f.debug_struct("Delegate").field("target_key", &d.target_key).field("action", &d.action).finish(),
+             Self::DelegateText(d) => match &d.payload {
+                 DelegateTextPayload::SetTextSelection { anchor, focus } => f.debug_struct("SetTextSelection").field("anchor", anchor).field("focus", focus).finish(),
