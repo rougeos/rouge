@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:37Z
+updated: 2026-12-26T13:38Z
 ---
 
 ## Goal
@@ -154,3 +154,4 @@ The building starts the same way for both answers.
 - 2026-12-26T13:37Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
 - 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
   - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
+- 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing

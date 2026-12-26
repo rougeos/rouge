@@ -14,7 +14,7 @@ machine area's key comes from it).
     os/tests/accounts.py check | jobs | args --job JOB | wanted
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 and F24, os/tests/flatpak-guest.py;
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV14 and SV16, os/tests/service-guest.py), CT (containers: CT1 to CT10,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -2159,6 +2159,135 @@ def judge_portal(p, after, person="u1"):
     }
 
 
+def judge_secrets(s, signed_out, after, person="u1"):
+    """F23's verdicts, by name, from what flatpak-guest.py secrets(),
+    secrets_signed_out() and secrets_after() saw."""
+    def got(key):
+        v = s.get(key) or {}
+        return (v.get("n"), v.get("sha"))
+
+    first = got("first")
+    mine = first[0] == 64 and first[1] is not None
+
+    def same(v):
+        return mine and (v.get("n"), v.get("sha")) == first
+
+    def other(v):
+        return mine and v.get("n") == 64 and v.get("sha") != first[1]
+
+    def nothing(v):
+        return mine and v.get("n") == 0
+
+    def run(key):
+        return s.get(key) or [None, ""]
+
+    def refused(key):
+        return run(key)[0] not in (0, None) and re.search(r"ServiceUnknown|AccessDenied", run(key)[1]) is not None
+
+    def answers(key):
+        return run(key)[0] == 0 and "uint32 1" in run(key)[1]
+
+    journal = s.get("journal") or ""
+    inside = run("inside")[1]
+    link, short, pipe = s.get("link") or {}, s.get("short") or {}, s.get("full_pipe") or {}
+    killed, restarted = s.get("killed") or {}, s.get("restarted") or {}
+    later = after.get("second_app") or {}
+    session = s.get("session") or {}
+    # Each time the front end was started again, the wait for the portal.
+    starts = [(s.get(k) or [None, None])[1] for k in ("known", "forgotten")]
+    starts += [s.get("other_front"), after.get("front")]
+
+    def again(d):
+        pids = d.get("pids") or ["", ""]
+        return same(d.get("asked") or {}) and not {"", "0"} & set(pids) and pids[0] != pids[1]
+
+    sv = s.get("service") or {}
+    exposure = re.search(r"exposure level for \S+: ([0-9.]+)", sv.get("exposure") or "")
+    status = sv.get("status") or ""
+    memory = sum(int(n) for n in re.findall(r"(\d+) kB", sv.get("memory") or ""))
+    return {
+        "started with the session": (session.get("wanted") == ["../xdg-desktop-portal.service", "../rouge-secrets.service"]
+                                     and session.get("active") == ["active", "active"]),
+        "offered again after each start of the front end": all((w or {}).get("offered") == [0, "u 1"]
+                                                               and w.get("seconds", 99) <= 10 for w in starts),
+        "offered": (s.get("offered") or [1, ""]) == [0, "u 1"],
+        "64 bytes, the same again": mine and same(s.get("again") or {}),
+        "kept in the app's folder": s.get("file") == [f"{person} 600 64 regular file", first[1]],
+        "another app's differ": other(s.get("second_app") or {}),
+        "another person's differ": other(s.get("second_person") or {}),
+        "the app does not see the file": "control=yes" in inside and "looked=yes" in inside and "found=" not in inside,
+        "the app cannot call the backend": (answers("inside_front") and answers("person_back")
+                                            and refused("inside_back") and refused("inside_back_asked")),
+        "only the front end is answered": (nothing(s.get("direct") or {}) and "ua{sv} 2 0" in s["direct"].get("words", "")
+                                           and "not the portal's front end" in journal),
+        "no id, nothing": nothing(s.get("no_id") or {}) and "not an app id" in journal,
+        "no folder, nothing made": (nothing(s.get("no_folder") or {}) and s.get("no_folder_made") is False
+                                    and "the app has no folder" in journal),
+        "a full disk leaves nothing": (run("full_mount")[0] == 0 and nothing(s.get("full") or {})
+                                       and s.get("full_left") == "filler" and other(s.get("full_freed") or {})),
+        "a full pipe holds nobody up": (same(pipe.get("next") or {}) and pipe.get("flags_kept") is True
+                                        and pipe.get("seconds", 99) < 5
+                                        and "could not be written at once" in journal),
+        "a link is not followed": (nothing(link.get("asked") or {}) and link.get("after") == ["symbolic link", "fg-kept"]
+                                   and "the secret cannot be opened" in link.get("said", "")),
+        "a short file is left": (nothing(short.get("asked") or {}) and short.get("after") == "10"
+                                 and "the secret is damaged" in short.get("said", "")
+                                 and same(s.get("restored_file") or {})),
+        "the same after a kill": again(killed),
+        "the same after a restart": again(restarted),
+        "deleted with the app's data": s.get("deleted_left") is False and other(s.get("reinstalled") or {}),
+        "back with its folder": run("snapshot")[0] == 0 and run("restore")[0] == 0 and same(s.get("restored") or {}),
+        "hardened": (exposure is not None and float(exposure.group(1)) <= 1.0
+                     and re.search(r"NoNewPrivs:\s+1", status) is not None and re.search(r"Seccomp:\s+2", status) is not None
+                     and re.search(r"CapEff:\s+0{16}", status) is not None
+                     and re.search(r"core file size\s+0\s+0", status) is not None),
+        "sees only the apps": sv.get("home") == ["apps"],
+        "no swap": sv.get("swap") == "0",
+        "small at rest": 0 < memory < 3000,
+        "signed out, not started, nothing written": (nothing(signed_out.get("asked") or {}) and bool(signed_out.get("before"))
+                                                     and signed_out.get("before") == signed_out.get("after")
+                                                     and signed_out.get("unit") != "active"
+                                                     and "step NAMESPACE" in signed_out.get("journal", "")),
+        "the same after a start of the machine": (same(after.get("app") or {}) and later.get("n") == 64
+                                                  and later.get("sha") == got("second_app")[1]),
+    }
+
+
+def f23_secrets(b):
+    """F23 (T1536): an app's own secret through the Secret portal. Last in the
+    part, with a start of the machine of its own."""
+    def guest(args, key, timeout):
+        rc, out = b.run(f"python3 /run/ag/fg.py {args} 2>/run/ag/fg.err", timeout=timeout)
+        try:
+            return last_json(out)[key]
+        except (ValueError, KeyError):
+            _, err = b.run("tail -c 3000 /run/ag/fg.err", timeout=60)
+            return {"harness_error": out[-2000:] + "\n" + err}
+
+    s = guest("secrets u1 u2", "secrets", 1500)
+    b.poweroff()
+    b.boot()
+    b.push(FG, "/run/ag/fg.py")
+    signed_out = guest("secrets-signed-out u2", "secrets-signed-out", 600)
+    signed_in = b.ag("prep", "u1", "in")
+    after = guest("secrets-after u1", "secrets-after", 600)
+    f23 = judge_secrets(s, signed_out, after)
+    record("F23", "A sandboxed app has a secret of its own, which no other app gets",
+           "the session starts the portal's front end and the service, and after each start of the front end again the "
+           "portal is offered within 10 s; under the TEST image's ceiling an app asks the Secret portal and gets "
+           "64 bytes, the same again, after the service is killed or restarted and after a start of the machine; another app, and the same app for another "
+           "person, get others. They are in apps/<id>/secret, the person's, 0600, which the app does not see, and it "
+           "cannot call the backend, also when it asks for the name, while the person's program can ask the backend its "
+           "version. The backend answers nobody but the front end. No id, no folder, a full disk, a link or a short file "
+           "in the file's place: nothing is written to the app's pipe and nothing made or changed; a full pipe holds no "
+           "other app up. Deleting the app with its data deletes the secret; its folder put back from a snapshot brings "
+           "it back. With the person signed out the service does not start and nothing is "
+           "written in their folder. The service runs hardened (exposure at most 1.0, no capability, no core file), sees only the apps' folders of the person's, and holds "
+           "under 3 MB of private memory",
+           all(f23.values()), ", ".join(f"{k} {v}" for k, v in f23.items()) + f"; u1 signed in after the start: {signed_in}\n"
+           + json.dumps({"secrets": s, "signed_out": signed_out, "after": after}, indent=1)[:12000])
+
+
 def judge_message_size(m):
     """F24's verdicts, by name, from what flatpak-guest.py message_size() saw."""
     limit = 16 * 1024 * 1024
@@ -2734,6 +2863,7 @@ def part_fp():
            "address, and a job that needs that other source says so and can be cancelled (T1309); a language that is added comes for an app and for its runtime with no new build, "
            "and the next round does nothing (T1250) (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
+    f23_secrets(b)
     b.crashscan("0")
     b.poweroff()
 
@@ -2916,7 +3046,7 @@ TABLE = [
     Part("O", part_o, "O", "O", ids=numbered("O", 30, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F24")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4, 17, 18)) + ("F22", "F23", "F24")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power", "P-power"), "short-2"),
     # Part P's kills (310 s) and Part A (190 s).
