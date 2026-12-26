@@ -101,7 +101,8 @@ def measure(a, tag, size, switches, drawn=True, calls=False):
         sys.exit(f"{tag}: the probe wrote nothing: not the measuring build")
     slow, total = parse(probe_file)
     if total is None:
-        sys.exit(f"{tag}: fewer than 100 passes")
+        print(f"{tag}: NOT MEASURED, fewer than 100 passes", flush=True)
+        return None
     slow = [s for s in slow if int(s["pass"]) > FIRST]
     r = {"tag": tag, "total": total, "slow": slow[1:], "traces": traces}
     r["gaps"] = [int(s["gap"]) for s in r["slow"]]
@@ -193,6 +194,8 @@ def main():
     small, large = "2560x1600", "5120x2880"
 
     base = measure(a, "base", small, {})
+    if base is None:
+        sys.exit("the base run was not measured")
     with open(os.path.join(OUT, "base.log")) as f:
         renderer = next((line.strip() for line in f if "GL Renderer" in line), "GL Renderer: not in the log")
     say(f"commit {a.commit}")
@@ -216,7 +219,13 @@ def main():
     wide = [measure(a, f"large-{tag}", large, env, **how) for tag, env, how in
             [("base", {}, {})] + [s for s in switches if s[0] in ("calls-no-blur", "more-fbo", "more-eglsync", "finish-each-pass", "kept-framebuffers", "kept-uniforms")]]
 
+    skipped = [r for r in runs + wide if r is None]
+    runs, wide = [r for r in runs if r], [r for r in wide if r]
+    if skipped:
+        say(f"NOT MEASURED: {len(skipped)} runs with fewer than 100 passes (named above)")
     for title, group in ((small, runs), (large, wide)):
+        if not group:
+            continue
         runs_table(title, group)
         kinds_table(title, group)
         per_pass(title, group[0])

@@ -54,6 +54,7 @@ export RUNE_CPU_FIRST=off
 echo "== the check"
 cd "$W" && rm -rf check && mkdir check && cd check
 python3 -I "$C/test/calls/check.py" --plain "$W/plain/release" --probed "$W/probed/release" 2>&1 | cut -c1-200 && checked=0 || checked=1
+cp -r "$W/check/out" "$KIT_JOB_FILES/check-out" || true
 echo "== the pack tried here, away from the checkout"
 rm -rf /var/tmp/try && mkdir -p /var/tmp/try && tar -xzf "$KIT_JOB_FILES/calls-$(uname -m).tar.gz" -C /var/tmp/try
 unset XDG_RUNTIME_DIR

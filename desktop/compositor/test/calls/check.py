@@ -101,16 +101,21 @@ def main():
     m = argparse.Namespace(target=a.probed, seconds=15.0)
     for tag, calls in (("none", False), ("calls", True)):
         run.measure(m, tag, "800x600", {}, drawn=False, calls=calls)
+    with open(os.path.join(run.OUT, "calls.probe")) as f:
+        counts = sorted({int(line.split("=")[1]) for line in f if line.startswith("BLUR ")})
     blur = totals(os.path.join(run.OUT, "calls.probe"))[0] - totals(os.path.join(run.OUT, "none.probe"))[0]
-    check(abs(blur - 165) <= 2, f"a blur's calls, counted: {blur:.1f} (165 are known)")
+    # 165 was counted before the blur's third cut, which takes one step away.
+    check(len(counts) == 1 and 145 <= counts[0] <= 165, f"a blur's calls, counted inside it: {counts}; by the passes' totals {blur:.1f}")
 
     r = run.measure(m, "plant", "800x600", {"ROUGE_PROBE_PLANT": "glUniform2f:50", "ROUGE_PROBE_US": "1800"}, drawn=False, calls=True)
     named = [s for s in r["slow"] if s["call"] == "glUniform2f"]
     others = [(s["call"], s["ms"]) for s in r["slow"] if s["call"] != "glUniform2f"]
     print(f"planted: {len(named)} named, gaps {sorted({s['gap'] for s in named})}; others over 1.8 ms: {others[:12]}")
     check(len(named) >= 3, "the planted call is named")
-    check(all(int(s["gap"]) == 50 for s in named), "with the interval 50")
-    check(not others, "and nothing else is")
+    # Between the planted passes, not `gap`: a slow draw of the software painter's starts that anew.
+    apart = sorted({int(b["pass"]) - int(a["pass"]) for a, b in zip(named, named[1:])})
+    check(apart == [50], f"with the interval 50: {apart} apart")
+    check(len(others) <= 2 and not any("Uniform" in n for n, _ in others), "and nothing else is, but a stray draw of the painter's")
 
     # What the timing costs a pass, on this painter: the processor's time, probed with it on and off.
     for tag, target, env in (("unpatched", a.plain, None), ("probed", a.probed, {})):

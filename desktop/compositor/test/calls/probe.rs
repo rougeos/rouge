@@ -325,6 +325,21 @@ fn sums(out: &mut String, by: &BTreeMap<&'static str, Sum>) {
     }
 }
 
+/// The calls recorded in this pass so far.
+pub fn count() -> usize {
+    STATE.with_borrow(|s| s.now.len())
+}
+
+/// The calls since `from` (`count`) were one blur's: written now and then.
+pub fn blur(from: usize) {
+    let Some(out) = &config().out else { return };
+    STATE.with_borrow(|s| {
+        if s.pass % 50 == 0 {
+            let _ = (&*out).write_all(format!("BLUR calls={}\n", s.now.len() - from).as_bytes());
+        }
+    });
+}
+
 /// A pass ends here: what was called since the last end is this pass's.
 pub fn boundary() {
     let c = config();

@@ -49,6 +49,12 @@ change(backend, "card_times::frame_end(renderer, t, wrote.is_some());\n         
        "                    smithay::probe::boundary();\n"
        "                }\n")
 
+blur = os.path.join(compositor, "src", "blur.rs")
+change(blur, "    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;\n",
+       "    let from = smithay::probe::count();\n"
+       "    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;\n"
+       "    smithay::probe::blur(from);\n")
+
 with open(os.path.join(compositor, "Cargo.toml"), "a") as f:
     f.write(f'\n[patch."https://github.com/Smithay/smithay.git"]\nsmithay = {{ path = "{copy}" }}\n')
 print("patched")
