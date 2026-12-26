@@ -69,8 +69,9 @@ app's next start.
 5. know the screen's size in millimeters, resolution, scale and connector? (The make and model say "Unknown".)
 6. choose its own window's cursor, frame and corner shape, and draw at the screen's exact scale?
 
-The answers: (1) asked back, how a paste works on Linux, and goes on as a task of its own; (2) no; (3), (4) and (5) yes;
-(6) yes, a cursor of an app's own as little as possible.
+The answers: (1) asked back, how a paste works on Linux, and answered on 2026-12-26: only right after the person's press
+in the app (T781; the README's "Security notes"); (2) no; (3), (4) and (5) yes; (6) yes, a cursor of an app's own as
+little as possible.
 
 ## 3. Frame times must not tell how long a blur took
 

@@ -221,6 +221,10 @@ export const useStandardFolders = controller(function useStandardFolders(): Stan
 What it does not see: a change in a directory the app may not read, or once the system has no
 watch left to give. What was there at the last read then stays until another change is seen.
 
+On macOS, where all of an app's folder watches share one stream of the system's, a change made
+within about 50 ms before another part of the app starts or ends a folder watch may also be missed,
+until another change is seen.
+
 ### `apps.running`
 
 The apps that run in the person's session, and what each uses now (T788): a list, by id, of

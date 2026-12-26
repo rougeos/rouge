@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 use crate::props::{Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
+use crate::row_keys::{RowKey, RowKeys};
 use crate::styles::ClassList;
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
@@ -85,6 +86,8 @@ pub enum Effect {
     FocusFirst(NodeId, u64),
     /// Answer the ask with the place of what has the focus inside this node.
     FocusPlace(NodeId, u64),
+    /// Answer the ask once the window that draws this node has shown it as it is now.
+    PresentedIn(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -144,12 +147,17 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
+    /// The keys of the nodes this batch has deleted ([`Tree::has_lost`]).
+    lost_keys: HashSet<String>,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
     #[allow(clippy::type_complexity, reason = "one map, named by its comment")]
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
+    /// Per virtual list whose keys were asked for: its version when last worked out, and its rows'
+    /// keys (`row_keys.rs`).
+    row_keys: RefCell<HashMap<NodeId, (u64, RowKeys)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,
     /// What the log has named already ([`Tree::name_unread`]).
@@ -314,12 +322,14 @@ impl Tree {
                 self.effects.push((About::WasIn(root), Effect::InputRemoved(id)));
             }
             self.rows.borrow_mut().remove(&id);
+            self.row_keys.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
             self.commands.remove(&id);
             for c in n.children {
                 self.delete(c, root, gone)
             }
+            self.lost_keys.insert(n.key);
         }
     }
 
@@ -560,6 +570,10 @@ impl Tree {
                 self.ask(id, Effect::FocusPlace(id, ask));
                 Ok(false)
             }
+            Op::PresentedIn { id, ask } => {
+                self.ask(id, Effect::PresentedIn(id, ask));
+                Ok(false)
+            }
             Op::SetValue { name, value } => {
                 self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
@@ -603,6 +617,17 @@ impl Tree {
         self.bump(id);
     }
 
+    /// A new batch of ops starts: what the one before deleted is forgotten.
+    pub fn start_batch(&mut self) {
+        self.lost_keys = HashSet::new();
+    }
+
+    /// Whether this batch deleted what was keyed `key`, and nothing is keyed so now: the focus
+    /// still names it until the next frame, and is on nothing.
+    pub fn has_lost(&self, key: &str) -> bool {
+        self.lost_keys.contains(key) && self.find_key(key).is_none()
+    }
+
     /// The effects queued since the last call, in order, for a program that draws one root.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects).into_iter().map(|(_, effect)| effect).collect()
@@ -624,7 +649,7 @@ impl Tree {
                         self.effects.push((about, effect));
                         continue;
                     }
-                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..)) => Place::Program,
+                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..) | Effect::PresentedIn(..)) => Place::Program,
                     None => continue,
                 },
             };
@@ -746,6 +771,51 @@ impl Tree {
     /// which the app reads and writes as a whole only.
     pub fn takes_insert(&self, id: NodeId) -> bool {
         self.takes_edits(id) && !self.nodes[&id].props.secure
+    }
+
+    /// The keys of virtual list `list`'s rows, as its children are now. Rows that went since they
+    /// were last worked out, and not by way of [`Tree::settle_row_keys`], give their keys up.
+    fn with_row_keys<T>(&self, list: NodeId, read: impl FnOnce(&RowKeys) -> T) -> Option<T> {
+        let n = self.nodes.get(&list)?;
+        let mut all = self.row_keys.borrow_mut();
+        let (ver, keys) = all.entry(list).or_insert_with(|| (u64::MAX, RowKeys::default()));
+        if *ver != n.ver {
+            keys.set(&self.placed(&n.children), n.props.estimate, |_| true);
+            *ver = n.ver;
+        }
+        Some(read(keys))
+    }
+
+    fn placed(&self, children: &[NodeId]) -> Vec<(usize, NodeId)> {
+        children.iter().filter_map(|c| Some((self.nodes.get(c)?.props.index?, *c))).collect()
+    }
+
+    /// The key of row `index` of virtual list `list`.
+    pub fn row_key(&self, list: NodeId, index: usize) -> RowKey {
+        self.with_row_keys(list, |keys| keys.key(index)).unwrap_or((index, 0))
+    }
+
+    /// Changes when, and only when, the key of some row of `list` does.
+    pub fn row_keys_version(&self, list: NodeId) -> u64 {
+        self.with_row_keys(list, RowKeys::version).unwrap_or(0)
+    }
+
+    /// The mounted row of `list` that has the key `key`.
+    pub fn row_with_key(&self, list: NodeId, key: RowKey) -> Option<NodeId> {
+        // Looks only: the id is read from a key's text, which a template list's rows have too.
+        self.row_keys.borrow().get(&list)?.1.child(key)
+    }
+
+    /// After a batch: the keys of every list's rows are worked out again. `is_held(list, child)`
+    /// says whether a row that went holds what must not pass to a later one at its place.
+    pub fn settle_row_keys(&self, is_held: impl Fn(NodeId, NodeId) -> bool) {
+        for (list, (ver, keys)) in self.row_keys.borrow_mut().iter_mut() {
+            let Some(n) = self.nodes.get(list) else { continue };
+            if *ver != n.ver {
+                keys.set(&self.placed(&n.children), n.props.estimate, |child| is_held(*list, child));
+                *ver = n.ver;
+            }
+        }
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.

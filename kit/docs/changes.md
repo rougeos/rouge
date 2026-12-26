@@ -27,13 +27,150 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
-## 2026-12-25
+## 2026-12-26
 
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
-  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. When `watch`'s is
-  missing, keep what you have
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
+  `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
+  answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").
+- **Act, an app of several windows. The `id` that `onLaunch` answers with means the window that has it at that
+  moment** (T1715). If that one closes before it could come forward, none does; until now another window that
+  had taken the `id` came forward for it. A handler that waits for something and finds its window gone returns
+  `false` ([app-structure.md](app-structure.md), "Launches").
+- **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
+  further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
+  change in an app, unless it places something of its own over the first column by numbers.
+- **Act, only where another process opens your app's database. `LiveDb.open` opens it for one process**
+  (T1694). On a full disk the first write ended the whole app; now it throws "database or disk is full" and
+  the app goes on. Another process is refused with "database is locked". What to change:
+  - A database that another process opens too: `LiveDb.open(path, { isShared: true })`.
+  - Nothing else in the app opens the file, not even to read or copy it. `VACUUM INTO` writes a copy.
+  - A check that reads it while the app runs copies the log and the database first.
+  - The rules and the reasons: [app-structure.md](app-structure.md), "The app's database".
+- **Note. A commit of another connection is no longer missed when a write of the app's own comes right after
+  it** (T1699). The queries that read it are run again with that write.
+- **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
+  `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
+  that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
+  focus, and a focus the app moves in that change still wins.
+- **Note. What is brought into view keeps the content's padding in sight** (T1628). `native.reveal`,
+  the keys moving a selection and the focus moving now stop as far from a scroll view's edges as the
+  padding of the view, plus that of the one box that holds its content, so a padded list's first and
+  last rows are no longer flush with the edge. It is one number for every edge: a row in the middle
+  stops that far from the edge too. A view that was made larger or given a margin to get this can
+  drop it.
+
+- **Note. A link that wraps has one focus ring** (T284). The keyboard focus, hover and press rings of a
+  `Link` over several lines are one outline around the lines, with round corners, instead of a ring a line.
+  Where two lines do not overlap sideways, each keeps its own. Nothing to change in an app.
+- **New. A package can keep its canvas entries out of the canvas's own list** (T1654): `"isListedInCanvas": false`
+  in its package.json's `kit` block, for entries that are not there to be browsed (screenshots for the
+  website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
+  preview finds them by title.
+
+- **New. `ProgressBar`** (T804): `<ProgressBar label={t`Copying 3 items`} value={share} />`, with `share` from 0 to
+  1, or `undefined` while the total is not known. The fill moves evenly from each share to the next by itself, so
+  give it the measured share each time you have one, once a second is enough; do not animate or smooth it in the app.
+- **New. The role `progressbar`** (T804): for an element of your own that shows how far something is, with its
+  `range`. Without a range assistive technology is told that the share is not known. `ProgressBar` has it.
+- **New. `linear` on a slide loop** (T804): `loop: { k: "slide", p, to, linear: true }` in a `style` sweeps at one
+  speed; without it the sweep eases in and out, as before.
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
+- **Note. On our desktop an app gets what is copied only right after a press in it** (the owner; T781). A
+  field's Paste is as before: by the keys, from the menu bar and from a context menu. An app that reads what
+  is copied at another time (at its start, as it comes to the front, on a timer) gets it empty, with no
+  error. So read it where a key press or a click is handled. The rule is in the compositor's
+  [README](../../desktop/compositor/README.md), "Security notes".
+- **New. The standard entrance and exit have names, without a blur and with one** (T1596;
+  [motion.md](motion.md), "The standard entrance and exit"). Use them for anything of yours that
+  appears or leaves:
+
+  ```tsx
+  const Popover = tiwi.view`
+    enter-standard
+    exit-standard
+  `;
+
+  const Notice = tiwi.view`
+    enter-standard-blur
+    exit-standard-blur
+  `;
+  ```
+
+  In over 0.25 s from 96% of the size, out over 0.2 s; the blur is by the element's size. The same
+  classes work in `tiwi!`. The movement is the one of `enter-scale exit-scale`, which stay. The
+  library's popover and menus, and the desktop's notices, take the names; nothing moves differently.
+  - Both ways take the same one: with one of the two on `-blur`, both blur.
+  - On an element with a spring of its own (`motion-resize`) they play on that spring. Put the spring
+    on the box around it.
+- **Note. An entrance or an exit put together by hand fails the checks** (T1596), as a curve of its
+  own does: any `enter-*`, `exit-*` or `blur-fade` in an app's style that is not one of the names
+  above. No app has one today. A design that needs one is listed with its reason in
+  `packages/components/test/motion-one-offs.test.mjs`.
+- **New. `Dialog` has a second choice** (T1664): `alternate={{ label, isDisabled, onPress }}`, the type
+  `DialogAlternate`. It stands at the left end of the buttons, or on a line of its own above Cancel and the
+  default when the row is too narrow. Keep its label short, about what fits on one line in German: a longer one
+  is cut. Pass `undefined` where there is no such choice. For two answers to one
+  question ("Open Once" and "Always Open") in place of a checkbox; there is no fourth button. A dialog
+  without it looks and behaves as before.
+- **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
+  app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
+  `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
+  is not there, or no square SVG, is now refused there too, with the file's name. An app with no `kit.icon`
+  gets three files, as before.
+  - **For one of our own apps** the drawing is a copy of `kit/design/app-icons/<id>.svg`, where it is changed; a
+    test fails while the two differ. Files has its own now, in place of the template's placeholder.
+- **Note.** On Linux, an app whose window is in front now asks for a fast core for its drawing and
+  JavaScript threads, and gives it back when it is not ([threads.md](threads.md), "A fast core";
+  T1586). Nothing to change in an app.
+- **New: `Section` and `SectionRow`**, the titled group of rows that Settings' Storage page draws
+  (T1589). Use them for settings and forms in place of a group of your own:
+
+  ```tsx
+  <Section title={t`Network`} note={t`Known networks are joined by themselves.`}>
+    <SectionRow label={t`Wi-Fi`} isLabelOfControl>
+      <Switch label={t`Wi-Fi`} isChecked={isOn} onChange={setIsOn} size="small" />
+    </SectionRow>
+    <SectionRow label={t`Address`} value={address} />
+    <SectionRow label={t`Show All`} spokenLabel={t`Show All Networks`} onPress={showAll} />
+  </Section>
+  ```
+
+  `isLabelOfControl` says that the control has the row's label as its name, so that it is read once.
+  A component of yours that returns several rows returns them in `<SectionRows>`, or they have no
+  lines between them. Leave an absent row out where the section is written, not inside a component.
+  `Pressable` also has a `description` and, for previews, `forceState`.
+- **Note. A `List` and a `Table` draw their selection in the accent while they have the keyboard focus**
+  (T642), and in gray without it: `look="accent"` is now their default, where it was `"fill"`. The accent
+  says where the keyboard is, as the focus ring does on other controls, so a selected row draws no ring of
+  its own. A `look` an app names stays as it is, and a `Sidebar` keeps its gray. An app that named
+  `"accent"` may drop it.
+- **Note. A picture in a table's row has a small corner and a thin line at its own shape** (T642). The
+  column's `pictureLook`, which was there only to compare, is gone.
+- **New. The speaker for a volume: `volumeLevel(level, isMuted)`** of `@rouge-kit/icons` (T619), the level
+  from 0 to 1: crossed out when muted or silent, one wave, two waves, as the desktop's overlay shows it.
+  `volume1` and `volumeX` have filled twins now, so all three can be drawn with `isFilled`.
+
+## 2026-12-25
+
+- **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
+  (T1576). Scrolling renders only the rows that come in, and a tall window no longer waits for rows or
+  asks without end. An app that changes what a row shows without a new item or a new `renderRow`
+  (an item changed in place, a value read from outside React) now sees the old row: give a new item,
+  or make `renderRow` with what it reads (`useCallback` with those values). Keep `renderRow` the same
+  function otherwise, so that a render of the list's parent does not render every row
+  ([lists.md](lists.md)).
 - **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
   writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
   a start and has to know that the listing was right. For generated folders only. How to read it:

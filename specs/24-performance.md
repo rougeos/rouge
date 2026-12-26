@@ -462,7 +462,7 @@ Read from `main`'s product image (base run 49601279447: the composefs dump of th
 | `cups.service`, `cups.socket`, `cups.path` | cups | Print server | 30 ms | unsure: printing is a desktop feature; how it is offered is not decided |
 | `cups-lpd.socket` | cups | Legacy LPD print server, listening on TCP port 515 | 10 ms | not needed: a desktop does not serve printers to the network; enabled by preset-all |
 | `pcscd.socket` | pcsc-lite | Smart-card daemon on demand | 30 ms | unsure: smart cards |
-| `udisks2.service` | udisks | Disks and removable media | 218 ms | needed (could start on demand over D-Bus) |
+| `udisks2.service` | udisks | Disks and removable media | 218 ms | needed; since T322 the system bus starts it when a program first asks (S1 checks it with a USB disk) |
 | `upower.service` | upower | Battery and power | 220 ms | needed (as udisks) |
 | `rtkit-daemon.service` | rtkit | Real-time priority for PipeWire | 136 ms | needed (could start on demand over D-Bus) |
 | `seatd.service` | libseat, enabled by fdsdk's `vm/config/seatd` | Seat manager for compositors | – | removed from the product image (T140, section 12.10): logind is the only seat manager |

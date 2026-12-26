@@ -27,6 +27,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `peer/` | The crate `rouge-peer`: who is on the other end of a service's socket ([docs/service.md](docs/service.md)). |
 | `patches/<name>/` | Changes we carry on someone else's source that no one element's `files/` folder holds (Flatpak's); listed in [docs/upstream.md](docs/upstream.md). |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
+| `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
 | `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
@@ -56,6 +57,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
 | [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
+| [computer-answers.md](docs/computer-answers.md) | The computer's own language, keyboard, time zone and name: where they are kept, how to set them, which are answered, and what the image can offer (T863). |
 | [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, and who may change them (T899). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
@@ -83,6 +85,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `dev-publish` | Publishes the TEST/dev image `ghcr.io/rougeos/rouge-dev` and its installer disks (`push`, `pull`, `index`, `release`, `prune`, `check-size`, `self-test`; D189, task T214). It writes to ghcr.io and the Release only from a run of `main`. |
 | `disk-sampler` | Records peak disk use, and the least memory available, while a job runs (`start`, `stop`). |
 | `export-image` | Checks an image element out of BuildStream as an OCI archive (`TARGET` chooses the image; default `oci/image.bst`). |
+| `workflow-step-length` | The longest step script of each workflow, failing above GitHub's 21,000 characters; run before a push that changes one (`self-test`). |
 | `flatpak-ceiling-lint` | The lint of an image's Flatpak ceiling, for a TEST or a product image, with a `self-test` ([docs/flatpak-ceiling.md](docs/flatpak-ceiling.md), task T277). |
 | `app-publish` | Signs built apps into the published repository and copies it to a folder in the order clients need ([docs/app-delivery.md](docs/app-delivery.md), task T245). |
 | `gh-cache` | Housekeeping of GitHub's Actions cache: `usage`; `check` that a save was not refused; `prune` the older entries of a family; `sweep` the entries of merged and deleted branches (task T084). |
@@ -181,7 +184,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `integrity.py` | `integrity.yml` | [21](../specs/21-boot-integrity.md), [08](../specs/08-base-build.md), [22](../specs/22-sleep-and-power.md), [24](../specs/24-performance.md), [28](../specs/28-hardware-profiles.md), [32](../specs/32-guarantees-base-system.md), [34](../specs/34-session.md) |
 | `accounts.py` (with `accounts-guest.py` inside the VM) | `accounts.yml` | [26](../specs/26-account-service.md) 12, 13; [04](../specs/04-state-model.md) 14.1; [03](../specs/03-app-model.md) (Flatpak) |
 | `test_harness.py`, `test_request_times.py`, `test_person_times.py` | `accounts.yml`, step "Harness rules" | [26](../specs/26-account-service.md) 12 |
-| `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_variant_check.py`, `test_node_modules.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
+| `test_kargs.py`, `test_machine_id.py`, `test_machine_secret.py`, `test_computer.py`, `test_variant_check.py`, `test_node_modules.py` | `base.yml`, the lint job | unit tests of tools and of files the image installs |
 | `updates.py` | `updates.yml` | [29](../specs/29-image-layers.md) 13.4, 14; [08](../specs/08-base-build.md) 10.1; [docs/install.md](docs/install.md) |
 | `dev-start.py` | `dev.yml`, `dev start` (aarch64) | D189, T214: the arm64 installer disk starts to a login |
 | (shell in the workflow) | `base.yml`, the lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 |

@@ -17,10 +17,6 @@ use crate::icons;
 use crate::paint::{self, color};
 use crate::view::Host;
 
-/// The horizontal room a link's ring or background takes beyond its glyphs, in points (the
-/// renderer's own default for a link).
-const LINK_PAD: f32 = 2.0;
-
 /// Builds paragraph `id`, whose own text look is `look` and font `font`.
 pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: Env) -> El {
     let (tree, overrides) = (h.tree(), h.overrides());
@@ -48,11 +44,10 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             styles.push(st);
         }
     }
-    // A preview's forced keyboard focus: the link's ring drawn always, over a clear background
-    // (the renderer draws a range's ring inside its background).
+    // A preview's forced keyboard focus: the link's ring drawn always.
     let mut forced: Vec<(usize, usize, rune::Color, f32)> = Vec::new();
-    let mut spans = spans;
     let mut links: HashMap<String, NodeId> = HashMap::new();
+    let mut is_ringed = false;
     for l in p.presses.iter().filter(|l| !l.disabled && !l.range.is_empty()) {
         let mut link = Link::new(l.range.clone(), l.key.clone()).role(role(l.role));
         if let Some(label) = &l.label {
@@ -71,17 +66,19 @@ pub fn element(h: &Host, id: NodeId, look: &Inherited, font: &TextStyle, env: En
             None => LinkPaint::new().bg(rune::Color::TRANSPARENT),
         };
         link = link.focused(focused);
+        is_ringed |= l.ring.is_some() || l.forced_ring.is_some();
         if let Some(r) = &l.forced_ring {
             forced.push((l.range.start, l.range.end, paint::cv(&r.2, dark), r.0));
-            let mut s = Span::new(l.range.start, l.range.end);
-            s.bg = Some(rune::Color::TRANSPARENT);
-            s.bg_pad = LINK_PAD;
-            spans.push(s);
         }
         links.insert(l.key.clone(), l.node);
         e = e.link(link);
     }
     e = e.spans(spans);
+    // A link that wraps has one ring around its lines, not one a line (T284). Only a paragraph
+    // with a ringed link asks: no other text does anything more.
+    if is_ringed {
+        e = e.ring_one_shape();
+    }
     if !styles.is_empty() {
         e = e.span_styles(styles);
     }

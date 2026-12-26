@@ -1,9 +1,10 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APPS, KIT } from "../node/create.mjs";
 import { opensReadOnly, serviceFiles, systemdEscape, unitName, writeServiceFiles } from "../node/service-files.mjs";
 import { endedWell } from "../node/did-not-start.mjs";
 
@@ -143,6 +144,58 @@ test("a field that is none of the declaration's is refused, as a package refuses
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("an app's icon is written where a desktop looks for it, and its entry names it; an app with none has neither (T869)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kit-files-"));
+  const made = (out, icon, drawing) => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "notes", kit: { id: "com.rougeos.Notes", name: "Notes", icon } }));
+    rmSync(join(dir, "art"), { recursive: true, force: true });
+    mkdirSync(join(dir, "art"));
+    if (drawing !== undefined) writeFileSync(join(dir, "art", "notes.svg"), drawing);
+    return writeServiceFiles(dir, join(dir, out), { installed: "/usr/lib/rouge/apps/notes" });
+  };
+  const entry = "applications/com.rougeos.Notes.desktop";
+  const at = "icons/hicolor/scalable/apps/com.rougeos.Notes.svg";
+  const square = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><!-- é --></svg>\r\n';
+  try {
+    const plain = made("plain");
+    assert.equal(plain.length, 3);
+    assert.doesNotMatch(readFileSync(join(dir, "plain", entry), "utf8"), /^Icon=/m);
+    assert.ok(!existsSync(join(dir, "plain", "icons")));
+
+    assert.deepEqual(made("drawn", "art/notes.svg", square), [...plain, at]);
+    assert.equal(readFileSync(join(dir, "drawn", at), "utf8"), square);
+    // The entry names it by the app's id, and nothing else in the three files is another.
+    assert.equal(readFileSync(join(dir, "drawn", entry), "utf8").replace("Name=Notes\nIcon=com.rougeos.Notes\n", "Name=Notes\n"), readFileSync(join(dir, "plain", entry), "utf8"));
+    for (const path of plain.slice(1)) assert.deepEqual(readFileSync(join(dir, "drawn", path)), readFileSync(join(dir, "plain", path)), path);
+
+    for (const [drawing, why] of [
+      [undefined, /kit\.icon: art\/notes\.svg is not there$/],
+      ["<html></html>", /kit\.icon: art\/notes\.svg is not an SVG drawing$/],
+      ['<svg viewBox="0 0 8 9"></svg>', /kit\.icon: art\/notes\.svg is not square/],
+    ]) {
+      assert.throws(() => made("refused", "art/notes.svg", drawing), why);
+      assert.ok(!existsSync(join(dir, "refused")), String(why));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("each of our apps has the drawing of its icon that kit/design/app-icons holds (T224)", () => {
+  // The set is where an icon is drawn and judged beside the others. An app needs the file in its own
+  // folder, so it has a copy: this is what keeps the two the same.
+  const compared = [];
+  for (const folder of readdirSync(APPS)) {
+    const file = join(APPS, folder, "package.json");
+    const { id, icon } = (existsSync(file) && JSON.parse(readFileSync(file, "utf8")).kit) || {};
+    const drawn = join(KIT, "design", "app-icons", `${id}.svg`);
+    if (!icon || !existsSync(drawn)) continue;
+    compared.push(id);
+    assert.ok(readFileSync(join(APPS, folder, icon)).equals(readFileSync(drawn)), `apps/${folder}/${icon} is not kit/design/app-icons/${id}.svg: change the drawing there, and copy it over the app's`);
+  }
+  assert.ok(compared.includes("com.rougeos.Files"), String(compared));
 });
 
 test("the links an app takes are in its desktop entry's MimeType, and its Exec takes addresses (T646, T1315)", () => {

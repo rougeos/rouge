@@ -224,6 +224,53 @@ def versions_shown(v):
     return tuple(None if x == "None" else x for x in m[-1]) if m else ("(not read)", "(not read)")
 
 
+# What a person reads of the running version: the boot entries, os-release and
+# the updater's first line (task T568).
+NAMED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries/*.conf; do echo \"ENTRY $(basename \"$f\")\"; "
+             "cat \"$f\"; done; echo RELEASE; cat /usr/lib/os-release; echo STATUS; "
+             "rouge-update status 2>&1 | grep '^Runs:'; echo NAMED-END")
+
+
+def one_version(out, digest, want):
+    """What is wrong in NAMED_CMD's output when the version that runs (composefs
+    digest DIGEST) is WANT: the boot entry that starts it names WANT in its
+    title, version and file name, `rouge-update status` shows it, and
+    os-release names no version at all. An empty list when all holds."""
+    out = out.replace("\r", "")
+    entries, _, rest = out.partition("\nRELEASE\n")
+    release, _, status = rest.partition("\nSTATUS\n")
+    wrong = []
+    mine = [(n, t) for n, t in re.findall(r"^ENTRY (\S+)\n(.*?)(?=^ENTRY |\Z)", entries + "\n", re.M | re.S)
+            if digest and digest in t]
+    if len(mine) != 1:
+        wrong.append(f"{len(mine)} boot entries start what runs")
+    for name, text in mine:
+        title = re.search(r"^title (.*?)\s*$", text, re.M)
+        ver = re.search(r"^version (\S+)", text, re.M)
+        if not (title and title[1].endswith(f") {want}")):
+            wrong.append(f"the entry's title is {title[1] if title else 'missing'}")
+        if not (ver and ver[1] == want):
+            wrong.append(f"the entry's version is {ver[1] if ver else 'missing'}")
+        if f"-{want}-" not in name:
+            wrong.append(f"the entry's file name is {name}")
+    if re.search(r"^VERSION(_ID)?=", release, re.M):
+        wrong.append("os-release has a version")
+    if not re.search(r'^PRETTY_NAME="Rouge \([^"]*\)"$', release, re.M):
+        wrong.append("os-release's PRETTY_NAME is not the name and variant alone")
+    if not re.search(rf"^Runs: +{re.escape(want)} \(", status, re.M):
+        wrong.append("rouge-update status does not show it as running")
+    return wrong
+
+
+def named(v, want, ev):
+    """one_version on the running machine; its evidence into EV."""
+    digest = booted_digest(v)
+    _, out = v.run(NAMED_CMD)
+    wrong = one_version(out.split("NAMED-END")[0], digest, want)
+    ev.append(f"--- the version a person reads ({want}): {'; '.join(wrong) or 'one and the same'}\n{out}")
+    return not wrong
+
+
 def verity_in(out):
     """The composefs digest printed by a console command: the last run of 64
     to 128 hex digits in its output. The serial console can put a prompt
@@ -526,8 +573,22 @@ def dev_machine(tid):
     return Machine(tid, overlay(tid), extra_args=smbios)
 
 
-def space(v):
-    """The account service's numbers (rouge-accounts space), or {}."""
+def space(v, wait=60):
+    """The account service's numbers (rouge-accounts space), or {}. Asked
+    again while a folder is busy (it has no numbers then), for `wait` seconds,
+    then an error."""
+    end = time.time() + wait
+    while True:
+        sp = space_once(v)
+        busy = [n for n, f in (sp.get("open") or {}).items() if f.get("busy")]
+        if not busy:
+            return sp
+        if time.time() > end:
+            raise RuntimeError(f"the folder of {busy} is still busy after {wait} s")
+        time.sleep(1)
+
+
+def space_once(v):
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
         # On the console, the shell's prompt can stand before the answer.
@@ -677,6 +738,7 @@ def t_room_update(tag):
         want_a, want_t = label_of("a"), label_of(tag)
         ev.append(f"bootc status: runs version {shown0[0]}, staged {shown0[1]} (A's label: {want_a})")
         versions_ok = shown0 == (want_a, None)
+        versions_ok &= named(v, want_a, ev)
         # A later version with A's files (a2: A's layers under another
         # config, another version): bootc refuses to stage it, so
         # rouge-update says there is nothing to update, asks no room and
@@ -719,7 +781,8 @@ def t_room_update(tag):
         # update writes, unless the partition is below its reserve.
         chased = [(dev_of(x)["fs_size"], x.get("partition_free")) for x in helds[1:]
                   if dev_of(x)["fs_size"] < during[0] and (x.get("partition_free") or 0) >= (x.get("reserve") or 0)]
-        last = samples[-1] if samples else {}
+        # Asked anew: a sample may have found the folder busy.
+        last = space(v)
         staged = staged_image(v)
         ev.append(f"--- rouge-update --to {tag} ({secs:.0f} s):\n{up}")
         ev.append(f"dev's folder while the room was held: {during} ({len(during)} samples of {len(samples)}); "
@@ -745,7 +808,7 @@ def t_room_update(tag):
                 v.login(60)
                 booted = image_digest(v)
                 shown2 = versions_shown(v)
-                versions_ok &= shown2 == (want_t, None)
+                versions_ok &= shown2 == (want_t, None) and named(v, want_t, ev)
                 ev.append(f"bootc status after the restart: runs version {shown2[0]}, staged {shown2[1]}")
             ev.append(f"after the restart: runs {booted}")
         # F1: nothing new (it runs what it follows): no room asked, nothing taken.
@@ -776,7 +839,9 @@ def t_room_update(tag):
            "was smaller and was not shrunk again while the partition stayed above its reserve (F2), and 15 s after the "
            "command ended nothing is held and the folder has grown again; then, with nothing new, `rouge-update` exits 0 "
            "saying so, asks no room and leaves the folder's size as it was (F1). Versions (T325): bootc's status shows "
-           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; a later "
+           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; the boot "
+           "entry of what runs names the same version in its title, version and file name, before and after the update, "
+           "and os-release names none (T568); a later "
            "version with the files of the one that runs (a2, when the layout has it) is not staged: exit 0, nothing to "
            "update, no room asked",
            "pass" if ok else "fail", "\n".join(ev), **extra)
@@ -793,7 +858,7 @@ def t_room_full(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp).get("free", 0)
+        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp)["free"]
         need = needed(tag)
         # Files that leave the folder 256 MiB less free than the room needs.
         keep = need - pfree + headroom(psize) - (256 << 20)
@@ -886,7 +951,7 @@ def t_room_cut(tag):
         ok &= signed_in(v, ev)
         v.run(INSECURE)
         sp = space(v)
-        dfree = dev_of(sp).get("free", 0)
+        dfree = dev_of(sp)["free"]
         # 1 GiB of data at the top of the folder: a file allocated over all
         # but 1.2 GiB of its free space takes the lower chunks, the data is
         # written above it, then the first file is deleted. The take-back
@@ -1778,6 +1843,64 @@ def t_cut_c(n, rnd):
            "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_cut_d(n, rnd):
+    """Resets from inside within a second of `rouge-update` renaming the
+    staged entry to count it (the command's last second), then a start with a
+    staged entry that cannot be read."""
+    tid = "P-d"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    removed = "journalctl -b -o cat --no-pager -u rouge-boot-fallback.service | grep -c 'what was staged is removed'"
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        v.run("sysctl -q kernel.sysrq=1", check=True)
+        for i in range(1, n + 1):
+            v.run(INSECURE)
+            v.run("ls /boot >/dev/null; rm -rf /boot/loader/entries.staged; sync")
+            delay = rnd.uniform(0.0, 1.0)
+            mk = v.mark()
+            v.send(f"\n(rouge-update --to {REGISTRY}/rouge-test:ours >/dev/null 2>&1 &); "
+                   f"until ls /boot/loader/entries.staged/*+3.conf >/dev/null 2>&1; do sleep 0.02; done; "
+                   f"sleep {delay:.2f}; echo b > /proc/sysrq-trigger\n")
+            person_times.cut(v, "P-d: a reset as the staged entry is counted")
+            v2, note = started(m, v, since=mk, timeout=1800)
+            if v2 is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the rename: {note}")
+                ok = False
+                break
+            v.run("sysctl -q kernel.sysrq=1", check=True)
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            _, out = v.run(removed)
+            good = works and whole and booted_digest(v) == a and out.split()[-1] == "0"
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the rename: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: "
+                      f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}; removed at start: {out.split()[-1]}")
+        if ok:
+            v.run("for f in /boot/loader/entries.staged/*.conf; do : > \"$f\"; break; done; sync", check=True)
+            ok = restart(v, ev, "with an empty staged entry")
+            works, err = bootc_ok(v)
+            left = staged_left(v)
+            good = ok and works and not left
+            ok &= good
+            ev.append(f"a start with an empty staged entry: {'ok' if good else 'FAIL'}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; staged entries left: {left or 'none'}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut as `rouge-update` counts what it staged ({n} cuts), then a staged entry that cannot be read",
+           "Each time the machine starts on the image it ran, `bootc status` works and the staged entries are whole, "
+           "with nothing for the start to remove; a start with an empty staged entry removes it, and `bootc status` "
+           "works", "pass" if ok else "fail", "\n".join(ev))
+
+
 # -- rouge-install (task T214) --------------------------------------------------
 
 def file_hash(path):
@@ -2547,8 +2670,8 @@ def main():
                     help="B7: versions in order (task T265, stage B), after B6 on its machine (needs --back); four tags "
                          "whose images carry versions, OLDER's older than X's, NEWER's later, NAMED's older than NEWER's "
                          "with files not on the disk then")
-    ap.add_argument("--cuts", default="", metavar="A,B,C",
-                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+    ap.add_argument("--cuts", default="", metavar="A,B,C,D",
+                    help="P: power cuts after switch, rollback, in the finalize and as rouge-update counts (A to D cuts; T270). "
                          "Needs the tag ours in the layout")
     ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     ap.add_argument("--trial", default="", choices=["", "good", "panic", "never"],
@@ -2580,13 +2703,13 @@ def main():
         if A.install:
             t_install()
         if A.cuts:
-            na, nb, nc = (int(x) for x in A.cuts.split(","))
+            na, nb, nc, nd = (int(x) for x in A.cuts.split(","))
             seed = A.seed if A.seed is not None else int(time.time())
             print(f"cuts: seed {seed}", flush=True)
             import random
             rnd = random.Random(seed)
             for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
-                             ("P-a", lambda: t_cut_a(na, rnd))):
+                             ("P-a", lambda: t_cut_a(na, rnd)), ("P-d", lambda: t_cut_d(nd, rnd))):
                 t0 = time.time()
                 fn()
                 RESULTS[-1]["seconds"] = round(time.time() - t0)

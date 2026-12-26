@@ -5,10 +5,9 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T22:25Z
-blocked: waiting for the owner's answer
+updated: 2026-12-26T10:15Z
 waiting: the owner
-preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
+preview: canvas kit/t338-compare: Desktop: now playing as the track changes
 ---
 
 ## Goal
@@ -33,11 +32,22 @@ Open Preview shows both: today's above, the repaired one below. Next Track moves
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T10:14Z wrote: I gave more feedback.
+
 ## Thread
 
 - 2026-12-23T20:45Z agent, iteration 1: now playing in the black bar, today and repaired: the old title as the track changes
   - press Next Track, which goes on in both at once, and watch the old title as it fades. Today it first jumps 7 to 18 points to the side; repaired, it fades where it stands. The repaired one is a stand-in on today's renderer; at rest the two are the same
   - your turn: may the old title fade where it stands, or keep today's jump?
+- 2026-12-26T10:13Z owner: This is still not good. The width of the element should animate. Right now the other elements around it jump, which is not what we want.
+  - I thought we had fixed this already.
+- 2026-12-26T10:14Z agent, state: working on it: you had settled this for the bar with the overlays (22 December), and I showed you the older item, which never got it. The same entry gets the width that animates
+- 2026-12-26T10:15Z agent, iteration 2: the item's width now moves as the track changes
+  - You had settled this on 22 December, for the bar with the overlays. The older now playing screens never got it, and I built my comparison on one of those. That was my mistake.
+  - press Next Track: the artwork, the artist and the bars move to their new places while the title and the artist cross-fade. I read every frame of four changes: nothing jumps, each part takes about 0.3 to 0.45 seconds
+  - your turn: is this right? If so, it becomes the only way the item changes, on every now playing screen
 
 ## Done when
 
@@ -86,3 +96,14 @@ Lean: 1
 - 2026-12-23T22:25Z The repair is green on both architectures: run 51440140755, head 824601369, every arm64 and x86_64 job. macOS ran in it too and is green. leaving-place is 10 of 10 on each.
   - The lock screen without its fixed width: 30 off-screen pictures of its 15 entries, the same byte for byte as with it, on today's renderer. So nothing changes at rest; the fade is what the renderer's patch holds.
   - It is ready but for two things: the owner's answer on the old title, and the pin that has the patch.
+- 2026-12-26T10:14Z answered: I gave more feedback.
+- 2026-12-26T10:14Z The owner in the thread, 2026-12-26T10:13Z:
+  - "This is still not good. The width of the element should animate. Right now the other elements around it jump, which is not what we want."
+  - "I thought we had fixed this already."
+  - So the item's width moves to the new title's width, and what stands beside it in the bar moves with it. The question I asked is not answered with a yes: nothing lands. I look first at whether main animates this width somewhere already.
+- 2026-12-26T10:15Z preview: canvas kit/t338-compare: Desktop: now playing as the track changes
+- 2026-12-26T10:15Z Iteration 2 is posted (kit/t338-compare, 49aecc568, for the owner's look; it is not to land as it is).
+  - What was wrong: the owner settled this change of width in T194 on 2026-12-22, and only the bar with the overlays has it (NowPlayingTextChangeContext, `separate`). The older now playing entries still take a new width at once, and my comparison was built on one of them.
+  - The entry now draws the plain item with the settled change. The stand-in and the item of before are gone from it.
+  - Every frame of four track changes read off-screen, on the module main made: the item, the title, the artist and the bars move over 250 to 445 ms. The largest step between two frames is 6.0 points of a 38.1 point change; before, the whole change came in one frame.
+  - If the owner says yes: this becomes the only way the item changes on every now playing screen, with a check of it. The framework's repair (kit/t338-leaving-place) is a matter of its own and waits; no now playing screen would then show what it changes.

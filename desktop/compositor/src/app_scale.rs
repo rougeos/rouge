@@ -562,7 +562,7 @@ impl Comp {
         if !data.raised.has(toolkit) {
             return;
         }
-        data.factor.set(SCALED, self.draw_scale());
+        data.factor.set(SCALED, self.draw_scale(self.main_screen()));
         for surface in waiting.iter().filter(|s| s.is_alive()) {
             self.tell_scale_tree(surface, self.scale_for(surface));
         }
@@ -571,10 +571,9 @@ impl Comp {
     /// Every client's factor at the scale drawn at now, before any surface
     /// is told it (scale.rs).
     pub fn refresh_factors(&self) {
-        let scale = self.draw_scale();
         for w in self.space.elements().chain(self.unmapped.iter()) {
             if let Some(d) = w.toplevel().and_then(|t| t.wl_surface().client()).as_ref().and_then(|c| c.get_data::<ClientState>()) {
-                d.factor.refresh(scale);
+                d.factor.refresh(self.draw_scale(self.window_screen(w)));
             }
         }
     }

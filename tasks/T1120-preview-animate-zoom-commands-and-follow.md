@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T03:22Z
-blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
+updated: 2026-12-26T13:31Z
+blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.
 parent: T643
 ---
 
@@ -72,3 +72,28 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-24T01:10Z blocked: Awaiting motion feedback in T643 before checking the full reader on both Linux targets.
 - 2026-12-24T03:22Z Kit T1146 reproduced the missing first picture separately. Its hosted macOS comparison saw three blank first shots in 150 without the change and none in 150 with it. The comparison used Kit’s image examples.
   - The T643 preview still points to d796f537a. A physical pinch and end-to-end drawing with the repaired module remain open.
+- 2026-12-26T11:57Z unblocked
+- 2026-12-26T11:57Z Reopened for the December 26 feedback in T643. I am comparing the registered motion sample with current Kit and tracing first-party menu and shortcut wiring. No interactive verification before approval.
+- 2026-12-26T12:00Z The registered motion example uses Kit d434b46a3. The local T1118 branch matches it and main does not yet contain ZoomView.
+  - ZoomView changes the scroll extent at the start of a command or the end of a pinch. Only the picture animates. Preview already has four localized zoom commands and shortcuts but supplies no View menu.
+- 2026-12-26T12:05Z Existing 1× and 2× drawings put the small picture and Fit in the right place at rest. Three saved Kit transitions reset the offset while the picture was still 1287 points wide in a 648 point viewport. All three ended correctly.
+  - A forced return tagged as a pan can move an already fitted axis. For Headland, an offset of 960 returning to zero can shift the 904 point picture fully to the right. The exact input sequence still needs Kit’s trace.
+  - Reuse the four existing commands in one localized View menu. A visible Kit menu is needed because the desktop bar currently shows only the app name. Sent the coordinator the source references and smallest example. No new input or design verification.
+- 2026-12-26T12:05Z blocked: Waiting for the shared ZoomView centering and scrollbar follow-up in Kit and coordinator review of the View menu plan before changing the motion sample.
+- 2026-12-26T12:45Z unblocked: Kit reproduced both motion faults and confirmed CommandMenuBar for the sample.
+- 2026-12-26T12:45Z started: Add View to the four motion samples on a separate branch, reusing the current commands and shortcuts. Keep the registered preview in place.
+- 2026-12-26T12:47Z The new branch starts at Kit e798fc9e3. Its canvas matches main and it contains both shared motion corrections. The local native module is still for the earlier d434b46a3.
+  - I will draw the menu with that earlier Kit build in isolation until a matching module is available. Those drawings cannot show that the motion is fixed.
+- 2026-12-26T12:50Z Preview type checking passed on e798fc9e3. The four examples drew at 1× and 2× in light and dark on the previous native build. View sits beside the zoom controls, preserving the document area.
+  - An open menu hides the gallery advance control. Preparing an isolated drawing of that state. The matching native module still needs to come from Kit.
+- 2026-12-26T12:53Z The local signed sample is 18b400313 on kit/t643-view-menu. Two files differ from the previous sample. The keymap and toolbar handlers stay shared, including Mod+0 for Zoom to Fit.
+  - The four drawings and two private open-menu states use the earlier native module. The first light 2× PDF picture was blank twice. The page appeared after 0.6 s in a separate offscreen capture.
+  - Kit T337 reserves the shortcut space for the checkmark. No change to Kit or production. Shared motion, actual menu actions and physical input remain unverified.
+- 2026-12-26T12:53Z blocked: Awaiting the matching Kit T1118 Mac module for e798fc9e3 and coordinator review before changing the registered T643 sample.
+- 2026-12-26T13:03Z The first Mac motion run 51950508534 uncovered a regression at the edge. With the scroll position 46 points beyond the edge, the picture moved only about 7. Kit withdrew e798fc9e3 before distributing a module. A replacement at 6b1856a6b is under test. Fit and 50% during an actual glide remain unverified on the Mac.
+- 2026-12-26T13:03Z blocked: Awaiting the corrected T1118 motion module after Kit’s edge regression check. The existing T643 preview stays in place.
+- 2026-12-26T13:28Z Kit’s corrected 6b1856a6b passed the arm64 Linux trial 51951555889 and Mac trial 51953372430. Kit measured at most half a point of drift on Fit and 50% during a glide. A physical pinch and one-axis-only pictures on Mac remain untried.
+  - Signed local draft ce63b82ac uses precisely that Kit tree and the previously reviewed View menu. No matching canvas module was available at 13:28 UTC.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The new module’s input stamp matched ce63b82ac. Scoped types passed. Redrew the four entries at 1× and 2× in both appearances and checked the compact and wide menus, centered postcard, lighthouse and PDF. The Mac trial did not simulate a pinch or a document that scrolls on just one axis.
+- 2026-12-26T13:31Z blocked: Waiting on T643 iteration 7 for the physical trackpad comparison and on T1118 for the shared control.

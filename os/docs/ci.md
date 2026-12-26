@@ -44,7 +44,7 @@ Words add up: `[updates] [accounts]` runs both. With no word, everything runs, s
 
 One job runs whatever the words say, and says a fault in the run's first minute: `lint (sources)`. It has every check that needs no image: the service units and users as the repository holds them ([service.md](service.md), "What the build checks"), the lists every element must be in (`os/tools/own-elements check`), and the tools' own tests. All but the first are written once in `base.yml` and run again in the lint job after the images.
 
-The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give.
+The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) and writes a table to the run's summary: each job, whether it runs, and why (`skipped: the head commit names [integrity] only`). A selective run also says so in a notice. Before pushing, `os/tools/ci-plan show refs/heads/base/<name> push "<message>"` prints the plan a message would give. After a change to a workflow, run `os/tools/workflow-step-length` too: GitHub starts no run for a workflow with a step script over 21,000 characters.
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
@@ -172,7 +172,7 @@ The job `plan` computes the version of the run's commit, `1.<its committer date 
 
 Who uses it:
 
-- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it; the same version goes into the signed boot image's `os-release` (`VERSION_ID`, which titles the boot entry). The images the tests seal for themselves are unversioned, except the update tests' parts MS and R (made-up versions, checked by R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
 - The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
@@ -187,7 +187,7 @@ A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only w
 - The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
 - To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
 
-## Versions that may not be skipped (task T1489; proposed)
+## Versions that may not be skipped (D417)
 
 For whoever publishes a version. A computer that was off for months goes from an old version straight to the newest. Where that cannot work, the version in between is listed in `os/files/update/steps`, and every older computer installs it first, then the newest, by itself.
 
@@ -200,9 +200,11 @@ For whoever publishes a version. A computer that was off for months goes from an
 
 **The rules.**
 
-- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted.
+- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted. Every version that a listed one lists itself must be listed too: it is installed by its number alone, and the updater refuses one that needs more first. So the replacement has to be a version that does not list the one it replaces, which today means one published before that one was listed.
 - None is listed while a supported version does not know the list (one from before T1489 skips it), and `bootc upgrade` typed by hand never reads it.
 - Listed versions are kept in the registry for ever, with both images.
+- Only the newest version's list counts, never that of a version in between: it names everything an older computer needs.
+- A list holds 32 versions at most, and an updater refuses a longer one: raising the limit would leave out the computers furthest behind.
 - Sealing stops when a versioned image has no list file, and on a list that is out of order or names a version not older than the image. Before `latest` moves, `os/tools/dev-publish steps` stops on a listed version that is not published for both architectures, or whose label differs from its tag, on an image that has not both architectures, of one version and one variant, and on a list that dropped one that `latest` has with nothing in its place.
 - One list for every image. The version in between must be of the computer's own variant and architecture, under the same repository as the name it follows: the updater refuses another, and then installs nothing. **Before a variant is published for the first time,** its repository must carry a version tag for every version on the list, built for that variant; a list entry older than the variant itself must be handled first (a list for each variant is not built).
 
@@ -267,6 +269,8 @@ On 2026-12-22 main's x86_64 image job, from an empty cache, built Node for 113 m
 - The build step's own is set just before it (step "Give the build step what is left of the job's time"): the job's limit, less the minutes since the job's first step, less 25. So a cold x86_64 job, at 134 minutes when its build starts, gives the build 201; a warm one about 315. The variant job does the same against its 300.
 - 25 minutes is about two and a half times what follows a cut build, from the steps' times in earlier runs: stopping it (at most 70 s), exporting and saving what freedesktop-sdk's cache cannot serve (2 to 3 GB: an export of 4 to 5 GB took 1.0 to 3.7 minutes and its save 0.8 to 1.9 in run 50741342183), our elements and the kernel (under a minute), the checks of the saves and the report. The time is counted from the step "Prepare runner", a few seconds after the job's start; the margin covers that too.
 - A cold x86_64 job is longer than 360 minutes in all (a build step of 197 minutes with the kernel and freedesktop-sdk's elements cold, run 48952485703, before Node and the framework were added). So it now takes two runs: the first is cut in its build step and saves; the second, or `gh run rerun RUN --failed`, goes on from there.
+- Since 2026-12-25 two elements are built at once (T592). A job with nothing in GitHub's cache has not run since; it is estimated at 270 to 375 minutes of building, Node included, where one at a time took 433.
+- Why freedesktop-sdk's public cache does not spare that work: it still has the record of nearly every element, but no longer all of the files. In run 51143501673, 20 days after the release we use, 652 elements were asked for and 468 came. For 182 of the other 184 the record was there and the data was not; they are 156 minutes of building, Mesa 23 of them. Our options change none of their keys. So nothing in our project would bring them back: we keep our own copy of them (`fdsdk-…`, above), and a move to a new release soon after it comes out finds the most in the cache.
 
 **What GitHub's documentation says, and what it does not.**
 

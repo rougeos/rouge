@@ -1,11 +1,11 @@
 ---
 id: T1544
 title: Fix apple_sep first-boot machine-secret provisioning under xart-guard
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-25T14:02Z
+updated: 2026-12-26T06:47Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
 
 - [x] Patch drivers/soc/apple/refkey.rs and add unit test coverage in rougeos/linux-apple (checked against the public-repo hardware-notes rule before push)
 - [x] Kernel builds cleanly in variant=apple CI and passes unit checks
-- [ ] Fresh-state bare-metal M1 boot with xart-guard=1 provisions the identity keybag and machine ref-key and brings rouge-machine-area.service up with 0 failed units on boot 1
+- [x] Fresh-state bare-metal M1 boot with xart-guard=1 provisions the identity keybag and machine ref-key and brings rouge-machine-area.service up with 0 failed units on boot 1
 
 ## Log
 
@@ -44,3 +44,12 @@ Update drivers/soc/apple/refkey.rs in rougeos/linux-apple so ensure_machine_refk
   - Deleted merged branch mac/t1544-sep-rev4, worktree build/worktrees/t1544-sep-rev4, and branch Actions cache.
   - main CI run 51777740742 is queued to build and cache rouge-apple-7.4.0-rev4 on main; once green, will pre-seal the rev4 M1 image for fresh-state boot 1 verification (machine-secret first, then Touch ID activation in the same boot).
 - 2026-12-25T14:02Z main variant=apple CI run 51784934005 (5a715184c, rouge-apple-7.4.0-rev4) passed 100% green in 1h18m19s (saving rev4 to main's cache). Pre-sealed rouge-dev-m1-5a715184c.raw (fresh @machine with only aurora-sep-xart-owned.bin) and rotated out obsolete 9ce7eb480 images; ready to boot-verify fresh-state machine-secret -> Touch ID on next M1 reboot into m1n1.
+- 2026-12-26T06:47Z Verified on bare-metal M1 fresh boot #1 from main 5a715184c (rouge-apple-7.4.0-rev4):
+  - Machine-area provisioning succeeded on boot #1 with zero failed units and active xART guard.
+  - Touch ID service activated cleanly in the same boot #1 without requiring a second boot.
+- 2026-12-26T06:47Z checked: Fresh-state bare-metal M1 boot with xart-guard=1 provisions the identity keybag and machine ref-key and brings rouge-machine-area.service up with 0 failed units on boot 1
+- 2026-12-26T06:47Z done
+
+## Result
+
+Bare-metal M1 boot #1 verified machine-secret provisioning and same-boot Touch ID activation with zero failed units on main 5a715184c (rouge-apple-7.4.0-rev4).

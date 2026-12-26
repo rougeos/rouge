@@ -7,16 +7,28 @@ The requirement and how much: spec 26 section 10, "The metadata's room".
     rouge-metadata-room <mount point> [<seconds>]
 
 It takes any mount of the partition. It reads how much of the metadata is held,
-makes what is missing, says one line and ends. It ends with 0 also when there
-is too little free space, or when the seconds it was given are over: the next
-start goes on. With the room there it writes nothing.
+makes what is missing, says one line and ends. With the room there it writes
+nothing. Given seconds, it ends with 0 also when there is too little free space
+or the seconds are over; a later start goes on. The seconds bound the making:
+deleting the filler comes after them, and a unit's own time limit is the outer
+one.
 
-If a run with a limit ends out of time with nothing more held than it found, it
-leaves `metadata-room/slow` ("held wanted", in bytes; written before its filler
-goes, and not by a run that had a cut run's filler to delete), and a later limited run
-that finds the same two numbers ends at once: "not tried again at a start". A
-run with no limit always tries and removes the file, as does a run whose
-numbers differ.
+If a run with a limit gets nowhere (it holds no more than it found, and either
+its time ran out or it wrote filler and then had no room for another chunk), it
+leaves `metadata-room/slow`: the version of the system (`VERSION_ID` of the
+boot image), held and wanted in bytes, and for want of room the free space too.
+It is written before the filler goes, and not by a run that had a cut run's
+filler to delete. A later limited run that finds the same ends at once ("not
+tried again at a start of this version"). It tries again when the system's
+version is another one, when held or wanted differ and, after want of room, once
+one more chunk, twice, is free. A run with no limit always tries and removes
+the file.
+
+A run with no limit ends with 3 when the room is not all there, so that a disk
+being built fails and the installer says it.
+
+The reserve is a soft limit: it is looked at before each piece of filler, but
+other programs write too, and may take free space below it meanwhile.
 
 ## How
 
@@ -47,7 +59,9 @@ itself, in a mount namespace of its own, gone when it ends.
 
 It is run by `rouge-metadata-room.service` at each start and by `rouge-install`
 on a new partition. Never run a balance on such a partition, or `resize` it to
-a smaller size: both move trees, the anchors' too. Nor turn on the kernel's
+a smaller size: both move trees, the anchors' too. (Should it happen, the next
+run finds anchors sharing a chunk, deletes the extra ones and makes the room
+again, if there is free space.) Nor turn on the kernel's
 own taking back of metadata chunks
 (`/sys/fs/btrfs/<id>/allocation/metadata/`: `bg_reclaim_threshold`,
 `dynamic_reclaim`, `periodic_reclaim`), which SV15 checks are off.

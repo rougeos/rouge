@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:07Z
+updated: 2026-12-25T21:28Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The exact form proposed: the name from bst show's full key of the element, not f
 ## Done when
 
 - [ ] The kernel's, Node's and the desktop module's entry names move only when their own inputs do, shown over the commits of a week freedesktop-sdk's entry is named from its own pin alone Every element of ours that is slow to build is in the cache list, and the lint job says when one is not
+
+## Log
+
+- 2026-12-25T21:28Z Looked at again on 2026-12-25: the kernel's entry still gets a new name when the kernel did not change (four names in a day), but the build finds the older entry and compiles nothing. What is left costs about 110 MB a name. Low, waits.

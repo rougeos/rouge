@@ -1,5 +1,6 @@
 // The ink of a row's icon by tone and by selection, in a table (T521, T523; table.tsx) and in a list
-// (T1141; list.tsx), from the snapshots of "Table: filled icons" and "List: filled icons":
+// (T1141; list.tsx), from the snapshots of "Table: filled icons" and "List: filled icons"; and where
+// a table's icon stands under its heading (T1671, at the end):
 //
 //   node test/row-icon-ink.mjs <snapshot folder> [scale]
 //
@@ -120,5 +121,40 @@ for (const [name, title, prefix, plain, rowOf, looks] of [
     }
   }
 }
+// A column's heading starts where what is under it does, the icon where the rows have one (owner,
+// T1133: "in the Name column, it doesn't really look aligned with the icons"; T1671): in every
+// table of the entries, with icons, with pictures and with neither, sorted or not. A picture is not
+// in the tree, as it says nothing: its row's name is where it is beside an icon, 24 pt further. A
+// numeric column's heading is at its end, and is left out.
+let tables = 0;
+for (const file of readdirSync(dir).filter((f) => f.endsWith(".tree.json"))) {
+  (function walk(n) {
+    for (const c of n.children ?? []) walk(c);
+    if (n.role !== "grid") return;
+    const all = [];
+    (function flat(m) { all.push(m); for (const c of m.children ?? []) flat(c); })(n);
+    const cells = (row, role) => (row.children ?? []).filter((c) => c.role === role);
+    const start = (cell, ...roles) => (cell.children ?? []).find((c) => roles.includes(c.role))?.bounds[0];
+    const headings = all.filter((m) => m.role === "columnheader").map((c, i) => ({ at: start(c, "text"), inset: i === 0 ? 18 : 8, from: c.bounds[0] }));
+    const rows = all.filter((m) => m.role === "row" && cells(m, "gridcell").length);
+    const hasIcons = rows.some((row) => start(cells(row, "gridcell")[0], "image") !== undefined);
+    const off = [];
+    let read = 0;
+    for (const row of rows) {
+      cells(row, "gridcell").forEach((cell, i) => {
+        const [h, icon, name] = [headings[i], start(cell, "image"), start(cell, "text")];
+        if (!h || h.at === undefined || Math.abs(h.at - h.from - h.inset) > 0.1) return;
+        read++;
+        const nameAt = h.at + (i === 0 && hasIcons ? 24 : 0);
+        if (icon !== undefined && Math.abs(icon - h.at) > 0.1) off.push(`${row.id}, column ${i + 1}: an icon at ${icon} under a heading at ${h.at}`);
+        else if (name !== undefined && Math.abs(name - nameAt) > 0.1) off.push(`${row.id}, column ${i + 1}: a name at ${name} under a heading at ${h.at}, wanted ${nameAt}`);
+      });
+    }
+    if (!read) return;
+    tables++;
+    check(`table-heading.${n.id}`, !off.length, off.length ? `${off.length} of ${read} cells start elsewhere: ${off[0]}` : `${read} cells, ${hasIcons ? "with" : "without"} icons, start under their headings`);
+  })(JSON.parse(readFileSync(join(dir, file), "utf8")));
+}
+check("table-heading.found", tables > 0, `${tables} tables read`);
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;

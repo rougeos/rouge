@@ -818,7 +818,8 @@ impl Tally {
 /// pending, the image written back and mapped again, at most three times;
 /// what is still pending then counts as not set aside. A folder's loop
 /// device writes with direct I/O (`sys::loop_from`), but something can
-/// still be in the image's page cache: btrfs may send a single request
+/// still be in the image's page cache, and a direct write still under way
+/// shows as pending too: btrfs may send a single request
 /// through the cache even with the flag set (it then writes it out before it
 /// answers), and a kernel may not take the flag at all. So the write-back
 /// stays needed: without it, the last copies of the superblock of the commit
@@ -939,13 +940,15 @@ fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
     Ok(())
 }
 
-/// How many allocations and punches the service has made on the partition, and
+/// How many allocations, punches and removals the service has made on the partition, and
 /// how many of them a commit has taken in. While the second is behind the
 /// first, the partition's free space does not show them all.
 static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static COMMITTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Allocations and punches under way.
+/// Allocations, punches and removals under way.
 static CHANGING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+thread_local!(static COMMITS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
 
 /// One of them, until dropped.
 struct Changing;
@@ -963,9 +966,26 @@ impl Drop for Changing {
     }
 }
 
-/// How many allocations and punches were made, and whether one is under way.
+/// A folder's file taken away, by `remove` (true: there was one): counted as
+/// the allocations and punches are, since its space too shows only once
+/// committed.
+pub fn removing(remove: impl FnOnce() -> Res<bool>) -> Res<bool> {
+    let _c = Changing::begin();
+    let gone = remove();
+    if matches!(gone, Ok(true)) {
+        CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    gone
+}
+
+/// How many changes were made, and whether one is under way.
 pub fn changes() -> (u64, bool) {
-    (CHANGES.load(std::sync::atomic::Ordering::SeqCst), CHANGING.load(std::sync::atomic::Ordering::SeqCst) > 0)
+    // Whether one is under way is asked first: one that has ended by then has
+    // raised the count already, and one that begins later is after what was
+    // measured. The other way round, a change that ends between the two reads
+    // would be in neither.
+    let under_way = CHANGING.load(std::sync::atomic::Ordering::SeqCst) > 0;
+    (CHANGES.load(std::sync::atomic::Ordering::SeqCst), under_way)
 }
 
 fn uncommitted() -> bool {
@@ -1869,15 +1889,32 @@ pub fn partition() -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
+    commit_changes();
+    statfs_path(crate::folder::IMAGES)
+}
+
+/// Commit, where the partition's free space does not yet show all of the
+/// service's changes.
+pub fn commit_changes() {
     if uncommitted() {
         commit_partition();
     }
-    statfs_path(crate::folder::IMAGES)
+}
+
+/// `partition_seen` without the commit, for a caller that must not wait for
+/// one: whether the figures lack a change, and the figures.
+pub fn partition_as_is() -> (bool, Res<(u64, u64)>) {
+    // Asked first: a commit of somebody else's between the two is not taken
+    // for one that these figures have seen.
+    let lacking = uncommitted();
+    (lacking, statfs_path(crate::folder::IMAGES))
 }
 
 /// Commit the partition's running transaction and wait for it
 /// (`commit`): metadata only, no data flushed.
 pub fn commit_partition() {
+    #[cfg(test)]
+    COMMITS.set(COMMITS.get() + 1);
     // Read before the commit: a change made during it asks for another one.
     let made = CHANGES.load(std::sync::atomic::Ordering::SeqCst);
     if File::open(crate::folder::IMAGES).map_err(|e| e.to_string()).and_then(|d| commit(&d)).is_ok() {
@@ -3027,6 +3064,11 @@ fn shared_check() {
     }
 }
 
+/// How long a report that was asked for waits for folders' locks, all of them
+/// together: well under the 2 s such a request may take. A folder not had by
+/// then is said to be busy (T1556).
+const REPORT_WAIT: Duration = Duration::from_secs(1);
+
 /// The numbers for one open folder and the machine (spec 31 section 3).
 pub fn report() -> serde_json::Value {
     report_with(false, None)
@@ -3038,15 +3080,15 @@ pub fn report() -> serde_json::Value {
 /// yet written back are `rule_pending`, apart; a report has none of the
 /// image's data written back: T227), judged under the
 /// folder's lock; and each folder's lock is waited for rather than tried,
-/// all of them within one `FOLDER_WAIT` (review 5, F8), so that a step of
-/// the space manager under way does not leave the folder unreported.
+/// all of them within one `REPORT_WAIT` (review 5, F8), so that a short
+/// step of the space manager under way does not leave the folder unreported.
 /// `only`: that folder's numbers alone (the partition's still computed).
 pub fn report_with(check: bool, only: Option<&str>) -> serde_json::Value {
     report_on(partition, check, only)
 }
 
 fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&str>) -> serde_json::Value {
-    let until = Instant::now() + if check { FOLDER_WAIT } else { Duration::ZERO };
+    let until = Instant::now() + if check { REPORT_WAIT } else { Duration::ZERO };
     use serde_json::json;
     let (psize, pfree) = read().unwrap_or((0, 0));
     // Read once (F4).
@@ -3062,41 +3104,56 @@ fn report_on(read: impl FnOnce() -> Res<(u64, u64)>, check: bool, only: Option<&
     // others' total (review 6, item 8).
     let allocs: BTreeMap<String, u64> = open.iter().filter_map(|(u, id)| image_of(u, *id).map(|i| (u.clone(), allocated_bytes(&i)))).collect();
     let held: u64 = allocs.values().fold(0u64, |a, b| a.saturating_add(*b));
-    for (u, id) in open.iter().filter(|(u, _)| only.is_none_or(|o| o == u)) {
-        // The image alone for its own numbers and the walk; the folder's
-        // directory only under its lock, waited for until `until` (spec
-        // 26 section 10, "The locks"): a folder being resized or closed is
-        // shown as busy.
-        let Some(img) = image_of(u, *id) else { continue };
-        let alloc = allocs.get(u).copied().unwrap_or(0);
-        let wait = until.saturating_duration_since(Instant::now());
-        let read = |o: &Open| {
-            let size = dev_info(&o.dir);
-            // A size that cannot be read is an unknown gap, never 0.
-            let gap = check.then(|| size.clone().and_then(|(s, _)| gap_map(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s), false)));
-            (size.map(|s| s.0).unwrap_or(0), statfs(&o.dir).unwrap_or((0, 0)).1, gap)
-        };
-        let Some((size, free, gap)) = with_folder_within(u, *id, wait, read) else {
-            // Busy, or no longer watched once its lock was had (closed).
-            if is_registered(u) {
-                users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+    // A report that was asked for goes through the folders twice: every one
+    // tried once and read at once, so that no free one is read behind the
+    // wait for a busy one; then the busy ones waited for.
+    let passes: &[bool] = if check { &[false, true] } else { &[false] };
+    for &waiting in passes {
+        for (u, id) in open.iter().filter(|(u, _)| only.is_none_or(|o| o == u)) {
+            // The image alone for its own numbers and the walk; the folder's
+            // directory only under its lock, waited for until `until` (spec
+            // 26 section 10, "The locks"): a folder being resized or closed is
+            // shown as busy.
+            // One that closed since it was found busy leaves the answer.
+            let Some(img) = image_of(u, *id) else {
+                users.remove(u);
+                continue;
+            };
+            if waiting && users.get(u).is_none_or(|v| v["busy"] != true) {
+                continue;
             }
-            continue;
-        };
-        let can_add = (above / n).min(max_fs(&img).unwrap_or(0).saturating_sub(size));
-        let usable = free.saturating_add(can_add);
-        let mut v = json!({"fs_size": size, "free": free, "image_allocated": alloc, "can_add": can_add,
-                           "usable": usable, "level": level(usable, psize)});
-        if let Some(g) = gap {
-            match g {
-                Ok(g) => {
-                    v["rule_gap"] = json!(g.holes);
-                    v["rule_pending"] = json!(g.pending);
+            let alloc = allocs.get(u).copied().unwrap_or(0);
+            let wait = if waiting { until.saturating_duration_since(Instant::now()) } else { Duration::ZERO };
+            let read = |o: &Open| {
+                let size = dev_info(&o.dir);
+                // A size that cannot be read is an unknown gap, never 0.
+                let gap = check.then(|| size.clone().and_then(|(s, _)| gap_map(&img, DATA_OFFSET, DATA_OFFSET.saturating_add(s), false)));
+                (size.map(|s| s.0).unwrap_or(0), statfs(&o.dir).unwrap_or((0, 0)).1, gap)
+            };
+            let Some((size, free, gap)) = with_folder_within(u, *id, wait, read) else {
+                // Busy, or no longer watched once its lock was had (closed).
+                if is_registered(u) {
+                    users.insert(u.clone(), json!({"busy": true, "image_allocated": alloc}));
+                } else {
+                    users.remove(u);
                 }
-                Err(e) => v["rule_gap"] = json!(format!("unknown: {e}")),
+                continue;
+            };
+            let can_add = (above / n).min(max_fs(&img).unwrap_or(0).saturating_sub(size));
+            let usable = free.saturating_add(can_add);
+            let mut v = json!({"fs_size": size, "free": free, "image_allocated": alloc, "can_add": can_add,
+                               "usable": usable, "level": level(usable, psize)});
+            if let Some(g) = gap {
+                match g {
+                    Ok(g) => {
+                        v["rule_gap"] = json!(g.holes);
+                        v["rule_pending"] = json!(g.pending);
+                    }
+                    Err(e) => v["rule_gap"] = json!(format!("unknown: {e}")),
+                }
             }
+            users.insert(u.clone(), v);
         }
-        users.insert(u.clone(), v);
     }
     for (u, v) in users.iter_mut() {
         let mine = v["image_allocated"].as_u64().unwrap_or(0);
@@ -3202,6 +3259,19 @@ mod tests {
 
     fn holds_test() -> MutexGuard<'static, ()> {
         HOLDS_TEST.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn what_a_request_reads_of_the_partition_is_not_committed_for_it() {
+        let made = changes().0;
+        assert!(removing(|| Ok(true)).unwrap());
+        assert!(changes().0 > made, "a removal counts as a change");
+        let commits = COMMITS.get();
+        assert!(partition_as_is().0, "it says that a change is not in the figures");
+        assert_eq!(COMMITS.get(), commits);
+        // The loop's way commits.
+        let _ = partition_seen();
+        assert_eq!(COMMITS.get(), commits + 1);
     }
 
     #[test]
@@ -4522,19 +4592,20 @@ mod root {
         let vk = create("ma", 3 << 30);
         sign_in("ma", &vk).unwrap();
         assert!(is_registered("ma"));
-        // The `space` report waits for a folder's step rather than leave it
-        // out (a step of 2 s here).
+        // The `space` report waits for a folder's short step (one of 300 ms
+        // here) rather than say busy.
         let (tx, rx) = std::sync::mpsc::channel();
         let step = std::thread::spawn(move || {
             let fl = folder_lock("ma");
             let _f = fl.lock().unwrap();
             tx.send(()).unwrap();
-            std::thread::sleep(Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(300));
         });
         rx.recv().unwrap();
         let r = report_with(true, None);
         step.join().unwrap();
         // The report answered once the lock was had: both numbers there.
+        assert!(r["open"]["ma"]["busy"].is_null(), "{r}");
         assert!(r["open"]["ma"]["rule_gap"].is_u64() && r["open"]["ma"]["rule_pending"].is_u64(), "{r}");
         let c = folder::close("ma").unwrap();
         assert!(!is_registered("ma"), "still watched after its close");
@@ -4542,6 +4613,39 @@ mod root {
         sign_in("ma", &vk).unwrap();
         rule_holds("ma");
         sign_out("ma");
+    }
+
+    // A folder held for longer than a report waits (T1556): the report is
+    // answered within the request's limit, that folder busy and with no
+    // numbers, the other with all of its own.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_held_folder_is_busy_in_a_report_that_does_not_wait_for_it() {
+        let _torn = Torn(setup("report-busy", "6G"));
+        for u in ["one", "two"] {
+            let vk = create(u, 1 << 30);
+            sign_in(u, &vk).unwrap();
+        }
+        // The one a report meets first is held.
+        let order: Vec<String> = listed(None).into_iter().map(|(u, _)| u).collect();
+        let (first, second) = (order[0].as_str(), order[1].as_str());
+        let fl = folder_lock(first);
+        let held = fl.lock().unwrap();
+        let t0 = Instant::now();
+        // From another thread, as a request is: a lock is not had twice.
+        let r = std::thread::spawn(|| report_with(true, None)).join().unwrap();
+        let took = t0.elapsed();
+        drop(held);
+        // `space` and `status` have 2 s (os/tests/request_times.py).
+        // `try_lock_for` looks every 10 ms.
+        assert!(took >= REPORT_WAIT - Duration::from_millis(10) && took < Duration::from_secs(2), "answered after {took:?}");
+        assert!(r["open"][first]["busy"] == true && r["open"][first]["fs_size"].is_null(), "{r}");
+        for n in ["fs_size", "free", "rule_gap", "rule_pending"] {
+            assert!(r["open"][second][n].is_u64(), "{n}: {r}");
+        }
+        for u in ["one", "two"] {
+            sign_out(u);
+        }
     }
 
     // Review 4, finding 1: a sign-out arriving while a real step of the space
@@ -5085,10 +5189,24 @@ mod root {
         };
         assert!(sh("sync"));
         let before = sectors();
-        write_and_hand_on(&format!("{}/user/told", folder::home_of("da")), N);
+        let home = folder::home_of("da");
+        let random = crate::store::random(M as usize).unwrap();
+        write_and_hand_on(&format!("{home}/user/told"), N, &random);
         let arrived = (sectors() - before) * 512;
         eprintln!("MEASURE told: {} MiB of {} on the disk", arrived >> 20, N >> 20);
         assert!(arrived >= N, "told as written, {} MiB of {} on the disk", arrived >> 20, N >> 20);
+        // Data that compresses (half of each 4 KiB block is zeros): the
+        // answer may come while the last of it is still being compressed.
+        let mut half = random;
+        half.chunks_mut(4096).for_each(|c| c[2048..].fill(0));
+        assert!(sh("sync"));
+        let before = sectors();
+        write_and_hand_on(&format!("{home}/user/packed"), N, &half);
+        let arrived = (sectors() - before) * 512;
+        assert!(sh("sync"));
+        let all = (sectors() - before) * 512;
+        eprintln!("MEASURE told, compressible: {} MiB of {} on the disk", arrived >> 20, all >> 20);
+        assert!(all >= N / 4 && arrived + 16 * M >= all, "told as written, {} MiB of {} on the disk", arrived >> 20, all >> 20);
         sign_out("da");
     }
 
@@ -5156,11 +5274,12 @@ mod root {
 
     /// `n` bytes written to `path`, each part handed to the disk and waited
     /// for (what a copy that counts its progress does), nothing flushed.
-    fn write_and_hand_on(path: &str, n: u64) {
+    fn write_and_hand_on(path: &str, n: u64, part: &[u8]) {
         use std::os::fd::AsRawFd;
         let mut f = File::create(path).unwrap();
-        let part = crate::store::random(M as usize).unwrap();
+        let mut part = part.to_vec();
         for i in 0..n / M {
+            part[..8].copy_from_slice(&i.to_le_bytes());
             f.write_all(&part).unwrap();
             // SAFETY: sync_file_range on an open descriptor.
             let r = unsafe {

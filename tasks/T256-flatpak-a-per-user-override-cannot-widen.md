@@ -1,11 +1,11 @@
 ---
 id: T256
 title: Flatpak: a per-user override cannot widen an app's file grant past the system's limit
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-19T10:15Z
+updated: 2026-12-25T15:27Z
 ---
 
 ## Goal
@@ -23,4 +23,17 @@ To weigh first: what a person may legitimately widen for an app (the owner's que
 
 ## Done when
 
-- [ ] A per-user override cannot give an app a file grant outside ~/user and its own data, shown by a test in every build
+- [x] A per-user override cannot give an app a file grant outside ~/user and its own data, shown by a test in every build
+
+## Log
+
+- 2026-12-25T15:27Z checked: A per-user override cannot give an app a file grant outside ~/user and its own data, shown by a test in every build
+- 2026-12-25T15:27Z done
+
+## Result
+
+Solved by the permission limit that came after this task was written. It applies after the person's own overrides, so none of them can widen what an app gets.
+
+- Test F16 is in every build. An app asks for the home folder, the settings folder and the runtime folder, once in its own description, once by the person's override and once on the command line. Every write outside ~/user fails.
+- It passed in main's last full run (51796899672).
+- What a person may allow an app beyond the limit is one file for each app that only the system can write.

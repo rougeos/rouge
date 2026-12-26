@@ -14,8 +14,10 @@
 //!   the answer. Closed before `starting`, the try is taken back; from then on
 //!   it goes on to its end.
 //!
-//! A try is noted under /run until it has ended one way or the other: the
-//! service that finds such a note at its start undoes the try.
+//! A try is noted under /run until it has ended one way or the other: a note
+//! that stands, at the service's start or at the next try, is undone. What ends
+//! a try (the start of the session, the note "signed in", the sign-out of its
+//! undoing) is done under the account's lock, after a look at what it acts on.
 
 use crate::check;
 use crate::own;
@@ -38,8 +40,8 @@ const GREETER_UNIT: &str = "rouge-greeter.service";
 /// Its connections at once: the list and a sign-in, and as many again for
 /// those it has given up and we have not yet seen closed.
 const CONNECTIONS: usize = 4;
-/// The try under way, in the service's own folder.
-const TRY: &str = "/run/rouge/accounts/try";
+/// The service's own folder, where a try is noted as try-USER.
+const TRIES: &str = "/run/rouge/accounts";
 /// The session to be ready (its unit's own limit), then a frame of it to be on
 /// the screen.
 const READY: Duration = Duration::from_secs(20);
@@ -63,61 +65,103 @@ pub struct Try {
     pub open: bool,
     /// The try went on to start the session's unit.
     pub started: bool,
+    /// The account's count of sign-ins when the try opened its folder: once
+    /// it has moved, the folder is somebody's who signed in since.
+    pub signins: Option<u64>,
 }
 
 /// What the sign-in asks of the system.
 pub trait World {
-    /// Note the try, or that there is none under way any more.
-    fn note(&mut self, t: Option<&Try>) -> bool;
+    /// Note the try under way.
+    fn note(&mut self, t: &Try) -> bool;
+    /// No try of this user is left to undo.
+    fn forget(&mut self, user: &str) -> bool;
+    /// The tries that are noted.
+    fn left(&mut self) -> Vec<Try>;
     fn is_open(&mut self, user: &str) -> bool;
     /// The folder opened with the password (signin.rs's answer), which is let
     /// go with it.
     fn signin(&mut self, user: &str, password: Password) -> Value;
-    fn signout(&mut self, user: &str);
+    /// `f` with the account's lock held: no sign-in, sign-out or wipe of it
+    /// comes between. False where the lock was not had in time.
+    fn locked(&mut self, user: &str, f: &mut dyn FnMut(&mut dyn World)) -> bool;
+    /// The folder is open and not closing. Under the lock.
+    fn stands(&mut self, user: &str) -> bool;
+    fn signins(&mut self, user: &str) -> Option<u64>;
+    /// Under the lock. False where the folder stays open.
+    fn signout(&mut self, user: &str) -> bool;
     /// Whether the person's session unit runs or starts, once it is not on its
-    /// way out; None if it stays on its way out.
+    /// way out; None if it stays on its way out or nobody can say.
     fn runs(&mut self, user: &str) -> Option<bool>;
     /// Leave the permission to open for the unit's next start.
     fn permit(&mut self, user: &str) -> bool;
-    fn withdraw(&mut self, user: &str);
+    fn withdraw(&mut self, user: &str) -> bool;
     /// Order the session's unit to start; then wait for it to be ready.
     fn start(&mut self, user: &str) -> bool;
     fn ready(&mut self, user: &str) -> bool;
     /// How many times its compositor has said a frame of it was shown.
-    fn shown(&mut self, user: &str) -> u64;
+    /// None if nobody can say.
+    fn shown(&mut self, user: &str) -> Option<u64>;
     fn activate(&mut self, user: &str) -> bool;
     fn shown_after(&mut self, user: &str, before: u64) -> bool;
-    fn stop(&mut self, user: &str);
+    fn stop(&mut self, user: &str) -> bool;
     /// The sign-in screen forward again, unless somebody else than `user` is
     /// in front.
     fn back(&mut self, user: &str);
-    /// The session was shown: this person signed in.
+    /// The session was shown: this person signed in. Under the lock.
     fn signed_in(&mut self, user: &str);
 }
 
-/// Take back what a try did, as far as it says.
-fn undo(w: &mut dyn World, t: &Try) {
+/// Take back what a try did, as far as it says. False where something of it
+/// could not be undone: its note then stays, for a later go.
+fn undo(w: &mut dyn World, t: &Try) -> bool {
     if t.started {
-        w.withdraw(&t.user);
-        w.stop(&t.user);
+        let withdrawn = w.withdraw(&t.user);
+        if !w.stop(&t.user) || !withdrawn {
+            return false;
+        }
+        // Done with: a later go must not stop the next session.
+        w.note(&Try { started: false, ..t.clone() });
     }
-    if !t.open {
-        w.signout(&t.user);
+    let mut closed = t.open;
+    if !closed {
+        w.locked(&t.user, &mut |w| closed = w.signins(&t.user) != t.signins || w.signout(&t.user));
     }
-    w.note(None);
+    closed && w.forget(&t.user)
+}
+
+/// Undo the tries that are still noted: those that the service's last run left
+/// under way, and those whose folder did not close. Returns what still stands.
+fn undo_left(w: &mut dyn World) -> Vec<Try> {
+    let mut stand = w.left();
+    stand.retain(|t| {
+        // Somebody has signed in since: the folder and what runs in it are
+        // theirs.
+        if w.signins(&t.user) != t.signins {
+            return !w.forget(&t.user);
+        }
+        eprintln!("greet: a sign-in of {} had not ended; taking it back", t.user);
+        !undo(w, t)
+    });
+    stand
 }
 
 /// One sign-in. `gone`: the sign-in screen has closed the connection; `say`:
 /// a line to it. The answer is None when the try was taken back.
 pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn() -> bool, say: &mut dyn FnMut(Value)) -> Option<Value> {
     say(json!({"step": "checking"}));
-    let mut t = Try { user: user.to_string(), open: w.is_open(user), started: false };
-    if !w.note(Some(&t)) {
-        return Some(json!({"answer": "unavailable", "reason": "error"}));
+    // A folder that an earlier try of this user left open is still to close.
+    let owed = undo_left(w).iter().any(|t| t.user == user);
+    let mut t = Try { user: user.to_string(), open: !owed && w.is_open(user), started: false, signins: w.signins(user) };
+    let error = || Some(json!({"answer": "unavailable", "reason": "error"}));
+    if !w.note(&t) {
+        return error();
     }
     let reply = w.signin(user, password);
     if reply["answer"] != "done" {
-        w.note(None);
+        if !owed {
+            w.forget(user);
+        }
         let mut v = json!({"answer": reply["answer"].as_str().unwrap_or("unavailable")});
         match reply["answer"].as_str() {
             Some("wrong" | "early") => v["seconds"] = json!(reply["seconds"].as_u64().unwrap_or(0)),
@@ -131,10 +175,11 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
     }
     // Only a folder that this try opened is closed again: what the sign-in
     // says of it, noted before anything is waited for.
-    t.open = reply["already"] != false;
-    if !w.note(Some(&t)) {
+    t.open = !owed && reply["already"] != false;
+    t.signins = reply["signins"].as_u64();
+    if !w.note(&t) {
         undo(w, &t);
-        return Some(json!({"answer": "unavailable", "reason": "error"}));
+        return error();
     }
     if gone() {
         undo(w, &t);
@@ -144,8 +189,14 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
     let at = 'try_it: {
         let Some(running) = w.runs(user) else { break 'try_it "start" };
         if !running {
-            t.started = true;
-            if !w.note(Some(&t)) || !w.permit(user) || !w.start(user) {
+            let mut begun = false;
+            w.locked(user, &mut |w| {
+                if w.stands(user) {
+                    t.started = true;
+                    begun = w.note(&t) && w.permit(user) && w.start(user);
+                }
+            });
+            if !begun {
                 break 'try_it "start";
             }
         }
@@ -154,7 +205,7 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         }
         // A unit this try started has shown nothing yet: its first frame
         // counts, whenever it said it.
-        let before = if running { w.shown(user) } else { 0 };
+        let Some(before) = (if running { w.shown(user) } else { Some(0) }) else { break 'try_it "frame" };
         if !w.activate(user) {
             break 'try_it "front";
         }
@@ -162,8 +213,18 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         if !w.shown_after(user, before) {
             break 'try_it "frame";
         }
-        w.signed_in(user);
-        w.note(None);
+        // Signed out meanwhile: there is nothing to leave the screen to.
+        let mut done = false;
+        w.locked(user, &mut |w| {
+            if w.stands(user) {
+                w.signed_in(user);
+                // "done" only with nothing left that could take it back.
+                done = w.forget(user) || w.note(&Try { open: true, started: false, ..t.clone() });
+            }
+        });
+        if !done {
+            break 'try_it "frame";
+        }
         return Some(json!({"answer": "done"}));
     };
     // The sign-in screen first: it still runs behind, and the rest takes as
@@ -250,43 +311,78 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
     }
 }
 
+/// `caller`: the connection of a sign-in; none where tries are taken back at
+/// the start.
 struct System<'a> {
-    caller: &'a UnixStream,
+    caller: Option<&'a UnixStream>,
 }
 
 impl World for System<'_> {
-    fn note(&mut self, t: Option<&Try>) -> bool {
-        let done = match t {
-            Some(t) => {
-                let new = format!("{TRY}.new");
-                let text = json!({"user": t.user, "open": t.open, "started": t.started}).to_string();
-                std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, TRY))
+    fn note(&mut self, t: &Try) -> bool {
+        let (new, path) = (format!("{TRIES}/try.new"), format!("{TRIES}/try-{}", t.user));
+        let text = json!({"user": t.user, "open": t.open, "started": t.started, "signins": t.signins}).to_string();
+        let done = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &path));
+        done.map_err(|e| eprintln!("greet: {path}: {e}")).is_ok()
+    }
+
+    fn forget(&mut self, user: &str) -> bool {
+        remove(&format!("{TRIES}/try-{user}"))
+    }
+
+    fn left(&mut self) -> Vec<Try> {
+        let mut left = Vec::new();
+        for f in std::fs::read_dir(TRIES).into_iter().flatten().flatten() {
+            let file = f.file_name();
+            let Some(user) = file.to_str().and_then(|n| n.strip_prefix("try-")).filter(|u| util::valid_name(u)) else { continue };
+            match std::fs::read_to_string(f.path()).ok().and_then(|n| noted(&n)) {
+                Some(t) if t.user == user => left.push(t),
+                // All it says for sure is that a try was under way: the folder
+                // is closed, unless a session of theirs runs or may.
+                _ => {
+                    eprintln!("greet: the note of a sign-in of {user} cannot be read");
+                    if self.runs(user) == Some(false) {
+                        let signins = self.signins(user);
+                        left.push(Try { user: user.to_string(), open: false, started: false, signins });
+                    }
+                }
             }
-            None => std::fs::remove_file(TRY),
-        };
-        done.map_err(|e| eprintln!("greet: {TRY}: {e}")).is_ok()
+        }
+        left
     }
 
     fn is_open(&mut self, user: &str) -> bool {
-        own::state(user) != "inactive"
+        // One that is closing is not kept open.
+        !matches!(own::state(user), "inactive" | "closing")
     }
 
     fn signin(&mut self, user: &str, password: Password) -> Value {
         own::screen_signin(self.caller, user, password)
     }
 
-    fn signout(&mut self, user: &str) {
-        own::screen_signout(user);
+    fn locked(&mut self, user: &str, f: &mut dyn FnMut(&mut dyn World)) -> bool {
+        own::screen_locked(user, || f(self))
+    }
+
+    fn stands(&mut self, user: &str) -> bool {
+        own::screen_stands(user)
+    }
+
+    fn signins(&mut self, user: &str) -> Option<u64> {
+        own::screen_signins(user)
+    }
+
+    fn signout(&mut self, user: &str) -> bool {
+        own::screen_signout(user)
     }
 
     fn runs(&mut self, user: &str) -> Option<bool> {
         let unit = session_unit(user);
-        let mut state = String::new();
+        let mut state = None;
         until(ENDING, || {
-            state = property(&unit, "ActiveState");
-            (state != "deactivating").then_some(true)
-        })
-        .then(|| matches!(state.as_str(), "active" | "activating" | "reloading"))
+            state = systemctl(&["show", "-P", "ActiveState", &unit]);
+            (state.as_deref() != Some("deactivating")).then_some(true)
+        });
+        state.filter(|s| s != "deactivating").map(|s| matches!(s.as_str(), "active" | "activating" | "reloading"))
     }
 
     fn permit(&mut self, user: &str) -> bool {
@@ -303,8 +399,8 @@ impl World for System<'_> {
             .is_ok()
     }
 
-    fn withdraw(&mut self, user: &str) {
-        let _ = std::fs::remove_file(format!("{}/{user}.permit", own::SESSION_RUN));
+    fn withdraw(&mut self, user: &str) -> bool {
+        remove(&format!("{}/{user}.permit", own::SESSION_RUN))
     }
 
     fn start(&mut self, user: &str) -> bool {
@@ -323,8 +419,8 @@ impl World for System<'_> {
         })
     }
 
-    fn shown(&mut self, user: &str) -> u64 {
-        shown_count(&property(&session_unit(user), "StatusText"))
+    fn shown(&mut self, user: &str) -> Option<u64> {
+        systemctl(&["show", "-P", "StatusText", &session_unit(user)]).map(|s| shown_count(&s))
     }
 
     fn activate(&mut self, user: &str) -> bool {
@@ -336,8 +432,8 @@ impl World for System<'_> {
         until(FRAME, || (shown_count(&property(&unit, "StatusText")) > before).then_some(true))
     }
 
-    fn stop(&mut self, user: &str) {
-        systemctl(&["stop", &session_unit(user)]);
+    fn stop(&mut self, user: &str) -> bool {
+        systemctl(&["stop", &session_unit(user)]).is_some()
     }
 
     fn back(&mut self, user: &str) {
@@ -351,12 +447,28 @@ impl World for System<'_> {
     }
 }
 
-/// Undo the try that the service's last run left under way.
-fn recover(w: &mut dyn World, note: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(note) else { return };
-    let Some(user) = v["user"].as_str().filter(|u| util::valid_name(u)) else { return };
-    eprintln!("greet: a sign-in of {user} was under way when the service ended; undone");
-    undo(w, &Try { user: user.to_string(), open: v["open"] == true, started: v["started"] == true });
+/// Gone, now or before.
+fn remove(path: &str) -> bool {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            eprintln!("greet: {path}: {e}");
+            false
+        }
+        _ => true,
+    }
+}
+
+/// Take back the tries that the service's last run left under way. Before the
+/// service answers anything, so that no request acts on their folders first.
+pub fn recover() {
+    undo_left(&mut System { caller: None });
+}
+
+/// A try as its note says it.
+fn noted(note: &str) -> Option<Try> {
+    let v: Value = serde_json::from_str(note).ok()?;
+    let user = v["user"].as_str().filter(|u| util::valid_name(u))?;
+    Some(Try { user: user.to_string(), open: v["open"] == true, started: v["started"] == true, signins: v["signins"].as_u64() })
 }
 
 // --- the socket -------------------------------------------------------------------
@@ -402,10 +514,13 @@ fn list(s: &mut UnixStream, leader: &OwnedFd) {
 fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
     let end = Instant::now() + limit;
     loop {
+        if gone() {
+            return None;
+        }
         match busy.try_lock() {
             Ok(g) => return Some(g),
             Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
-            Err(TryLockError::WouldBlock) if Instant::now() < end && !gone() => std::thread::sleep(Duration::from_millis(100)),
+            Err(TryLockError::WouldBlock) if Instant::now() < end => std::thread::sleep(Duration::from_millis(100)),
             Err(TryLockError::WouldBlock) => return None,
         }
     }
@@ -447,7 +562,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
                 return;
             };
             let mut to = &s;
-            let answer = attempt(&mut System { caller: &s }, user, password, &gone, &mut |v| {
+            let answer = attempt(&mut System { caller: Some(&s) }, user, password, &gone, &mut |v| {
                 if !check::ended(leader.as_raw_fd()) {
                     let _ = to.write_all(format!("{v}\n").as_bytes());
                 }
@@ -461,6 +576,9 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
                 // one acts over the session just shown.
                 if answer["answer"] == "done" {
                     systemctl(&["stop", GREETER_UNIT]);
+                    // The rules once more: a session that has ended since
+                    // it was shown found the sign-in screen still there.
+                    systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
                 }
             }
             drop(one);
@@ -480,21 +598,12 @@ fn uid_of(name: &std::ffi::CStr) -> Option<u32> {
     (!p.is_null()).then(|| unsafe { (*p).pw_uid })
 }
 
-/// Make the socket and answer on it, on threads of their own, after what the
-/// last run left under way is undone. Nothing where the image has no user for
-/// the sign-in screen.
+/// Make the socket and answer on it, on threads of their own. Nothing where
+/// the image has no user for the sign-in screen.
 pub fn start() -> io::Result<()> {
-    let left = std::fs::read_to_string(TRY).ok();
     let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
     let listener = check::listen(SOCKET, Some(uid))?;
     std::thread::Builder::new().name("greet".into()).spawn(move || {
-        if let Some(note) = left {
-            let (near, _far) = match UnixStream::pair() {
-                Ok(p) => p,
-                Err(e) => return eprintln!("greet: {e}"),
-            };
-            recover(&mut System { caller: &near }, &note);
-        }
         let busy = Arc::new(Mutex::new(()));
         let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| ((), s));
         check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader, &busy)));
@@ -516,39 +625,83 @@ mod tests {
         counted: u64,
         /// What the folder was when the try began.
         was_open: bool,
+        /// The notes that stand.
+        stored: Vec<Try>,
+        /// What another does after this call: signs the account out, or in.
+        closes_at: &'static str,
+        signs_in_at: &'static str,
+        closed: bool,
+        others: u64,
+        held: bool,
     }
 
     impl Fake {
         fn does(&mut self, what: &'static str) -> bool {
             self.did.push(what);
+            self.after(what);
             self.fails != what
+        }
+        fn after(&mut self, what: &str) {
+            self.closed |= self.closes_at == what;
+            self.others += u64::from(self.signs_in_at == what);
         }
     }
 
     impl World for Fake {
-        fn note(&mut self, t: Option<&Try>) -> bool {
-            self.notes.push(t.cloned());
+        fn note(&mut self, t: &Try) -> bool {
+            self.notes.push(Some(t.clone()));
+            self.stored.retain(|s| s.user != t.user);
+            self.stored.push(t.clone());
             self.fails != "second note" || self.notes.len() != 2
+        }
+        fn forget(&mut self, user: &str) -> bool {
+            if self.fails == "forget" {
+                return false;
+            }
+            self.notes.push(None);
+            self.stored.retain(|s| s.user != user);
+            true
+        }
+        fn left(&mut self) -> Vec<Try> {
+            self.stored.clone()
         }
         fn is_open(&mut self, _: &str) -> bool {
             self.was_open
         }
         fn signin(&mut self, _: &str, _: Password) -> Value {
+            self.after("signin");
             self.reply.clone()
         }
-        fn signout(&mut self, _: &str) {
-            self.does("signout");
+        fn locked(&mut self, _: &str, f: &mut dyn FnMut(&mut dyn World)) -> bool {
+            assert!(!self.held);
+            self.held = true;
+            f(self);
+            self.held = false;
+            true
+        }
+        fn stands(&mut self, _: &str) -> bool {
+            assert!(self.held);
+            !self.closed
+        }
+        fn signins(&mut self, _: &str) -> Option<u64> {
+            Some(1 + self.others)
+        }
+        fn signout(&mut self, _: &str) -> bool {
+            assert!(self.held);
+            self.does("signout")
         }
         fn runs(&mut self, _: &str) -> Option<bool> {
             self.running
         }
         fn permit(&mut self, _: &str) -> bool {
+            assert!(self.held);
             self.does("permit")
         }
-        fn withdraw(&mut self, _: &str) {
-            self.does("withdraw");
+        fn withdraw(&mut self, _: &str) -> bool {
+            self.does("withdraw")
         }
         fn start(&mut self, _: &str) -> bool {
+            assert!(self.held);
             // Noted before it is done.
             assert!(self.notes.last().unwrap().as_ref().unwrap().started);
             self.does("start")
@@ -556,8 +709,8 @@ mod tests {
         fn ready(&mut self, _: &str) -> bool {
             self.does("ready")
         }
-        fn shown(&mut self, _: &str) -> u64 {
-            1
+        fn shown(&mut self, _: &str) -> Option<u64> {
+            (self.fails != "shown").then_some(1)
         }
         fn activate(&mut self, _: &str) -> bool {
             self.does("front")
@@ -566,19 +719,20 @@ mod tests {
             self.counted = before;
             self.does("frame")
         }
-        fn stop(&mut self, _: &str) {
-            self.does("stop");
+        fn stop(&mut self, _: &str) -> bool {
+            self.does("stop")
         }
         fn back(&mut self, _: &str) {
             self.does("back");
         }
         fn signed_in(&mut self, _: &str) {
+            assert!(self.held);
             self.does("signed in");
         }
     }
 
     fn done(already: bool) -> Value {
-        json!({"ok": true, "answer": "done", "already": already})
+        json!({"ok": true, "answer": "done", "already": already, "signins": 1})
     }
 
     fn run(mut w: Fake, gone: &dyn Fn() -> bool) -> (Option<Value>, Fake, Vec<String>) {
@@ -587,8 +741,10 @@ mod tests {
         a_end.write_all(b"p").unwrap();
         let password = signin::password(&mut b_end, 1).unwrap();
         let a = attempt(&mut w, "u", password, gone, &mut |v| steps.push(v["step"].as_str().unwrap().to_string()));
-        // Every try leaves no note behind.
-        assert_eq!(w.notes.last(), Some(&None));
+        // A try leaves no note behind, unless its folder stays open.
+        if !["signout", "stop", "forget"].contains(&w.fails) {
+            assert!(w.stored.is_empty(), "{:?}", w.stored);
+        }
         (a, w, steps)
     }
 
@@ -607,7 +763,7 @@ mod tests {
         assert_eq!(w.counted, 0, "a unit just started: its first frame counts");
         assert_eq!(steps, ["checking", "starting", "showing"]);
         // Noted before the folder is opened.
-        assert_eq!(w.notes[0], Some(Try { user: "u".into(), open: false, started: false }));
+        assert_eq!(w.notes[0], Some(Try { user: "u".into(), open: false, started: false, signins: Some(1) }));
     }
 
     #[test]
@@ -646,7 +802,7 @@ mod tests {
                 let mut w = fake(done(already), true, "");
                 (w.was_open, w.running) = (!already, running);
                 let (_, w, _) = run(w, &|| gone);
-                let note = |open| Some(Try { user: "u".into(), open, started: false });
+                let note = |open| Some(Try { user: "u".into(), open, started: false, signins: Some(1) });
                 assert_eq!(w.notes, [note(!already), note(already), None], "{running:?} {gone}");
                 assert_eq!(w.did.contains(&"signout"), !already && (running.is_none() || gone));
             }
@@ -706,16 +862,97 @@ mod tests {
     #[test]
     fn a_try_left_by_an_ended_service_is_undone_as_far_as_it_went() {
         for (note, did) in [
-            (r#"{"user":"u","open":false,"started":true}"#, &["withdraw", "stop", "signout"][..]),
-            (r#"{"user":"u","open":false,"started":false}"#, &["signout"]),
-            (r#"{"user":"u","open":true,"started":true}"#, &["withdraw", "stop"]),
+            (r#"{"user":"u","open":false,"started":true,"signins":1}"#, &["withdraw", "stop", "signout"][..]),
+            (r#"{"user":"u","open":false,"started":false,"signins":1}"#, &["signout"]),
+            (r#"{"user":"u","open":true,"started":true,"signins":1}"#, &["withdraw", "stop"]),
+            // Somebody has signed in since: the folder is theirs.
+            (r#"{"user":"u","open":false,"started":false,"signins":0}"#, &[]),
             (r#"{"user":"../x","open":false,"started":true}"#, &[]),
             ("", &[]),
         ] {
             let mut w = Fake::default();
-            recover(&mut w, note);
+            w.stored.extend(noted(note));
+            assert!(undo_left(&mut w).is_empty());
             assert_eq!(w.did, did, "{note}");
+            assert!(w.stored.is_empty());
         }
+    }
+
+    #[test]
+    fn no_session_is_started_in_a_folder_signed_out_since_it_was_opened() {
+        let mut w = fake(done(false), false, "");
+        w.closes_at = "signin";
+        let (a, w, _) = run(w, &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "failed", "at": "start"}));
+        assert_eq!(w.did, ["back", "signout"]);
+    }
+
+    #[test]
+    fn a_sign_out_that_crosses_the_session_keeps_the_sign_in_screen() {
+        let mut w = fake(done(false), false, "");
+        w.closes_at = "frame";
+        let (a, w, _) = run(w, &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "failed", "at": "frame"}));
+        assert!(!w.did.contains(&"signed in"), "{:?}", w.did);
+    }
+
+    #[test]
+    fn a_folder_somebody_else_signed_in_to_stays_open() {
+        let mut w = fake(done(false), false, "ready");
+        w.signs_in_at = "start";
+        let (_, w, _) = run(w, &HERE);
+        assert_eq!(w.did, ["permit", "start", "ready", "back", "withdraw", "stop"]);
+    }
+
+    #[test]
+    fn a_folder_that_would_not_close_is_closed_by_a_later_try() {
+        let (_, mut w, _) = run(fake(done(false), false, "signout"), &|| true);
+        // It closes now, so the sign-in opens the folder again.
+        (w.fails, w.was_open, w.reply) = ("ready", false, done(false));
+        w.did.clear();
+        let (_, w, _) = run(w, &HERE);
+        assert_eq!(w.did, ["signout", "permit", "start", "ready", "back", "withdraw", "stop", "signout"]);
+        // And where it does not close again, this try still owes it.
+        let (_, mut w, _) = run(fake(done(false), false, "signout"), &|| true);
+        (w.was_open, w.reply) = (true, done(true));
+        w.did.clear();
+        let (_, w, _) = run(w, &|| true);
+        assert_eq!(w.did, ["signout", "signout"]);
+        assert!(!w.stored[0].open);
+    }
+
+    #[test]
+    fn what_could_not_be_undone_keeps_its_note() {
+        // A session that does not stop: the folder is left as it is.
+        let mut w = fake(done(false), false, "stop");
+        w.closed = false;
+        let (_, mut w, _) = run(w, &HERE);
+        assert!(w.stored.is_empty(), "no session was started to stop");
+        w = fake(done(false), false, "stop");
+        w.stored = vec![Try { user: "u".into(), open: false, started: true, signins: Some(1) }];
+        assert_eq!(undo_left(&mut w).len(), 1);
+        assert_eq!(w.did, ["withdraw", "stop"]);
+        assert!(w.stored[0].started);
+    }
+
+    #[test]
+    fn done_is_said_only_with_the_note_gone_or_finished() {
+        let (a, w, _) = run(fake(done(false), false, "forget"), &HERE);
+        assert_eq!(a.unwrap()["answer"], "done");
+        assert_eq!(w.stored, [Try { user: "u".into(), open: true, started: false, signins: Some(1) }]);
+    }
+
+    #[test]
+    fn a_frame_count_that_cannot_be_read_is_no_frame_seen() {
+        let (a, w, _) = run(fake(done(true), true, "shown"), &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "failed", "at": "frame"}));
+        // And the session, which ran before, is left.
+        assert!(!w.did.contains(&"stop"));
+    }
+
+    #[test]
+    fn a_caller_that_has_gone_takes_no_free_turn() {
+        assert!(turn(&Mutex::new(()), Duration::from_secs(1), || true).is_none());
     }
 
     #[test]

@@ -368,9 +368,12 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 `Watch` also carries `open_mark`, beside `jobs`: a mark of what is open, of all apps of the account. `List` carries the same, of what its `apps` say. **If `Watch`'s is another one than your `List`'s, call `List` again.** Compare it and never read it: its form is not promised.
 
 - It is of the content, not a counter. So a build that was open for a moment, seen by your `List` and gone again before the service looked, is still told apart. It is the same after a restart of the service.
-- The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within about a second, and at most one a second comes of it.
+- The service looks once a second, for all watchers together, and only while someone watches. So a change is heard within two seconds, and at most one a second comes of it.
 - An app that ends and is started again with the same build changes nothing that `List` says, and may change no mark. The same number of copies of another build does change it.
 - `open_mark_missing: "not-known"`: what is open cannot be told. It does not mean that nothing is. Keep what you have.
+- While `List` says `open_mark_missing`, its `running: false` and empty `open` mean "not seen", and each app's `restart` is missing as `not-known`.
+- What is open is what Flatpak noted of each start. It cannot be told when those notes cannot be read or understood, are not plain files, are longer than 256 KiB, or are of more than 512 starts.
+- `restart` also depends on what is installed, and no mark tells of that. A job of the service's own does; an update made with `flatpak` in a terminal is seen at your next `List`.
 - A `List` that fails changes nothing either: show what you had as old, never as closed. Call again when `Watch` says another mark, when a new `Watch` begins, or when the person asks.
 - A service older than the field leaves out both.
 
@@ -386,7 +389,7 @@ function isStale(now: Given<string, never>, seen: Given<string, never>): boolean
 }
 ```
 
-Ask it when one of the two marks has changed, not at every word of `watch`: a `list` that keeps coming without a mark is then not read again and again.
+Compare the two marks at each word of `watch` and when a `list` comes back, holding back only where your `list` had no mark (then read again only when `watch` says another), and never let an older `list` replace a newer one.
 
 A job's `restart` is what was true when the job ended, and stays. What is true now is `List`'s.
 

@@ -49,4 +49,21 @@ On a Mac an app declares whether it only reads the files a person picks or saves
 
 - How an app that is not ours could say it.
 - When one app opens a file in another (a mail app opening its attachment): whether the first may decide that the second only reads it. Asked of the owner before that way is offered to sandboxed apps.
-- Files dropped on an app or pasted into it, and a whole folder the person picks.
+- Files dropped on an app or pasted into it. (A whole folder the person picks: see the refinement of 2026-12-26.)
+
+## Refinement, 2026-12-26: a picked folder, and a choice in the dialog
+
+Asked on task T935 whether an app may read and save everything in a folder that a person picks for it, the owner said yes, and went further:
+
+"Yes, but could we offer both readonly and read-write dialogs? And maybe even provide a choice to the user within the dialog? (With the default being what the app requested)."
+
+- **A picked folder** may be read and saved into, with all that is in it. The whole home folder cannot be picked this way.
+- **The person may choose reading only in the dialog,** for files and for folders. This takes up what option 2 above had turned down. The coordinator had argued then that few people would ever want it.
+- **The dialog begins with what the app asked for.** The standard dialog request of the Linux desktop has no way to ask for reading only (read in its source, not tried). So it begins with what the app's entry says, else with reading and saving.
+- **An app that says it only shows files** still gets reading only, and its dialog has no choice: it never saves.
+- **An app outside a sandbox** gets no choice either. Nothing could hold it to one.
+- **An app that may already read and save in the person's folder** gets no choice either: it could save to the file without the dialog, and a choice that nothing keeps is not shown. Many apps are given that folder as they are installed, so few of them have the choice until a person can refuse it to an app ([D190](D190-app-permissions-first-rulings.md)).
+
+A dialog's answer has one right for all that was chosen. If the person cannot save one of the chosen files themselves, the app may read them all and save none.
+
+How it is built: [desktop/portal/docs/file-dialogs.md](../desktop/portal/docs/file-dialogs.md).

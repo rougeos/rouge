@@ -14,7 +14,6 @@ environment:
 
 variables:
   sysroot-seed: 8a0d1f5e-2c4b-4e7a-9d36-5b1c7e9f0a42
-  image-version: '0.1'
   # What the firmware check below is not to ask for: a variant that leaves a
   # directory of linux-firmware out says it here (oci/nvidia/image.bst).
   firmware-check-options: ''
@@ -49,13 +48,20 @@ config:
     install -Dm644 /layer/var/lib/systemd/catalog/database /layer%{indep-libdir}/rouge/journal-catalog.database
     rm -r /layer/var/lib
   # Identity. A placeholder until the product name is final.
+  # No file here names a version (no VERSION_ID, no version in PRETTY_NAME,
+  # no version label). A version is 1.<date>.<N> and changes with every commit
+  # (D194), so a version in a file would make each commit a new image where
+  # nothing else changed, and the updater could no longer tell a later version
+  # with the same files (the composefs digest, label org.rouge.composefs.digest).
+  # os/tools/seal-image names the version where a person reads it: in the
+  # signed boot image's os-release, which titles the boot entry, and in the
+  # image's version label.
   - |
     rm -f /layer/etc/os-release /layer/usr/lib/os-release
     cat > /layer/usr/lib/os-release <<OSRELEASE
     NAME="Rouge"
     ID=rouge
-    PRETTY_NAME="Rouge %{image-version} (%{variant-name})"
-    VERSION_ID=%{image-version}
+    PRETTY_NAME="Rouge (%{variant-name})"
     VARIANT="%{variant-name}"
     VARIANT_ID=%{variant-id}
     DEFAULT_HOSTNAME=rouge
@@ -67,7 +73,7 @@ config:
   # missing at boot systemd's tmpfiles rule (etc.conf, `C! /etc/issue`) copies
   # in its own from /usr/share/factory/etc ("Kernel \r on an \m"), and agetty
   # (util-linux 2.42) reads /etc/issue before /run/issue and /usr/lib/issue.
-  # \S is os-release's PRETTY_NAME (name, version and variant, read when the
+  # \S is os-release's PRETTY_NAME (name and variant, read when the
   # prompt is shown), \n the host name, \l the terminal. issue.net (telnet)
   # goes: nothing here reads it.
   - |
@@ -127,7 +133,6 @@ config:
         Labels:
           'containers.bootc': '1'
           'org.opencontainers.image.title': 'Rouge'
-          'org.opencontainers.image.version': '%{image-version}'
           'org.opencontainers.image.variant': '%{variant-id}'
     OCI
   # build-oci leaves out the tar end-of-archive marker, which bootc's

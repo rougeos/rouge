@@ -135,9 +135,14 @@ impl Service {
     /// The whole list of jobs and the mark of the open apps, once, or with
     /// `more` each time that either is another one.
     fn watch(&self, s: &mut UnixStream, name: &str, more: bool) {
-        if self.watches.fetch_add(1, Ordering::SeqCst) >= WATCHES {
+        let before = self.watches.fetch_add(1, Ordering::SeqCst);
+        if before >= WATCHES {
             self.watches.fetch_sub(1, Ordering::SeqCst);
             return drop(write_message(s, &wire::error(name, Reason::Busy), WRITE_TIME));
+        }
+        // Nobody was looking: what was seen then may be long past.
+        if before == 0 {
+            self.marks.forget();
         }
         let (mut seen, mut sent) = (None, Instant::now());
         loop {
@@ -151,7 +156,8 @@ impl Service {
                     break;
                 }
             }
-            self.jobs.wait(Duration::from_secs(1).min(self.repeat));
+            // Until a job says something, or the last look at the open apps is old.
+            self.jobs.wait(self.marks.due().max(Duration::from_millis(10)).min(Duration::from_secs(1)).min(self.repeat));
             if has_left(s) {
                 break;
             }

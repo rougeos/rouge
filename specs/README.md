@@ -7,6 +7,7 @@ One file per area. Each spec separates decisions from open questions.
 | [os-plan.md](os-plan.md) | The OS part's plan, in order: the bricks others build on, what is parked | Working plan |
 | [kit-plan.md](kit-plan.md) | The desktop part's plan, in order (the UI framework and the desktop environment): the bricks others build on, what waits | Working plan |
 | [apps-plan.md](apps-plan.md) | First-party apps, the handoff from Kit and dependencies on the desktop and OS | Working plan |
+| [branding-plan.md](branding-plan.md) | The Branding part's plan, in order: the public website (`web/`, TanStack Start on Cloudflare Workers) and RFD portal | Working plan |
 | [apps-work-log.md](apps-work-log.md) | Earlier Apps work, measurements and proposals through 24 December 2026 | Background |
 | [apps-review-2026-12-23.md](apps-review-2026-12-23.md) | Existing app screens, concrete failures and follow-up checks | Design review |
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
@@ -47,6 +48,8 @@ One file per area. Each spec separates decisions from open questions.
 | [35-early-picture.md](35-early-picture.md) | A full-resolution picture of ours early in start-up, kept until the desktop draws: what decides the firmware's resolution, what can draw first (a picture inside the signed kernel image), what erases it today, what Nvidia's driver does at its takeover, the options ranked and a first experiment | Investigation; nothing decided |
 | [36-page-sizes.md](36-page-sizes.md) | Our aarch64 image under a 16 KiB page kernel (Apple Silicon): what was run, the result per area (root, composefs and fs-verity, btrfs, accounts, zram, Flatpak, podman, binaries), one user space for 4 and 16 KiB kernels, the 4 KiB rules for disks, how the root is found, what our user space needs from a kernel | Investigation and its result |
 | [37-containers.md](37-containers.md) | Containers: rootless Podman per person, for dev environments first (D400): what is decided, what is built and tested, and what is open (the API socket and sandboxed apps, what an environment is to a person). |
+| [38-agents-use-apps.md](38-agents-use-apps.md) | How agents use apps: what an app of ours declares, the one system interface that offers it, apps that declare nothing, and the questions of permission. A proposal with a trial (T1613). |
+| [39-website.md](39-website.md) | The public marketing website (`web/`): scope, TanStack Start + Tiwi + Cloudflare Workers stack, Apple 2022–2023 WWDC visual & motion direction, `olo-desktop.com`-style User Guide, one-click preview workflow, and reproducible light/dark/localized canvas screenshot pipeline | Active foundation |
 | [proofs/file-plan.md](proofs/file-plan.md) | Proof experiment for the file plan (04) and snapshots (09), run in a VM; scripts in `tools/proof/file-plan/` | Run on a stock Fedora test bed, on a heavily loaded machine: most steps pass or pass in part; two fail without a patch or a helper (a read-only root of the user folder, Flatpak under it); several steps not yet run |
 
 Planned, not yet written:

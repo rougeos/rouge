@@ -1,11 +1,11 @@
 ---
 id: T919
 title: X11 apps: a server of its own for each, the base's half
-status: queued
-owner: coordinator
+status: in-progress
+owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:45Z
+updated: 2026-12-26T17:08Z
 parent: T346
 ---
 
@@ -27,3 +27,24 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - [ ] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
 - [ ] Memory and start time of one server measured on the lab PC
 - [ ] Read by both outside harnesses before it merges
+
+## Log
+
+- 2026-12-26T11:32Z assigned: t919-x11
+- 2026-12-26T11:32Z The owner answered T346 today: "Yes, dragging out comes later." So the desktop's design for X11 apps stands, and the first two items start now.
+  - They do not need the change in our Flatpak. That third item still waits for T527.
+  - The program starts as released. The desktop's patch for dragging into X11 apps follows, with its notice (D423).
+- 2026-12-26T11:32Z started
+- 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
+- 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.
+- 2026-12-26T12:48Z Local builds and VM stopped (Mac out of memory). Pushed base/x11-satellite dc0529710 with [image] [aarch64]; the element now runs the project's tests.
+- 2026-12-26T13:54Z Run 51953769831 on 6e5423c55 is green: both images, lints, the project's 30 tests in the element, X1 to X3 in G7 (x86_64). Now the drop trial in a VM.
+- 2026-12-26T14:31Z Items 1 and 2 ready on base/x11-satellite (run 51953769831 green on 6e5423c55, then a docs-only commit). Drop of a file from a GTK 3 Wayland window into a GTK 3 X11 window works, also through the file-transfer portal type. VM removed. Item 3 waits; two outside readings still due before merge.
+- 2026-12-26T14:47Z Read whole by the coordinator: the two unit templates, the check program, the page and the packaging. Both outside readings are running. A full run comes after the joint branch is on main.
+- 2026-12-26T15:09Z OS coordinator: both outside readings are in and read. The design holds; review points on the unit, the check program, the contract page and the tests went to its agent as one round of repairs.
+- 2026-12-26T15:13Z Review points repaired on base/x11-satellite (local, joint-1 merged in, not pushed). X1 to X3, extended, pass in a VM (aarch64). Waits for the joint branch to land and a full run.
+- 2026-12-26T15:14Z OS coordinator: the repairs of both outside readings are read and accepted (074e2ff11, not pushed). New with them: an app's server used to end as failed at every ordinary stop, which the test had hidden; it ends cleanly now.
+  - X1 to X3 pass in a virtual machine on the Mac with these parts laid over an older image. Next is the full run, after the joint branch has landed.
+- 2026-12-26T16:31Z The satellite's tests are out of the image build (os/tests/satellite-upstream.sh runs them). They show a fault of the program: an X event can stay unhandled until something else wakes it, so a paste from a Wayland app can stall. Not fixed.
+- 2026-12-26T17:07Z Paste that could wait: an X event read while the satellite awaited a reply sat in its queue while it slept. Patch 0003 (ours) checks the queue before sleeping; 116 tests pass on arm64 and x86_64, edb78a860 (local).
+- 2026-12-26T17:08Z edb78a860 read and accepted: the third patch, by which the companion handles every waiting event before it sleeps. In the second joint branch with the rest of items 1 and 2.

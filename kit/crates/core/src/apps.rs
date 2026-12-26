@@ -35,6 +35,7 @@ use crate::app_folders::{AppFolders, app_folders};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
+use crate::show_requests::{self, Answer, ShowRequest};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
@@ -289,6 +290,12 @@ pub enum Reply {
 /// there; one that is being started as the request is given up may still open, without the files. Several
 /// apps are reached at the same time.
 pub trait Deliver: Sync {
+    /// Asks the app `id` that is Files to show `item`, started if it does not run, and gives what it
+    /// answered by `until` (crate::show_requests).
+    fn show(&self, _id: &str, _is_image: bool, _item: &ShowRequest, _handing: &Handing, _until: Instant) -> Answer {
+        Answer::NoAnswer
+    }
+
     /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
     /// run. `is_image`: the image's entry names it. An address carries a name that is not text by its
     /// escapes.
@@ -1148,6 +1155,33 @@ impl Handover<'_> {
         };
         self.request.answer(files.iter().map(of).collect());
     }
+}
+
+/// The app that shows one item for another ([`show_item`]).
+pub const FILES: &str = "com.rougeos.Files";
+
+/// Has Files show `item` (docs/proposals/show-in-files.md). `request` is for one, with the press.
+/// Only the image's own Files is ever asked, as only its Settings is given a link: without it the
+/// answer is `NotSupported`.
+pub fn show_item(item: &ShowRequest, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Answer {
+    let until = Instant::now() + show_requests::ASK_WITHIN;
+    if places.is_sandboxed {
+        return Answer::NotAllowed;
+    }
+    let look = {
+        let mut places = places.clone();
+        places.folders.retain(|f| f.of == Owner::Image);
+        move || Apps::entries(&[], Some(FILES), &places)
+    };
+    let Ok(entries) = disks.system.run("kit-open-look", LOOK_WITHIN, look) else { return Answer::NoAnswer };
+    let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, APPS_WITHIN).into_iter().next() else { return Answer::NotSupported };
+    let entry = &app.entry;
+    if entry.needs_terminal || !entry.is_reached_on_bus() {
+        return Answer::NotSupported;
+    }
+    request.ask_press(&entry.id);
+    let handing = Handing { is_in_front: true, ..Handing::new(request, &[0], App::from(entry), places) };
+    deliver.show(&entry.id, entry.is_image, item, &handing, until)
 }
 
 /// The app that has the person's settings: the image's.

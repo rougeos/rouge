@@ -170,7 +170,10 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         .virtual_rows(
             count,
             est,
-            move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(slot_key(h, id, i)) },
+            move |h: &Host, i| -> Cow<'_, str> {
+                crate::rows::asked_key(id);
+                Cow::Owned(slot_key(h, id, i))
+            },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
                 let given = h.tree().row(id, i);

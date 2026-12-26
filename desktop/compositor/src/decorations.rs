@@ -294,7 +294,8 @@ impl Comp {
     /// Where a maximized window's content goes: the usable area, less the
     /// bar if it has one.
     pub fn zoomed_rect(&self, tl: &ToplevelSurface) -> Rectangle<i32, Logical> {
-        let mut r = self.usable_rect();
+        let screen = self.surface_screen(tl.wl_surface());
+        let mut r = self.usable_rect(screen);
         if frame_asked(tl) {
             r.loc.y += BAR;
             r.size.h = (r.size.h - BAR).max(1);
@@ -471,7 +472,7 @@ impl Comp {
     pub fn lookup_check(&self, step: usize) -> LookupCheck {
         let mut check = LookupCheck { misplaced: self.space.misplaced(self.unmapped.iter()), ..Default::default() };
         let passed = std::cell::Cell::new(0);
-        let size = self.output_rect().size;
+        let size = self.output_rect(self.main_screen()).size;
         for y in (0..size.h).step_by(step) {
             for x in (0..size.w).step_by(step) {
                 let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
@@ -579,6 +580,7 @@ impl Comp {
     /// the usable area again, and a bar is kept on the output.
     /// True if a configure went to `tl` for it.
     pub fn decoration_changed(&mut self, tl: &ToplevelSurface) -> bool {
+        let screen = self.surface_screen(tl.wl_surface());
         let Some(w) = self.window_for_surface(tl.wl_surface()) else { return false };
         // A window in another mode is the mode's to fit (mode.rs), shown or
         // not yet (Astra 10): a maximized one's area loses or gains the
@@ -595,8 +597,8 @@ impl Comp {
                     self.space.relocate_element(&w, at);
                     self.dialogs_again(&w);
                 }
-            } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
-                let y = self.usable_rect().loc.y + BAR;
+            } else if frame_asked(tl) && loc.y < self.usable_rect(screen).loc.y + BAR {
+                let y = self.usable_rect(screen).loc.y + BAR;
                 self.space.relocate_element(&w, Point::<i32, Logical>::from((loc.x, y)));
             }
         }
@@ -621,7 +623,7 @@ impl Comp {
             data.borrow_mut().frame.bar = BarCopies::default();
             return;
         };
-        let scale = self.draw_scale();
+        let scale = self.draw_scale(self.window_screen(w));
         let s120 = (scale * 120.0).round() as u32;
         // A piece is asked at its size in points times the scale, rounded
         // up, and read one for one: its place covers the pixels the

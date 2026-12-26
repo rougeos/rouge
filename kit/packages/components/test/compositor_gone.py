@@ -12,11 +12,16 @@ Once its first frame is drawn, the compositor is ended, by SIGTERM and by SIGKIL
 each, on each painter (gpu, cpu). Each round counts how the app ended: its exit status, or the
 signal that ended it, or still running after END_BOUND_S.
 
+Two cases end the compositor while the app is starting (T1583), a quarter of ROUNDS each. `early`:
+before the compositor's first answer (it is stopped while the app connects, then killed), with the
+app's JavaScript thread at work (app/busyThreads.cjs). `starting`: an app that runs without a
+window, whose compositor is ended as it makes its first surface, before any frame.
+
     python3 packages/components/test/compositor_gone.py     # after building test/app/appWindow.tsx
                                                              # and test/app/windowNames.tsx
 
 COMPOSITOR_GONE_ROUNDS sets the rounds (20); COMPOSITOR_GONE_VARIANTS the windows
-(shaped,plain,named); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
+(shaped,plain,named,early,starting); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
 the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/rouge-compositor; without
 one an UNJUDGED line, except on arm64 in the workflow, where a missing one is a FAIL.
 
@@ -33,7 +38,7 @@ from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 ROUNDS = int(os.environ.get("COMPOSITOR_GONE_ROUNDS", "20"))
-VARIANTS = os.environ.get("COMPOSITOR_GONE_VARIANTS", "shaped,plain,named").split(",")
+VARIANTS = os.environ.get("COMPOSITOR_GONE_VARIANTS", "shaped,plain,named,early,starting").split(",")
 PAINTERS = os.environ.get("COMPOSITOR_GONE_PAINTERS", "gpu,cpu").split(",")
 SIGNALS = {"term": signal.SIGTERM, "kill": signal.SIGKILL}
 # How long an app has to end once its compositor is gone.
@@ -44,6 +49,9 @@ SAID = "OS windowing error"
 NAMED_BUNDLE = os.path.join(HERE, "app", "dist", "windowNames.mjs")
 # The `named` app's id, and the start of a line of the protocol (WAYLAND_DEBUG) in its log.
 APP = "com.rougeos.test.CompositorGone"
+BUSY = os.path.join(HERE, "app", "busyThreads.cjs")
+# The cases that end the compositor while the app starts.
+AT_START = ("early", "starting")
 PROTOCOL_LINE = re.compile(r"\[ *\d+[.:]\d+")
 
 
@@ -81,6 +89,16 @@ def named_app(rt):
                          "NAMES_START": json.dumps(windows)}
 
 
+def kept_app(rt):
+    """The folder of an app that runs without a window: it stays when its window cannot be made."""
+    where = os.path.join(rt, "app")
+    os.mkdir(where)
+    with open(os.path.join(where, "package.json"), "w") as f:
+        json.dump({"name": "compositor-gone", "private": True,
+                   "kit": {"id": APP, "size": [420, 300], "runsWithoutWindow": True}}, f)
+    return where
+
+
 def has_name(a, data):
     """Whether the desktop has answered the app's session (its id is kept) and been told both windows' names."""
     kept = os.path.join(data, ".window-session")
@@ -102,16 +120,27 @@ def one_round(n, variant, painter, sig):
         bundle, cwd, size, data, more = BUNDLE, KIT, "640x400", None, {}
         if variant == "named":
             bundle, (cwd, data, more), size = NAMED_BUNDLE, named_app(rt), None
+        if variant == "early":
+            comp.send_signal(signal.SIGSTOP)
+            more = {"NODE_OPTIONS": f"--require {BUSY}", "WAYLAND_DEBUG": "client"}
+        elif variant == "starting":
+            cwd, size, more = kept_app(rt), None, {"KIT_NEW_INSTANCE": "test", "WAYLAND_DEBUG": "client"}
         a = App(bundle=bundle, size=size, n=900 + n % 50, painter=painter, cwd=cwd, args=args,
                 env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name, **more))
-        a.wait_first_frame(30)
-        if variant != "plain":
+        if variant in AT_START:
+            needed = (".get_registry(", "busy threads started") if variant == "early" else (".create_surface(",)
+            if not wait_for(lambda: all(n in open(a.err_path, errors="replace").read() for n in needed), 30, 0.003):
+                return ("never came", " and ".join(needed)), [], 0.0
+        else:
+            a.wait_first_frame(30)
+        if variant in ("shaped", "named"):
             a.wait_sockets()
             if not wait_for(lambda: has_objects(a), 10):
                 return ("no objects", None), [str(a.inspect.call("window"))], 0.0
         if variant == "named" and not wait_for(lambda: has_name(a, data), 10):
             return ("no name", None), [f"session kept: {os.path.exists(os.path.join(data, '.window-session'))}"], 0.0
-        time.sleep(0.2)
+        if variant not in AT_START:
+            time.sleep(0.2)
         t = time.monotonic()
         comp.send_signal(sig)
         comp.wait(10)
@@ -150,8 +179,11 @@ def main():
     for painter in PAINTERS:
         for variant in VARIANTS:
             for sname, sig in SIGNALS.items():
+                if variant == "early" and sig != signal.SIGKILL:
+                    continue  # a stopped compositor woken for SIGTERM may answer first
                 counts, worst, said, slowest = collections.Counter(), None, 0, 0.0
-                for _ in range(ROUNDS):
+                rounds = max(1, ROUNDS // 4) if variant in AT_START else ROUNDS
+                for _ in range(rounds):
                     n += 1
                     how, tail, took = one_round(n, variant, painter, sig)
                     label = f"{how[0]} {how[1]}" if how[1] is not None else how[0]
@@ -163,8 +195,8 @@ def main():
                         said += 1
                 clean = counts["status 1"]
                 check(f"compositor-gone.{painter}.{variant}.{sname}",
-                      clean == ROUNDS and said == ROUNDS,
-                      {"rounds": ROUNDS, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),
+                      clean == rounds and said == rounds,
+                      {"rounds": rounds, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),
                        **({"first fault": worst} if worst else {})})
     return len(failures)
 

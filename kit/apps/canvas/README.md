@@ -226,6 +226,8 @@ node packages/canvas/node/cli.mjs snapshot ~/code/my-app/src --out /tmp/shots --
 node packages/canvas/node/cli.mjs list apps/canvas     # the entry files found
 ```
 
+A package with `"isListedInCanvas": false` in its `kit` block stays out of a search from a folder above it (the default list, `list`, a snapshot of `apps/`). Name its own folder to see its entries; a task's focused preview finds them by title.
+
 `snapshot` works like this:
 
 - It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.

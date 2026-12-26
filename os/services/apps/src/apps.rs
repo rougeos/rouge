@@ -1,11 +1,11 @@
 //! What is installed, what an app of a source is, and what may be asked for.
 
-use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote, Running};
+use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::{reserved, rules};
 use crate::sources::{self, Folders, Source};
-use crate::open;
+use crate::open::{self, Running};
 use crate::wire::{AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
@@ -324,7 +324,8 @@ impl Apps {
                     installation: install.map(|(name, _)| name),
                     others: others.map(|i| Other { branch: i.piece.branch.clone(), source: i.source.clone(), installation: made(i).map(|(name, _)| name) }).collect(),
                     open,
-                    restart,
+                    // Nothing seen is not nothing open.
+                    restart: if open_mark.is_err() { Err("not-known") } else { restart },
                 }
             })
             .collect();

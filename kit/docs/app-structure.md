@@ -398,6 +398,22 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+## The app's database
+
+`await LiveDb.open(path)` opens a database for this process alone, on any number of connections and
+threads. The ordinary way keeps a second file beside the database in shared memory, and when the disk is
+full the first write to it ends the whole app (T1694). Opened like this there is no such file, and the
+write throws "database or disk is full", which the app shows as it shows any write that failed.
+
+- **Another process is refused** with "database is locked". A new start of the app waits up to five
+  seconds for the last one, which may still be ending. A database that another process has to open says so:
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+- **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
+  file, the system takes away the lock that keeps other processes out, without a word, and two writers can
+  then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
+- A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
+  the copy, as `apps/files/test/reopen.py` does.
+
 ## Work under way
 
 An app says that it is doing something a quit would cut short, and the person is asked before the
@@ -922,6 +938,22 @@ const showFolder = (path: string) => {
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
 
+**Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
+
+```ts
+setFolder(id, path);
+const { isShown } = await presentedIn(id, { signal: AbortSignal.timeout(3000) });
+```
+
+- Only a frame of that window answers it, once the change is on the screen. `notifyOnNextCommit` is answered by
+  whichever of the changed windows draws first, so in an app of several it says nothing about any one of them.
+- Call it in the turn that makes the change, before or after it. What reaches the window later, by a live query
+  or in a transition, is not in that turn: call it in an effect of the component that shows it.
+- `isShown` is false when no window has the `id` once the change is made, when the window closes first, and once
+  the signal is aborted. Another window that opens with the `id` later is another window, and answers nothing.
+- A window that another covers whole, or that is minimized, shows nothing until it is seen again, and the wait
+  goes on until then. Give a signal wherever somebody waits for the answer.
+
 The check is `several-windows` in the behaviour suite (`packages/components/test/several_windows.py`).
 
 ## Launches
@@ -1009,6 +1041,10 @@ type Launch =
   - An app with one window has nothing to answer: it comes forward as the handler returns.
   - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
     be taken for the answer; one with a `parent` never is.
+  - The `id` means the window that has it as the handler answers. If the person closes that one in the same
+    moment, none comes forward, also when another window has its `id` by then. A handler that has waited for
+    something, and whose window has gone meanwhile, returns `false` and not the old `id`: Kit cannot know that
+    the `id` now stands for something else (T1715).
   - After half a second without an answer the window used last comes forward, so that a launch into a busy
     app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app
@@ -1076,10 +1112,11 @@ type Launch =
   one token under two names, as toolkits differ in which they read (T1296). `startApp`, `openFile`,
   `openFileWith`, `openFiles` and `openSettings` (@rouge-kit/apps) do this themselves.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
-  second start starts a second process.
+  second start starts a second process, which cannot open the app's database while the first has it.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
   that owns no name and serves nothing, for development and the test harness only (which sets
-  `KIT_NEW_INSTANCE=test`); the two share the app's database (D501) at the developer's risk. It is
+  `KIT_NEW_INSTANCE=test`). It needs a home of its own if the app has a database: the first process has
+  that of the app's own home to itself ([above](#the-apps-database)). It is
   refused for an app that runs without a window, but in dev mode or under the harness.
 
 The template: the root opens its window on a launch, and hands what to show to its controller.

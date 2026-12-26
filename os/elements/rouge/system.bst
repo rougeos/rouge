@@ -19,7 +19,12 @@ depends:
 - freedesktop-sdk.bst:components/bash-config.bst
 - freedesktop-sdk.bst:components/btrfs-progs.bst
 - freedesktop-sdk.bst:components/ccid.bst
-- freedesktop-sdk.bst:components/cups-daemon.bst
+# CUPS and its filters: freedesktop-sdk's components/cups-daemon.bst less
+# the printer database (foomatic-db), 97 MB of XML and PPD files that CUPS
+# does not offer (T322). Printing (Q157) brings it back with one line here,
+# wired to CUPS then.
+- freedesktop-sdk.bst:components/cups-daemon-only.bst
+- freedesktop-sdk.bst:components/cups-filters.bst
 - freedesktop-sdk.bst:components/dbus.bst
 # update-desktop-database (T564): its integration command builds
 # /usr/share/applications/mimeinfo.cache when the image is composed, the
@@ -88,6 +93,8 @@ depends:
 - rouge/machine-area.bst
 # Room for the partition's metadata, made once (os/metadata-room/README.md).
 - rouge/metadata-room.bst
+# The computer's language, keyboard, time zone and name (T863).
+- rouge/computer.bst
 # Paired Bluetooth devices, kept in that area (T896).
 - rouge/bluetooth.bst
 # UPower does not set the keyboard's light (T896).
@@ -100,6 +107,8 @@ depends:
 - rouge/memory-guard.bst
 # Kernel settings that keep running programs apart.
 - rouge/hardening.bst
+# The graphics card for a container that asks (spec 37, T1562).
+- rouge/gpu-cdi.bst
 - rouge/presets.bst
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).

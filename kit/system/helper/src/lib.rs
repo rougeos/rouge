@@ -19,6 +19,7 @@ mod entry;
 mod folders;
 mod icons;
 mod input;
+mod levels;
 mod lines;
 mod player;
 mod power;

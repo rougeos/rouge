@@ -1,0 +1,61 @@
+# What the computer itself remembers: its language, keyboard, time zone and
+# name (T863; os/docs/computer-answers.md). Runs once the machine area is
+# open, and again when the folder changes (rouge-computer.path).
+[Unit]
+Description=The computer's language, keyboard, time zone and name
+# Not Wants=: closing the area takes the watched folder away, which starts
+# this, and asking for the area then cancelled its closing and opened it again.
+After=rouge-machine-area.service
+# Stopped before the area is closed: it would hold it open.
+PartOf=rouge-machine-area.service
+# With no area there is nothing to read, and nothing is said: the list of
+# answers is not there, which means "not known".
+ConditionPathIsMountPoint=/var/lib/rouge/area
+# A person who changes several settings in a row starts this each time.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/computer
+# Also when it was killed: no list of answers but one it has just checked.
+ExecStopPost=/bin/sh -c 'test "$SERVICE_RESULT" = success || rm -f /run/rouge-computer/answered.json'
+# The folder never held still: look again soon, whether or not another change
+# comes. Any other failure is not tried again before the next change.
+RestartForceExitStatus=75
+RestartSec=5s
+RuntimeDirectory=rouge-computer
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=30s
+# As root, because the folder, /etc and the running name are root's; with no
+# capability, because being their owner is enough.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rouge/area/shared /etc /proc/sys/kernel/hostname
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=4
+
+[Install]
+# Also each time the area is opened again.
+WantedBy=multi-user.target rouge-machine-area.service

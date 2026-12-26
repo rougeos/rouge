@@ -197,8 +197,14 @@ pub(crate) fn read_by(s: &mut UnixStream, to: &mut [u8], end: Instant) -> Option
 /// then).
 pub(crate) fn ended(pidfd: RawFd) -> bool {
     let mut p = libc::pollfd { fd: pidfd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: one pollfd; no wait.
-    unsafe { libc::poll(&mut p, 1, 0) != 0 }
+    loop {
+        // SAFETY: one pollfd; no wait.
+        let r = unsafe { libc::poll(&mut p, 1, 0) };
+        // An interrupted question is no answer.
+        if r >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return r != 0;
+        }
+    }
 }
 
 /// Until there is something to read on `s`, for as long as that takes; None
@@ -687,8 +693,9 @@ mod tests {
             let (s, seen, t) = served(arrive);
             std::thread::sleep(arrive * 2);
             assert!(!t.is_finished(), "a silent connection was closed");
-            (&s).write_all(part).unwrap();
+            // Before the bytes: the limit runs from the first of them.
             let start = Instant::now();
+            (&s).write_all(part).unwrap();
             let block = t.join().unwrap();
             assert!(start.elapsed() >= arrive && start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
             assert!(seen.try_recv().is_err());
