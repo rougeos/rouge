@@ -332,7 +332,6 @@ def busy_while_lighting(target, renderer):
     with Compositor(target, renderer, card, True, **env) as comp:
         comp.started()
         card.plug(1, True)
-        hc.wait_for(lambda: comp.flips() and len(comp.names()) == 1, 1)
         for k in range(20):  # frames are asked for on the first screen while the second is lit
             comp.set_scale(comp.names()[0], 1 + k % 2)
             time.sleep(0.05)

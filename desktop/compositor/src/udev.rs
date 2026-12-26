@@ -1391,6 +1391,12 @@ impl Comp {
         let Backend::Udev(u) = &mut self.backend else { return };
         // What the thread set is what the card is at now.
         on_output!(&screen, |o| o.reread());
+        // Our first frame must be a page flip: a mode set is waited for, and never here.
+        if on_output!(&screen, |o| o.with_compositor(|c| c.surface().commit_pending())) != Some(false) {
+            tracing::warn!("the screen on {} stays dark: it was not lit as it is set up", monitor.connector_name);
+            u.dark.push(monitor.found.connector);
+            return;
+        }
         let mut head = Head::new(id, screen, &monitor);
         head.black = Some(black);
         match u.heads.iter_mut().find(|h| h.id == id) {
