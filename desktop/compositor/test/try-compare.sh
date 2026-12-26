@@ -10,5 +10,5 @@ git checkout -q 67567cd7eac517e1e89d54dc0bff2d8247b194d2 -- src
 build; cp target/release/rouge-compositor /tmp/old
 git checkout -q HEAD -- src
 cd ../..
-card=$(ls /dev/dri/card* | while read -r c; do readlink -f "/sys/class/drm/$(basename "$c")/device" | grep -q vkms && echo "$c"; done | head -1)
+card=; for c in /dev/dri/card*; do if readlink -f "/sys/class/drm/$(basename "$c")/device" | grep -q vkms; then card=$c; break; fi; done; echo "card: $card"
 python3 -I /tmp/compare.py "$card" desktop/compositor/target/release/examples/scanout-probe
