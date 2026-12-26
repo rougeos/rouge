@@ -988,7 +988,8 @@ def held(work):
         click(ctl, *centre("edge"))
         is_again = bool(wait_for(lambda: is_open(a) and rows(), 5))
         settle(a)
-        click(ctl, *rows()["Alpha"])
+        if is_again:
+            click(ctl, *rows()["Alpha"])
         closed = shut()
         check("os.surface.held.escape", was_shut and before == "echo" and is_again and closed and picked() == "alpha",
               {"shut": was_shut, "at release": before, "again": is_again, "picked": picked()})
