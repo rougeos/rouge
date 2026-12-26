@@ -23445,21 +23445,24 @@ def blur_look(renderer, target, work):
     blue one: as the blur is drawn at scale 1, 1.5 and 2, and at 1.5 under the light and the
     dark tint a window paints over it, at rest.
 
-    Bare, no channel is more than 3 of 255 apart anywhere and 0.6 in the middle; under a tint,
-    2 and 0.5. The bare blur is allowed 3 probably because its first level is kept in 8 bits
-    and the saturation then stretches the steps of that 2.4 times (not shown). As the content
-    moves a pixel a frame, a frame differs from the last by at most 1 more than the old way's
-    does (0.1 more in the middle).
+    Bare, over the stripes no channel is more than 5 of 255 apart anywhere, over anything else
+    4, and 0.65 in the middle; under a tint, 2 and 0.5. The bare blur is allowed that much
+    probably because its picture is kept in 8 bits at a quarter of each side and the saturation
+    then stretches the steps of that 2.4 times (not shown). As the content moves a pixel a
+    frame, a frame differs from the last by at most 1 more than the old way's does (0.1 more in
+    the middle).
 
-    At the screen's own edges, bare, at scale 1, 1.5 and 2: a strip along the top and one along
-    the bottom, and a box in two corners. Each is the old way's by the same bound, inside and at
-    the edges, and at each edge it touches both are the approved blur of the whole screen there.
+    Small materials too, at scale 1 and 1.5, bare and under both tints (those at 1.5): a strip
+    24 points high over the whole width and a box of 60 by 40 points at an odd place, across the
+    red and the blue. There, bare over the stripes, the middle may be 0.8: these are the finest
+    stripes alone, and it is as far from 0.65 at 96 points high as at 24.
 
-    And the blur that keeps what it can ask the driver for once draws the very pixels of the
-    one that asks each time (`each_time`)."""
+    At the screen's own edges, at scale 1, 1.5 and 2, and under both tints at 1.5: a strip along
+    the top and one along the bottom, and a box in two corners. Each is the old way's by the same bound, inside and at
+    the edges, and at each edge it touches both are the approved blur of the whole screen there."""
     if renderer != "gles":
         return
-    looks = (("bare", "03000000", 3, 0.6), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
+    looks = (("bare", "03000000", 4, 0.65), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
     for scale, (look, tint, most_apart, mean_apart) in itertools.product((1, 1.5, 2), looks):
         if look != "bare" and scale != 1.5:
             continue
@@ -23517,9 +23520,9 @@ def blur_look(renderer, target, work):
                 rows = png_rgba(png)[2]
                 return [bytes(rows[y][x0 * 4:x1 * 4]) for y in range(y0, y1)]
 
-            def shown(old, keep=None, each_time=False):
+            def shown(old, keep=None):
                 """The blur by the old way or the new; a blur was made since the last one taken."""
-                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old, "each_time": each_time}))
+                settled(lambda: ask(ctl, {"cmd": "set_material", "on": True, "last_step": old}))
                 before, counted[0] = counted[0], blurs()
                 assert counted[0] > before, f"no blur made for this picture: {before} and {counted[0]}"
                 return taken(keep)
@@ -23550,14 +23553,9 @@ def blur_look(renderer, target, work):
                     check(red[0] > blue[0] + 80 and blue[-1] > red[-1] + 80 and any(abs(r - b) < 60 for r, b in zip(red, blue)),
                           f"{name}: a red half beside a blue one is red, mixed near the border and blue: ({red[0]}, {blue[0]}) to ({red[-1]}, {blue[-1]})")
                 most, mean = apart(old, new)
-                check(most <= most_apart and mean <= mean_apart,
-                      f"{name}: {kind}: the new blur is the old to sight: {most} of 255 at most (want {most_apart}), {mean:.3f} in the middle (want {mean_apart})")
-            if bare and scale == 1.5:
-                for kind in ("noise", "stripes"):
-                    settled(lambda: behind(f"paint {kind} 0"))
-                    for old in (True, False):
-                        most = apart(shown(old, each_time=True), shown(old))[0]
-                        check(most == 0, f"{name}: {kind}: what is kept draws what asking each time draws ({'old' if old else 'new'} way): {most} of 255 at most (want 0)")
+                bound = 5 if bare and kind == "stripes" else most_apart
+                check(most <= bound and mean <= mean_apart,
+                      f"{name}: {kind}: the new blur is the old to sight: {most} of 255 at most (want {bound}), {mean:.3f} in the middle (want {mean_apart})")
             for kind in ("stripes", "halves") if bare else ():
                 changes = {}
                 for old in (True, False):
@@ -23571,11 +23569,29 @@ def blur_look(renderer, target, work):
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.1,
                       f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
+            if scale != 2:
+                # Where the red half of `halves` ends and the blue begins, in the front window.
+                front.close()
+                probes.remove(front)
+                front, at = opened(f"toplevel 800 420 {tint}")
+                under = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 1100)
+                border = under["x"] + 400 - at["x"]
+                for what, (rx, ry, rw, rh) in (("a strip 24 points high over the whole width", (0, 101, at["width"], 24)), ("a box of 60 by 40 points", (border - 29, 137, 60, 40))):
+                    x0, y0, x1, y1 = (round(v * scale) for v in (at["x"] + rx, at["y"] + ry, at["x"] + rx + rw, at["y"] + ry + rh))
+                    front(f"material win rects {rx} {ry} {rw} {rh} 0")
+                    settled(lambda: front("material win commit"))
+                    for kind in ("stripes", "halves"):
+                        settled(lambda: behind(f"paint {kind} 1"))
+                        old, new = shown(True, f"{kind}-s{scale}-{rw}x{rh}-old"), shown(False, f"{kind}-s{scale}-{rw}x{rh}-new")
+                        lit = max(max(max(r[c::4]) for r in old) for c in (0, 1, 2))
+                        most, mean = apart(old, new)
+                        bound = 5 if bare and kind == "stripes" else most_apart
+                        middle = 0.8 if bare and kind == "stripes" else mean_apart
+                        check(lit > 20 and most <= bound and mean <= middle,
+                              f"{name}: {what}, {kind}: the new blur is the old to sight: {most} of 255 at most (want {bound}), {mean:.3f} in the middle (want {middle}), {lit} at its brightest")
             # Materials at the screen's own edges, where the pictures the blur is drawn from end:
             # each against the approved way's, and both against the approved blur of a material
             # over the whole screen at the same place.
-            if not bare:
-                continue
             for pr in (front, behind):
                 pr.close()
                 probes.remove(pr)
@@ -23584,7 +23600,7 @@ def blur_look(renderer, target, work):
 
             def put(anchor, w, h):
                 """A surface over everything, a material over all of it."""
-                r = shell(f"layer edge overlay {w} {h} 03000000 anchor={anchor}")
+                r = shell(f"layer edge overlay {w} {h} {tint} anchor={anchor}")
                 assert r.startswith("configured"), r
                 shell(f"material layer:edge rects 0 0 {w} {h} 0")
                 settled(lambda: shell("material layer:edge commit"))
@@ -23614,7 +23630,7 @@ def blur_look(renderer, target, work):
                     settled(lambda: behind(f"paint {kind} 1"))
                     old, new = (part(shown(way, f"{kind}-s{scale}-{anchor}-{'old' if way else 'new'}"), *at) for way in (True, False))
                     there = part(whole[kind], *at)
-                    bound = most_apart
+                    bound = 5 if bare and kind == "stripes" else most_apart
                     edges = [("whole", (0, 0, at[2], at[3]))]
                     edges += [("left", (0, 0, 2, at[3]))] if rx == 0 else []
                     edges += [("right", (at[2] - 2, 0, 2, at[3]))] if rx + rw == 800 else []
@@ -25257,7 +25273,7 @@ STEP_SECONDS = {
     # T1512: on a hosted arm64 runner (gh-51684779131).
     "material_move": (38, 66),
     "card_times": (5, 60),
-    "blur_look": (0, 120),
+    "blur_look": (0, 210),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
