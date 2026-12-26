@@ -569,6 +569,9 @@ The offer, the setting and the box are not built. The desktop's program starts w
 - **An app that runs already** (Files, from the sign-in on) is said to be `started` and nothing
   more. It is still listed, so it has not asked: one that is reached on the bus is asked once more,
   which makes it ask and starts no second one; one that only its command line reaches is left.
+- **Nobody is started before the apps' runs are known,** or known not to be had. If the helper that
+  reads them does not answer at all, the runs stay unknown and nobody is started: the compositor's 120
+  seconds then turn the list into the offer.
 - **The person's press at the same moment** is one app: the program takes the launcher's start
   that is not answered yet.
 - **What is left.** An app that only its command line reaches, started by the image's own autostart

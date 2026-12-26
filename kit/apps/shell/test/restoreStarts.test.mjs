@@ -34,6 +34,10 @@ function desktop(first = { runs: [], ends: [] }) {
       return () => d.timers.delete(timer);
     },
   });
+  d.lose = kind => {
+    value = { kind };
+    if (d.isWatched) changed();
+  };
   d.runs = (runs, ends = []) => {
     value = { kind: "value", value: { runs, ends } };
     if (d.isWatched) changed();
@@ -142,6 +146,18 @@ test("an end of an earlier start says nothing of this one", () => {
   d.listed([A]);
   d.runs([], [{ id: A, start: "before" }]);
   assert.deepEqual(d.said, []);
+});
+
+test("an app is not judged ended by a reading that is not there", async () => {
+  for (const kind of ["noService", "unknown"]) {
+    const d = desktop();
+    d.listed([A]);
+    d.runs([run(A)]);
+    d.lose(kind);
+    assert.deepEqual(d.said, ["started A"], kind);
+    await d.answer(A, "started");
+    assert.deepEqual(d.said, ["started A"], kind);
+  }
 });
 
 test("listed again after it was left out, it is started again", async () => {

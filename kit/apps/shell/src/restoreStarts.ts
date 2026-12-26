@@ -124,7 +124,9 @@ export function restoreStarts(doing: RestoreDoing): (listed: readonly string[]) 
         () => answered(id, app, "startFailed"),
       );
     }
-    for (const [id, app] of taken) {
+    // With no reading (no service manager to ask, or the helper gone) nothing is known to have run
+    // or ended: the start's answer counts, and the compositor's own limit does the rest.
+    for (const [id, app] of seen.kind === "value" ? taken : []) {
       if (isRunning(id)) {
         app.hasRun = true;
         said(id, app);
