@@ -8,15 +8,15 @@
 # cargo-vendor source (docs/cargo-source.md). Moving the pin:
 # `os/tools/bst source track rouge/xwayland-satellite.bst`.
 #
-# Patches, neither ours (os/patches/xwayland-satellite/, with its NOTICE, D423;
-# the rows in os/docs/upstream.md): the project's proposed change 534, drops
-# from a Wayland client into an X11 window, and a later commit of its tests'
-# harness, which the test of that change needs. At each move of the pin, see
-# whether it was merged.
+# Patches (os/patches/xwayland-satellite/, with its NOTICE, D423; the rows in
+# os/docs/upstream.md): the project's proposed change 534, drops from a Wayland
+# client into an X11 window; a later commit of its tests' harness, which the
+# test of that change needs; and one of ours, so that no X event is left
+# waiting in the library's queue. At each move of the pin, see whether the
+# first and the last are still needed.
 #
-# No test is run here: the project's own wait by the clock, and some meet a
-# fault of the program's by chance (the script's head), so they would stop an
-# image by chance. At each move of the pin or of a patch they are run by
+# No test is run here: the project's own wait by the clock, and would stop an
+# image by chance on a busy machine. At each move of the pin or of a patch they are run by
 # os/tests/satellite-upstream.sh, which its head says how.
 #
 # Licences: its own; every vendored crate's licence files with an index, as in

@@ -5,17 +5,6 @@
 #
 #   kit/tests/tools/remote run --hosted BRANCH -- 'bash ../os/tests/satellite-upstream.sh'
 #
-# Tests that can still fail one at a time, and why (seen 2026-12-26, T919):
-# copy_from_wayland, incr_copy_from_wayland and wayland_then_x11_clipboard_owner,
-# with "Did not get any X11 events". It is the program's fault, not a short wait:
-# an X event that the library reads while the program waits for a reply stays in
-# the library's queue, and the program then sleeps on its sockets until something
-# else wakes it. One of the three failed with its wait raised from 0.1 to 5 s; all
-# three fail every time with the program held 0.3 s between its two requests for
-# the clipboard, and pass when it looks at the queue again before it sleeps.
-# Others wait 50 or 100 ms by the clock and can fail on a busy machine
-# (primary_output, "surface role was wrong: None").
-#
 # One test at a time. Rust, Xwayland and the libraries are the runner's Fedora
 # ones, not freedesktop-sdk's: this tests the program's logic, and X1 to X3 test
 # what is in the image. A packaged Xwayland that is not there is unpacked, with
@@ -62,4 +51,4 @@ if tc=$(cd "$top/kit" && rustup show active-toolchain 2>/dev/null); then
   export RUSTUP_TOOLCHAIN=${tc%% *}
 fi
 cd "$w/src"
-CARGO_TARGET_DIR=$w/target cargo test --release --locked --no-fail-fast -- --test-threads=1
+CARGO_TARGET_DIR=$w/target cargo test --release --locked --features test-hold --no-fail-fast -- --test-threads=1

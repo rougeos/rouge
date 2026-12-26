@@ -1,0 +1,222 @@
+Subject: Handle what the X library has queued before waiting on its socket
+
+Ours (task T919); under MPL-2.0, as the project is (NOTICE).
+
+A reply that the program waits for from the X server is preceded on the
+socket by whatever the server sent before it, and the library reads that into
+its queue. The main loop handled the queue at its top, then did more round
+trips (the clipboard's owner, a drop, the scale) and slept on its sockets:
+an event queued by those stayed there until something else woke the program.
+An X11 app's paste from a Wayland app could so wait until the pointer moved.
+
+The one place is the end of the loop: with an event queued, it looks at its
+sockets without sleeping and goes round again.
+
+The test holds the program between the two requests with which it takes the
+clipboard (the feature test-hold, in no build of the program) and fails
+without the change. Two waits of the tests' own that a busy machine outran
+are made longer: a second for an X event, and half a second of quiet on
+Wayland. client_init_move and client_init_resize sent the client's request
+with the button press still on its way: they passed while the program's
+sleep happened to end on the press, and now wait for it.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 3ce3053..40f2c99 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -56,6 +56,8 @@ fontdue = "0.9.3"
+ [features]
+ default = []
+ systemd = ["dep:sd-notify"]
++# for the tests only: lets one of them hold the program between two requests
++test-hold = []
+ # load decoration font at runtime instead of embedding it into the executable
+ fontconfig = ["dep:fontconfig"]
+ 
+diff --git a/src/lib.rs b/src/lib.rs
+index 31ec412..7eb42d4 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,6 +1,11 @@
+ mod server;
+ pub mod xstate;
+ 
++/// For the tests: how long the program is held between two of the requests with
++/// which it takes a selection, as a busy machine may hold it.
++#[cfg(feature = "test-hold")]
++pub static TEST_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
+ use crate::server::{NoConnection, PendingSurfaceState, ServerState};
+ use crate::xstate::{RealConnection, XState};
+ use log::{error, info};
+@@ -246,7 +251,16 @@ pub fn main(mut data: impl RunData) -> Option<()> {
+             xstate.update_global_scale(scale);
+         }
+ 
+-        match poll(&mut fds, None) {
++        // Anything above may have waited for a reply from the X server, and the
++        // library then reads what arrived before the reply into its own queue.
++        // The socket does not become readable again for such an event, so while
++        // one is queued the loop only looks and goes round again. It stops going
++        // round when the queue is empty: each round handles what was queued, so
++        // it goes on only as long as the server keeps sending.
++        let wait = xstate
++            .has_queued_event()
++            .then(|| timespec_from_millis(0));
++        match poll(&mut fds, wait.as_ref()) {
+             Ok(_) => {
+                 if !fds[3].revents().is_empty() {
+                     let status = xwayland_exit_code(&mut quit_rx);
+diff --git a/src/xstate/mod.rs b/src/xstate/mod.rs
+index a7b0a8a..fd97b50 100644
+--- a/src/xstate/mod.rs
++++ b/src/xstate/mod.rs
+@@ -105,6 +105,9 @@ impl WmName {
+ 
+ pub struct XState {
+     connection: Rc<xcb::Connection>,
++    /// The oldest event of the library's queue, taken out to learn that there
++    /// is one, and not handled yet.
++    queued: Option<xcb::Event>,
+     atoms: Atoms,
+     window_atoms: WindowTypes,
+     root: x::Window,
+@@ -227,6 +230,7 @@ impl XState {
+ 
+         let mut r = Self {
+             connection,
++            queued: None,
+             wm_window,
+             root,
+             atoms,
+@@ -338,6 +342,15 @@ impl XState {
+             .unwrap();
+     }
+ 
++    /// Whether an event is in the library's queue, read from the socket already.
++    /// It is kept for [`Self::handle_events`].
++    pub fn has_queued_event(&mut self) -> bool {
++        if self.queued.is_none() {
++            self.queued = self.connection.poll_for_queued_event().unwrap();
++        }
++        self.queued.is_some()
++    }
++
+     pub fn handle_events(&mut self, server_state: &mut super::RealServerState) {
+         macro_rules! unwrap_or_skip_bad_window_cont {
+             ($err:expr) => {
+@@ -346,7 +359,10 @@ impl XState {
+         }
+ 
+         let mut ignored_windows = Vec::new();
+-        while let Some(event) = self.connection.poll_for_event().unwrap() {
++        while let Some(event) = match self.queued.take() {
++            Some(event) => Some(event),
++            None => self.connection.poll_for_event().unwrap(),
++        } {
+             trace!("x11 event: {event:?}");
+ 
+             if self.handle_dnd_event(&event, server_state)
+diff --git a/src/xstate/selection.rs b/src/xstate/selection.rs
+index 8500a79..822bf3f 100644
+--- a/src/xstate/selection.rs
++++ b/src/xstate/selection.rs
+@@ -364,6 +364,11 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
+             return false;
+         };
+ 
++        #[cfg(feature = "test-hold")]
++        std::thread::sleep(std::time::Duration::from_millis(
++            crate::TEST_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed),
++        ));
++
+         match connection.wait_for_reply(connection.send_request(&x::GetSelectionOwner {
+             selection: self.atom,
+         })) {
+diff --git a/tests/integration.rs b/tests/integration.rs
+index 15dd2cb..9954f94 100644
+--- a/tests/integration.rs
++++ b/tests/integration.rs
+@@ -203,7 +203,7 @@ impl Fixture {
+     fn wait_and_dispatch(&mut self) {
+         let mut pollfd = [self.pollfd.clone()];
+         self.testwl.dispatch();
+-        let timeout = timespec_from_millis(50);
++        let timeout = timespec_from_millis(500);
+ 
+         while poll(&mut pollfd, Some(&timeout)).unwrap() > 0 {
+             self.testwl.dispatch();
+@@ -520,7 +520,7 @@ impl Connection {
+         if let Some(event) = self.poll_for_event().expect("Failed to poll for event") {
+             return event;
+         }
+-        let timeout = timespec_from_millis(100);
++        let timeout = timespec_from_millis(1000);
+         assert!(
+             poll(&mut [self.pollfd.clone()], Some(&timeout)).expect("poll failed") > 0,
+             "Did not get any X11 events"
+@@ -1205,6 +1205,46 @@ fn copy_from_x11() {
+     }
+ }
+ 
++/// The request of a client that arrives while the program waits for a reply is
++/// read into the library's queue. It must be answered all the same, with nothing
++/// else to wake the program.
++#[cfg(feature = "test-hold")]
++#[test]
++fn request_queued_while_a_reply_is_awaited() {
++    let mut f = Fixture::new();
++    let mut connection = Connection::new(&f.display);
++    let window = connection.new_window(connection.root, 0, 0, 20, 20, false);
++    connection.get_selection_owner_change_events(true, window);
++    f.map_as_toplevel(&mut connection, window);
++
++    xwls::TEST_HOLD_MS.store(300, Ordering::Relaxed);
++    f.testwl.create_data_offer(vec![testwl::PasteData {
++        mime_type: "text/plain".into(),
++        data: b"boingloings".to_vec(),
++    }]);
++    // The program owns the selection from here on, and is now held.
++    connection.await_selection_owner_change();
++    connection.get_selection_owner_change_events(false, window);
++    let property = connection
++        .get_reply(&x::InternAtom {
++            name: b"dest1",
++            only_if_exists: false,
++        })
++        .atom();
++    connection
++        .send_and_check_request(&x::ConvertSelection {
++            requestor: window,
++            selection: connection.atoms.clipboard,
++            target: connection.atoms.targets,
++            property,
++            time: x::CURRENT_TIME,
++        })
++        .unwrap();
++    let request = connection.await_selection_notify();
++    xwls::TEST_HOLD_MS.store(0, Ordering::Relaxed);
++    assert_eq!(request.property(), property);
++}
++
+ #[test]
+ fn copy_from_wayland() {
+     let mut f = Fixture::new();
+@@ -2506,6 +2546,8 @@ fn client_init_move() {
+     ptr.button(10, 20, BTN_LEFT, wl_pointer::ButtonState::Pressed);
+     ptr.frame();
+     f.testwl.dispatch();
++    // A client asks only once it has been told of the press.
++    f.wait_and_dispatch();
+ 
+     connection.send_client_message(&x::ClientMessageEvent::new(
+         win_toplevel,
+@@ -2532,6 +2574,8 @@ fn client_init_resize() {
+     ptr.button(10, 20, BTN_LEFT, wl_pointer::ButtonState::Pressed);
+     ptr.frame();
+     f.testwl.dispatch();
++    // A client asks only once it has been told of the press.
++    f.wait_and_dispatch();
+ 
+     connection.send_client_message(&x::ClientMessageEvent::new(
+         win_toplevel,
