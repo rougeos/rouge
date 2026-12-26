@@ -24,7 +24,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
-| `src/bus.rs` | three errands on the buses: both ends |
+| `src/bus.rs` | four errands on the buses: both ends |
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
@@ -39,7 +39,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.
 
-**The bus is a third unit's**, `rouge-apps-bus`, with three errands: the session's bus reads its service files again, is this connection one that costs, and the portals forget an app that was removed.
+**The bus is a third unit's**, `rouge-apps-bus`, with four errands: the session's bus reads its service files again, is this connection one that costs, does the login service say that nobody uses the computer, and the portals forget an app that was removed.
 
 **What an app gets is asked of a unit of its own**, `rouge-apps-rules`: the same program, with one question on its standard input. Flatpak's library takes the image's rules only from files that are root's. In a person's unit with `ProtectSystem=` and its like no file is root's (`os/docs/service.md`, "The per-user unit"), and the service must keep those, since it reads what a source sends. So the second unit has none of them, and no network either. Before it reads the question it closes every file to itself but the rules, with Landlock.
 
@@ -78,7 +78,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - A maker's script runs in Flatpak's own sandbox, without the person's files and without a network, under the same filter.
   - **What stays open:** the person's files. A fault that took it over could read and change them. It could send them nowhere. A `flatpak install` in a terminal has the same open, with the network and the bus.
   - It is ended after an hour. A cut is safe: Flatpak puts a build in place with one rename.
-- **`rouge-apps-bus`.** One errand for each process, one of three fixed words, and an app's id, which is held to the same rule as everywhere. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
+- **`rouge-apps-bus`.** One errand for each process, one of four fixed words, and an app's id, which is held to the same rule as everywhere. It has no network and is ended after ten seconds. Of the person's files it sees the folder of the portals' permissions, to read: `flatpak permission-reset` takes the names of their tables from there.
 - **What comes under an id that is kept for the system's own apps** stops the job, also when it is only a part that the app would bring.
 - **All three take a task only from the person's own unsandboxed programs**, by the same check as the service, before they read anything of it. Such a program can ask them directly. It can do nothing with them that it could not do with `flatpak`.
 - **io_uring is closed in every unit.** With it a program opens and connects sockets, and opens files, without the system calls that the units' filters look at.

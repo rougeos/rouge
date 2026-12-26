@@ -24,7 +24,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -814,10 +814,10 @@ fn an_app_comes_in_two_halves_and_goes_whole() {
     // Nothing newer, then something: only the app.
     let update = Ask::Update { id: EDITOR.into(), installations: Some(first.clone()) };
     assert_eq!(apps.may(&update), Ok(SOURCE.into()));
-    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], false)));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec![])));
     assert_eq!(pull(&apps, &update), Ok(vec![]));
     publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
-    assert_eq!(apps.ask_all(&|| {}), Ok((vec![(EDITOR.into(), SOURCE.into())], false)));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![(EDITOR.into(), SOURCE.into())], vec![])));
     assert_eq!(pull(&apps, &install), Err((Reason::Changed, None)), "the source has another build than the one that was shown");
     change(&apps, &update);
     let app = &apps.list().unwrap().apps[0];
@@ -828,9 +828,9 @@ fn an_app_comes_in_two_halves_and_goes_whole() {
     assert_eq!(apps.list().unwrap().apps[0].update, Ok(false), "and after the cleaning");
     // What several apps share.
     publish(&source.join("repo"), EXTRA_AGAIN);
-    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], true)));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec!["org.example.Platform.Extra".into()])));
     change(&apps, &Ask::Shared);
-    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], false)));
+    assert_eq!(apps.ask_all(&|| {}), Ok((vec![], vec![])));
 
     // The removal takes what was shown, and leaves the data.
     let remove = |set: &BTreeSet<String>| halves::remove(&apps, &home, EDITOR, set);
@@ -1181,9 +1181,9 @@ flatpak build-export --runtime --files=files repo {two}.Locale stable"#));
     let its = Ask::Update { id: two.into(), installations: None };
     let strings = |all: &[&str]| all.iter().map(|p| p.to_string()).collect::<Vec<_>>();
     for (all, now) in [("en;de;eo", vec!["/de", "/en", "/eo"]), ("de;tlh", vec!["/de", "/en", "/eo", "/tlh"])] {
-        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], false)), vec![Ok(false); 2]), "before {all}");
+        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], vec![])), vec![Ok(false); 2]), "before {all}");
         languages(all);
-        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], true)), vec![Ok(false), Ok(true)]), "{all}");
+        assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], vec!["org.example.Platform.Locale".into()])), vec![Ok(false), Ok(true)]), "{all}");
         // The app's own is of its own job alone, which can be cancelled.
         let before = paths(two);
         change(&apps, &Ask::Shared);
@@ -1198,7 +1198,7 @@ flatpak build-export --runtime --files=files repo {two}.Locale stable"#));
     apps.ask_all(&|| {}).unwrap();
     change(&apps, &its);
     languages("fr");
-    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], true)), vec![Ok(false), Ok(true)]));
+    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![(two.into(), SOURCE.into())], vec!["org.example.Platform.Locale".into()])), vec![Ok(false), Ok(true)]));
     change(&apps, &its);
     assert!(paths(two).contains(&"/fr".to_string()), "{:?}", paths(two));
     assert_eq!(has_update(), vec![Ok(false); 2]);
@@ -1215,7 +1215,7 @@ flatpak build-export --runtime --files=files repo {two}.Locale stable"#));
     languages("");
     change(&apps, &its);
     assert_eq!((paths(PLATFORM), paths(two)), (vec![], vec![]));
-    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], false)), vec![Ok(false); 2]));
+    assert_eq!((apps.ask_all(&|| {}), has_update()), (Ok((vec![], vec![])), vec![Ok(false); 2]));
 }
 
 // The image's copy of an app uses the same settings and folders.
@@ -1359,6 +1359,10 @@ struct Played {
     tasks: Arc<Mutex<Vec<String>>>,
     /// And the bus.
     errands: Arc<Mutex<Vec<String>>>,
+    /// What the jobs find in use, and whether the bus says that nobody uses
+    /// the computer.
+    in_use: Arc<Mutex<Or<BTreeSet<String>>>>,
+    is_idle: Arc<AtomicBool>,
 }
 
 fn played(state: PathBuf) -> Played {
@@ -1368,9 +1372,15 @@ fn played(state: PathBuf) -> Played {
 /// `newer`: the apps that `UpdateAll` finds something newer for. `kept`: how
 /// long an ended job stays in the list.
 fn played_with(state: PathBuf, newer: &[&str], kept: Duration) -> Played {
+    played_sharing(state, newer, &[], kept)
+}
+
+/// As `played_with`; `shared`: what apps share that has something newer.
+fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duration) -> Played {
+    let shared = json!(shared);
     let newer = Value::from_iter(newer.iter().map(|id| json!([format!("org.example.{id}"), SOURCE])));
     let program = fresh("worker").join("worker");
-    self::program(&program, &format!(r#"if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"is_shared":false}}}}'; else echo '{{"May":"shop"}}'; fi"#));
+    self::program(&program, &format!(r#"if grep -q Newer; then sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}'; else echo '{{"May":"shop"}}'; fi"#));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let noted = tasks.clone();
@@ -1416,16 +1426,23 @@ fn played_with(state: PathBuf, newer: &[&str], kept: Duration) -> Played {
     let worker = Arc::new(Worker { program, apps, one: limit, refresh: limit });
     let (bus, errands) = (fresh("bus").join("bus"), Arc::new(Mutex::new(Vec::new())));
     let (listener, noted) = (UnixListener::bind(&bus).unwrap(), errands.clone());
+    let is_idle = Arc::new(AtomicBool::new(false));
+    let idle = is_idle.clone();
     std::thread::spawn(move || {
         for mut s in listener.incoming().flatten() {
             let errand = rouge_peer::read_message(&mut s, 1024, Duration::from_secs(5)).unwrap();
-            noted.lock().unwrap().push(String::from_utf8(errand).unwrap());
-            rouge_peer::write_message(&mut s, b"null", Duration::from_secs(5)).unwrap();
+            let errand = String::from_utf8(errand).unwrap();
+            let said: &[u8] = if errand == "\"IsIdle\"" && idle.load(Ordering::SeqCst) { b"true" } else { b"null" };
+            noted.lock().unwrap().push(errand);
+            rouge_peer::write_message(&mut s, said, Duration::from_secs(5)).unwrap();
         }
     });
     let mut jobs = Jobs::new(worker, halves, bus, state);
     jobs.kept = kept;
-    Played { jobs: Arc::new(jobs), say, tasks, errands }
+    let in_use: Arc<Mutex<Or<BTreeSet<String>>>> = Arc::new(Mutex::new(Ok(BTreeSet::new())));
+    let found = in_use.clone();
+    jobs.in_use = Box::new(move || found.lock().unwrap().clone());
+    Played { jobs: Arc::new(jobs), say, tasks, errands, in_use, is_idle }
 }
 
 /// Waits until the halves were asked for these, and nothing else. A job
@@ -1995,6 +2012,18 @@ fn a_start_that_cannot_be_understood_is_not_left_out() {
     assert_eq!(of("info", Some("[Application]\nname=org.example.Open\n[Instance]\nbranch=stable\n")), Ok(vec![unsaid]));
 }
 
+// What a start took beside its app is in use with it.
+#[test]
+fn what_an_open_app_took_is_in_use() {
+    let dir = fresh("runtime");
+    instance(&dir, 1, "Open", Some(std::process::id()));
+    let info = dir.join(".flatpak/1/info");
+    let says = "[Application]\nname=org.example.Open\nruntime=runtime/org.example.Platform/x86_64/1\n[Instance]\nbranch=stable\nruntime-extensions=org.example.Platform.GL.default=0f0f;org.example.Platform.Locale=1a1a\napp-extensions=org.example.Open.Plugin=2b2b\n";
+    std::fs::write(info, says).unwrap();
+    let all = ["Open", "Open.Plugin", "Platform", "Platform.GL.default", "Platform.Locale"];
+    assert_eq!(open::in_use_of(&dir.join(".flatpak")), Ok(all.map(|id| format!("org.example.{id}")).into()));
+}
+
 #[test]
 fn too_many_starts_are_not_known() {
     let dir = fresh("runtime");
@@ -2369,5 +2398,122 @@ fn a_catalogues_path_is_of_that_catalogue_alone() {
     point("sub/dir".as_ref());
     let odd = catalogue();
     assert_eq!((odd.path.ends_with("/active"), odd.mark), (true, Err("not-known")));
+}
+
+fn in_use(ids: &[&str]) -> Or<BTreeSet<String>> {
+    Ok(ids.iter().map(|id| format!("org.example.{id}")).collect())
+}
+
+/// A round with `halves` pulls in it, each of which ends with nothing to do,
+/// and nothing after it is running.
+fn round_of(p: &Played, now: u64, pulls: usize) {
+    for _ in 0..pulls {
+        p.say.send(Word::Pulled(vec![])).unwrap();
+    }
+    assert!(p.jobs.make_round(now));
+}
+
+/// The apps of the pulls that the halves were asked for.
+fn pulled(p: &Played) -> Vec<String> {
+    p.tasks.lock().unwrap().iter().filter_map(|t| Some(t.strip_prefix("pull ")?.replace("org.example.", ""))).collect()
+}
+
+fn pulls_are(p: &Played, these: &[&str]) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while pulled(p).len() < these.len() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(pulled(p), these);
+}
+
+const DAY_S: u64 = 24 * 3600;
+
+// The service's own round leaves an open app alone, updates it when it is
+// closed, and does what apps share the same way.
+#[test]
+fn an_update_of_its_own_waits_for_the_app_to_close() {
+    let state = fresh("state");
+    let p = played_sharing(state.clone(), &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A", "Platform"]);
+    round_of(&p, 10 * DAY_S, 1);
+    pulls_are(&p, &["B"]);
+    assert!(p.jobs.release(), "both still wait");
+    pulls_are(&p, &["B"]);
+    // What cannot be told to be free is in use.
+    *p.in_use.lock().unwrap() = Err("not-known");
+    assert!(p.jobs.release());
+    pulls_are(&p, &["B"]);
+    // Kept over a restart.
+    let again = played_sharing(state, &["A", "B"], &["org.example.Platform"], crate::jobs::KEPT);
+    again.jobs.begin().unwrap();
+    again.say.send(Word::Pulled(vec![])).unwrap();
+    again.say.send(Word::Pulled(vec![])).unwrap();
+    *again.in_use.lock().unwrap() = in_use(&["Platform"]);
+    assert!(again.jobs.release(), "what is shared still waits");
+    pulls_are(&again, &["A"]);
+    *again.in_use.lock().unwrap() = in_use(&[]);
+    assert!(!again.jobs.release());
+    pulls_are(&again, &["A", "-"]);
+}
+
+#[test]
+fn an_update_of_its_own_goes_on_when_nobody_is_there() {
+    let p = played(fresh("state"));
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    round_of(&p, 10 * DAY_S, 0);
+    assert!(p.jobs.release());
+    p.is_idle.store(true, Ordering::SeqCst);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    assert!(!p.jobs.release());
+    pulls_are(&p, &["A"]);
+}
+
+// A computer that never says that nobody uses it, and an app that is never
+// closed: the update waits, however long, and nothing else comes of it.
+#[test]
+fn with_nobody_ever_away_an_open_app_is_left_alone() {
+    let p = played(fresh("state"));
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    for day in 10..40 {
+        round_of(&p, day * DAY_S, 0);
+        assert!(p.jobs.release());
+    }
+    pulls_are(&p, &[]);
+    assert!(p.jobs.list().jobs.iter().all(|j| j.kind == JobKind::UpdateAll));
+}
+
+// What the person asks for is made at once, also while the service's own
+// round has left it out.
+#[test]
+fn what_the_person_asks_for_does_not_wait() {
+    let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A", "B"]);
+    let update = p.jobs.ask(update_of("A"), By::Person).unwrap();
+    pulls_are(&p, &["A"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &update, is_end);
+    let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    p.say.send(Word::Pulled(vec![])).unwrap();
+    until(&p.jobs, &all, is_end);
+    pulls_are(&p, &["A", "A", "B"]);
+
+    // While a round of its own is at its parts.
+    let p = played_with(fresh("state"), &["A", "B"], crate::jobs::KEPT);
+    p.jobs.begin().unwrap();
+    *p.in_use.lock().unwrap() = in_use(&["A"]);
+    std::thread::scope(|s| {
+        s.spawn(|| p.jobs.make_round(10 * DAY_S));
+        pulls_are(&p, &["B"]);
+        let all = p.jobs.ask(Ask::All, By::Person).unwrap();
+        p.say.send(Word::Pulled(vec![])).unwrap();
+        p.say.send(Word::Pulled(vec![])).unwrap();
+        until(&p.jobs, &all, is_end);
+        pulls_are(&p, &["B", "A"]);
+    });
 }
 

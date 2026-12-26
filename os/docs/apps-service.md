@@ -453,6 +453,14 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 
 They are on unless the person turns them off. The service asks the sources once a day and updates what has something to fetch, also while the App Store is closed, and not over a connection that is known to cost. The jobs have `by: "itself"`.
 
+**They stay out of the way** (D540). An app that is not open is updated at once. One that is open waits until it is closed, or until nobody uses the computer: the login service's `IdleHint` of the person's sessions says so. What apps share waits the same way while an open app uses a part of it.
+
+- The service looks once a minute while something waits, so an app's update begins within a minute of its closing. The wait outlives the service: it goes on after the next sign-in.
+- There is no time after which an app is updated regardless. **Until the desktop reports that nobody is there, an app that is never closed is updated when it is closed or at the person's own request.**
+- `Update` and `UpdateAll` that the person asks for are made at once, open or not.
+- An app that waits has no job and no word of its own: `List` says of it, as of any, that it has `update` and is `running`.
+- An app that is opened while its update downloads is updated all the same, and goes on with its old build until it is started again.
+
 ```
 → {"method": "com.rougeos.Apps.SetUpdates", "parameters": {"on": false}}
 ← {"parameters": {"updates": "off"}}

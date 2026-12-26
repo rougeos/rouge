@@ -114,9 +114,9 @@ impl Apps {
     }
 
     /// Asks every source that something came from what it has now: the apps
-    /// with something newer, each with its source, and whether what they share
-    /// has. A source that fails is passed over as long as another answers.
-    pub fn ask_all(&self, on_came: &dyn Fn()) -> Result<(Vec<(String, String)>, bool), Reason> {
+    /// with something newer, each with its source, and the ids of what they
+    /// share that has. A source that fails is passed over as long as another answers.
+    pub fn ask_all(&self, on_came: &dyn Fn()) -> Result<News, Reason> {
         let account = self.in_account()?;
         let mut asked: Vec<String> = account.iter().map(|i| i.source.clone()).collect();
         asked.sort();
@@ -147,7 +147,7 @@ impl Apps {
         }
         let installation = self.open()?;
         let Newer { apps, shared } = self.newer(&installation, &account);
-        Ok((apps.into_iter().collect(), !shared.is_empty()))
+        Ok((apps.into_iter().collect(), shared.iter().map(|i| i.piece.id.clone()).collect()))
     }
 
     /// Whether a change can be asked for, from what the machine knows, and the
@@ -510,6 +510,10 @@ impl Apps {
         })
     }
 }
+
+/// What the sources have newer: the apps, each with its source, and the ids
+/// of what they share.
+pub type News = (Vec<(String, String)>, Vec<String>);
 
 /// Whether a source has what is looked for, by its name and what it offers.
 type HasIt<'a> = dyn FnMut(&str, &[Offered]) -> Result<bool, Error> + 'a;
