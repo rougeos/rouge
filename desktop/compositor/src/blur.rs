@@ -2382,7 +2382,20 @@ fn blur_gles(
             if let Some(t) = &times {
                 t.textures(1);
             }
-            Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?
+            let made = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?;
+            // The material's own draw enlarges it, and reads half a texel past its edge: the
+            // edge's own pixels are there, not (as a texture is made) those of the other side.
+            r.with_context(|gl| {
+                // SAFETY: the context is current; the texture is ours.
+                unsafe {
+                    gl.BindTexture(ffi::TEXTURE_2D, made.tex_id());
+                    gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
+                    gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
+                    gl.BindTexture(ffi::TEXTURE_2D, 0);
+                }
+            })
+            .map_err(|e| format!("{e:?}"))?;
+            made
         }
     };
     mark(Part::Pictures);
