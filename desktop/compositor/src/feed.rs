@@ -1319,7 +1319,7 @@ mod tests {
             let (stream, theirs) = pair(true).unwrap();
             UnixStream::from(theirs).write_all(b"{\"apps\":\"ask\"}\n{\"lock\":\"now\"}\n").unwrap();
             let queue = Queue::new(String::new());
-            let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, may_lock, launcher: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
+            let mut c = Conn { stream, queue, watch: None, generation: 0, keys: true, awake: true, apps: true, restores: true, may_lock, launcher: true, is_heard: true, heard: Vec::new(), is_current: false, unread_since: None };
             assert_eq!(c.hear().map(|said| said.len()), if may_lock { Ok(2) } else { Err(NOT_KNOWN) });
         }
     }
