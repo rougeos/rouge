@@ -43,9 +43,13 @@ ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
 THREAD_RE = re.compile(r"^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$")
 # The 'preview' field: what the Tasks app's button opens (specs/14-task-board.md, "Previews").
 #   canvas <branch>: <entry title>[; <entry title>...]   the focused canvas, from the branch's worktree
+#   web <branch>: <route>                                 the web site, run from the branch's worktree
 #   page <short name>                                     a web page; its address is kept off the file
 PREVIEW_CANVAS_RE = re.compile(r"^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$")
+PREVIEW_WEB_RE = re.compile(r"^web ([A-Za-z0-9][A-Za-z0-9._/-]*): (.*)\Z")
 PREVIEW_PAGE_RE = re.compile(r"^page (\S.*)$")
+# A web preview's route: a path and nothing else, since a program takes it as it is.
+ROUTE_RE = re.compile(r"/[A-Za-z0-9._~/-]*")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
@@ -1188,22 +1192,39 @@ def cmd_answer(folder, args):
 # ---------------------------------------------------------------- previews
 
 
+def is_branch_name(branch):
+    """Of one that BRANCH_RE's characters make."""
+    return not (".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch)
+
+
+def is_route(route):
+    return bool(ROUTE_RE.fullmatch(route)) and ".." not in route and "//" not in route
+
+
 def preview_parts(value):
-    """The 'preview' field as ('canvas', branch, [titles]) or ('page', name, []), or a problem
-    as a string."""
+    """The 'preview' field as ('canvas', branch, [titles]), ('web', branch, route) or
+    ('page', name, []), or a problem as a string."""
     m = PREVIEW_CANVAS_RE.match(value or "")
     if m:
         branch = m.group(1)
-        if ".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch:
+        if not is_branch_name(branch):
             return f"preview: {branch!r} is not a branch's name"
         titles = [t.strip() for t in m.group(2).split(";")]
         if not all(titles):
             return "preview: an entry's title is empty"
         return ("canvas", branch, titles)
+    m = PREVIEW_WEB_RE.match(value or "")
+    if m:
+        branch, route = m.groups()
+        if not is_branch_name(branch):
+            return f"preview: {branch!r} is not a branch's name"
+        if not is_route(route):
+            return f"preview: {route!r} is not a route"
+        return ("web", branch, route)
     m = PREVIEW_PAGE_RE.match(value or "")
     if m:
         return ("page", m.group(1).strip(), [])
-    return f"preview {value!r} is not 'canvas <branch>: <entry title>' or 'page <name>'"
+    return f"preview {value!r} is not 'canvas <branch>: <entry title>', 'web <branch>: <route>' or 'page <name>'"
 
 
 def preview_store(folder):
@@ -1263,7 +1284,7 @@ def cmd_preview(folder, args):
         # For the preview script: the task's target as JSON (a page with its address, from the
         # untracked store), or an error when it has none.
         import json
-        if args.branch or args.page or args.clear or args.entry or args.url:
+        if args.branch or args.page or args.clear or args.entry or args.url or args.route is not None:
             raise TaskError("--print takes no other option")
         t = read_task(find_task(folder, args.id))
         value = t.get("preview")
@@ -1275,6 +1296,8 @@ def cmd_preview(folder, args):
         out = {"id": t.get("id"), "title": t.get("title"), "kind": parts[0]}
         if parts[0] == "canvas":
             out.update(branch=parts[1], entries=parts[2])
+        elif parts[0] == "web":
+            out.update(branch=parts[1], route=parts[2])
         else:
             url = read_store(preview_store(folder)).get(t.get("id"), {}).get("url")
             out.update(name=parts[1], url=check_url(url) if url else None)
@@ -1282,7 +1305,9 @@ def cmd_preview(folder, args):
         return 0
     kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
     if kinds != 1:
-        raise TaskError("give --branch with --entry (a canvas), --page with --url (a web page), or --clear")
+        raise TaskError("give --branch with --entry (a canvas) or --route (the web site), --page with --url (a web page), or --clear")
+    if args.route is not None and not args.branch:
+        raise TaskError("--route goes with --branch")
     tid_path = find_task(folder, args.id)
     tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
     store = preview_store(folder)
@@ -1300,11 +1325,18 @@ def cmd_preview(folder, args):
     if args.branch:
         if args.url:
             raise TaskError("--url goes with --page")
-        if not BRANCH_RE.match(args.branch) or preview_parts(f"canvas {args.branch}: x")[0] != "canvas":
+        if not BRANCH_RE.fullmatch(args.branch) or not is_branch_name(args.branch):
             raise TaskError(f"--branch {args.branch!r} is not a branch's name")
+    if args.branch and args.route is not None:
+        if args.entry:
+            raise TaskError("--entry (a canvas) and --route (the web site) do not go together")
+        if not is_route(args.route):
+            raise TaskError(f"--route {args.route!r} is not a route: one '/', then letters, digits and . _ ~ / - only, with no '..' or '//'")
+        value = f"web {args.branch}: {args.route}"
+    elif args.branch:
         titles = [one_line(e, "an --entry") for e in (args.entry or [])]
         if not titles:
-            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title)")
+            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title) or a --route")
         if any(";" in e for e in titles):
             raise TaskError("an entry's title may not hold ';' (it separates the titles)")
         value = f"canvas {args.branch}: " + "; ".join(titles)
@@ -2773,14 +2805,16 @@ def main(argv=None):
     g.add_argument("--item", nargs=2, metavar=("N", "TEXT"),
                    help="an open item of 'Done when', counted from 1 as `check` counts; further lines become items under it")
 
-    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
+    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry or the web site from a branch, or a web page",
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
-                                   "machine, with hot reload and the task's thread beside them. A page is opened in the browser; its address "
+                                   "machine, with hot reload and the task's thread beside them. A web preview is the web site of the "
+                                   "branch at a route (web/dev/preview-mac). A page is opened in the browser; its address "
                                    "is kept in build/preview/targets.json of the main checkout, never in the task file.")
     s.add_argument("id")
-    s.add_argument("--branch", help="the work branch whose worktree runs the canvas (kit/<name>)")
+    s.add_argument("--branch", help="the work branch whose worktree runs the canvas or the web site")
     s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
+    s.add_argument("--route", help="the web site's page to open, such as / or /docs (with --branch, instead of --entry)")
     s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
     s.add_argument("--url", help="the page's https address (kept off the task file)")
     s.add_argument("--clear", action="store_true", help="remove the preview")
