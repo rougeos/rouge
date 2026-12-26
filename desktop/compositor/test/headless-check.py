@@ -25400,7 +25400,7 @@ def screens_own(renderer, target, work):
         sized = lambda width: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == width), None)
         for size, rgb in (("200 150", "3355aa"), ("100 80", "aa3355")):
             probes.append(Probe(target, cenv))
-            probes[-1](f"toplevel {size} {rgb} whole")
+            probes[-1](f"toplevel {size} {rgb} fractional")
         a, b = probes
         w = sized(100)
         x, y = w["x"] + 50, w["y"] + 40
@@ -25420,7 +25420,8 @@ def screens_own(renderer, target, work):
 
         b("maximize")
         m = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["x"])
-        say(m["x"] >= SIZE[0] and m["x"] + m["width"] <= SIZE[0] + 400 and m["width"] > 300, f"maximized on its own screen: {m['x']},{m['y']} {m['width']}x{m['height']}")
+        asked = b("states")
+        say((m["x"], m["y"]) == (SIZE[0], 0) and asked == "states max 1 full 0 size 400 300", f"maximized on its own screen: at {m['x']},{m['y']}, '{asked}'")
 
         a("extra 1 60 40 00ff00")
         b("extra 1 62 40 00ff00")
@@ -25432,9 +25433,9 @@ def screens_own(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": SIZE[0] + 100, "y": 10})
         on_layer = shell("pointer")
         m = max((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["x"] >= SIZE[0]), key=lambda w: w["width"])
-        ask(ctl, {"cmd": "test_motion", "x": m["x"] + 10, "y": m["y"] + 250})
+        ask(ctl, {"cmd": "test_motion", "x": m["x"] + 10, "y": m["y"] + 50})
         on_window = b("pointer")
-        say(on_layer.endswith("at 100 10") and on_window.endswith("at 10 250"),
+        say(on_layer.endswith("at 100 10") and on_window.endswith("at 10 50"),
             f"the pointer crosses to the second screen, and what is under it is told where: a layer surface '{on_layer}', a window '{on_window}'")
     finally:
         for p in probes:
