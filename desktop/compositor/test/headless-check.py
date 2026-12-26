@@ -12342,14 +12342,20 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
         rest()
         w = window()
-        bar = (w["x"] + 100, w["y"] - 10)
-        ask(ctl, {"cmd": "test_button", "x": bar[0], "y": bar[1], "state": "pressed"})
+        bar = (w["x"] + 100, w["y"] - 14)
+
+        def button(at, state):
+            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+            if not r.get("ok"):
+                raise RuntimeError(f"speed: test_button {state}: {r}")
+
+        button(bar, "press")
 
         def drag(n):
             ask(ctl, {"cmd": "test_motion", "x": bar[0] + 2 + n % 60, "y": bar[1] + n % 30})
 
         one_movement("a window dragged", 1.5, 0.02, drag)
-        ask(ctl, {"cmd": "test_button", "x": bar[0] + 40, "y": bar[1] + 10, "state": "released"})
+        button((bar[0] + 40, bar[1] + 10), "release")
         moved = window()
         check((moved["x"], moved["y"]) != (w["x"], w["y"]), f"{name}: the window was dragged: {(w['x'], w['y'])} to {(moved['x'], moved['y'])} (T1591)")
     finally:
