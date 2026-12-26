@@ -1053,6 +1053,11 @@ const CORNER_MASKS_MAX: usize = 8;
 /// where the curve reaches it (0 where it does not), and the square's side.
 type CornerKey = (u64, u64, i32);
 
+/// Whether the pass now drawn enlarges by repeating pixels.
+pub(crate) fn is_sharp() -> bool {
+    SHARP.get()
+}
+
 thread_local! {
     /// Whether the pass enlarges by repeating pixels (`filters`): a frame
     /// does not say which filter its renderer has.
