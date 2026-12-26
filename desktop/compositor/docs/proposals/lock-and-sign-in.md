@@ -231,8 +231,8 @@ it. That is decided (spec 02, D236).
 **The cover** is a plain color, a padlock and a rounded field with dots, all drawn by the compositor, and three signs
 beside the dots: wrong, wait, cannot be checked now. It has no text, because the compositor has no text drawing (R: its
 frames' titles come from a program of the shell's). A person at the cover types the password and presses Return, as
-always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, while there is
-nobody to ask.
+always. At the sign-in screen (a session of class `greeter`) the padlock stands alone, with no field, until there has
+been somebody to ask.
 
 **Typing goes on through all of it.** A lock program that dies in the middle of a password comes back to the right
 number of dots.

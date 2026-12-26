@@ -482,7 +482,7 @@ shares no build with the renderer.
 - **The password** (T1516; `src/password.rs`, `src/check.rs`; the page's sections 5 and 6). What is typed under the
   lock opens it, once the account service has said that it is right.
   - **Typing**: a dot for each character, 13 at most. Backspace takes the last one, Escape all, Return asks. In a session of
-    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field while there is nobody to ask, the
+    class `greeter` (`XDG_SESSION_CLASS`, read once at the start) there is no field until there has been a check once: the
     padlock stands alone and what is typed is not kept. Dead keys
     and Compose sequences give what the system's own table says for the session's language, or `en_US.UTF-8`'s where
     it has none for that. A file of the person's own (`~/.XCompose`) does not count here, as the sign-in screen cannot

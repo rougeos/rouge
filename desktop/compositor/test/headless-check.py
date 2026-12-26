@@ -24018,8 +24018,8 @@ def lock_password(renderer, target, work):
         text = c.logged()
         say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
 
-    # T1755: the sign-in screen (a session of class greeter) has no field while
-    # there is nobody to ask; a person's lock has it then too, with its sign.
+    # T1755: the sign-in screen (a session of class greeter) has no field until
+    # there has been somebody to ask; a person's lock has it then too, with its sign.
     greeter = lambda ok, what: check(ok, f"{renderer}: {what} (T1755)")
     picture = lambda c: png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2]
     with lock_with(renderer, target, rt, "wayland-lock-greeter", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
@@ -24036,6 +24036,10 @@ def lock_password(renderer, target, work):
         accounts = Accounts(os.path.join(rt, "wayland-lock-greeter.accounts"), right)
         try:
             greeter(c.shows((0, None), 15), f"the service comes: the field is there, and of what was typed not even a count: {c.seen()}")
+            accounts.stop()
+            greeter(c.shows((0, "cannot")), f"the service gone again: the field stays, with its sign, as any lock: {c.seen()}")
+            accounts.start()
+            greeter(c.shows((0, None), 15), f"and back again: {c.seen()}")
             c.type(right)
             press(c.ctl, ENTER)
             greeter(stage_is(c.ctl, "open") and accounts.asked == [right.encode()], f"and it opens as any lock: {c.stage()}, asked {len(accounts.asked)} times")

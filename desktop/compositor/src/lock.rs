@@ -545,10 +545,11 @@ impl Comp {
         self.password.is_there() && self.check.is_ready()
     }
 
-    /// At the sign-in screen, while there is nobody to ask, the padlock stands
-    /// alone: a field that nothing can check would read as a fault.
+    /// A sign-in screen that could never take a password shows the padlock
+    /// alone: a field that nothing checks would read as a fault. Once there has
+    /// been a check, it is a lock like any other.
     fn has_no_field(&self) -> bool {
-        self.lock.is_greeter && !self.check.is_ready()
+        self.lock.is_greeter && !self.check.was_ready()
     }
 
     /// A person's order to lock, by the key or the menu. Err: it is refused, as
