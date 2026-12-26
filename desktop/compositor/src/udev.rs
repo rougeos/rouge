@@ -1009,7 +1009,7 @@ impl UdevOpen {
                     };
                     match of {
                         Some(id) => state.on_vblank(id, meta),
-                        None => state.crtc_free(crtc),
+                        None => state.crtc_free(crtc, true),
                     }
                 }
                 DrmEvent::Error(e) => {
@@ -1236,7 +1236,7 @@ impl Comp {
             u.late.push(crtc);
             let timer = Timer::from_duration(FLIP_TIMEOUT);
             if self.handle.insert_source(timer, move |_, _, state| {
-                state.crtc_free(crtc);
+                state.crtc_free(crtc, false);
                 TimeoutAction::Drop
             })
             .is_err()
@@ -1246,14 +1246,19 @@ impl Comp {
         }
     }
 
-    /// The word of a gone screen's last frame has come, or is given up: its CRTC can drive
-    /// another, and a monitor may be waiting for it.
-    fn crtc_free(&mut self, crtc: crtc::Handle) {
+    /// The word of a gone screen's last frame has come (`is_heard`), or is given up: its CRTC
+    /// can drive another, and a monitor may be waiting for it.
+    fn crtc_free(&mut self, crtc: crtc::Handle, is_heard: bool) {
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.late.contains(&crtc) {
             return;
         }
         u.late.retain(|c| *c != crtc);
+        if is_heard {
+            tracing::info!("the last frame of a screen that went has ended");
+        } else {
+            tracing::warn!("the last frame of a screen that went was not heard of: given up");
+        }
         self.sync_screens(false);
     }
 

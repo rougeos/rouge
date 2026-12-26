@@ -1360,9 +1360,12 @@ shares no build with the renderer.
   `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
   own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
   the feature `scanout-check`. With `ROUGE_COMPOSITOR_SCREENS=all` (off without it), every
-  connector with a monitor at the start is a screen, side by side, the built-in panel first
+  connector with a monitor is a screen, side by side, the built-in panel first at the start, and
+  screens come and go with their monitors; the last one to go stays for apps, dark
   ([docs/proposals/several-screens.md](docs/proposals/several-screens.md)); `test/screens-check.py`
-  checks it on virtual cards. The check's `test_click`, `test_key`, `test_motion`,
+  checks it on virtual cards. It is a step of the workflow's `scanout` job (31 s with 62 checks,
+  2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
+  its line in the job's summary (`UNJUDGED`), not its color. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
