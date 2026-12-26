@@ -68,8 +68,8 @@ struct Client {
 impl Client {
     fn fill(&self, db: &mut drm::control::dumbbuffer::DumbBuffer, color: u32) {
         let mut map = self.card.map_dumb_buffer(db).expect("map");
-        for p in map.chunks_exact_mut(4) {
-            p.copy_from_slice(&(color | 0xff00_0000).to_le_bytes());
+        for p in map.as_chunks_mut::<4>().0 {
+            *p = (color | 0xff00_0000).to_le_bytes();
         }
     }
 
