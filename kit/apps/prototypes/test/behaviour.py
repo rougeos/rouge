@@ -2613,9 +2613,14 @@ def on_black_checks(a):
     click(a, "ob-clock")
     wait_for(lambda: node(a, "ob-panel-empty"))
     time.sleep(0.8)
-    empty = node(a, "ob-panel-empty").get("bounds") or [0, 0, 0, 0]
     arriving = record(lambda: a.inspect.act("ob-post", "press"))
-    judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+    empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
+    between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
+    if between("banner-ob") >= 3 and not between("ob-panel-empty"):
+        # The banner posted with it was drawn coming in, so there were frames to show it leaving.
+        check("onblack.empty-goes-with-its-blur", False, {"why": "gone at once", "frames of the banner's fade": between("banner-ob"), "its place": empty})
+    else:
+        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
     a.inspect.act("banner-ob-open", "press")
     key("Escape")
     wait_for(lambda: not node(a, "ob-panel"), tries=20)
