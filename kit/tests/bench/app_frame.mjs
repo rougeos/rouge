@@ -226,7 +226,9 @@ async function run(d, size, scene, round) {
   }
   const result = read(base, { before, after, window, cores });
   // A scene that nothing moved measures nothing.
-  if (result && kind === "patch" && !result.changed) throw new Error("the patch changed nothing that is drawn");
+  // Where every frame is drawn whole (a card with its own memory) the renderer compares no frame with the
+  // last, so it names no change.
+  if (result && kind === "patch" && !result.changed && !result.isAllWhole) throw new Error("the patch changed nothing that is drawn");
   // A list of React's rows has no place to read: the rows it was asked for say that it moved.
   if (result && ((kind === "flick" && !result.report.scrolled) || (kind === "flick-react" && !result.asked) || (kind === "typing" && !result.report.typed))) throw new Error("the input did not arrive");
   return result;
@@ -289,7 +291,7 @@ function read(base, { before, after, window, cores }) {
   return {
     // Each frame's own work of the processor by step: the two waits for the card are left out.
     work: frames.map(f => ({ view: f.view, commit: f.commit, layout: f.layout, text: f.text, paint: f.paint, apply: f.apply, upload: f.upload, record: f.encode, submit: f.submit })),
-    changed: frames.filter(f => f.change).length, asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
+    changed: frames.filter(f => f.change).length, isAllWhole: frames.length > 0 && frames.every(f => f.whole), asked: asked.filter(at => at >= begins.at && at <= ends.at).length, times, window: `${window.width}x${window.height}`, report: ends.report,
     frames: frames.length, seconds: (ends.ns - begins.ns) / 1e9,
     batches: js("commits"), ops: js("ops"), bytes: js("bytes"), views: native("views"), built: native("built"),
     nodes: frames.map(f => f.nodes), shaped: frames.map(f => f.shaped), instances: frames.map(f => f.instances),
