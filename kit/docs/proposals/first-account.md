@@ -314,7 +314,7 @@ The full 30 minutes are run nowhere: the service's own test has them shortened, 
 
 1. The answer `not-new` ends the setup, whoever hears it, when no sign-in is under way. One that is under way ends the
    setup itself. So when `signin` loses its connection the program asks `state` until it is answered, and needs no way
-   of its own to end.
+   of its own to end. Said to `create`, `not-new` does not end the setup, so the program asks `state` after that too.
 2. The setup's unit has `LimitCORE=0`, no `KIT_` trace and no `KIT_INSPECT`. The image's test reads all three from the
    running process.
 3. `signin` speaks as the sign-in screen's request does: `{"step":"checking"}`, and last `{"answer":…}`. One file,
