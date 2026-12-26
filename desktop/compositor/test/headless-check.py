@@ -23998,13 +23998,13 @@ def material_shared(renderer, target, work):
     def windows():
         return told("windows")["windows"]
 
-    def opened(w, h):
+    def opened(w, h, material=(200, 160)):
         pr = Probe(target, cenv)
         probes.append(pr)
         before = {n["id"] for n in windows()}
         pr(f"toplevel {w} {h} {CLEAR}")
         wid = wait_for(lambda: next((n["id"] for n in windows() if n["id"] not in before and n["mapped"]), None), 5)
-        pr(f"material win rects 0 0 {w} {h} 0")
+        pr("material win rects 0 0 %d %d 0" % material)
         pr("material win commit")
         return pr, wid
 
@@ -24070,7 +24070,8 @@ def material_shared(renderer, target, work):
         # 1. Still: one, two, three apart.
         wins = []
         for k, at in enumerate(((60, 90), (540, 90), (1010, 90)), 1):
-            wins.append(opened(200, 160))
+            # (The second is larger than its material, which grows in step 2.)
+            wins.append(opened(328, 256) if k == 2 else opened(200, 160))
             place(wins[-1][1], *at)
             assert wait_for(lambda: stats()["kept"] == k, 5), stats()
             same(f"{k} still")
