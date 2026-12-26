@@ -1,11 +1,11 @@
 ---
 id: T1741
 title: Files — Check when Open can offer saving the selected documents
-status: queued
+status: in-progress
 owner: Files dialog agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:43Z
+updated: 2026-12-26T17:46Z
 parent: T659
 ---
 
@@ -19,3 +19,7 @@ Keep the permission decision in the service. This trial does not present a dialo
 
 - [ ] Check a writable file, a read-only file, both together and a change to the selection while a reading is pending. Preserve the requested starting choice only for the current request. A request without a choice has no control.
 - [ ] Check cancellation, replacement and separate simultaneous requests. Explain which observations Files can make directly and give Kit any missing operation with a small example.
+
+## Log
+
+- 2026-12-26T17:46Z started

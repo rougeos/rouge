@@ -1,11 +1,11 @@
 ---
 id: T1742
 title: Files — Compare two thumbnail cache sizes across views
-status: queued
+status: in-progress
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:43Z
+updated: 2026-12-26T17:47Z
 parent: T1735
 ---
 
@@ -19,3 +19,8 @@ Separate the measurements from a decision about the default. Compare List, Large
 
 - [ ] Report the actual disk cost and how many pictures need decoding again after switching views and reopening. Explain any differences from the private List trial and how the images were produced.
 - [ ] Put the measured tradeoff and recommendation in the owner’s inbox. Record the chosen budget with the storage rules in the Files spec.
+
+## Log
+
+- 2026-12-26T17:46Z started
+- 2026-12-26T17:47Z The six generated source patterns in T1433 give 18 measured output sizes. I will replay their order with same-length RGBA records and the T1735 worker, one temporary database at a time. This isolates eviction and database overhead from decoding and pending saves.
