@@ -2264,9 +2264,10 @@ def notifications():
 # a point the renderer's own arithmetic and its settling are not the analytic curve (the proof on
 # the remote machine, 2026-12-22: in 7 of 20 pinned rounds the first frame and the frames under
 # 0.1 pt could not both be within their windows, by 2.3 to 4.3 ms; from a point up, every round
-# needs 0 ms). The end is judged apart, in points: at rest, and the step that crosses into the last
-# point under 2 pt (a spring at 0.45 s moves about 14 pt/s there: a frame would have to take 140
-# ms to step 2 pt), so a motion that does not ease, or that jumps to rest, fails there.
+# needs 0 ms). The end is judged apart: at rest, and a step of more than 2 pt that crosses into the
+# last point is one the spring itself has made by that frame's record, so a motion that does not
+# ease, or that jumps to rest, fails there. (Until 2026-12-26 any such step failed. A fade of 0.25 s
+# makes it by itself when a frame takes 60 ms: run 51934131517 on x86_64, 3.34 to 0.92 in 65 ms.)
 #
 # Not a sleep, not a retry, not a looser bound: the frames are the same, read against time.
 EDGE_SLACK = 2.0
@@ -2299,8 +2300,6 @@ def edge_verdict(widths, end, seconds):
         faults.append(f"stops {round(abs(widths[-1][1] - end), 2)} pt from rest")
     into = next((i for i in range(first + 1, len(widths)) if abs(widths[i][1] - end) < 1.0), None)
     step_in = abs(widths[into][1] - widths[into - 1][1]) if into else None
-    if step_in is not None and step_in > 2.0:
-        faults.append(f"steps {round(step_in, 2)} pt into the last point from rest")
 
     def spent(r):
         # How far along the curve a distance from rest is: x = ωτ where (1 + x)·e^(−x) = r / dist.
@@ -2317,15 +2316,19 @@ def edge_verdict(widths, end, seconds):
         seen["faults"] = faults
         return False, seen
 
-    def disagree(k):
-        # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: by how much the
-        # latest lower bound passes the earliest upper one.
-        return max(a - x * k for a, b, x, _ in rows) - min(b - x * k for a, b, x, _ in rows)
+    # With k = 1/ω (ms), frame i puts the start in [a − x·k, b − x·k]: it lies between the latest
+    # lower bound and the earliest upper one, or, where the first passes the second, nowhere.
     k = seconds * 1000 / (2 * math.pi)
-    t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
-    need = max(0.0, disagree(k) / 2)
-    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "at": round(t0, 1), "slack needed (ms)": round(need, 2),
+    earliest, latest = max(a - x * k for a, b, x, _ in rows), min(b - x * k for a, b, x, _ in rows)
+    t0 = (earliest + latest) / 2
+    need = max(0.0, (earliest - latest) / 2)
+    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "between": [round(earliest, 1), round(latest, 1)], "slack needed (ms)": round(need, 2),
                       "step into the last point (pt)": None if step_in is None else round(step_in, 2)}
+    # The soonest the spring is as near rest as that step ends (a tenth of a point is rest).
+    if step_in is not None and step_in > 2.0:
+        early = earliest + spent(max(0.1, abs(widths[into][1] - end))) * k - widths[into][0]
+        if early > EDGE_SLACK:
+            faults.append(f"steps {round(step_in, 2)} pt into the last point from rest, {round(early)} ms before the spring")
     if need > EDGE_SLACK:
         off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
         faults.append(f"the {seconds} s spring passes no closer than {round(need, 1)} ms to every frame's own time; furthest off: "
@@ -2339,7 +2342,9 @@ def edge_verdict_checks():
     """The judgement itself, on frames made here as the renderer makes them (each computed when it
     starts and recorded when drawn, some drawn slowly): the 0.45 s spring at uneven times passes,
     and so do the frames of run 51116698218 as far as its line gives them; a stop, a jump, a second
-    push, an end that does not ease and the same motion on a spring twice as long each fail."""
+    push, an end that does not ease and the same motion on a spring twice as long each fail. So for a
+    fade of 0.25 s at 60 ms a frame: run 51934131517's own passes, and the same one that jumps to
+    rest from its last 3 points fails."""
     start, end = 1440.0, 1080.0
     dist = start - end
 
@@ -2392,9 +2397,12 @@ def edge_verdict_checks():
         "a spring twice as long": drawn(lambda tau: spring(tau, 0.9)),
     }
     results = {name: edge_verdict(frames, end, 0.45) for name, frames in cases.items()}
+    fade = [(0.0, 100.0), (67.8, 89.57), (126.4, 34.29), (186.3, 11.41), (246.2, 3.34), (311.2, 0.92), (367.7, 0.22), (393.0, 0.06), (418.3, 0.03), (443.6, 0.02), (470.0, 0.0)]
+    results["run 51934131517"] = edge_verdict(fade, 0, 0.25)
+    results["its last 3 points in one step"] = edge_verdict(fade[:5] + [(t, 0.05 - i / 100) for i, (t, _) in enumerate(fade[5:10])] + fade[10:], 0, 0.25)
     want = {"a spring at uneven times": True, "run 51116698218": True, "held for three frames": False,
             "a 40 pt jump near the end": False, "a second push": False, "straight to rest": False,
-            "a spring twice as long": False}
+            "a spring twice as long": False, "run 51934131517": True, "its last 3 points in one step": False}
     check("onblack.edge-judgement-itself", {n: v for n, (v, _) in results.items()} == want,
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
@@ -2563,9 +2571,10 @@ def on_black_checks(a):
 
     # The motion, frame by frame, both ways: the edge travels on Move, and the content comes on
     # Appear with its blur, 40 ms behind the edge (the owner, 2026-12-23: "Let's move the delay to
-    # 40ms."), and goes with it at once. The two starts are each known to within a frame's own
-    # window, so the delay is read with 20 ms of room. The column has just closed: its own motion is
-    # let finish first.
+    # 40ms."), and goes with it at once. The frames put each of the two starts between two moments,
+    # and so the delay: 40 ms is among the delays they allow, and none at all is not. Where they
+    # allow both, on slow frames, they tell nothing. The column has just closed: its own motion is let
+    # finish first.
     time.sleep(1.5)
     width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
     opening = record(lambda: click(a, "ob-clock"), 1.2)
@@ -2587,8 +2596,13 @@ def on_black_checks(a):
     if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
         not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
     else:
-        delay = content_seen["spring"]["at"] - edge_seen["spring"]["at"]
-        check("onblack.content-starts-40-ms-behind", 20 <= delay <= 60, {"delay (ms)": round(delay, 1)})
+        (edge_from, edge_to), (content_from, content_to) = edge_seen["spring"]["between"], content_seen["spring"]["between"]
+        least, most = content_from - edge_to - EDGE_SLACK, content_to - edge_from + EDGE_SLACK
+        seen = {"the delay lies between (ms)": [round(least, 1), round(most, 1)]}
+        if least <= 0 and most >= 40:
+            not_judged("onblack.content-starts-40-ms-behind", "the frames allow a start with the edge too", seen)
+        else:
+            check("onblack.content-starts-40-ms-behind", least <= 40 <= most, seen)
     closing = record(lambda: click(a, "ob-clock"), 1.2)
     judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, standard("motion-move-out")))
     judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, standard("motion-appear-out"), 12))
