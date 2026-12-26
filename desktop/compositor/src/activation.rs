@@ -66,9 +66,9 @@ const TOKEN_KEPT: Duration = Duration::from_secs(60);
 /// modifiers and releases that followed it to the same client.
 const SERIALS: usize = 16;
 
-/// The clients whose presses are kept for what they paste, at most. One that
-/// loses the keyboard is forgotten: what stays are those that are pressed and
-/// never have it.
+/// The clients whose presses are kept for what they paste, at most. As one
+/// gets the keyboard the others are forgotten, so there are more than one only
+/// while they are pressed and do not get it.
 const PRESSED: usize = 16;
 
 /// Two plain keys this close are typing: no program that starts then was
@@ -153,6 +153,9 @@ struct Pressed<C> {
     /// Those that are still down, by the kernel's numbers: no button has a
     /// key's.
     down: Vec<u32>,
+    /// Its answers (`answer`), and since when they are counted.
+    answers: u32,
+    counted: Instant,
 }
 
 /// The person's presses: as far as the tokens go the last one only, and the
@@ -227,8 +230,8 @@ impl<C: PartialEq> Presses<C> {
     pub fn went_down(&mut self, client: C, code: u32, now: Instant) {
         self.pressed.iter_mut().for_each(|p| p.down.retain(|c| *c != code));
         let known = self.pressed.iter().position(|p| p.client == client).map(|i| self.pressed.remove(i));
-        let mut p = known.unwrap_or(Pressed { client, at: now, down: Vec::new() });
-        p.at = now;
+        let mut p = known.unwrap_or(Pressed { client, at: now, down: Vec::new(), answers: 0, counted: now });
+        (p.at, p.answers, p.counted) = (now, 0, now);
         p.down.push(code);
         if self.pressed.len() >= PRESSED {
             self.pressed.remove(0);
@@ -257,9 +260,21 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
-    /// The client has lost the keyboard to another.
-    pub fn left(&mut self, client: &C) {
-        self.pressed.retain(|p| p.client != *client);
+    /// The client gets the keyboard: what was pressed in another no longer counts.
+    pub fn only(&mut self, client: &C) {
+        self.pressed.retain(|p| p.client == *client);
+    }
+
+    /// One more answer for what was pressed in this client: false if it had `most` of them for this
+    /// press, or for this second of one that is held (a key that is held pastes again and again).
+    pub fn answer(&mut self, client: &C, most: u32, now: Instant) -> bool {
+        let Some(p) = self.pressed.iter_mut().find(|p| p.client == *client) else { return false };
+        if !p.down.is_empty() && now.saturating_duration_since(p.counted) >= Duration::from_secs(1) {
+            (p.answers, p.counted) = (0, now);
+        }
+        let has_more = p.answers < most;
+        p.answers += u32::from(has_more);
+        has_more
     }
 
     /// How long ago the person pressed something in this client: no time while
@@ -922,7 +937,7 @@ mod tests {
         // Another client's press is that one's alone.
         p.went_down(STRIP, LEFT, at(44));
         assert_eq!((p.since_press(&MAIL, at(44)), p.since_press(&STRIP, at(44))), (s(3), s(0)));
-        p.left(&MAIL);
+        p.only(&STRIP);
         assert_eq!((p.since_press(&MAIL, at(44)), p.since_press(&STRIP, at(44))), (None, s(0)));
         // A key whose release never came is held where it is pressed again.
         p.went_down(STRIP, V, at(45));
@@ -933,6 +948,21 @@ mod tests {
         assert_eq!((p.since_press(&MAIL, at(49)), p.since_press(&STRIP, at(49))), (s(1), s(3)));
         p.forget();
         assert_eq!((p.since_press(&MAIL, at(49)), p.since_press(&STRIP, at(49))), (None, None));
+    }
+
+    #[test]
+    fn a_press_has_so_many_answers() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        let given = |p: &mut Presses<u32>, ms| (0..10).filter(|_| p.answer(&MAIL, 3, at(ms))).count();
+        assert_eq!(given(&mut p, 0), 0, "not pressed");
+        p.went_down(MAIL, 47, t);
+        assert_eq!((given(&mut p, 0), given(&mut p, 999)), (3, 0));
+        assert_eq!((given(&mut p, 1_000), given(&mut p, 1_900)), (3, 0), "the next second it is held");
+        p.went_up(47, at(1_950));
+        assert_eq!(given(&mut p, 3_000), 0, "it is over");
+        p.went_down(MAIL, 47, at(3_100));
+        assert_eq!(given(&mut p, 3_100), 3);
     }
 
     #[test]

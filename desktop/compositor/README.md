@@ -1821,8 +1821,9 @@ What a client can and cannot do today:
   - A press is a key that is no modifier, or a button, that was sent to the app; also the click that
     brings its window to the front. It counts while it is held and for 5 s after its release: an app
     that has to wait for the processor asks seconds after a real paste.
-  - It ends when another app gets the keyboard, and when the screen is locked. It does not end while
-    nobody has the keyboard, as for a moment when a dialog closes in which Paste was chosen.
+  - It ends when another app gets the keyboard, also if the pressed app never had it, and when the
+    screen is locked. It does not end while nobody has the keyboard, as for a moment when a dialog
+    closes in which Paste was chosen.
   - An empty answer is no error: the descriptor is closed with nothing written. Toolkits keep it for as
     long as the offer is the same one, so the app is offered the copy again just before its next press.
   - The compositor holds the copy (the library gives an app's copy on by itself). The app that made it is
@@ -1832,7 +1833,11 @@ What a client can and cannot do today:
     app that looks for copied links until something is pressed in it, `wl-paste`. All X11 apps are one
     app here, and a press in one window of an app counts for all of them.
   - An app that has copied something and does not read what it is asked has 64 requests waiting at
-    most; the next ones get the empty answer.
+    most; the next ones get the empty answer. So do those after the 256th for one press, or in one
+    second of a press that is held. The apps tried ask once for a paste.
+  - An app that makes its data device while it has the keyboard is offered what is copied then.
+  - Each offer holds the names of the copy's types until the app destroys it. An app is ended when the
+    offers it keeps would hold more than 64 MB; the longest list found is 2 KB.
   - Not built, with their place in `may_read`: an app the person allows, and the desktop's own history
     (T743). Paste chosen for an app in the bar is to count as a press of it. So is a touch or a pen's tap,
     which reach no app here yet: whoever adds them calls `Presses::went_down` and `went_up`, and

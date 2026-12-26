@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
@@ -2617,6 +2617,8 @@ pub struct ClientState {
     /// Requests answered with a descriptor since its socket was last found
     /// to have room (clients.rs, `after_answer`).
     pub unread: std::sync::atomic::AtomicU32,
+    /// Its data devices: each is sent an offer of its own (pasted.rs).
+    pub data_devices: std::sync::atomic::AtomicU32,
     /// When the log last said that it was not given what is copied (pasted.rs).
     pub copy_told: std::sync::Mutex<Option<std::time::Instant>>,
     /// A window of its has been shown (activation.rs, `open_unasked`).
@@ -3943,7 +3945,11 @@ where
             state.size_asked.insert(resource.id());
         }
         let answered = crate::clients::is_answered_with_a_descriptor(&request);
+        let makes_device = matches!((&request as &dyn std::any::Any).downcast_ref(), Some(wl_data_device_manager::Request::GetDataDevice { .. }));
         data.request(state, client, resource, request, dh, init);
+        if makes_device {
+            state.data_device_made(client);
+        }
         if answered {
             crate::clients::after_answer(state, client);
         }
@@ -3956,6 +3962,9 @@ where
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
             state.copy_gone(&resource.id());
+        }
+        if I::interface().name == "wl_data_device" {
+            state.data_device_gone(&client);
         }
         state.size_asked.remove(&resource.id());
         data.destroyed(state, client, resource);

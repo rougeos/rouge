@@ -14,6 +14,9 @@
 //!   written. That is no error, and the app goes on.
 //! - **It is offered the same copy again as the next press reaches it.** Toolkits keep the empty answer
 //!   for as long as the offer is the same one, and would paste nothing.
+//! - **An app that makes its data device while it has the keyboard** is offered what is copied then.
+//! - **Two bounds:** `ANSWERS` for one press, and `OFFERS_MAX` for what the offers hold that an app has
+//!   not destroyed.
 //! - **What is dragged is not under this rule:** toolkits read it while it is still over them.
 //!
 //! The library hands an app's copy on by itself and says nothing of who asks. So what it is given is a
@@ -23,6 +26,7 @@
 use std::{
     fmt,
     os::fd::{AsFd, OwnedFd},
+    sync::{Arc, Weak, atomic::Ordering},
     time::{Duration, Instant},
 };
 
@@ -44,6 +48,15 @@ use crate::{
 /// How long after a press an app is given what is copied. Of the apps tried with next to no processor,
 /// most asked within it, and the last 8.2 s after the key; at rest all did within 0.9 s (T781).
 const PASTE_LIFE: Duration = Duration::from_secs(5);
+/// The answers an app gets for one press, and for each second that one is held, at most. Of the apps
+/// tried each asked once for a paste, and 17 times a second while the keys were held (T781).
+const ANSWERS: u32 = 256;
+/// What the offers may hold that one process or app has been sent and has not destroyed, at most. Each
+/// has the names of the copy's types: 2 KB for the longest list found (copied.rs), 23 KB at most. A
+/// program keeps the last one.
+const OFFERS_MAX: usize = 64 << 20;
+/// What an offer holds beside the names, about.
+const OFFER: usize = 512;
 /// The log says so again of the same client after this.
 const TOLD_AGAIN: Duration = Duration::from_secs(60);
 
@@ -52,23 +65,31 @@ const TOLD_AGAIN: Duration = Duration::from_secs(60);
 pub struct Offered {
     source: WlDataSource,
     to: ClientId,
+    /// Held once for each offer that is left of it, and once by the library while it is the last.
+    _kept: Arc<()>,
+}
+
+/// The offers of one copy to one client, as long as any is left.
+struct Kept {
+    by: clients::Key,
+    offers: Weak<()>,
+    bytes: usize,
 }
 
 pub struct Clipboard {
     copy: Option<WlDataSource>,
     /// The client with the keyboard: the one that is offered what is copied.
     reader: Option<ClientId>,
-    /// The client that has it, or had it last while nobody has.
-    last_reader: Option<ClientId>,
     /// It got an empty answer since it was last offered the copy.
     is_refused: bool,
+    kept: Vec<Kept>,
     /// `PASTE_LIFE`; shorter for the check, through a test-only variable.
     pub life: Duration,
 }
 
 impl Default for Clipboard {
     fn default() -> Self {
-        Self { copy: None, reader: None, last_reader: None, is_refused: false, life: PASTE_LIFE }
+        Self { copy: None, reader: None, is_refused: false, kept: Vec::new(), life: PASTE_LIFE }
     }
 }
 
@@ -83,6 +104,8 @@ enum Refusal {
     Replaced,
     /// The app that copied it does not read what it is asked.
     Unread,
+    /// It had `ANSWERS` for its last press.
+    TooMany,
 }
 
 impl fmt::Display for Refusal {
@@ -92,6 +115,7 @@ impl fmt::Display for Refusal {
             Refusal::Late(since) => write!(f, "its last press was {:.1} s ago", since.as_secs_f32()),
             Refusal::Replaced => f.write_str("that copy is no longer there"),
             Refusal::Unread => f.write_str("the app that copied it does not answer"),
+            Refusal::TooMany => write!(f, "it had {ANSWERS} answers for its last press"),
         }
     }
 }
@@ -131,11 +155,8 @@ impl Comp {
         if self.clipboard.reader != id {
             // Nobody has it for a moment as one window of an app closes and
             // the next takes it. Nothing is copied meanwhile, so its press goes on.
-            if let Some(id) = &id
-                && let Some(last) = self.clipboard.last_reader.replace(id.clone())
-                && last != *id
-            {
-                self.activation.presses.left(&last);
+            if let Some(id) = &id {
+                self.activation.presses.only(id);
             }
             self.clipboard.reader = id;
             // The library offers what it has to who gets the keyboard: first
@@ -154,6 +175,24 @@ impl Comp {
         }
     }
 
+    /// A client made a data device. The library tells one only of what comes after it.
+    pub fn data_device_made(&mut self, client: &Client) {
+        if let Some(data) = client.get_data::<ClientState>() {
+            data.data_devices.fetch_add(1, Ordering::Relaxed);
+        }
+        if self.clipboard.copy.is_some() && self.clipboard.reader == Some(client.id()) {
+            self.copy_offered();
+        }
+    }
+
+    pub fn data_device_gone(&mut self, client: &ClientId) {
+        if let Ok(data) = self.dh.backend_handle().get_client_data(client.clone())
+            && let Some(data) = data.downcast_ref::<ClientState>()
+        {
+            data.data_devices.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+
     /// The client with the keyboard is told what is copied now.
     fn copy_offered(&mut self) {
         self.clipboard.is_refused = false;
@@ -162,8 +201,32 @@ impl Comp {
         };
         if let Some(to) = self.clipboard.reader.clone() {
             let types = source.metadata().map(|m| m.mime_types).unwrap_or_default();
-            set_data_device_selection(&self.dh, &self.seat, types, Offered { source, to });
+            let kept = Arc::new(());
+            if self.keeps(&to, &types, &kept) {
+                set_data_device_selection(&self.dh, &self.seat, types, Offered { source, to, _kept: kept });
+            }
         }
+    }
+
+    /// Counts what the client's offers hold, with the one that it is about to be sent on each of its
+    /// data devices: false if that is too much, and the client is ended. The shell's pieces are ours
+    /// and are not counted.
+    fn keeps(&mut self, client: &ClientId, types: &[String], next: &Arc<()>) -> bool {
+        let Ok(data) = self.dh.backend_handle().get_client_data(client.clone()) else { return true };
+        let Some(data) = data.downcast_ref::<ClientState>() else { return true };
+        let Some(by) = clients::key_of(data) else { return true };
+        let kept = &mut self.clipboard.kept;
+        kept.retain(|k| k.offers.strong_count() > 0);
+        let bytes = OFFER + types.iter().map(|t| size_of::<String>() + t.len()).sum::<usize>();
+        let had: usize = kept.iter().filter(|k| k.by == by).map(|k| k.bytes * k.offers.strong_count()).sum();
+        if had + bytes * data.data_devices.load(Ordering::Relaxed) as usize > OFFERS_MAX {
+            let why = format!("the offers it was sent and keeps hold {} MB", had >> 20);
+            tracing::warn!("{by}: {why}: disconnected");
+            clients::end(self, client, &why);
+            return false;
+        }
+        kept.push(Kept { by, offers: Arc::downgrade(next), bytes });
+        true
     }
 
     /// Whether the client that was offered this copy is given it now.
@@ -182,7 +245,10 @@ impl Comp {
         let now = Instant::now();
         let given = self.may_read(offered, now).and_then(|()| {
             let source = offered.source.client().ok_or(Refusal::Replaced)?;
-            if clients::takes_another(self, &source) { Ok(source) } else { Err(Refusal::Unread) }
+            if !clients::takes_another(self, &source) {
+                return Err(Refusal::Unread);
+            }
+            if self.activation.presses.answer(&offered.to, ANSWERS, now) { Ok(source) } else { Err(Refusal::TooMany) }
         });
         match given {
             Ok(source) => {
@@ -191,7 +257,8 @@ impl Comp {
             }
             // The descriptor closes here: the empty answer.
             Err(why) => {
-                self.clipboard.is_refused |= self.clipboard.reader.as_ref() == Some(&offered.to);
+                // (One that asked of an older copy knows of this one.)
+                self.clipboard.is_refused |= why != Refusal::Replaced && self.clipboard.reader.as_ref() == Some(&offered.to);
                 self.tell_refused(&offered.to, why, now);
             }
         }

@@ -3357,6 +3357,17 @@ def pasted(renderer, target, work):
         source("told-types")  # (it reads its events, and answers)
         return who("pasted").removeprefix("text").strip()
 
+    def part_of(id, *above):
+        """A point of its window that these windows do not cover."""
+        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        own = w[id]
+        return next((x, y) for y in range(own["y"] + 5, own["y"] + own["height"], 10) for x in range(own["x"] + 5, own["x"] + own["width"], 10)
+                    if not any(o["x"] <= x < o["x"] + o["width"] and o["y"] <= y < o["y"] + o["height"] for o in (w[i] for i in above)))
+
+    def memory(what):
+        with open(f"/proc/{comp.pid}/status") as f:
+            return int(next(l for l in f if l.startswith(what)).split()[1]) // 1024
+
     def say(ok, what):
         check(ok, f"{renderer}: what is copied: {what} (T781)")
 
@@ -3428,12 +3439,8 @@ def pasted(renderer, target, work):
         r = reads(b, a)
         say(r == "", f"nor of a later copy: {r!r}")
 
-        # The click that brings its window to the front. (b's lies partly over a's, or a's over
-        # b's: a point of b's alone.)
-        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
-        x0, y0, x1, y1 = (w[idb]["x"], w[idb]["y"], w[idb]["x"] + w[idb]["width"], w[idb]["y"] + w[idb]["height"])
-        inside = lambda x, y: w[ida]["x"] <= x < w[ida]["x"] + w[ida]["width"] and w[ida]["y"] <= y < w[ida]["y"] + w[ida]["height"]
-        spot = next(p for p in ((x1 - 5, y1 - 5), (x0 + 5, y0 + 5), (x1 - 5, y0 + 5), (x0 + 5, y1 - 5)) if not inside(*p))
+        # The click that brings its window to the front.
+        spot = part_of(idb, ida)
         button(spot, "press")
         old = reads(b, a)
         button(spot, "release")
@@ -3481,42 +3488,104 @@ def pasted(renderer, target, work):
         r += (reads(b, b),)
         say(r == ("both", "", "both"), f"copied in one window of an app and pasted in another of it, a press in either counts: {r}")
 
+        # A press in a window that goes at once, while another app has the keyboard.
+        d, idd = probe(305)
+        focus(idd)
+        focus(idb)
+        spot = part_of(idd, idb)
+        button(spot, "press")
+        d("drop-main")
+        button(spot, "release")
+        focus(ida)
+        r = reads(d, b)
+        say(r == "", f"a press in an app that did not get the keyboard ends as another gets it: {r!r}")
+
+        # One that asks of the copy before the last: the last is not offered to it again.
+        focus(idb)
+        b("copy one")
+        b("copy two")
+        n = int(b("offers").split()[1])
+        r = reads(b, b, "older")
+        key(KEY_V)
+        r = r, int(b("offers").split()[1]) - n, reads(b, b)
+        say(r == ("", 0, "two"), f"an app that asks of an older copy gets nothing, and what it was offered since stays: {r}")
+
+        # The keyboard first, the data device then.
+        late = Probe(target, cenv)
+        probes.append(late)
+        late("toplevel 306 200 3355aa")
+        focus(next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 306))
+        late("clipboard")
+        key(KEY_V)
+        r = reads(late, b)
+        say(r == "two", f"an app that makes its data device while it has the keyboard is offered it too: {r!r}")
+
         # A drag is read while it is over the window, with nothing pressed there.
         c, idc = probe(303)
-        w = {w["id"]: w for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        focus(idb)
+        focus(idc)
         time.sleep(life + 0.3)
         c("copy dragged")
-        button((w[idc]["x"] + w[idc]["width"] - 5, w[idc]["y"] + w[idc]["height"] - 5), "press")
+        button(part_of(idc), "press")
         c("serial")
         started = c("drag copy")
-        over = next((x, y) for x in range(w[idb]["x"] + 5, w[idb]["x"] + w[idb]["width"], 10) for y in range(w[idb]["y"] + 5, w[idb]["y"] + w[idb]["height"], 10)
-                    if not any(w[i]["x"] <= x < w[i]["x"] + w[i]["width"] and w[i]["y"] <= y < w[i]["y"] + w[i]["height"] for i in (ida, idc)))
+        over = part_of(idb, idc)
         ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
         r = reads(b, c, "dragged")
         ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release"})
         say((started, r) == ("ok", "dragged"), f"what is dragged is read while it is over a window: {started}, {r!r}")
 
-        # The app that copied stops answering: what waits for it is bounded.
+        # So many answers for one press.
         focus(idc)
         c("copy third")
         focus(idb)
+        key(KEY_V)
+        empty = b("pastes 300", 30)
+        c("told-types")
+        r = empty, b("pasted-all", 30)
+        key(KEY_V)
+        r += (reads(b, c),)
+        say(r == ("empty 44", "given 256", "third"), f"of 300 requests after one press 256 are answered, and the next press's again: {r}")
         key(KEY_V, "press")
+        r = b("pastes 200", 30)
+        c("told-types")
+        time.sleep(1.1)
+        r = r, b("pastes 200", 30)
+        c("told-types")
+        r += (b("pasted-all", 30),)
+        key(KEY_V, "release")
+        say(r == ("empty 0", "empty 0", "given 400"), f"a key that is held has as many each second: {r}")
+
+        # The app that copied stops answering: what waits for it is bounded.
         fds = lambda: len(os.listdir(f"/proc/{comp.pid}/fd"))
         c.p.send_signal(signal.SIGSTOP)
         try:
             before = fds()
-            empty = int(b("pastes 600", 30).split()[1])
+            for _ in range(3):
+                key(KEY_V)
+                empty = int(b("pastes 200", 30).split()[1])
             waiting = fds() - before
         finally:
             c.p.send_signal(signal.SIGCONT)
         c("told-types")
         given = b("pasted-all", 30)
-        key(KEY_V, "release")
+        key(KEY_V)
         r = reads(b, c)
         say(0 < empty < 600 and waiting <= 70 and given == f"given {600 - empty}" and r == "third",
             f"of 600 requests to an app that has stopped, {empty} get an empty answer at once and at most 64 wait here ({waiting} descriptors); once it goes on: {given}, and a paste: {r!r}")
 
-        # It ends, and its copy with it.
+        # An app that destroys no offer.
+        keeps = probe(307)[0]
+        before = memory("VmRSS:")
+        r = keeps("keep-offers 4 1500", 60)
+        grew = memory("VmHWM:") - before
+        say(r.startswith("dead") and grew < 110 and ask(ctl, {"cmd": "info"}).get("ok") is True,
+            f"what an app's offers hold is bounded: it is ended ({r}), and the compositor grew {grew} MB at the most")
+
+        # The app that copied ends, and its copy with it.
+        focus(idc)
+        c("copy fourth")
+        focus(idb)
         c.close()
         key(KEY_V)
         r = b("paste")
@@ -3525,9 +3594,9 @@ def pasted(renderer, target, work):
         # Told once a minute, by its process, and nothing of the copy.
         with open(os.path.join(rt, "wayland-pasted.log"), errors="replace") as f:
             lines = [l for l in f if "got an empty answer" in l]
-        with open(os.path.join(rt, "wayland-pasted.log"), errors="replace") as f:
-            named = [x for x in ("first", "second", "text/plain") if any(x in l for l in lines)]
-        say(len(lines) == 1 and f"process {b.p.pid} " in lines[0] and not named, f"the log says it once, with the app: {len(lines)} lines, {named} in them")
+        named = [x for x in ("first", "second", "text/plain") if any(x in l for l in lines)]
+        n = len([l for l in lines if f"process {b.p.pid} " in l])
+        say(n == 1 and not named, f"the log says it once, with the app: {n} lines, {named} in them")
     finally:
         for p in probes:
             p.close()
@@ -25680,7 +25749,7 @@ STEP_SECONDS = {
     "behind": (23, 23),
     "asked_unread": (5, 5),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (8, 8),
+    "sandboxed": (3, 3), "copied_types": (2, 2), "pasted": (10, 10),
     # T1393: 39.7 s with each renderer on a hosted arm64 runner (gh-51649061251), 36 s on x86_64.
     "drag_picture": (52, 56),
     # T1514: 20.3 s pixman, 20.6 s gles on an arm64 runner (run 51688007786).

@@ -300,6 +300,9 @@
 //!                                                read its events in between (any command with a wait)
 //!   paste dragged                                the same for what is dragged over it, before the drop
 //!   paste picture                                the same for an image/png; `pasted` says "bytes N sum S" of it
+//!   paste older                                  the same of the copy it was told of before the last one
+//!   keep-offers D N                              D more data devices, then N copies with `types 255 63`, no
+//!                                                offer destroyed: "ok", or "dead ..." once it is cut off
 //!   offers                                       "offers N after S": how often it was told that something is copied,
 //!                                                and the serial of its last press when it last was
 //!   pastes N / pasted-all                        asks for what is copied N times: "empty E", those that have an empty
@@ -619,6 +622,8 @@ struct State {
     more_types: (usize, usize),
     told_types: Vec<String>,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// The one before it.
+    older: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
     /// The same of `pastes`; what is dragged over it; and how often it was told of a copy, with its
     /// last press's serial at the last.
@@ -3793,6 +3798,24 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["keep-offers", devices, n] => {
+                let (mgr, dev) = cx.clipboard();
+                let seat = cx.state.seat.clone().unwrap();
+                let _more: Vec<WlDataDevice> = (0..devices.parse().unwrap()).map(|_| mgr.get_data_device(&seat, &cx.qh, ())).collect();
+                let mut r = Ok(0);
+                for _ in 0..n.parse().unwrap() {
+                    let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                    source.offer("text/plain".into());
+                    cx.state.more_types = (255, 63);
+                    cx.more_types(&source);
+                    dev.set_selection(Some(&source), cx.state.input_serial);
+                    r = cx.queue.roundtrip(&mut cx.state);
+                    if r.is_err() {
+                        break;
+                    }
+                }
+                r.map_or_else(|e| format!("dead {e}"), |_| "ok".into())
+            }
             ["copy-picture", n] => {
                 let (mgr, dev) = cx.clipboard();
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
@@ -3826,7 +3849,12 @@ fn main() {
             // the time to send it.
             ["paste", rest @ ..] => {
                 cx.roundtrip();
-                match if rest == ["dragged"] { &cx.state.drag_offer } else { &cx.state.selection } {
+                let offer = match rest {
+                    ["dragged"] => &cx.state.drag_offer,
+                    ["older"] => &cx.state.older,
+                    _ => &cx.state.selection,
+                };
+                match offer {
                     None => "nothing".into(),
                     Some(offer) => {
                         let (read, write) = std::io::pipe().expect("a pipe");
@@ -4529,7 +4557,7 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
             wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
             wayland_client::protocol::wl_data_device::Event::Selection { id } => {
                 st.offers = (st.offers.0 + 1, st.input_serial);
-                st.selection = id;
+                st.older = std::mem::replace(&mut st.selection, id);
             }
             wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
                 st.drag_offer = id.clone();

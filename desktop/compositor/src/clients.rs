@@ -57,7 +57,7 @@ use smithay::reexports::{
     wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_v1,
     wayland_server::{
         Client, ListeningSocket, Resource,
-        backend::ObjectId,
+        backend::{ClientId, ObjectId},
         protocol::{wl_buffer::WlBuffer, wl_seat},
     },
 };
@@ -586,6 +586,20 @@ pub fn takes_another(state: &mut Comp, client: &Client) -> bool {
         data.unread.store(0, Ordering::Relaxed);
     }
     has_room
+}
+
+/// Disconnects one client, for what it has us hold.
+pub fn end(state: &Comp, client: &ClientId, why: &str) {
+    let mut display = None;
+    let handle = state.dh.backend_handle();
+    let _ = handle.with_all_objects_for(client.clone(), |o| {
+        if o.interface().name == "wl_display" {
+            display = Some(o);
+        }
+    });
+    if let Some(display) = display {
+        handle.post_error(display, NO_MEMORY, CString::new(why).unwrap_or_default());
+    }
 }
 
 /// The library clears a disconnected client away, with what it held, when
