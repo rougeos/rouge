@@ -50,7 +50,8 @@ class Run:
         self.name, self.card, self.target = name, card, target
         self.rt = tempfile.mkdtemp()
         env = dict(os.environ, XDG_RUNTIME_DIR=self.rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1",
-                   ROUGE_SCANOUT_CHECK_CARD_NODE="1", ROUGE_SCANOUT_CHECK_REFUSE=self.rt + "/refuse", **dict(env))
+                   ROUGE_SCANOUT_CHECK_CARD_NODE="1", ROUGE_SCANOUT_CHECK_REFUSE=self.rt + "/refuse", ROUGE_SCANOUT_CHECK_REMADE=self.rt + "/remade",
+                   **dict(env))
         path = self.rt + "/shell.sock"
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listener.bind(path)
@@ -89,6 +90,10 @@ class Run:
     def mine(self):
         """The inodes of the fullscreen app's pictures."""
         return {int(x) for x in re.findall(r"buffer inode (\d+)", self.said())}
+
+    def cost(self):
+        """The pictures refused, as `frame_cost` counts them."""
+        return hc.ask(self.ctl, {"cmd": "frame_cost"}, timeout=30).get("refused_pictures")
 
     def advices(self):
         return re.findall(r"advice: scanout tranche (\w+)", self.said())
@@ -204,14 +209,26 @@ def everything(run):
     shown_directly(run, "the app alone")
     check(run.advices()[-1:] == ["true"], f"{run.name}: the app was told what the screen takes ({run.advices()})")
 
+    # Another layout: shown as it is or composed, as the card says, and a refusal at most once.
     since = run.mark()
     run.order("wider")
     time.sleep(1)
     frames = run.frames(since)
-    plain = [f for f in frames if not f["direct"]]
-    check(len(frames) > 10 and len(plain) == 1 and frames[-1]["direct"],
-          f"{run.name}: pictures whose rows lie farther apart: one frame composed, then shown as they are "
-          f"({len(plain)} composed of {len(frames)})")
+    on, of = run.on_plane(since[1], time.monotonic())
+    refused = sum(f["how"] == "refused" for f in frames)
+    direct = bool(frames) and frames[-1]["direct"]
+    check(len(frames) > 10 and refused == 0 and of > 10 and (on == of if direct else run.cost() <= 1),
+          f"{run.name}: pictures whose rows lie farther apart: the frames go on "
+          f"({len(frames)} frames, the last {'the app' if direct else 'composed'}; {on} of {of} samples of the card)")
+
+    # The advice made anew, as at a session's return: the same card gives the same one, and the
+    # window is not told the ordinary one in between.
+    told = len(run.advices())
+    open(run.rt + "/remade", "w").close()
+    time.sleep(1)
+    check(not os.path.exists(run.rt + "/remade") and len(run.advices()) == told,
+          f"{run.name}: the advice made anew: the app is told nothing ({len(run.advices()) - told} more advices)")
+    shown_directly(run, "after the advice was made anew")
 
     over(run, "a notification", "layer", lambda: run.shell(NOTE))
     layer_gone(run)
@@ -238,9 +255,14 @@ def everything(run):
 
 
 def refused(run):
+    """A commit refused: the first picture tried after a notification left, when nothing else
+    would draw a frame anew."""
     shown_directly(run, "before the refusal")
+    run.shell(NOTE)
+    time.sleep(0.8)
     since = run.mark()
     open(run.rt + "/refuse", "w").close()
+    run.shell("layer-destroy note")
     time.sleep(1.2)
     frames = run.frames(since)
     at = next((i for i, f in enumerate(frames) if f["how"] == "refused"), None)
@@ -253,11 +275,15 @@ def refused(run):
           f"{run.name}: no picture of the app's is lost: refused commit {no['commit']}, composed next {then['commit']}")
     times = [f["commit"] for f in frames if f["how"] == "queued"]
     check(len(times) == len(set(times)), f"{run.name}: no picture is shown twice ({len(times)} frames shown)")
-    late, of = run.on_plane(then["shown"], time.monotonic())
+    late, of = run.on_plane(then["shown"] or time.monotonic(), time.monotonic())
     check(not any(f["direct"] for f in rest) and of > 10 and late == 0,
-          f"{run.name}: no picture of the app's is tried again ({len(rest)} frames; {late} of {of} samples of the card)")
-    cost = hc.ask(run.ctl, {"cmd": "frame_cost"})
-    check(cost.get("refused_pictures") == 1, f"{run.name}: frame_cost counts it ({cost.get('refused_pictures')})")
+          f"{run.name}: that window's picture is not tried again ({len(rest)} frames; {late} of {of} samples of the card)")
+    run.order("plain")
+    time.sleep(0.8)
+    run.order("full")
+    time.sleep(0.8)
+    composed(run, "out of fullscreen and into it again")
+    check(run.cost() == 1, f"{run.name}: frame_cost counts it, once ({run.cost()})")
 
 
 def never(what):
@@ -275,6 +301,11 @@ VARIANTS = [
     ("device not told", dict(SWITCH, ROUGE_SCANOUT_CHECK_UNTOLD="1"), (), never("no picture's device told to the library")),
     ("16 bits", SWITCH, ("rgb565",), never("pictures of 16 bits")),
     ("off", {}, (), never("the switch off")),
+    # A window that is not fullscreen and covers the screen with a picture of the card's: the
+    # app's way is not open to it. With the question left out, it is seen to take it.
+    ("not fullscreen", SWITCH, ("maximized",), never("a maximized window over the whole screen")),
+    ("not fullscreen, fault", dict(SWITCH, ROUGE_SCANOUT_CHECK_NO_ASK="1"), ("maximized",),
+     lambda run: shown_directly(run, "a maximized window, with the question left out")),
 ]
 
 

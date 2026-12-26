@@ -192,7 +192,8 @@ shares no build with the renderer.
   OpenGL ES draws into GBM buffers and pixman into dumb buffers (linear by definition: a plane
   that names no modifiers, as virtio-gpu's, makes GBM allocate with an implicit one, which pixman
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
-  only on a GPU with a render node; on software paths clients get shared memory only, because the
+  only on a GPU with a render node, headless too (without it a client's window is drawn in software
+  on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
@@ -1347,8 +1348,10 @@ shares no build with the renderer.
   of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
   either, and without `mode` it answers what was counted, with the layouts the screen's buffers
   may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
-  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). The
-  check's `test_click`, `test_key`, `test_motion`,
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
+  `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
+  own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
+  the feature `scanout-check`. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and

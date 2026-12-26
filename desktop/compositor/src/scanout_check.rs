@@ -3,8 +3,10 @@
 //! when it is on the screen, with what lay over the advised window then, and takes three orders
 //! from the environment: `ROUGE_SCANOUT_CHECK_CARD_NODE` (a software device stands for one with a
 //! render node, the card's), `..._UNTOLD` (no picture's device is told to the library),
-//! `..._FAULT` (the first frame with something over the window is handed on without it) and
-//! `..._REFUSE=FILE` (with the file there, the next picture's commit fails, and it is removed).
+//! `..._FAULT` (the first frame with something over the window is handed on without it),
+//! `..._NO_ASK` (the app's way is open whoever is in front), `..._REFUSE=FILE` (with the file
+//! there, the next picture's commit fails, and it is removed) and `..._REMADE=FILE` (the same way,
+//! the advice is made anew, as at a session's return).
 
 use std::{path::Path, time::Duration};
 
@@ -90,6 +92,9 @@ impl Comp {
                 over.push("window".to_string());
             }
             commit = with_renderer_surface_state(root, |s| format!("{:?}", s.current_commit())).unwrap_or_default().replace(' ', "");
+        }
+        if std::env::var_os("ROUGE_SCANOUT_CHECK_REMADE").is_some_and(|f| std::fs::remove_file(f).is_ok()) {
+            self.scanout.screen_changed();
         }
         self.scanout.check.over = over;
         self.scanout.check.commit = commit;

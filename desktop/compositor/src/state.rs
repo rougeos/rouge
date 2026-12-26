@@ -224,7 +224,6 @@ pub struct Comp {
 
     pub space: crate::placed::PlacedWindows,
     pub popups: PopupManager,
-    pub output: Output,
     /// What is kept once for each screen (screens.rs).
     pub screens: Screens,
     /// Toplevels that have not shown anything yet: placed on their first
@@ -526,8 +525,7 @@ impl Comp {
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
-            screens: Screens::new(ScreenState::new(output.clone(), pass_began)),
-            output,
+            screens: Screens::new(ScreenState::new(output, pass_began)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -658,8 +656,10 @@ impl Comp {
 
     /// The shell's mapped layer surfaces with an exclusive zone: remember
     /// each zone, and release a held zone whose namespace is back.
-    fn note_layer_zones(&mut self) {
-        let map = layer_map_for_output(&self.output);
+    fn note_layer_zones(&mut self, screen: ScreenId) {
+        // (Of its own, so that the zones beside it can be written while the map is held.)
+        let output = self.screens[screen].output.clone();
+        let map = layer_map_for_output(&output);
         let mut back = Vec::new();
         for l in map.layers() {
             let Some(client) = l.wl_surface().client() else { continue };
@@ -667,7 +667,7 @@ impl Comp {
             let Some(proc_) = data.shell else { continue };
             let st = l.cached_state();
             let ExclusiveZone::Exclusive(n) = st.exclusive_zone else {
-                self.screens[ScreenId::ONLY].layer_zones.remove(&l.wl_surface().id());
+                self.screens[screen].layer_zones.remove(&l.wl_surface().id());
                 continue;
             };
             let (t, b, le, r) = (Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT);
@@ -687,30 +687,35 @@ impl Comp {
             let amount = i32::try_from(n).unwrap_or(i32::MAX).saturating_add(margin.max(0));
             let namespace = l.namespace().to_string();
             back.push(namespace.clone());
-            self.screens[ScreenId::ONLY].layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
+            self.screens[screen].layer_zones.insert(l.wl_surface().id(), Zone { namespace, edge, amount, proc_, gone: data.gone.clone() });
         }
         drop(map);
-        self.screens[ScreenId::ONLY].held_zones.retain(|h| !back.contains(&h.namespace));
+        self.screens[screen].held_zones.retain(|h| !back.contains(&h.namespace));
     }
 
     /// A layer surface went: if it went with its process, its exclusive
     /// zone is held until the process is back with the same namespace, or
     /// is left stopped.
-    fn hold_layer_zone(&mut self, surface: &WlSurface) {
-        let Some(z) = self.screens[ScreenId::ONLY].layer_zones.remove(&surface.id()) else { return };
+    fn hold_layer_zone(&mut self, screen: ScreenId, surface: &WlSurface) {
+        let Some(z) = self.screens[screen].layer_zones.remove(&surface.id()) else { return };
         let stopped = self.shell.get(z.proc_).is_none_or(|p| p.stopped);
-        if z.gone.load(Ordering::Relaxed) && !stopped && !self.screens[ScreenId::ONLY].held_zones.iter().any(|h| h.namespace == z.namespace) {
+        if z.gone.load(Ordering::Relaxed) && !stopped && !self.screens[screen].held_zones.iter().any(|h| h.namespace == z.namespace) {
             tracing::info!("holding the space of the shell's `{}` while its process is away", z.namespace);
-            self.screens[ScreenId::ONLY].held_zones.push(z);
+            self.screens[screen].held_zones.push(z);
         }
     }
 
     /// The shell process `i` is left stopped: the space held for it goes,
     /// and windows are laid out again once.
     pub fn release_held_zones(&mut self, i: usize) {
-        let before = self.screens[ScreenId::ONLY].held_zones.len();
-        self.screens[ScreenId::ONLY].held_zones.retain(|h| h.proc_ != i);
-        if self.screens[ScreenId::ONLY].held_zones.len() != before {
+        let mut released = false;
+        for screen in self.screens.ids() {
+            let held = &mut self.screens[screen].held_zones;
+            let before = held.len();
+            held.retain(|h| h.proc_ != i);
+            released |= held.len() != before;
+        }
+        if released {
             tracing::info!("released the space held for a shell process that is left stopped");
             self.layers_changed();
         }
@@ -719,19 +724,21 @@ impl Comp {
     /// The topmost mapped layer surface (overlay, then top) that asks for
     /// the keyboard exclusively.
     pub fn exclusive_layer(&self) -> Option<WlSurface> {
-        let map = layer_map_for_output(&self.output);
         [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
-            map.layers_on(layer)
-                .rev()
-                .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
-                .map(|l| l.wl_surface().clone())
+            self.screens.ids().find_map(|screen| {
+                layer_map_for_output(&self.screens[screen].output)
+                    .layers_on(layer)
+                    .rev()
+                    .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive)
+                    .map(|l| l.wl_surface().clone())
+            })
         })
     }
 
     /// Whether a surface is a mapped layer surface that takes the keyboard
     /// (on demand or exclusively).
     pub fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
-        let map = layer_map_for_output(&self.output);
+        let map = layer_map_for_output(&self.screens[self.surface_screen(surface)].output);
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
     }
 
@@ -818,20 +825,22 @@ impl Comp {
     /// home (scale.rs, `refit_to_usable`). A change of scale places its
     /// windows itself and passes false.
     pub fn layers_changed_with(&mut self, refit: bool) {
-        self.note_layer_zones();
-        let u = self.usable_rect(ScreenId::ONLY);
-        let before = self.screens[ScreenId::ONLY].usable_logged.replace(u);
-        if before != Some(u) {
-            tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
-            self.sessions_room_changed();
-        }
-        // Maximized windows fill what is left.
-        self.mode_refit();
-        // (At the first layer surface, windows may be there already: they
-        // had the whole output.)
-        let before = before.unwrap_or_else(|| self.output_rect(ScreenId::ONLY));
-        if refit && before != u {
-            self.refit_to_usable(ScreenId::ONLY, before);
+        for screen in self.screens.ids() {
+            self.note_layer_zones(screen);
+            let u = self.usable_rect(screen);
+            let before = self.screens[screen].usable_logged.replace(u);
+            if before != Some(u) {
+                tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
+                self.sessions_room_changed();
+            }
+            // Maximized windows fill what is left.
+            self.mode_refit();
+            // (At the first layer surface, windows may be there already: they
+            // had the whole output.)
+            let before = before.unwrap_or_else(|| self.output_rect(screen));
+            if refit && before != u {
+                self.refit_to_usable(screen, before);
+            }
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
         // surface that has it can no longer take it, it goes back. The
@@ -887,10 +896,11 @@ impl Comp {
         if self.lock.is_shut() {
             return None;
         }
+        let screen = self.screen_at(pos);
         // The layer map is locked for each look only: what is under a
         // window asks for it too (the usable area), and it is not reentrant.
         let layer_hit = |layer: Layer| {
-            let map = layer_map_for_output(&self.output);
+            let map = layer_map_for_output(&self.screens[screen].output);
             let l = map.layer_under(layer, pos)?;
             let geo = map.layer_geometry(l)?;
             l.surface_under(pos - geo.loc.to_f64(), WindowSurfaceType::ALL)
@@ -901,7 +911,7 @@ impl Comp {
         if let Some(hit) = layer_hit(Layer::Overlay) {
             return Some(hit);
         }
-        let front_full = self.mode_front_fullscreen();
+        let front_full = self.mode_front_fullscreen(screen);
         if !front_full && let Some(hit) = layer_hit(Layer::Top) {
             return Some(hit);
         }
@@ -958,11 +968,11 @@ impl Comp {
         self.schedule_redraw();
     }
 
-    /// Where new windows go: the usable area, or the output when the
-    /// usable area is shorter than a bar and a point (N8 C).
-    pub(crate) fn place_area(&self) -> Rectangle<i32, Logical> {
-        let u = self.usable_rect(ScreenId::ONLY);
-        if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect(ScreenId::ONLY) } else { u }
+    /// Where new windows go on a screen: its usable area, or the whole of it
+    /// when the usable area is shorter than a bar and a point (N8 C).
+    pub(crate) fn place_area(&self, screen: ScreenId) -> Rectangle<i32, Logical> {
+        let u = self.usable_rect(screen);
+        if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect(screen) } else { u }
     }
 
     /// A new window's bar height (a server frame's), 0 without one.
@@ -1010,7 +1020,7 @@ impl Comp {
     /// what of it does not fit is past the area's far edge.
     pub(crate) fn fit_size(&self, window: &Window, size: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
         let (bar, min) = (Self::bar_of(window), Self::smallest_of(window));
-        let out = self.place_area();
+        let out = self.place_area(self.window_screen(window));
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
@@ -1087,7 +1097,7 @@ impl Comp {
 
     /// `place_at` for a window of `size` (the one it has, or its home's).
     fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
-        let out = self.place_area();
+        let out = self.place_area(self.window_screen(window));
         let bar = Self::bar_of(window);
         let fit = self.fit_size(window, size);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
@@ -1121,7 +1131,7 @@ impl Comp {
     /// fitted to (`fit_size`), so that one that keeps within its bounds
     /// clears the bar and the dock too (T668).
     pub(crate) fn room_told(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
-        let out = self.place_area().size;
+        let out = self.place_area(self.surface_screen(tl.wl_surface())).size;
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
         let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
         (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
@@ -1192,17 +1202,18 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let mut target = self.output_rect(ScreenId::ONLY);
+        let screen = self.surface_screen(&root);
+        let mut target = self.output_rect(screen);
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
             // From the window's place, in its app's points (app_scale.rs).
-            target = self.usable_rect(ScreenId::ONLY);
+            target = self.usable_rect(screen);
             target.loc = sub(target.loc, geo.loc);
             target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
             target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
         } else {
-            let map = layer_map_for_output(&self.output);
+            let map = layer_map_for_output(&self.screens[screen].output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
                 && let Some(geo) = map.layer_geometry(l)
             {
@@ -1271,7 +1282,7 @@ impl Comp {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
         let mapped = self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == &root))
-            || layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
+            || layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
         if !mapped {
             return Err("its window is not mapped");
         }
@@ -2100,7 +2111,7 @@ impl Comp {
 
     /// A layer surface's layer (`root`: its own surface).
     pub fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
-        layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).map(|l| l.layer())
+        layer_map_for_output(&self.screens[self.surface_screen(root)].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).map(|l| l.layer())
     }
 
     /// Whether the keyboard is on `w` (its toplevel or one of its popups).
@@ -2622,7 +2633,8 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        crate::damage::bound(surface, &mut self.screens[ScreenId::ONLY].redrawn);
+        let screen = self.surface_screen(surface);
+        crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -2734,8 +2746,9 @@ impl Comp {
         let client = window.toplevel().and_then(|t| t.wl_surface().client());
         let is_first = client.and_then(|c| Some(!c.get_data::<ClientState>()?.has_shown.swap(true, Ordering::Relaxed))).unwrap_or(false);
         self.space.map_element(window.clone(), loc, false);
-        if self.screens[ScreenId::ONLY].frames.first_window_ms.is_none() {
-            self.screens[ScreenId::ONLY].frames.first_window_ms = Some(self.ms_since_start());
+        let screen = self.window_screen(window);
+        if self.screens[screen].frames.first_window_ms.is_none() {
+            self.screens[screen].frames.first_window_ms = Some(self.ms_since_start());
         }
         // What closes with a hold does before it is seen what grabs the input.
         self.hold_begins(window, in_front.is_some());
@@ -3160,7 +3173,7 @@ impl Comp {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
-        layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).map(|_| root)
+        layer_map_for_output(&self.screens[self.surface_screen(&root)].output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).map(|_| root)
     }
 
     /// Whether commits to this root surface can change what is on screen.
@@ -3168,7 +3181,7 @@ impl Comp {
         if self.space.elements().any(|w| w.toplevel().is_some_and(|t| t.wl_surface() == root)) {
             return true;
         }
-        if layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
+        if layer_map_for_output(&self.screens[self.surface_screen(root)].output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).is_some() {
             return true;
         }
         if let CursorImageStatus::Surface(s) = &self.cursor_status
@@ -3210,7 +3223,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         }
         return;
     }
-    let output = state.output.clone();
+    let output = state.screens[state.surface_screen(surface)].output.clone();
     let mut map = layer_map_for_output(&output);
     if let Some(l) = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).cloned() {
         let sent = with_states(surface, |states| {
@@ -3261,8 +3274,14 @@ impl DmabufHandler for Comp {
             #[cfg(not(feature = "scanout-check"))]
             let tell = true;
             if self.scanout.is_on && tell {
-                let node = self.backend.render_node().filter(|_| crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code));
-                dmabuf.set_node(node);
+                if !crate::scanout::shown_alike(smithay::backend::allocator::Buffer::format(&dmabuf).code) {
+                    dmabuf.set_node(None);
+                } else if dmabuf.node().is_none() {
+                    // It may be another card's memory, which our renderer took as well: whether
+                    // the screen can show it is the card's answer, at its test and at the commit.
+                    // What an app said itself stands.
+                    dmabuf.set_node(self.backend.render_node());
+                }
             }
             let _ = notifier.successful::<Comp>();
         } else {
@@ -3327,7 +3346,7 @@ impl XdgShellHandler for Comp {
         // Its client's factor at the scale drawn at now: the scale may have
         // changed while it had no window (app_scale.rs).
         if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
-            d.factor.refresh(self.draw_scale(ScreenId::ONLY));
+            d.factor.refresh(self.draw_scale(self.main_screen()));
         }
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
@@ -3363,6 +3382,7 @@ impl XdgShellHandler for Comp {
         // it (mode.rs).
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
+        self.scanout_window_gone(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
         // A good token was for this window, not for the next on its surface.
         self.activation.settled(surface.wl_surface());
@@ -3592,7 +3612,7 @@ impl WlrLayerShellHandler for Comp {
         if self.launcher_made(&layer) {
             return;
         }
-        let output = wl_output.as_ref().and_then(Output::from_resource).unwrap_or_else(|| self.output.clone());
+        let output = wl_output.as_ref().and_then(Output::from_resource).unwrap_or_else(|| self.screens[self.main_screen()].output.clone());
         let mut map = layer_map_for_output(&output);
         if let Err(e) = map.map_layer(&layer) {
             tracing::warn!("layer surface: {e}");
@@ -3616,13 +3636,14 @@ impl WlrLayerShellHandler for Comp {
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
         self.launcher_gone(|l| *l.layer_surface() == surface);
         self.end_menus_of(surface.wl_surface());
-        let mut map = layer_map_for_output(&self.output);
+        let screen = self.surface_screen(surface.wl_surface());
+        let mut map = layer_map_for_output(&self.screens[screen].output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
         if let Some(layer) = layer {
             map.unmap_layer(&layer);
         }
         drop(map);
-        self.hold_layer_zone(surface.wl_surface());
+        self.hold_layer_zone(screen, surface.wl_surface());
         self.layers_changed();
     }
 }
@@ -3706,7 +3727,7 @@ impl SeatHandler for Comp {
         // A surface that becomes the cursor is told the scale now: it may
         // have been made at another (scale.rs).
         if let CursorImageStatus::Surface(s) = &image {
-            self.tell_scale_tree(s, self.scale(ScreenId::ONLY));
+            self.tell_scale_tree(s, self.scale(self.pointer_screen()));
         }
         self.cursor_status = image;
         self.schedule_redraw();
@@ -3761,7 +3782,7 @@ impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
-            self.tell_scale_tree(i, self.draw_scale(ScreenId::ONLY) * crate::app_scale::of(i));
+            self.tell_scale_tree(i, self.draw_scale(self.pointer_screen()) * crate::app_scale::of(i));
         }
         match type_ {
             GrabType::Pointer => {
