@@ -197,9 +197,8 @@ impl Floor {
     }
 }
 
-/// What the partition keeps free from the folders' growth now (an
-/// account's creation reads it once, for the optional part of its first
-/// file system; never less than `MIN_FS`).
+/// What the partition keeps free from the folders' growth now.
+#[cfg(test)]
 pub fn kept(partition: u64) -> u64 {
     Floor::now(partition).kept()
 }
