@@ -2,8 +2,11 @@
 // stand-in (`startFakeAnswers`), and both held to the service's interface file. Run with Node's type
 // stripping.
 import { test } from "node:test";
+import { execFile } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { answersServiceAt } from "../src/answersService.ts";
 import { callService } from "../src/serviceCall.ts";
 import { fakeAnswers, startFakeAnswers } from "../src/testing.ts";
@@ -229,4 +232,17 @@ test("a revision is a whole number up to 2^53 - 1, or the answer is not taken", 
     assert.deepEqual(await fake.service.read(), { kind: "notRead", reason: "unreadable" }, revision);
     assert.deepEqual(await fake.service.save(MAPS, ON, { revision: 41 }), fakeAnswers.notKnown, revision);
   }
+});
+
+// The trial that runs against the real program on a built system (answersTrial.mjs), here against
+// the stand-in. `ANSWERS_TRIAL` names the file bundled from it, which is what goes to the system.
+const TRIAL = process.env.ANSWERS_TRIAL ?? fileURLToPath(new URL("answersTrial.mjs", import.meta.url));
+const trial = (...args) => promisify(execFile)(process.execPath, [TRIAL, ...args]);
+
+test("the trial passes against the stand-in, in a session and outside one, and takes its answers away", async (t) => {
+  const fake = await standIn(t);
+  assert.match((await trial("--person", "--at", fake.path)).stdout, /^PASS: 0 failed$/m);
+  assert.deepEqual((await fake.service.read()).apps, []);
+  const refusing = await standIn(t, {}, (call) => call.fail("NotAllowed"));
+  assert.match((await trial("--outside", "--at", refusing.path)).stdout, /^PASS: 0 failed$/m);
 });

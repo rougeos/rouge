@@ -195,7 +195,8 @@ export interface FakeAnswers {
   readonly path: string;
   /** The calls that came, by method, in order. */
   readonly calls: readonly string[];
-  /** What `rouge-apps` does when an app is removed: its answers are gone, and the revision is higher. */
+  /** What `rouge-apps` does when an app is removed (`Forget`): its answers are gone, and the revision is
+   *  higher. */
   readonly forget: (app: string) => void;
   readonly stop: () => Promise<void>;
 }
@@ -214,9 +215,17 @@ export async function startFakeAnswers(
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
     return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
   };
+  const forget = (app: string) => {
+    kept.delete(app);
+    revision++;
+  };
   const serve = (call: FakeCall) => {
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+    if (call.method === "Forget" && app !== undefined) {
+      forget(app);
+      return call.answer({});
+    }
     if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
     if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
@@ -227,11 +236,7 @@ export async function startFakeAnswers(
   const fake = await startFakeService({ interface: "com.rougeos.Answers", socket: { path: "" } }, (call) => onCall(call, () => serve(call)));
   const path = join(fake.folder, "service");
   return {
-    path, service: answersServiceAt(path), calls: fake.calls, stop: fake.stop,
-    forget: (app) => {
-      kept.delete(app);
-      revision++;
-    },
+    path, service: answersServiceAt(path), calls: fake.calls, forget, stop: fake.stop,
   };
 }
 
