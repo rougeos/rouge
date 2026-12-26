@@ -177,6 +177,27 @@ Who uses it:
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
 
+## Versions that may not be skipped (D417)
+
+For whoever publishes a version. A computer that was off for months goes from an old version straight to the newest. Where that cannot work, the version in between is listed in `os/files/update/steps`, and every older computer installs it first, then the newest, by itself.
+
+**When one is needed.** When a new version only works coming from a version at least as new as some published one: a boot piece that the next kernel needs ([hardware-variant.md](hardware-variant.md), "Your promises"), or data that the version before must already be able to read (D415).
+
+**How.**
+
+1. The version in between lands first, on its own, and is published: a green run of `main` gives it its version and the tag `rouge-dev:<version>`.
+2. The commit that needs it adds that version to the list, last, with why. Never one commit for both: the version does not exist before its run.
+
+**The rules.**
+
+- A listed version is never just dropped. One that does not start on some computers is replaced by a later one that does, earlier than the next one listed. A version may be inserted. Every version that a listed one lists itself must be listed too: it is installed by its number alone, and the updater refuses one that needs more first. So the replacement has to be a version that does not list the one it replaces, which today means one published before that one was listed.
+- None is listed while a supported version does not know the list (one from before T1489 skips it), and `bootc upgrade` typed by hand never reads it.
+- Listed versions are kept in the registry for ever, with both images.
+- Only the newest version's list counts, never that of a version in between: it names everything an older computer needs.
+- A list holds 32 versions at most, and an updater refuses a longer one: raising the limit would leave out the computers furthest behind.
+- Sealing stops when a versioned image has no list file, and on a list that is out of order or names a version not older than the image. Before `latest` moves, `os/tools/dev-publish steps` stops on a listed version that is not published for both architectures, or whose label differs from its tag, on an image that has not both architectures, of one version and one variant, and on a list that dropped one that `latest` has with nothing in its place.
+- One list for every image. The version in between must be of the computer's own variant and architecture, under the same repository as the name it follows: the updater refuses another, and then installs nothing. **Before a variant is published for the first time,** its repository must carry a version tag for every version on the list, built for that variant; a list entry older than the variant itself must be handled first (a list for each variant is not built).
+
 ## A hardware variant alone
 
 A run started by hand with a variant and `variant-only=true` runs the plan and the variant job, nothing else (task T320): `gh workflow run base.yml --ref <branch> -f variant=<name> -f variant-only=true`. The x86_64 image job skips itself on that input; the plan skips every job it decides (`VARIANT=<name> VARIANT_ONLY=true os/tools/ci-plan show <ref> workflow_dispatch` prints it); the lab, the dev jobs and the tags skip because their images did not run. `variant-only` without a variant stops the plan with an error. The variant job builds the generic owners map it compares with on its own, so it needs no other job. How a variant is built: [hardware-variant.md](hardware-variant.md).

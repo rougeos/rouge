@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T15:36Z
+updated: 2026-12-26T17:17Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -294,3 +294,4 @@ Lean: 1
 - 2026-12-26T15:27Z Step 3: the second reading is done, one reader of ours and one from outside. I held each point against the source.
   - What is to be repaired is with the agent, most of it a line or two; some rare cases become lines under Limits on the page. It is the last round before main is merged in and the whole checks run.
 - 2026-12-26T15:36Z Step 3: the points of the second reading are in, 15 to repair, and I am at them. Then main is merged as a commit of its own, a hosted trial on both architectures, and the head goes to the coordinator.
+- 2026-12-26T17:17Z Step 3: the last repairs are read and accepted, no third reading. They stand on kit/joint-hh-2 with the apps' half (T1509), Files' own (T1684) and sleep (T1552); trials are running. One check is red on x86_64 only, the case of a start that ends before any app was started: being repeated and looked at before the whole runs.

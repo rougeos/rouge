@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:27Z
+updated: 2026-12-26T17:07Z
 ---
 
 ## Goal
@@ -172,3 +172,4 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T15:26Z Step 3, D and D2 are on main in 4d1679ffb, behind the same switch, which is off: one screen that goes is switched off without holding up the others.
   - Next: a short pack for a trial with two real screens.
 - 2026-12-26T15:27Z The short pack for a trial with two real screens is written (a script and steps, from main 4d1679ffb; never run on a machine) and handed to the coordinator by message.
+- 2026-12-26T17:07Z Step 3: nothing running; what is left of it waits for T1516. The trial pack is with the coordinator.

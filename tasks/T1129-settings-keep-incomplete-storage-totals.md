@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T16:53Z
-blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
+updated: 2026-12-26T17:47Z
+blocked: OS will run the probe on a generated TEST account with the first image containing the T803 space report. The visible Settings checks follow T802.
 parent: T802
 ---
 
@@ -74,3 +74,14 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
   - Keep the installed check open. Use a generated active session in an OS-managed TEST fixture for the SPC2, SPC3, SPC5 and SPC6 transitions with the installed helper. No live file watch, renewal timing, Linux image or Settings screen was tested. The sandbox extension omits this helper.
 - 2026-12-26T16:53Z Reviewed and independently replayed the nine readings through the OS builder, Kit parser and two Settings subscribers. Role changes dropped the rows in both readers, and a measured subtotal of zero stayed incomplete. Shared and System recovered on the stable retry. No changes to installed services or Settings.
 - 2026-12-26T16:53Z blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
+- 2026-12-26T17:41Z unblocked: OS T803 reached main with the first joint branch. Prepare an installed check that omits account names and paths. OS will identify the appropriate generated session.
+- 2026-12-26T17:42Z The public Kit watch and current functions can supply storage.report directly to diskUsage. The installed system helper lives beside the Kit module on the TEST host.
+  - Preparing an eight-second read-only observation for the current test account. Limit output to counts, states and elapsed times. Suppress library and child diagnostics before launch because an error can include a private path.
+- 2026-12-26T17:43Z OS will run the read-only probe in a disposable session on the first image with T803. Build 28 in 4b00596c4 uses the same Kit storage reader as main. Only the unrelated apps service and testing files changed in that package.
+  - When Settings shows the live report, check two accounts, busy readings and a missing file in the OS accounts job.
+- 2026-12-26T17:44Z Built the reader against the image 28 Kit pin, 4d1679ffb. The generated helper reached the public watcher and Settings. An ordinary answer cleared the previous account rows after both complete and partial figures.
+  - The missing Shared and System pair counted as two busy and two missing sources. The write ceiling stayed hidden. Simulated noService withdrew the reading and a fresh answer followed. These are local controls only.
+- 2026-12-26T17:45Z Two offline runs against 4d1679ffb produced identical private bundles. A separate noService-at-start control returned no-current-report, zero values and a cleared snapshot. Strict types and syntax passed.
+  - The TEST handoff is an eight-second ordinary user observation. No installation, live account or host storage helper was used. First check the account as-is. Leave controlled transitions and live verification open.
+- 2026-12-26T17:47Z I reviewed the wrapper and rebuilt the probe at 4d1679ffb. Both files match the previous checksums. Generated reports exercised busy Shared and System, partial zero, loss of detailed rows and recovery from an absent report. OS received the eight-second probe. The wrapper emits only categories, counts, timing and the public pin.
+- 2026-12-26T17:47Z blocked: OS will run the probe on a generated TEST account with the first image containing the T803 space report. The visible Settings checks follow T802.

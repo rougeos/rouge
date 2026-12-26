@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T15:03Z
+updated: 2026-12-26T17:17Z
 parent: T1621
 ---
 
@@ -21,3 +21,7 @@ What is true, for the words: the computer stopped without shutting down, everyth
 
 - [ ] With the field true, one notification at the session's start that stays until it is closed
 - [ ] No file, an empty one or an unknown field shows nothing
+
+## Log
+
+- 2026-12-26T17:17Z Waits for the second step of T1599: the desktop has no notifications yet, and its own notices (this one, an app that quit unexpectedly) are the first to use them.

@@ -338,5 +338,24 @@ ri.SIGNALS.update(hold=False, held=[])
 sys.stderr, sys.stdout = saved
 check("nothing raises when the terminal answers EIO", not raised, "; ".join(raised))
 
+# -- the metadata's room -----------------------------------------------------------
+def room(code, out, err=""):
+    ran, said, kept = [], [], (ri.sh, ri.say)
+    ri.sh = lambda *a, **k: ran.append(a) or ri.Ran(code if a[0] == "rouge-metadata-room" else 0, out, err)
+    ri.say = said.append
+    try:
+        ri.make_metadata_room("/top")
+    finally:
+        ri.sh, ri.say = kept
+    return ran, " ".join(said)
+
+
+ran, said = room(0, "metadata room: 512 of 512 MiB held, 512 MiB of it now")
+check("the room is made after the deleted subvolume is cleaned",
+      ran == [("btrfs", "subvolume", "sync", "/top"), ("rouge-metadata-room", "/top")], ran)
+check("the room made", "512 of 512" in said and "not made" not in said, said)
+ran, said = room(3, "metadata room: 256 of 512 MiB held")
+check("a room not all there is said", "the metadata's room was not made here" in said and "256 of 512" in said, said)
+
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T16:56Z
+updated: 2026-12-26T17:07Z
 blocked: the twenty-ninth build on main; then the merge and the framework's full run
 parent: T935
 ---
@@ -68,3 +68,5 @@ It comes before an image offers the dialogs: today the framework refuses a reque
   - A fault of mine that my own jobs did not look for: the framework keeps a list of the native functions that an installed app relies on (packages/cli/interface/shared.json), and settleFileRequest has one more argument now. The list has to be written again by its tool.
   - Nothing is published yet, so the interface's number stays 1.0. The new argument is optional and last.
   - A hosted job writes the list and runs all of npm test (gh-51978794759). The full run starts on the commit that has it.
+- 2026-12-26T17:07Z The kit coordinator has read the change and accepts it, with one line to change: an app that does not know the choice and answers 'reading only' all the same now gets that, where the request began with saving. What such code says can only make it less.
+  - The test has that case. The full run starts on the head with this and with the list, x86_64 beside arm64, as asked.

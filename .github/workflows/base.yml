@@ -654,7 +654,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -1781,6 +1781,9 @@ jobs:
         python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # A variant's boot bundle on the EFI partition (T261): the manifest,
+        # the paths, the choice of the next entry, the bundles' folder.
+        python3 -I os/tests/test_esp_pieces.py
         # What the list of wake devices takes and does not (D166).
         python3 -I os/tests/test_wake_holders.py
         # The node_modules the desktop's elements lay out in the build sandbox
@@ -1950,10 +1953,15 @@ jobs:
           echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
         grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+    # A step of its own, as the ones after it: "Lint and measure" is at the
+    # length GitHub allows for one step's script (21,000 characters).
+    - name: The initramfs of each image
+      run: |
+        arch=${{ matrix.arch }}
         # The initramfs, by part, and the guard of spec 24 section 12.12:
         # every driver for a disk or its controller in the list, and every
         # module's dependencies, are in it. The file list is kept for a diff.
-        for v in $products rouge-test; do
+        for v in $PRODUCTS rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
@@ -1972,7 +1980,6 @@ jobs:
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
         done
-    # A step of its own: the one above is at the length GitHub allows.
     - name: The graphics card in containers
       run: |
         # The description of the graphics cards for containers (task T1562):
@@ -2427,6 +2434,15 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    # Task T1489: before `latest` moves. A list that names a version that is
+    # not published, or drops one that `latest` has, stops the job here.
+    - name: The versions no computer may skip
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        os/tools/dev-publish steps $REG/rouge-dev $SHA ghcr.io/rougeos/rouge-dev | tee out/steps.txt
+        { echo '### Versions not to be skipped'; echo '```'; cat out/steps.txt; echo '```'; } >> out/summary.md
     - name: Move the tag latest, or say why not
       env:
         GH_TOKEN: ${{ github.token }}

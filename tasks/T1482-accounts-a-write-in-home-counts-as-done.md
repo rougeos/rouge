@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:01Z
+updated: 2026-12-26T17:36Z
 parent: T1474
 ---
 
@@ -110,3 +110,4 @@ Measured by Apps in T1471.
 - 2026-12-26T14:42Z Committed on base/j1-disk as 65723053f, not pushed. Unit tests: 218 pass. Root folder tests: all pass but three when run together under load; two of those pass alone, the third (a sign-out gives back an emptied folder) passed twice and failed once in three runs alone, on a count of kernel log lines that other work on the build machine shares.
 - 2026-12-26T14:59Z The change is accepted and joined into local base/joint-1. Nothing further is ticked: the first item asks for both ways on our own image, and only the direct one was measured there (GB8); the other way was measured on a hosted runner.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:36Z On main. A write that is told as done is on the disk (GB8 in the full run). Left: the small-file reading on the test PC with this image.

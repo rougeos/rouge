@@ -12,7 +12,8 @@
           "waits_for": "flathub"
         }
       ],
-      "updates": "off"
+      "updates": "off",
+      "open_mark": "0123456789abcdef"
     }
   }
 ]
