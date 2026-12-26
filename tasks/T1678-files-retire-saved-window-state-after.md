@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:18Z
+updated: 2026-12-26T21:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1490
@@ -80,3 +80,5 @@ Lean: 1
 - 2026-12-26T20:21Z asked: Files crashes while you have two folders open. When you next open Files yourself, should it offer to reopen those windows, reopen them immediately, or start fresh? I recommend offering once. You could recover both folders without automatically opening one that may have caused the crash. Windows you closed yourself stay closed. Unfinished transfers are handled separately. (1: Offer to reopen the windows once; 2: Reopen them immediately; 3: Start fresh)
 - 2026-12-26T21:18Z T1792 checked the proposed T1771 answer with generated names and the real Files controllers. A late answer can name a position already reused by a different window. Compare both the original window key and placement after the reply, retaining claims made during the request.
   - Keep the saved windows pending the recovery choice and a real Kit client check. No expiry rule or automatic cleanup was added.
+- 2026-12-26T21:23Z T1794 exercised the Kit client from 45f999dea with a generated host. Keep every offered placement and local opening through the reply, including failed opens. Recheck the session and the original key and placement immediately before any change.
+  - This establishes how to protect a pending restore. It cannot say which windows Files should offer on manual launch after a crash. No records were retired.

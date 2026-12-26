@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:18Z
+updated: 2026-12-26T21:22Z
 blocked: The search reader landed in 29a9b5617. Waiting for OS T1765 to publish catalog origins on main. Include the two-window corrections from T1793 before integration. Both Linux architectures and a separate installed check remain.
 parent: T1727
 ---
@@ -48,3 +48,5 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 - 2026-12-26T20:36Z T1777 kept the reviewed source through a completed Install and later changes during one Store session. Integrate that comparison after the T1768 selection check.
   - It relies on the actual Kit source marks and does not identify a replacement installed before the first reading.
 - 2026-12-26T21:18Z blocked: The search reader landed in 29a9b5617. Waiting for OS T1765 to publish catalog origins on main. Include the two-window corrections from T1793 before integration. Both Linux architectures and a separate installed check remain.
+- 2026-12-26T21:22Z T1793 reproduced a stale listing in both readers on main. Include its shared comparison across search windows at integration. A late reply cannot prove which source was current. Withhold disputed results until another local reading agrees and keep the in-flight refresh attempt through the next List.
+  - In my private replay all 234 checks passed. T1798 checks the page and receipt separately. OS T1765 is still required.
