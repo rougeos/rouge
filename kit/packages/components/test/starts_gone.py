@@ -21,7 +21,7 @@ STARTS_SECONDS (600) how long it goes on; STARTS_SIDE (3 a processor) starts sid
 STARTS_VARIANTS plain,shaped,named,files,files-unit; STARTS_PAINTERS gpu,cpu; STARTS_PLANT_MS;
 STARTS_OUT. Build test/app/appWindow.tsx, test/app/windowNames.tsx and apps/files first; the
 compositor as for compositor_gone.py."""
-import collections, itertools, json, os, random, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import collections, ctypes, itertools, json, os, platform, random, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,6 +44,8 @@ SIGNALS = {"term": signal.SIGTERM, "kill": signal.SIGKILL, "abrt": signal.SIGABR
 MARKS = [("exec", None, 0.4), ("connected", ".get_registry(", 0.25), ("surface", ".create_surface(", 0.25),
          ("commit", ".commit()", 0.3), ("frame", '"event":"first-frame"', 0.5)]
 END_BOUND_S = 15.0
+libc = ctypes.CDLL(None)
+TGKILL = {"aarch64": 131, "x86_64": 234}.get(platform.machine())
 
 
 def read(path):
@@ -74,7 +76,8 @@ def started(a_rt, variant, painter, n, lib):
         env.update(more)
     elif variant.startswith("files"):
         home = os.path.join(a_rt, "home")
-        data = os.path.join(a_rt, "data")
+        # Files keeps its database in its own folder, as the image's start names it.
+        data = os.path.join(home, "apps", "com.rougeos.Files", "data")
         os.makedirs(os.path.join(home, "user", "Pictures"))
         os.makedirs(data)
         env.update(HOME=home, XDG_DATA_HOME=data, XDG_CONFIG_HOME=os.path.join(home, "config"))
@@ -87,6 +90,35 @@ def started(a_rt, variant, painter, n, lib):
         args = ("--windowless", "--from-bus") if variant == "files-unit" else ()
     a = App(bundle=bundle, size=size, n=n, painter=painter, cwd=cwd, args=args, env=env)
     return a, bus, crashes
+
+
+def keep(path, name):
+    os.makedirs(os.path.join(OUT, "stacks"), exist_ok=True)
+    shutil.copy(path, os.path.join(OUT, "stacks", name))
+
+
+def threads_of(pid):
+    """A hung app's threads: name, state and where in the kernel each waits."""
+    seen = collections.Counter()
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        at = f"/proc/{pid}/task/{tid}"
+        try:
+            seen[f"{read(at + '/comm').strip()} {read(at + '/stat').rsplit(')', 1)[1].split()[0]} {read(at + '/wchan')}"] += 1
+        except OSError:
+            pass
+    return tuple(sorted(f"{n} x {what}" for what, n in seen.items()))
+
+
+def keep_hang(a, crashes, number):
+    """Every thread's stack of a hung app (starts_gone.c, SIGRTMIN+3)."""
+    for tid in os.listdir(f"/proc/{a.p.pid}/task"):
+        libc.syscall(TGKILL, a.p.pid, int(tid), signal.SIGRTMIN + 3)
+        time.sleep(0.05)
+    path = os.path.join(crashes, f"hang-{a.p.pid}")
+    if os.path.exists(path):
+        keep(path, f"{number}-hang")
+        keep(a.err_path, f"{number}-hang.log")
+        os.remove(path)
 
 
 def one_round(number, slot, variant, painter, mark, sname, lib):
@@ -136,6 +168,9 @@ def one_round(number, slot, variant, painter, mark, sname, lib):
                 code = a.p.wait(END_BOUND_S)
             except subprocess.TimeoutExpired:
                 result["end"] = "hang"
+                result["threads"] = threads_of(a.p.pid)
+                if STACKS:
+                    keep_hang(a, crashes, number)
                 result["why"] = why(read(a.err_path))
                 return result
         if code < 0:
@@ -149,16 +184,22 @@ def one_round(number, slot, variant, painter, mark, sname, lib):
             result["why"] = why(read(a.err_path))
         dead = []
         for pid in os.listdir(crashes):
-            text = read(os.path.join(crashes, pid))
-            comm, thread, num = (text.splitlines() or ["?|?|0"])[0].split("|")
+            head = (read(os.path.join(crashes, pid)).splitlines() or [""])[0].split("|")
+            comm, thread, num = head if len(head) == 3 and head[2].isdigit() else ("?", "?", str(int(signal.SIGKILL)))
             own = "app" if int(pid) == a.p.pid else "child"
             dead.append(f"{own} {comm}, thread {thread}, {signal.Signals(int(num)).name}")
             if STACKS:
-                os.makedirs(os.path.join(OUT, "stacks"), exist_ok=True)
-                shutil.copy(os.path.join(crashes, pid), os.path.join(OUT, "stacks", f"{number}-{pid}"))
-                shutil.copy(a.err_path, os.path.join(OUT, "stacks", f"{number}-{pid}.log"))
+                keep(os.path.join(crashes, pid), f"{number}-{pid}")
+                keep(a.err_path, f"{number}-{pid}.log")
         if dead:
             result["died"] = dead
+        # A runtime that reports its own death and then exits with a plain status.
+        said = read(a.err_path)
+        marks = [w for w in ("Native stack trace", "panicked at", "FATAL ERROR", "Assertion", "terminate called") if w in said]
+        if marks:
+            result["said"] = tuple(marks)
+            if STACKS:
+                keep(a.err_path, f"{number}-said.log")
         return result
     finally:
         for p in (a.p if a else None, comp, again, bus):
@@ -215,9 +256,10 @@ def main():
     table("how each start ended", rows, lambda r: (r["variant"], r["end"]))
     table("while still starting when the compositor was gone: the furthest mark, and the end", [r for r in rows if r["starting"]], lambda r: (r["variant"], r["reached"], r["end"]))
     table("why it said it ended", [r for r in rows if "why" in r], lambda r: (r["variant"], r["end"], r["why"]))
-    bad = [r for r in rows if "signal" in r["end"] or r["end"] == "hang" or r.get("died")]
+    bad = [r for r in rows if "signal" in r["end"] or r["end"] == "hang" or r.get("died") or r.get("said")]
     table("faults: moment, painter, compositor's end, end, deaths", bad,
-          lambda r: (r["variant"], r["painter"], r["mark"], r["reached"], r["signal"], r["starting"], r["end"], tuple(r.get("died", ()))))
+          lambda r: (r["variant"], r["painter"], r["mark"], r["reached"], r["signal"], r["starting"], r["end"], tuple(r.get("died", ())), r.get("said", ())))
+    table("threads of the hung: name, state, wait", [r for r in rows if "threads" in r], lambda r: (r["variant"], r["threads"]))
     table("mark asked for that never came", [r for r in rows if not r["came"]], lambda r: (r["variant"], r["mark"]))
     with open(os.path.join(OUT, "rows.json"), "w") as f:
         json.dump(rows, f)

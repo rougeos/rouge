@@ -46,6 +46,27 @@ static void on_fault(int sig) {
     raise(sig);
 }
 
+/* Asked of each thread of a hung app (STARTS_STACKS=1): its name and stack, and it goes on. */
+static void on_ask(int sig) {
+    char path[480], thread[17] = {0}, line[64];
+    void *frames[96];
+    prctl(PR_GET_NAME, thread);
+    snprintf(path, sizeof path, "%s/hang-%d", dir, (int)getpid());
+    int out = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (out < 0) return;
+    int len = snprintf(line, sizeof line, "== %s %d\n", thread, (int)syscall(SYS_gettid));
+    if (write(out, line, len) < 0) {}
+    backtrace_symbols_fd(frames, backtrace(frames, 96), out);
+    int maps = open("/proc/self/maps", O_RDONLY);
+    char buf[4096];
+    ssize_t n;
+    while (maps >= 0 && (n = read(maps, buf, sizeof buf)) > 0)
+        if (write(out, buf, n) < 0) break;
+    if (maps >= 0) close(maps);
+    close(out);
+    (void)sig;
+}
+
 static void install(void) {
     const char *d = getenv("STARTS_CRASH_DIR");
     if (!d) return;
@@ -57,6 +78,13 @@ static void install(void) {
         a.sa_handler = on_fault;
         a.sa_flags = SA_NODEFER;
         sigaction(faults[i], &a, NULL);
+    }
+    if (getenv("STARTS_STACKS")) {
+        struct sigaction a;
+        memset(&a, 0, sizeof a);
+        a.sa_handler = on_ask;
+        a.sa_flags = SA_RESTART;
+        sigaction(SIGRTMIN + 3, &a, NULL);
     }
 }
 
