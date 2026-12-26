@@ -313,6 +313,34 @@ sandbox can ask for another.
 - It is a small protocol of ours beside the public one, which has no list to ask for **(S)**. A program outside a
   sandbox can pose as any app (D183), and would learn the names of its windows.
 
+### Which windows are forgotten
+
+An app that keeps a row for each window has to know when a row can go (T1771; Files had 47 on a test computer). The
+age of a row says nothing: an offer that is taken on its last day, and set aside anew at the next sign-in, starts
+another week. The answer is the desktop's, with no day counted:
+
+- **An id gets into the record only by a window that the app opens with it.** So one that the desktop does not hold,
+  and that the app has not opened since it asked, can never be asked for again.
+- **`rouge_restore_manager_v1.get_held`** (version 2) answers with all that it holds: the windows that are open, shown
+  or not; those that wait, were told, or are set aside; those that went less than 5 s ago; those that an end keeps;
+  **and all that the file on the disk may still say.** The file is behind the rest by a write, and by more when writes
+  fail, and after a power cut it is what comes back.
+- **It takes no turn,** unlike the question for `restore`, and changes nothing.
+- **`unknown` is never an empty list:** the record is not read after 5 s, or cannot be, or was put aside; nobody knows
+  what a write that failed has left; nothing is kept on the disk; there are more than 1,024 names; or the session was
+  not known as the app came. That last one looks like a session with no window, and its windows may be in a record
+  that is somewhere else.
+- **The framework's `forgottenWindows(ids)`** turns it around: the app gives the ids that it has, and is told which are
+  forgotten. A list of what is held would lose every row of an app that takes "nobody knows" for "none". It leaves
+  out what this run of the app has opened, and what a `restore` has named: 3 s after that one the desktop holds an id
+  no longer that the app may still be loading.
+- **What cannot be repaired:** the desktop's state folder put back from an older copy than the app's data. The desktop
+  then asks for a window that the app has let go, and the app passes over it.
+- **Checks:** every order of up to nine events, and 20,000 longer ones, in the unit tests of `disk.rs`; `windows_come_back`
+  in the compositor's check; `test/restore.py` in the components; `forgotten-windows.test.mjs` in the React package; and
+  the example in [app-structure.md](../app-structure.md#windows-that-are-forgotten), run by `forget-windows.test.mjs` in the
+  live query's.
+
 ## The window's name (T423)
 
 The public protocol `xdg-session-management` is made for this. We use it as it is, in the compositor and in the
