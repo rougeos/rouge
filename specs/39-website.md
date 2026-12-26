@@ -19,7 +19,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 
 - **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
 - **Framework:** TanStack Start + TanStack Router on Vite and React 19.
-- **Styling:** Tailwind CSS v4 + Tiwi (`tiwi`), following the repository's `// Props.`, `// Style.`, `// Component.` component style ([kit/docs/component-style.md](../kit/docs/component-style.md)) with named Tiwi elements and no class strings in JSX.
+- **Styling & interactive primitives:** Tailwind CSS v4 + Tiwi (`tiwi`) + **Base UI (`@base-ui/react`)** for accessible interactive primitives (buttons, menus, popovers, dialogs, tabs, tooltips, collapsibles), wrapped in our own narrow typed component interfaces styled with `tiwi(BaseUI...)` following the repository's `// Props.`, `// Style.`, `// Component.` structure ([kit/docs/component-style.md](../kit/docs/component-style.md), matching the pattern of the reference app) with no class strings in JSX.
 - **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
 - **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
 
@@ -34,6 +34,12 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
   - Straightforward native scrolling (no scroll-jacking, no WebGL/3D spectacle, no blocking splash animations).
   - Delightful, purposeful micro-interactions on marketing pages (subtle interactive previews, crisp state switches, live light/dark appearance switching, micro-polish that respects `prefers-reduced-motion`).
   - Keep the **User Guide** (`/guide`) and **RFD archive** (`/rfds`) calm, fast, and distraction-free for reading.
+- **Responsive and great on mobile (decided 2026-12-26):**
+  - The owner, 2026-12-26: "Also of course: fully responsive, great on mobile."
+  - Every page, navigation shell, bento grid, feature breakdown, and guide layout is designed mobile-first and verified at mobile (`390 px`), tablet, and desktop widths in both light and dark modes.
+- **Localized from day one (decided 2026-12-26):**
+  - The owner, 2026-12-26: "Let's plan for localization from day one by the way."
+  - Matches `D95` and `D217`: every user-facing UI/marketing string goes through a clean localization layer from the start (no hardcoded English strings in components, proper pluralization/interpolation, locale-aware URLs and `hreflang`/`lang` attributes on SSR HTML, and localized `<ProductShot />` assets paired with `T1653`). Note: technical RFD records from `decisions/` remain in their canonical authored language with localized UI chrome around them.
 - **User Guide execution — modeled on `olo-desktop.com`:**
   - The owner, 2026-12-26: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style."
   - Clear, well-structured guide covering the user mental model (three-folder home, immutable updates and rollback, encrypted accounts, one-dialog permissions, snapshots and backup, containers, and agents), styled in our own visual language.
@@ -61,13 +67,43 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Locales:** Matching the site's supported locales, driven by `@rouge-kit/intl` and localized fake-data fixtures (`<Fakes>`).
 - **Density:** Scale 2 (Retina) source renders, compressed to web-ready formats (WebP/PNG) with explicit pixel dimensions in a generated TypeScript manifest for zero layout shift.
 
-### Proposed architecture (coordinating with `kit-coordinator` and `apps-coordinator`)
-1. **Marketing canvas entries:** Dedicated `*.canvas.tsx` entries that import real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data (kept in a workspace-visible folder agreed with `kit-coordinator`, outside `web/package.json` so `web/` stays isolated).
-2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2` and locale selection (`--locale <code>`, to coordinate with `kit-coordinator`), emitting exact light and dark PNGs per entry and locale.
+### Agreed architecture (coordinated with `kit-coordinator` and `apps-coordinator`, 2026-12-26)
+1. **Marketing canvas entries (`kit/apps/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot kit/apps/website-shots`. Starting targets: `Files` and `Preview`.
+2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2`, emitting exact light and dark PNGs plus a JSON summary. Asset paths include `<locale>` from day one (`en` first, falling back to `en` where a locale shot is absent); full `--locale` rendering is tracked in `T1655` once stage 4 translation catalogs land under `T165`.
 3. **Web asset pipeline (`web/scripts/sync-shots`):** Converts rendered PNGs to optimized web assets (WebP + fallback PNG where needed) under `web/public/shots/<locale>/<id>.<light|dark>.webp` (or imported assets), writes a typed `web/src/shots/manifest.ts` (dimensions, alt text keys, light/dark paths per locale), and renders via a shared `<ProductShot />` Tiwi component that swaps light/dark and locale cleanly.
 4. **Regeneration cadence:** One command regenerates all website shots whenever visual changes land in `kit/` or `apps/`, keeping the website permanently in sync with the real OS look.
 
-## 6. Cross-area seams
+## 6. Standalone app sub-sites (decided 2026-12-26)
+
+The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support. So we'll need dedicated sub-websites for these (in a way that still belongs to the same identity, and makes it easy to find the main page, but still have their own color identify and work as standalone landing pages to download these other apps)."
+
+- **First standalone sub-sites (`T1663`):**
+  - **Cosmos:** Our standalone Chromium-based browser (Arc-style and Chrome-style layouts, cross-platform for Rouge, macOS, and Windows per `D69`).
+  - **Apple ecosystem support:** Standalone compatibility app/package (final product name and trademark-safe copy reviewed before public launch).
+  - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
+- **Shared family identity, distinct product accent:**
+  - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
+  - Scopes each standalone product's own accent palette (`--color-accent`, `--color-accent-hover`, `--color-accent-active`, `--color-accent-tint`, `--color-focus-ring`, `--color-selection`, `--color-accent-ink`, `--color-on-accent`) via `data-product="<id>"` so each product has its own unmistakable visual character without breaking visual harmony with the OS site.
+- **Easy discovery of the main OS page:**
+  - Quiet family header linking back to the main OS site (`Rouge / Cosmos`) and consistent cross-links in the hero and footer ("Built by Rouge — also included in Rouge OS").
+- **Standalone landing & download pages:**
+  - Each sub-site works cleanly on its own as a product and download landing page (hero, feature showcase, platform download CTA, system requirements, FAQ).
+  - Routed inside the same TanStack Start Cloudflare Worker (`web/`) so it works immediately via path routes (e.g., `/cosmos`) AND can later map cleanly to custom subdomains or standalone domains (`cosmos.<domain>`) at the Worker edge with zero code duplication.
+
+## 7. Audience-specific landing pages (decided 2026-12-26)
+
+The owner, 2026-12-26: "Let's also make sure we understand as part of the coms strategy WHO are potential users (advanced devs on one hand, but it's also the perfect OS for children, older folks, less technical users), and communicate to these people properly. Including landing pages. Like 'The free OS for Apple fans', 'The safe system for everyone in the family', 'Give old hardware a 2nd life', and so on."
+
+The same underlying architecture serves both advanced developers and non-technical everyday users — so `web/` includes dedicated, localized audience landing pages (`T1665`) that explain the OS in each reader's own language (zero Linux jargon on family and everyday pages, deep engineering rigor and RFD links on developer pages):
+
+- **`/for/apple-fans` — "The free OS for Apple fans":** Classic pre-Liquid-Glass macOS ergonomics (`D63`), Quick Look & Preview (`D168`), Time Machine-simple backup (`D100`), trackpad physics (`D200`), Apple Silicon hardware scorecard, and clean links to Cosmos and ecosystem adapters.
+- **`/for/families` — "The safe system for everyone in the family":** Written for both everyday users (children, parents, older relatives) and the family member setting up their computer — unbreakable updates, random downloads cannot run outside the sandbox (`D413`), never get stuck in an app (`D84`), always-visible camera/mic/background indicators (`D85`, `D87`), private encrypted accounts per person (`D28`, `D158`), automatic backups, and zero ads.
+- **`/for/old-hardware` — "Give old hardware a second life":** Lightweight native Rust desktop with zero Electron bloat, compressed memory (`zram`), tiny ~62.5 MiB updates (`layerkeep`), guided USB installer (`D428`), and honest hardware/security-chip guidance (`D188`).
+- **`/for/developers` — "Built from source, containers built in, ready for agents":** Reproducible BuildStream base (`D18`), built-in rootless Podman dev environments (`D400`, `D420`), unified 7-tool OS MCP and 15-minute snapshot undo (`spec 38`, `D38`), Kit app framework (`D58`), and 150+ public RFDs (`/rfds`).
+
+Audience pages are surfaced cleanly in the footer and a quiet home-page section (never crowding the primary top navigation bar), and every page goes through a live preview design round before hardening.
+
+## 8. Cross-area seams
 
 - **OS (`os-coordinator`):**
   - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`) taking a short error code — requires settled domain before baking into signed images.
@@ -83,7 +119,7 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 
-## 7. Open questions
+## 9. Open questions
 
 - **Naming and permanent domain (`Q79`):** Brand name, domain, and permanent `/help` recovery URL (`T1540`).
 - **Cloudflare deployment target (`T1647`):** Staging `workers.dev` vs. custom subdomain vs. local-only until first design round passes (waiting in owner's inbox).

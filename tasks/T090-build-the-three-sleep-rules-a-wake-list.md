@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T12:41Z
+updated: 2026-12-26T12:51Z
 ---
 
 ## Goal
@@ -48,6 +48,7 @@ Lean: 1
   - As soon as you touch anything, the normal times count: 10 minutes on battery, 30 plugged in.
   - We saw this on the test PC: a USB device woke it 14 minutes into a sleep, and it then stayed on.
   - Settings: noted as decided (D430). The times can be changed for battery and for plugged in, each with "Never".
+- 2026-12-26T12:51Z agent: A correction to my last message: you named "never" for the power adapter only. So that is what is decided. On battery Settings offers times, and "Never" there only if you want it too.
 
 ## Done when
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:01Z
+updated: 2026-12-26T13:17Z
 parent: T118
 preview: canvas kit/t506-actions: Running apps
 ---
@@ -111,3 +111,12 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-24T12:46Z T1449 measured the running app on a private arm64 system. The first CPU value stayed unknown until the second measurement. All subsequent rates and memory readings agreed. The installed window itself, the second account and x86_64 remain separate.
 - 2026-12-24T13:08Z T1459 measured the live row after Files removed the installed app. The same session unit stayed in the controller under its app ID when the installed name disappeared. It left the list 738 ms after normal exit. Still check the visible list and its filter after design review.
 - 2026-12-24T13:26Z T1469 repeated the change in T1459 with a filtered list. The ID kept the right row after reordering. A replacement process can leave the aggregate unchanged, so a live Quit action needs the original launch information and a fresh check when invoked. T1148 remains open.
+- 2026-12-26T13:10Z started: Review how Quit moves focus in the registered sample and bring D541’s individual and grouped launch choices into an isolated design round. Only generated activity and simulated actions.
+- 2026-12-26T13:12Z The prior sample removes the selected row and disables both action buttons. With no requested focus destination, the renderer looks for the next available Tab stop in the toolbar. That is Search. The table’s initial focus option only applies on creation.
+  - Use the shared focus request when the action removes its target. Table offers Open but no visible disclosure, hierarchy or indentation yet. Kit T1661 tracks those missing parts. Keep the standard Open action for this draft.
+- 2026-12-26T13:13Z The owner on 26 December, on iteration 3
+  - “After I clicked quit, it focused the search. But apart from that, this is good enough for now.”
+  - Checking focus after the selected row exits. Kit T1661 covers Table disclosure for D541. The sample can try opening the row in the meantime.
+- 2026-12-26T13:17Z The draft uses generated launch IDs with two copies of Splice Room and three of Horizon. Only the selected launch set can leave the sample. The read-only reader on main is untouched.
+  - A successful Quit or Force Quit clears selection and requests table focus. Cancel preserves the chosen row and leaves the original button enabled for Kit to restore focus. Collapsing a selected child with Left clears it instead of targeting the full group. The typed sample uses Table Open and the panel’s Left and Right keys until T1661.
+  - The scoped type check passed. Checking the private drawings at both sizes.

@@ -12,7 +12,7 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, launch_env, node
+from check import APP, KIT, MANIFEST, App, rows, click, check, check_size, failures, launch_env, node
 from kitapp import CLI, NODE, window_rect
 
 # The components' first: the bench has a launches.py of its own.
@@ -294,7 +294,12 @@ def run(root):
             actual = rows(app)
             expected = [marker, *names]
             assert event["count"] == len(expected) and event["ready"] != racing, event
-            assert len(actual) >= 16 and actual == expected[:len(actual)], actual[:24]
+            # The regular table starts with an 8 pt inset. Include a partial last row.
+            _, top, _, height = node(app, "files-table-list")["bounds"]
+            row_height = node(app, "files-table-" + marker)["bounds"][3]
+            assert row_height == 24, row_height
+            visible_count = math.ceil((height - 8) / row_height)
+            assert len(actual) >= visible_count >= 16 and actual == expected[:len(actual)], actual[:24]
             # Compare every visible row to the generated order and to the
             # settled viewport. No empty or obsolete frame may precede it.
             def visible(frame):
@@ -303,7 +308,7 @@ def run(root):
                     if not key.startswith(("files-table-File-", "files-table-.revision-")):
                         continue
                     _, y, _, h = n["rect"]
-                    if y < SIZE[1] and y + h > 0 and n["opacity"] >= .99 and not n["exiting"]:
+                    if y < top + height and y + h > top and n["opacity"] >= .99 and not n["exiting"]:
                         found.append((y, key.removeprefix("files-table-"), n.get("label")))
                 return sorted(found)
 
@@ -314,7 +319,7 @@ def run(root):
                 first_rows["empty" if not first else "correct" if first[0][1] == marker else "previous"] += 1
             settled = drawn[-1]
             counts.append(len(settled))
-            if (len(settled) < 16 or [r[1] for r in settled] != expected[:len(settled)]
+            if ([r[1] for r in settled] != expected[:visible_count]
                     or any(frame != settled for frame in drawn)):
                 first_wrong.append([i, [(len(f), f[:1]) for f in drawn[:3]]])
             current = opened(root)

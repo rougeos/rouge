@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:02Z
+updated: 2026-12-26T13:17Z
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
 ---
@@ -60,6 +60,8 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-26T11:00Z owner: Let's see an option with two buttons instead of a checkbox.
   - Also, does macOS show the extension on rename when it's hidden in base view?
 - 2026-12-26T12:02Z agent, state: I’ll compare two actions for the extension change and check what Finder does when an extension is hidden.
+- 2026-12-26T13:17Z agent: Finder normally keeps a hidden extension hidden during inline rename. Renaming Lake to Shore leaves .jpg intact. Get Info shows the full name. I checked the published guidance and haven’t verified this in a live Finder window.
+  - I’ll try that behavior in Files and show the complete names when a typed suffix could change the file type.
 
 ## Done when
 
@@ -148,3 +150,5 @@ The design preview must work with sample items only. The actual operations are a
   - Both choices use the whole folder for conflict feedback. An unavailable single name disables that confirmation. An unavailable double name disables the checkbox. If both are occupied, the warning stays in the field.
   - Drew both choices and each conflict separately in light and dark at 1× and 2×. Only the offscreen presets supply those starting states. Live interaction is still unverified.
 - 2026-12-24T00:41Z Reviewed the change, removal, hidden suffix and conflict drawings. Signed the sample on kit/t634-files-cell in c68be5cce. Both local Table selection changes stay as before. The sample recognizes a small set of familiar endings when interpreting an extra suffix. Layout at extreme filename lengths, real keyboard and pointer behavior and writes remain unverified.
+- 2026-12-26T13:15Z Resuming the extension dialog on current main. Comparing two explicit actions and Cancel in a separate copy of the previous sample. The registered preview stays unchanged.
+- 2026-12-26T13:17Z Apple’s Mac User Guide describes visibility and Get Info. NameQuick’s Finder guide describes a rename with a hidden extension preserving that extension. That is evidence for the comparison, without a live Finder check.

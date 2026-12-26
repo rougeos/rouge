@@ -10,8 +10,8 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action. Confirm whether a busy Mac misses changes to the selected file’s size or modification time (T1648).
 3. **Fix the active previews.** Redesign T797 around one transfer, its speed and a dock at the foot of the sidebar. Review the motion of the shared progress bar with Kit (T804). Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
 4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing, discovery and the name of the store (T508). Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
-5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
-6. **Follow the platform changes.** Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
+5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644, Kit T1664), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
+6. **Follow the platform changes.** Give Kit the first browser window’s requirements (T503). Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
 7. **Reports.** The [24 December](../reports/2026-12-24/apps.md) and [25 December](../reports/2026-12-25/apps.md) reports are back on the board (T1328, T1623).
 
 ## Order of work
@@ -62,13 +62,14 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1475 checks how Files and Settings handle the preferred viewer disappearing and returning.
   - For Storage (T802, T1129), use the account report from OS T803 through Kit T1379. Show what is available now and what apps, files and users take up. Keep incomplete figures visible. Count shared app data once and require evidence that a named app owns it (T1404). T1115 asks what an administrator can see.
   - T1398 covers one folder. The nested Large Files trial (T1407) is on hold. Check exact identities before Show in Files and wait for the actual result (Kit T1041).
-- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Expand an app to quit a single copy or use the group action with a count (T1148, Kit T1151).
+- **Task Manager (T506).** Compare live CPU and memory with session counters on the image (T961, OS T853). Expand an app to quit a single copy or use the group action with a count (T1148). Kit provides the launch information and actions (T1151) and the disclosure in Table (T1661).
   - T1449 verified the CPU and memory readings on arm64. Check x86_64 and the installed window. A silent poll can separate two visible updates.
   - In T1459 the running app stayed visible under its ID after Files removed it. Check search when its displayed name changes.
   - T1469 traces the selected app through a search, removal and exit.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). Defer a second recovery file (T977).
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
   - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
+- **Browser (T503).** Review Kit’s web view proposal (T1656, T1658) against the first window. Open a page, follow a link and return using the same tab. Keep the navigation state independent of the choice between side and top tabs. Compare the two layouts with the owner and record support on Linux, macOS and Windows (D69).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 

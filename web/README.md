@@ -1,6 +1,6 @@
 # Public Website (`web/`)
 
-The public website built with TanStack Start, Vite, React, Tailwind CSS v4, and Tiwi, deployed as a Cloudflare Worker.
+The public website built with TanStack Start, Vite, React, Tailwind CSS v4, Tiwi, and Base UI (`@base-ui/react`), deployed as a Cloudflare Worker.
 
 `web/` has its own `package.json` and `package-lock.json`, intentionally isolated from the root npm workspace so website dependencies never affect `kit/` or base-system builds.
 
@@ -10,15 +10,17 @@ Run all commands from `web/`:
 
 ```bash
 npm ci
-npm run dev        # local Vite + Cloudflare Workers dev server with HMR
-npm run typecheck  # TypeScript check (tsc --noEmit)
-npm run build      # production client + Cloudflare Worker bundle
-npm run preview    # preview the built Worker locally in workerd
+npm run dev           # local Vite + Cloudflare Workers dev server with HMR
+npm run check:tokens  # verify web/src/styles/app.css stays aligned with kit/design/theme.css
+npm run typecheck     # TypeScript check (tsc --noEmit)
+npm run build         # production client + Cloudflare Worker bundle
+npm run preview       # preview the built Worker locally in workerd
 ```
 
-## Configuration
+## Architecture & Conventions
 
-- `src/brand.ts` centralizes the product name, short copy, repository link, and placeholder domain so renaming stays a single-file change.
-- `wrangler.jsonc` configures the Cloudflare Worker entry (`@tanstack/react-start/server-entry`), `nodejs_compat`, and observability.
-- `src/styles/app.css` defines the light/dark surface, ink, hairline, and accent tokens aligned with `kit/design/tokens.md`.
-- Components use `tiwi` (`tiwi.*` for HTML elements) following the `// Props.`, `// Style.`, `// Component.` structure in `kit/docs/component-style.md`.
+- **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.
+- **Design tokens (`src/styles/app.css`):** Full light/dark token set sourced from `kit/design/theme.css` and `kit/design/tokens.md`, switched via native CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`). Self-hosts `Inter` and `Fira Code` via `@fontsource-variable/*` with zero third-party font requests.
+- **Localization (`src/i18n/`):** Lightweight, SSR-safe localization foundation (`SUPPORTED_LOCALES`, typed message keys in `src/i18n/messages/en.ts`, `LocaleProvider`, `useLocale`, `useTranslations`, and path prefix helpers ready for additional locales).
+- **Components (`src/components/`):** Every component follows the `// Props.`, `// Style.`, `// Component.` structure from `kit/docs/component-style.md` (one component per lower-camel-case file, `readonly` prop interfaces, predicate booleans, all styling via named Tiwi components). Interactive primitives wrap `@base-ui/react` via `tiwi(BaseUIPrimitive)`.
+- **Worker config (`wrangler.jsonc`):** Configures `@tanstack/react-start/server-entry`, `nodejs_compat`, and observability.

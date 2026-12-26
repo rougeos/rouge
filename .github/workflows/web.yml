@@ -32,6 +32,8 @@ jobs:
         node-version: '24'
     - name: Install
       run: node --version && npm --version && npm ci --no-audit --no-fund
+    - name: Check tokens
+      run: npm run check:tokens
     - name: Typecheck
       run: npm run typecheck
     - name: Build

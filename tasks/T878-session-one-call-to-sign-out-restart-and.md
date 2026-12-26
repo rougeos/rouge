@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T12:40Z
+updated: 2026-12-26T13:15Z
 ---
 
 ## Goal
@@ -201,3 +201,5 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-26T12:40Z The last reading's two points are in the worktree: an answer counts only from a helper that ended well, and the tests read every reply from the socket, with its end.
   - The unit tests' time limits were too tight for a machine under load (they run in the image's build): they now judge by the reply.
   - Waiting for the shared build machine since about 04:14: load 30 to 99 on 9 processors, and the Mac's swap nearly full. Left to run: the whole suite, two broken versions, LV2's script once more. Then the commit.
+- 2026-12-26T13:15Z Unit tests: 25 of 25 pass on a machine that stood still for up to 14 seconds. A version that never writes the last reply fails 15 of them.
+  - LV2's script on the final code has not run yet: its container never came up on the overloaded build machine, held a heavy slot for 29 minutes and was stopped. Queued again; it now gives up after five minutes.

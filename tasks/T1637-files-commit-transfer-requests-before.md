@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T12:56Z
+updated: 2026-12-26T13:15Z
 parent: T881
 ---
 
@@ -31,3 +31,7 @@ Start with regular files and the existing operation boundaries. Keep earlier ses
   - Mac strict types passed. Across eight targeted Files suites 262 checks passed, 61 skipped and none failed. A private test process published the controlled fixture and exited before recording its outcome. The reopened claim retained both keys without a second dispatch. The Linux Kit copy, both architectures and coordinator review remain open. No screen changes.
 - 2026-12-26T12:43Z Verified the signed 27774b66c patch. Hosted trial 51948810097 on arm64 passed all 149 checks with no skips, including Kit Copy across a real process exit. Preparation took 38 seconds and checks 5 seconds. Linux x86_64 and full integration are still outstanding.
 - 2026-12-26T12:56Z Compared the staged Files and Store trees with 27774b66c and d2f2349e0. They match. Hosted arm64 trial 51950757901 on 63f088773 includes Clippy, types, Rust and app tests, Files opening and the two-window case. Review by 13:15 UTC. Both Linux suites still need to run.
+- 2026-12-26T13:05Z Hosted arm64 51950757901 at 63f088773 passed after 46 s of preparation and 463 s of checks. The 669 Files passes include a real copy interrupted after publication. All 65 Files window cases and answering.two passed. Three first frames drew 22 correct rows.
+  - Added the reviewed T1648 watch change on the same branch at ab7de7994. Hosted x86_64 trial 51951814328 is running with the matching framework. Check by 13:26 UTC.
+- 2026-12-26T13:15Z The hosted x86_64 check 51951814328 passed on ab7de7994 after 55 s of preparation and 460 s of checks. The 670 Files passes include Kit Copy across a process exit. All 65 Files window checks and answering.two passed. Three first frames each showed 22 correct rows.
+  - Full Kit run 51952901489 started on the same commit for arm64 and x86_64. Check by 13:55 UTC.
