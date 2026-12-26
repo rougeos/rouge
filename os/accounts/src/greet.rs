@@ -530,6 +530,9 @@ fn list(s: &mut UnixStream, leader: &OwnedFd) {
     }
 }
 
+/// One try at a time, whichever screen asks: the tries share their notes.
+pub(crate) static ONE_TRY: Mutex<()> = Mutex::new(());
+
 /// The one sign-in's place, waited for `limit` at most and not once the
 /// caller has gone.
 pub(crate) fn turn(busy: &Mutex<()>, limit: Duration, gone: impl Fn() -> bool) -> Option<MutexGuard<'_, ()>> {
@@ -560,7 +563,7 @@ pub(crate) fn line<const MAX: usize>(s: &mut UnixStream, end: Instant) -> Option
     None
 }
 
-fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
+fn serve(mut s: UnixStream, leader: OwnedFd) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
     if !check::ready(&mut s, leader.as_raw_fd()) {
         return;
@@ -577,11 +580,11 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
                 return;
             };
             let gone = || hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd());
-            let Some(one) = turn(busy, TURN, gone) else {
+            let Some(one) = turn(&ONE_TRY, TURN, gone) else {
                 send(&mut (&s), &json!({"answer": "busy"}));
                 return;
             };
-            // The place is held until the screen that asked is gone, so that
+            // The turn is held until the screen that asked is gone, so that
             // no try after this one acts over the session just shown.
             if answered(&s, leader.as_raw_fd(), GREETER_UNIT, user, password) {
                 close_screen(GREETER_UNIT, user);
@@ -620,12 +623,23 @@ pub(crate) fn close_screen(screen: &str, user: &str) {
     systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
 }
 
-/// The screen in the unit `screen` ends with nobody signed in, if it runs: the
-/// screen rules then say what comes.
+/// The screen rules say again what comes.
+pub(crate) fn ask_rules() {
+    systemctl(&["restart", "--no-block", "rouge-screen.service"]);
+}
+
+/// The screen in the unit `screen` ends with nobody signed in, whatever state
+/// the unit is in: the screen rules then say what comes.
+pub(crate) fn leave_screen(screen: &str) {
+    systemctl(&["stop", screen]);
+    ask_rules();
+}
+
+/// `leave_screen` only where that screen runs or starts: elsewhere, as on the
+/// installer's stick, nothing is done.
 pub(crate) fn end_screen(screen: &str) {
     if matches!(property(screen, "ActiveState").as_str(), "active" | "activating") {
-        systemctl(&["stop", screen]);
-        systemctl(&["restart", "--no-block", "rouge-screen.service"]);
+        leave_screen(screen);
     }
 }
 
@@ -651,9 +665,8 @@ pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
     let listener = check::listen(SOCKET, Some(uid))?;
     std::thread::Builder::new().name("greet".into()).spawn(move || {
-        let busy = Arc::new(Mutex::new(()));
         let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| ((), s));
-        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader, &busy)));
+        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader)));
     })?;
     Ok(())
 }
@@ -1078,7 +1091,7 @@ mod tests {
         assert!(fd >= 0);
         // SAFETY: as above.
         let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd as i32) };
-        let t = std::thread::spawn(move || serve(far, leader, &Mutex::new(())));
+        let t = std::thread::spawn(move || serve(far, leader));
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut got = [0; 19];
         near.read_exact(&mut got).unwrap();

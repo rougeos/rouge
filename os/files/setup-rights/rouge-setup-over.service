@@ -1,0 +1,18 @@
+# What a new computer's setup leaves behind goes once there is an account (task
+# T1757): the stick's file, the suggestions and the progress folder's content.
+# Started by the setup's end and by the screen rules, and waited for by nobody;
+# in any other state of the computer it does nothing.
+[Unit]
+Description=What is left of the setup of a new computer
+After=rouge-accounts.service rouge-machine-area.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/setup-state over
+TimeoutStartSec=60s
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateNetwork=yes
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

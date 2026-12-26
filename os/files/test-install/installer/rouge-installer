@@ -511,7 +511,9 @@ def answers_checked(value, shape=ANSWERS, at="answers"):
             if at == "answers.keyboard":
                 raise bad(where)
         elif isinstance(kind, dict):
-            out[key] = answers_checked(v, kind, where)
+            inner = answers_checked(v, kind, where)
+            if inner:
+                out[key] = inner
         elif kind is bool:
             if type(v) is not bool:
                 raise bad(where)

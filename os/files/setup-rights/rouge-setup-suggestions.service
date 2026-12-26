@@ -1,6 +1,7 @@
 # What the installer's stick was told, offered to the first start's setup (task
 # T1757; os/docs/setup.md). The file is on the new disk's ESP, which nothing
-# protects: root copies it (ExecStartPre=+), and it is read with no right at all.
+# protects: root copies it (ExecStartPre=+), and the user rouge-setup, which
+# alone reads the result, parses it.
 [Unit]
 Description=Suggestions for the setup of a new computer
 After=local-fs.target
@@ -8,15 +9,15 @@ After=local-fs.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# The suggestions are the setup's to read, and root's to write.
+User=rouge-setup
 Group=rouge-setup
 UMask=0027
 RuntimeDirectory=rouge/setup rouge-setup-fetched
 RuntimeDirectoryMode=0750
-RuntimeDirectoryPreserve=yes
 ExecStartPre=+/usr/libexec/rouge/setup-state fetch
 ExecStart=/usr/libexec/rouge/setup-state suggest
-TimeoutStartSec=30s
+# All of it, the mount too: the setup starts without suggestions after that.
+TimeoutStartSec=8s
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

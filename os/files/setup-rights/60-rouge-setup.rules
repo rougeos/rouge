@@ -10,7 +10,9 @@
 // stopped, its session with it, when the account is there; the stick's screens
 // start only on the installer's stick.
 //
-// set-keyboard is also the console's keymap: polkit has one action for both.
+// set-keyboard is also the console's keymap, and set-static-hostname is also
+// the pretty name and, with it, the running one: polkit has one action for each
+// pair.
 polkit.addRule(function(action, subject) {
     if (subject.user != "rouge-setup") return polkit.Result.NOT_HANDLED;
     if (subject.local && subject.active &&

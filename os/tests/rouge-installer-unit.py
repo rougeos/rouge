@@ -692,6 +692,8 @@ kept = {**whole_answers, "accessibility": {"largerText": True, "moreContrast": F
 check("answers: null is unknown, false and an empty variant are kept",
       start_with(whole_answers) == {"plan": "x", "answers": kept}, start_with(whole_answers))
 check("answers: null and none at all are the same", start_with(None) == {"plan": "x"})
+check("answers: an object with nothing in it is left out",
+      start_with({"accessibility": {"largerText": None}, "timeZone": "Etc/UTC"}) == {"plan": "x", "answers": {"timeZone": "Etc/UTC"}})
 for answers, field in (([], "answers"), ({"name": "x"}, "answers.name"), ({"timeZone": 1}, "answers.timeZone"),
                        ({"timeZone": "x" * 65}, "answers.timeZone"), ({"keyboard": {"layout": "de"}}, "answers.keyboard.variant"),
                        ({"keyboard": {"layout": "x" * 129, "variant": ""}}, "answers.keyboard.layout"),
