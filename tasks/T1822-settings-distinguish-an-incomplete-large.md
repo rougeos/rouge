@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:21Z
+updated: 2026-12-26T23:25Z
 blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
 parent: T802
 ---
@@ -39,3 +39,4 @@ Carry the coverage of the supplied rows through the nonvisual Storage report. Ke
 - 2026-12-26T23:19Z I read arm64 unit job 160848458070 in run 52021633394. All 62 Settings tests passed with zero skips. Both Large Files coverage tests ran. The x86_64 job and the landing remain open.
 - 2026-12-26T23:21Z I read x86_64 unit job 160849031552 in run 52021633394. All 62 Settings tests passed with zero skips, including both new cases. The Settings tree still matches 10fc45b07 on the joint branch. The landing and comparison on main are outstanding.
 - 2026-12-26T23:21Z blocked: Both Linux Settings suites passed. Await Kit’s landing of the combined branch and compare the two files on main.
+- 2026-12-26T23:25Z The combined run 52021633394 failed on arm64 in the desktop notice test notices.open-again-starts-the-app. The notice closed but the app did not start. Kit is investigating this case. The two Settings results remain green.
