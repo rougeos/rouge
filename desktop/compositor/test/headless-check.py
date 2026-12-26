@@ -25613,12 +25613,11 @@ def screens_own(renderer, target, work):
             f"the second screen's windows go with it as the first changes its size: {was}, at scale 2 {smaller}, back {back}, "
             f"wider {wider}, back {again}, '{kept}'")
 
-        # (`states` is of the last window told: the maximized one alone from here.)
-        ask(ctl, {"cmd": "test_screen_set", "output": "HEADLESS-2", "refresh": 60})
-        b("extra-gone")
-        time.sleep(0.3)
+        changed("test_screen_set", output="HEADLESS-2", refresh=60)
         slow = len(json.loads(b("pace 1000 0", 30))["told"])
         changed("test_screen_set", output="HEADLESS-2", width=1200, height=900)
+        # (`states` is of the last window told: asked again, the maximized one is that.)
+        b("maximize")
         fitted = b("states")
         size = png_rgba(ask(ctl, {"cmd": "picture", "output": "HEADLESS-2"})["png"])[:2]
         say(40 <= slow <= 70 and fitted == "states max 1 full 0 size 600 450" and size == (1200, 900),
