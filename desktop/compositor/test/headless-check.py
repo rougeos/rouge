@@ -8682,6 +8682,54 @@ def server_frames(renderer, target, work):
 
     run_one(renderer + "-kde", 1, kde)
 
+    def hidden(comp, ctl, cenv, probes, scale):
+        # Hidden and shown again a window has the bar that its app asked for last (T1762).
+        def shown(p, i):
+            p("remap")
+            p("frame 300")
+            w = byid(ctl, i)
+            return w["decorated"], w["frame"]
+
+        XDG, KDE = "decoration ", "kde-decoration "
+        for who, first, meanwhile, is_framed in (
+                ("asked for it", XDG + "server", None, True), ("asked for it through KDE's protocol", KDE + "server", None, True),
+                ("asked for none", XDG + "client", None, False), ("never asked", None, None, False),
+                ("asks for none while it is hidden", XDG + "server", "asks xdg client", False),
+                ("does so through KDE's protocol", KDE + "server", "asks kde client", False),
+                ("asks for it while it is hidden", XDG + "client", "asks xdg server", True),
+                ("does that through KDE's protocol", KDE + "client", "asks kde server", True),
+                ("gives its decoration object up while it is hidden", XDG + "server", "asks xdg nothing", False),
+                ("gives up KDE's", KDE + "server", "asks kde nothing", False)):
+            p, i = open_window(ctl, cenv, probes, "3355aa", None)
+            if first:
+                p(first)
+                p("frame 300")
+            w = byid(ctl, i)
+            frame = {"x": w["x"], "y": w["y"] - BAR, "width": 300, "height": 200 + BAR}
+            before = w["decorated"], w["frame"]
+            p("unmap")
+            if meanwhile:
+                p(meanwhile)
+            r = shown(p, i)
+            p("unmap")
+            r2 = shown(p, i)
+            asked = first is not None and first.endswith("server")
+            ok = before == (asked, frame if asked else None) and r[0] == is_framed and bool(r[1]) == is_framed and r2 == r
+            if is_framed and asked:
+                ok = ok and r[1] == frame
+            check(ok, f"{renderer}: a window whose app {who}, hidden and shown again twice: {before}, then {r}, {r2} (hidden, T1762)")
+            p.close()
+        p, i = open_window(ctl, cenv, probes, "3355aa maximized server", None)
+        want = byid(ctl, i)["frame"]
+        p.close()
+        p, i = open_window(ctl, cenv, probes, "3355aa", "server")
+        p("unmap")
+        p("maximize")
+        r = shown(p, i)
+        check(r == (True, want) and want["height"] > 228, f"{renderer}: and one that is maximized while it is hidden has room for it: {r}, wanted {want} (hidden, T1762)")
+
+    run_one(renderer + "-hidden", 1, hidden)
+
     def timing(comp, ctl, cenv, probes, scale):
         for i in range(6):
             open_window(ctl, cenv, probes, f"{0x224466 + 0x101010 * i:06x}", "server")
