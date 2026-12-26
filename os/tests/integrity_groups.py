@@ -65,8 +65,8 @@ GROUPS = {
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
         # The computer's own language, keyboard, time zone and name, over a
-        # restart and through power cuts (T863); records CA1, CA2 and CA3: six
-        # starts, 130 s in run 51371718409. Here and not in boot, which took
+        # restart and through power cuts (T863); records CA1 to CA4: six
+        # starts, 130 s in run 51371718409, before CA4. Here and not in boot, which took
         # 12.2 minutes against this group's 10.5 in run 51909624100.
         "CA1",
     ],

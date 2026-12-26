@@ -149,7 +149,7 @@ Checked: the lint job reads that every image holds the picture, that the product
 | Depends | How | Without the area |
 | --- | --- | --- |
 | `rouge-accounts.service` | `Requires=`, `After=` | Does not start. No user is known to the system (it is also the userdb source), nobody can sign in, no account can be made |
-| `rouge-computer.service` and its path unit | `Wants=`, `After=`, a condition on the mount | Not run: the list of answered questions is not there. localed, timedated and hostnamed answer as the image does, and refuse a change (a new keyboard holds for that start only) |
+| `rouge-computer.service` and the watch that starts it | `Wants=`, `After=`, a condition on the mount | Not run: the list of answered questions is not there. localed, timedated and hostnamed answer as the image does, and refuse a change (a new keyboard holds for that start only) |
 | `rouge-crash-logs.service` | `Wants=`, `After=` | Copies nothing; the records stay in pstore for a later boot |
 | `bluetooth.service` | `Wants=`, `After=` (`os/files/bluetooth/50-rouge-bluetooth.conf`) | Starts, with its folder in memory: what is paired then is forgotten at the next start |
 | `sshd` on the TEST/dev image | `Wants=` (`os/files/test-dev/sshd-rouge-dev.conf`) | Starts with a host key for this start only |

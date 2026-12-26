@@ -19,7 +19,7 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 ## What our program does
 
-`rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes (`rouge-computer.path`). It:
+`rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes. It:
 
 - moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. Each answer is on its own: a bad file, a full disk or a read error with one leaves the others checked and in use;
 - keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. The two change places in one step, so the file's name is never missing: a missing one means that the answer was taken back, and the copy goes too. A question counts as not answered only when there is no good copy either;
@@ -28,6 +28,13 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 - writes the list of answered questions.
 
 The three services wait for it at a start, so they never read a file it has not checked.
+
+**How a change starts it.** `rouge-computer.path` watches the folder and starts `rouge-computer-changed.service`, which does nothing and ends at once; its end starts the program.
+
+- A path unit does not watch while what it started runs, and does not ask later what it missed. With the program in that place, a change that came while it ended was applied only at the next one or the next start (seen once in CA1, 2026-12-26).
+- `rouge-computer-changed.service` never runs beside the program, so a change that comes during a run gives one more run after it.
+- systemd puts the watch back before it starts the next program (261.5: the first at normal priority, the second from the run queue, the lowest). So whatever was not seen is in the folder when the program looks, however slow the machine is.
+- What the program writes in the folder starts it again too, so it writes there only to put an answer right. Everything unfinished is in `kept/`, which is not watched.
 
 **What it runs as:** root, because the folder, `/etc` and the running name belong to root. It has no capability, no network and no device, and may write in those three places only.
 
@@ -62,7 +69,7 @@ No service lists languages or layouts, so a program reads the image:
 - **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `keyboard` is in the list of answered questions. One case stays open: a second layout that could not be written over a first one, on a full area, looks kept until the next start.
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
 - **The network may see the image's name first:** the network starts before the area is open.
-- **A change is missed** if it lands in the few hundredths of a second between the program's last look and systemd watching the folder again, or while the computer shuts down. It is in its file all the same, and the next change or start checks and applies it.
+- **A change made while the computer shuts down** is not applied any more. It is in its file all the same, and the next start checks and applies it.
 - **A change made in the second before a power cut may be lost:** hostnamed says yes before the name is on the disk. The one before it holds.
 - **The three services start even if our check failed.** That is meant: a computer whose check fails still has its name and its language.
 - **On a full disk** a bad file stays where it is when the last good copy cannot be written beside it. It does not count as answered, and the copy is tried again at the next change or start.
@@ -71,4 +78,4 @@ No service lists languages or layouts, so a program reads the image:
 - **When the machine area is closed before a shutdown** (the tests do it), our service, its watch and systemd's three services end first, so that nothing holds it open. A change made while it is closed is refused, but for the keyboard. The service that was asked then goes on refusing until it ends for lack of work, even when the area is open again.
 - **A name with spaces** ("Marie's laptop", hostnamed's pretty name) is not kept yet.
 
-Tests: `os/tests/test_computer.py`, and CA1 to CA3 in `os/tests/integrity.py`.
+Tests: `os/tests/test_computer.py`, and CA1 to CA4 in `os/tests/integrity.py`.

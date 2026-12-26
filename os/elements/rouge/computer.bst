@@ -25,7 +25,7 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-computer "%{install-root}%{libexecdir}/rouge/computer"
-  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-computer.service rouge-computer.path
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-computer.service rouge-computer.path rouge-computer-changed.service
   - |
     for s in localed timedated hostnamed; do
       install -Dm644 "50-rouge-computer-$s.conf" "%{install-root}%{unitdir}/systemd-$s.service.d/50-rouge-computer.conf"

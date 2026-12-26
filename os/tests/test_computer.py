@@ -338,10 +338,10 @@ class Computer(unittest.TestCase):
         todo, m = list(before), self.m
         real_x, real_os = m.exchange, m.os
 
-        def exchange(fd, a, b):
+        def exchange(*args):
             if todo:
                 todo.pop(0)()
-            real_x(fd, a, b)
+            real_x(*args)
 
         class Os:
             def __getattr__(_, name):
@@ -354,10 +354,10 @@ class Computer(unittest.TestCase):
                 return getattr(real_os, name)
         real_free = m.rename_to_free
 
-        def rename_to_free(fd, a, b):
+        def rename_to_free(*args):
             if todo:
                 todo.pop(0)()
-            real_free(fd, a, b)
+            real_free(*args)
         m.exchange, m.rename_to_free, m.os = exchange, rename_to_free, Os()
         return todo
 
@@ -383,7 +383,8 @@ class Computer(unittest.TestCase):
                     done = names[:len(names) - len(todo)]
                     self.assertTrue(done)
                     self.assertEqual((answered, self.read("hostname"), self.name()), (["name"], done[-1] + "\n", done[-1]), out)
-                    self.assertNotIn(".new-hostname", os.listdir(self.folder))
+                    for folder in (self.folder, f"{self.folder}/kept"):
+                        self.assertNotIn(".new-hostname", os.listdir(folder))
                     self.assertNotIn("last good one", out)
                     self.setUp()
 
@@ -437,7 +438,7 @@ class Computer(unittest.TestCase):
                             self.assertEqual(os.readlink(f"{self.folder}/{name}"), "/usr/share/zoneinfo/Europe/Paris")
                         else:
                             self.assertEqual(self.read(name), GOOD[name])
-                        self.assertEqual([x for x in os.listdir(self.folder) if x.startswith(".")], [])
+                        self.assertEqual([x for f in ("", "/kept") for x in os.listdir(self.folder + f) if x.startswith(".")], [])
                     at += 1
                 self.assertIn("exchange", steps)
                 self.assertGreater(len(steps), 5)
@@ -482,6 +483,38 @@ class Computer(unittest.TestCase):
         self.restart()
         self.assertIn("name", self.run_it()[0])
         self.assertEqual(self.read("hostname"), "marie-laptop\n")
+
+    def touched(self):
+        """What the path unit sees of the folder: each change of these starts
+        the program again (rouge-computer.path)."""
+        names = [self.folder] + [f"{self.folder}/{n}" for n in sorted(os.listdir(self.folder))]
+        return [(n, s.st_ino, s.st_ctime_ns) for n in names for s in [os.lstat(n)] if not n.endswith("/kept")] \
+            + [os.stat(f"{self.folder}/kept").st_mode]
+
+    def test_it_does_not_start_itself_again_for_ever(self):
+        self.put_all()
+        self.run_it()
+        with self.subTest("nothing to put right"):
+            before = self.touched()
+            self.run_it()
+            self.assertEqual(self.touched(), before)
+        for name, call, when in (("hostname", "write", lambda fd, data: data == b"marie-laptop\n"),
+                                 ("localtime", "symlink", lambda a, b, **kw: b == ".new-localtime")):
+            with self.subTest("a full disk", name=name):
+                os.unlink(f"{self.folder}/{name}")
+                self.put(name, b"")
+                before = self.touched()
+                self.failing(call, errno.ENOSPC, when)
+                self.assertEqual(len(self.run_it()[0]), 3)
+                self.assertEqual(self.touched(), before)
+                self.m.os = os
+                self.assertEqual(len(self.run_it()[0]), 4)
+        with self.subTest("a bad file moved aside"):
+            self.put("hostname", "-bad\n")
+            self.run_it()
+            before = self.touched()
+            self.run_it()
+            self.assertEqual(self.touched(), before)
 
     def test_a_file_that_cannot_be_read_is_not_answered_and_the_others_are(self):
         self.put_all()

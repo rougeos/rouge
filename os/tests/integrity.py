@@ -1038,9 +1038,10 @@ def ca_set(language, layout, variant, zone, name):
 
 
 def t_computer():
-    """CA1, CA2, CA3: the computer's language, keyboard, time zone and name
-    are kept over a restart, hold through power cuts while they are written,
-    and are neither made up nor taken when the machine area does not open
+    """CA1 to CA4: the computer's language, keyboard, time zone and name are
+    kept over a restart, hold through power cuts while they are written, are
+    neither made up nor taken when the machine area does not open, and are
+    applied also when they change while the program that applies them ends
     (task T863, os/docs/computer-answers.md)."""
     A1 = ("fr_FR.UTF-8", "fr", "oss", "Europe/Paris", "marie-laptop")
     B1 = ("ja_JP.UTF-8", "us", "", "Asia/Tokyo", "study")
@@ -1076,6 +1077,27 @@ def t_computer():
                ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nafter the restart:\n{back}")
         if not up:
             return
+
+        # CA4: the program held at its end, on purpose, by a drop-in of this
+        # start only. Without it the moment is a few hundredths of a second.
+        zone = CA_CALL.format("timedate1", "SetTimezone sb {} false")
+        state = "$(systemctl show -P SubState rouge-computer.service)"
+        _, held = v.run(
+            "d=/run/systemd/system/rouge-computer.service.d; mkdir -p $d; "
+            "printf '[Service]\\nExecStopPost=/bin/sleep 5\\n' > $d/50-test-slow-end.conf; systemctl daemon-reload; "
+            f"{zone.format('Asia/Tokyo')}; for i in $(seq 200); do [ {state} = stop-post ] && break; sleep 0.05; done; "
+            f"echo \"first $(readlink /etc/localtime)\"; {zone.format('America/New_York')}; echo \"end {state}\"; "
+            "for i in $(seq 150); do [ $(readlink /etc/localtime) = /usr/share/zoneinfo/America/New_York ] && break; sleep 0.1; done; "
+            f"echo \"second $(readlink /etc/localtime)\"; rm -r $d; systemctl daemon-reload; {zone.format(A1[3])}; "
+            f"for i in $(seq 150); do [ $(readlink /etc/localtime) = /usr/share/zoneinfo/{A1[3]} ] && break; sleep 0.1; done; sleep 1; {CA_STATE}",
+            timeout=120)
+        fh = esp_fields(held)
+        record("CA4", "A change of the computer's answers that comes while the last one is still being finished is applied",
+               "The program that applies the answers is held at its end for 5 s, and the time zone is changed in that time: "
+               "/etc/localtime follows all the same, within 15 s, and nothing has failed. The list still has all four",
+               fh.get("first") == "/usr/share/zoneinfo/Asia/Tokyo" and fh.get("end") == "stop-post"
+               and fh.get("second") == "/usr/share/zoneinfo/America/New_York" and fh.get("list") == CA_ALL
+               and all(answers(held, A1).values()) and fh.get("unit") == "success active" and not fh.get("failed"), held)
 
         # CA2: cut while the four are being written, over and over. This is the
         # only proof on the image's own mount: the 80 cuts tried by hand while
@@ -8461,7 +8483,7 @@ TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records 
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
-TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1, CA2 and CA3
+TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)
