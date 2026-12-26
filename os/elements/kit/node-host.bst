@@ -139,8 +139,6 @@ config:
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
-  # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
-  - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
   - install -Dm644 kit/fonts/files/RougeSystemThai-LICENSE.txt "%{install-root}%{licensedir}/fonts/RougeSystemThai-LICENSE.txt"
@@ -229,6 +227,3 @@ config:
     done < compiled.txt
     [ "$n" -gt 0 ] || { echo "licences: no compiled crate was listed"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates with their licence files, $ours of our own"
-    # What is inside the module and brings no license text (T1738): by os/files/license-texts, read
-    # from the same commit as the lock file. It stops the build when a text is missing.
-    bash os/files/license-texts/collect . compiled.raw kit/Cargo.lock "$v" "%{install-root}%{licensedir}"

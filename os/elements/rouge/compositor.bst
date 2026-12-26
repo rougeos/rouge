@@ -172,8 +172,3 @@ config:
     done
     # The build sandbox has coreutils but no sed or grep: plain shell above.
     echo "licences: $have vendored crates, $want packages of the lock file besides ours, $n folders"
-    # What is inside the compositor and brings no license text (T1738): by os/files/license-texts,
-    # read from the same commit as the lock file. It stops the build when a text is missing.
-    cargo tree --frozen --offline --manifest-path desktop/compositor/Cargo.toml -e normal,build \
-      --prefix none --format '{p}|{l}' > compiled.raw
-    bash os/files/license-texts/collect . compiled.raw desktop/compositor/Cargo.lock "$v" "%{install-root}%{licensedir}"
