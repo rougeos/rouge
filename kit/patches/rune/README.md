@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves). Also there: `popup-input-before-window-input.patch`, whose note is below (T1617).
 
 ## Building with a proposed patch
 
@@ -3116,6 +3116,27 @@ size.
   `text-edge` and the backend's `text_edge_tests`, which fail without it.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-24: `451f0b41` (in `451f0b41`, tag `pin-2026-12-24l`), on `32f6fcd0`.
+
+### Input: a window's waits for what a popup was sent before it (T1617)
+
+- **What**: `proposed/popup-input-before-window-input.patch`. Before a button or a key of a window's
+  is judged by the input hold (T444), what is already read into the popups' queue is sorted to its
+  hosts (the socket is not read), and the hosts are woken. While a popup has a button or a key it has
+  not handled, the window's input is held, and let go once the popups have handled theirs and the
+  app has answered, or at the latest as long after as the hold waits for a rebuilt tree (100 ms).
+- **Why**: a popup's input and a window's come over one connection, in one order, but in two queues,
+  and the window's is handled first. When the window's thread was busy as a key sent to a popup and a
+  press sent to the window both arrived, the press was judged before the key had had its effect, and
+  was lost with what the key closed.
+- **Where no order holds**: on two connections, or between two seats, nothing changes from before.
+- **Cost**: without a popup the probe is never set. With a popup opened before and none open now, it
+  looks at which displays have one and stops. It asks for no wake of its own beyond the one the
+  popups' events ask for anyway.
+- **Used by**: popups of kit's (`popups.rs`), where the input hold is set (Linux).
+- **Tests**: none in the renderer. Behaviour `slow-press.surface-escape` and `.surface-chosen`, which
+  lose presses on a busy machine without it.
+- **Upstream**: goes with the input hold, which is ours.
+- **Status**: proposed, not in the pin.
 
 ## Open
 
