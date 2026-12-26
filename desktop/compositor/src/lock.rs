@@ -213,7 +213,7 @@ impl Permit {
         Ok(Some(Permit(until)))
     }
 
-    fn is_good(self, now: Duration) -> bool {
+    pub fn is_good(self, now: Duration) -> bool {
         now < self.0
     }
 }
