@@ -2,7 +2,7 @@
 
     python3 sound-real.py KIT_SYSTEM
 """
-import json, os, select, subprocess, sys, time
+import json, math, os, select, struct, subprocess, sys, tempfile, time, wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
 from threads import switches  # noqa: E402
@@ -83,6 +83,31 @@ def wpctl(*args):
     return subprocess.run(["wpctl", *args], capture_output=True, text=True)
 
 
+TONE = os.path.join(tempfile.mkdtemp(), "tone.wav")
+with wave.open(TONE, "wb") as w:
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
+    w.writeframes(b"".join(struct.pack("<hh", *[int(16000 * math.sin(2 * math.pi * 440 * i / 48000))] * 2)
+                           for i in range(48000)) * 60)
+
+
+def heard(timeout=5.0):
+    """The band of 440 Hz (the third of five) reading near the top."""
+    return out.until(lambda l: l.get("source") == "sound.levels.5" and bool(value(l)) and l["value"]["bands"][2] >= 0.8, timeout)
+
+
+def node_id(name):
+    for o in json.loads(subprocess.run(["pw-dump", "--no-colors"], capture_output=True, text=True).stdout or "[]"):
+        if o.get("info") and (o["info"].get("props") or {}).get("node.name") == name:
+            return str(o["id"])
+
+
+def recorder():
+    for pid in children(helper.pid):
+        with open(f"/proc/{pid}/comm") as f:
+            if f.read().strip() in ("pw-record", "pw-cat"):
+                return pid
+
+
 pipewire = start(["pipewire"]); time.sleep(1)
 wireplumber = start(["wireplumber"]); time.sleep(3)
 helper = subprocess.Popen([HELPER, "sound"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -143,6 +168,43 @@ try:
             status = dict(l.split(":", 1) for l in f if ":" in l)
         print(f"INFO sound-real.{name}-memory: resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}", flush=True)
 
+    # What the output plays (sound.levels), with the real recording tool.
+    send({"write": "sound.output", "id": 3, "value": {"isMuted": False}})
+    out.until(lambda l: "write" in l)
+    send({"watch": ["sound.levels.5"]})
+    time.sleep(1.0)
+    while out.next(0.5) is not None:
+        pass
+    record = recorder()
+    before = record and switches(record)
+    line = out.next(3.0)
+    after = record and switches(record)
+    woke = sum(after[t] - before[t] for t in before if t in after) if record else None
+    report(record is not None and line is None and woke == 0, "levels-rest-with-nothing-playing", f"{woke} wakeups of the tool in 3 s, {line}")
+    player = start(["pw-play", TONE])
+    line = heard()
+    report(line is not None, "levels-heard", json.dumps(line))
+    wpctl("set-default", node_id("spare-out-1"))
+    player.kill(); player.wait()
+    time.sleep(1.0)
+    while out.next(0.5) is not None:
+        pass
+    player = start(["pw-play", "--target", node_id("spare-out-1"), TONE])
+    line = heard()
+    report(line is not None and recorder() == record, "levels-follow-the-default", json.dumps(line))
+    wpctl("set-default", node_id("null-speakers"))
+    player.kill(); player.wait()
+
+    wireplumber.terminate(); wireplumber.wait(5)
+    wireplumber = start(["wireplumber"]); time.sleep(3)
+    player = start(["pw-play", TONE])
+    line = heard()
+    report(line is not None, "levels-after-the-session-manager-restarts", json.dumps(line))
+    player.kill(); player.wait()
+    time.sleep(1.0)
+    while out.next(0.5) is not None:
+        pass
+
     wireplumber.terminate(); wireplumber.wait(5)
     line = out.until(no_service)
     report(line is not None, "session-manager-gone", json.dumps(line))
@@ -161,6 +223,14 @@ try:
     wireplumber = start(["wireplumber"])
     line = out.until(lambda l: bool(value(l)), 12.0)
     report(line is not None and line["value"]["name"] == "Speakers", "server-back", json.dumps(line))
+    time.sleep(1.0)
+    player = start(["pw-play", TONE])
+    line = heard(20.0)
+    report(line is not None, "levels-after-the-server-restarts", json.dumps(line))
+    player.kill(); player.wait()
+    send({"watch": []})
+    time.sleep(0.5)
+    report(recorder() is None, "levels-unwatched-ends-the-tool")
 
     helper.stdin.close()
     report(helper.wait(3) == 0, "ends-with-its-input")
