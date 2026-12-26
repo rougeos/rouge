@@ -470,3 +470,42 @@ const report: HelperSource<StorageReport> = { family: "storage", name: "storage.
  *  ever there (a Mac, a Linux without the service, a sandbox), it is gone (the service stopped),
  *  it is too old (over 30 s), or it is not understood. Drop what was shown before. */
 export const storage = { report } as const;
+
+/** What the person has set for how the system looks and moves. Undefined is not set: the default. */
+export interface AppearanceSettings {
+  readonly colorScheme: "dark" | "light" | undefined;
+  /** `#rrggbb`. */
+  readonly accentColor: string | undefined;
+  readonly contrast: "high" | "normal" | undefined;
+  readonly isMotionReduced: boolean | undefined;
+}
+
+/** A write changes one setting; undefined puts it back to the default. */
+export type AppearanceWrite =
+  | { readonly colorScheme: AppearanceSettings["colorScheme"] }
+  | { readonly accentColor: AppearanceSettings["accentColor"] }
+  | { readonly contrast: AppearanceSettings["contrast"] }
+  | { readonly isMotionReduced: AppearanceSettings["isMotionReduced"] };
+
+function readAppearance(json: unknown): AppearanceSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return {
+    colorScheme: o.colorScheme === "dark" || o.colorScheme === "light" ? o.colorScheme : undefined,
+    accentColor: typeof o.accentColor === "string" ? o.accentColor : undefined,
+    contrast: o.contrast === "high" || o.contrast === "normal" ? o.contrast : undefined,
+    isMotionReduced: typeof o.isMotionReduced === "boolean" ? o.isMotionReduced : undefined,
+  };
+}
+
+const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
+  family: "appearance",
+  name: "appearance.settings",
+  read: readAppearance,
+  // Null is the helper's word for the default: a line of JSON has no undefined.
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
+  isAbsentWithoutHelper: true,
+};
+
+/** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
+ *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
+export const appearance = { settings } as const;

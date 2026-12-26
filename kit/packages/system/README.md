@@ -46,6 +46,22 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
 
+### `appearance.settings`
+
+What the person has set for how the system looks and moves, read and written
+([the file and its rules](../../system/README.md#appearance)):
+
+| Field | |
+| --- | --- |
+| `colorScheme` | `dark` or `light`; `undefined` is no preference |
+| `accentColor` | `#rrggbb` |
+| `contrast` | `high` or `normal` |
+| `isMotionReduced` | |
+
+A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+An app needs none of this to look right: the settings portal tells it. It is `noService` where there
+is no helper: in a sandbox, and on a Mac.
+
 ### `power.battery`
 
 The machine's battery, as the power service sums it up (`Battery`):
@@ -677,7 +693,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`, `apps`, `units`), started at the family's first watch and ended after
+one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 

@@ -1,0 +1,325 @@
+"""The helper's appearance family over account folders made for it (T1732): what it says of
+`~/config/desktop/appearance.json`, and the writes that change one key of it.
+
+    python3 tests/appearance.py TARGET_DIR
+
+TARGET_DIR holds kit-system (cargo's release folder). Prints one PASS or FAIL line a case, and
+exits non-zero on any FAIL. A full disk is stood in for by a limit on the size of the files the
+helper may write, which fails the write of the new file at the same place.
+"""
+import fcntl, json, os, resource, select, shutil, signal, stat, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import switches  # noqa: E402
+
+target = sys.argv[1]
+HELPER = os.path.join(target, "kit-system")
+SOURCE = "appearance.settings"
+failed = 0
+logs = []
+
+
+def report(ok, name, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} appearance.{name}{': ' + str(detail) if detail != '' and not ok else ''}", flush=True)
+    failed += not ok
+
+
+class Account:
+    """A home folder of its own, with `config` and, unless not wanted, `config/desktop`."""
+
+    def __init__(self, is_made=True):
+        self.home = tempfile.mkdtemp(prefix="t1732-appearance-")
+        self.folder = os.path.join(self.home, "config", "desktop")
+        self.path = os.path.join(self.folder, "appearance.json")
+        os.makedirs(self.folder if is_made else os.path.dirname(self.folder))
+
+    def put(self, what):
+        """Replaces the file as any writer does."""
+        with open(self.path + ".check", "wb") as f:
+            f.write(what if isinstance(what, bytes) else json.dumps(what).encode())
+        os.rename(self.path + ".check", self.path)
+
+    def bytes(self, name="appearance.json"):
+        with open(os.path.join(self.folder, name), "rb") as f:
+            return f.read()
+
+    def file(self):
+        return json.loads(self.bytes())
+
+
+class Helper:
+    def __init__(self, account, limit=None):
+        def limited():
+            # The write that would pass the limit fails, as on a full disk, and ends nothing.
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+        self.log = tempfile.TemporaryFile()
+        # Under the limit its log is thrown away: a file would be held to the same size.
+        self.proc = subprocess.Popen([HELPER, "appearance"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL if limit else self.log,
+                                     env=dict(os.environ, HOME=account.home), preexec_fn=limited if limit else None)
+        self.buf, self.ids = b"", 0
+        self.first = self.next()
+        self.value = self.next()
+
+    def next(self, timeout=5.0):
+        end = time.monotonic() + timeout
+        while b"\n" not in self.buf:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.proc.stdout.fileno()], [], [], left)[0]:
+                return None
+            chunk = os.read(self.proc.stdout.fileno(), 65536)
+            if not chunk:
+                return None
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return json.loads(line)
+
+    def send(self, value):
+        self.ids += 1
+        line = {"write": SOURCE, "id": self.ids, "value": value}
+        self.proc.stdin.write((json.dumps(line) + "\n").encode())
+        self.proc.stdin.flush()
+
+    def answer(self, timeout=5.0):
+        """The answer to the last write, and the values told before it."""
+        values, end = [], time.monotonic() + timeout
+        while True:
+            line = self.next(max(0, end - time.monotonic()))
+            if line is None or line.get("write") == self.ids:
+                return line, values
+            values.append(line)
+
+    def write(self, value):
+        self.send(value)
+        line, _ = self.answer()
+        return line or {}
+
+    def told(self, value, timeout=5.0):
+        """Whether the source comes to say `value`."""
+        wanted = {"source": SOURCE, "state": "value", "value": value}
+        if self.value == wanted:
+            return True
+        end = time.monotonic() + timeout
+        while True:
+            line = self.next(max(0, end - time.monotonic()))
+            if line is None:
+                return False
+            if "write" not in line:
+                self.value = line
+                if line == wanted:
+                    return True
+
+    def said(self):
+        self.log.seek(0)
+        return self.log.read().decode()
+
+    def stop(self):
+        self.proc.stdin.close()
+        try:
+            return self.proc.wait(3)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            return None
+
+
+def value(of):
+    return {"source": SOURCE, "state": "value", "value": of}
+
+
+def at_rest(pid):
+    time.sleep(0.5)
+    before = sum(switches(pid).values())
+    time.sleep(3)
+    return sum(switches(pid).values()) - before
+
+
+# Nothing there, and not even the desktop's folder.
+account = Account(is_made=False)
+helper = Helper(account)
+report(helper.first == {"protocol": 1, "family": "appearance"}, "first-line", helper.first)
+report(helper.value == value({}), "no-file", helper.value)
+answer = helper.write({"contrast": None})
+report(answer.get("result") == "done" and not os.path.exists(account.path), "a-reset-with-no-file-makes-none", answer)
+
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "done" and account.file() == {"colorScheme": "dark"}, "a-write-makes-folder-and-file", answer)
+report(helper.told({"colorScheme": "dark"}), "the-write-is-told", helper.value)
+report(sorted(os.listdir(account.folder)) == ["appearance.json"], "nothing-else-is-left", os.listdir(account.folder))
+
+account.put({"colorScheme": "dark", "fromALaterImage": {"a": [1, "b"]}, "contrast": "very"})
+report(helper.told({"colorScheme": "dark"}), "another-writer-is-followed-and-a-wrong-value-is-its-default", helper.value)
+helper.write({"isMotionReduced": True})
+report(account.file() == {"colorScheme": "dark", "fromALaterImage": {"a": [1, "b"]}, "contrast": "very", "isMotionReduced": True},
+       "other-and-unknown-keys-are-kept", account.file())
+helper.write({"contrast": "high"})
+helper.write({"accentColor": "#0A84ff"})
+report(helper.told({"colorScheme": "dark", "contrast": "high", "accentColor": "#0A84ff", "isMotionReduced": True}), "all-four-keys", helper.value)
+helper.write({"accentColor": None})
+report("accentColor" not in account.file() and account.file()["fromALaterImage"], "null-takes-the-key-out", account.file())
+
+before = os.stat(account.path)
+answers = [helper.write({"contrast": "high"}), helper.write({"accentColor": None})]
+after = os.stat(account.path)
+report([a.get("result") for a in answers] == ["done", "done"] and (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns),
+       "a-write-that-changes-nothing-writes-nothing", (answers, before.st_ino, after.st_ino))
+
+kept = account.bytes()
+wrong = [{"colorScheme": "dusk"}, {"accentColor": "red"}, {"contrast": 1}, {"isMotionReduced": "true"}, {"fromALaterImage": None},
+         {"colorScheme": "light", "contrast": "high"}, {}, None, "dark"]
+answers = [helper.write(w).get("result") for w in wrong]
+report(answers == ["invalid"] * len(wrong) and account.bytes() == kept, "what-no-key-takes-is-invalid", answers)
+
+woke = at_rest(helper.proc.pid)
+report(woke == 0, "rest", f"{woke} wakeups")
+
+# What is not the object expected: what was last understood stays.
+last = {"colorScheme": "dark", "contrast": "high", "isMotionReduced": True}
+helper.told(last)
+
+
+def stays(name, make):
+    make()
+    line = helper.next(0.7)
+    report(line is None, name, line)
+
+
+def replaced(make):
+    make(account.path + ".check")
+    os.rename(account.path + ".check", account.path)
+
+
+elsewhere = os.path.join(account.home, "elsewhere.json")
+with open(elsewhere, "w") as f:
+    json.dump({"colorScheme": "light"}, f)
+stays("cut-short-changes-nothing", lambda: account.put(b'{"colorScheme":"li'))
+stays("a-link-changes-nothing", lambda: replaced(lambda p: os.symlink(elsewhere, p)))
+stays("a-pipe-changes-nothing", lambda: replaced(os.mkfifo))
+stays("too-large-changes-nothing", lambda: account.put({"colorScheme": "light", "padding": "x" * 20_000}))
+os.unlink(account.path)
+report(helper.told({}), "no-file-is-the-defaults", helper.value)
+report(helper.stop() == 0, "ends-with-its-input")
+
+
+def broken(name, make, is_it):
+    """A write where something else is in the file's place: it is put aside, unopened."""
+    account = Account()
+    make(account.path)
+    helper = Helper(account)
+    at_start = helper.value
+    answer = helper.write({"colorScheme": "dark"})
+    aside = os.path.join(account.folder, "appearance.json.broken")
+    said = helper.said()
+    report(at_start == value({}) and answer.get("result") == "done" and account.file() == {"colorScheme": "dark"}
+           and stat.S_ISREG(os.lstat(account.path).st_mode) and is_it(aside) and said.count("kept as appearance.json.broken") == 1,
+           name, (at_start, answer, said))
+    helper.stop()
+    return account
+
+
+def holds(text):
+    def check(path):
+        with open(path, "rb") as f:
+            return f.read() == text
+    return check
+
+
+cut = broken("a-broken-file-is-put-aside", lambda p: open(p, "wb").write(b'{"mine":1,'), holds(b'{"mine":1,'))
+# Broken again: the last one wins.
+with open(cut.path, "wb") as f:
+    f.write(b"[1]")
+helper = Helper(cut)
+helper.write({"contrast": "high"})
+report(cut.bytes("appearance.json.broken") == b"[1]" and cut.file() == {"contrast": "high"}, "the-last-broken-one-is-kept", cut.bytes("appearance.json.broken"))
+helper.stop()
+large = json.dumps({"padding": "x" * 20_000}).encode()
+broken("a-file-too-large-is-put-aside", lambda p: open(p, "wb").write(large), holds(large))
+
+target_file = tempfile.NamedTemporaryFile(prefix="t1732-target-", delete=False)
+target_file.write(b'{"contrast":"high"}')
+target_file.close()
+linked = broken("a-link-is-put-aside", lambda p: os.symlink(target_file.name, p),
+                lambda p: os.path.islink(p) and os.readlink(p) == target_file.name)
+report(holds(b'{"contrast":"high"}')(target_file.name), "the-link-is-not-written-through")
+broken("a-pipe-is-put-aside", os.mkfifo, lambda p: stat.S_ISFIFO(os.lstat(p).st_mode))
+
+account = Account()
+os.mkdir(account.path)
+helper = Helper(account)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "unavailable" and os.path.isdir(account.path), "a-folder-in-its-place-is-left", answer)
+helper.stop()
+
+# A full disk: the new file cannot be written whole.
+account = Account()
+account.put({"colorScheme": "light", "mine": "x" * 100})
+old = account.bytes()
+helper = Helper(account, limit=64)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "refused" and answer.get("detail") and account.bytes() == old and os.listdir(account.folder) == ["appearance.json"],
+       "a-full-disk-leaves-the-old-file-whole", (answer, os.listdir(account.folder)))
+helper.stop()
+with open(account.path, "wb") as f:
+    f.write(b"not json " * 20)
+old = account.bytes()
+helper = Helper(account, limit=8)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "refused" and account.bytes() == old and os.listdir(account.folder) == ["appearance.json"],
+       "a-full-disk-leaves-a-broken-file-where-it-is", (answer, os.listdir(account.folder)))
+helper.stop()
+
+account = Account()
+account.put({"mine": "x" * (16 * 1024 - 20)})
+old = account.bytes()
+helper = Helper(account)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "refused" and account.bytes() == old, "no-file-over-the-limit-is-made", answer)
+helper.stop()
+
+# Two writers. The check is one, held between its reading and its writing, and the helper the other.
+account = Account()
+account.put({})
+helper = Helper(account)
+lock = os.open(account.folder, os.O_RDONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+read = account.file()
+helper.send({"colorScheme": "dark"})
+early, _ = helper.answer(0.6)
+account.put({**read, "contrast": "high"})
+fcntl.flock(lock, fcntl.LOCK_UN)
+answer = early or helper.answer()[0]
+report(early is None and (answer or {}).get("result") == "done" and account.file() == {"contrast": "high", "colorScheme": "dark"},
+       "two-writers-lose-nothing", (early, answer, account.file()))
+
+fcntl.flock(lock, fcntl.LOCK_EX)
+old, began = account.bytes(), time.monotonic()
+helper.send({"isMotionReduced": True})
+answer, _ = helper.answer(8)
+took = time.monotonic() - began
+report((answer or {}).get("result") == "unavailable" and 1.9 <= took < 6 and account.bytes() == old, "a-lock-that-stays-is-waited-for-2-s", (answer, took))
+fcntl.flock(lock, fcntl.LOCK_UN)
+os.close(lock)
+
+# And two helpers at once, each with a key of its own.
+second = Helper(account)
+for i in range(100):
+    helper.send({"isMotionReduced": i % 2 == 1})
+    second.send({"accentColor": f"#{i:06x}"})
+done = [helper.answer()[0], second.answer()[0]]
+report(all((a or {}).get("result") == "done" for a in done)
+       and account.file() == {"contrast": "high", "colorScheme": "dark", "isMotionReduced": True, "accentColor": "#000063"},
+       "two-helpers-at-once", (done, account.file()))
+helper.stop()
+second.stop()
+
+# A home with no `config`: nothing is made in it.
+account = Account(is_made=False)
+os.rmdir(os.path.dirname(account.folder))
+helper = Helper(account)
+answer = helper.write({"colorScheme": "dark"})
+report(answer.get("result") == "unavailable" and os.listdir(account.home) == [], "no-config-folder", answer)
+helper.stop()
+
+sys.exit(1 if failed else 0)

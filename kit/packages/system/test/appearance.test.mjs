@@ -1,0 +1,38 @@
+// The appearance settings as an app gets them and changes them (src/sources.ts), with a stand-in
+// helper (fakeHelper.mjs): what is not set is undefined, a write names one key, and undefined goes
+// to the helper as null. What the helper does with the file is kit/system/tests/appearance.py's.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dir = mkdtempSync(join(tmpdir(), "kit-appearance-test-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+process.env.KIT_SYSTEM_HELPER = join(here, "fakeHelper.mjs");
+process.env.FAKE_HELPER_PLAN = join(dir, "plan.json");
+process.env.FAKE_HELPER_LOG = join(dir, "log.txt");
+writeFileSync(process.env.FAKE_HELPER_LOG, "");
+writeFileSync(process.env.FAKE_HELPER_PLAN, JSON.stringify({ appearance: {
+  lines: [{ protocol: 1, family: "appearance" }, { source: "appearance.settings", state: "value", value: { colorScheme: "dark", contrast: "very" } }],
+  then: "wait",
+} }));
+
+const { current, watch, write } = await import("../src/family.ts");
+const { appearance } = await import("../src/sources.ts");
+
+test("what is not set is undefined, and a write names one key, with null for the default", async () => {
+  const stop = watch(appearance.settings, () => {});
+  const end = Date.now() + 60_000;
+  while (current(appearance.settings).kind !== "value" && Date.now() < end) await sleep(10);
+  assert.deepEqual(current(appearance.settings).value,
+    { colorScheme: "dark", accentColor: undefined, contrast: undefined, isMotionReduced: undefined });
+  assert.deepEqual(await write(appearance.settings, { isMotionReduced: true }), { kind: "done" });
+  assert.deepEqual(await write(appearance.settings, { colorScheme: undefined }), { kind: "done" });
+  const written = readFileSync(process.env.FAKE_HELPER_LOG, "utf8").split("\n").filter((line) => line.startsWith("appearance write "));
+  assert.deepEqual(written, ['appearance write {"isMotionReduced":true}', 'appearance write {"colorScheme":null}']);
+  stop();
+});
