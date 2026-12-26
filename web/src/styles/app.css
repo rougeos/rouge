@@ -443,3 +443,160 @@
     }
   }
 }
+
+/* Standalone products. Keep the family tokens above intact. */
+@layer base {
+  [data-product="cosmos"] {
+    --color-accent: light-dark(#284fee, #385af4);
+    --color-accent-hover: light-dark(#163ddb, #4262fc);
+    --color-accent-active: light-dark(#112dab, #2546d8);
+    --color-accent-tint: light-dark(#3458ff20, #7592ff40);
+    --color-focus-ring: light-dark(#1741ebba, #95bcff);
+    --color-selection: light-dark(#355eff40, #759aff55);
+    --color-accent-ink: light-dark(#173cce, #9cbaff);
+    --color-on-accent: #fff;
+    --studio-top: light-dark(#fcfdff, #050615);
+    --studio-end: light-dark(#152779, #04061a);
+    --gallery: light-dark(#f4f5fa, #191a22);
+  }
+
+  [data-product] :focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  [data-product] button, [data-product] select {
+    cursor: pointer;
+  }
+
+  [data-product] section[id] {
+    scroll-margin-block-start: 4rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-product] *, [data-product] *::before, [data-product] *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+@utility product-width {
+  width: min(90%, 70rem);
+  margin-inline: auto;
+}
+
+@utility product-display {
+  font-size: clamp(2.25rem, 4.7vw, 3.75rem);
+  font-weight: 650;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+@utility product-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  font-weight: 550;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: background-color var(--motion-state) var(--ease-out);
+  &:hover { background-color: var(--color-accent-hover); }
+  &:active { background-color: var(--color-accent-active); }
+}
+
+@utility product-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 28px;
+  container-type: inline-size;
+}
+
+@utility cosmos-studio {
+  background: linear-gradient(var(--studio-top) 5%, light-dark(#e6eeff, #0b1037) 40%);
+}
+
+/* Anchor the light to the window so it stays clear of the copy at every width. */
+@utility cosmos-horizon {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-inline-start: calc(50% - 50vw);
+    width: 100vw;
+    top: -9rem;
+    bottom: -5rem;
+    background:
+      radial-gradient(ellipse 96% 76% at 83% 113%, var(--studio-end) 24%, #3634e788 66%, #87a6ff99 75%, #cae4ffbb 75.2%, transparent 75.6%),
+      radial-gradient(ellipse 94% 81% at 18% 100%, #111465 40%, #1830c7 79%, #357cff 89%, #99daff 92%, #e4faff 92.25%, #4cc5ff88 92.8%, transparent 103%),
+      radial-gradient(ellipse 95% 69% at 61% 81%, #081e96 40%, #393cff 69%, light-dark(#b8caff, #191d66) 84%, transparent 100%),
+      linear-gradient(transparent 20%, #3844c9 60%);
+  }
+}
+
+@utility cosmos-window {
+  background: linear-gradient(125deg, light-dark(#f8faff, #262a40), light-dark(#d8e1f8, #121526));
+  box-shadow:
+    inset 0 1px 1px var(--color-window-rim),
+    inset 0 0 0 1px var(--color-window-rim),
+    0 0 0 0.5px #080e3f59,
+    0 4px 12px #0808312b,
+    0 18px 40px -6px #060b4552,
+    0 45px 84px -24px #04072a99;
+}
+
+@utility cosmos-lights {
+  width: 52px;
+  height: 12px;
+  background:
+    radial-gradient(circle 6px at 6px, #ff6058 90%, #da4341 97%, transparent),
+    radial-gradient(circle 6px at center, #ffbe37 90%, #e6a12f 97%, transparent),
+    radial-gradient(circle 6px at 46px, #2bc843 90%, #1da53b 97%, transparent);
+}
+
+@utility cosmos-mountain {
+  background-image: linear-gradient(#23133455, transparent 24%, #10132d11 44%, #110e28aa), url("/cosmos/dolomites.webp");
+}
+
+@utility cosmos-prism {
+  background-image: linear-gradient(35deg, #04042199, transparent 70%), url("/cosmos/prism.webp");
+}
+
+@utility cosmos-glass {
+  background-image: linear-gradient(#02021ceb, #02021cc9 30%, transparent 61%), url("/cosmos/prism.webp");
+}
+
+@utility cosmos-aurora {
+  background:
+    radial-gradient(ellipse at 91% 80%, #ed9dff, transparent 48%),
+    radial-gradient(ellipse at 5% 70%, #7df1ff, transparent 46%),
+    linear-gradient(150deg, #d5e9ff, #999eff 65%, #6d63ff);
+}
+
+@utility cosmos-sunrise {
+  background:
+    radial-gradient(ellipse at 5% 30%, #ffd5ae, transparent 50%),
+    radial-gradient(ellipse at 85% 75%, #e792ac, transparent 50%),
+    linear-gradient(165deg, #ffeded, #f6ae86 75%, #ff714d);
+}
+
+@keyframes cosmos-slide-in {
+  from { opacity: 0.35; transform: translateX(var(--slide-offset)); }
+  to { opacity: 1; transform: none; }
+}
+
+@utility cosmos-slide-forward {
+  --slide-offset: 6%;
+  &:dir(rtl) { --slide-offset: -6%; }
+  animation: cosmos-slide-in var(--motion-move) var(--ease-morph);
+}
+
+@utility cosmos-slide-back {
+  --slide-offset: -6%;
+  &:dir(rtl) { --slide-offset: 6%; }
+  animation: cosmos-slide-in var(--motion-move) var(--ease-morph);
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="enamel" x1=".25" x2=".65" y2="1">
+      <stop stop-color="#b2f7ff"/><stop offset=".24" stop-color="#549dff"/>
+      <stop offset=".62" stop-color="#2542ff"/><stop offset="1" stop-color="#140665"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".75" cy=".55" r=".8">
+      <stop stop-color="#160458"/><stop offset=".61" stop-color="#303fff"/>
+      <stop offset=".87" stop-color="#549aff"/><stop offset="1" stop-color="#9cecff"/>
+    </radialGradient>
+    <radialGradient id="planet" cx=".72" cy=".91" r=".96">
+      <stop stop-color="#120b68"/><stop offset=".62" stop-color="#433af9"/>
+      <stop offset=".85" stop-color="#79d9ff"/><stop offset=".98" stop-color="white"/>
+    </radialGradient>
+    <linearGradient id="arc" x1="0" x2=".82" y2=".47">
+      <stop stop-color="#52aaff"/><stop offset=".38" stop-color="#d6ffff"/>
+      <stop offset=".78" stop-color="white"/><stop offset="1" stop-color="#cfadff"/>
+    </linearGradient>
+    <path id="tile" d="M64 3C15 3 3 15 3 64s12 61 61 61 61-12 61-61S113 3 64 3Z"/>
+  </defs>
+  <use href="#tile" fill="url(#enamel)"/>
+  <use href="#tile" transform="translate(4 4) scale(.9375)" fill="url(#sky)" stroke="#ffffff70"/>
+  <g transform="rotate(-34 64 64)">
+    <ellipse cx="64" cy="64" rx="56" ry="17" stroke="url(#arc)" stroke-width="5"/>
+    <circle cx="64" cy="64" r="37" fill="url(#planet)"/>
+    <path d="M5 64c0 32 118 31 118 0h-6c-2 17-103 17-106 0Z" fill="url(#arc)"/>
+    <path d="M9 67c7 26 105 21 111-2" stroke="white" stroke-width="1.7"/>
+  </g>
+  <path d="M95 12q1 13 13 14-12 1-13 14-1-13-13-14 12-1 13-14Z" fill="white"/>
+</svg>

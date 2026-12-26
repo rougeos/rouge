@@ -12,6 +12,8 @@ import { BRAND } from '../brand'
 import { Eyebrow } from '../components/eyebrow'
 import { SectionContainer } from '../components/sectionContainer'
 import { SiteShell } from '../components/siteShell'
+import { ProductShell } from '../components/product/productShell'
+import { resolveProductFromPath } from '../products'
 import {
   DEFAULT_LOCALE,
   LOCALE_INFO,
@@ -127,13 +129,20 @@ const RootComponent: FC = () => {
     select: state => state.location.pathname,
   })
   const locale = resolveLocaleFromPath(pathname)
+  const product = resolveProductFromPath(pathname)
 
   return (
     <RootDocument locale={locale}>
       <LocaleProvider locale={locale}>
-        <SiteShell>
-          <Outlet />
-        </SiteShell>
+        {product ? (
+          <ProductShell product={product}>
+            <Outlet />
+          </ProductShell>
+        ) : (
+          <SiteShell>
+            <Outlet />
+          </SiteShell>
+        )}
       </LocaleProvider>
     </RootDocument>
   )
