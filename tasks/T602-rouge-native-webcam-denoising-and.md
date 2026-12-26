@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-26T12:19Z
+updated: 2026-12-26T14:24Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ T602 (webcam temporal denoising pipeline) has an evidence gate before we build o
 
 ## Done when
 
-- [ ] Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active
+- [x] Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active
 - [ ] Rouge-native PipeWire temporal denoise and V4L2 M2M Center Stage crop/scale pipeline packaged and green in variant=apple CI
 - [ ] End-to-end webcam capture and Center Stage verified live on bare-metal M1
 
@@ -72,3 +72,4 @@ T602 (webcam temporal denoising pipeline) has an evidence gate before we build o
 - 2026-12-26T12:19Z Completed Gate 1 bare-metal M1 webcam temporal noise and power comparison (untuned vs tuned vs prototype CPU temporal filter; figures shared by message with os-coordinator, comparison frames kept untracked):
   - The extracted ISP tuning file (rouge-apple-fwextract-isp.service, already on main) eliminates the great majority of temporal luma and chroma noise at zero power cost.
   - Decision with os-coordinator: rely on ISP tuning files for now and hold any extra CPU temporal filter behind T1565 (possible later: a second filter, only if the owner finds the picture noisy).
+- 2026-12-26T14:24Z checked: Built-in camera capture verified on bare-metal M1 with dcp-indicator privacy light active
