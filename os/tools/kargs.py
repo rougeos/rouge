@@ -149,15 +149,12 @@ def switch_values(args):
     return out
 
 
-# What a product image's command line adds so that the picture of start-up
-# stays on the screen (T217, D424); the TEST image has none of them.
-QUIET_START = ["quiet", "loglevel=3", "vt.global_cursor_default=0"]
-
-
 def quiet_start(args):
-    """The words of ARGS that are about QUIET_START, in order, any value of
-    loglevel= and vt.global_cursor_default= included, so that a later word
-    that overrides one shows."""
+    """The words of ARGS about a quiet start, which keeps the picture of
+    start-up on the screen (T217, D424): quiet, loglevel= and
+    vt.global_cursor_default=, in order and with any value, so that a later
+    word that overrides one shows. A product image has the three, the TEST
+    image none."""
     keys = ("quiet", "loglevel", "vt.global_cursor_default")
     return [a for a in args if a.split("=", 1)[0] in keys]
 
