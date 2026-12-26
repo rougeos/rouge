@@ -5,9 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-24T02:35Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T13:56Z
 ---
 
 ## Goal
@@ -34,6 +32,10 @@ I recommend yes: few people would miss it, and waiting for it would hold back al
 2. No, these apps wait until it works
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T11:31Z option 1: Yes, dragging out comes later
 
 ## Done when
 
@@ -70,3 +72,27 @@ Lean: 1
   - Read here: limit 2, downloaded programs, falls away. The design already gives such a program no X server, so nothing in it changes.
   - Not answered in words: limit 1, whether the first release may open these apps while nothing can be dragged out of them. It is not taken as a yes; the coordinator decides how to ask.
 - 2026-12-24T02:35Z asked: Older apps installed as apps (Krita, VLC and others) run sandboxed. May the first release open them although a file or a picture cannot be dragged out of them yet? Your answer settles downloaded programs: they do not run. This is the other half, about the older apps a person installs from the store. Copy and paste works with every app, and dragging a file into them will work too. Only dragging something out of them does nothing at first. You would save it and open it from Files. It can come in a later version. I recommend yes: few people would miss it, and waiting for it would hold back all of these apps. (1: Yes, dragging out comes later; 2: No, these apps wait until it works)
+- 2026-12-26T09:00Z The license question is answered (T888, D423, 2026-12-26): a patch to the X11 program we would ship, which is under the MPL 2.0, may be kept in this repository and pushed, with a notice in its folder in the same commit. Left before building: the owner's answer to the question here, and OS's T919.
+- 2026-12-26T11:31Z answered: option 1 (Yes, dragging out comes later)
+- 2026-12-26T11:31Z The owner's answer (2026-12-26T11:31Z), option 1: "Yes, dragging out comes later". Both answers this task waited for are now in, with the license's (D423).
+  - The design note has them: kit/t346-x11-note, ed030dc46. It is not on main yet.
+  - Read here: dragging a file into an X11 app belongs to the first release, as the question said it will work; dragging out of one comes in a later release.
+  - Next for Kit: the drag into an X11 app, a patch to xwayland-satellite. It waits for the coordinator's word. OS's half is T919, after T527's first stage.
+- 2026-12-26T11:46Z The coordinator's word: begin. First the project's own proposed change for drags (534) is read and tried under our compositor, before anything of ours is written.
+- 2026-12-26T11:48Z Change 534 of the satellite's own project is read. It brings one direction, a drag from a Wayland app into an X11 app, always as a copy; it is one commit on the project's main (390df8948), not merged.
+  - A hosted job builds it, as it is, to try it under our compositor.
+- 2026-12-26T12:03Z First trial of change 534 under our compositor (gh-51944192723, arm64, no graphics card, scales 1 and 2).
+  - Works: files and text from a Wayland app into a GTK 3 and a Qt 6 app on X11, each on its own server; 5000 files at once; Escape; a kind the app does not take; a source that never answers holds the app 2 s, then goes on.
+  - Refused: a text of 20 MB. As before the change: nothing goes out of an X11 app, and the app is told that its drag is over.
+  - Being looked at again: very quick drags, against a Wayland app as control, and scale 1.5, where the trial itself placed the windows wrongly.
+- 2026-12-26T12:03Z Dragging a file into an X11 app needs T1627 when the file comes from one of our own apps, Files included: they cannot start a drag that leaves their window yet. From other Wayland apps it works with change 534.
+- 2026-12-26T12:12Z The project's change 534 is enough for dragging into X11 apps in the first release; OS has been asked to take it as a patch.
+  - Commit 390df8948c63, MPL-2.0, not merged by its project. Tried on its own base; it also applies to 0.8.3 as released, but that is not built or run.
+  - Scales 1 and 1.5: 25 PASS, 0 FAIL each (hosted job gh-51944912162). Scale 2: 19 PASS, 1 FAIL in the first run (gh-51944192723), the FAIL being the quick-drag check, since corrected; scale 2 was not run again.
+  - Stays: 20 MB of text is refused while the source is told of a copy; a source that never answers gives an empty drop after about 2 s; nothing goes out of an X11 app; always a copy, never a move.
+  - Not tried: a graphics card, x86_64, a packaged X11 app and its right to open the path, toolkits other than GTK 3 and Qt 6.
+- 2026-12-26T12:13Z OS takes change 534 as a patch in its xwayland-satellite element (T919), on the release it pins, and builds and runs it there first.
+  - T919 also looks at whether a packaged X11 app may open the path it is given.
+- 2026-12-26T13:53Z blocked: Waits for OS's T919: the xwayland-satellite element with change 534, its socket and its service. The check of two X11 apps apart from each other, and the two outside readings, come on top of it.
+- 2026-12-26T13:56Z unblocked
+- 2026-12-26T13:56Z The coordinator's word: the check of two X11 apps apart from each other is written now, in a hosted job against the bridge started by hand. T919's service comes under it later, and the two outside readings after that.

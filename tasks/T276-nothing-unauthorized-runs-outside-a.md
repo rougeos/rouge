@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-24T05:03Z
+updated: 2026-12-26T12:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -20,18 +20,19 @@ First a measurement, then a proposal for the owner (Q170).
 
 ## Choice
 
-May one small file of ours be offered under the GPL as well as MIT?
+How should we keep downloaded programs from running?
 
-It is the rule that keeps downloaded programs from running outside a sandbox (your D413). It is about 190 lines, written by us, and runs inside the Linux kernel.
+You asked for other ways than a patch to the kernel. My question was badly put: none of these ways patches the kernel. We have now tried your two ideas and one more.
 
-The kernel only loads such a rule if the file declares a license it accepts. MIT alone is not on its list; "MIT or GPL, as you like" is.
+- Your first idea, folders that nothing can be started from: it works. Its price is that it also holds for apps: an app can no longer start a program it fetched itself. Steam works that way, and we expect the same of other game launchers and some editor add-ons. We have not tried those apps.
+- Your second idea, nobody may mark a file as a program: it does not stop a downloaded program, and it breaks installing apps and building software.
+- The rule we wrote: it works, and apps and dev environments go on as today. The unchanged kernel loads it at each start, as it loads the rules of a firewall. About 220 lines of ours then run inside the kernel. Linux takes such rules only if they are also under the GPL, so that one file would carry our license and the GPL.
 
-Nothing else changes: the file stays MIT, we take no GPL code in, and everything else of ours stays MIT only (your D122). Someone could also use this one file under the GPL's terms, which ask more of them than MIT does.
+Whichever you choose, the first version only writes down what it would have stopped. I come back to you before anything is refused.
 
-I recommend yes. The rule is written and is being reviewed; it is not pushed anywhere before your answer. For now it only writes down what it would refuse. I come back to you before it refuses anything.
-
-1. Yes, this one file under both (Recommended)
-2. No, MIT only: look for another way to enforce the rule
+1. The rule we wrote, with that one file under both licenses (Recommended)
+2. Folders that nothing can be started from, and apps may only run what was installed with them
+3. Try Steam and a few others with such folders first, then ask me again
 
 Lean: 1
 
@@ -87,3 +88,19 @@ Lean: 1
   - Not tried yet: x86_64, Nvidia's libraries, the stop at a real shut-down. The first and the last come with the full run, Nvidia with the test machine.
   - It waits for the owner's answer on the licence of the one rule file. Nothing is pushed before.
 - 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T11:47Z answered: Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.
+- 2026-12-26T11:48Z The owner's question, "Why do we need to patch the kernel to achieve this? Couldn't we just prevent any run permissions at the FS level in user folders or something? Or prevent our users from having permission to mark something as executable? Let's explore other avenues before we decide to patch the kernel.":
+  - The kernel is not patched. The rule is a small program that the unchanged kernel loads at start-up, as it loads a firewall's rules. The question about the license did not say so clearly.
+  - Run permissions off in the person's folders: tried on 2026-12-24. A downloaded program does not start. But Flatpak's apps do not start either, because they live in the person's folder, and an environment cannot run what it built in a project folder. A line typed at a terminal gets around it.
+  - What has changed since: the product has no terminal outside an environment (D400), and the system starts the environments itself (D420). Both make the file system's way better than it looked.
+  - No permission to mark a file as executable: not tried.
+  - So the ways without a rule in the kernel are explored now, as the owner asks: what each stops, what it breaks, and what would have to move. Then the owner gets the ways side by side.
+  - The written rule stays as it is, not pushed.
+- 2026-12-26T11:49Z Other ways, by trial, in the kept VM image: noexec (with the two things given back), a filter on marking files executable, Landlock, and the written rule for comparison. No image code, the branch stays as it is.
+- 2026-12-26T12:02Z The other ways are tried and the one-page comparison is written: build/t276/page-2.md.
+  - Running nothing from folders the person can write stops a downloaded program. It needs app files the person cannot write, and one special mount for an environment's project folder; both worked in a trial.
+  - Its cost: an app can no longer run what it downloaded itself.
+  - Forbidding the executable mark does not stop it and breaks installs and builds.
+  - Landlock does not stop it and Flatpak and environments do not start inside it.
+  - The test VM's disk is deleted; the branch is as it was, nothing pushed.
+- 2026-12-26T12:05Z asked: How should we keep downloaded programs from running? You asked for other ways than a patch to the kernel. My question was badly put: none of these ways patches the kernel. We have now tried your two ideas and one more. - Your first idea, folders that nothing can be started from: it works. Its price is that it also holds for apps: an app can no longer start a program it fetched itself. Steam works that way, and we expect the same of other game launchers and some editor add-ons. We have not tried those apps. - Your second idea, nobody may mark a file as a program: it does not stop a downloaded program, and it breaks installing apps and building software. - The rule we wrote: it works, and apps and dev environments go on as today. The unchanged kernel loads it at each start, as it loads the rules of a firewall. About 220 lines of ours then run inside the kernel. Linux takes such rules only if they are also under the GPL, so that one file would carry our license and the GPL. Whichever you choose, the first version only writes down what it would have stopped. I come back to you before anything is refused. (1: The rule we wrote, with that one file under both licenses (Recommended); 2: Folders that nothing can be started from, and apps may only run what was installed with them; 3: Try Steam and a few others with such folders first, then ask me again)

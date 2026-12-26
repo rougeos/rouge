@@ -228,16 +228,14 @@ async function run(): Promise<void> {
   say("begins", { counted: await counted() });
   const changes: number[] = [];
   const end = performance.now() + MEASURE_MS;
-  while (performance.now() < end) {
-    if (!isByItself) {
-      await pause(MEASURE_MS);
-    } else {
-      const shown = notifyOnNextCommit();
-      changes.push(performance.timeOrigin + performance.now());
-      app.tick();
-      await Promise.race([shown, pause(TOO_LATE_MS)]);
-      if (SCENE === "sidebar") await pause(SIDEBAR_MS);
-    }
+  // One pause and not a loop of them: a timer that fires a hair early made it two, and the run twice as long.
+  if (!isByItself) await pause(MEASURE_MS);
+  while (isByItself && performance.now() < end) {
+    const shown = notifyOnNextCommit();
+    changes.push(performance.timeOrigin + performance.now());
+    app.tick();
+    await Promise.race([shown, pause(TOO_LATE_MS)]);
+    if (SCENE === "sidebar") await pause(SIDEBAR_MS);
   }
   say("ends", { counted: await counted(), changes, report: await app.report() });
   // app_frame.mjs reads what the kernel says of this process while it is still there.

@@ -720,10 +720,14 @@ shares no build with the renderer.
   `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), and for
   the corners' whole curve (`corner_run`: 1.25 times the radius, and the line's outside it; with
   less, the painter's corner is squashed and the line stands off the window there, T622), in the
-  protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
-  yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. Either is clear where the window
+  protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). The active
+  window's is blurred so widely that a small box casts it too weak: its picture holds 60 points of
+  the window inside each corner and room for the blur's end past the reach (`SHADOW_INSIDE`,
+  `SHADOW_FADE`, T832; at scale 2, 509 pixels a side), or what fits above scale 2, and the curve
+  alone for a window under 120 points high or wide. Without a shadow piece (none yet, no painter,
+  one refused, or a radius and scale over the bound), a plain shadow made in code, 16 points deep,
+  with the design's line one point wide just outside the edge (T622), which is in the piece too: a
+  window is never left without one. Either is clear where the window
   covers the whole pixel, so that a see-through window does not show it: the one made in code
   (T1021), and the painter's, which is painted under the window too and is cleared as it is cut
   (T1048). The picture's corners are drawn pixel for pixel
@@ -1100,6 +1104,13 @@ shares no build with the renderer.
   for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
   starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
   privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
+  - **The whole speed while pictures follow each other** (T1591, `src/speed.rs`). Half puts the thread on a
+    fast core and leaves its clock to the kernel, which may run it lower than a moving picture wants. So a
+    picture drawn within 300 ms of the one before asks for the whole, and 300 ms with no picture gives it
+    back to half. A picture alone, such as a text cursor's blink, asks for nothing.
+  - One call each way for one movement, and one timer that is gone at rest. One thread draws all screens, so
+    there is one state. A kernel that refused at the start is not asked again. The control socket's `info`
+    tells it (`speed`).
 - **The thread that draws asks for short turns** (T1577, `src/session.rs`, `ask_for_short_turns`). With every
   processor busy, a thread that wakes waits for the kernel's next tick. The kernel lets it cut in on a running
   thread whose time slice is longer than its own, so it asks for a slice of 0.3 ms. That alone does little: the
@@ -1359,7 +1370,13 @@ shares no build with the renderer.
   against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
   `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
   own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
-  the feature `scanout-check`. The check's `test_click`, `test_key`, `test_motion`,
+  the feature `scanout-check`. With `ROUGE_COMPOSITOR_SCREENS=all` (off without it), every
+  connector with a monitor is a screen, side by side, the built-in panel first at the start, and
+  screens come and go with their monitors; the last one to go stays for apps, dark
+  ([docs/proposals/several-screens.md](docs/proposals/several-screens.md)); `test/screens-check.py`
+  checks it on virtual cards. It is a step of the workflow's `scanout` job (137 s with 162 checks,
+  2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
+  its line in the job's summary (`UNJUDGED`), not its color. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
@@ -2650,7 +2667,8 @@ band: the design's reach (59 points) accepted and drawn all the way; a reach ove
 refused by the painter, and the window has the shadow made in code all the same; and with no
 painter, that shadow, reaching no further than its own 16 points. The control socket's
 `test_shadow` (test input only) shows a window's shadow piece asked exactly as a frame asks it
-(`frames::shadow_key`), and says whether it is painted: kit's painter check
+(`frames::shadow_key`), and says whether it is painted and how far in from its sides the window's
+edge is, in pixels (`reach`): kit's painter check
 (`kit/packages/components/test/painter.py`) asks the real painter for every window shadow of the
 design's tokens that way.
 

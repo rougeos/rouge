@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:47Z
+updated: 2026-12-26T14:08Z
 ---
 
 ## Goal
@@ -194,3 +194,22 @@ A firmware update being written always holds a restart, whatever you choose here
   - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
   - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
   - main is merged into the branch, with that desktop. It is pushed once main's own images are built.
+- 2026-12-26T12:14Z Second reading's points: repaired in the worktree, not committed yet.
+  - 25 unit tests pass, and LV2's script gives all 40 lines as wanted in a container.
+  - "Begun" for a sign-out now waits until the service manager has taken the job, and the end is read from the unit's state, not from systemctl's words.
+  - Still running: the step with the firmware line 30 times on a busy machine (it was once asked too early, a fault of the test), and a wrong version that LV2 must catch.
+- 2026-12-26T12:40Z The last reading's two points are in the worktree: an answer counts only from a helper that ended well, and the tests read every reply from the socket, with its end.
+  - The unit tests' time limits were too tight for a machine under load (they run in the image's build): they now judge by the reply.
+  - Waiting for the shared build machine since about 04:14: load 30 to 99 on 9 processors, and the Mac's swap nearly full. Left to run: the whole suite, two broken versions, LV2's script once more. Then the commit.
+- 2026-12-26T13:15Z Unit tests: 25 of 25 pass on a machine that stood still for up to 14 seconds. A version that never writes the last reply fails 15 of them.
+  - LV2's script on the final code has not run yet: its container never came up on the overloaded build machine, held a heavy slot for 29 minutes and was stopped. Queued again; it now gives up after five minutes.
+- 2026-12-26T13:22Z Committed on base/leave, not pushed: 38167bea8, both readings' points repaired.
+  - 25 unit tests and the source checks pass, and each of the two new unit checks fails on a version without its repair.
+  - Open on this commit: LV2's script, whole, in a container. It is queued for a heavy slot.
+- 2026-12-26T13:30Z Pushed to base/leave: 38167bea8, read and accepted by the coordinator, and 333e5243a, which asks for LV2 alone. Run 51954580847.
+  - Nothing of this task runs on the build machine any more. After a green LV2 the branch rests until base/joint-1 is on main; then main comes in and the full run goes.
+- 2026-12-26T14:07Z LV2 on 333e5243a (run 51954580847) is red on one point; all 39 answers are as wanted.
+  - The last restart happened, but the service did not note it as taken: it can be stopped before the login service's answer reaches it, when no program delays the restart. The caller then hears nothing instead of "begun". Older than today's repairs; the earlier run had the luck of the order.
+  - Repaired on top: the service's stop waits 0.2 s. LV2 now shows which of the two came first. Pushed with LV2 alone.
+- 2026-12-26T14:08Z Correction: LV2 judges 42 lines of the calls, not 39, and all of them were as wanted. The repair is 7cfaa9905, its run 51958828285.
+- 2026-12-26T14:08Z The coordinator accepts the repair of 7cfaa9905 (the service waits 0.2 s when it is stopped, so that an answer on its way still arrives). What it covers is small: the restart happens either way, only the word "begun" could be lost.

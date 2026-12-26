@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-25T02:50Z
-blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T13:49Z
 parent: T1474
 ---
 
@@ -101,3 +100,10 @@ Measured by Apps in T1471.
 - 2026-12-25T02:01Z The two local commits (10ee75391) are read and accepted: the branch holds this task alone, and against main it changes the account service, its tests and spec 26 only.
   - The slower sign-in in the last run is explained by the runner. They are pushed once, with what the second outside reading brings.
 - 2026-12-25T02:50Z blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:29Z Both outside readings gone through, on base/j1-disk.
+  - The image's loop device has an open file description of its own, so a sync of the service cannot take a write error from the folder's flush.
+  - The test also writes data that compresses; spec 26 names the two limits of the promise.
+  - Comments and one log line where the readings asked.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
+- 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.

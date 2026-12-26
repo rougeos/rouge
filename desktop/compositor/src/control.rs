@@ -837,6 +837,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
                 "dmabuf": state.dmabuf_global.is_some(),
                 "uptime_ms": state.ms_since_start(),
+                // The core's speed asked for the thread that draws (speed.rs).
+                "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
                 "grabs": {
                     "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
                     "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
@@ -1415,14 +1417,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // shrink way the whole number composed at (T292).
             let scale = state.draw_scale(state.main_screen());
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
-            match crate::frames::shadow_key(radius, active, scale, appearance) {
+            // A large window's.
+            match crate::frames::shadow_key(radius, active, scale, appearance, u32::MAX) {
                 Some(key) => {
                     let side = key.width();
                     let pt = (side as f64 / scale).ceil() as i32;
-                    let painted = state.painter.current(&key).is_some();
+                    // How far in from the picture's sides the window's edge is, in pixels, as the painter said.
+                    let reach = state.painter.current(&key).map(|p| p.b);
                     state.painter.test_shown.retain(|(k, _)| *k != key);
                     state.painter_test_show(key, smithay::utils::Rectangle::new((x, y).into(), (pt, pt).into()));
-                    json!({"ok": true, "side": side, "painted": painted})
+                    json!({"ok": true, "side": side, "painted": reach.is_some(), "reach": reach})
                 }
                 None => json!({"ok": false, "error": "no shadow piece for this radius at this scale"}),
             }
@@ -1621,6 +1625,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],
+        "at": [state.output_rect(screen).loc.x, state.output_rect(screen).loc.y],
         "usable": [usable.loc.x, usable.loc.y, usable.size.w, usable.size.h],
         "default": d.map(|d| d.default),
         "why": d.map(|d| d.why.clone()),

@@ -5,9 +5,9 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:48Z
+updated: 2026-12-26T09:14Z
 waiting: the owner
-preview: canvas kit/t822-split-view: Split view: two panes; Split view: three panes; Split view: a narrow window; Split view: a line between the panes
+preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
 ---
 
 ## Goal
@@ -29,6 +29,16 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
   - 3. A double press on a divider does nothing today. I would have it hide the sidebar, as Return does
   - 4. The toolbar's button hides and shows the sidebar at once. I would have it slide
   - your turn: a yes to all four, or what to change
+- 2026-12-26T09:07Z owner: Yes, that works. But our multi-panel apps, will look more like the files app with multiple panels, not like the examples you built here. So let's sure I test on that instead.
+- 2026-12-26T09:07Z agent, state: seen
+- 2026-12-26T09:07Z agent, state: working on it: the split view on panels like the Files app's, with the four points built in
+- 2026-12-26T09:11Z agent, state: the panels are drawn: Files with a preview, Messages, Mail and a narrow window. I look at them in pictures first, a few minutes
+- 2026-12-26T09:14Z agent, iteration 2: the split view on panels, as in Files: the sidebar on the window's own background, and rounded panels beside it. Four windows: Files with a preview, Messages with a thread, Mail, and Files in a narrow window
+  - Drag the gap between two panels. There is no line: the pointer changes over the gap, and Tab puts the yellow outline in it
+  - Hide the sidebar with the toolbar's button, or with a double press on its edge: the panels slide over it, and back. A drag still hides it too
+  - The gap is 8 pt, the same as the window's margin around the panels. A hidden sidebar leaves no gap: the first panel moves to the margin
+  - Not built: a panel at the end with a width of its own. Today the last panel takes the room that is left, so when the window grows in Files, the preview grows and the list stays. I would build it, so that a preview or a thread can keep its width and the list or the conversation grows
+  - Waiting for: is the panels' look right, and do you want that last point?
 
 ## Done when
 
@@ -90,3 +100,17 @@ The widths are the app's to keep, in its database (D501), as with a table's colu
 - 2026-12-23T15:48Z preview: canvas kit/t822-split-view: Split view: two panes; Split view: three panes; Split view: a narrow window; Split view: a line between the panes
 - 2026-12-23T15:48Z The design round is open for the owner: four entries, and four points with what I would do for each. All four entries have been looked at, and the preview is set. The window itself has not been opened on the owner's Mac.
   - No check is written until the owner says the design is right.
+- 2026-12-26T09:07Z The owner answered iteration 1: "Yes, that works. But our multi-panel apps, will look more like the files app with multiple panels, not like the examples you built here. So let's sure I test on that instead."
+  - I read the yes as the four points as proposed: the widths, the divider's focus outline, a double press hides the sidebar, the toolbar's button slides it.
+  - The design is not declared right yet: they want to try it on panels that look like Files'. The next iteration is that.
+- 2026-12-26T09:08Z The kit coordinator (#10813) on the owner's remark: one layout for every app, the panel. The sidebar is on the window's material as in Files, and beside it are rounded content panels with the material between them; the divider is that gap, with no line.
+  - To show: Files with a second panel, Messages, Mail, and a narrow window. The thread says which gap is chosen, and whether a hidden panel leaves its gap.
+  - The four points are settled by the owner's yes; the panels' look is the new question. main is merged first.
+- 2026-12-26T09:11Z Panels are built (f98feda13), main merged: a pane can be a panel, the gap between two panels is the divider, a double press hides the sidebar, and hiding or showing it slides on the standard's Resize.
+  - Four new entries: Files with a preview, Messages with a thread, Mail, a narrow window. The earlier ones stay until the owner has seen these.
+  - A hosted trial and the entries' pictures run (gh-51926465027).
+- 2026-12-26T09:14Z preview: canvas kit/t822-split-view: Panels: Files with a preview; Panels: Messages with a thread; Panels: Mail; Panels: a narrow window
+- 2026-12-26T09:14Z Iteration 2 is posted, on f98feda13. The hosted trial passes (gh-51926465027, arm64, a real window): the gap between the panels is 8 pt and is the divider; the button and a double press slide, 32 different places on the way, always in one direction and with the panels together; nothing slides after a drag; two presses within one slide end as the last one says.
+  - The four entries are looked at in pictures, light and dark between them, and the focus outline in the gap.
+  - Not seen: the preview window on the owner's Mac. Not tried: pressing a divider while it slides, x86_64.
+  - Asked in the thread: a panel at the end with a width of its own.

@@ -5,7 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:34Z
+updated: 2026-12-26T11:41Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -22,6 +24,30 @@ What exists already:
 - T747: the system's own actions, such as a setting, through the same interface.
 
 What comes first is the part an app's author writes, because every app written before it exists would have to be changed later.
+
+## Choice
+
+Agents using your apps: are these five rules right?
+
+A first trial works: an agent in a closed container found what an app of ours offers, used it and read the answers. Apps that offer nothing, such as Firefox, worked too, by pressing their buttons by name. What an app's author writes can be built now. These rules are yours.
+
+a) Your app or a copy. For "add these three things to my list", an agent uses your own app, with your data, after you allowed that app. For testing or trying things out, it uses an empty copy on a screen of its own that you don't see.
+
+b) When you are asked. Once for each app: "May this agent use Notes? It can read everything in it and change it." Then again each time, before anything that can't be undone or that goes to someone else, such as sending a mail. Not for each small change.
+
+c) What an agent never gets. The lock screen, the system's own questions, passwords, terminals, windows hidden from screenshots, and any setting that would give it more rights.
+
+d) Apps that offer nothing, on your own screen. Allowed once you said yes to that app. The agent presses buttons by their name only, and never while you are typing there.
+
+e) What you see. A mark on the window and in the menu bar with the agent's name, one key that stops everything, and a list of what it did.
+
+One thing no rule can prevent: an agent that reads your mail and has the network can be tricked by a mail into sending things away. The question in b) would therefore also offer to cut its network.
+
+1. All five as written (Recommended)
+2. Agents only use their own empty copies at first, never my apps
+3. I answer point by point
+
+Lean: 1
 
 ## Done when
 
@@ -51,3 +77,13 @@ What comes first is the part an app's author writes, because every app written b
   - The same service also used four apps that declare nothing (GNOME's text editor, KWrite, Firefox, Chromium) by the names of their controls: 16 checks right.
   - Measured: an app with 40 commands is 3,770 tokens as 40 tools; the system's seven tools are 657, and one answer to a search about 700.
   - The virtual machine is stopped and removed. Next: the last reading, then the page.
+- 2026-12-26T11:39Z The page is written: what an app's author writes, the way to the agent, other makers' apps, the tools with measured sizes, seven questions for the owner with a recommendation each, what others do, and nine pieces of work in order.
+  - It is a proposal and waits for the coordinator's reading. Nothing is built in the product.
+  - Not known: menus, scrolling and long lists in other makers' apps, what the accessibility tree costs an app, and how a real agent program does with the seven tools.
+- 2026-12-26T11:40Z unchecked: One page: what an app declares, how it reaches the agent, what works for apps that declare nothing, and what each part costs; read by the desktop's and the apps' coordinators
+- 2026-12-26T11:40Z The proposal and its trial are read by the coordinator and are in the specs: specs/38-agents-use-apps.md.
+  - An app's author adds one table beside the shortcuts. For the Tasks app that is 20 new lines.
+  - An agent sees seven tools, whatever the number of apps. In the trial it found actions, ran them and read answers, from a closed container.
+  - Apps that declare nothing were used through what screen readers use: Text Editor, KWrite, Firefox and Chromium.
+  - The desktop's and the apps' coordinators read it next. The rules of permission go to the owner.
+- 2026-12-26T11:41Z asked: Agents using your apps: are these five rules right? A first trial works: an agent in a closed container found what an app of ours offers, used it and read the answers. Apps that offer nothing, such as Firefox, worked too, by pressing their buttons by name. What an app's author writes can be built now. These rules are yours. a) Your app or a copy. For "add these three things to my list", an agent uses your own app, with your data, after you allowed that app. For testing or trying things out, it uses an empty copy on a screen of its own that you don't see. b) When you are asked. Once for each app: "May this agent use Notes? It can read everything in it and change it." Then again each time, before anything that can't be undone or that goes to someone else, such as sending a mail. Not for each small change. c) What an agent never gets. The lock screen, the system's own questions, passwords, terminals, windows hidden from screenshots, and any setting that would give it more rights. d) Apps that offer nothing, on your own screen. Allowed once you said yes to that app. The agent presses buttons by their name only, and never while you are typing there. e) What you see. A mark on the window and in the menu bar with the agent's name, one key that stops everything, and a list of what it did. One thing no rule can prevent: an agent that reads your mail and has the network can be tricked by a mail into sending things away. The question in b) would therefore also offer to cut its network. (1: All five as written (Recommended); 2: Agents only use their own empty copies at first, never my apps; 3: I answer point by point)

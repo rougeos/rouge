@@ -28,6 +28,12 @@ The UI can cache **derived results**. A cache entry can be discarded and recreat
 
 For a file browser, the filesystem still owns file contents and directory entries. A SQLite index can be rebuilt from it. Likewise, a setting controlled by an OS service comes from that service. A live query over a local cache does not give the cache authority to change the underlying resource.
 
+## Requests that change files
+
+**Decided in [D529](../decisions/D529-files-transfer-requests.md) (T881).** In Files the UI writes a transfer request into SQLite. Commit the request before the engine starts it. A separate engine within Files takes responsibility for executing the request and recording progress, conflicts and the outcome. The collapsed view, the window for one transfer and the combined window all observe the same records.
+
+A request is different from a directory listing. The listing can be rebuilt from disk. An interrupted request records what the person wanted to do and where to look. If the destination appeared just before the engine stopped, the record can lag behind the filesystem. Report the uncertainty on reopening. Do not infer failure from a missing result.
+
 ## Reopening with work intact
 
 **Decided by the owner, 2026-12-21 ([D501](../decisions/D501-restoring-work-in-apps.md), T412).** Reopening should restore almost exactly what the person was doing. Drive meaningful working state from the database wherever possible. Derive a screen from the saved facts that explain why the user is there. Leave momentary interactions in memory.

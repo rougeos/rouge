@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:35Z
+updated: 2026-12-26T14:18Z
 parent: T274
 ---
 
@@ -42,3 +42,4 @@ Tried on the laptop with the kernel's own switch, off, on and off again: with it
 - 2026-12-26T09:58Z The Mac variant's own run 51918422029 is green too: its kernel has the changed default, and its command line has preempt=full. The branch is deleted.
   - One run of the variant from main is going (51930303631); its image is the one to read on the laptop.
 - 2026-12-26T11:35Z Main's own run with the new ARM kernel (51928339406) is green on both architectures. What is left is the laptop, read again with an image from main; that image is being built (51930303631).
+- 2026-12-26T14:18Z Item 3 is done: the Mac's coordinator read it on the laptop with an unchanged image from main (ac609ba48, run 51930303631), nothing set by hand. The drawing thread waits less than the target of 0.5 ms at the 99th percentile when idle, with every processor busy and during a build. The memory load could not be judged there, since that start has no disk of its own.

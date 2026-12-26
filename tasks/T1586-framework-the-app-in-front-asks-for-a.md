@@ -1,11 +1,11 @@
 ---
 id: T1586
 title: Framework: the app in front asks for a fast core while it draws
-status: in-progress
-owner: t1586-fast-core
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T08:02Z
+updated: 2026-12-26T12:35Z
 parent: T1566
 ---
 
@@ -27,10 +27,10 @@ It is measured first: what the request gives an app's slowest hundredth of frame
 
 ## Done when
 
-- [ ] What the request gives an app's frames is measured by turns, with and without, on a real machine with two kinds of cores
-- [ ] The app in front asks and an app behind does not, held by a check that reads the kernel's own values, also after the window in front changes
-- [ ] What the app's threads start (Node's pool, a program) does not have the request
-- [ ] Nothing changes for an app where the kernel refuses
+- [x] What the request gives an app's frames is measured by turns, with and without, on a real machine with two kinds of cores
+- [x] The app in front asks and an app behind does not, held by a check that reads the kernel's own values, also after the window in front changes
+- [x] What the app's threads start (Node's pool, a program) does not have the request
+- [x] Nothing changes for an app where the kernel refuses
 
 ## Log
 
@@ -46,3 +46,24 @@ It is measured first: what the request gives an app's slowest hundredth of frame
 - 2026-12-26T07:58Z Read on the second real machine too: there the gain is several times as large, and every scene comes inside an app's 4 ms. Without the request both threads stay on the small cores nearly all the time.
   - A fault of the bench was found on the way: its sum of a frame's work counted one step's parts twice. The direction of every result stands; the bench and the page are corrected with this task.
 - 2026-12-26T08:02Z t1586-fast-core: the rule is built and pushed (bd6ecef21): front.rs, turns.rs, behavior part fast-core; the bench's sum fixed in a commit of its own (f059e2dc2). Hosted job started for build, checks and six put-back faults.
+- 2026-12-26T09:25Z t1586-fast-core: built and checked. Head bde214ce9 (kit/t1586-fast-core), main merged in; kit crates, packages and CI files are as at the checked 05559354d.
+  - Hosted job gh-51927059474: the fast-core check 12 of 12, launcher-pools turns 6 of 6, typecheck and cli tests (87) pass.
+  - Planted faults seen red: never given back, asked by the app behind, slice lost, inherited, given back at once, taken away by a menu (gh-51924181463), a refused call that ends the app (gh-51927059474).
+  - Not run yet: the whole kit run, on the coordinator's word.
+- 2026-12-26T09:25Z Accepted, and in the next build's tree (bde214ce9, taken as one commit).
+  - The check passes 12 of 12 on the clean build (gh-51927059474), and each of its seven planted faults was seen caught (that job and gh-51924181463).
+  - Left for the build's own runs: x86_64 and macOS, where nothing may change.
+  - An idea for later: the launcher, which is a piece of the desktop and never asks, could ask while it is open.
+- 2026-12-26T09:25Z assigned: kit-coordinator
+- 2026-12-26T09:25Z checked: What the request gives an app's frames is measured by turns, with and without, on a real machine with two kinds of cores
+- 2026-12-26T09:25Z checked: The app in front asks and an app behind does not, held by a check that reads the kernel's own values, also after the window in front changes
+- 2026-12-26T09:25Z checked: What the app's threads start (Node's pool, a program) does not have the request
+- 2026-12-26T09:25Z checked: Nothing changes for an app where the kernel refuses
+- 2026-12-26T12:35Z done
+
+## Result
+
+On main in 115cbe6f1: the app whose window is in front asks for a fast core for its drawing and its JavaScript, and gives it back when it is not; main's runs 51943043124 (kit) and 51943045957 with 51945192492 (desktop) read job by job, and what was red in the kit run has its own tasks (T1633, T1640, T1641).
+- An app does nothing for it. It needs no privilege.
+- The gain differs from computer to computer: there is much on one of the two real machines that were tried, and little on the other.
+- Not measured yet: what it costs a laptop's battery.

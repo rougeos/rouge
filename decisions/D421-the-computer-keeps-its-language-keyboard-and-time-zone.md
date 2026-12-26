@@ -16,7 +16,7 @@ specs:
 
 The language, the keyboard and the time zone chosen when a computer is set up are kept by the computer itself, beside its name, its Wi-Fi networks and its Bluetooth devices. A person can have their own language and keyboard, and theirs win once that person is chosen on the sign-in screen. There is one time zone, the computer's.
 
-**Status:** decided on 2026-12-26 by the owner, answering task T863 with the first of two options, as recommended.
+**Status:** decided on 2026-12-26 by the owner, answering task T863 with the first of two options, as recommended. The computer's half is built (T863): the answers hold after a restart. The setup that asks them is not.
 
 ## Context
 

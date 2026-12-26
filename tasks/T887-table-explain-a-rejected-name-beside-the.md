@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-26T09:12Z
 waiting: the owner
 parent: T634
 preview: canvas kit/t887-edit-error: Table: why a name is refused
@@ -25,6 +25,13 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - It goes away as soon as you type, and it hides while its row is scrolled out of view.
   - To look at: a short reason, a longer one, and a translated one on the first row. To try, in the table at the bottom right: press Return, type Packing, press Return again.
   - Is this the right place and look for it?
+- 2026-12-26T09:11Z owner: Yes, this works. Though the red border + yellow outline design doesn't really work. Can we try red border + red ring?
+- 2026-12-26T09:11Z agent, state: seen
+- 2026-12-26T09:11Z agent, state: trying the red ring, a few minutes
+- 2026-12-26T09:11Z agent, iteration 2: A refused name now has a red border and a red ring.
+  - The row is in the accent here, as you settled it for tables today, so you see the ring as it will be. On a gray row it reads the same.
+  - It is in the open window already; if the window is closed, press Open Preview.
+  - Your turn: is this ring right? And should every other text field with a wrong value get the same red ring? Today they have the red border with the yellow one.
 
 ## Done when
 
@@ -60,3 +67,6 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - Looked at the pictures of both edges: with the fault the reason hangs over another row; as written it is gone with its row.
   - Not checked yet: a full hosted run, x86_64, macOS, a screen reader. The full run waits for the owner's word on the look (iteration 1).
 - 2026-12-23T16:54Z Main now has T871 in the same file (ae4703ecd). This branch still merges with it without a conflict; the merge and the full run come after the owner's word on iteration 1.
+- 2026-12-26T09:12Z The owner, 2026-12-26T09:11Z, on iteration 1: "Yes, this works. Though the red border + yellow outline design doesn't really work. Can we try red border + red ring?"
+  - So the place and the form of the reason are settled. The ring is red now, in 2fe65a267, with the class a text input already has as an option. Looked at in light and dark, on a gray row and on one in the accent.
+  - Asked in iteration 2: whether the ring is right, and whether every text field with a wrong value gets it.

@@ -1,6 +1,8 @@
 // How a selected row is drawn in a list, a table and a sidebar (T127), and a context by which a
 // screen (the canvas's comparisons) sets it for every list or every sidebar inside it, over each
-// component's own `look`. Nothing sets it by default, so each component keeps its own look.
+// component's own `look`. Nothing sets it by default, so each component keeps its own look:
+// `accent` for a list and a table, `fill` for a sidebar. (The owner, 2026-12-23: "Yes for accent.
+// But only when that panel has focus (it acts like the focus ring on other controls).")
 //
 // - `fill`: a neutral fill, focused or not.
 // - `accent`: the accent while the list has the focus, the neutral fill otherwise (AppKit's

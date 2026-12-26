@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T13:55Z
+updated: 2026-12-26T13:44Z
 parent: T090
 ---
 
@@ -32,3 +32,11 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
   - It comes after step 3 of T426, on the same connection to the login service.
   - What counts is: nobody is there, and nothing keeps the screen on. So a film never lets the computer sleep.
   - A compositor that hangs cannot take its word back. The proposal is the watchdog of its unit: it is ended and started again, and says in use. No second program. Settled when step 3 is on main.
+- 2026-12-26T13:44Z The form of the file, from the OS (T090, D430). It is one number and not two times, so the desktop never has to ask about the charger.
+  - /run/rouge/sleep/idle-after, one line: a whole number of seconds, or the word never. Everyone may read it. It is replaced as a whole.
+  - The number is how long without input until the session says idle. The login service's own two minutes are taken off already: 480 on battery, 1680 plugged in, as long as nothing else is set.
+  - When the charger is plugged in or pulled out, or the setting changes, the OS writes the new number. A change starts the wait again.
+  - never: the session does not say idle for want of input. After a wake it still says in use, and at once idle, so that the two minutes count (D430).
+  - No file, or something else in it: as never, with one line in the log.
+  - Test images say never.
+- 2026-12-26T13:44Z The base system's half is settled: a file says after how many seconds without input the desktop reports that nobody is there, or never. The desktop counts from the last input, or from the end of what kept the screen on. Built after the lock with the password is on main.

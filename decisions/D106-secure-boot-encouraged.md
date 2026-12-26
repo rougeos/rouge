@@ -6,7 +6,7 @@ date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D428]
 specs:
   - specs/21-boot-integrity.md
   - specs/08-base-build.md

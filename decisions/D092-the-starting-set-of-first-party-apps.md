@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D500, D502, D511]
+refined_by: [D500, D502, D511, D537, D544]
 specs:
   - specs/17-first-party-apps.md
 ---
@@ -90,6 +90,12 @@ Task Manager is a working title. The owner left the feature set open (Q503).
 - Q209: the single architecture shared by Mail/Calendar, Messages, Photos and Notes (libraries, adapters, sync), and how it relates to the reactive data model (`specs/10-reactive-data.md`).
 - Q210: what "agent transparent access" means for the passwords manager, and what guards it.
 - To confirm with the owner: the video player named as the inspiration, written "INAA" (the coordinator takes it to be IINA, the macOS video player, and has not confirmed it); and which other apps are released for other platforms besides the browser and Mail/Calendar.
+
+## Productivity suite added on 26 December 2026
+
+[D537](D537-productivity-suite.md) adds word processing, spreadsheets and presentations to the list on 26 December 2026. File formats remain open in Q536.
+
+[D544](D544-standalone-apps.md) names the browser Cosmos and identifies the first two standalone downloads.
 
 ## Links
 

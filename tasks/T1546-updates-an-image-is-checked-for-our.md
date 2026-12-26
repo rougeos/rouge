@@ -5,9 +5,8 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T03:26Z
-blocked: Waits for the second outside reading (T1487), for the joint branch, and for the owner's answer on the two lasting test keys.
-waiting: the owner
+updated: 2026-12-26T13:16Z
+blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 parent: T214
 ---
 
@@ -41,6 +40,10 @@ It is not urgent. The check lands after the outside reviews (T1487) in any case.
 3. Neither yet: only the test runs check it
 
 Lean: 1
+
+## Answer
+
+- 2026-12-26T11:45Z wrote: Why do we need different keys for the test PC, doesn't it pull from rouge-dev? Or is there a different path? And yes, we can make a set of 2 keys for rouge-dev and set them on Github.
 
 ## Done when
 
@@ -86,3 +89,13 @@ Lean: 1
   - For the publishing stage: the index and each architecture's own image are both signed, because a computer takes its image by its own digest.
   - Next: the second outside reading, then it lands after the joint branch.
 - 2026-12-26T03:26Z blocked: Waits for the second outside reading (T1487), for the joint branch, and for the owner's answer on the two lasting test keys.
+- 2026-12-26T11:45Z answered: Why do we need different keys for the test PC, doesn't it pull from rouge-dev? Or is there a different path? And yes, we can make a set of 2 keys for rouge-dev and set them on Github.
+- 2026-12-26T11:47Z The owner's question, "Why do we need different keys for the test PC, doesn't it pull from rouge-dev? Or is there a different path?": today there is a second path, and it is not needed.
+  - The test PC pulls rouge-lab, the name under which builds from work branches are tried on it before they reach main. A build of main has both names, and it is the same image.
+  - So the test PC follows rouge-dev from now on, like every other computer, and checks the same signature. rouge-lab stays for a build tried by hand before it is on main.
+  - One set of two keys, for rouge-dev, as the owner said.
+  - Done: the two test keys are made. The first is stored on GitHub, where only runs of main can read it. The second is the spare and is not on GitHub, because a spare kept beside the first would leak with it; the owner keeps it.
+  - Next, on base/image-policy: the public test image carries both public keys and asks for a signature, every published build is signed before the moving name points to it, and the test PC follows rouge-dev.
+- 2026-12-26T11:47Z blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
+- 2026-12-26T12:13Z Publishing part (one key scope, rouge-dev): written on base/image-policy, not pushed. Image element, sign and read-back in dev-publish and base.yml, lab disk and update.sh follow rouge-dev:latest. Waiting for the Mac's shared build lock to rehearse it against a local registry.
+- 2026-12-26T13:16Z Added: a refused update is now counted like any failed staging (the second reader's point), self-test 0 failed. The local signing rehearsal waits for a free build slot on the Mac, which is heavily loaded.

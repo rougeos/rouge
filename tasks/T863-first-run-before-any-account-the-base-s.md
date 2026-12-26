@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:25Z
+updated: 2026-12-26T13:38Z
 ---
 
 ## Goal
@@ -52,7 +52,7 @@ The building starts the same way for both answers.
 ## Done when
 
 - [ ] A page agreed with the apps and desktop coordinators: the steps, which come before the account and which after, and who draws them
-- [ ] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- [x] Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
 - [ ] The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - [ ] Language, keyboard and time zone that hold after a restart, for the computer and for each person
 
@@ -142,3 +142,16 @@ The building starts the same way for both answers.
 - 2026-12-26T10:25Z The second attempt of the red job in run 51929058946 is green, G7 with it, so every job of that run has passed once.
   - Why Tasks ended in the first attempt is still not known: seen once in three G7 runs on this branch, all with the twenty-third desktop.
   - The run to land on is the next one, with main merged. It is pushed once main's own images are built.
+- 2026-12-26T11:53Z Pushed (b9f75a64c, with main and its twenty-fifth desktop): the full run to land on is 51943733127.
+- 2026-12-26T13:15Z Run 51943733127: every job that has ended is green, but one still runs: integrity boot.
+  - It has stood in "Seal (sign) the images" since 12:56 UTC. The eight other parts of integrity needed 1.3 to 3.1 minutes for that step, and none of its tests has started.
+  - Its limit is 90 minutes, so by itself it ends at about 14:24 UTC. Asked the coordinator whether to end it and run that job again.
+- 2026-12-26T13:22Z The coordinator ends the hanging job and runs again what did not pass. The second attempt of 51943733127 is watched, one question every four minutes, with a word at once if the same step hangs again.
+- 2026-12-26T13:35Z The landing run is green: 51943733127 on b9f75a64c, second attempt. 43 jobs passed, 6 skipped, none failed.
+  - CA1, CA2 and CA3 pass, MS1 and MS2 too, G7 and G8 with the twenty-fifth desktop.
+  - Of the 83 integrity results 79 pass; the other 4 are of the kind that only records a number.
+  - The first attempt's one open job hung before its tests, while signing the images. The second needed 3.2 minutes for that step.
+- 2026-12-26T13:37Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing
+- 2026-12-26T13:37Z The first stage is landing on main: its full run is green (51943733127, 264 tests pass, none fail), and both outside readings were done on 2026-12-23.
+  - Next: the page with the steps, agreed with the apps and the desktop, and the one narrow way in which the setup creates the first account.
+- 2026-12-26T13:38Z checked: Where the answers from before the account are kept: each one in the place it belongs to, so that a restart in the middle asks only what is missing

@@ -5,8 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-25T10:33Z
-blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T13:38Z
 parent: T402
 ---
 
@@ -21,9 +20,9 @@ Only the TEST and development images carry it at first, as the other portal serv
 ## Done when
 
 - [ ] An app from Flathub that saves a sign-in through the portal still has it after a restart of the machine
-- [ ] Another app, and the same app of another person, get other bytes; no sandboxed app can read the file or call the service itself
-- [ ] Deleting an app with its data deletes the secret; restoring its folder brings it back
-- [ ] Both outside readings, and the decision record
+- [x] Another app, and the same app of another person, get other bytes; no sandboxed app can read the file or call the service itself
+- [x] Deleting an app with its data deletes the secret; restoring its folder brings it back
+- [x] Both outside readings, and the decision record
 
 ## Log
 
@@ -57,3 +56,13 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-25T10:33Z Its test is green on the image (51765940841), and I have read it: each sandboxed app gets a secret of its own through the portal, the same one after a kill, a restart of the service and a start of the computer; another app and another person get a different one; with nobody signed in nothing is written.
   - It lands after the second outside reading, which waits for the owner's answer in T1487. After that, a real app is tried by hand on the test PC.
 - 2026-12-25T10:33Z blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:04Z The repairs from the first of the two late readings are committed (8860b87a6) and read by the OS coordinator: nothing an app hands over can hold the service up, a damaged secret has its own line in the journal, and a secret is on the disk before any app gets it.
+  - An extra trial that was asked for beside them is left out; the repair does not need it.
+  - Left: Codex's reading, then a full run and the landing.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z Both readings are done and their points repaired. The full run to land on is 51947220017: nothing red so far. The decision record (D418) is written.
+- 2026-12-26T13:38Z It lands on main: full run 51947220017 green (262 tests pass, none fail), both outside readings repaired, the record is D418.
+  - Left for this task: a real app from the big catalogue, tried by hand on the test PC with an image from main.
+- 2026-12-26T13:38Z checked: Another app, and the same app of another person, get other bytes; no sandboxed app can read the file or call the service itself
+- 2026-12-26T13:38Z checked: Deleting an app with its data deletes the secret; restoring its folder brings it back
+- 2026-12-26T13:38Z checked: Both outside readings, and the decision record

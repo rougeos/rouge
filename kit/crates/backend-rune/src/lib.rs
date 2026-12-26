@@ -35,6 +35,7 @@ mod draggable;
 mod drawers;
 mod first_content;
 mod first_rows;
+mod front;
 mod group_focus;
 mod group_press;
 mod caret;

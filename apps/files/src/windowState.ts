@@ -99,7 +99,21 @@ export class FilesWindows {
           ALTER TABLE open_windows ADD COLUMN window_height REAL;
           PRAGMA user_version = 4;
         `);
-      } else if (version !== 4) {
+      }
+      if (version === 0 || version === 1 || version === 2 || version === 3 || version === 4) {
+        db.raw.exec(`
+          CREATE TABLE transfer_requests (
+            id TEXT PRIMARY KEY,
+            session TEXT NOT NULL,
+            batch TEXT NOT NULL,
+            request TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'answered')),
+            progress TEXT,
+            result TEXT
+          ) STRICT;
+          PRAGMA user_version = 5;
+        `);
+      } else if (version !== 5) {
         throw new Error("Unsupported Files database version");
       }
     });
@@ -109,7 +123,7 @@ export class FilesWindows {
   // have upgraded this database since this connection opened it.
   private write(sql: string, values: (string | number | null)[]) {
     return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 4) {
+      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 5) {
         throw new Error("Unsupported Files database version");
       }
       return this.db.run(sql, values, TABLES);
