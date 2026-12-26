@@ -126,7 +126,9 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 
 [Update Now](../decisions/D540-store-update-now.md) (T1338) lets someone update while using the computer. Start automatically only when the machine is idle or the affected apps are unused. Ask before proceeding if any apps must close, identifying them first. Staging a version for the next launch does not itself require closing the app. Show the progress of an existing job without starting another installation. The precise idle timing remains open (Q165).
 
-The system can turn its automatic update into a manual one with the same job ID. `UpdateAll` takes no ID. The displayed group may finish before the request arrives. Recheck the group at the press and compare the returned ID before offering Cancel. A different job is a separate update. Offer to restart an open app when the installed list reports `restart` for that app.
+The system can turn its automatic update into a manual one with the same job ID. `UpdateAll` takes no ID. The displayed group may finish before the request arrives. Recheck the group at the press and compare the returned ID before offering Cancel. A different job is a separate update. Offer to restart an open app when the current installed list reports `restart` for that app.
+
+An app can close while its Store page stays open (T1652). Use the [open build mark](../os/docs/apps-service.md) from the service to refresh the local list. A job remembers what was running when it finished. Only the current list can say whether the old version is still open. If the service cannot tell, omit the restart advice and any claim that the app is up to date. A failed read leaves the prior information marked as stale.
 
 ## Storage in Settings
 

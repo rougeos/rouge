@@ -29,7 +29,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1418 an app reopened its data after reinstalling from the same source. While the app was absent the installed list was empty. Files and Settings need the retained data record from OS T770.
    - T1430 compares Settings’ app storage report with the uninstall and reinstall observations, including incomplete inventories.
    - T1443 confirmed that an update can leave the old build open. Check the current installed list to see whether the old build has exited.
-   - The Store page rereads installed versions on return (T1375). For an exit while the page stays open (T1445), OS T1448 needs to tell Store when a new reading will reflect the change.
+   - The Store page rereads installed versions on return (T1375). T1652 covers an exit while the page stays open (T1445). Follow the open builds reported by OS T1448 through Kit T1527. A missing reading cannot confirm that an app closed.
 3. **Make file operations recoverable.** T1405 reproduced a false move confirmation after a second window moved the containing folder. Check the progress controls and competing operations below before exposing them in the browser.
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
