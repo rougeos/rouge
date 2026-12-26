@@ -89,6 +89,9 @@ CASES = [
     ("tab-is-told", ["- a", "<Return>", "b", "<Tab>"], "- a\n  - b"),
     ("tab-in-the-text", ["a", "<Tab>", "b"], "a\tb"),
     ("in-the-middle-of-a-list", ["- a", "<Return>", "c", "<Up>", "<End>", "<Return>", "b"], "- a\n- b\n- c"),
+    ("numbers-count-again", ["1. a", "<Return>", "c", "<Up>", "<End>", "<Return>", "b"], "1. a\n2. b\n3. c"),
+    ("before-words", ["milk", "<Home>", "- "], "- milk"),
+    ("backspace-before-words", ["- milk", "<Home>", "<BackSpace>"], "milk"),
 ]
 
 

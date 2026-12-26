@@ -9,7 +9,7 @@
   "counts": {
     "events": 45,
     "examples": 110,
-    "fields": 296,
+    "fields": 297,
     "kinds": 13,
     "listen": 20,
     "operations": 20,
@@ -320,6 +320,7 @@
       "inactive": "bool",
       "index": "u64 or null",
       "initial_selection": "as props::InitialSelection or null",
+      "inserts_tab": "bool",
       "invalid": "bool",
       "is_window_content": "bool",
       "is_window_material": "bool",
