@@ -47,7 +47,7 @@ export { CommandMenu, type CommandMenuProps } from "./commandMenu.tsx";
 export { CommandContextMenu, type CommandContextMenuProps } from "./commandContextMenu.tsx";
 export { CommandMenuBar, type CommandMenuBarProps } from "./commandMenuBar.tsx";
 export { Popover, type PopoverProps } from "./popover.tsx";
-export { Dialog, type DialogProps } from "./dialog.tsx";
+export { Dialog, type DialogAlternate, type DialogProps } from "./dialog.tsx";
 export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.tsx";
 export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
