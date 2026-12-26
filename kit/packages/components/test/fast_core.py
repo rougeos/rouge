@@ -7,7 +7,9 @@ Its two threads that make a frame, the drawing one and the JavaScript one, are t
 
 - `.front`: the app whose window is in front has it on those two threads and no other; `.behind`: one
   that opened behind has it on none.
-- `.switch`: brought forward one after the other, ten times: each time it goes with the front, and comes
+- `.covered`: an app opened by a press over the one in front, which it covers whole: the covered one gives it
+  back, though it draws no frame; `.uncovered`: as the other ends, it asks again.
+- `.switch`: pressed one after the other, ten times: each time it goes with the front, and comes
   back with it. `.kept`: after those ten changes both apps have their slice and their nice value still.
 - `.program`: a program and a thread that the app's thread starts then have neither the least speed nor
   the slice.
@@ -34,7 +36,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import find  # noqa: E402
-from painter import COMPOSITOR, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from several_windows import KEPT, Ours, Several  # noqa: E402
 
 SPEED, SLICE_NS = 1024, 500_000
@@ -109,7 +111,30 @@ def settles(*want):
 
 
 def seen(*apps):
-    return {f"app {i}": {"two": sorted(making(s)), "asking": sorted(asking(s)), "calls": calls(s), "all": threads(s)} for i, s in enumerate(apps)}
+    return {f"app {i}": {"calls": calls(s), "two": sorted(making(s)), "asking": sorted(asking(s))} for i, s in enumerate(apps)}
+
+
+def press(s, id, others):
+    """The person brings a window forward: a press on a part of it where the app has no control, which no
+    other window covers (the first click, D213). The compositor's `test_focus` would move the keyboard
+    only, and leave which window is the active one as it was."""
+    w = s.window(id)
+    x, y = w["x"] + 20, w["y"] + w["size"][1] - 12
+    for o in others:
+        ox, oy = o["x"], o["y"]
+        if ox <= x <= ox + o["size"][0] and oy <= y <= oy + o["size"][1]:
+            raise RuntimeError(f"({x}, {y}) is under another window: {o}")
+    s.side.click(x, y)
+    if not wait_for(lambda: (s.window(id) or {}).get("focused"), 3, 0.02):
+        raise RuntimeError(f"the press did not bring {id} forward: {s.windows()}")
+
+
+def place(s, id, x, y):
+    """A window dragged by its title bar to (x, y)."""
+    w = s.window(id)
+    s.side.drag(w["x"] + 100, w["y"] + 12, (x - w["x"], y - w["y"]))
+    if not wait_for(lambda: (s.window(id)["x"], s.window(id)["y"]) == (x, y), 3, 0.02):
+        raise RuntimeError(f"{id} is not at ({x}, {y}): {s.window(id)}")
 
 
 def judge(name, ok, detail):
@@ -124,7 +149,7 @@ def calls(s):
 def menu_of(s):
     is_open = lambda: find(s.tree("a"), "menu-menu") is not None
     s.click("a", "menu")
-    opened = wait_for(is_open, 3, 0.05)
+    opened = wait_for(is_open, 3, 0.05) and any(what == "get_popup" for _, _, what, _ in s.asked())
     time.sleep(QUIET_S)
     held = has_it(s)
     s.side.key("Escape")
@@ -133,20 +158,35 @@ def menu_of(s):
 
 
 def run(work, side):
-    a = Several(work, side, "front", ids="a")
+    # Its menus in a surface of their own, which takes the keyboard from the window.
+    a = Several(work, side, "front", ids="a", env={"KIT_OVERLAY_SURFACES": "1"})
     b = None
     try:
         judge("front", settles((a, True)), seen(a))
+        token = ask(side.ctl, {"cmd": "test_token"})["token"]
+        b = Several(work, side, "over", kit={**KEPT, "id": "com.rougeos.test.SeveralOver"}, ids="b", n=3, env={"XDG_ACTIVATION_TOKEN": token})
+        wait_for(lambda: b.window("b"), 5, 0.02)
+        under, over = a.window("a"), b.window("b")
+        is_covered = over["focused"] and over["x"] <= under["x"] and over["y"] <= under["y"] and all(over[k] + over["size"][i] >= under[k] + under["size"][i] for i, k in enumerate("xy"))
+        judge("covered", is_covered and settles((b, True), (a, False)), {"covered": is_covered, "windows": [under, over], **seen(a, b)})
+        b.stop()
+        b = None
+        judge("uncovered", wait_for(lambda: (a.window("a") or {}).get("focused"), 3, 0.02) and settles((a, True)), seen(a))
         b = Several(work, side, "behind", kit={**KEPT, "id": "com.rougeos.test.SeveralBehind"}, ids="b", n=1)
         wait_for(lambda: b.window("b"), 5, 0.02)
         nice = {s: {n for _, _, n in threads(s).values()} for s in (a, b)}
         was_behind = not b.window("b")["focused"]
         judge("behind", was_behind and settles((a, True), (b, False)), {"opened behind": was_behind, **seen(a, b)})
 
+        # Apart: each has a part that the other does not cover.
+        place(b, "b", 470, 60)
+        place(a, "a", 20, 60)
+        press(a, "a", [b.window("b")])
+        settles((a, True), (b, False))
         wrong = []
         for i in range(10):
-            front, behind, id = (b, a, "b") if i % 2 == 0 else (a, b, "a")
-            front.focus(id)
+            front, behind, id, other = (b, a, "b", "a") if i % 2 == 0 else (a, b, "a", "b")
+            press(front, id, [behind.window(other)])
             if not settles((front, True), (behind, False)):
                 wrong.append({"change": i, **seen(a, b)})
                 break
@@ -154,7 +194,7 @@ def run(work, side):
         kept = {i: [threads(s)[t][1:] for t in making(s)] for i, s in enumerate((a, b))}
         judge("kept", all(len(kept[i]) == 2 and {n for _, n in kept[i]} <= nice[s] for i, s in enumerate((a, b))), {"slice and nice of the two": kept, "nice at the start": [sorted(v) for v in nice.values()]})
 
-        a.focus("a")
+        press(a, "a", [b.window("b")])
         settles((a, True))
         before = set(threads(a))
         program = a.cmd("spawn")["pid"]
@@ -174,19 +214,25 @@ def run(work, side):
 
         a.cmd("set", ids=["a", "c"])
         wait_for(lambda: a.window("c"), 5, 0.02)
-        a.focus("a")
-        settles((a, True))
+        place(a, "c", 20, 370)
+        others = lambda id: [s.window(i) for s, i in ((a, "a"), (a, "c"), (b, "b")) if i != id]
+        press(a, "a", others("a"))
+        settles((a, True), (b, False))
         made = len(calls(a))
         for id in "cacaca":
-            a.focus(id)
+            press(a, id, others(id))
         judge("own-windows", settles((a, True), (b, False)) and calls(a)[made:] == [], {"calls": calls(a)[made:], **seen(a, b)})
-        a.focus("c")
+        # `c` over `a` in the stack: the one that is in front once `c` is gone.
+        press(a, "c", others("c"))
         settles((a, True))
         made = len(calls(a))
         a.cmd("set", ids=["a"])
         wait_for(lambda: not a.window("c"), 5, 0.02)
         focused = wait_for(lambda: (a.window("a") or {}).get("focused"), 3, 0.02)
-        judge("own-window-closes", focused and settles((a, True), (b, False)) and calls(a)[made:] == [], {"the other one in front": bool(focused), "calls": calls(a)[made:], **seen(a)})
+        # The compositor says who is in front once the closed one is gone, so it may be given back for that
+        # moment and asked again.
+        judge("own-window-closes", focused and settles((a, True), (b, False)) and calls(a)[made:] in ([], [False, True]),
+              {"the other one in front": bool(focused), "calls": calls(a)[made:], **seen(a)})
 
         a.cmd("set", ids=[])
         wait_for(lambda: not a.window("a"), 5, 0.02)
