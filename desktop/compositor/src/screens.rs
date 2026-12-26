@@ -18,7 +18,7 @@ use smithay::{
         calloop::RegistrationToken,
         wayland_server::{backend::ObjectId, protocol::wl_surface::WlSurface},
     },
-    utils::{Logical, Monotonic, Rectangle, Time},
+    utils::{Logical, Monotonic, Point, Rectangle, Time},
 };
 
 use crate::{
@@ -37,7 +37,7 @@ impl ScreenId {
 /// What is kept once for each screen.
 pub struct ScreenState {
     /// The library's output for it: its mode, its scale, its place among the others and its layer
-    /// surfaces. (`Comp::output` is the same one, for the readers not yet told a screen.)
+    /// surfaces.
     pub output: Output,
     pub frames: FrameLog,
     /// Something changed on screen since the last frame.
@@ -82,6 +82,10 @@ pub struct ScreenState {
     pub redrawn: crate::damage::Shares,
     /// The grips' tints over its windows, while they are shown (grips_show.rs).
     pub grip_tints: crate::grips_show::Tints,
+    /// How each window was cut in its last frame, by the window's number (frames.rs).
+    pub round_shown: HashMap<u64, crate::frames::Cut>,
+    /// The painter's pieces its last frame wanted (painter.rs).
+    pub wanted: Vec<crate::painter::Key>,
 }
 
 impl ScreenState {
@@ -108,6 +112,8 @@ impl ScreenState {
             cursor_arrow: crate::cursor::arrow(scale),
             redrawn: Default::default(),
             grip_tints: Default::default(),
+            round_shown: HashMap::new(),
+            wanted: Vec::new(),
         }
     }
 }
@@ -156,6 +162,11 @@ impl Comp {
 
     /// The screen any surface is on: a window's, a layer surface's, a popup's of either.
     pub fn surface_screen(&self, _surface: &WlSurface) -> ScreenId {
+        ScreenId::ONLY
+    }
+
+    /// The screen a point of the plane lies on.
+    pub fn screen_at(&self, _point: Point<f64, Logical>) -> ScreenId {
         ScreenId::ONLY
     }
 

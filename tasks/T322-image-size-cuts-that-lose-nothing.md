@@ -5,7 +5,7 @@ status: in-progress
 owner: t322-smaller
 area: os
 created: 2026-12-21
-updated: 2026-12-26T00:24Z
+updated: 2026-12-26T01:01Z
 blocked: base/smaller is ready: waiting for the coordinator's word to push it
 ---
 
@@ -61,3 +61,4 @@ Needs the owner's word, not asked yet (not urgent: 2.2 GB for the installer 'isn
 - 2026-12-26T00:24Z Read and accepted: eleven cuts, a check that keeps them out, the disk service started only when a program asks, and freed blocks no longer shipped in the release disk. It joins the next landing with T1570 and T274's script; one full run for all.
   - The images are expected at about 1,105 MB (x86_64), 1,418 MB (aarch64) and 1,198 MB (Nvidia); the run says the real sizes.
   - A newer compression for downloads was measured: 17 % less to download at a push time near today's. It is a task of its own, T1571.
+- 2026-12-26T01:01Z In the full run of base/next-1226, together with the desktop's twentieth build (T1572), T1570, T322 and T274's script.

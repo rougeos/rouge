@@ -432,8 +432,8 @@ pub struct Painter {
     pub ask_timeout: Duration,
     /// The store's bound in bytes (`STORE_MAX`; the check lowers it).
     pub store_max: usize,
-    /// The pieces shown at the last frame, and the ones being gathered for
-    /// the next.
+    /// The pieces shown at the last frame of any screen, and the ones being gathered for
+    /// the next of one.
     wanted: Vec<Key>,
     seen: Vec<Key>,
     /// The pieces wanted, the one that has been for longest first: the
@@ -725,9 +725,18 @@ impl Comp {
         painter.test_shown = shown;
         self.frames_prepare(screen, scale);
         self.grips_show_prepare(screen, scale);
+        // What every screen's last frame wanted is wanted still: a pass prepares one screen's.
         let p = &mut self.painter;
-        if p.seen != p.wanted {
-            p.wanted = std::mem::take(&mut p.seen);
+        if p.seen != self.screens[screen].wanted {
+            std::mem::swap(&mut self.screens[screen].wanted, &mut p.seen);
+            p.wanted.clear();
+            for s in self.screens.ids() {
+                for k in &self.screens[s].wanted {
+                    if !p.wanted.contains(k) {
+                        p.wanted.push(k.clone());
+                    }
+                }
+            }
             requeue(&mut p.queue, &p.wanted);
             self.painter_maybe_switch();
             self.painter_pump();

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1563-live-blur
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:42Z
+updated: 2026-12-26T02:18Z
 parent: T530
 ---
 
@@ -66,3 +66,27 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
 - 2026-12-26T00:37Z On main in 970847e58: what a frame costs the card, step by step, with every blur made again if asked, and a trial that anybody can run (`desktop/compositor/test/blur-trial.py`); kit run 51867236382 and desktop run 51867239540, read job by job.
   - At work: the first cut, the material's own draw taking the blur's first level.
 - 2026-12-26T00:42Z The first cut's comparison is accepted on the bare blur, within 3 of 255; the run under both window tints is gh-51871253244.
+- 2026-12-26T01:00Z Cut 1 done at f81b4d0ae (gh-51871253244): under the light and dark tints at scales 1, 1.5 and 2 at most 1 of 255 between old and new; bare at most 3; both faults seen red; 149 passed, 367 unit tests, clippy.
+  - Next: cut 6 (what the blur asks of the driver at each call), then cut 2 (the doublings stop at level 2).
+- 2026-12-26T01:15Z The slow-pass trace is in (eaf5d43dd): card_times slow and calls, blur-trial.py --slow. Checked on a hosted runner (gh-51874914595): 88 passed, 367 unit tests, both faults seen red; the blur comparison takes 98 s.
+  - Packs for two architectures building: gh-51876189479, gh-51876195713.
+- 2026-12-26T01:18Z Cut 1 (eaf5d43dd) is in the next joint tree, kit/joint-v cba9d219f, whose whole runs are going: 51876350870 (kit) and 51876353856 (desktop).
+  - The slow pass that was to be traced next was seen only in readings that are now thrown away (T1566). The trace stays as a tool. Cut 6, fewer calls to the driver, goes first.
+- 2026-12-26T01:19Z Slow-pass packs for both architectures built from eaf5d43dd and sent to kit-coordinator (gh-51876189479, gh-51876195713).
+  - The night's readings from the test machine are void, by kit-coordinator: not chasing the slow pass further until a new reading shows it.
+  - Cut 6 is in at e34235628, being verified and counted (gh-51876626601).
+- 2026-12-26T01:38Z Cut 6 verified on a hosted runner (gh-51876996873, head 08df1f2b5): 682 passed, 0 failed; the same pixels kept as asked each time; 367 unit tests; clippy; the fault (sampling not set) seen red.
+  - The driver calls are being counted from a trace (gh-51878634818).
+- 2026-12-26T01:42Z Cut 6 counted from a trace (gh-51878634818, software driver): 243 calls of the graphics library a blur asked each time, 165 kept.
+  - The commit sits on the new base as cf2e65f2a on kit/t1563-calls; its check there is gh-51878684272.
+- 2026-12-26T01:50Z Cut 6 ready at cf2e65f2a (kit/t1563-calls): gh-51878684272 682 passed, 0 failed. Sent to kit-coordinator. Next: cut 2.
+- 2026-12-26T01:51Z Cut 6 accepted by kit-coordinator. Cut 2 (the doublings stop at level 2) is in behind a switch that is off (ecafbf9b8, kit/t1563-calls); pictures against the approved look coming from gh-51880058688.
+- 2026-12-26T02:06Z Cut 2 pictured against the approved look (gh-51880898243): at most 5 of 255 bare (stripes), 1 under the tints; no difference seen on the sheets. Steps a blur 10 to 9 at scale 1. Behind a switch that is off (ecafbf9b8); waiting for kit-coordinator's choice.
+- 2026-12-26T02:08Z kit-coordinator looked at the three sheets and took cut 2 as the default: bare stripes at most 5 of 255, other bare 4, middle 0.65; tints stay at 2 and 0.5.
+  - Small materials and the faults are running on the squashed commit 639b6402f (kit/t1563-two), gh-51881821402. The switch that asked the driver each time is removed: two switches remain.
+- 2026-12-26T02:13Z The next cut, one step fewer on the way up, is accepted after a look at its three sheets (scales 1, 1.5 and 2): no difference to sight from the approved look.
+  - Measured (job 51880898243): at most 5 of 255 on bare stripes, 4 on bare noise, 3 or less on the rest; 1 of 255 under both tints. A picture that moves changes per step as before.
+  - By count, for a material of 2560x1600: 17.7 to 9.5 million pixels read, 10 steps to 9 at scale 1.
+  - Still to show before it is taken: small materials (a strip 24 points high, a box of 60x40), and its faults seen red.
+- 2026-12-26T02:18Z The first cut is on main in 0098d4d75: the material's own draw takes the blur's first level, so a blur reads about a third of the pixels it read before, by count, and looks the same; kit run 51878237684 and desktop run 51878240395, read job by job.
+  - Accepted for the next build: a third fewer calls to the driver at each blur, with the same picture. At work: one step fewer on the way up.

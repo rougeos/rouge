@@ -5,7 +5,7 @@ status: in-progress
 owner: t1567-base-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:39Z
+updated: 2026-12-26T02:18Z
 parent: T1566
 ---
 
@@ -70,3 +70,15 @@ First the reading and the list, no change to what is drawn.
   - Still to come: the whole desktop run on its last head, the system area's reading of the workflow, and both outside readers. It stays off until then.
 - 2026-12-26T00:38Z First desktop run 51870097538 (a748b512b6): the four arm64 parts, portal and touchpad green, scanout red (repaired since). Whole run 51872047687 started on 3668ae09b. os-coordinator asked to read the new job (message 10508).
 - 2026-12-26T00:39Z os-coordinator read the scanout job at 3668ae09b and finds it fine for main (message 10509); it did not judge scanout.rs. Its condition: the feature scanout-check is never a default nor turned on by another feature; ask again if the job ever needs a secret, a write token, a cache or a privileged container.
+- 2026-12-26T00:45Z scanout job green on the real workflow (33 PASS, 0 FAIL, run 51872047687, parts still running). Coordinator accepted the branch with fixes (10510): done in d1816b493 with kit/joint-v merged; building (gh-51872834143). The switch stays off until T1573 is on main.
+- 2026-12-26T00:56Z Run 51872047687 green (arm64 parts 1596, 1588, 1814, 1622 PASS, 0 FAIL; scanout 33/0). Whole run on the merged head d1816b493 started: 51874001883.
+- 2026-12-26T01:00Z The merged head d1816b493 is read whole, and by one outside reader. Its points are judged and with the agent: the way is to be open only for the window that was told of it and is in front at that moment, a window refused once is composed from then on, and the check refuses for real. It stays off.
+- 2026-12-26T01:07Z Points of an outside reading, taken (4c1dd8708 and a page line): the app's way open for one window alone, a refused window composed for life, the check's refusal hands nothing over, no zero-copy told. Check in the box gh-51874682309: 40 PASS, 0 FAIL, both faults seen red. Waiting for run 51874001883 to end before the whole run on the new head.
+- 2026-12-26T01:13Z 51874001883 green (parts 6620 PASS, 0 FAIL; scanout 33/0). Whole run on the new head e7cc70ea1 started: 51875964419; coordinator told.
+- 2026-12-26T01:15Z Accepted at e7cc70ea1 and in the next joint tree (kit/joint-v), switched off.
+  - Desktop run 51874001883: 6,620 checks and 0 failed on arm64, and 34 of 34 on the virtual card. The new head's own check: 40 of 40 (gh-51874682309), both faults seen.
+  - One check was never seen red: that the app is told nothing when the advice is made anew. It stays as a guard.
+  - It is switched on only after T1573 is on main, a second reading of the code, and a try on a real card.
+- 2026-12-26T01:32Z 51875964419 on e7cc70ea1: compositor parts 6620 PASS, 0 FAIL, scanout 40/0; portal(arm64) red on two file-dialog checks in code this branch does not touch (not rerun, cause not proven). Coordinator told. Branch accepted at e7cc70ea1; nothing more from me.
+- 2026-12-26T02:18Z On main in 8a510373f, switched off: an app over the whole screen shown from its own picture, with its own job in the desktop's run on a virtual card; kit run 51878237684 and desktop run 51878240395, read job by job.
+  - It is switched on only after T1573, the second outside reading and a try on a real card.

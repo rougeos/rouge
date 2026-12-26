@@ -2,10 +2,10 @@
 id: T1550
 title: Menus in a surface of their own: press, hold, let go over an item
 status: in-progress
-owner: t1550-held-press
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T00:07Z
+updated: 2026-12-26T01:15Z
 parent: T535
 ---
 
@@ -20,10 +20,10 @@ It matters now, because the menus of the menu bar always open in a surface of th
 ## Done when
 
 - [x] Shown first, on main: what a held press does today with a menu of the menu bar and with a window's menu in a surface of its own
-- [ ] A press on the trigger, held, moved to an item and let go there chooses it; the rows light on the way, a submenu opens, and letting go outside closes the menu and chooses nothing: with a menu of the bar, with a window's menu and with a select's list
-- [ ] In the menu bar, moving to another title with the button held opens its menu in place of the first
-- [ ] A quick click still opens the menu and leaves it open, and no window gets the press or the release
-- [ ] Each new check was seen to fail with its fault put back; the whole kit run is read
+- [x] A press on the trigger, held, moved to an item and let go there chooses it; the rows light on the way, a submenu opens, and letting go outside closes the menu and chooses nothing: with a menu of the bar, with a window's menu and with a select's list
+- [x] In the menu bar, moving to another title with the button held opens its menu in place of the first
+- [x] A quick click still opens the menu and leaves it open, and no window gets the press or the release
+- [x] Each new check was seen to fail with its fault put back; the whole kit run is read
 
 ## Log
 
@@ -105,3 +105,15 @@ It matters now, because the menus of the menu bar always open in a surface of th
 - 2026-12-25T23:39Z Reader in a held press (gh-51864884388): a menu opened by a click tells the hovered rows, a held one told none, in a window and a surface. So it is a fault of the held way (not modal, so no focus); one line in menuList repairs it, being proven with its checks.
 - 2026-12-25T23:45Z Reader repair proven (gh-51864978546): overlay_surfaces 85/0 and shell_menus 37/0 with it; without it reader.held and reader.held-bar red in window and surface, 0 focus events for two rows against 6 (window) and 4 (surface) with it, the same as a click-opened menu with or without it. reader.held-after passes both ways: it guards only.
 - 2026-12-26T00:07Z The whole kit run on 87c0e9ccf (51863064880) read by the coordinator: 0 FAIL on both processor types and on both macOS runners, 5,996 names of checks, none of the 5,974 of long menus missing, 22 new ones, all of the held press. UNJUDGED only where expected (user namespaces and display scales a hosted runner does not have, and canvas.switch on a slow runner).
+- 2026-12-26T01:08Z checked: A press on the trigger, held, moved to an item and let go there chooses it; the rows light on the way, a submenu opens, and letting go outside closes the menu and chooses nothing: with a menu of the bar, with a window's menu and with a select's list
+- 2026-12-26T01:08Z checked: In the menu bar, moving to another title with the button held opens its menu in place of the first
+- 2026-12-26T01:08Z checked: A quick click still opens the menu and leaves it open, and no window gets the press or the release
+- 2026-12-26T01:08Z checked: Each new check was seen to fail with its fault put back; the whole kit run is read
+- 2026-12-26T01:08Z Part 3 ready on kit/t1550-choose at 8be3cd626 (gh-51873773188): overlay_surfaces 85/0, long_menus 102/0, shell_menus 37/0, clippy clean.
+  - Faults seen red on their own lines: release outside (held.outside, own-window), click closes (held.quick, select-click, escape, inside-popup), Escape unmarked (held.escape), submenu not asked at release (long held-submenu, both paths); earlier ones as logged.
+  - Never seen red, guards only: reader.held-after, still-pointer in a window.
+  - Whole kit run 51863064880 and desktop run 51863067997 passed at 87c0e9ccf; the head differs by one line in menuList and test files. Not covered: a list opened by a key under a resting pointer, a select inside a popup, touch, macOS, other compositors.
+- 2026-12-26T01:15Z assigned: kit-coordinator
+- 2026-12-26T01:15Z Accepted at 8be3cd626. Its last job (gh-51873773188): the menus' surfaces 85 of 85, long menus 102 of 102, the bar's menus 37 of 37, clippy clean.
+  - It lands with T1543 and T1553, after the owner's answer on long menus. The entry in kit/docs/changes.md is written with that landing.
+  - Known and left: a press made a few milliseconds after a held opening click is dropped.

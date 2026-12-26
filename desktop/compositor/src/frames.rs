@@ -249,6 +249,10 @@ pub struct Shape {
     pub bottom_only: bool,
 }
 
+/// How a window is cut: its corners' radius, whether only the bottom ones, and the rectangle
+/// relative to the window.
+pub type Cut = (u32, bool, Rectangle<i32, Logical>);
+
 /// A window's own copies, kept between frames.
 #[derive(Default)]
 pub struct WinFrame {
@@ -267,15 +271,11 @@ pub struct WinFrame {
     dim: Option<SolidColorBuffer>,
     /// A rounded window's dark layer: one black pixel, stretched.
     dim_px: Option<MemoryRenderBuffer>,
-    /// How it was cut in the last frame (its radius and corners), so that
-    /// a change is drawn in full.
-    /// How it was cut in the last frame drawn on the output, and in the
-    /// one being prepared (radius, bottom only, the rectangle relative to
-    /// the window): a picture or a timing pass prepares a frame that the
-    /// output's damage tracker never sees, so the first is moved on only
-    /// after the output's frame (`frames_shown`).
-    round_shown: Option<(u32, bool, Rectangle<i32, Logical>)>,
-    round_now: Option<(u32, bool, Rectangle<i32, Logical>)>,
+    /// How it is cut in the frame being prepared: a change against what a screen last showed is
+    /// drawn in full. A picture or a timing pass prepares a frame that no screen's damage tracker
+    /// ever sees, so what a screen last showed is moved on only after that screen's frame
+    /// (`frames_shown`).
+    round_now: Option<Cut>,
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
@@ -305,7 +305,7 @@ impl Comp {
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
         // The pointer's cursor: its piece, and a spinner cursor's cell.
-        let mut spinning = self.cursor_prepare(scale, s120);
+        let mut spinning = self.cursor_prepare(screen, scale, s120);
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
@@ -340,7 +340,7 @@ impl Comp {
             if let Some(loc) = self.space.element_location(w) {
                 let rel = |rect: Rectangle<i32, Logical>, d: Point<i32, Logical>| Rectangle::new(rect.loc + d, rect.size);
                 let round_now = frame.round.map(|r| (r.radius, r.bottom_only, rel(r.rect, Point::default() - loc)));
-                let shown = data.borrow().frame.round_shown;
+                let shown = self.screens[screen].round_shown.get(&crate::state::win_id(w)).copied();
                 if shown != round_now {
                     match (&mut frame.round, shown) {
                         (Some(round), Some((radius, bottom_only, rect))) => round.was = Some((rel(rect, loc), radius, bottom_only)),
@@ -426,7 +426,7 @@ impl Comp {
         let Some(shown) = at.intersection(content) else { return false };
         let side = ((SPINNER_SIDE as f64 * scale).round() as u32).clamp(1, SPINNER_CELL_MAX);
         let turning = !self.reduced_motion && self.space.output_geometry(&self.screens[screen].output).is_some_and(|area| area.overlaps(shown));
-        let Some((buf, sheet)) = self.spinner_cell(false, side, s120) else { return false };
+        let Some((buf, sheet)) = self.spinner_cell(screen, false, side, s120) else { return false };
         // The part of the cell shown, in its pixels.
         let k = side as f64 / SPINNER_SIDE as f64;
         let src = Rectangle::<f64, Logical>::new(
@@ -442,7 +442,7 @@ impl Comp {
     /// frame at most; the still ring when there is no sheet. True with it:
     /// whether a sheet is drawn.
     /// `pointer`: the pointer's own cell, not the windows'.
-    pub(crate) fn spinner_cell(&mut self, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
+    pub(crate) fn spinner_cell(&mut self, screen: ScreenId, pointer: bool, side: u32, s120: u32) -> Option<(MemoryRenderBuffer, bool)> {
         let phase = self.spin.phase;
         let key = Key::new(SPINNER, 0, side * SPINNER_COLUMNS, side * SPINNER_COLUMNS, s120, Appearance::Light, "")?;
         self.painter.want(&key);
@@ -469,7 +469,7 @@ impl Comp {
                 Ok(vec![Rectangle::from_size((n, n).into())])
             });
             *holds = Some((want, copied));
-            self.screens[ScreenId::ONLY].frames.spinner_copies += 1;
+            self.screens[screen].frames.spinner_copies += 1;
         }
         let drawn = holds.is_some_and(|(_, copied)| copied);
         Some((buf.clone(), drawn))
@@ -553,15 +553,20 @@ impl Comp {
 }
 
 impl Comp {
-    /// After a frame drawn on the output: how each window was cut in it is
-    /// what the next frame's change is measured from.
+    /// After a frame drawn on a screen: how each window was cut in it is
+    /// what the screen's next change is measured from.
     pub fn frames_shown(&mut self, screen: ScreenId) {
+        let mut shown = std::mem::take(&mut self.screens[screen].round_shown);
+        shown.clear();
         for w in self.windows_shown(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                let mut d = d.borrow_mut();
-                d.frame.round_shown = d.frame.round_now;
+                let d = d.borrow();
+                if let Some(cut) = d.frame.round_now {
+                    shown.insert(d.id, cut);
+                }
             }
         }
+        self.screens[screen].round_shown = shown;
     }
 }
 

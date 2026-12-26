@@ -30,6 +30,7 @@ use smithay::{
             },
         },
     },
+    reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
@@ -209,29 +210,30 @@ where
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
 macro_rules! scene_input {
-    ($c:expr, $pointer:expr) => {{
-        $c.painter_frame($crate::screens::ScreenId::ONLY);
-        $c.screens[$crate::screens::ScreenId::ONLY].redrawn.clear();
-        $c.lock.prepare($c.output.current_scale().fractional_scale());
+    ($c:expr, $screen:expr, $pointer:expr) => {{
+        let screen = $screen;
+        $c.painter_frame(screen);
+        $c.screens[screen].redrawn.clear();
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
-            output: &$c.output,
-            scale: $c.draw_scale($crate::screens::ScreenId::ONLY),
+            output: &$c.screens[screen].output,
+            scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
             drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
-            arrow: &$c.screens[$crate::screens::ScreenId::ONLY].cursor_arrow,
+            arrow: &$c.screens[screen].cursor_arrow,
             ours: &$c.cursor_draw,
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
             wallpaper: &$c.wallpaper,
-            corners: &$c.screens[$crate::screens::ScreenId::ONLY].desktop_corners,
-            corners_top: $c.corners_top($crate::screens::ScreenId::ONLY),
-            grip_tints: &$c.screens[$crate::screens::ScreenId::ONLY].grip_tints,
+            corners: &$c.screens[screen].desktop_corners,
+            corners_top: $c.corners_top(screen),
+            grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
@@ -239,7 +241,7 @@ macro_rules! scene_input {
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
-            front_full: $c.mode_front_fullscreen(),
+            front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover(),
             cost: $c.cost.as_ref(),
         }
@@ -1050,6 +1052,11 @@ const CORNER_MASKS_MAX: usize = 8;
 /// What a corner's coverage depends on: the radius, half the shorter side
 /// where the curve reaches it (0 where it does not), and the square's side.
 type CornerKey = (u64, u64, i32);
+
+/// Whether the pass now drawn enlarges by repeating pixels.
+pub(crate) fn is_sharp() -> bool {
+    SHARP.get()
+}
 
 thread_local! {
     /// Whether the pass enlarges by repeating pixels (`filters`): a frame
@@ -2438,12 +2445,12 @@ impl FrameLog {
 impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
     /// screen is locked: the cover has nothing to point at.
-    pub fn scene_pointer(&self) -> Option<Point<f64, Logical>> {
+    pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
         if self.lock.is_shut() {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        self.output_rect(ScreenId::ONLY).to_f64().contains(pointer).then_some(pointer)
+        self.output_rect(screen).to_f64().contains(pointer).then_some(pointer)
     }
 
     pub fn frame_duration(&self, screen: ScreenId) -> Duration {
@@ -2457,64 +2464,70 @@ impl Comp {
     /// knows its screen is to say so once there are more (step 2): a pass that finds nothing to draw
     /// on one screen still takes time from the others', all of them on this thread.
     pub fn schedule_redraw(&mut self) {
-        self.screens[ScreenId::ONLY].dirty = true;
-        if self.screens[ScreenId::ONLY].render_queued {
-            return;
-        }
-        self.screens[ScreenId::ONLY].render_queued = true;
-        self.handle.insert_idle(|state| {
-            state.screens[ScreenId::ONLY].render_queued = false;
-            if state.screens[ScreenId::ONLY].dirty {
-                state.render();
+        let mut queued = false;
+        for screen in self.screens.ids() {
+            self.screens[screen].dirty = true;
+            if self.screens[screen].render_queued {
+                continue;
             }
-        });
+            self.screens[screen].render_queued = true;
+            self.handle.insert_idle(move |state| {
+                state.screens[screen].render_queued = false;
+                if state.screens[screen].dirty {
+                    state.render(screen);
+                }
+            });
+            queued = true;
+        }
         // An idle callback runs only once the loop wakes: wake it, or the
         // frame waits for an unrelated event.
-        self.loop_signal.wakeup();
+        if queued {
+            self.loop_signal.wakeup();
+        }
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
     /// could not be made. No frame asked for meanwhile is drawn sooner: for a refresh, or for
     /// the wait after a frame that failed.
-    pub fn render_after(&mut self, delay: Duration) -> bool {
-        if self.screens[ScreenId::ONLY].render_queued {
+    pub fn render_after(&mut self, screen: ScreenId, delay: Duration) -> bool {
+        if self.screens[screen].render_queued {
             return true;
         }
         let ok = self
             .handle
-            .insert_source(Timer::from_duration(delay), |_, _, state| {
-                state.screens[ScreenId::ONLY].render_queued = false;
-                if state.screens[ScreenId::ONLY].dirty {
-                    state.render();
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                state.screens[screen].render_queued = false;
+                if state.screens[screen].dirty {
+                    state.render(screen);
                 }
                 TimeoutAction::Drop
             })
             .is_ok();
-        self.screens[ScreenId::ONLY].render_queued = ok;
+        self.screens[screen].render_queued = ok;
         ok
     }
 
-    pub fn render(&mut self) {
+    pub fn render(&mut self, screen: ScreenId) {
         // Passes that draw nothing (commits without damage) at most one a
         // refresh interval.
-        let frame = self.frame_duration(ScreenId::ONLY);
-        if let Some(t) = self.screens[ScreenId::ONLY].last_empty_pass
+        let frame = self.frame_duration(screen);
+        if let Some(t) = self.screens[screen].last_empty_pass
             && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
         {
-            self.screens[ScreenId::ONLY].dirty = true;
-            self.render_after(wait);
+            self.screens[screen].dirty = true;
+            self.render_after(screen, wait);
             return;
         }
         self.backend.set_material_held(self.grab_window.is_some());
         match &self.backend {
-            crate::backend::Backend::Headless(_) => self.render_headless(),
-            crate::backend::Backend::Udev(_) => self.render_udev(),
+            crate::backend::Backend::Headless(_) => self.render_headless(screen),
+            crate::backend::Backend::Udev(_) => self.render_udev(screen),
         }
         // The materials want another frame (blur.rs: a blur owed, a picture
         // behind one that changed, a grab's end): the next refresh.
         if self.backend.material_refresh() {
-            self.screens[ScreenId::ONLY].dirty = true;
-            self.render_after(frame);
+            self.screens[screen].dirty = true;
+            self.render_after(screen, frame);
         }
         // The blur's programs could not be made, or it failed: the clients are told; and told
         // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
@@ -2530,15 +2543,15 @@ impl Comp {
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
         // (None while the session is away or locked, which draws no material: the desktop's return
         // draws, and comes here again.)
-        if !self.screens[ScreenId::ONLY].material_timer
+        if !self.screens[screen].material_timer
             && self.is_in_front()
             && !self.lock.is_shut()
             && let Some(wait) = self.backend.material_wakes_in()
         {
-            self.screens[ScreenId::ONLY].material_timer = self
+            self.screens[screen].material_timer = self
                 .handle
-                .insert_source(Timer::from_duration(wait.max(frame)), |_, _, state| {
-                    state.screens[ScreenId::ONLY].material_timer = false;
+                .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
+                    state.screens[screen].material_timer = false;
                     state.schedule_redraw();
                     TimeoutAction::Drop
                 })
@@ -2549,9 +2562,9 @@ impl Comp {
     /// A frame was drawn again at once without the one element whose draw
     /// failed (`draw_sparing`): counted, and said in the log at first and
     /// then at each power of two, since a client can cause it at will.
-    pub fn frame_spared(&mut self, why: &str) {
-        self.screens[ScreenId::ONLY].frames.spared += 1;
-        let n = self.screens[ScreenId::ONLY].frames.spared;
+    pub fn frame_spared(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].frames.spared += 1;
+        let n = self.screens[screen].frames.spared;
         if n <= 3 || n.is_power_of_two() {
             tracing::warn!("a frame's draw failed on one element ({why}): drawn again at once without it ({n} since start)");
         }
@@ -2559,18 +2572,18 @@ impl Comp {
 
     /// A frame could not be drawn: draw again later (sooner at first). No
     /// client waits on it: the frame callbacks went out at its start.
-    pub fn frame_failed(&mut self, why: &str) {
-        self.screens[ScreenId::ONLY].render_failures = self.screens[ScreenId::ONLY].render_failures.saturating_add(1);
-        if self.screens[ScreenId::ONLY].render_failures <= 3 || self.screens[ScreenId::ONLY].render_failures.is_power_of_two() {
-            tracing::error!("frame not drawn ({} in a row): {why}", self.screens[ScreenId::ONLY].render_failures);
+    pub fn frame_failed(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].render_failures = self.screens[screen].render_failures.saturating_add(1);
+        if self.screens[screen].render_failures <= 3 || self.screens[screen].render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.screens[screen].render_failures);
         }
-        self.screens[ScreenId::ONLY].pace.drew_nothing();
-        self.screens[ScreenId::ONLY].dirty = true;
-        let delay = (self.frame_duration(ScreenId::ONLY) * (1u32 << self.screens[ScreenId::ONLY].render_failures.min(6))).min(Duration::from_secs(1));
-        if !self.render_after(delay) {
+        self.screens[screen].pace.drew_nothing();
+        self.screens[screen].dirty = true;
+        let delay = (self.frame_duration(screen) * (1u32 << self.screens[screen].render_failures.min(6))).min(Duration::from_secs(1));
+        if !self.render_after(screen, delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.after_pass(false);
+        self.after_pass(screen, false);
     }
 
     pub fn has_window(&self) -> bool {
@@ -2580,8 +2593,8 @@ impl Comp {
     /// Which output each surface is shown on, from this frame's states:
     /// before the presentation feedback is taken, so that a surface shown
     /// for the first time gets its feedback for this frame.
-    pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
-        let output = self.output.clone();
+    pub fn update_primary_outputs(&mut self, screen: ScreenId, states: &RenderElementStates) {
+        let output = self.screens[screen].output.clone();
         let through = self.backend.seen_through();
         let update = |surface: &WlSurface, data: &SurfaceData| {
             data.data_map.insert_if_missing(SeenThrough::default);
@@ -2609,91 +2622,91 @@ impl Comp {
         if let Some(i) = self.drag_icon() {
             with_surfaces_surface_tree(i, update);
         }
-        self.popups_shown(ScreenId::ONLY);
+        self.popups_shown(screen);
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
     /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
-    pub fn pass_draws(&mut self) -> bool {
+    pub fn pass_draws(&mut self, screen: ScreenId) -> bool {
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
-        self.screens[ScreenId::ONLY].dirty = false;
-        let frame = self.frame_duration(ScreenId::ONLY);
-        let turn = self.screens[ScreenId::ONLY].pace.turn(Instant::now(), frame);
+        self.screens[screen].dirty = false;
+        let frame = self.frame_duration(screen);
+        let turn = self.screens[screen].pace.turn(Instant::now(), frame);
         if turn.tell {
-            self.before_frame();
+            self.before_frame(screen);
         } else if turn.answer {
-            self.send_frame_callbacks();
+            self.send_frame_callbacks(screen);
         }
         let Some(at) = turn.wait_until else { return true };
-        if !self.screens[ScreenId::ONLY].pace_timer {
+        if !self.screens[screen].pace_timer {
             // Its own timer: one for a later time (`render_after`) does not stand in its way.
-            self.screens[ScreenId::ONLY].pace_timer = self
+            self.screens[screen].pace_timer = self
                 .handle
-                .insert_source(Timer::from_deadline(at), |_, _, state| {
-                    state.screens[ScreenId::ONLY].pace_timer = false;
-                    state.screens[ScreenId::ONLY].frames.pace_wakes += 1;
-                    if state.screens[ScreenId::ONLY].dirty {
-                        state.render();
+                .insert_source(Timer::from_deadline(at), move |_, _, state| {
+                    state.screens[screen].pace_timer = false;
+                    state.screens[screen].frames.pace_wakes += 1;
+                    if state.screens[screen].dirty {
+                        state.render(screen);
                     }
                     TimeoutAction::Drop
                 })
                 .is_ok();
         }
         // (Without a timer it draws at once.)
-        if self.screens[ScreenId::ONLY].pace_timer {
-            self.screens[ScreenId::ONLY].dirty = true;
+        if self.screens[screen].pace_timer {
+            self.screens[screen].dirty = true;
         }
-        !self.screens[ScreenId::ONLY].pace_timer
+        !self.screens[screen].pace_timer
     }
 
     /// How long the pass that began at `began` took, the card's work included: known as the card
     /// signals its fence, or now without one.
-    pub fn pass_took(&mut self, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
+    pub fn pass_took(&mut self, screen: ScreenId, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
         let is_told = fence.is_some_and(|fd| {
             let done = Generic::new(fd, Interest::READ, Mode::OneShot);
             let added = self.handle.insert_source(done, move |_, _, state| {
-                state.pass_done(began);
+                state.pass_done(screen, began);
                 Ok(PostAction::Remove)
             });
             added.is_ok()
         });
         if !is_told {
-            self.pass_done(began);
+            self.pass_done(screen, began);
         }
     }
 
-    fn pass_done(&mut self, began: Instant) {
+    fn pass_done(&mut self, screen: ScreenId, began: Instant) {
         let took = began.elapsed();
-        self.screens[ScreenId::ONLY].pace.took(took);
+        self.screens[screen].pace.took(took);
         self.backend.card_whole(took.as_secs_f64() * 1000.0);
-        if self.screens[ScreenId::ONLY].frames.whole.len() == 64 {
-            self.screens[ScreenId::ONLY].frames.whole.pop_front();
+        if self.screens[screen].frames.whole.len() == 64 {
+            self.screens[screen].frames.whole.pop_front();
         }
         let at = self.ms_since_start();
-        self.screens[ScreenId::ONLY].frames.whole.push_back([at, took.as_micros() as f64]);
+        self.screens[screen].frames.whole.push_back([at, took.as_micros() as f64]);
     }
 
     /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
     /// the clients are told that they may draw, and the next pass is asked for.
-    pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
-        let frame = self.frame_duration(ScreenId::ONLY);
-        if self.screens[ScreenId::ONLY].pace.shown(at, is_by_clock, frame) && self.screens[ScreenId::ONLY].pace.late.is_power_of_two() {
+    pub fn refreshed(&mut self, screen: ScreenId, at: Instant, is_by_clock: bool) {
+        let frame = self.frame_duration(screen);
+        if self.screens[screen].pace.shown(at, is_by_clock, frame) && self.screens[screen].pace.late.is_power_of_two() {
             tracing::info!(
                 "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
-                self.screens[ScreenId::ONLY].pace.late,
-                self.screens[ScreenId::ONLY].pace.waited
+                self.screens[screen].pace.late,
+                self.screens[screen].pace.waited
             );
         }
-        (self.screens[ScreenId::ONLY].frames.waited, self.screens[ScreenId::ONLY].frames.late) = (self.screens[ScreenId::ONLY].pace.waited, self.screens[ScreenId::ONLY].pace.late);
-        let (worst, wait) = self.screens[ScreenId::ONLY].pace.report(Instant::now(), frame);
-        (self.screens[ScreenId::ONLY].frames.worst_us, self.screens[ScreenId::ONLY].frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
-        let is_dirty = self.screens[ScreenId::ONLY].dirty;
-        if self.screens[ScreenId::ONLY].pace.tells(Instant::now(), frame, is_dirty) {
-            self.before_frame();
+        (self.screens[screen].frames.waited, self.screens[screen].frames.late) = (self.screens[screen].pace.waited, self.screens[screen].pace.late);
+        let (worst, wait) = self.screens[screen].pace.report(Instant::now(), frame);
+        (self.screens[screen].frames.worst_us, self.screens[screen].frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
+        let is_dirty = self.screens[screen].dirty;
+        if self.screens[screen].pace.tells(Instant::now(), frame, is_dirty) {
+            self.before_frame(screen);
         }
-        if self.screens[ScreenId::ONLY].dirty {
-            self.render();
+        if self.screens[screen].dirty {
+            self.render(screen);
         }
     }
 
@@ -2702,38 +2715,38 @@ impl Comp {
     /// our drawing, and none is told by its callback how long that took (a blur behind another's
     /// window). A client that commits without damage cannot make us spin by it: passes that draw
     /// nothing are at most one a refresh (`render`).
-    pub fn before_frame(&mut self) {
-        self.screens[ScreenId::ONLY].pass_began = self.clock.now();
+    pub fn before_frame(&mut self, screen: ScreenId) {
+        self.screens[screen].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
         self.glide_frame();
-        self.send_frame_callbacks();
+        self.send_frame_callbacks(screen);
     }
 
     /// After a frame, drawn or with nothing to draw.
-    pub fn after_frame(&mut self, drawn: bool) {
+    pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
-            self.screens[ScreenId::ONLY].pace.drew_nothing();
+            self.screens[screen].pace.drew_nothing();
         }
-        self.glide_next(ScreenId::ONLY, drawn);
-        self.screens[ScreenId::ONLY].render_failures = 0;
+        self.glide_next(screen, drawn);
+        self.screens[screen].render_failures = 0;
         self.keep_awake_look();
-        self.frames_shown(ScreenId::ONLY);
-        self.screens[ScreenId::ONLY].last_empty_pass = (!drawn).then(Instant::now);
+        self.frames_shown(screen);
+        self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
         // A popup that leaves (leaving.rs), the cover that comes or goes
         // (lock.rs): the next frame, at the next refresh (on the screen, once
         // this one's page flip is done).
         if self.leaving.runs() || self.lock.moves() {
             self.schedule_redraw();
         }
-        self.after_pass(drawn);
+        self.after_pass(screen, drawn);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
     /// pass sends them before. (Not where the frame just queued sends them as it is shown:
     /// pace.rs.)
-    fn after_pass(&mut self, drawn: bool) {
-        let output = self.output.clone();
+    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+        let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
             owed |= frame_output(surface, states, &output).is_some_and(|o| o == output)
@@ -2745,10 +2758,11 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed && !(drawn && self.screens[ScreenId::ONLY].pace.flip_tells()) {
-            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[ScreenId::ONLY].pass_began.into());
-            self.arm_overdue((self.start.elapsed() + self.frame_duration(ScreenId::ONLY)).saturating_sub(ago));
+        if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
+            self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
         }
+        self.scanout_advise(screen);
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
@@ -2762,9 +2776,9 @@ impl Comp {
     /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
     /// client waiting on one would otherwise wait for ever on an idle screen.
     /// The wake-up is at the earliest such deadline.
-    pub fn send_frame_callbacks(&mut self) {
+    pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
         let time = self.start.elapsed();
-        let output = self.output.clone();
+        let output = self.screens[screen].output.clone();
         let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &output);
         for w in self.space.elements() {
             w.send_frame(&output, time, None, told);
@@ -2779,7 +2793,7 @@ impl Comp {
             // so that a client driving its cursor from them is not slowed,
             // nor told by their timing that its picture was recognized
             // (T106, outside reading 6).
-            let stood_in = self.scene_pointer().is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
+            let stood_in = self.scene_pointer(screen).is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
             let o = output.clone();
             smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), move |surface, states| {
                 if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
@@ -2823,7 +2837,7 @@ impl Comp {
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
-            self.arm_overdue(at);
+            self.arm_overdue(screen, at);
         }
     }
 
@@ -2834,35 +2848,37 @@ impl Comp {
     /// The loop warns of an event whose source is gone (T683). It has none in
     /// hand of a wake-up removed here: that one is later than `at`, and `at`
     /// is later than the beginning of the pass, or than now.
-    fn arm_overdue(&mut self, at: Duration) {
-        if let Some((token, when)) = self.screens[ScreenId::ONLY].overdue_timer {
+    fn arm_overdue(&mut self, screen: ScreenId, at: Duration) {
+        if let Some((token, when)) = self.screens[screen].overdue_timer {
             if when <= at {
                 return;
             }
             self.handle.remove(token);
-            self.screens[ScreenId::ONLY].overdue_timer = None;
+            self.screens[screen].overdue_timer = None;
         }
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
-        match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-            state.screens[ScreenId::ONLY].overdue_timer = None;
-            state.screens[ScreenId::ONLY].frames.overdue_wakes += 1;
-            state.send_frame_callbacks();
+        match self.handle.insert_source(Timer::from_duration(wait), move |_, _, state| {
+            state.screens[screen].overdue_timer = None;
+            state.screens[screen].frames.overdue_wakes += 1;
+            state.send_frame_callbacks(screen);
             TimeoutAction::Drop
         }) {
-            Ok(token) => self.screens[ScreenId::ONLY].overdue_timer = Some((token, at)),
+            Ok(token) => self.screens[screen].overdue_timer = Some((token, at)),
             Err(e) => tracing::warn!("frame callbacks: the wake-up for covered surfaces could not be set ({e}); tried again at the next frame"),
         }
     }
 
     /// The presentation-time feedback of everything shown in this frame.
-    pub fn take_feedback(&self, states: &RenderElementStates) -> OutputPresentationFeedback {
-        let mut fb = OutputPresentationFeedback::new(&self.output);
-        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
-        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.output);
+    pub fn take_feedback(&self, screen: ScreenId, states: &RenderElementStates) -> OutputPresentationFeedback {
+        let mut fb = OutputPresentationFeedback::new(&self.screens[screen].output);
+        // No app is told its picture was shown as it is: it would learn from that when something
+        // came over its window.
+        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.screens[screen].output);
         for w in self.space.elements() {
             w.take_presentation_feedback(&mut fb, told, flags);
         }
-        for l in layer_map_for_output(&self.output).layers() {
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
         }
         if let Some(i) = self.drag_icon() {

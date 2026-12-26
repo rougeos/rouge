@@ -341,7 +341,7 @@ impl Comp {
             crate::backend::Backend::Udev(_) if drawn => self.screens[screen].dirty = true,
             crate::backend::Backend::Udev(_) => {
                 self.screens[screen].dirty = true;
-                self.render_after(self.frame_duration(screen));
+                self.render_after(screen, self.frame_duration(screen));
             }
             crate::backend::Backend::Headless(_) => self.schedule_redraw(),
         }

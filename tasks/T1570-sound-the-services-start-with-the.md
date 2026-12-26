@@ -5,7 +5,7 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-26
-updated: 2026-12-26T00:21Z
+updated: 2026-12-26T01:01Z
 parent: T274
 ---
 
@@ -40,3 +40,4 @@ The sound services start with the session, so that the order no longer matters.
   - The repair is read by the coordinator: base/sound, f62bccfa8. The servers start with the session; an app that wants sound earlier still starts them.
   - A test in G3 checks the threads after a sign-in, and after a sound tool started stopped services. It was seen red without the repair.
   - It goes into the next joint run.
+- 2026-12-26T01:01Z In the full run of base/next-1226, together with the desktop's twentieth build (T1572), T1570, T322 and T274's script.
