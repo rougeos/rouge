@@ -630,21 +630,44 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 
 ### 12.8 Idle sleep, and the wake that nobody follows (D430)
 
-**logind does every such sleep:** `IdleAction=suspend`, `IdleActionSec=2min`. It acts 2 minutes after every session has said that nobody is at it, and never while an `idle` or `sleep` block inhibitor is held. It goes on asking every 2 minutes while that stays so.
+**The guard orders every such sleep** (`rouge-idle-guard`). logind's own idle action is off (`IdleAction=ignore`) in every image. So where the guard is not running, nothing orders a sleep.
 
-**The desktop says it** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input, or `never`; world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time.
+**When.** logind's `IdleActionSec` (2 minutes) after the latest of:
 
-**The system's side** is element `rouge/idle-guard.bst` (`os/services/idle-guard`, `os/files/idle-guard`):
+- the moment every session had said that nobody is at it;
+- the last wake;
+- the last change of the desktop's wait;
+- the guard's own start, or logind's.
 
-- The times are 600 s on battery and 1800 s plugged in (a computer with no battery is plugged in). The file holds the time less logind's 2 minutes. A setting is kept in `services/sleep/times` in the machine area; set with the call below. Plugged in may be `never`; on battery may not, until the owner says.
-- `com.rougeos.Sleep`, Varlink on the guard's socket `/run/rouge-idle-guard/socket` (`os/services/idle-guard/com.rougeos.Sleep.varlink`): `GetTimes` and `Watch` for anyone, `SetTimes` for an administrator, both times or neither, each 180 to 86400 s. An administrator is root, or a person outside a sandbox whose connection carries the group `wheel` (who may change the times is open, the owner's). Groups are those of the sign-in: an account made, or unmade, an administrator is answered as before until it signs in again.
-- `rouge-idle-guard` writes the file, again when a charger comes or goes.
-- It holds an `idle` inhibitor unless there is a graphical session and no other kind: a **text console** would otherwise sleep 2 minutes after the last key (logind goes by the terminal's last use), a **remote sign-in** is somebody there, and with **no session at all** logind would count idle from its own start.
-- Where it is not running, the computer stays awake: the file is gone and `rouge-idle-hold` holds the inhibitor.
-- A compositor that ends says nothing more: the session's unit takes its "idle" back.
-- The sleep record says `why=idle` where the computer slept because nobody was there, and `why=nobody` where nobody had been there since the wake before.
-- **TEST and lab images do not sleep by themselves:** `IdleAction=ignore`, and `never` in the file.
-- logind sets up its idle action only as it starts: a change of these settings in a running system takes a restart of logind, not a reload.
+The clock is the monotonic one, which stands still in sleep.
+
+**Only if all of this holds**, read again at that moment:
+
+- There is a graphical session and no other kind. A **text console** and a **remote sign-in** are somebody there. So is **no session at all**. A session class or state that is not known is somebody too; a service manager or a cron job is nobody.
+- logind says that every session is idle.
+- No inhibitor of `idle` or `sleep` is held.
+- The desktop's wait is not `never`.
+
+Anything that cannot be read, or an order that logind refuses: no sleep, and another look later, each time twice as long, to 5 minutes.
+
+**The desktop says "nobody there"** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input, or `never`; world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time. A compositor that ends says nothing more: the session's unit takes its session's "idle" back.
+
+**The times.**
+
+- 600 s on battery and 1800 s plugged in; a computer with no battery is plugged in. The desktop's file holds the time less the 2 minutes. The guard writes it again when a charger comes or goes.
+- A setting is kept in `services/sleep/times` in the machine area. With no area there is no guard. A setting that is there and cannot be read, or makes no sense, is `never` on both.
+- Plugged in may be `never`; on battery may not, until the owner says.
+
+**The call** is `com.rougeos.Sleep`, Varlink on `/run/rouge-idle-guard/socket` (`os/services/idle-guard/com.rougeos.Sleep.varlink`).
+
+- `GetTimes` and `Watch`, for anyone; both also say whether the caller may set.
+- `SetTimes`, for an administrator: one time or both, each 180 to 86400 s.
+- An administrator is root, or a person outside a sandbox whose connection carries the group `wheel`. Who may change the times is open, the owner's.
+- Groups are those of the sign-in: an account made, or unmade, an administrator is answered as before until it signs in again.
+
+**The record** says `why=idle` where the guard ordered the sleep, and `why=nobody` where nobody had been there since the wake before. A sleep by hand or by the lid has an empty `why`.
+
+**TEST and lab images do not sleep by themselves:** their times are `never`.
 
 **A cost:** logind's idle hint and its time can be read by any program outside a sandbox.
 

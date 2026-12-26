@@ -12,9 +12,9 @@
 # number, or, for the name of what woke the computer, cleaned to a fixed set
 # of characters.
 #
-# It also says why the computer went to sleep where nobody did it: `idle`,
-# every session had long said that nobody is at it (logind's idle sleep,
-# D430), and `nobody`, that was since the wake before.
+# It also keeps why the computer went to sleep where the idle guard ordered it
+# (rouge-idle-guard, D430): `idle`, nobody was at it, and `nobody`, nobody had
+# been there since the wake before. Empty where a person or the lid did it.
 #
 # The files are in the machine area (not on the disk in the clear: they say
 # when the computer was used). With no area they are in memory: the history
@@ -122,25 +122,6 @@ publish() {
         mv -f "$public/history.new" "$public/history"
 }
 
-# Sets why: idle, nobody or nothing, from logind's idle hint and its time.
-why_now() {
-    why=
-    # "b true t <since, us> t <logind's wait, us>"
-    set -- $(busctl --timeout=1 get-property org.freedesktop.login1 /org/freedesktop/login1 \
-        org.freedesktop.login1.Manager IdleHint IdleSinceHint IdleActionUSec 2>/dev/null)
-    [ "${2-}" = true ] || return 0
-    # Microseconds, more digits than `number` takes: the last six go.
-    since=${4%??????} wait=${6%??????}
-    number "$since" && number "$wait" || return 0
-    [ $(($(now) - since)) -ge $((wait - 1)) ] || return 0
-    why=idle
-    # The desktop says "idle" again at a wake: an idle time that began at the
-    # last one's end means that nobody has touched anything since (also where
-    # that sleep was refused).
-    woke=$(tail -n 1 "$history" 2>/dev/null | sed -n 's/.* to=\([0-9]*\) .*/\1/p')
-    number "$woke" && [ $since -ge $((woke - 5)) ] && [ $since -le $((woke + 15)) ] && why=nobody
-}
-
 # Sets m_from, m_boot, m_ok, m_level, m_energy, m_mains and m_why from the mark.
 read_mark() {
     m_from= m_boot= m_ok= m_level= m_energy= m_mains= m_why=
@@ -168,9 +149,15 @@ before)
     successes
     field /proc/sys/kernel/random/boot_id
     boot=$v
-    why_now
+    # The guard's word, written just before its order.
+    field "$public/why"
+    case $v in idle | nobody) why=$v ;; *) why= ;; esac
     printf 'from=%s boot=%s ok=%s level=%s energy=%s mains=%s why=%s\n' \
         "$(now)" "$boot" "$ok" "$level" "$energy" "$mains" "$why" | replace "$mark"
+    status=$?
+    # Used once: the next sleep may be a person's.
+    rm -f "$public/why"
+    exit $status
     ;;
 after)
     [ -f "$mark" ] || exit 0

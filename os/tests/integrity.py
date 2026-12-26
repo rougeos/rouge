@@ -2688,18 +2688,20 @@ def t_idle_sleep():
     """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
     suspend there is a stand-in, so nothing has to wake the machine; a real
     suspend is SL1's and SR1's."""
-    checks = ["image_says_never", "the_file", "nobody_signed_in_holds", "nobody_signed_in_stays", "graphical_lets_go",
-              "in_use_stays", "ended_takes_it_back", "idle_sleeps", "why_idle", "nobody_sleeps_again", "why_nobody", "console_holds",
-              "console_stays", "console_gone_sleeps", "stopped_no_file", "stopped_holds", "stopped_stays",
-              "started_stands_down", "person_reads", "person_may_not_set", "admin_sets", "set_reaches_the_file",
-              "watcher_is_told"]
-    crit = ("The TEST image's compositor file says never. With logind's idle action 8 s and every sign-in ended, the "
-            "guard holds the idle inhibitor and nothing sleeps; with one graphical sign-in it lets go, nothing sleeps "
-            "while that one is in use, nor after the session's unit has run its step for an ended compositor, and it sleeps once that one says idle, the record saying why=idle, and again with "
-            "why=nobody when it says so anew at once; a text console keeps it awake until it ends; with the guard "
-            "stopped its file is gone, the stand-in holds the inhibitor and nothing sleeps; the file is the time less "
-            "logind's wait; a person reads the times and may not set them, an administrator does, and the file and a "
-            "watcher follow")
+    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file", "nobody_signed_in_stays",
+              "in_use_stays", "ended_takes_it_back", "idle_sleeps", "why_idle", "nobody_sleeps_again", "why_nobody",
+              "hand_sleeps", "hand_has_no_why", "inhibitor_holds", "inhibitor_gone_sleeps", "console_stays",
+              "console_gone_sleeps", "killed_stays", "killed_no_file", "person_reads", "person_may_not_set",
+              "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays", "one_time_is_set",
+              "the_other_stays", "watcher_is_told", "bad_setting_is_never", "finished"]
+    crit = ("The TEST image's file says never. With logind's two minutes 8 s, times of 14 s and every sign-in ended, "
+            "the guard notices a restarted logind by itself and nobody signed in does not sleep; with a graphical "
+            "sign-in it orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody "
+            "when nothing is touched after it, and not after the session's unit has taken an ended compositor's word "
+            "back; a sleep by hand has an empty why; an idle inhibitor, a text console and a guard killed with the hint "
+            "true keep it awake, and so does never, chosen with the hint true; a person reads the times and may not set "
+            "them, nor may an administrator in a sandbox; an administrator sets one time and the file and a watcher "
+            "follow; a setting that makes no sense is never")
     d = overlay("G23")
     v = vm(d, "G23")
     v.start()
@@ -2710,7 +2712,7 @@ def t_idle_sleep():
         # The script ends every sign-in, this console's too, and starts the
         # console again when it is done.
         v.send("systemd-run --collect --unit=g23 sh /run/g23.sh\n")
-        time.sleep(200)
+        time.sleep(330)
         v.login(200)
         _, result = v.run("systemctl is-active g23.service; cat /run/g23/result", timeout=60)
         _, log = v.run("tail -n 80 /run/g23/log", timeout=60)

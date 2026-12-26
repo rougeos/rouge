@@ -1,13 +1,16 @@
-# When an idle computer may sleep (D166, D430; spec 22 section 12):
-# rouge-idle-guard holds logind's idle inhibitor where the desktop cannot say
-# whether somebody is there, and writes the compositor's wait. Where it is not
-# running, the computer stays awake: its file goes, and rouge-idle-hold holds
-# the inhibitor in its place.
+# The idle sleep (D166, D430; spec 22 section 12): rouge-idle-guard writes the
+# desktop's wait and orders the sleep. logind's own idle action is off, so
+# where this is not running the computer stays awake.
 [Unit]
 Description=Idle sleep guard
 # Its socket is where the times are read and set (com.rougeos.Sleep).
 Requires=rouge-idle-guard.socket
-Wants=systemd-logind.service rouge-machine-area.service
+# The saved times are in the machine area: no area, no guard.
+Requires=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# Stopped before the area is closed: it would hold it open.
+PartOf=rouge-machine-area.service
+Wants=systemd-logind.service
 After=rouge-idle-guard.socket dbus.service systemd-logind.service rouge-machine-area.service rouge-sleep-lost.service systemd-tmpfiles-setup.service
 StartLimitIntervalSec=0
 
@@ -19,19 +22,15 @@ Environment=MALLOC_ARENA_MAX=1
 ExecStart=/usr/libexec/rouge-idle-guard/rouge-idle-guard
 # A charger came or went (our udev rule), or the setting changed.
 ExecReload=/usr/bin/kill -HUP $MAINPID
-# The stand-in goes once this one holds what it must, and comes back after it,
-# whatever ended it. +: they speak to the service manager.
-ExecStartPost=+-/usr/bin/systemctl --no-block stop rouge-idle-hold.service
-ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after
-ExecStopPost=+-/usr/bin/systemctl --no-block start rouge-idle-hold.service
+ExecStopPost=-/usr/bin/rm -f /run/rouge/sleep/idle-after /run/rouge/sleep/why
 Restart=always
 RestartSec=1
 RestartSteps=6
 RestartMaxDelaySec=60
 TimeoutStartSec=30
-# Root, for the sleep folder of the machine area, where the setting is kept (with
-# no area it is in memory, and forgotten at the next start); no capability. It
-# writes there and in /run/rouge/sleep alone (os/docs/service.md).
+# Root, for the sleep folder of the machine area, where the setting is kept, and
+# to order the sleep; no capability. It writes there and in /run/rouge/sleep
+# alone (os/docs/service.md).
 StateDirectory=rouge/area/services/sleep
 StateDirectoryMode=0700
 CapabilityBoundingSet=
@@ -68,8 +67,11 @@ SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 UMask=0077
 LimitCORE=0
-MemoryMax=32M
+MemoryMax=64M
 MemorySwapMax=0
-# 20 threads for callers, the accepting one and the main one, and the two
-# commands around the start and the stop.
-TasksMax=26
+# 20 threads for callers, the accepting one, the main one and room for two more.
+TasksMax=32
+
+[Install]
+# Also each time the area is opened again.
+WantedBy=multi-user.target rouge-machine-area.service

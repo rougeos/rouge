@@ -12,15 +12,15 @@ rm -f "/run/rouge-session/$1.permit"
 # it is not run.
 [ "${2:-}" != stop ] || [ -z "${EXIT_CODE:-}" ] || exit 0
 # The compositor has ended: what it last said of nobody being there does not
-# stand in a session that outlives it, or logind would sleep a computer in use
-# (D430). A session that has no such hint, or is gone, refuses.
-if [ "${2:-}" != stop ]; then
-  for s in $(timeout -k 1 2 loginctl show-user "$1" -p Sessions --value 2>/dev/null); do
-    path=$(busctl --timeout=1 call org.freedesktop.login1 /org/freedesktop/login1 \
-      org.freedesktop.login1.Manager GetSession s "$s" 2>/dev/null | cut -d'"' -f2)
-    [ -z "$path" ] || busctl --timeout=1 call org.freedesktop.login1 "$path" \
-      org.freedesktop.login1.Session SetIdleHint b false >/dev/null 2>&1
-  done
+# stand in its session where that one outlives it, or the computer would sleep
+# in use (D430). Its session alone (session-up wrote it); one that is gone
+# refuses.
+if [ "${2:-}" != stop ] && { read -r sid <"/run/rouge-session-id.$1"; } 2>/dev/null; then
+  rm -f "/run/rouge-session-id.$1"
+  path=$(busctl --timeout=1 call org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager GetSession s "$sid" 2>/dev/null | cut -d'"' -f2)
+  [ -z "$path" ] || busctl --timeout=1 call org.freedesktop.login1 "$path" \
+    org.freedesktop.login1.Session SetIdleHint b false >/dev/null 2>&1
 fi
 # Left by ExecStop= when its wait ran out, for the ExecStopPost= that follows:
 # a target that will not end is waited for once, not twice.

@@ -22,10 +22,29 @@ fn who_keeps_the_computer_awake() {
     assert!(keeps_awake(&[graphical(), session("user", "tty", "online", true)]), "a remote sign-in");
     assert!(keeps_awake(&[graphical(), session("user", "unspecified", "active", true)]), "a remote command");
     assert!(keeps_awake(&[session("user", "wayland", "active", true)]), "a remote screen");
-    assert!(keeps_awake(&[graphical(), Session::unknown()]));
     assert!(!keeps_awake(&[graphical(), session("user", "tty", "closing", false)]));
     assert!(keeps_awake(&[session("user", "wayland", "closing", false)]));
-    assert!(!keeps_awake(&[graphical(), session("background", "unspecified", "active", false)]), "cron");
+    for nobody in ["background", "background-light", "manager", "manager-early"] {
+        assert!(!keeps_awake(&[graphical(), session(nobody, "unspecified", "active", false)]), "{nobody}");
+    }
+    for class in ["lock-screen", "user-incomplete", "a-new-one"] {
+        assert!(keeps_awake(&[graphical(), session(class, "wayland", "active", false)]), "{class}");
+    }
+    assert!(keeps_awake(&[graphical(), session("user", "wayland", "a-new-one", false)]), "a new state");
+}
+
+#[test]
+fn inhibitors_and_the_moment() {
+    assert!(blocked("shutdown:sleep") && blocked("idle") && blocked("handle-lid-switch:idle"));
+    assert!(!blocked("") && !blocked("shutdown:handle-lid-switch"));
+    assert_eq!(due(10, None, 1, 1, 0, 5), 15);
+    assert_eq!(due(10, Some(20), 1, 1, 0, 5), 25, "the last wake");
+    assert_eq!(due(10, Some(20), 30, 1, 0, 5), 35, "a new wait");
+    assert_eq!(due(10, None, 1, 40, 50, 5), 55, "logind's start");
+    assert_eq!(why(100_000_000, None), "idle");
+    assert_eq!(why(100_000_000, Some(100_000_000)), "nobody");
+    assert_eq!(why(5, Some(100_000_000)), "nobody", "said before the sleep");
+    assert_eq!(why(200_000_000, Some(100_000_000)), "idle");
 }
 
 struct Folder(std::path::PathBuf);
@@ -54,8 +73,8 @@ impl Drop for Folder {
 #[test]
 fn the_times() {
     let d = Folder::new("times");
-    let (setting, image) = (d.0.join("times"), d.0.join("image"));
-    let read = || Times::read(&setting, &image);
+    let image = d.0.join("image");
+    let read = || Times::read(&d.0, &image).0;
     let times = |battery, plugged| Times { battery, plugged };
     assert_eq!(read(), NEVER, "nothing anywhere");
     d.write("image/50-rouge.conf", "# D430\nbattery=600\nplugged=1800\n");
@@ -64,11 +83,16 @@ fn the_times() {
     assert_eq!(read(), NEVER, "the file that sorts last, never on battery too");
     d.write("times", "battery=300\nplugged=never\n");
     assert_eq!(read(), times(Some(300), None));
-    for bad in ["", "battery=300\n", "battery=never\nplugged=600\n", "battery=0\nplugged=600\n",
-                "battery=300\nplugged=600\nother=1\n", "battery=300\nbattery=300\nplugged=600\n",
-                "battery=ten\nplugged=600\n", "battery=300 \nplugged=600\n"] {
+    d.write("image/60-test.conf", "battery=never\nplugged=600\n");
+    d.write("times", "plugged=900\n");
+    assert_eq!(read(), times(None, Some(900)), "the one not set is the image's");
+    d.write("image/60-test.conf", "battery=600\nplugged=600\n");
+    let long = format!("battery=300\nplugged=600\n{}", "\n".repeat(SETTING_MAX));
+    for bad in ["", "battery=never\n", "battery=0\n", "battery=179\n", "plugged=86401\n", "battery=300\nother=1\n",
+                "battery=300\nbattery=300\n", "battery=ten\n", "battery=300 \n", long.as_str()] {
         d.write("times", bad);
-        assert_eq!(read(), NEVER, "{bad:?} leaves the image's");
+        let (times, fault) = Times::read(&d.0, &image);
+        assert!(times == NEVER && fault.is_some(), "{bad:?} is never");
     }
 }
 
@@ -99,12 +123,14 @@ fn battery_or_mains() {
 
 #[test]
 fn what_may_be_set() {
-    let set = may_be_set(600, 0).unwrap();
-    assert_eq!(set, Times { battery: Some(600), plugged: None });
+    let set = Stored::called(Some(600), Some(0)).unwrap();
     assert_eq!(set.file(), "battery=600\nplugged=never\n");
-    assert_eq!(Times::parse(&set.file()), Some(set));
-    assert!(may_be_set(180, 86_400).is_some());
-    for (battery, plugged) in [(0, 600), (179, 600), (600, 179), (600, 86_401)] {
-        assert_eq!(may_be_set(battery, plugged), None, "{battery} {plugged}");
+    assert_eq!(Stored::parse(&set.file()), Some(set));
+    let one = Stored::called(None, Some(86_400)).unwrap();
+    assert_eq!(one.file(), "plugged=86400\n");
+    assert_eq!(set.with(one).file(), "battery=600\nplugged=86400\n");
+    assert!(Stored::called(Some(180), None).is_some());
+    for (battery, plugged) in [(None, None), (Some(0), None), (Some(179), Some(600)), (Some(600), Some(179)), (None, Some(86_401))] {
+        assert_eq!(Stored::called(battery, plugged), None, "{battery:?} {plugged:?}");
     }
 }

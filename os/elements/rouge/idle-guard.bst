@@ -48,9 +48,10 @@ config:
   - cargo test --release --frozen --offline --manifest-path services/idle-guard/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/idle-guard/target/release/rouge-idle-guard
-  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-guard.socket files/rouge-idle-hold.service
-  - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
+  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-guard.socket
+  - install -d "%{install-root}%{unitdir}/multi-user.target.wants" "%{install-root}%{unitdir}/rouge-machine-area.service.wants"
   - ln -s ../rouge-idle-guard.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-idle-guard.service"
+  - ln -s ../rouge-idle-guard.service "%{install-root}%{unitdir}/rouge-machine-area.service.wants/rouge-idle-guard.service"
   - install -d "%{install-root}%{unitdir}/sockets.target.wants"
   - ln -s ../rouge-idle-guard.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-idle-guard.socket"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/82-rouge-idle-guard.rules
