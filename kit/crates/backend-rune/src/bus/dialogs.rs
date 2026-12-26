@@ -122,7 +122,7 @@ impl Dialogs {
         let mut told = held(&self.passed_over);
         for key in passed_over.iter().map(|key| launch::printable(key)) {
             if told.len() < MAX_TOLD && !told.contains(&key) {
-                eprintln!("kit: a request for a file dialog has the key {key}, which is not known here: it is passed over");
+                eprintln!("kit: a request for a file dialog has the key {key}, or a value of it, that is not known here: it is passed over");
                 told.insert(key);
             }
         }

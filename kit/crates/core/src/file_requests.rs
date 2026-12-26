@@ -1195,7 +1195,7 @@ mod tests {
                 0 => _ = scene.requests.attempt(id),
                 1 => scene.requests.close(id),
                 2 => scene.requests.settle(id, Settled::Canceled).expect("a right answer"),
-                3 => assert!(scene.requests.settle(id, Settled::Chosen { attempt: attempt + 1, filter: None }).is_err()),
+                3 => assert!(scene.requests.settle(id, Settled::Chosen { attempt: attempt + 1, filter: None, access: None }).is_err()),
                 _ => scene.requests.service_gone(),
             }
             assert!(is_closed(), "{end}");

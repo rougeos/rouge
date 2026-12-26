@@ -180,6 +180,8 @@ class Desk:
 
     def __init__(self, work, program, front_end, files=None):
         self.work, self.starts, self.started = work, work / "starts", 0
+        # Not in the work folder, which can be in memory: a container starts no program from there.
+        self.programs = tempfile.TemporaryDirectory(prefix="rouge-portal-check-programs-", dir="/tmp")
         self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"exec env {files}" if files else f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
@@ -243,8 +245,11 @@ class Desk:
         """A stand-in for Flatpak: by app, or by the whole end of the question, what it says of the
         person's Home, or a line of its own."""
         lines = "".join(f"'{app if app.startswith('--') else f'-- {app}'}') {line if ' ' in line else f'echo {line}'};;\n" for app, line in says.items())
-        (self.work / "bin").mkdir(exist_ok=True)
-        (program := self.work / "bin/flatpak").write_text(
+        program, name = Path(self.programs.name) / "flatpak", self.work / "bin/flatpak"
+        if not name.is_symlink():
+            name.parent.mkdir(exist_ok=True)
+            name.symlink_to(program)
+        program.write_text(
             f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/user" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
         program.chmod(0o755)
 
