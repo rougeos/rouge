@@ -11,17 +11,18 @@
 //!
 //! Nothing is polled. The helper subscribes to every signal the service sends (a device's
 //! properties changed, a device added or removed) and to the service's name coming or going, and
-//! reads the whole state again after each. So a service that restarts is read again when its name
-//! comes back, and a change made while it was away is not missed.
+//! reads the whole state again after each. The service is followed by its connection. So one that
+//! restarts is read again when its name comes back, and a change made while it was away is not
+//! missed.
 //!
-//! The one wait on a clock is at the start: a connection or a subscription that fails, or gets no
-//! answer, is tried again after a pause, 1 second doubled at each failure to 60, as the sound
+//! The one wait on a clock is after a failure: a connection, a subscription or a read that gets no
+//! answer is tried again after a pause, 1 second doubled at each failure to 60, as the sound
 //! family does. So an app started before the system bus, or while it is restarted, finds the
-//! battery by itself; once subscribed there is no clock any more.
+//! battery by itself; once it is read there is no clock any more.
 use std::collections::HashMap;
+use std::time::Duration;
 
-use futures_lite::StreamExt;
-use futures_lite::stream::Or;
+use futures_lite::{StreamExt, future};
 use serde_json::{Value as Json, json};
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -30,6 +31,7 @@ use zbus::{Connection, MatchRule, MessageStream};
 use crate::bus::{self, Failure, Tries};
 use crate::lines;
 
+const BUS: &str = "org.freedesktop.DBus";
 const SERVICE: &str = "org.freedesktop.UPower";
 const ROOT: &str = "/org/freedesktop/UPower";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
@@ -39,13 +41,20 @@ const SOURCE: &str = "power.battery";
 /// UPower's device type for a battery (its documentation, `Device.Type`).
 const TYPE_BATTERY: u32 = 2;
 
-type Events = Or<MessageStream, MessageStream>;
+/// Why the state is read again.
+enum Next {
+    /// The service said something, or the pause after a failure is over.
+    Read,
+    /// Another connection has the service's name, or none.
+    Owner,
+    BusEnded,
+}
 
 /// Writes the source's state, and again at each change, for as long as the bus is there.
 pub async fn run() {
     let mut last = String::new();
     let mut tries = Tries::new("power");
-    let (conn, mut events) = loop {
+    let (conn, mut owners) = loop {
         match connect().await {
             Ok(connected) => break connected,
             Err(failure) => {
@@ -54,15 +63,54 @@ pub async fn run() {
             }
         }
     };
+    // What the connection that has the service's name says; none without one.
+    let mut signals = None;
+    let mut is_followed = false;
     loop {
-        send(&mut last, &read(&conn).await);
-        // The next signal from the service, or of its name. The bus going ends the stream: the
-        // helper ends, and the package starts it again.
-        match events.next().await {
-            Some(_) => {}
-            None => return,
+        let got = async {
+            if !is_followed {
+                // (Before the read, so that a change between the two is not lost.)
+                signals = bus::step("follow the service", signals_now(&conn)).await?;
+                is_followed = true;
+            }
+            read(&conn).await
+        };
+        let mut pause = None;
+        match got.await {
+            Ok(line) => {
+                send(&mut last, &line);
+                tries.worked();
+            }
+            Err(failure) => {
+                send(&mut last, &json!({ "source": SOURCE, "state": failure.state }));
+                pause = Some(tries.failed(failure));
+            }
+        }
+        match next(&mut owners, &mut signals, pause).await {
+            Next::Read => {}
+            Next::Owner => is_followed = false,
+            // The helper ends, and the package starts it again.
+            Next::BusEnded => return,
         }
     }
+}
+
+async fn next(owners: &mut MessageStream, signals: &mut Option<MessageStream>, pause: Option<Duration>) -> Next {
+    let owner = async { owners.next().await.map_or(Next::BusEnded, |_| Next::Owner) };
+    let said = async {
+        match signals {
+            Some(signals) => signals.next().await.map_or(Next::BusEnded, |_| Next::Read),
+            None => future::pending().await,
+        }
+    };
+    let paused = async {
+        match pause {
+            Some(pause) => tokio::time::sleep(pause).await,
+            None => future::pending().await,
+        }
+        Next::Read
+    };
+    future::or(owner, future::or(said, paused)).await
 }
 
 /// Writes the line, unless it says what the last one said.
@@ -76,33 +124,32 @@ fn send(last: &mut String, line: &Json) {
 
 /// One try: the system bus (where DBUS_SYSTEM_BUS_ADDRESS says, a private bus in the checks, else
 /// the system's), then the subscription on it.
-async fn connect() -> Result<(Connection, Events), Failure> {
+async fn connect() -> Result<(Connection, MessageStream), Failure> {
     let conn = bus::connection("system bus", Connection::system()).await?;
-    let events = bus::step("subscribe", subscribe(&conn)).await?;
-    Ok((conn, events))
+    let owners = async {
+        let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
+        MessageStream::for_match_rule(rule.arg(0, SERVICE)?.build(), &conn, Some(8)).await
+    };
+    let owners = bus::step("subscribe", owners).await?;
+    Ok((conn, owners))
 }
 
-/// Every signal under the service's objects, and its name's changes of owner, in one stream.
-/// Subscribed before the first read, so that a change between the two is not lost. (By the
-/// objects' path, not the sender's name: a well-known name is not the sender of a message, and
-/// the connection could not match it by itself.)
-async fn subscribe(conn: &Connection) -> zbus::Result<Events> {
-    let from_service = MatchRule::builder().msg_type(MessageType::Signal).path_namespace(ROOT)?.build();
-    let owner = MatchRule::builder()
-        .msg_type(MessageType::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .arg(0, SERVICE)?
-        .build();
-    let a = MessageStream::for_match_rule(from_service, conn, Some(64)).await?;
-    let b = MessageStream::for_match_rule(owner, conn, Some(8)).await?;
-    Ok(a.or(b))
+/// Every signal under the service's objects, of the connection that has its name now.
+async fn signals_now(conn: &Connection) -> zbus::Result<Option<MessageStream>> {
+    let owner: String = match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(SERVICE,)).await {
+        Ok(reply) => reply.body().deserialize()?,
+        Err(e) if is_no_service(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(owner)?.path_namespace(ROOT)?.build();
+    MessageStream::for_match_rule(rule, conn, Some(64)).await.map(Some)
 }
 
-/// The source's line now.
-async fn read(conn: &Connection) -> Json {
-    match reading(conn).await {
+/// The source's line now. An error: there was no answer. (With nobody at the name the bus may start
+/// the service for it, which is a change of owner then.)
+async fn read(conn: &Connection) -> Result<Json, Failure> {
+    let got = bus::step("read the battery", async { Ok(reading(conn).await) }).await?;
+    Ok(match got {
         Ok(r) => match battery_value(&r) {
             Some(value) => json!({ "source": SOURCE, "state": "value", "value": value }),
             None => {
@@ -115,7 +162,7 @@ async fn read(conn: &Connection) -> Json {
             eprintln!("kit-system: power: {e}");
             json!({ "source": SOURCE, "state": "unknown" })
         }
-    }
+    })
 }
 
 fn is_no_service(e: &zbus::Error) -> bool {

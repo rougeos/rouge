@@ -6,7 +6,7 @@ TARGET_DIR holds kit-system and kit-system-fake-power (cargo's release folder). 
 PASS or FAIL line a case, and exits non-zero on any FAIL. The cases are the apps side's: no
 service, a value, what is not known as null (never 0), no battery as a value of its own, a battery
 the service says nothing about (unknown, not absent), the service going and coming back (a
-reconnect), the bus going, no bus at all; a bus that comes, answers or lets the helper subscribe
+reconnect), signals of others among its own, an answer that does not come in time, the bus going, no bus at all; a bus that comes, answers or lets the helper subscribe
 only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
 threads in 10 seconds.
 """
@@ -139,6 +139,22 @@ try:
     fake, fake_out = start_fake()
     v = value(out.json())
     report(v and v["percentage"] == 57.0 and v["chargeCycles"] == 212.0, "service-back", json.dumps(v))
+
+    # Many signals of another connection, sent to the helper before each answer.
+    tell(fake, fake_out, {"others": 200})
+    seen = []
+    for percentage in (56, 55, 54):
+        tell(fake, fake_out, {"display": {"Percentage": percentage}})
+        v = value(out.json())
+        seen.append(v and v["percentage"])
+    report(seen == [56.0, 55.0, 54.0], "among-the-signals-of-others", json.dumps(seen))
+    tell(fake, fake_out, {"others": 0})
+
+    # An answer that does not come within the limit: not known, and read again after a pause.
+    tell(fake, fake_out, {"unanswered": 1, "display": {"Percentage": 53}})
+    line, then = out.json(8.0), value(out.json(8.0))
+    report(line == {"source": "power.battery", "state": "unknown"} and then and then["percentage"] == 53.0,
+           "no-answer-then-read-again", f"{json.dumps(line)}, {json.dumps(then)}")
 
     # A machine with no battery: the service runs, and says so. Not the same as no service.
     tell(fake, fake_out, {"display": {"IsPresent": False, "Percentage": 0}, "battery": None})
