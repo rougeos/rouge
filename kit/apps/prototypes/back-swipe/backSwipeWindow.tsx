@@ -1,6 +1,7 @@
 // A window that goes back and forward by a sideways swipe, in the two looks an app can have
 // (docs/proposals/back-swipe.md, "What it looks like"; T973):
-// - `arrow` (A): an arrow comes in at the edge, the page stays still and changes at the lift;
+// - `arrow` (A): an arrow comes in at the edge, the page stays still and changes at the lift. It is in
+//   one of two shapes: a round button, or a tab that grows out of the edge;
 // - `follow` (B): the page follows the fingers over the page behind it, which is darker the more of
 //   it is covered. The page on top stays as it is, with the corners of the window's card, so that they
 //   show only while it moves.
@@ -13,6 +14,7 @@ import { tiwi } from "@rouge-kit/style";
 import { PLACES } from "./places.ts";
 import { SwipeArrow } from "./swipeArrow.tsx";
 import { SwipePage } from "./swipePage.tsx";
+import { SwipeTab } from "./swipeTab.tsx";
 import { useSwipe, type Swipe, type SwipeResult, type SwipeValues, type SwipeWay } from "./useSwipe.ts";
 
 //
@@ -20,6 +22,9 @@ import { useSwipe, type Swipe, type SwipeResult, type SwipeValues, type SwipeWay
 //
 
 export type SwipeLook = "arrow" | "follow";
+
+/** The shape that holds look A's arrow. */
+export type ArrowShape = "round" | "tab";
 
 /** The places gone through, as indexes in PLACES, and which one is shown. */
 interface History {
@@ -47,8 +52,11 @@ const RESTS_MS = 650;
 interface BackSwipeWindowProps {
   readonly look: SwipeLook;
   readonly values: SwipeValues;
-  /** Look A: the arrow's size in its button, in points. */
+  readonly arrowShape: ArrowShape;
+  /** Look A: the arrow's own size, in points. */
   readonly arrowSize: number;
+  /** Look A: how far the tab comes out, in points. */
+  readonly tabWidth: number;
   readonly width: number;
   readonly height: number;
   /** A still picture of a swipe under way: the window takes no other. */
@@ -104,7 +112,7 @@ const Shade = tiwi.view`
 //
 
 export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
-  const { look, values, arrowSize, width, height, held, testID, onResult } = props;
+  const { look, values, arrowShape, arrowSize, tabWidth, width, height, held, testID, onResult } = props;
   // Opened in the middle of the places, so that both ways have somewhere to go.
   const [history, setHistory] = useState<History>({ stack: PLACES.map((_, i) => i), at: 2 });
   // Look B: the other page of the swipe that just ended, drawn until both are at rest.
@@ -185,8 +193,9 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
               {look === "follow" ? <Shade role="none" style={{ opacity: coveredOf(i) }} testID={`${testID}-shade-${i}`} /> : undefined}
             </Layer>
           ) : undefined))}
-          {look === "arrow" ? [-1 as const, 1 as const].map(way => (
-            <SwipeArrow key={way} way={way} swipe={swipe} distance={values.distance} size={arrowSize} />
+          {look === "arrow" ? [-1 as const, 1 as const].map(way => (arrowShape === "tab"
+            ? <SwipeTab key={`tab-${way}`} way={way} swipe={swipe} distance={values.distance} width={tabWidth} size={arrowSize} testID={`${testID}-tab-${way < 0 ? "back" : "forward"}`} />
+            : <SwipeArrow key={`round-${way}`} way={way} swipe={swipe} distance={values.distance} size={arrowSize} />
           )) : undefined}
         </Area>
       </WindowContent>
