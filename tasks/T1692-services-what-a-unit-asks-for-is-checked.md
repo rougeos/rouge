@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:11Z
+updated: 2026-12-26T19:21Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Our services are closed by lines in their units (no network, no file of a person
 - 2026-12-26T18:07Z After the first run in an image: the check now judges what a process could write and prints only unit and lock names; two units changed. Committed on base/unit-locks, not pushed. Self-tests pass; not run on the image.
 - 2026-12-26T18:11Z The check's first run in an image was red in five lines. Three were the check's own: it now judges what the process could really write. One led to a small repair in two units, and one needs the desktop's new version, which is in the same run.
   - With this no unit is an exception to the rule any more. Run 51987783958.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

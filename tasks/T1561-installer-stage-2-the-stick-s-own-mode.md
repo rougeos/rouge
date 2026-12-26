@@ -5,7 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-26T19:10Z
+updated: 2026-12-26T19:17Z
 parent: T1558
 ---
 
@@ -100,3 +100,4 @@ It is the second stage of the installer's design (T1558), after the engine (T155
   - Being added: the list of notes for the screens, and a stand-in of the service with made-up disks, so that the screens can be built without a stick.
 - 2026-12-26T19:10Z Note codes listed in the interface, a stand-in service for the screens, sleep services held out of the stick's list. Committed locally, not pushed.
 - 2026-12-26T19:10Z The notes for the screens are listed in the interface, and the stand-in with made-up disks is written, read and tried by the coordinator (2c4d6d525, local). Kit and Apps have its command.
+- 2026-12-26T19:17Z Apps has gone through the stand-in with every disk and all seven endings, and it holds (T1758). Their screens match a state to its plan by the plan's id and never repeat Start by themselves.

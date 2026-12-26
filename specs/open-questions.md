@@ -128,6 +128,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q537 | What name should appear on the app for finding and managing software? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T1667) | The owner ruled out App Store. Compare Software, App Center, Store, Rouge Store and Discover. |
 | Q538 | Should apps reserve space for window state outside history and backups so small updates can succeed when an account fills up? | owner | [Window state](16-files-app.md#window-state) (T1207, T1632) | About 1 MB per app in the trial. D513 still applies. Keep drafts, settings and transfer records in backed-up data. |
 | Q539 | How much space can Files use for thumbnails in each account? | owner | [Image thumbnails](16-files-app.md#image-thumbnails-on-the-roadmap) (T1742) | At 100 MB the trial retained all 1,020 thumbnails from one folder across three views. At 32 MiB only 70 were reused. D533 sets the eviction order. |
+| Q540 | When a person opens Files after it crashed, should it offer to reopen the lost windows, restore them immediately or start fresh? | owner | [Window state](16-files-app.md#window-state) (T1678) | D242 keeps the desktop from relaunching a crashed app. The desktop can forget a placement before Files has recovered the folder. |
 
 ## Resolved without a decision
 

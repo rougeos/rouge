@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:37Z
+updated: 2026-12-26T19:43Z
 parent: T1707
 ---
 
@@ -27,3 +27,7 @@ The T1727 reader drops saved results on the change. A new import, especially at 
   - The form is with Apps and Kit. T1707 lands without it.
 - 2026-12-26T19:37Z started
 - 2026-12-26T19:37Z Apps agrees with the form. What Look says of an app from the local catalogue follows the same rule: where the catalogue is not the source's, Look answers as without one.
+- 2026-12-26T19:42Z Built and pushed on base/apps-origin: catalogue.source_mark, Look reads only the source's own catalogue, Kit reader and docs. Unit tests 112, reader tests 22, clippy, service-check and tsc pass; three deliberate breaks each turned a test red. Image and accounts run under way.
+- 2026-12-26T19:43Z Written and read by the coordinator (ea024debf on base/apps-origin); its run is going. Kit reads its half.
+  - Said wrongly to Apps before and corrected: the service does not fetch a catalogue by itself, only when somebody calls Refresh. So the Store calls it once for a source whose catalogue is of another or unknown origin.
+- 2026-12-26T19:43Z Kit has read its half and says yes. It lands after the fifth joint branch.

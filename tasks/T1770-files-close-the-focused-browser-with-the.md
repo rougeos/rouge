@@ -1,0 +1,40 @@
+---
+id: T1770
+title: Files — Close the focused browser with the standard keyboard shortcut
+status: in-progress
+owner: Files commands agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T20:13Z
+blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
+parent: T1490
+---
+
+## Goal
+
+On the installed desktop, Control-W did nothing while the close button worked. Files currently registers Back and Forward but omits Kit’s Close Window command.
+
+Let the focused browser take the same close path from the standard shortcut as from its button. Keep Files running after the last window closes (D225). Leave transfer handling, the separate Quit choice and the New Window design unchanged.
+
+## Done when
+
+- [x] Reproduce the missing shortcut, verify the standard command on the real Files keymap and check the focused window’s close path. Preserve history and selection shortcuts, and keep a preview from closing its host.
+- [ ] Review the change and check Files on both Linux architectures with Kit. Verify the shortcut in the installed browser when that image is available.
+
+## Log
+
+- 2026-12-26T20:07Z Kit offered the thirty-second build. Use a separate Files commit, independently of Store work in T1760. The launcher already distinguishes an explicit close from session end. Confirm that the shortcut follows that path.
+- 2026-12-26T20:07Z started
+- 2026-12-26T20:09Z Kit resolves the standard Close Window key only if the registry includes both the shortcut and the close role. Files declares neither. The role already sends a request for the receiving window’s root.
+  - I will exercise that request and the existing close acknowledgement in the Files recording host. The preview must not claim the host’s close command.
+- 2026-12-26T20:10Z Reproduced on main 9eb15d9ec with the real Files window and Kit key dispatch under a recording host. A focused Mod+W sent no close request.
+  - A stale browser root, bare W and Mod+Q also sent no request, as intended. The hosted Files and Back, Forward and selection checks passed.
+- 2026-12-26T20:11Z The same focused check passed after adding Close Window and the standard close role only for an app window. The host received one close request for that root. The browser kept its row through the request, retired it on windowclosed and answered a later Open with a fresh root.
+  - Strict Files TypeScript passed. The Files table, launcher, navigation and window-state suites passed 159 checks with 21 platform skips on the Mac. No new Quit binding or change to the queue, launcher or preview.
+- 2026-12-26T20:12Z checked: Reproduce the missing shortcut, verify the standard command on the real Files keymap and check the focused window’s close path. Preserve history and selection shortcuts, and keep a preview from closing its host.
+- 2026-12-26T20:12Z Signed local 2ebc4839d on kit/apps-t1770, based on 9eb15d9ec. The isolated replay also reproduced the failure with the new check alone on the baseline. The Kit registry mapped Control-W and Command-W to one close each with test window actions.
+  - Replay and review patch in build/t1770. The host simulated focus, keys and closure. Kit’s two Linux checks and the installed desktop remain open for review. No push.
+- 2026-12-26T20:12Z Verified the signed commit against the three tested files. I reproduced the missing request at 9eb15d9ec. At 2ebc4839d one request went to the focused browser, the saved row survived until the close acknowledgement, and a later Open succeeded.
+  - I replayed strict types and 159 passing Mac checks with 21 platform skips. Sent the independent Files commit to Kit for build 32.
+- 2026-12-26T20:12Z blocked: Waiting for the two Linux checks in Kit build 32 and a check of Control-W in the installed browser.
+- 2026-12-26T20:13Z Kit accepted the change as fbc1e9b1c for build 32. Compared the commands, browser and test with the signed local commit. All three files match.

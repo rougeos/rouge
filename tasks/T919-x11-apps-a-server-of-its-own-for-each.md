@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T19:21Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T346
 ---
@@ -51,3 +51,4 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T17:08Z edb78a860 read and accepted: the third patch, by which the companion handles every waiting event before it sleeps. In the second joint branch with the rest of items 1 and 2.
 - 2026-12-26T17:54Z All three patches are in the second joint branch. Its image is built with them, and its tests are running.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

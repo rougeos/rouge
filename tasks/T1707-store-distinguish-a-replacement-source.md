@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-26T19:21Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1705
 ---
@@ -35,3 +35,4 @@ The Store needs to know whether a source is still enabled and is the same one th
 - 2026-12-26T16:33Z 81f7efcfb read by the OS coordinator: a catalogue's path is now the folder of that one catalogue. Apps checked it against its own trial (T1719) and will use it.
 - 2026-12-26T16:48Z Joined into the second joint branch (base/joint-2) with T1642; it lands with it.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
