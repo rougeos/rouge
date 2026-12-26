@@ -46,6 +46,12 @@
 //!   {"cmd":"set_material","on":true,"reblur":true}  every material blurred
 //!                       again in each frame drawn: the kept picture off, to
 //!                       measure a blur; no picture changes
+//!   {"cmd":"set_material","on":true,"alone":true}  every blur made with its
+//!                       own steps, none shared, to hold the shared way against
+//!                       it. With test input, "fail_share" makes the shared steps
+//!                       fail, "fail_waiting" the blurs that waited too, and
+//!                       "scratch_limit" sets the working pictures' limit in
+//!                       bytes (0: the real one)
 //!   {"cmd":"set_material","on":true,"last_step":true}  the blur's picture made
 //!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
@@ -143,6 +149,7 @@ use std::{
     },
     path::{Path, PathBuf},
     rc::Rc,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -187,7 +194,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool>, reblur: Option<bool>, last_step: Option<bool>, stops_at_two: Option<bool>, alone: Option<bool>, fail_share: Option<bool>, fail_waiting: Option<bool>, scratch_limit: Option<u64> },
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
@@ -1058,7 +1065,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps, reblur, last_step, stops_at_two, alone, fail_share, fail_waiting, scratch_limit } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -1067,8 +1074,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some(_) => Err("freeze: auto, on or off"),
             };
             // Failing every blur, and every fill in steps, are the check's alone.
-            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some();
-            let freeze = if checks && !state.test_input { Err("fail, retry_ms, steps: test input is off") } else { freeze };
+            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some() || fail_share.is_some() || fail_waiting.is_some() || scratch_limit.is_some();
+            let freeze = if checks && !state.test_input { Err("fail, fail_share, fail_waiting, retry_ms, scratch_limit, steps: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
@@ -1085,6 +1092,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
                     }
+                    if let Some(fail) = fail_share {
+                        crate::blur::FAIL_SHARE.store(fail, Ordering::Relaxed);
+                    }
+                    if let Some(fail) = fail_waiting {
+                        crate::blur::FAIL_WAITING.store(fail, Ordering::Relaxed);
+                    }
+                    if let Some(bytes) = scratch_limit {
+                        crate::blur::SCRATCH_LIMIT.store(usize::try_from(bytes).unwrap_or(usize::MAX), Ordering::Relaxed);
+                    }
+                    if let Some(alone) = alone {
+                        crate::blur::ALONE.store(alone, Ordering::Relaxed);
+                    }
                     if let Some(steps) = steps {
                         state.backend.set_fills_in_steps(steps);
                     }
@@ -1096,7 +1115,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     let stops_at_two = state.backend.material_stops_at_two(stops_at_two);
                     state.backend.redraw_all();
                     state.schedule_redraw();
-                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two})
+                    json!({"ok": true, "drawn": on, "reblur": reblur, "last_step": last_step, "stops_at_two": stops_at_two, "alone": crate::blur::ALONE.load(Ordering::Relaxed)})
                 }
             }
         }
@@ -1461,7 +1480,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true, "given": given, "uses": uses})
         }
         Request::TestLaunchedHold { hold } => {
-            crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);
+            crate::launched::HOLD.store(hold, Ordering::Relaxed);
             json!({"ok": true})
         }
         Request::TestFocus { id } => {
