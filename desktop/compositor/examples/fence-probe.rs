@@ -208,6 +208,7 @@ fn main() {
             "fullscreen" => top.as_ref().expect("a window").set_fullscreen(None),
             "unfullscreen" => top.as_ref().expect("a window").unset_fullscreen(),
             "sync" => {}
+            "quit" => break,
             other => {
                 println!("error unknown {other}");
                 continue;

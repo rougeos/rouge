@@ -452,7 +452,7 @@ impl Comp {
     /// Whether programs went: looked at after each turn of theirs.
     pub fn clients_left(&mut self) {
         // What one of them was holding goes with it, though nothing is drawn (ready.rs).
-        self.take_finished();
+        self.let_go_of_the_gone();
         if self.peers.left.swap(false, Ordering::Relaxed) {
             self.awake_left();
             self.apps_left();

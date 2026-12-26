@@ -25289,6 +25289,16 @@ def held_pictures(renderer, target, work):
         bad = [c for c in got if not close(c, color)]
         check(not bad, f"{renderer}: held: {what}" + (f": {bad[0]} in {len(bad)} of {len(got)}, not {color}" if bad else ""))
 
+    def never_red(what):
+        """No point of a grid over the screen is red in a few pictures: red is unfinished."""
+        for _ in range(6):
+            w, h, rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=15)["png"])
+            bad = next(((x, y) for y in range(0, h, 16) for x in range(0, w, 16) if close(pixel(rows, x, y), red)), None)
+            if bad:
+                break
+            time.sleep(0.03)
+        check(not bad, f"{renderer}: held: {what}" + (f": red at {bad}" if bad else ""))
+
     def fresh():
         p = Held(target, cenv, node)
         probes.append(p)
@@ -25380,7 +25390,7 @@ def held_pictures(renderer, target, work):
                 v = held_window()
                 check((v["width"], v["height"]) == (before["width"], before["height"]),
                       f"{renderer}: held: {name}: the window keeps its old picture's size until the new one is finished: {v['width']}x{v['height']}")
-                stays(v["x"] + 30, v["y"] + 60, seen(v["x"] + 30, v["y"] + 60), f"{name}: and nothing of the unfinished one is drawn")
+                never_red(f"{name}: and nothing of the unfinished one is drawn")
                 p("finish")
                 got = wait_for(lambda: (u := held_window()) and (u["width"], u["height"]) == (width, height) and u)
                 check(got, f"{renderer}: held: {name}: finished, the window has the size it was given, {width}x{height}: {held_window()}")
@@ -25398,14 +25408,15 @@ def held_pictures(renderer, target, work):
             ask(ctl, {"cmd": "test_button", "x": x, "y": grab[1], "state": state})
 
         def motion(x):
-            ask(ctl, {"cmd": "test_motion", "x": x, "y": grab[1]})
+            return ask(ctl, {"cmd": "test_motion", "x": x, "y": grab[1]})
 
         p("acks off")
+        hover = motion(grab[0])
         button(grab[0], "press")
         motion(grab[0] - 40)
         r = p("sync")
         first = int(r.split()[1].split("=")[1].split("x")[0])
-        check(first == v["width"] + 40, f"{renderer}: held: resize: the grip takes the drag: {first} wide from {v['width']}")
+        check(first == v["width"] + 40, f"{renderer}: held: resize: the grip takes the drag: {first} wide from {v['width']}: {hover}, {held_window()}")
         p("ack")
         p(f"commit {first} {height} 00ff00 held")
         motion(grab[0] - 80)

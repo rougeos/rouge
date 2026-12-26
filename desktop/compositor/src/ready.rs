@@ -64,6 +64,10 @@ impl Held {
     }
 }
 
+fn is_gone(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_none_or(|d| d.gone.load(Ordering::Relaxed))
+}
+
 /// Whether everything that writes to the picture is done.
 fn is_finished(picture: &Dmabuf) -> bool {
     picture.handles().all(|fd| is_readable(fd))
@@ -149,7 +153,7 @@ impl Comp {
         let mut clients: Vec<Client> = Vec::new();
         let handle = self.handle.clone();
         self.held.all.retain(|o| {
-            let is_gone = o.client.get_data::<ClientState>().is_none_or(|d| d.gone.load(Ordering::Relaxed));
+            let is_gone = is_gone(&o.client);
             if !is_gone && !is_finished(&o.picture) {
                 return true;
             }
@@ -163,6 +167,13 @@ impl Comp {
         let dh = self.dh.clone();
         for client in clients {
             self.client_compositor_state(&client).blocker_cleared(self, &dh);
+        }
+    }
+
+    /// Looked at after each turn of the clients': what one that has gone was holding.
+    pub fn let_go_of_the_gone(&mut self) {
+        if self.held.all.iter().any(|o| is_gone(&o.client)) {
+            self.take_finished();
         }
     }
 
