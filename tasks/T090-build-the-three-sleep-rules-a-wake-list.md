@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T12:51Z
+updated: 2026-12-26T13:44Z
 ---
 
 ## Goal
@@ -115,3 +115,5 @@ Lean: 1
 - 2026-12-26T12:41Z The owner's times are recorded as D430: 10 minutes on battery, 30 plugged in, 2 minutes after a wake that nobody follows. Settings can change the times and switch sleep off while plugged in.
   - What "after a wake" means is explained in the thread, as asked.
   - The desktop's half is T1552; the system's half follows it.
+- 2026-12-26T13:44Z The desktop has the form of the file it reads (T1552): one number, which the OS changes with the charger and with the setting. If the file is missing, the computer stays awake.
+  - Next here: the guard that writes it and that keeps the computer awake for text consoles and remote sign-ins, and the login service's settings. It is built when the desktop's half is near.
