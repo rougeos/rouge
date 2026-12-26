@@ -1,11 +1,13 @@
-// The desk of the title-bar entry (T828): on a wallpaper, two apps under the desktop's own title
-// bar, one over the other, the one with focus in front. Both apps are drawn in one appearance, and
-// the desktop's bars and shadows in one, whatever the canvas is in.
+// The desk of the title-bar entry (T828): on a wallpaper, one of our own windows and a window of an
+// app that draws no header, under the desktop's title bar, one over the other. Both are the
+// library's WindowFrame, so that there is one window and not two: its edge, corners, shadow,
+// controls and bar. The other app's has the bar with its title alone, and the app's content under
+// it from edge to edge; ours has a toolbar and its content on the card.
 import type { FC } from "react";
+import { Toolbar, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Poster } from "../materials/poster.tsx";
-import { BarredWindow } from "./barredWindow.tsx";
 import { PlainPage } from "./plainPage.tsx";
 
 //
@@ -14,18 +16,18 @@ import { PlainPage } from "./plainPage.tsx";
 
 const SCENE_W = 560;
 const SCENE_H = 420;
+const BACK = { width: 400, height: 250 };
+const FRONT = { width: 410, height: 260 };
 
 //
 // Props.
 //
 
 interface BarSceneProps {
-  /** The apps are drawn dark. */
-  readonly isAppDark: boolean;
-  /** The desktop draws their bars and shadows dark. */
-  readonly isBarDark: boolean;
-  /** The light line inside the windows' edges goes on around the apps' content. */
-  readonly hasLineAllRound: boolean;
+  /** Both windows are drawn dark, whatever the canvas is in. */
+  readonly isDark: boolean;
+  /** Our own window is the one in front, with focus. */
+  readonly isOursInFront: boolean;
   readonly testID: string;
 }
 
@@ -42,20 +44,21 @@ const Desk = tiwi.view`
   corner-continuous
 `;
 
-const Back = tiwi.view`
+const Place = tiwi.view`
   absolute
-  top-[28px]
-  start-[28px]
-  w-[400px]
-  h-[250px]
-`;
 
-const Front = tiwi.view`
-  absolute
-  top-[120px]
-  start-[110px]
-  w-[410px]
-  h-[260px]
+  ${{
+    at: {
+      back: `
+        top-[28px]
+        start-[28px]
+      `,
+      front: `
+        top-[120px]
+        start-[110px]
+      `,
+    },
+  }}
 `;
 
 //
@@ -63,21 +66,30 @@ const Front = tiwi.view`
 //
 
 export const BarScene: FC<BarSceneProps> = props => {
-  const { isAppDark, isBarDark, hasLineAllRound, testID } = props;
+  const { isDark, isOursInFront, testID } = props;
+  const [oursSize, otherSize] = isOursInFront ? [FRONT, BACK] : [BACK, FRONT];
+  const ours = (
+    <Place key="ours" $at={isOursInFront ? "front" : "back"}>
+      <WindowFrame title={t`Our own window`} layout="unified" isActive={isOursInFront} width={oursSize.width} height={oursSize.height}
+        toolbar={<Toolbar label={t`Our own window`}><ToolbarTitle title={t`Our own window`} /></Toolbar>}>
+        <WindowContent isAlone>
+          <PlainPage heading={t`Shopping List`} body={t`Bread, olives, two lemons, coffee for the week.`} />
+        </WindowContent>
+      </WindowFrame>
+    </Place>
+  );
+  const other = (
+    <Place key="other" $at={isOursInFront ? "back" : "front"}>
+      <WindowFrame title={t`Another maker's app`} layout="unified" isActive={!isOursInFront} width={otherSize.width} height={otherSize.height}>
+        <PlainPage heading={t`Notes for Sunday`} body={t`The train leaves at nine. Bring the small tent, the blue rope and something warm for the evening; the hut has blankets but no stove.`} />
+      </WindowFrame>
+    </Place>
+  );
 
   return (
-    <Desk testID={testID}>
+    <Desk appearance={isDark ? "dark" : "light"} testID={testID}>
       <Poster w={SCENE_W} h={SCENE_H} seed={8} label="" />
-      <Back>
-        <BarredWindow title={t.string`Shopping List`} isAppDark={isAppDark} isBarDark={isBarDark} hasLineAllRound={hasLineAllRound} isActive={false}>
-          <PlainPage heading={t`Shopping List`} body={t`Bread, olives, two lemons, coffee for the week.`} />
-        </BarredWindow>
-      </Back>
-      <Front>
-        <BarredWindow title={t.string`Notes for Sunday`} isAppDark={isAppDark} isBarDark={isBarDark} hasLineAllRound={hasLineAllRound} isActive>
-          <PlainPage heading={t`Notes for Sunday`} body={t`The train leaves at nine. Bring the small tent, the blue rope and something warm for the evening; the hut has blankets but no stove.`} />
-        </BarredWindow>
-      </Front>
+      {isOursInFront ? [other, ours] : [ours, other]}
     </Desk>
   );
 };
