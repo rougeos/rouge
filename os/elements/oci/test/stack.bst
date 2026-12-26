@@ -57,6 +57,10 @@ depends:
 # lets it do (rouge/leave-rights.bst): TEST/dev image only until both outside
 # readings are done and the desktop calls it (os/files/product-absent).
 - services/leave/leave.bst
+# Each person's answers to what an app may do (task T1733): TEST/dev image only
+# until both outside readings are done and the desktop asks
+# (os/files/product-absent).
+- services/answers/answers.bst
 # Unprivileged per-user power and brightness session service (task T601, D300):
 # TEST/dev image only for now (os/files/product-absent).
 - services/power/power.bst

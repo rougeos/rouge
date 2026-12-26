@@ -16,7 +16,8 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 to F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), CT (containers: CT1 to CT11,
+service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
+app may do: AN1 to AN8, os/tests/answers-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1700,6 +1701,76 @@ def part_sv():
     b.poweroff()
 
 
+AN_TITLES = {
+    "AN1": ("Starts at its first call, hardened", "as its fixed user 856, with no capability, no new privileges and a syscall "
+            "filter; systemd-analyze security at most 1.0; 37 threads and no room for another; its folder in the machine "
+            "area, 0700, with a declared limit of 1 MiB"),
+    "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
+            "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
+            "nothing (Changed); all of it is there in the next process after a kill"),
+    "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
+            "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
+            "closed without an answer while another person is served, and the first is served again after it; stopped, the "
+            "service starts again at the next call"),
+    "AN4": ("Refuses everyone but the person's own programs", "root, a service of the system, and a program in an app's scope "
+            "and sandbox that was given the socket get NotAllowed; the person, in the same run, an answer"),
+    "AN5": ("The answers follow the folder", "nothing for a person whose folder is closed; the same answers when it is open "
+            "again, also when the first opening is still held by a program (both are there at once, on one file system)"),
+    "AN6": ("A power cut leaves the old answers or the new", "cut during saves that follow each other: the file is read, its "
+            "revision is not before the last one answered, the answer is the one that belongs to it, nothing is left of a save "
+            "that was cut, and the next save goes on"),
+    "AN7": ("A removed account's answers are gone", "its file goes at the first call after a start; a new account with the same "
+            "number has none, not even with an old file put back"),
+    "AN8": ("An app's answers go with it", "with rouge-apps and a small signed repository: a yes is gone after a removal, "
+            "after an install of the app that was not there, and at the service's start for an app that was removed by the "
+            "flatpak command; what is installed keeps its answer, and so does an app of the system's own; from inside "
+            "rouge-apps.service there is no way to the answers' socket, from outside there is"),
+}
+
+
+def part_an():
+    """AN1 to AN8: rouge-answers (os/services/answers, task T1733), with two
+    people signed in and a third who is removed. The machine is cut while one
+    of them saves, and started again."""
+    t0 = time.time()
+    b = Box("AN")
+    phase = "AN-first"
+
+    def guest(args, timeout=600):
+        b.run("mkdir -p /run/an && chmod 755 /run/an", check=True)
+        b.push(os.path.join(HERE, "answers-guest.py"), "/run/an/an.py")
+        b.push(FG_REPO, "/run/an/flatpak-repo.sh")
+        b.run("chmod 644 /run/an/an.py", check=True)
+        rc, out = b.run(f"python3 -I /run/an/an.py {args} 2>/run/an/err", timeout=timeout)
+        if rc != 0:
+            raise RuntimeError(f"{args}: the guest script ended with {rc}: {out[-2000:]}")
+        return out
+
+    def take(out, want):
+        for tid, passed, evidence in sv_take(out, want, phase)[0]:
+            record(tid, *AN_TITLES[tid], passed, evidence)
+
+    try:
+        b.boot()
+        take(guest("first"), ["AN1", "AN2", "AN3", "AN4", "AN5"])
+        phase = "AN-apps"
+        take(guest("apps"), ["AN8"])
+        phase = "AN-cut"
+        revision = last_json(guest("saves 200"))["revision"]
+        b.power_cut()
+        b.boot()
+        take(guest(f"second {int(revision)}"), ["AN6", "AN7"])
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/an/err", timeout=60)
+        record(phase, "What each person said an app may do (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("AN-time", "Part AN's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
 ADG = os.path.join(HERE, "audio-dsp-guest.py")
 AD_IDS = ["AD1", "AD2", "AD3"]
 AD_TITLES = {
@@ -3254,10 +3325,11 @@ TABLE = [
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O", ids=numbered("TR", 3) + ("F21",)),
     Part("SV", part_sv, "short-8", "O", ids=numbered("SV", 14)),
-    # Part F (350 s) and the account service restarted during requests
-    # (150 s).
+    # Part F (350 s), the account service restarted during requests (150 s),
+    # and what each person said an app may do.
     stressed("F", part_f, "short-9", "F"),
     stressed("B-restart", functools.partial(part_b, "restart"), "short-9", "B-restart"),
+    Part("AN", part_an, "short-9", "O", ids=numbered("AN", 8)),
 ]
 for _j in (1, 2, 3):
     TABLE.append(stressed(f"P-power-{_j}", functools.partial(part_p, "power", f"P-power-{_j}"), full=f"P-power-{_j}"))

@@ -326,6 +326,9 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(unread.access(EDITOR).err(), Some(Reason::Failed));
 
     install(&apps, EDITOR);
+    // Its framework is no app. And a part of the list is no list: what is left
+    // out would lose its answers.
+    assert_eq!((apps.ids(), unread.ids()), (Ok(ids(&[EDITOR])), Err(Reason::Failed)));
     let list = unread.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update, list.image_apps), (Place::Account, false, &Ok(false), "not-known"));
     let list = apps.list().unwrap();
@@ -349,6 +352,7 @@ fn a_source_from_the_first_look_to_an_update() {
 
     // The image carries it too: another build may be older.
     let with_image = Apps { image: apps.account.clone(), account: account("http://127.0.0.1:1/ok").account, ..apps.clone() };
+    assert_eq!(with_image.ids(), Ok(ids(&[EDITOR])), "the image's count too");
     let list = with_image.list().unwrap();
     assert_eq!((list.apps[0].place, list.apps[0].in_image, &list.apps[0].update), (Place::Image, true, &Err("never-asked")));
     assert_eq!(list.shared_disk, Ok(0), "the image's own runtime is not the account's");
@@ -1359,6 +1363,8 @@ struct Played {
     tasks: Arc<Mutex<Vec<String>>>,
     /// And the bus.
     errands: Arc<Mutex<Vec<String>>>,
+    /// Both, as they came.
+    order: Arc<Mutex<Vec<String>>>,
     /// What the jobs find in use, and whether the bus says that nobody uses
     /// the computer.
     in_use: Arc<Mutex<Or<BTreeSet<String>>>>,
@@ -1384,10 +1390,11 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let program = fresh("worker").join("worker");
     // One app is refused whatever is asked of it, and each time is noted.
     let refused = program.with_file_name("refused");
-    self::program(&program, &format!(r#"call=$(cat); case "$call" in *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
+    self::program(&program, &format!(r#"call=$(cat); case "$call" in *'"Installed"'*) echo '{{"Installed":["org.example.A"]}}';; *Newer*) sleep 1; echo '{{"Newer":{{"apps":{newer},"shared":{shared}}}}}';; *org.example.Gone*) echo asked >> {}; echo '{{"Failed":"NotInstalled"}}';; *) echo '{{"May":"shop"}}';; esac"#, refused.display()));
     let (say, words) = mpsc::channel::<Word>();
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
-    let noted = tasks.clone();
+    let (noted, order) = (tasks.clone(), Arc::new(Mutex::new(Vec::new())));
+    let (back, both) = (Arc::new(Mutex::new(None::<Word>)), order.clone());
     let halves = halves_by(move |mut s, half| {
         let line = |s: &mut UnixStream, w: &Word| s.write_all(&[serde_json::to_vec(w).unwrap(), b"\n".to_vec()].concat());
         line(&mut s, &Word::Begun).unwrap();
@@ -1399,6 +1406,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
             Task::Leftovers { id } => format!("leftovers {id}"),
             Task::Clean { keeps_pulls } => format!("clean {keeps_pulls}"),
         };
+        both.lock().unwrap().push(name.clone());
         noted.lock().unwrap().push(name);
         if let Task::Leftovers { .. } = task {
             return line(&mut s, &GONE).unwrap();
@@ -1412,7 +1420,14 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
             if half == Half::Pull && matches!(s.read(&mut [0; 1]), Ok(0)) {
                 return;
             }
-            if let Ok(word) = words.lock().unwrap().recv_timeout(Duration::from_millis(20)) {
+            let word = back.lock().unwrap().take().or_else(|| words.lock().unwrap().recv_timeout(Duration::from_millis(20)).ok());
+            if let Some(word) = word {
+                // It may have been ended while it waited for the word, which
+                // is then the next one's.
+                if half == Half::Pull && matches!(s.read(&mut [0; 1]), Ok(0)) {
+                    *back.lock().unwrap() = Some(word);
+                    return;
+                }
                 let is_last = !matches!(word, Word::Came(_) | Word::Asks(_));
                 let _ = line(&mut s, &word);
                 if is_last {
@@ -1429,7 +1444,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     }
     let worker = Arc::new(Worker { program, apps, one: limit, refresh: limit });
     let (bus, errands) = (fresh("bus").join("bus"), Arc::new(Mutex::new(Vec::new())));
-    let (listener, noted) = (UnixListener::bind(&bus).unwrap(), errands.clone());
+    let (listener, noted, both) = (UnixListener::bind(&bus).unwrap(), errands.clone(), order.clone());
     let is_idle = Arc::new(AtomicBool::new(false));
     let idle = is_idle.clone();
     std::thread::spawn(move || {
@@ -1437,6 +1452,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
             let errand = rouge_peer::read_message(&mut s, 1024, Duration::from_secs(5)).unwrap();
             let errand = String::from_utf8(errand).unwrap();
             let said: &[u8] = if errand == "\"IsIdle\"" && idle.load(Ordering::SeqCst) { b"true" } else { b"null" };
+            both.lock().unwrap().push(errand.clone());
             noted.lock().unwrap().push(errand);
             rouge_peer::write_message(&mut s, said, Duration::from_secs(5)).unwrap();
         }
@@ -1446,7 +1462,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let in_use: Arc<Mutex<Or<BTreeSet<String>>>> = Arc::new(Mutex::new(Ok(BTreeSet::new())));
     let found = in_use.clone();
     jobs.in_use = Box::new(move || found.lock().unwrap().clone());
-    Played { jobs: Arc::new(jobs), say, tasks, errands, in_use, is_idle, refused }
+    Played { jobs: Arc::new(jobs), say, tasks, errands, order, in_use, is_idle, refused }
 }
 
 /// Waits until the halves were asked for these, and nothing else. A job
@@ -1733,7 +1749,28 @@ fn a_removal_that_was_cut_is_made_whole() {
     let Played { jobs, tasks, errands, .. } = played(state);
     jobs.begin().unwrap();
     has_asked(&tasks, &["leftovers org.example.A", "clean false"]);
-    has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#]);
+    has_asked(&errands, &[r#"{"Forget":"org.example.A"}"#, r#""Reload""#, KEEP]);
+}
+
+/// At the start, with the one app that the worker here says is installed.
+const KEEP: &str = r#"{"Keep":["org.example.A"]}"#;
+
+/// The answers of an app that had the name before go before the new one is in
+/// place. An update keeps them.
+#[test]
+fn a_new_app_is_asked_about_anew() {
+    let Played { jobs, say, order, errands, .. } = played(fresh("state"));
+    jobs.begin().unwrap();
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("B"))).unwrap();
+    has_asked(&order, &[KEEP, "pull org.example.B", r#"{"Forget":"org.example.B"}"#, "place 1"]);
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    let job = jobs.ask(update_of("A"), By::Person).unwrap();
+    say.send(Word::Pulled(part_of("A"))).unwrap();
+    say.send(PLACED).unwrap();
+    until(&jobs, &job, is_end);
+    has_asked(&errands, &[KEEP, r#"{"Forget":"org.example.B"}"#, r#""Reload""#, r#""Reload""#]);
 }
 
 #[test]
@@ -2524,9 +2561,10 @@ fn what_the_person_asks_for_does_not_wait() {
     pulls_are(&p, &["B"]);
     let all = p.jobs.ask(Ask::All, By::Person).unwrap();
     p.say.send(Word::Pulled(vec![])).unwrap();
-    p.say.send(Word::Pulled(vec![])).unwrap();
     until(&p.jobs, &all, is_end);
-    pulls_are(&p, &["B", "A"]);
+    // The one that made way comes again, after the person's.
+    pulls_are(&p, &["B", "A", "B"]);
+    p.say.send(Word::Pulled(vec![])).unwrap();
     assert_eq!(round.recv_timeout(Duration::from_secs(10)), Ok(true));
 }
 

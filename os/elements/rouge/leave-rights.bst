@@ -7,6 +7,7 @@
 # The rule and the unit's file belong together. The rule goes by the unit's
 # name, and systemd asks for the same right for a unit made up under that
 # name; it refuses such a one because the file is there (LV2 tries it).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

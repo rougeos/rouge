@@ -73,6 +73,14 @@ impl Apps {
         })
     }
 
+    /// The ids of the apps that are installed, the account's and the image's.
+    /// Fails when either cannot be read: what is left out would be taken for
+    /// removed.
+    pub fn ids(&self) -> Result<BTreeSet<String>, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        Ok(current(&account).into_keys().chain(current(&image).into_keys()).map(String::from).collect())
+    }
+
     /// The system comes with apps. Not opened when it does not: Flatpak would
     /// make the folder.
     pub fn has_image(&self) -> bool {

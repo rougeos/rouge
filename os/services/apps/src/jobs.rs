@@ -483,6 +483,7 @@ impl Jobs {
 
     fn run_all(&self) {
         self.after_a_cut();
+        self.keep_answers();
         loop {
             let Some((job, ask)) = self.next() else {
                 self.clean(false);
@@ -566,6 +567,15 @@ impl Jobs {
         bus::ask(&self.bus, errand).inspect_err(|e| eprintln!("rouge-apps: {e}")).ok().flatten()
     }
 
+    /// An app can go without this service, by the `flatpak` command. What the
+    /// person answered to one that is not there any more goes at the start.
+    fn keep_answers(&self) {
+        match self.worker.answer(&Call::Installed, &|_| {}) {
+            Said::Installed(ids) => drop(self.errand(&Errand::Keep(ids))),
+            said => eprintln!("rouge-apps: no answers are forgotten, what is installed is not known: {said:?}"),
+        }
+    }
+
     /// The person's answers to an app go with it, once no copy of it is left:
     /// another install asks them again.
     fn forget(&self, id: &str, word: &Word) {
@@ -645,8 +655,16 @@ impl Jobs {
         }
         let parts = pulled.parts.clone();
         board.pulled = Some(pulled);
+        let ask = board.pulled.as_ref().map(|p| p.ask.clone());
         self.save(&board);
         self.tell(board);
+        // An install is only made of an app that is not there. An answer that
+        // came after its removal, or to another source's app of this name, is
+        // not for this one. Before the app is in place, so that it can have no
+        // answer of its own yet.
+        if let Some(Ask::Install { id, .. }) = ask {
+            self.errand(&Errand::Forget(id));
+        }
         match self.halves.ask(&Task::Place(parts), &|_| {}, &|_| {}) {
             Word::Placed { changed, restart } => {
                 self.errand(&Errand::Reload);
