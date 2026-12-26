@@ -1,12 +1,11 @@
 ---
 id: T1462
 title: Files — Keep the first transfer reading after a stall
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:08Z
-blocked: Both original Linux results are in. Waiting for the combined check in T1624.
+updated: 2026-12-26T13:21Z
 parent: T797
 ---
 
@@ -17,7 +16,7 @@ T1461 reproduced a rate of 99 B/s after at least 1,000 bytes arrived in a two-se
 ## Done when
 
 - [x] Cover the old failure at 99 ms and adjacent times in the same and neighboring sampling intervals. Preserve the startup baseline, idle decay, reporting limits, renames, cancellation, aggregate rate and bounded memory.
-- [ ] Check the landed meter and queue through the existing tests and the independent replay. Submit the minimal nonvisual patch for review and verify it on both Linux architectures before landing.
+- [x] Check the landed meter and queue through the existing tests and the independent replay. Submit the minimal nonvisual patch for review and verify it on both Linux architectures before landing.
 
 ## Log
 
@@ -37,3 +36,10 @@ T1461 reproduced a rate of 99 B/s after at least 1,000 bytes arrived in a two-se
   - ARM jobs 159464910109 and 159464910294 and x86 jobs 159465094929 and 159465095125 each passed 867 app tests with two expected skips. All 131 additions passed, including the speed regression. All 65 Files cases agreed across architectures.
   - The remaining dependency is T1446, the preceding change.
 - 2026-12-26T12:08Z blocked: Both original Linux results are in. Waiting for the combined check in T1624.
+- 2026-12-26T13:21Z The reviewed meter and queue reached main in 0fbfabbdb after run 51946648963. Both targets passed the transfer cases, including the first reading after a stall. The landed Apps tree matches e9c5898f6.
+- 2026-12-26T13:21Z checked: Check the landed meter and queue through the existing tests and the independent replay. Submit the minimal nonvisual patch for review and verify it on both Linux architectures before landing.
+- 2026-12-26T13:21Z done
+
+## Result
+
+Landed in 0fbfabbdb. After a pause, the rate includes the first newly reported bytes. The shared sampler retains at most 43 readings.

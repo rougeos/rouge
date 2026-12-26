@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:16Z
+updated: 2026-12-26T13:27Z
 parent: T118
 ---
 
@@ -29,3 +29,5 @@ Resume from the feedback in Tasks. Record the settled decisions, distinguish pro
 - 2026-12-26T12:51Z The 24 December work log again reflects what was known on that date. The current plan and app specs hold the newer decisions. T797 iteration 7 and T775 iteration 5 await review. T1648 checks two timeouts in five Files detail tests reported by Kit.
 - 2026-12-26T13:16Z The revised Onboarding sample now waits for the owner in T497. Task Manager is tracing focus after Quit and trying the single-copy choice from D541. Kit T1661 covers the missing disclosure in Table. T634 and T644 compare explicit buttons for Rename and Open With.
   - Kit began web view research. Sent the Browser window needs in T503 and recorded the proposed delivery dependency on OS T1662.
+- 2026-12-26T13:27Z T1624 landed the combined Files and Store changes in 0fbfabbdb. The Preview and Settings files already on main matched both older reviews. I checked the Linux results and closed T1367, T1373, T1384 and T1388. Review of other existing windows in T1408 remains open.
+  - T506 iteration 4 covers returning focus and the launch count. T1667 puts eight store names in the owner’s inbox. D544 records Cosmos and the first two standalone downloads.

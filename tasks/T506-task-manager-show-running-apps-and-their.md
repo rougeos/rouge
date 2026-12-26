@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:17Z
+updated: 2026-12-26T13:23Z
+blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.
+waiting: the owner
 parent: T118
-preview: canvas kit/t506-actions: Running apps
+preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
 ---
 
 ## Goal
@@ -31,6 +33,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Does the placement work for you, and is the difference between the two actions clear?
 - 2026-12-26T11:55Z owner: After I clicked quit, it focused the search. But apart from that, this is good enough for now.
 - 2026-12-26T12:01Z agent, state: I’ll trace why Quit moves focus to Search. T1148 also covers expanding an app to see its individual launches.
+- 2026-12-26T13:23Z agent, iteration 4: Select one of the two times under Splice Room and press Quit. That copy should disappear and focus should return to the table. Please check whether Search still takes focus.
+  - Double-click Horizon or press Right to see each copy. Select the app row for the group action. The expansion arrow and indentation are still coming from Kit. Only sample apps can quit here.
 
 ## Done when
 
@@ -120,3 +124,10 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-26T13:17Z The draft uses generated launch IDs with two copies of Splice Room and three of Horizon. Only the selected launch set can leave the sample. The read-only reader on main is untouched.
   - A successful Quit or Force Quit clears selection and requests table focus. Cancel preserves the chosen row and leaves the original button enabled for Kit to restore focus. Collapsing a selected child with Left clears it instead of targeting the full group. The typed sample uses Table Open and the panel’s Left and Right keys until T1661.
   - The scoped type check passed. Checking the private drawings at both sizes.
+- 2026-12-26T13:22Z Signed the private design draft at 64e728c89 on kit/t506-flow. The registered preview remains unchanged for review.
+  - The scoped types passed. The Running apps entry and 16 private layouts rendered at 1× and 2× in light and dark, including the 480-point toolbar and three warning cases.
+  - Only generated samples were drawn. Focus and selection are traced in the code. No live input, service actions or verification suite ran.
+- 2026-12-26T13:23Z preview: canvas kit/t506-flow: Apps/Task Manager/Running apps
+- 2026-12-26T13:23Z Reviewed the signed local draft 64e728c89 and four drawings at 640 and 480 points, including group and single-copy warnings in both appearances. After Quit the table requests focus and the selection clears. The drawings cannot verify where keyboard focus goes.
+  - T1661 will add the visible arrow and indentation. The draft uses the table’s open action and arrow keys. These are sample launches only. Real actions still depend on T1151.
+- 2026-12-26T13:23Z blocked: Waiting for the focus check in iteration 4. Kit T1661 covers the visible expansion arrow and T1151 covers live launches.

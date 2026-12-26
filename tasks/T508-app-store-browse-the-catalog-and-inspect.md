@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T12:02Z
+updated: 2026-12-26T13:27Z
 parent: T118
 preview: canvas kit/t508-app: App catalog
 ---
@@ -201,3 +201,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-24T10:17Z T1382 found a fresh offer may report no matching listing even when an older local catalog has one. In the live page, give current offer fields precedence and withhold conflicting detail and artwork. A missing name alone does not establish a mismatch.
 - 2026-12-24T10:27Z T1387 suppresses prior detail and the large picture for both missing catalog reasons without removing a search result or claiming an uninstall. A different localized title alone cannot identify a changed catalog.
 - 2026-12-24T13:26Z T1470 verified that the same ID can belong to a different source after Back. Keep the query and find the exact bundle and source in current matches. T1472 covers validating an action while catalogs change.
+- 2026-12-26T13:23Z started: Prepare the naming inventory first, then revise the Store sample for the owner’s Dec 26 feedback. The registered preview and live controllers stay intact.
+- 2026-12-26T13:23Z The current official names include Software on GNOME, Discover on KDE Plasma, App Center on Ubuntu, AppCenter on elementary OS, COSMIC Store on Pop!_OS, Microsoft Store on Windows, Google Play Store on supported Android devices and App Store on Apple devices. Sent the sources for review. Store remains a working name.
+- 2026-12-26T13:26Z The owner’s naming comparison and choice are in T1667. Store remains a working title. Keep Discover, updates and browsing independent of this choice.
+- 2026-12-26T13:27Z On b0ca50cfe I redrew the prior design off screen. Its list cards start icons flush at the press boundary and leave the far chevron just beside the next item.
+  - The draft uses inset spacing on each side and Kit fills for rest and press. Discover now puts the weekly picks beside a separate numbered chart. T1592 still owns short-click timing.

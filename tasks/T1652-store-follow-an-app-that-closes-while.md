@@ -5,7 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:14Z
+updated: 2026-12-26T13:25Z
+blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
 parent: T851
 ---
 
@@ -33,3 +34,6 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T13:14Z checked: Exercise a view that stays open through an exit, another launch, removal and a second update. Check a late list, a missing mark, a failed read, a reconnect and a service without the new fields.
 - 2026-12-26T13:14Z checked: Compare marks by value on each Watch and List reply. No network lookups or polling for this refresh. Prevent repeat reads on a missing observation, suppress unconfirmed restart advice and keep old information labelled as stale on failure.
 - 2026-12-26T13:14Z Signed local e472a4d29 for the three Store files only. All 152 mounted and controller tests passed, including eight new cases. Strict source types and controller structure passed. Both Linux architectures still need the published Kit reader and joint verification.
+- 2026-12-26T13:25Z Compared e472a4d29 with the prior Store controller and checked its signature. Independently replayed 152 Store cases with no failures or skips. Both structure checks and strict types passed. Only a current explicit reading with matching marks can give restart advice.
+  - Selection and job survive the read. A local List cannot validate the remote offer, so the offer waits for a reload or a new visit.
+- 2026-12-26T13:25Z blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.

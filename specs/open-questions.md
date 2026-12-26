@@ -125,6 +125,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q533 | What should Stop do with a partly copied folder? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1170) | The folder can hold completed files and work from other apps. Keeping it, offering to move it to Trash and asking each time have different consequences for that work. |
 | Q534 | What should Move do with the original after a verified copy from Home to another disk? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T1297) | Trash permits recovery but keeps space in use. A completed byte count alone cannot establish that the file arrived under the requested name (T1295). |
 | Q536 | Should the three editors use DOCX, XLSX and PPTX as their default file formats or support them through import and export? | later | [Productivity suite](17-first-party-apps.md#productivity-suite) (D537, T1636) | Compare what survives opening, editing and saving a file in each editor before choosing. |
+| Q537 | What name should appear on the app for finding and managing software? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T1667) | The owner ruled out App Store. Compare Software, App Center, Store, Rouge Store and Discover. |
 
 ## Resolved without a decision
 
@@ -497,3 +498,4 @@ Questions that were answered by a finding, not by a choice.
 | D541 | [Quit one running copy or the whole app group](../decisions/D541-task-manager-quit-scope.md). | 2026-12-26 | Owner |
 | D542 | [Open another document in a new Preview window](../decisions/D542-preview-document-windows.md). Resolves Q512. | 2026-12-26 | Owner |
 | D543 | [Defer a second recovery file for Notes](../decisions/D543-notes-defer-recovery-file.md). Resolves Q526. | 2026-12-26 | Owner |
+| D544 | [Name the browser Cosmos and publish it and Apple ecosystem support as standalone apps](../decisions/D544-standalone-apps.md). Refines D69 and D92. | 2026-12-26 | Owner |

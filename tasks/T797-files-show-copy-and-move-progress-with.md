@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T12:50Z
+updated: 2026-12-26T13:25Z
 blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
 waiting: the owner
 parent: T117
@@ -149,3 +149,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-26T12:45Z preview: canvas kit/t797-quiet: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — together; Apps/Files/Copy and move — separate
 - 2026-12-26T12:45Z Reviewed the single copy, collapsed sidebar, group and split samples at 5aae394c4 with the T804 draft. The sidebar now fits both percentage and speed. The one-file window has no toolbar and separates Stop from docking. Sample data only. Kit’s revision to the motion is pending.
 - 2026-12-26T12:50Z blocked: Waiting on the owner’s review of the single transfer, sidebar and separate windows in iteration 7.
+- 2026-12-26T13:25Z Kit T804 now offers b5c8315ee with even movement between known shares and continuous segments on unknown totals. The existing local design uses the earlier control. Keep measured speed independent of animation. The linear loop and progress role still follow.

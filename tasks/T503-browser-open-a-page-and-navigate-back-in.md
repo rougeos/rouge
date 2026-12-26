@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T13:15Z
+updated: 2026-12-26T13:26Z
 blocked: Waiting for the initial public component proposal in Kit T1658 before the first window.
 parent: T118
 ---
@@ -29,3 +29,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-26T13:13Z Sent Kit the first navigation sequence, focus, errors and the need to keep a page alive when switching tab layouts. The existing Mac interface covers commands and history state. A committed page address and late replies need review.
 - 2026-12-26T13:13Z blocked: Waiting for the initial public component proposal in Kit T1658 before the first window.
 - 2026-12-26T13:15Z OS T1662 is studying a separately updated engine. A window would stay on its current version until restarted. Treat that delivery method as a proposal. The Store and browser would need a confirmed restart indication for the running version.
+- 2026-12-26T13:26Z The owner in T1663 on 26 December
+  - “Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support.”
+  - The browser name and standalone distribution are settled. The component and update design are still under review.

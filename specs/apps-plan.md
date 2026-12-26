@@ -7,9 +7,9 @@ T1453 checked both image recipes and the current source. Files opens the read-on
 ## 26 December review (T1625)
 
 1. **Protect work on disk.** Write each transfer to SQLite before the engine runs it. Derive open windows, their sidebar widths and transfer status from the database. T1637 connects a committed request and a separate claim to the current queue (T881). Keep uncertain outcomes available without assuming a transfer can resume. OS T1632 measures space for a final write on a full account (T1207).
-2. **Recheck what has already shipped.** T1624 brings Files to Kit’s approved 24 point rows (T642) and checks T1446, T1462 and T1472 against the new Kit build. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action. Confirm whether a busy Mac misses changes to the selected file’s size or modification time (T1648).
+2. **Recheck what has already shipped.** T1624 landed Kit’s approved 24 point Files rows (T642) with T1446, T1462 and T1472. Check the installed window at the new height. Restore the highlight by name and kind (T1052, T1428). Recheck the item separately before an action. Confirm whether a busy Mac misses changes to the selected file’s size or modification time (T1648).
 3. **Fix the active previews.** Redesign T797 around one transfer, its speed and a dock at the foot of the sidebar. Review the motion of the shared progress bar with Kit (T804). Trace the small-image, Fit and scrollbar motion problems before adding the four Preview menu commands (T643, T1120). Have a second reader trace the Onboarding flow before the next fixed-size sample (T497). Route common components to Kit.
-4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing, discovery and the name of the store (T508). Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
+4. **Apply the answers to the other designs.** T496 uses one editor. T506 keeps focus out of Search after Quit and T1148 adds individual launches. Revisit card spacing and discovery in the Store (T508). The owner has the naming comparison in T1667. Group installed programs, data and shared runtimes under Apps in Settings (T802), with a separate breakdown per app.
 5. **Check the remaining Files designs.** Compare explicit actions for Rename and Open With (T634, T644, Kit T1664), adjust Quick Look’s bar (T650), and compare a side panel with the compact file dialog (T659). Check the app actions, grid, columns and name alignment (T771, T775, T1133). Review T866 with Kit’s empty state.
 6. **Follow the platform changes.** Give Kit the first browser window’s requirements (T503). Review the common command proposal for Files, Preview and Notes (T1613, T747). Plan document signatures (T1610) after viewing. T745 will use one PC installer download. OS provides the manifest and stick verification.
 7. **Reports.** The [24 December](../reports/2026-12-24/apps.md) and [25 December](../reports/2026-12-25/apps.md) reports are back on the board (T1328, T1623).
@@ -34,7 +34,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - T1409 checks whether a completed move arrived at its original destination before reporting success. Keep an uncertain result visible without trying the move again.
    - T1411 checks where a regular copy finished if its destination folder moved. Count the written bytes once and keep the original.
    - In T1447 the short arm64 copies completed before a rate could be measured. Use T914’s slow-volume samples for comparison.
-   - T1461 reproduced an understated rate after a stall. T1462 checks whether retaining the first count after the stall corrects all three views.
+   - T1461 reproduced an understated rate after a stall. T1462 keeps the first count after the stall in the shared meter.
    - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
    - T1478 checks whether stopping one of two copies leaves both originals and reports the correct result for each destination.
    - T1480 distinguishes a pending Stop request from a confirmed stop or a skipped conflict. Keep the other copy’s rate visible.
@@ -69,7 +69,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 - **Notes (T496).** Reopen the local library and preserve an edit through selection changes and rejected writes (T970, T978). Defer a second recovery file (T977).
   - T1476 compares manual Retry with the T1289 final save after a second editor changes the same note.
   - T1477 checks the original text before retrying a rejected draft, even if a replacement reused its ID and revision.
-- **Browser (T503).** Review Kit’s web view proposal (T1656, T1658) against the first window. Open a page, follow a link and return using the same tab. Keep the navigation state independent of the choice between side and top tabs. Compare the two layouts with the owner and record support on Linux, macOS and Windows (D69).
+- **Cosmos (T503).** Plan a standalone browser download alongside Apple ecosystem support (D544, T1663). Review Kit’s web view proposal (T1656, T1658) against the first window. Open a page, follow a link and return using the same tab. Keep the navigation state independent of the choice between side and top tabs. Compare the two layouts with the owner and record support on Linux, macOS and Windows (D69).
 - **Onboarding (T497).** Derive progress from saved answers and explicit skips. Check a restart while an answer is being edited.
   - T1467 kept a saved setup draft separate from newer Settings choices. Read the defaults again on return and ignore replies from an earlier visit.
 
@@ -101,11 +101,11 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 ## Shared checks
 
-- T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 still needs the Kit window interface for Preview placement (T1367).
+- T1426 landed fourteen Files, Store and Settings changes on the existing framework. T1373 and T1367 verified Preview’s placement request on main in 604d05e9f. A desktop restart remains separate.
 - T1408 is on hold. Beyond the T1367 checks, existing screens still need review for window placement and right-to-left names.
-- T1388 also needs the live account storage reader (T1384, Kit T1379). Settings can calculate app totals from a separate inventory today.
+- T1388 verified the Settings calculation (T1384) on Kit’s published storage types (T1379). The live account report still depends on T803.
 - T1435 landed in efb00ccaa. Open refuses stale rows (T1427, T1432). Thumbnail reads check the original, saves stay bounded and switching folders releases the original (T1437, T1439, T1442). The image still needs the Open fix.
-- Check T1446 on the accepted Files revision. Keep the sender’s support for deleting data separate from whether its size is known.
+- T1446 keeps app data on the current service. Only offer both choices when the sender supports them. T1462 and T1472 landed alongside it in 0fbfabbdb.
 - T1429 measures what completed Apps trials have left on disk and which temporary copies can go.
   - T1455 recovered 875 MiB. Keep the sealed disk and the evidence. Retire a test copy only after verification.
   - T1468 recovered another 651 MiB and verified all five replays. The failed viewer trial is preserved.
