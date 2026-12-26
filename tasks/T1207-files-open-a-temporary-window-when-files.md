@@ -1,12 +1,13 @@
 ---
 id: T1207
-title: Files — Open a temporary window when Files cannot save its place?
+title: Files — Should apps reserve space for window state when an account fills up?
 status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T14:19Z
-blocked: OS T1632 is measuring the account and disk limits, including the first database write after a snapshot. Keep the saved window model pending those results.
+updated: 2026-12-26T14:54Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T856
 ---
 
@@ -18,21 +19,20 @@ Decide what a new window can offer in this situation. Never overwrite a saved wi
 
 ## Choice
 
-When Files can read a folder but cannot save a new window, should it open a temporary window so you can free up space?
+Should apps set aside about 1 MB each for window positions, open folders and panel sizes? The reactive database would still bring them back after a restart. A backup would no longer restore those details.
 
-I recommend opening the requested folder with a notice that this window will not reopen after a restart. Closing it and opening a new window would try normal saving again. Existing saved windows would stay intact.
+I recommend reserving that space for window state alone. Drafts, settings and transfer records would keep their history and backups.
 
-Only the window’s place and layout would be temporary. Changes to files would be real.
+With the account full on our own kernel, the current database setup crashed a running test app on its first write. Kit is addressing that separately. A small database with space allocated in advance completed all 200 updates in each test, even with another writer filling the account.
 
-1. Open a temporary window with a notice
-2. Offer a choice between a temporary window and Retry
-3. Show the error and offer Retry only
+A reserve file alone can lose its freed space to another app. In an earlier trial only 281 of 1,000 writes succeeded that way.
+
+We tested updates to existing rows. We still need to check new windows and clean restarts. A first launch with the account already full has no space set aside yet.
+
+1. Reserve space for window state and leave it out of history and backups
+2. Keep window state in backups and handle full storage in the app
 
 Lean: 1
-
-## Answer
-
-- 2026-12-26T11:23Z wrote: Not sure this will be possible if we drive open windows through reactive UI on the db. Are there other ways we could ensure that we always have a little bit of buffer space for the DB so that small writes never fail?
 
 ## Thread
 
@@ -46,9 +46,31 @@ Lean: 1
 ## Log
 
 - 2026-12-24T03:48Z started
-- 2026-12-24T03:48Z asked: When Files can read a folder but cannot save a new window, should it open a temporary window so you can free up space? I recommend opening the requested folder with a notice that this window will not reopen after a restart. Closing it and opening a new window would try normal saving again. Existing saved windows would stay intact. Only the window’s place and layout would be temporary. Changes to files would be real. (1: Open a temporary window with a notice; 2: Offer a choice between a temporary window and Retry; 3: Show the error and offer Retry only)
+- 2026-12-24T03:48Z asked: When Files can read a folder but cannot save a new window, should it open a temporary window so you can free up space?
+  - I recommend opening the requested folder with a notice that this window will not reopen after a restart. Closing it and opening a new window would try normal saving again. Existing saved windows would stay intact.
+  - Only the window’s place and layout would be temporary. Changes to files would be real.
+  - (1: Open a temporary window with a notice; 2: Offer a choice between a temporary window and Retry; 3: Show the error and offer Retry only)
 - 2026-12-24T04:01Z T1208 reproduced the proposed fallback in 18 controlled cases, including a copy, a Save dialog and returning to normal storage. Existing saved windows stayed intact.
   - An unreadable database and exhaustion of the physical disk remain untested. No fallback ships yet.
 - 2026-12-26T11:23Z answered: Not sure this will be possible if we drive open windows through reactive UI on the db. Are there other ways we could ensure that we always have a little bit of buffer space for the DB so that small writes never fail?
-- 2026-12-26T12:01Z A small reserve could help with a full account. It cannot guarantee the next write succeeds. SQLite may need space for several pages or wait for another writer. I asked OS what space can stay available for this case. Keep the saved window model while we check.
+- 2026-12-26T12:01Z A small reserve could help with a full account. It cannot guarantee the next write succeeds.
+  - SQLite may need space for several pages or wait for another writer. I asked OS what space can stay available for this case. Keep the saved window model while we check.
 - 2026-12-26T14:19Z blocked: OS T1632 is measuring the account and disk limits, including the first database write after a snapshot. Keep the saved window model pending those results.
+- 2026-12-26T14:49Z Read the full T1632 measurements. The failure occurred when the account filled up. Filling the host disk alone left writes working where the account still had room.
+  - The current shared index can crash the writer. Keeping it in memory returned a storage error.
+  - Files currently shares windows.sqlite with transfer requests. Reported the need to preserve transfer history and simultaneous readers to Kit and OS. D513 stays in force pending Q538.
+- 2026-12-26T14:49Z asked: Should apps set aside about 1 MB each for window positions, open folders and panel sizes?
+  - These would still live in a reactive database and survive restarts. Restoring a backup on another machine would lose those details.
+  - In the full-account trial, a running app crashed on its first write with today’s database setup. A 4 MB reserve file helped until another program competed for the freed space. Only 281 of 1,000 writes then succeeded.
+  - A small database with its own space already allocated completed 200 of 200 updates in every case tried. I recommend that approach for window state alone. Drafts, settings and transfer records would keep their history and backups.
+  - This cannot guarantee every write. The trial updated existing rows on a test kernel. We still need to check creating windows, restarting after a clean close and opening the app for the first time with no space left.
+  - (1: Reserve space for window state and leave it out of history and backups; 2: Keep window state in backups and handle full storage in the app)
+- 2026-12-26T14:50Z reworded the title; it was: Files — Open a temporary window when Files cannot save its place?
+- 2026-12-26T14:50Z A normal exit that deletes SQLite’s write-ahead log left no room to recreate it on a full account. Include reopening after a normal exit and a second live session in the trial. The regular data path needs a separate fix for the crash.
+- 2026-12-26T14:54Z reworded: Should apps set aside about 1 MB each for window positions, open folders and panel sizes? The reactive database would still bring them back after a restart. A backup would no longer restore those details.
+  - I recommend reserving that space for window state alone. Drafts, settings and transfer records would keep their history and backups.
+  - With the account full on our own kernel, the current database setup crashed a running test app on its first write. Kit is addressing that separately. A small database with space allocated in advance completed all 200 updates in each test, even with another writer filling the account.
+  - A reserve file alone can lose its freed space to another app. In an earlier trial only 281 of 1,000 writes succeeded that way.
+  - We tested updates to existing rows. We still need to check new windows and clean restarts. A first launch with the account already full has no space set aside yet.
+  - (1: Reserve space for window state and leave it out of history and backups; 2: Keep window state in backups and handle full storage in the app)
+- 2026-12-26T14:54Z The target system repeated the crash on the first running write. The small state database completed 200 of 200 updates in each of the three cases tried. These were existing rows in a 256 MB test account. Kit T1694 is checking the regular database independently.

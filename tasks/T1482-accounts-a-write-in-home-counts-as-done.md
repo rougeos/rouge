@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T13:49Z
+updated: 2026-12-26T14:42Z
 parent: T1474
 ---
 
@@ -107,3 +107,4 @@ Measured by Apps in T1471.
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
 - 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T14:42Z Committed on base/j1-disk as 65723053f, not pushed. Unit tests: 218 pass. Root folder tests: all pass but three when run together under load; two of those pass alone, the third (a sign-out gives back an emptied folder) passed twice and failed once in three runs alone, on a count of kernel log lines that other work on the build machine shares.

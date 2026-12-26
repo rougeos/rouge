@@ -5,9 +5,9 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:38Z
+updated: 2026-12-26T14:55Z
 blocked: Ready to land at b633c4a46: waits for the coordinator's twenty-eighth build.
-preview: canvas kit/t1596-standard-motion: The standard entrance and exit
+preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
 ---
 
 ## Goal
@@ -70,3 +70,15 @@ T203 lands on today's classes and takes the names when they are there.
   - Opening: the page as it is and eleven copies with one thing taken away each, five visits a copy, with every frame's time by stage.
   - At rest: the page's twelve panels with no presence, the plain names, the blur names, an exit's blur only, and a blur that is really kept, on plain ground and on the material, while the ground under them is redrawn.
   - Read in the renderer's source, not yet seen in a run: a blur that has ended is set to exactly 0, and only a blur above 0 gives an element a layer.
+- 2026-12-26T14:46Z The page's cost, first job (gh-51962281644): from the press to the first picture, in frames of 60 Hz, median of five visits.
+  - As it is 7.25; the plain names in place of the blur names 3.83; no material on the panels 4.67; both 1.24; no large size 3.29; no shadow 6.20; no shapes 7.18.
+  - No entrance at all 0.75. Exits only, with the blur names among them, 0.77: an exit's blur costs nothing until the panel leaves.
+  - So the time is the first frame of twelve entrances at once: six with a blur, six on the material. The ground, the shapes and the shadow are not the cause.
+  - At rest is not measured yet: the renderer's frame log is not written by the software painter. A second job (gh-51963270689) counts processor time a redraw instead, with a blur that is really kept as its control.
+- 2026-12-26T14:53Z The second job (gh-51963270689): at rest the blur names cost nothing. Processor time for 40 redraws under twelve still panels: on plain ground 457 ms with no presence, 458 with the plain names, 458 with the blur names, 3809 with a blur that is really kept (the control); on the material 5356, 5349, 5348.
+  - The coordinator's decision (#11421): three entries. Without a blur on both grounds; with a blur on the plain ground; with a blur on the material, at most 4.5 frames as measured there, with a smaller large panel. No budget of its own.
+- 2026-12-26T14:55Z The page is three entries at be8554f28 on kit/t1596-page-cost (the canvas file and one line of motion.md; not checked yet).
+  - On the material with a blur the large panel is 200 by 140, with the same 12 points of blur.
+  - Job gh-51964336429: canvas.switch three times whole, the first frames, pictures, and the opening of the three entries beside the old page and four other sizes.
+  - first-frame.entries does not judge these entries: it opens the components' and prototypes' folders only, and skips what is declared as moving, as the old page was.
+- 2026-12-26T14:55Z preview: canvas kit/t1596-page-cost: The standard entrance and exit; The standard entrance and exit, with a blur; The standard entrance and exit, with a blur on the material
