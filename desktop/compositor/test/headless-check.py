@@ -4658,10 +4658,15 @@ def windows_come_back(renderer, target, work):
             now["log"].close()
         else:
             stop(now["comp"], now["log"])
+            if now["comp"].returncode != 0:
+                says(False, f"start {n[0]} ends by itself as it is asked to: {now['comp'].returncode}")
         now["desk"].close()
         for p in probes:
             p.close()
         probes.clear()
+        # (What it told who started it is read: with that socket full the next one waits.)
+        while select.select([note], [], [], 0)[0]:
+            note.recv(4096)
 
     def lines():
         r = now["desk"]("feed")
