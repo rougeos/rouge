@@ -144,8 +144,17 @@ jobs:
         rm -rf in
         if [ "$PART" = MS ] || [ "$PART" = R ] || [ "$PART" = P ]; then
           # One small file of one of our own elements (rouge/bootc-config.bst).
-          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
+          # Part R's has 600 MiB more that no compression makes smaller, so
+          # that an update still needs more room than its 16 GiB disk keeps
+          # free, however small the image gets (T322).
+          pad=()
+          if [ "$PART" = R ]; then
+            head -c 600M /dev/urandom > /var/tmp/pad
+            pad=(--add /usr/share/rouge-test-pad 644 /var/tmp/pad)
+          fi
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours "${pad[@]}" \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
+          rm -f /var/tmp/pad
           variants=(a ours)
         elif [ "$PART" = I ] || [ "$PART" = B ] || [ "$PART" = ST ]; then
           # rouge-install (task T214): three images told apart by one line,
@@ -223,7 +232,8 @@ jobs:
         fi
         if [ -n "$versioned" ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours 1.20000101.2
-          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
+          big=a; [ "$PART" = R ] && big=ours
+          seal localhost/rouge-test:unsigned-$big localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
         elif [ "$PART" = G ] || [ "$PART" = GP ]; then
@@ -246,13 +256,11 @@ jobs:
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
-        # 16G (task T262): the disk on which every update with someone signed
-        # in needs room taken back from their folder, since the reserve (an
-        # eighth of the partition, 1.9 GiB) is smaller than what bootc asks
-        # for (the compressed image, 2.1 GB). So every update case with dev
-        # signed in (F, R) goes through rouge-update's room; bootc alone was
-        # refused here (run 50485232792, and R1 checks it still is). The
-        # file is sparse.
+        # 16G (task T262): a disk that keeps an eighth of the partition free
+        # (1.9 GiB), less than part R's updates need (the compressed image
+        # with the 600 MiB added above). So they need room taken back from
+        # the folder of the person signed in, and bootc alone is refused,
+        # which R1 checks. The file is sparse.
         first=a; [ "$PART" = E ] && first=pa
         # ST: installed following the name the test then moves.
         follow=(); [ "$PART" = ST ] && follow=(--target-imgref 10.0.2.2:5000/rouge-test:follow)

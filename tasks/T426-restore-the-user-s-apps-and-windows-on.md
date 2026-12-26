@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-25T05:32Z
+updated: 2026-12-26T06:22Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -258,3 +258,11 @@ Lean: 1
 - 2026-12-25T05:32Z Seen on the test PC after a real restart, for the step that starts the apps (step 5) and for T1490: windows did come back at their places, and Files keeps one more saved window row in its own data at each restart (41 there by now).
   - With `restore`, Files shows the rows that the desktop names, and no others. So the old ones neither come back nor go away.
   - Before step 5 lands, Files needs a rule for when such a row is dropped. That is the apps' side, with T1490, once the owner has answered T423.
+- 2026-12-26T05:44Z Step 3 is merged with main after the twenty-third build (8877bb58d on kit/t426-on-n).
+  - The merge starts from the fourteenth build, which the branch was made on: six places to settle, not 21.
+  - It is being compiled, with its own steps, before the second outside reading.
+- 2026-12-26T06:03Z Step 3 is merged with today's main and compiles, both lints clean (d1c862e64).
+  - Its steps and those it shares files with pass on both painters: 1,083 checks (gh-51904661261), and 329 again after a leftover function was taken out (gh-51905926276).
+  - Next: the second outside reading, on this head.
+- 2026-12-26T06:22Z The whole desktop check on step 3 and step 4 together, on today's main (7051073c9, arm64, run 51906734279), read by the coordinator: 7,000 checks, 0 red, 0 not judged. All of main's 210 steps are there; what is more is the new step `windows_come_back` on both painters, 80 checks.
+  - One older line reads otherwise on purpose: beside the kept record there is now the guard's file. The framework's run on the same tree is still going.

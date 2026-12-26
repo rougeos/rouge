@@ -220,7 +220,7 @@ The state of our build, first measured in week two ([08](08-base-build.md) secti
 
 - bootc 1.17.6 with its composefs backend, and systemd-boot.
 - **The D101 layout**: an EFI system partition plus one btrfs partition, the OS in its own subvolume (`@os`), no BIOS-boot partition. The signed command line cannot name a disk, so the root is found by its partition type and the command line adds `rootflags=subvol=@os`. The sealed image therefore boots only from that layout ([08](08-base-build.md) section 6.3).
-- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs is still generic, so one UKI is 253 MB.
+- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs holds only what finds the disk, so one UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12).
 - **The OS fingerprint on the signed command line** (2.5): `composefs.digest=v1-sha512-12:<hex>`, with the older `composefs=<hex>` as a fallback. The sealing step refuses a command line whose digest carries the `?` that would make fs-verity optional.
 - **Our own kernel**: every module signed, unsigned modules refused (`MODULE_SIG_FORCE`), and `lockdown=integrity` and `module.sig_enforce=1` on the signed command line (2.4).
 - **`/etc` and `/var` in memory** (2.6).
@@ -356,7 +356,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
 - **Proposed (task T054): the boot counters are hints.** What the ESP may decide is which of our signed versions the loader tries. The counters are not evidence of anything: what a version did is recorded on the machine's own storage, and a version is set aside only when that record says the machine staged it ([08](08-base-build.md) section 10).
-- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is 253 MB on x86_64, so the ESP holds three: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
+- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is about 45 MB on x86_64 ([24](24-performance.md) section 12.12), so the ESP has ample room for the three it must hold: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
 

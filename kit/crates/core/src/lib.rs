@@ -47,6 +47,7 @@ pub mod protocol;
 pub mod record;
 pub mod review;
 pub mod role;
+pub mod row_keys;
 pub mod scroll_fade;
 pub mod edge_fade;
 pub mod shell;
@@ -58,6 +59,8 @@ pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;
+#[cfg(target_os = "linux")]
+pub mod turns;
 pub mod unread;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.

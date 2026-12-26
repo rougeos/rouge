@@ -217,6 +217,53 @@ def versions_shown(v):
     return tuple(None if x == "None" else x for x in m[-1]) if m else ("(not read)", "(not read)")
 
 
+# What a person reads of the running version: the boot entries, os-release and
+# the updater's first line (task T568).
+NAMED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries/*.conf; do echo \"ENTRY $(basename \"$f\")\"; "
+             "cat \"$f\"; done; echo RELEASE; cat /usr/lib/os-release; echo STATUS; "
+             "rouge-update status 2>&1 | grep '^Runs:'; echo NAMED-END")
+
+
+def one_version(out, digest, want):
+    """What is wrong in NAMED_CMD's output when the version that runs (composefs
+    digest DIGEST) is WANT: the boot entry that starts it names WANT in its
+    title, version and file name, `rouge-update status` shows it, and
+    os-release names no version at all. An empty list when all holds."""
+    out = out.replace("\r", "")
+    entries, _, rest = out.partition("\nRELEASE\n")
+    release, _, status = rest.partition("\nSTATUS\n")
+    wrong = []
+    mine = [(n, t) for n, t in re.findall(r"^ENTRY (\S+)\n(.*?)(?=^ENTRY |\Z)", entries + "\n", re.M | re.S)
+            if digest and digest in t]
+    if len(mine) != 1:
+        wrong.append(f"{len(mine)} boot entries start what runs")
+    for name, text in mine:
+        title = re.search(r"^title (.*?)\s*$", text, re.M)
+        ver = re.search(r"^version (\S+)", text, re.M)
+        if not (title and title[1].endswith(f") {want}")):
+            wrong.append(f"the entry's title is {title[1] if title else 'missing'}")
+        if not (ver and ver[1] == want):
+            wrong.append(f"the entry's version is {ver[1] if ver else 'missing'}")
+        if f"-{want}-" not in name:
+            wrong.append(f"the entry's file name is {name}")
+    if re.search(r"^VERSION(_ID)?=", release, re.M):
+        wrong.append("os-release has a version")
+    if not re.search(r'^PRETTY_NAME="Rouge \([^"]*\)"$', release, re.M):
+        wrong.append("os-release's PRETTY_NAME is not the name and variant alone")
+    if not re.search(rf"^Runs: +{re.escape(want)} \(", status, re.M):
+        wrong.append("rouge-update status does not show it as running")
+    return wrong
+
+
+def named(v, want, ev):
+    """one_version on the running machine; its evidence into EV."""
+    digest = booted_digest(v)
+    _, out = v.run(NAMED_CMD)
+    wrong = one_version(out.split("NAMED-END")[0], digest, want)
+    ev.append(f"--- the version a person reads ({want}): {'; '.join(wrong) or 'one and the same'}\n{out}")
+    return not wrong
+
+
 def verity_in(out):
     """The composefs digest printed by a console command: the last run of 64
     to 128 hex digits in its output. The serial console can put a prompt
@@ -684,6 +731,7 @@ def t_room_update(tag):
         want_a, want_t = label_of("a"), label_of(tag)
         ev.append(f"bootc status: runs version {shown0[0]}, staged {shown0[1]} (A's label: {want_a})")
         versions_ok = shown0 == (want_a, None)
+        versions_ok &= named(v, want_a, ev)
         # A later version with A's files (a2: A's layers under another
         # config, another version): bootc refuses to stage it, so
         # rouge-update says there is nothing to update, asks no room and
@@ -753,7 +801,7 @@ def t_room_update(tag):
                 v.login(60)
                 booted = image_digest(v)
                 shown2 = versions_shown(v)
-                versions_ok &= shown2 == (want_t, None)
+                versions_ok &= shown2 == (want_t, None) and named(v, want_t, ev)
                 ev.append(f"bootc status after the restart: runs version {shown2[0]}, staged {shown2[1]}")
             ev.append(f"after the restart: runs {booted}")
         # F1: nothing new (it runs what it follows): no room asked, nothing taken.
@@ -784,7 +832,9 @@ def t_room_update(tag):
            "was smaller and was not shrunk again while the partition stayed above its reserve (F2), and 15 s after the "
            "command ended nothing is held and the folder has grown again; then, with nothing new, `rouge-update` exits 0 "
            "saying so, asks no room and leaves the folder's size as it was (F1). Versions (T325): bootc's status shows "
-           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; a later "
+           "each image's version label for what runs and what is staged, and `rouge-update status` shows it; the boot "
+           "entry of what runs names the same version in its title, version and file name, before and after the update, "
+           "and os-release names none (T568); a later "
            "version with the files of the one that runs (a2, when the layout has it) is not staged: exit 0, nothing to "
            "update, no room asked",
            "pass" if ok else "fail", "\n".join(ev), **extra)

@@ -482,6 +482,9 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 }
 
 fn run_loop(w: WindowSpec) {
+    // This thread draws, in an app written in Rust too.
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
         shell::start(w.app_id.clone());
@@ -555,8 +558,16 @@ fn run_loop(w: WindowSpec) {
     launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
-    // after the app's last moment (closing.rs).
-    app.run();
+    // after the app's last moment (closing.rs). It returns an error when the app could not start or
+    // lost its display. `App::run` would end the process there with `exit`, whose handlers run
+    // under the app's thread while it may still be starting: it then died by a fault (T1583;
+    // shell.rs, `unavailable`).
+    if let Err(why) = app.try_run() {
+        eprintln!("{why}");
+        // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+        // threads still running.
+        unsafe { libc::_exit(1) }
+    }
 }
 
 impl Backend for RuneBackend {
@@ -739,7 +750,9 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let landing = Rc::new(host::Landing { input });
+            let held = rows::held(host, tx);
             let is_drawn_again = host.apply_batch(batch, &landing, tx);
+            rows::settle(host, held);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);

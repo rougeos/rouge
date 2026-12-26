@@ -192,7 +192,8 @@ shares no build with the renderer.
   OpenGL ES draws into GBM buffers and pixman into dumb buffers (linear by definition: a plane
   that names no modifiers, as virtio-gpu's, makes GBM allocate with an implicit one, which pixman
   cannot map). linux-dmabuf (version 4, with default feedback naming the render node) is offered
-  only on a GPU with a render node; on software paths clients get shared memory only, because the
+  only on a GPU with a render node, headless too (without it a client's window is drawn in software
+  on a machine that has a card); on software paths clients get shared memory only, because the
   proof found Mesa crashing when dmabuf is offered on llvmpipe.
 - **Display scale** (T292; [the proposal](docs/proposals/display-scale.md), D205, D208; in
   `src/scale.rs`). The output has a scale: device pixels a point.
@@ -655,7 +656,12 @@ shares no build with the renderer.
   or a move holds the input), and is raised and focused on click: a press on an inactive window's
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
-  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
+  or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). A popup the
+  pressed window asks for while the button is down is an answer too once it is shown, with no grab:
+  a browser's page menu takes none (T1555). One asked for before the press, another window's and
+  one first shown after the release are not. What cannot be told from a menu: a slider's value
+  bubble, or a tooltip the app first asks for after the press. The window then comes forward with
+  the button still down, not at the release, and stays in front if the person goes on to drag. Our bar,
   the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
   where no window, frame or shell piece is, or on the background piece, takes the keyboard from
   the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
@@ -870,6 +876,14 @@ shares no build with the renderer.
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
     shortens the first wait; its `steps` draws every fill (below) with its corners in steps.
+  - **What a blur costs** (T1563) is measured, off until asked. `card_times` on the control socket
+    reads the card's time for each step (`src/card_times.rs`, timer queries, never waited for),
+    the drawing thread's CPU and the start of a pass to the card's fence; `set_material`'s
+    `reblur` turns the kept picture off, so that every frame drawn blurs. `test/blur-trial.py`
+    runs both with something moving behind a large window, against a running session or a
+    headless compositor of its own, and prints one table. On a card that draws in tiles a query
+    round one step may mislead: the table holds the steps' sum against one query round the whole
+    pass. A software painter's times say nothing about a card.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -1086,6 +1100,14 @@ shares no build with the renderer.
   for at least half the fastest core's speed, once, for itself alone: other threads and the programs it
   starts do not inherit it. It counts only while the thread runs, so nothing is spent at rest. It needs no
   privilege, only a kernel built with `CONFIG_UCLAMP_TASK`; any other refuses, which the log says once.
+- **The thread that draws asks for short turns** (T1577, `src/session.rs`, `ask_for_short_turns`). With every
+  processor busy, a thread that wakes waits for the kernel's next tick. The kernel lets it cut in on a running
+  thread whose time slice is longer than its own, so it asks for a slice of 0.3 ms. That alone does little: the
+  kernel also has to run a woken thread at once (`preempt=full` on its command line), which the image sets.
+  - The slice is no larger share of the processor, only the same one in shorter turns. It needs no privilege,
+    and other threads and the programs it starts do not inherit it.
+  - It is a request of its own: the one for a fast core is refused whole by a kernel without that option.
+  - `chrt -p` with the thread's id shows it. A kernel before 6.12 has no slice to set.
 - **A pass draws as late as its own work allows** (T1390, `src/pace.rs`). A pass that drew at the
   refresh had nothing of what a client draws in answer to it, and that came to the screen a whole
   refresh later than it could. So the refresh and the pass come apart. At the refresh the clients are
@@ -1143,6 +1165,14 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
+- **A drag from inside an open menu** (T1551; `drag_asked` in `src/state.rs`). The library starts a
+  drag only for the serial of the pointer's current grab, and an open menu's grab has an earlier
+  press's. So a later press, still down, on the surface the drag names, is given a grab of its own
+  before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
+  drag is over, one still open takes the pointer again, so that a press outside closes it. The same
+  holds for a drag begun with the press that opened the menu. A request that no press or touch
+  answers, or one that names a press sent to another app, is told so: its source is cancelled. Checked by `menu_drag` (a finger's grab is not: the
+  check has no touch).
 - **Escape ends a drag of data** (T1523), whichever app began it and whichever has the keyboard: it
   is cancelled, so the source is told so and the window under the pointer has its leave and no drop.
   The key is the compositor's: no app is sent its press or its release, so it closes no menu or
@@ -1321,7 +1351,15 @@ shares no build with the renderer.
   `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
+  (the test image's session does). `frame_cost` says what a frame is made of (T1567; off unless
+  asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
+  of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
+  either, and without `mode` it answers what was counted, with the layouts the screen's buffers
+  may have. `test/frame-cost.py` reads it over nine scenes, headless or with `--read SECONDS`
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). With
+  `ROUGE_COMPOSITOR_SCANOUT` set (off without it), an app over the whole screen is shown from its
+  own picture (the same page); `test/scanout-check.py` checks it on a virtual card, with a build of
+  the feature `scanout-check`. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
@@ -2791,7 +2829,8 @@ it goes and at the end of a move; a client's move on a maximized window takes it
 control socket's file taken over when stale, removed at a clean stop and at a death by SIGSEGV,
 SIGABRT and SIGBUS, and a connection to it let go of as soon as it has ended. In `speed` (T1513) the
 thread that draws has its request for a fast core where the kernel takes one, and no other thread of the
-compositor and no program it starts has it; a kernel that refuses is named once in the log. In `stuck`, a
+compositor and no program it starts has it; a kernel that refuses is named once in the log. The same for
+its short turns (T1577), on a kernel that has them. In `stuck`, a
 translucent rounded window's corners and a rounded window smaller than the spinner.
 
 Then the first click (T275's C1, D213, `first_click`): a press on an inactive window reaches its

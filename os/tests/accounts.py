@@ -16,7 +16,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F19, F20, F22 and F24, os/tests/flatpak-guest.py;
 F14, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV15, os/tests/service-guest.py), CT (containers: CT1 to CT10,
+service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), CT (containers: CT1 to CT10,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1507,7 +1507,7 @@ def lock_checks(b):
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -1566,6 +1566,9 @@ SV_TITLES = {
              "made with it, so at the first start rouge-metadata-room.service ran, before the account service started, "
              "and found nothing to do, as at this start; the metadata's total on the test disk is what the rule says for its size, no "
              "filler is left, and btrfs's own taking back of metadata chunks is off (spec 26 section 10)"),
+    "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
+             "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
+             "that can be opened are seen"),
 }
 
 

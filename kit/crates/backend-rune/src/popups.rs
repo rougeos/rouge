@@ -276,6 +276,11 @@ pub(crate) fn enter(h: &Host, id: NodeId, o: Option<&Overlay>, env: &Env) {
     };
 }
 
+/// Whether node `id` is drawn in a popup, whose focus and selection are its own runtime's.
+pub(crate) fn holds(id: NodeId) -> bool {
+    ALL.with(|all| all.borrow().values().any(|p| p.owners.borrow().contains_key(&id)))
+}
+
 /// The popup overlay being built in, and whether its element is a material.
 fn building_in() -> Option<(NodeId, bool)> {
     BUILDING.with(|b| b.borrow().last().filter(|(_, popup, _)| *popup).map(|(o, _, is_material)| (*o, *is_material)))
@@ -508,6 +513,9 @@ fn apply(popups: &Popups, s: &mut State) {
         }
         if (sh.size[0] - size[0]).abs() > 0.5 || (sh.size[1] - size[1]).abs() > 0.5 {
             sh.size = size;
+            if tracing() {
+                eprintln!("kit: overlay-step id={id} resized={}x{}", size[0], size[1]);
+            }
         }
     }
     for (id, parent, r) in popups.anchored.take() {
@@ -684,6 +692,13 @@ fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>, corne
 /// layout, where the view has not run again).
 fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
+    // A window's host read the window's scale as the window was made, before the compositor had
+    // said it, and hears no more of it. Without this a popup is fitted at that scale and moved once
+    // it is laid out at its own. A shell surface's host reads its overlay's at each open.
+    let scale = popups.window.borrow().as_ref().and_then(WindowHandle::scale).map(|s| s as f32);
+    if let Some(scale) = scale.filter(|&s| s != host.scale_factor()) {
+        host.set_scale_factor(scale);
+    }
     // A new content is laid out in its popup at the window's next poll, and its size followed then.
     let mut woken = false;
     let is_at_bottom = crate::shell::is_at_bottom(popups.at);

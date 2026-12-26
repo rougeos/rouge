@@ -27,13 +27,23 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
-## 2026-12-25
+## 2026-12-26
 
 - **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
   `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
   your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. When `watch`'s is
   missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+
+## 2026-12-25
+
+- **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
+  (T1576). Scrolling renders only the rows that come in, and a tall window no longer waits for rows or
+  asks without end. An app that changes what a row shows without a new item or a new `renderRow`
+  (an item changed in place, a value read from outside React) now sees the old row: give a new item,
+  or make `renderRow` with what it reads (`useCallback` with those values). Keep `renderRow` the same
+  function otherwise, so that a render of the list's parent does not render every row
+  ([lists.md](lists.md)).
 - **Note. A test can read which presented frame first showed which rows** (T1441). `KIT_FIRST_ROWS=FILE`
   writes a window's first frames with the rows each drew and when it reached the screen, for a check that times
   a start and has to know that the listing was right. For generated folders only. How to read it:
