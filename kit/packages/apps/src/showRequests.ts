@@ -42,6 +42,7 @@ export interface ShowTurn {
    *  as it opens, or with none the one used last, else the next that opens. Only once the folder and the
    *  item are the measured ones: until this is called, nothing of the app's windows has moved. A window
    *  comes forward for a request only with that request's own token, while it lives: without a press,
-   *  none does. False: nobody waits for the answer any more, so move nothing. */
+   *  none does. So answer only after the frame that shows the row: an answer at once ends the request,
+   *  maybe before the window was raised. False: nobody waits for the answer any more, so move nothing. */
   readonly comeForward: (window?: string) => boolean;
 }

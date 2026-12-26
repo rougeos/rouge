@@ -97,11 +97,6 @@ async function show(request: ShownItem, turn: ShowTurn): Promise<ShowAnswer> {
   if (MODE === "throw") throw Object.assign(new Error(`cannot read ${join(HOME, String(request.folder), String(request.name))}`), { code: "EIO" });
   if (MODE === "unproven") return { kind: "unconfirmed", reason: "noProof" };
   if (MODE === "superseded") return { kind: "unconfirmed", reason: "noAnswer" };
-  if (MODE === "later") {
-    turn.comeForward("later");
-    setTimeout(() => change({ hasLater: true }), 100);
-    return { kind: "changed" };
-  }
   if (MODE === "silent") {
     await wait(LATE_MS);
     note({ event: "came-late", isWaitedFor: turn.comeForward() });
@@ -111,10 +106,13 @@ async function show(request: ShownItem, turn: ShowTurn): Promise<ShowAnswer> {
   const other = await measured(request);
   if (other) return other;
   const presented = notifyOnNextCommit();
-  turn.comeForward();
+  turn.comeForward(MODE === "later" ? "later" : undefined);
   change({ isOpen: true, folder: hex(request.folder), filter: "", selected: hex(request.name), history: [...store.place.history, hex(request.folder)] });
+  // The request still lives here, so the window was asked for while it did.
   await presented;
-  return { kind: "shown" };
+  if (MODE !== "later") return { kind: "shown" };
+  setTimeout(() => change({ hasLater: true }), 100);
+  return { kind: "changed" };
 }
 
 serveShowRequests(show);
