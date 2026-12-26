@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:41Z
+updated: 2026-12-26T20:44Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -138,3 +138,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T20:36Z T1778 found that an active keyboard and a previously answered question can incorrectly confirm a new choice. The proposed OS T1775 and Kit T1780 interface separates the active choice from one saved on disk.
   - Keep an unconfirmed edit and wait before submitting a newer choice. These were generated comparisons. The installed path and design review remain open.
 - 2026-12-26T20:41Z The first account service landed in 0fac40097. T1782 checks the handoff to sign-in after an interrupted confirmation with generated replies. The design review is unchanged.
+- 2026-12-26T20:44Z T1782 checked an interrupted account confirmation. Read the computer state again. When setup ends, wait for actual sign-in before reading that person’s choices. Keep skips separate from choices the person has not seen. The sample currently labels both Later.
+- 2026-12-26T20:44Z OS T1775 reports no current language on a new machine until chosen. The sample’s English and UTC selections are suggestions only. Send just LANG for language and use Etc/UTC for the UTC choice.
+  - A system reload can delay the saved answer by about 30 seconds. Keep an unanswered edit pending until a fresh reading resolves it. These service changes are still on the OS branch.

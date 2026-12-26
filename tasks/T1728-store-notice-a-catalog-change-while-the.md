@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:40Z
+updated: 2026-12-26T20:45Z
 blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
 parent: T1727
 ---
@@ -38,3 +38,4 @@ Use the existing Store subscription to update local inventory even with no app s
 - 2026-12-26T19:36Z T1760 handles loss of a previously known aggregate mark with one local List. The delayed first answer no longer starts an offer lookup. Both reader combinations passed the 162 Store tests locally.
 - 2026-12-26T20:40Z unblocked: T1707 is on main in 0fac40097. T1760 now checks both Store changes together.
 - 2026-12-26T20:40Z blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
+- 2026-12-26T20:45Z At df5f52d67 a first Watch with an unknown mark could leave old listings selectable. At 762f11d3a it prevents the press immediately, requests a single local check and keeps the independent source available afterward. Sent both commits to Kit.

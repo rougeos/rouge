@@ -5,7 +5,7 @@ status: in-progress
 owner: Store index agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T20:40Z
+updated: 2026-12-26T20:45Z
 blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
 parent: T892
 ---
@@ -37,3 +37,4 @@ T1725 saw two subscribers retain a withdrawn page. Use the existing catalog sele
 - 2026-12-26T19:36Z T1760 passed on both reader versions. T1761 confirmed that replacing a source changes its identity before its local files change. A saved page is withheld by the current reader. T1765 covers the separate risk of attributing old files to the new source during a fresh import.
 - 2026-12-26T20:40Z unblocked: T1707 is on main in 0fac40097. T1760 now checks both Store changes together.
 - 2026-12-26T20:40Z blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
+- 2026-12-26T20:45Z The reader in df5f52d67 matched 395 pages from 3,429 listings in two languages on the merged dependencies. Sent with 762f11d3a for Linux verification.
