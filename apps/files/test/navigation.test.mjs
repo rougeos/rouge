@@ -88,7 +88,7 @@ async function until(ready) {
   assert.fail("Expected folder visit did not settle");
 }
 
-async function fixture(t) {
+async function fixture(t, identify) {
   const home = await mkdtemp(join(dir, "home-"));
   await mkdir(join(home, "Work/Notes"), { recursive: true });
   await mkdir(join(home, "Photos"));
@@ -99,7 +99,7 @@ async function fixture(t) {
   await act(async () => {
     tree = create(null);
     host.render = element => tree.update(element);
-    session = await startFiles(home, db);
+    session = await startFiles(home, db, undefined, identify);
     await session.open();
   });
   t.after(async () => {
@@ -136,7 +136,7 @@ async function fixture(t) {
     await until(() => out.current?.state.snapshot);
     return out;
   };
-  return { home, windows, session, chooser, tree };
+  return { home, windows, session, chooser, tree, db };
 }
 
 test("a browser and two dialogs can share rows while changing independent choices", async t => {
@@ -260,6 +260,181 @@ test("only the matching row Open may follow its own selection before the next re
   await act(() => host.browser.step(-1));
   assert.equal(host.browser.canGoBack, false);
   assert.deepEqual(host.browser.state.selected, ["Work"]);
+});
+
+test("refresh prunes changed kinds before Open and keeps the saved identities of the survivors", async t => {
+  let generation = 2;
+  const identified = id => ({ kind: "identified", identity: Uint8Array.of(id) });
+  const identify = async (_, names) => ({
+    directory: identified(1),
+    entries: names.map(name => identified(name === "Work" ? 5 : name === "Photos" ? generation + 10 : generation)),
+  });
+  const { home, windows, session, db } = await staticFixture(t, identify);
+  const [key] = windows.keys();
+  const proof = () => db.get("SELECT selection_proof FROM open_windows WHERE window_key = ?", [key]).selection_proof;
+  const refresh = () => act(() => session.cache.invalidate(session.cache.folders.get("")));
+  const reopen = async () => {
+    const restored = windows.open(key, (state, signal) => session.cache.observeSelection(state, signal, identify));
+    await restored.restored;
+    const selected = restored.get().selected;
+    restored.finish("ended");
+    return selected;
+  };
+
+  await fs.writeFile(join(home, "Report"), "first");
+  await refresh();
+  await act(() => host.browser.select(["Report", "Photos", "Work"]));
+  await until(() => proof()?.startsWith("{"));
+  const original = proof();
+  await rename(join(home, "Photos"), join(home, "Elsewhere"));
+  await fs.writeFile(join(home, "Photos"), "changed kind");
+  await fs.writeFile(join(home, "new"), "saved");
+  await rename(join(home, "new"), join(home, "Report"));
+  generation++;
+  await refresh();
+  assert.deepEqual(host.browser.state.selected, ["Report", "Work"]);
+  await act(() => host.browser.update({ direction: "descending" }));
+  assert.deepEqual(host.browser.get().selected, ["Report", "Work"]);
+  assert.equal(proof(), original);
+  assert.deepEqual(await reopen(), ["Work"]);
+
+  // Back saves the identities of a new visit. A replacement before that
+  // visit can be restored, one after it cannot.
+  await act(() => host.browser.go("Work"));
+  await act(() => host.browser.step(-1));
+  await until(() => proof()?.startsWith("{"));
+  assert.deepEqual(await reopen(), ["Report", "Work"]);
+  await fs.writeFile(join(home, "new"), "saved again");
+  await rename(join(home, "new"), join(home, "Report"));
+  generation++;
+  await refresh();
+  assert.deepEqual(host.browser.state.selected, ["Report", "Work"]);
+  assert.deepEqual(await reopen(), ["Work"]);
+  await act(() => host.browser.select(["Report"]));
+  await until(() => proof()?.startsWith("{"));
+  const old = host.browser;
+  await rename(join(home, "Report"), join(home, "away"));
+  await mkdir(join(home, "Report"));
+  generation++;
+  await refresh();
+  assert.deepEqual(host.browser.get().selected, []);
+  await act(() => old.openFolder("Report"));
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(await reopen(), []);
+  await rm(join(home, "Report"), { recursive: true });
+  await rename(join(home, "away"), join(home, "Report"));
+  await refresh();
+  assert.deepEqual(host.browser.state.selected, []);
+});
+
+test("Back and Forward follow exact kinds across a large selection and abandon a superseded read", async t => {
+  const db = await LiveDb.open(":memory:");
+  const window = new FilesWindows(db).open();
+  const names = ["\0ff", "\\xFF", "�", ...Array.from({ length: 12_000 }, (_, i) => "item" + i)];
+  const rows = names.map(name => ({ name, kind: "file" }));
+  const home = { entries: rows };
+  const work = { entries: [{ name: "Notes", kind: "directory" }] };
+  const listings = new Map([["", home], ["Work", work]]);
+  let view, tree;
+  function Read() {
+    const state = useSyncExternalStore(window.subscribe, window.get);
+    const navigation = useNavigation({ ...window, state });
+    view = { ...navigation, state };
+    return null;
+  }
+  const cache = { get: path => listings.get(path) };
+  const render = () => createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read));
+  await act(() => { tree = create(render()); });
+  t.after(async () => {
+    await act(() => tree.unmount());
+    window.finish("ended");
+    db.raw.close();
+  });
+  await act(() => view.select(names));
+  await act(() => view.go("Work"));
+  await act(() => view.select(["Notes"]));
+  const changed = { entries: [
+    { name: "\0ff", kind: "file" }, { name: "\\xFF", kind: "directory" },
+    { name: "�", kind: "other" }, ...rows.slice(4),
+  ] };
+  listings.set("", changed);
+  await act(() => view.step(-1));
+  assert.deepEqual(view.state.selected, ["\0ff", ...names.slice(4)]);
+  listings.set("Work", { entries: [{ name: "Notes", kind: "file" }] });
+  await act(() => view.step(1));
+  assert.deepEqual(view.state.selected, []);
+
+  // A cold path is usable immediately. Sorting doesn't withdraw the
+  // requested highlight, even when the same listing comes back.
+  listings.delete("");
+  await act(() => view.step(-1));
+  assert.equal(view.state.path, "");
+  assert.deepEqual(view.state.selected, []);
+  await act(() => window.update({ direction: "descending" }));
+  listings.set("", changed);
+  await act(() => tree.update(render()));
+  assert.deepEqual(view.state.selected, ["\0ff", ...names.slice(4)]);
+  assert.equal(view.state.direction, "descending");
+
+  for (const action of ["leave", "search"]) {
+    await act(() => view.step(1));
+    listings.delete("");
+    await act(() => view.step(-1));
+    assert.deepEqual(view.state.selected, []);
+    await act(() => action === "leave" ? view.step(1) : view.setSearch("item"));
+    listings.set("", changed);
+    await act(() => tree.update(render()));
+    assert.deepEqual(view.state.selected, []);
+    assert.equal(view.state.path, action === "leave" ? "Work" : "");
+    if (action === "leave") await act(() => view.step(-1));
+  }
+  assert.equal(view.search, "item");
+
+  // Back can see a warm listing and still render a newer one.
+  await act(() => view.select(["item1"]));
+  await act(() => view.go("Work"));
+  await act(() => {
+    view.step(-1);
+    listings.set("", { entries: [{ name: "item1", kind: "directory" }] });
+  });
+  assert.deepEqual(view.state.selected, []);
+});
+
+test("a refused delayed highlight leaves Back usable and is never retried", async t => {
+  const { windows, session, db } = await staticFixture(t);
+  const [key] = windows.keys();
+  await act(() => host.browser.select(["Work"]));
+  await act(() => host.browser.go("Work"));
+  await until(() => host.browser.snapshot && session.cache.get("Work") === host.browser.snapshot);
+
+  const gate = Promise.withResolvers();
+  const cache = session.cache;
+  const refresh = cache.refresh.bind(cache);
+  t.mock.method(cache, "refresh", async (path, folder) => {
+    if (path === "") await gate.promise;
+    await refresh(path, folder);
+  });
+  const read = cache.invalidate(cache.folders.get(""));
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.snapshot, undefined);
+  const arrived = windows.get(key);
+  assert.equal(arrived.path, "");
+  assert.deepEqual(arrived.selected, []);
+
+  db.raw.exec(`CREATE TRIGGER refuse_highlight BEFORE UPDATE OF selected ON open_windows
+    BEGIN SELECT RAISE(ABORT, 'no room for selection'); END;`);
+  const writes = t.mock.method(db, "run");
+  await act(async () => { gate.resolve(); await read; });
+  assert.equal(writes.mock.callCount(), 1);
+  assert.match(writes.mock.calls[0].error.message, /no room for selection/);
+  db.raw.exec("DROP TRIGGER refuse_highlight");
+  await act(() => cache.invalidate(cache.folders.get("")));
+  assert.equal(writes.mock.callCount(), 1);
+  assert.deepEqual(host.browser.get(), arrived);
+  assert.deepEqual(windows.get(key), arrived);
+  assert.equal(host.browser.snapshot, cache.get(""));
+  await act(() => host.browser.step(1));
+  assert.equal(host.browser.state.path, "Work");
 });
 
 test("a same-turn Save edit cannot leave a rejected visit in history", async t => {
@@ -945,9 +1120,9 @@ test("an unchanged watch refresh cannot lose the only visible range report", asy
   assert.equal(d.current.state.snapshot, shown);
 });
 
-// These trees never change. A late macOS event for creating Work or Notes
-// would correctly invalidate the listing just as the chooser acts on it.
-function staticFixture(t) {
+// Here only explicit refreshes should reach the view. A late macOS event
+// for creating Work or Notes could otherwise invalidate a current listing.
+function staticFixture(t, identify) {
   const watch = native.watch;
   const quiet = t.mock.method(native, "watch", (path, options) => watch(path, options, () => {}));
   syncBuiltinESMExports();
@@ -955,7 +1130,7 @@ function staticFixture(t) {
     quiet.mock.restore();
     syncBuiltinESMExports();
   });
-  return fixture(t);
+  return fixture(t, identify);
 }
 
 test("folder activation and the default action enter the selected folder before Open or Save", async t => {

@@ -152,10 +152,11 @@ export class FilesWindows {
     // Keep the original names on disk if the folder is offline. They
     // must never reach the view until each item has been confirmed.
     const initial = saved();
+    let maskedSelection = initial;
     // Sorting changes the snapshot, but not which names the proof covers.
-    const sameSelection = (state: WindowState) => state.path === initial.path
-      && state.selected.length === initial.selected.length
-      && state.selected.every((name, index) => initial.selected[index] === name);
+    const sameSelection = (state: WindowState) => state.path === maskedSelection.path
+      && state.selected.length === maskedSelection.selected.length
+      && state.selected.every((name, index) => maskedSelection.selected[index] === name);
     let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
     let shown: WindowState | undefined;
     let last: WindowState | undefined;
@@ -235,7 +236,7 @@ export class FilesWindows {
       }
       tellReaders(listeners);
     };
-    const update = (change: Partial<WindowState>) => {
+    const update = (change: Partial<WindowState>, matched?: string) => {
       if (closed.aborted) {
         throw new Error("Files window no longer open");
       }
@@ -252,14 +253,14 @@ export class FilesWindows {
       if (next.path !== before.path && !change.selected) next.selected = [];
       // A marker cannot restore anything. Only this capture can replace
       // it, even if an old process switches A → B → A while we wait.
-      const marker = observe && next.selected.length ? randomUUID() : null;
+      const marker = !matched && observe && next.selected.length ? randomUUID() : null;
       const masked = visible;
       visible = undefined;
       const prior = pending;
       pending = new AbortController();
       const capture = pending.signal;
       try {
-        this.persist(key, next, marker);
+        this.persist(key, next, matched ?? marker);
       } catch (error) {
         visible = masked;
         pending = prior;
@@ -341,6 +342,17 @@ export class FilesWindows {
       get isOpen() { return !closed.aborted; },
       closed,
       get,
+      // A listing refresh can narrow this visit without saving a new choice.
+      // Keep the original identities, even for replacements still highlighted.
+      retainSelection(state: WindowState, names: ReadonlySet<string>) {
+        if (closed.aborted || get() !== state) return;
+        const retained = state.selected.filter(name => names.has(name));
+        if (retained.length === state.selected.length) return;
+        maskedSelection = saved();
+        visible = retained;
+        shown = undefined;
+        tellReaders(listeners);
+      },
       cancelRestore() {
         if (visible) pending.abort();
       },
@@ -348,7 +360,12 @@ export class FilesWindows {
         listeners.add(notify);
         return () => { listeners.delete(notify); };
       },
-      update,
+      update: (change: Partial<WindowState>) => update(change),
+      // Save exactly what was matched. Looking up the same name a second
+      // time could save an identity that belongs to a replacement.
+      reveal(path: string, name: string, proof: string) {
+        update({ path, selected: [name] }, proof);
+      },
       sidebar: {
         get: getSidebar,
         subscribe(notify: () => void) {

@@ -9,7 +9,7 @@ export interface FolderController {
   readonly preload: (path: string) => void;
 }
 
-export const FolderCacheContext = createContext<Pick<FolderCache, "get" | "subscribe" | "preload"> | undefined>(undefined);
+export const FolderCacheContext = createContext<Pick<FolderCache, "get" | "subscribe" | "preload" | "readThumbnail"> | undefined>(undefined);
 
 export const useFolder = controller(function useFolder(path: string, favorites?: readonly string[]): FolderController {
   const cache = useContext(FolderCacheContext);

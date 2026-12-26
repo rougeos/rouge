@@ -152,6 +152,7 @@ export class TransferQueue {
   private waiting = new Set<Job>();
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
+  private isSavingSample = false;
   private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
@@ -178,6 +179,39 @@ export class TransferQueue {
     };
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  // Publish a saved sample and its speed together. The SQLite reader is
+  // notified inside progress(), just before observe() updates the meter.
+  subscribeReadings(notify: () => void) {
+    let isDeferred = false;
+    const changed = () => {
+      // A retry replaces its original answer in one commit. Wait for the
+      // exact job before classifying the new row as live or evidence.
+      if (this.requests?.isHandingOff()) {
+        if (!isDeferred) {
+          isDeferred = true;
+          // Even an admission rejected during Quit must reach the reader.
+          queueMicrotask(() => {
+            if (!isDeferred) return;
+            isDeferred = false;
+            notify();
+          });
+        }
+        return;
+      }
+      isDeferred = false;
+      notify();
+    };
+    const offStore = this.requests?.subscribe(() => {
+      if (!this.isSavingSample) changed();
+    });
+    const offQueue = this.subscribe(changed);
+    return () => {
+      isDeferred = false;
+      offQueue();
+      offStore?.();
+    };
   }
 
   // Results can be dismissed. Keep looking for work that must stay visible
@@ -560,10 +594,17 @@ export class TransferQueue {
           if (completedBytes < (job.committedBytes ?? 0)) {
             return;
           }
-          try {
-            this.requests?.progress(job.request, { phase, completedBytes, totalBytes });
-          } catch {
-            // A missed sample must not interrupt a write already in progress.
+          if (this.requests) {
+            this.isSavingSample = true;
+            try {
+              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes })) return;
+            } catch {
+              // Skip a missed sample without interrupting the copy. The next
+              // committed count is cumulative and will catch up the meter.
+              return;
+            } finally {
+              this.isSavingSample = false;
+            }
           }
           this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
           this.notify();
