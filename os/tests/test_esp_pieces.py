@@ -51,6 +51,17 @@ class Paths(unittest.TestCase):
                   "m1n1/boot bin", "m1n1/bööt", "loader./x", "m1n1./boot.bin", "m1n1/boot.", "m1n1/", "", "m1n1\\x/y", None, 5, "a/" + "b" * 65):
             self.assertNotEqual(E.esp_path_errors(p), [], repr(p))
 
+    def test_manifest_types_and_folder(self):
+        def m(*pieces, format=1):
+            return E.manifest_errors({"format": format, "piece": list(pieces)})
+        for bad in (True, 1.0):
+            self.assertTrue(m(bundle_piece(), format=bad), bad)
+        for cls in ([], {}, 1):
+            self.assertTrue(m(dict(MACHINE, **{"class": cls})), cls)
+        for path in ("m1n1/pending-9", "M1N1/x"):
+            self.assertIn("bundle's folder", " ".join(m(bundle_piece(), dict(MACHINE, path=path))), path)
+        self.assertEqual(m(bundle_piece(), dict(MACHINE, path="m1n1x/y")), [])
+
     def test_tree_paths(self):
         self.assertEqual(E.tree_path_errors("boot.bin"), [])
         self.assertEqual(E.tree_path_errors("sub/boot.bin"), [])
@@ -128,6 +139,12 @@ class Load(unittest.TestCase):
                 with self.assertRaises(E.Refused):
                     self.load(t)
 
+    def test_a_pipe_is_refused_without_waiting(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.mkfifo(t + "/manifest.toml")
+            with self.assertRaises(E.Refused):
+                self.load(t)
+
     def test_links_not_followed(self):
         with tempfile.TemporaryDirectory() as t:
             self.esp(t + "/esp", self.manifest(), {})
@@ -201,6 +218,22 @@ class NextEntry(unittest.TestCase):
         self.assertEqual(E.choose_next(self.ENTRIES, "", "bootc_rouge-0.1-0.conf", None)[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", None, "bootc_rouge-0.1-0.conf")[0], V2)
         self.assertEqual(E.choose_next(self.ENTRIES, "", "bootc_rouge-0.1-1.conf", "bootc_rouge-0.1-0.conf")[0], V1)
+
+    def test_an_entry_without_tries_is_last_and_an_empty_one_is_none(self):
+        entries = {"a+0-3.conf": (V1, "a"), "b.conf": (V2, "b")}
+        self.assertEqual(E.choose_next(entries, "", None, None)[0], V2)
+        self.assertEqual(E.choose_next({"a+0-3.conf": (V1, "a")}, "", None, None)[0], V1)
+        saved = E.efivar
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(t + "/loader/entries")
+            with open(t + "/loader/entries/a.conf", "w") as f:
+                f.write(f"sort-key k\nuki /EFI/Linux/bootc/bootc_composefs-{V1}.efi\n")
+            open(t + "/loader/entries/b.conf", "w").close()
+            E.efivar = lambda n: None
+            try:
+                self.assertEqual(E.next_entry(t)[0], V1)
+            finally:
+                E.efivar = saved
 
     def test_unsure_is_refused(self):
         with self.assertRaises(E.Refused):
@@ -287,6 +320,76 @@ class Folder(unittest.TestCase):
         E.make_newest(self.dfd, data, r, started)
         return started
 
+    def given_up_by_two_cuts(self):
+        """A runs; B's first try and its one more are both cut."""
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.start(self.B, errors=1)
+        self.start(self.B, errors=1)
+        self.assertTrue(self.record().content(h16(self.B))["given_up"])
+
+    def test_after_two_cuts_an_update_gets_one_try_for_each_image(self):
+        def update(image):
+            return E.make_newest(self.dfd, self.B, self.record(), 1, at_shutdown=True, image=image)
+        self.given_up_by_two_cuts()
+        self.assertFalse(E.make_newest(self.dfd, self.B, self.record(), 1))  # not at a start
+        self.assertTrue(update(V2))
+        self.assertIn((self.B, True), self.ours().values())
+        self.assertFalse(self.record().content(h16(self.B))["given_up"])
+        self.start(self.B, errors=1)  # that try fails too
+        self.assertTrue(self.record().content(h16(self.B))["given_up"])
+        self.assertEqual(self.ours(), {1: (self.A, False)})  # not written again
+        self.assertFalse(update(V2))  # the same image: no loop
+        self.assertTrue(update(V3))
+        self.start(self.B)
+        self.assertEqual(self.record().data["bundles"], {})  # it started: forgotten
+        self.assertIn((self.B, False), self.ours().values())
+
+    def test_a_waiting_copy_of_a_given_up_bundle_is_not_taken(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        self.record().set_content(h16(self.B), {"skipped": 2, "given_up": True})
+        self.assertFalse(E.make_newest(self.dfd, self.B, self.record(), 1, at_shutdown=True))
+        self.assertTrue(E.make_newest(self.dfd, self.B, self.record(), 1, at_shutdown=True, image=V2))
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
+
+    def test_two_files_with_one_number(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        with open(f"{self.dir}/boot-2-{h16(self.C)}.bin", "wb") as f:
+            f.write(self.C)
+        before = sorted(os.listdir(self.dir))
+        for call in (lambda: E.whole(self.dfd, 1), lambda: E.tidy(self.dfd, self.record(), 1),
+                     lambda: E.make_newest(self.dfd, self.C, self.record(), 1)):
+            with self.assertRaisesRegex(E.Refused, "two boot files have the number 2"):
+                call()
+        self.assertEqual(sorted(os.listdir(self.dir)), before)
+
+    def test_an_older_record_never_gives_a_number_again(self):
+        self.install()
+        E.make_newest(self.dfd, self.B, self.record(), 1)
+        r = self.record()
+        r.data["last_seq"] = 1
+        r.save()
+        E.remember(self.dfd, self.record(), 1)
+        self.assertEqual(self.record().data["last_seq"], 2)
+        self.start(self.B, errors=1)  # 2 is deleted, its retry is 3
+        self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
+
+    def test_untried(self):
+        self.install()
+        r = self.record()
+        self.assertFalse(E.untried(self.dfd, r, 1, self.A, self.B))
+        E.make_newest(self.dfd, self.B, r, 1)  # B runs, its bundle not yet tried
+        self.assertTrue(E.untried(self.dfd, r, 1, self.B, self.C))
+        self.assertTrue(E.untried(self.dfd, r, 1, self.B, self.B))
+        self.assertFalse(E.untried(self.dfd, r, 1, self.B, self.A))  # the one that did start
+        r.set_content(h16(self.B), {"skipped": 2, "given_up": True})
+        self.assertFalse(E.untried(self.dfd, r, 1, self.B, self.C))
+        r.forget(h16(self.B))
+        E.confirm(self.dfd, r, 2)  # confirmed on the partition: it did start once
+        self.assertFalse(E.untried(self.dfd, r, 1, self.B, self.C))
+
     def test_write_confirm_and_names(self):
         self.install()
         self.assertEqual(os.listdir(self.dir).count("selector.bin"), 1)
@@ -312,7 +415,7 @@ class Folder(unittest.TestCase):
         self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
         self.assertEqual(self.start(self.B, errors=1), 1)
         self.assertEqual(self.ours(), {1: (self.A, False)})
-        self.assertEqual(self.record().data["bundles"][h16(self.B)], {"skipped": 2, "given_up": True})
+        self.assertEqual(self.record().data["bundles"][h16(self.B)], {"skipped": 2, "given_up": True, "counted": 3})
         # Never written again, by a start or a later staged image.
         self.start(self.B)
         E.make_newest(self.dfd, self.B, self.record(), 1)
@@ -373,7 +476,7 @@ class Folder(unittest.TestCase):
         with self.assertRaisesRegex(E.Refused, "not enough room"):
             E.make_newest(self.dfd, self.C, self.record(), 2)
         self.assertEqual(sorted(os.listdir(self.dir)), before)
-        E.free_bytes = lambda dfd: E.MARGIN + 1 << 20
+        E.free_bytes = lambda dfd: E.MARGIN + (1 << 20)
         E.make_newest(self.dfd, self.C, self.record(), 2)
         self.assertEqual(self.ours(), {2: (self.B, False), 3: (self.C, True)})
 
@@ -381,7 +484,7 @@ class Folder(unittest.TestCase):
         self.install()
         E.make_newest(self.dfd, self.B, self.record(), 1)
         # Room for the confirmed one and one more: the retry is written.
-        E.free_bytes = lambda dfd: E.MARGIN + 1 << 20
+        E.free_bytes = lambda dfd: E.MARGIN + (1 << 20)
         self.start(self.B, errors=1)
         self.assertEqual(self.ours(), {1: (self.A, False), 3: (self.B, True)})
 
@@ -666,6 +769,20 @@ class Folder(unittest.TestCase):
 
         self.cuts(prepare_second, lambda: self.start(self.B, errors=1), after)
 
+    def test_a_failure_is_counted_once_however_often_it_is_cut(self):
+        def prepare():
+            self.install()
+            E.make_newest(self.dfd, self.B, self.record(), 1)
+
+        def skip():
+            E.skips(self.dfd, self.record(), 1, [2])
+
+        def after(step):
+            skip()
+            self.assertEqual(self.record().content(h16(self.B))["skipped"], 1, step)
+            self.assertEqual(self.ours(), {1: (self.A, False)}, step)
+        self.cuts(prepare, skip, after)
+
     def test_cuts_in_a_confirm(self):
         def prepare():
             self.install()
@@ -684,7 +801,8 @@ class Machine(unittest.TestCase):
     """The commands' decisions, with the machine replaced by stand-ins."""
 
     NAMES = ("booted", "bundle_of", "chosen", "next_entry", "bundle_folder", "make_newest", "tidy", "confirm",
-             "skips", "whole", "deployment_tree", "finalize_pending", "say", "Record", "STAGED", "LOCK", "LOCK_WAIT")
+             "skips", "whole", "deployment_tree", "finalize_pending", "say", "Record", "STAGED", "LOCK", "LOCK_WAIT",
+             "RELEASED", "READY", "remember", "untried", "running_bundle", "efivar", "tree_pieces")
 
     def setUp(self):
         self.saved = {n: getattr(E, n) for n in self.NAMES}
@@ -702,6 +820,9 @@ class Machine(unittest.TestCase):
         E.say = lambda msg, level=6: None
         E.STAGED, E.LOCK = self.tmp.name + "/staged-deployment", self.tmp.name + "/lock"
         E.finalize_pending = lambda: True
+        E.RELEASED, E.READY = self.tmp.name + "/released", self.tmp.name + "/ready"
+        E.untried = lambda *a: False
+        E.remember = lambda *a: None
         E.next_entry = lambda mnt: (V1, "first entry")
         E.booted = lambda: V1
         E.chosen = lambda n: [4] if n.endswith("seq") else []
@@ -719,7 +840,7 @@ class Machine(unittest.TestCase):
             yield "/nowhere", -1
         E.deployment_tree, E.bundle_folder = tree, folder
 
-        def newest(dfd, data, record, started, at_shutdown=False):
+        def newest(dfd, data, record, started, at_shutdown=False, image=None):
             self.calls.append(("newest", started, at_shutdown, self.locked_in_file()))
             return True
         E.make_newest = newest
@@ -863,6 +984,76 @@ class Machine(unittest.TestCase):
             E.cmd_start()
         self.assertNotIn("problem", self.kinds())
 
+    def test_a_given_up_bundle_holds_the_update_back(self):
+        E.make_newest = lambda *a, **k: False
+        self.held("did not start twice")
+
+    def test_an_untried_running_bundle_holds_an_update_not_a_going_back(self):
+        E.untried = lambda *a: True
+        self.assertEqual(E.cmd_ready(V2), 0)
+        self.assertIn("newest", self.kinds())
+        self.held("have not been tried")
+
+    def test_start_after_ready_makes_nothing_newest(self):
+        self.stage('{"depl_id":"x","finalization_locked":true}')
+        self.assertEqual(E.cmd_ready(V2), 0)
+        self.calls.clear()
+        self.assertEqual(E.cmd_start(), 0)
+        self.assertNotIn("newest", self.kinds())
+
+    def test_a_ready_that_fails_leaves_no_note(self):
+        E.make_newest = self.boom
+        with self.assertRaises(E.Refused):
+            E.cmd_ready(V2)
+        self.assertFalse(os.path.exists(E.READY))
+
+    def test_no_room_at_a_start_is_recorded(self):
+        def full(*a, **k):
+            raise OSError(28, "No space left on device")
+        E.make_newest = full
+        with self.assertRaises(OSError):
+            E.cmd_start()
+        self.assertEqual(self.calls[-1][:2], ("problem", "start"))
+        self.assertIn("No space left", self.calls[-1][2])
+
+    def test_gate(self):
+        self.assertEqual(E.cmd_gate(), 1)  # nothing ran, or it was killed before the hold
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.assertEqual(E.cmd_gate(), 0)
+        self.stage(f'{{"depl_id":"{V2}","finalization_locked":false}}')
+        self.assertEqual(E.cmd_gate(), 1)  # staged after our run
+        self.stage(f'{{"depl_id":"{V2}","finalization_locked":true}}')
+        self.assertEqual(E.cmd_gate(), 0)  # bootc's own to leave
+        os.unlink(E.STAGED)
+        self.assertEqual(E.cmd_gate(), 0)
+
+    def test_gate_elsewhere(self):
+        E.chosen = lambda n: []  # no selector
+        self.assertEqual(E.cmd_gate(), 0)
+        E.chosen = lambda n: [4] if n.endswith("seq") else []
+        self.folders["/"] = None
+        self.assertEqual(E.cmd_gate(), 0)
+
+    def test_a_failed_run_takes_the_note_away(self):
+        self.assertEqual(E.cmd_shutdown(), 0)
+        self.stage()
+        E.make_newest = self.boom
+        self.assertEqual(E.cmd_shutdown(), 1)
+        self.assertFalse(os.path.exists(E.RELEASED))
+
+    def test_an_unreadable_running_declaration_makes_no_folder(self):
+        E.running_bundle = lambda: (True, None)
+        self.held("cannot be read")
+        self.assertNotIn("folder", self.kinds())
+
+    def test_a_stop_is_not_swallowed_by_a_look(self):
+        def stop(*a):
+            raise E.Interrupted("stopped by signal SIGTERM")
+        E.bundle_of = E.chosen = stop
+        for look in (E.running_bundle, E.selector_there):
+            with self.assertRaises(E.Interrupted):
+                look()
+
     def test_chosen(self):
         E.chosen = self.saved["chosen"]
         with tempfile.TemporaryDirectory() as t:
@@ -885,6 +1076,19 @@ class Machine(unittest.TestCase):
                 self.assertEqual(E.selected(), 7)
             finally:
                 del os.environ["ROUGE_ESP_PIECES_CHOSEN"]
+
+
+class Unmount(unittest.TestCase):
+    def test_a_failed_unmount_is_no_failure(self):
+        saved = E.subprocess.run
+        with tempfile.TemporaryDirectory() as t:
+            with open(t + "/kept", "w"):
+                pass
+            E.subprocess.run = lambda *a, **k: None
+            try:
+                E.unmount(t)  # the folder cannot be removed
+            finally:
+                E.subprocess.run = saved
 
 
 class Check(unittest.TestCase):
@@ -910,7 +1114,7 @@ class Check(unittest.TestCase):
 class VariantCheck(unittest.TestCase):
     """os/tools/variant-check's rule 5, on owners maps made here."""
 
-    def run_check(self, files):
+    def run_check(self, files, element="rouge:variants/demo/esp.bst"):
         vc_loader = importlib.machinery.SourceFileLoader(
             "variant_check", os.path.join(os.path.dirname(TOOL), "..", "..", "tools", "variant-check"))
         vc = importlib.util.module_from_spec(importlib.util.spec_from_loader("variant_check", vc_loader))
@@ -921,7 +1125,7 @@ class VariantCheck(unittest.TestCase):
                 f.write("usr/lib/rouge/variants/demo/**\nusr/share/rouge/variants/demo/**\n")
             vc.REPO = t
             g = {"version": 1, "elements": ["rouge:x.bst"], "files": [["usr/bin/x", 0, "d"]]}
-            v = {"version": 1, "elements": ["rouge:x.bst", "rouge:variants/demo/esp.bst"],
+            v = {"version": 1, "elements": ["rouge:x.bst", element],
                  "files": [["usr/bin/x", 0, "d"]] + [[p, 1, "e"] for p in files]}
             for n, d in (("g", g), ("v", v)):
                 with open(f"{t}/{n}.json", "w") as f:
@@ -930,6 +1134,20 @@ class VariantCheck(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 rc = vc.main(["variant-check", "demo", t + "/g.json", t + "/v.json"])
             return rc, out.getvalue()
+
+    def test_the_listed_element(self):
+        element = "rouge:rouge/esp-pieces.bst"
+        with open(os.path.join(os.path.dirname(TOOL), "..", "..", "elements", "rouge", "esp-pieces.bst")) as f:
+            bst = f.read()
+        own = ["usr/libexec/rouge/esp-pieces", "usr/lib/rouge/area.d/rouge-esp-pieces.conf",
+               "usr/lib/systemd/system/bootc-finalize-staged.service.d/50-rouge-esp-pieces.conf"]
+        for unit in ("rouge-esp-pieces.service", "rouge-esp-pieces-confirm.service"):
+            self.assertIn(unit, bst)
+            own += [f"usr/lib/systemd/system/{unit}", f"usr/lib/systemd/system/multi-user.target.wants/{unit}"]
+        rc, out = self.run_check(own, element)
+        self.assertEqual(rc, 0, out)
+        rc, out = self.run_check(["usr/bin/other"], element)
+        self.assertEqual(rc, 1, out)
 
     def test_rule_5(self):
         lib = "usr/lib/rouge/variants/demo/esp/"
