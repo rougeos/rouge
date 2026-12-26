@@ -22,6 +22,8 @@ keeper = "kit"
 text = [
     "LICENSE",
     "os/picture-helper/LICENSE",
+    "os/memory-guard/LICENSE",
+    "os/metadata-room/LICENSE",
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/example/LICENSE",
@@ -272,7 +274,15 @@ keeper = "os"
 text = ["os/graphics-test/patches/NOTICE"]
 ships = false
 
-# The Apple Silicon variant.
+[[notice]]
+name = "kmscube"
+license = "MIT"
+used = "the test image"
+keeper = "os"
+elsewhere = "its sources (os/elements/test/kmscube.bst)"
+ships = false
+
+# The Apple Silicon variant. Its Arm cross compiler (binutils, gcc) only builds and enters no image.
 
 [[notice]]
 name = "The kernel for Apple Silicon (our fork)"
@@ -281,7 +291,7 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "our fork rougeos/linux-apple"
 decision = "D195"
-image = "not read: T1730"
+image = "not yet: T1730"
 
 [[notice]]
 name = "AVD video decoder firmware"
@@ -337,6 +347,16 @@ keeper = "os"
 
 [[packages]]
 lock = "os/layerkeep/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/memory-guard/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
+lock = "os/metadata-room/Cargo.lock"
 ships = true
 keeper = "os"
 
