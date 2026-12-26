@@ -1349,6 +1349,16 @@ def _probe_smc(env: ProbeEnv) -> ProbeOutcome:
 
 def _probe_power_profiles(env: ProbeEnv) -> ProbeOutcome:
     plat = env.read_text("/sys/firmware/acpi/platform_profile")
+    if not plat:
+        for p in sorted(env.glob("/sys/class/platform-profile/platform-profile-*/profile")):
+            val = _read_path_text(p)
+            if val:
+                plat = val
+                break
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-power-modes.service"])
+    if rc_svc == 0 and out_svc.strip() == "active":
+        suffix = f", platform_profile={plat}" if plat else ""
+        return ProbeOutcome("pass", f"rouge-power-modes=active{suffix}")
     if plat:
         return ProbeOutcome("pass", f"platform_profile={plat}")
     rc, out, _ = env.run_cmd(["powerprofilesctl", "get"])

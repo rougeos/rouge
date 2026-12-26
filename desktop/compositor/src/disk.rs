@@ -33,6 +33,11 @@
 //! - **A fault** changes nothing in the guard, and its record is one like any other.
 //! - **A record that is not to be written over** says nothing that is known, so a mark
 //!   that waits for it stays.
+//! - **Which windows may still be asked for** (`may_come`, T1771): all that memory has, and
+//!   all that the file may say, since after a fault or a power cut that is what comes back,
+//!   however old it is. While it is written that is both what it said and what it is to
+//!   say. After a write of which nobody knows what it left, nobody knows, until the next
+//!   one is there; nor if the file could not be read, or was put aside.
 
 use std::collections::HashSet;
 
@@ -122,6 +127,8 @@ enum Access {
 /// What is known of the disk.
 #[derive(Clone, Debug, Default)]
 pub struct Disk {
+    /// The last session's record was put aside (record.rs).
+    pub is_lost: bool,
     record: File<Kept>,
     guard: File<Guard>,
     access: Access,
@@ -203,6 +210,19 @@ fn record(s: &State) -> Kept {
         }
     }
     Kept { places: places.clone(), entries, is_on: s.is_on }
+}
+
+/// The windows that an app may still be asked for, in this session or after any later start,
+/// but for those that are open: None: nobody knows which they are. Whatever happens, no
+/// other comes in but by a window that opened. `went`: those that went a moment ago.
+pub fn may_come<'a>(entries: &'a Entries, went: impl Iterator<Item = &'a Entry>, end: &'a End, disk: &'a Disk) -> Option<Vec<&'a Entry>> {
+    let of_end: &[Entry] = match end {
+        End::Told(then) => then.entries.as_slice(),
+        End::Untold(went) => went,
+        End::No | End::Fault => &[],
+    };
+    let on_disk = disk.may_say()?.into_iter().flat_map(|kept| &kept.entries);
+    Some(entries.all().iter().chain(went).chain(of_end).chain(on_disk).collect())
 }
 
 /// Whether the one brings back nothing by itself that the other does not. (An app that
@@ -296,6 +316,17 @@ impl Disk {
         }
     }
 
+    /// All that the record's file may say. None: nobody knows, or it is not read, or cannot be.
+    fn may_say(&self) -> Option<Vec<&Kept>> {
+        if self.is_lost {
+            return None;
+        }
+        match &self.writes {
+            Some(Write::Record(new)) => Some(vec![self.record.said.as_ref()?, new]),
+            _ => Some(vec![self.record.says.as_ref()?]),
+        }
+    }
+
     pub fn is_writing(&self) -> bool {
         self.writes.is_some()
     }
@@ -333,7 +364,7 @@ impl Disk {
 mod tests {
     use super::*;
     use crate::{
-        entries::Verdict,
+        entries::{Verdict, Went},
         guard::FAULTS,
         places::{Place, Screen},
     };
@@ -708,6 +739,40 @@ mod tests {
         assert!(is_mark(gives(&mut disk, "11", false), false), "whatever is open by now");
     }
 
+    #[test]
+    fn a_window_that_was_closed_may_be_asked_for_until_the_file_is_without_it() {
+        let (places, entries) = (Places::default(), Entries::default());
+        let of = |disk: &Disk| may_come(&entries, [].iter(), &End::No, disk).map(|all| all.iter().map(|e| e.app.clone()).collect::<Vec<_>>().join(" "));
+        let mut disk = Disk::default();
+        assert_eq!(of(&disk), None, "it is not read yet");
+        disk.opened(Some(kept(vec![window("a")])), Guard::new(false, true, vec![]), true);
+        let is = |what: &str| Some(what.to_string());
+        assert_eq!(of(&disk), is("a"), "it is closed, and the file has it still");
+        let gives = |disk: &mut Disk, app| {
+            disk.tries();
+            let state = State { places: &places, open: vec![window(app)], entries: &entries, is_on: true, keeps_open: None, end: &End::No, is_restoring: false, disk };
+            let w = wanted(&state);
+            assert!(matches!(disk.gives(&w), Some(Write::Record(_))));
+        };
+        for (app, meanwhile, became, after) in [
+            ("p", is("a p"), Became::Not, is("a")),
+            ("p", is("a p"), Became::Unknown, None),
+            ("p", None, Became::Not, None),
+            ("p", None, Became::There, is("p")),
+            ("q", is("p q"), Became::There, is("q")),
+        ] {
+            gives(&mut disk, app);
+            assert_eq!(of(&disk), meanwhile, "while {app} is written, which is {became:?} then");
+            disk.wrote(became);
+            assert_eq!(of(&disk), after, "{app} was written, which is {became:?}");
+        }
+        disk.is_lost = true;
+        assert_eq!(of(&disk), None, "the one before was put aside");
+        let mut disk = Disk::default();
+        disk.opened(None, Guard::new(false, true, vec![]), true);
+        assert_eq!(of(&disk), None, "it could not be read");
+    }
+
     /// What can happen, at any moment at which it can.
     #[derive(Clone, Copy, Debug)]
     enum Event {
@@ -728,6 +793,9 @@ mod tests {
         Opens,
         Renames,
         Closes,
+        /// It goes, and not by the person. And then `GOES` is over.
+        Goes,
+        IsLongGone,
         Takes,
         Dismisses,
         /// The timer of the windows' places.
@@ -738,9 +806,10 @@ mod tests {
         NotWritten,
         HalfWritten,
         HalfNotWritten,
-        /// An end is told, and does not come, or is taken back. They want nothing kept.
+        /// An end is told, and is taken back, or does not come. They want nothing kept.
         Told,
         Back,
+        NotCome,
         ClosesAll,
         /// The compositor is asked to stop, or has a fault. Whether the disk still writes.
         Stops(bool),
@@ -749,9 +818,9 @@ mod tests {
         Gone(bool),
     }
     use Event::*;
-    const EVENTS: [Event; 27] = [
-        Read, ReadFails, Front, Held, Starts, Shows, Fails, Settles, Opens, Renames, Closes, Takes, Dismisses, Timer, Written, NotWritten,
-        HalfWritten, HalfNotWritten, Told, Back, ClosesAll, Stops(true), Stops(false), Faults(true), Faults(false), Gone(true), Gone(false),
+    const EVENTS: [Event; 30] = [
+        Read, ReadFails, Front, Held, Starts, Shows, Fails, Settles, Opens, Renames, Closes, Goes, IsLongGone, Takes, Dismisses, Timer, Written,
+        NotWritten, HalfWritten, HalfNotWritten, Told, Back, NotCome, ClosesAll, Stops(true), Stops(false), Faults(true), Faults(false), Gone(true), Gone(false),
     ];
 
     type Apps = BTreeSet<String>;
@@ -764,6 +833,7 @@ mod tests {
         start: Option<(Guard, bool, Verdict)>,
         entries: Entries,
         open: Vec<Entry>,
+        went: Went,
         disk: Disk,
         end: End,
         keeps_open: Option<bool>,
@@ -808,6 +878,10 @@ mod tests {
         entries.into_iter().filter(|e| is_wanted(e)).map(of).collect()
     }
 
+    fn names<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Apps {
+        entries.into_iter().filter_map(|e| Some(e.name.as_ref()?.name.clone())).collect()
+    }
+
     fn is_ordinary(e: &Entry) -> bool {
         e.aside.is_none()
     }
@@ -824,6 +898,7 @@ mod tests {
             World {
                 entries: Entries::default(),
                 open: Vec::new(),
+                went: Went::default(),
                 disk: Disk::default(),
                 end: End::No,
                 keeps_open: None,
@@ -848,6 +923,10 @@ mod tests {
                 is_guard_asked: false,
                 start: Some((its, is_guarded, verdict)),
             }
+        }
+
+        fn first() -> Self {
+            World::new(kept(vec![window("a"), window("b")]), None, true)
         }
 
         fn is_restoring(&self) -> bool {
@@ -945,7 +1024,9 @@ mod tests {
                 then.entries = self.entries.kept(std::mem::take(&mut then.entries));
             }
             if self.is_blamed {
-                self.aside = &apps(&of_last, |_| true) - &(&apps(&self.open, |_| true) | self.then.as_ref().unwrap_or(&Apps::new()));
+                // (One that opened before this was read, and went a moment ago, counts as open.)
+                let is_here = apps(self.open.iter().chain(self.went.at(NOW)), |_| true);
+                self.aside = &apps(&of_last, |_| true) - &(&is_here | self.then.as_ref().unwrap_or(&Apps::new()));
             }
             if let Some(then) = self.then.as_mut().filter(|_| verdict == Verdict::ComesBack) {
                 then.extend(apps(&of_last, is_ordinary));
@@ -961,7 +1042,40 @@ mod tests {
             Some(())
         }
 
+        /// The names of all windows that are open or that an app may be asked for later: by the
+        /// test's own account, with what the file truly says.
+        fn names(&self) -> Apps {
+            let mut all: Vec<&Entry> = self.open.iter().chain(self.entries.all()).chain(self.went.at(NOW)).chain(&self.record.entries).collect();
+            if let End::Told(then) = &self.end {
+                all.extend(&then.entries);
+            }
+            if let Some(Write::Record(new)) = &self.disk.writes {
+                all.extend(&new.entries);
+            }
+            names(all)
+        }
+
+        /// What an app that asks is told.
+        fn held(&self) -> Option<Apps> {
+            let may_come = may_come(&self.entries, self.went.at(NOW), &self.end, &self.disk)?;
+            Some(names(may_come.into_iter().chain(&self.open)))
+        }
+
         fn step(&self, event: Event) -> Option<World> {
+            let w = self.happens(event)?;
+            // What is not among those that may be asked for is not there later either, but by
+            // a window that opens: whoever was told so once can count on it (T1771). (The
+            // person's own window may show by either of its names.)
+            let is_start = matches!(event, Stops(_) | Faults(_) | Gone(_));
+            let its_own = |n: &String| ["p", "q"].contains(&n.as_str());
+            let opens = |n: &String| its_own(n) && (matches!(event, Opens | Renames | Shows) || (is_start && self.names().iter().any(its_own)));
+            let new: Vec<String> = w.names().difference(&self.names()).filter(|n| !opens(n)).cloned().collect();
+            assert!(new.is_empty(), "{new:?} may be asked for again, and could not before");
+            assert!(w.held().is_none_or(|held| held == w.names()), "{:?} may be asked for, and it is said to be {:?}", w.names(), w.held());
+            Some(w)
+        }
+
+        fn happens(&self, event: Event) -> Option<World> {
             let mut w = self.clone();
             let is_going_on = w.end == End::No;
             match event {
@@ -988,7 +1102,9 @@ mod tests {
                     if matches!(event, Shows) {
                         w.shows(&app);
                     } else {
-                        w.entries.ended(&app);
+                        for e in w.entries.ended(&app).into_iter().rev() {
+                            w.went.push(e, NOW);
+                        }
                         w.is_no_offer(&app);
                     }
                 }
@@ -1001,6 +1117,11 @@ mod tests {
                     w.aside.remove("p");
                 }
                 Closes if w.open.iter().any(|e| e.app == "p") => w.open.retain(|e| e.app != "p"),
+                Goes => {
+                    let at = w.open.iter().position(|e| e.app == "p")?;
+                    w.went.push(w.open.remove(at), NOW);
+                }
+                IsLongGone if w.went.at(NOW).next().is_some() => w.went = Went::default(),
                 Takes if is_going_on && !w.entries.offered().is_empty() => {
                     let offered: Apps = w.entries.offered().into_iter().map(String::from).collect();
                     w.aside = w.aside.difference(&offered).cloned().collect();
@@ -1019,8 +1140,19 @@ mod tests {
                     (w.end, w.keeps_open, w.then) = (End::No, None, None);
                     w.tries();
                 }
+                NotCome => {
+                    let End::Told(then) = std::mem::take(&mut w.end) else { return None };
+                    if w.keeps_open.take() != Some(false) {
+                        w.entries.went(then.entries, &w.open, DATE);
+                    }
+                    w.then = None;
+                    w.tries();
+                }
                 ClosesAll => w.keeps_open = Some(false),
-                Stops(is_writing) => return Some(w.ends(End::Untold(Vec::new()), is_writing)),
+                Stops(is_writing) => {
+                    let went = w.went.at(NOW).cloned().collect();
+                    return Some(w.ends(End::Untold(went), is_writing));
+                }
                 Faults(is_writing) => return Some(w.ends(End::Fault, is_writing)),
                 Gone(is_guarded) => return Some(World::new(w.record, w.guard, is_guarded)),
                 _ => return None,
@@ -1032,6 +1164,7 @@ mod tests {
 
         fn shows(&mut self, app: &str) {
             self.entries.is_here(app, window(app).name.as_ref(), NOW);
+            self.went.comes(app, window(app).name.as_ref());
             self.open.insert(0, window(app));
             self.is_no_offer(app);
         }
@@ -1058,7 +1191,8 @@ mod tests {
         fn ends(mut self, end: End, is_writing: bool) -> World {
             let became = if is_writing { Became::There } else { Became::Not };
             self.writes(is_writing, became);
-            let (all, was_restoring) = (self.all(), self.is_restoring() && self.disk.is_marked);
+            let (mut all, was_restoring) = (self.all(), self.is_restoring() && self.disk.is_marked);
+            all.extend(apps(self.went.at(NOW), |_| true));
             let is_told = self.end != End::No;
             let is_asked = is_told || end != End::Fault;
             if !is_told {
@@ -1122,8 +1256,8 @@ mod tests {
     }
 
     /// Every sequence of up to `LENGTH` events is walked, over as many sessions as it
-    /// takes: 248,101 states, in 6 seconds. (Eleven, 1.4 million states and 45 seconds,
-    /// found nothing more.)
+    /// takes: 318,865 states, in 9 seconds. (Eleven, 1.4 million states and 45 seconds,
+    /// found nothing more, with the events as they were before `may_come` was judged here.)
     #[test]
     fn whatever_happens_in_whatever_order_the_next_start_judges_it_rightly() {
         const LENGTH: usize = 9;
@@ -1132,7 +1266,7 @@ mod tests {
             format!("{w:?}").hash(&mut hash);
             hash.finish()
         };
-        let first = World::new(kept(vec![window("a"), window("b")]), None, true);
+        let first = World::first();
         let mut seen = HashSet::from([of(&first)]);
         let mut now = vec![(first, Vec::new())];
         let mut wrong = Vec::new();
@@ -1156,5 +1290,36 @@ mod tests {
             now = then;
         }
         assert!(seen.len() > 100_000, "it stopped short: {}", seen.len());
+    }
+
+    /// The same with longer ones, of which only some can be walked: always the same.
+    #[test]
+    fn nor_does_it_judge_wrongly_after_a_longer_time() {
+        const WALKS: u64 = 20_000;
+        const LENGTH: u64 = 100;
+        let (mut steps, mut known) = (0, 0);
+        for walk in 0..WALKS {
+            let (mut world, mut before) = (World::first(), Vec::new());
+            for n in 0..LENGTH {
+                let mut hash = DefaultHasher::new();
+                (walk, n).hash(&mut hash);
+                let (event, lot) = (EVENTS[(hash.finish() % EVENTS.len() as u64) as usize], hash.finish() >> 32);
+                // (These are rare, or most of the walk would be with a record that is not read.)
+                if matches!(event, ReadFails | HalfWritten | HalfNotWritten | Stops(_) | Faults(_) | Gone(_)) && lot % 8 != 0 {
+                    continue;
+                }
+                match std::panic::catch_unwind(|| world.step(event)) {
+                    Ok(Some(next)) => {
+                        before.push(event);
+                        (steps, known) = (steps + 1, known + u64::from(next.held().is_some()));
+                        world = next;
+                    }
+                    Ok(None) => {}
+                    Err(_) => panic!("{event:?} after {before:?}"),
+                }
+            }
+        }
+        println!("{steps} steps, and after {known} of them it is known what may be asked for");
+        assert!(steps > WALKS * 20 && known > steps / 4, "{steps}, {known}");
     }
 }

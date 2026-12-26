@@ -664,6 +664,57 @@ nothing to write. In an app of several, the `id` says which window it is.
 - An app started by hand has this too if the system gives it a data folder (`XDG_DATA_HOME`, as `kit-react
   dev` does). `--size` goes over the size it had, and that start's window is a new one.
 
+### Windows that are forgotten
+
+An app that keeps a row for each of its windows has rows left over: a window went without a word, and the desktop
+offers it to the person for a week, or does not offer it any more. `forgottenWindows(ids)` tells the two apart
+(T1771): it gives those of the `ids` that the desktop will never ask for in a `restore` again, whatever happens. No
+row has to be old for that, and none may go because it is old.
+
+```ts
+// forgetWindows.ts
+// The rows go whose windows the desktop has forgotten: once, after the app's start.
+import type { LiveDb } from "@rouge-kit/live-query";
+import { forgottenWindows } from "@rouge-kit/react";
+
+interface Row {
+  readonly key: string;
+  /** What `<Window id>` was given: that of a window closed before, or the row's own key. */
+  readonly id: string;
+}
+
+// `isInUse`: the app has a window for that row, or is about to open one.
+export async function forgetWindows(db: LiveDb, isInUse: (key: string) => boolean): Promise<void> {
+  const rows = db.raw.all<Row>("SELECT key, id FROM open_windows");
+  const forgotten = new Set(await forgottenWindows(rows.map(row => row.id)));
+
+  // Nothing is awaited from here on, so no window begins to open in between.
+  db.transaction(() => {
+    for (const { key, id } of rows) {
+      if (!forgotten.has(id) || isInUse(key)) continue;
+      db.run("DELETE FROM open_windows WHERE key = ? AND id = ?", [key, id], ["open_windows"]);
+    }
+  });
+}
+```
+
+- **`undefined` is "nobody knows", and no row goes for it.** Ask again at the app's next start. It is so when the last
+  session's record is not read within 5 s, or cannot be read; for that whole session, when it was put aside because
+  the desktop did not understand it (at the next start its windows are forgotten, as nothing reads that file again);
+  when nobody can say what is on the disk; at the app's very first start; in a sandbox; and on another desktop and a Mac.
+- **Read the rows before you ask.** A row made meanwhile is then not among them. A window that opens before the
+  answer comes is never forgotten, nor is one that a `restore` has named since the app started.
+- **What the app is about to open only the app knows:** a row whose folder is still being read, before its
+  `<Window>` is there. Look for it in the turn in which the row goes, as `isInUse` does.
+- **Ask by the `id` that the window was given,** which is not always the row's key: a new row can have the `id` of the
+  window closed last. So the row goes by both, and one that has taken the `id` meanwhile stays.
+- **It says nothing of whether the app wants the window again.** After a quit, or a fault, while the session goes on the
+  desktop forgets the app's windows. A row that the app itself reopens from is the app's to keep.
+- **It is about windows, not about places.** The desktop can still have the place of a window that is forgotten, so
+  keep the `id` of the one closed last for the next one.
+- **One limit.** If the person puts back an older copy of the desktop's state folder than of the app's data, the
+  desktop may ask for a window whose row is gone. Pass over the `id`, as over any that is not kept.
+
 ### The smallest a window may be
 
 - **Most apps declare it once**: `kit.minSize`, `[width, height]` in points, for every window of the
@@ -995,7 +1046,8 @@ type Launch =
 - **After a restart** an app that had windows open gets `restore` as its first launch, on our desktop only
   (T426; [proposals/restoring-apps.md](proposals/restoring-apps.md)). `windows` has the `id`s to bring back, from
   the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
-  person. Pass over an `id` that is not kept any more. No window it names comes forward.
+  person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
+  question ([Windows that are forgotten](#windows-that-are-forgotten)).
   - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
     `activate` comes after `restore`, and finds the windows there.
   - **The launches after it wait** until the handler has answered (return the promise of what is still to be

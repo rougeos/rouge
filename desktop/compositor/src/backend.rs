@@ -506,6 +506,10 @@ pub struct Headless {
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
     /// are offered to clients, where the screen has no card of its own that would be.
     test_node: Option<DrmNode>,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FENCES=1, with test input): each pass's fence is told to
+    /// the pacing as on a real screen, so that the frame log's `whole` says when the card was done
+    /// with it (the speed trial, test/pack).
+    test_fences: bool,
 }
 
 impl Headless {
@@ -533,6 +537,8 @@ impl Headless {
             test_node: std::env::var_os("ROUGE_COMPOSITOR_TEST_DMABUF_NODE")
                 .filter(|_| std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"))
                 .and_then(|path| DrmNode::from_path(path).ok()),
+            test_fences: std::env::var("ROUGE_COMPOSITOR_TEST_FENCES").as_deref() == Ok("1")
+                && std::env::var("ROUGE_COMPOSITOR_TEST_INPUT").as_deref() == Ok("1"),
         })
     }
 }
@@ -916,6 +922,7 @@ impl Comp {
         let head = head_of(&mut h.heads, screen);
         let age = head.age;
         let injected = h.fail_renders > 0;
+        let is_told = h.test_fences;
         h.fail_renders = h.fail_renders.saturating_sub(1);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match (&mut h.gfx, &mut head.buffer) {
@@ -937,7 +944,7 @@ impl Comp {
                     let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
                     let r = head.damage.render_output(renderer, &mut target, age, elems, BG).map_err(|e| format!("{e:?}"))?;
                     // When the card is done with it, asked only where it is measured.
-                    if is_measured {
+                    if is_measured || is_told {
                         fence = r.sync.export();
                     }
                     Ok::<_, String>((damaged(r.damage), r.states))

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:43Z
+updated: 2026-12-26T21:21Z
 parent: T1707
 ---
 
@@ -31,3 +31,4 @@ The T1727 reader drops saved results on the change. A new import, especially at 
 - 2026-12-26T19:43Z Written and read by the coordinator (ea024debf on base/apps-origin); its run is going. Kit reads its half.
   - Said wrongly to Apps before and corrected: the service does not fetch a catalogue by itself, only when somebody calls Refresh. So the Store calls it once for a source whose catalogue is of another or unknown origin.
 - 2026-12-26T19:43Z Kit has read its half and says yes. It lands after the fifth joint branch.
+- 2026-12-26T21:21Z Run of ea024debf: the image test F14 passed with the four new checks, as did all accounts shards but one. SV11 failed there, and fails the same way on the base branch without this change.

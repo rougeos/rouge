@@ -5,8 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T20:38Z
-blocked: Two branches wait for the OS coordinator: base/first-account (in the joint branch) and base/computer-watch (the watch of the computer's answers, with CA4 to run on an image).
+updated: 2026-12-26T20:40Z
+blocked: On main: the first account and what the computer remembers. A small repair (a change that came while the last one was being finished) lands with the fifth joint branch. What is left is in T1757 (the setup starts by itself), T1775 and T1776 (a person's own keyboard and language).
 ---
 
 ## Goal
@@ -198,3 +198,4 @@ The building starts the same way for both answers.
 - 2026-12-26T19:51Z The repair of the change that could be lost while the program ended: the image builds with it and CA1 to CA4 pass on x86_64 (51989779103).
 - 2026-12-26T20:38Z checked: The one narrow way in which the setup screen creates the first account, closed for good once one exists
 - 2026-12-26T20:38Z The first account can be made by the setup's own user, once, on a computer that has none: on main, four tests pass. A person's own language and keyboard in their session are T1776.
+- 2026-12-26T20:40Z blocked: On main: the first account and what the computer remembers. A small repair (a change that came while the last one was being finished) lands with the fifth joint branch. What is left is in T1757 (the setup starts by itself), T1775 and T1776 (a person's own keyboard and language).

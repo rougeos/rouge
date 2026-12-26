@@ -19,6 +19,11 @@ the others are moved apart. Each check starts a new compositor over a copy of th
 - `.running`: a running app is given `restore` with the next launch after the person has taken the offer.
 - `.silent`, `.gone`: a desktop that never answers the question, or closes on it, costs the launches 3 s
   at most.
+- `.forgotten`: an app that asks which of its windows the desktop has forgotten (T1771) is told the one
+  that was closed, and not the two that are offered to the person, of which no launch has told it.
+- `.forgotten-no-record`, `.forgotten-old-desk`, `.forgotten-silent`: with no record of the last session,
+  with a desktop that has only the protocol's first version, and with one that never answers, nobody
+  knows; the launches are as they were.
 
 The compositor's binary as for the painter's check (painter.py); without one an UNJUDGED line, except in
 the workflow, where a missing one is a FAIL. Linux, on a session bus:
@@ -26,7 +31,7 @@ the workflow, where a missing one is a FAIL. Linux, on a session bus:
     python3 packages/components/test/restore.py     # after building test/app/restoreWindows.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, socket, subprocess, sys, tempfile, time
+import json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,6 +49,8 @@ SECTION = {"id": APP, "titleBar": "hidden", "size": [320, 220], "opens": ["inode
 ROWS = ["a", "b", "c"]
 # How long the launches wait for the windows (launches.rs), with room for a slow machine above it.
 BACK_S = (2.8, 6)
+# How long the app waits to hear which windows are forgotten (restore.rs), as above.
+HELD_S = (5.8, 9)
 # How long what must not come is looked for.
 QUIET_S = 0.5
 # The desktop's program of `running`: it takes the offer once the file is there.
@@ -160,6 +167,13 @@ class Run:
         wait_for(lambda: len(self.launches()) >= n, timeout, 0.01)
         time.sleep(QUIET_S)
         return self.launches()
+
+    def forgotten(self, timeout=12):
+        """What it was told of the windows that it asked about, and when."""
+        path = f"{self.out}.forgotten"
+        wait_for(lambda: os.path.exists(path) and open(path).read().endswith("\n"), timeout, 0.01)
+        said = json.loads(open(path).read()) if os.path.exists(path) else {"ids": "no answer", "at": 0}
+        return said["ids"], said["at"] / 1000 - self.started
 
     def said(self):
         return [l for l in open(self.a.err_path, errors="replace").read().splitlines()][-12:]
@@ -360,6 +374,39 @@ def run(work):
     for how in ("silent", "gone"):
         on_a_desk(work, record, hostile(how))
 
+    ASKS = json.dumps(ROWS)
+
+    def forgotten(desk, start):
+        s = start(RESTORE_ASKS=ASKS)
+        ids, _ = s.forgotten()
+        got = s.given(1)
+        judge("forgotten", ids == ["c"] and s.kinds() == ["activate"] and sorted(desk.coming()) == ["id/a", "id/b"],
+              {"forgotten": ids, "launches": got, "coming": desk.coming()}, s)
+
+    def forgotten_no_record(desk, start):
+        s = start(RESTORE_ASKS=ASKS)
+        ids, _ = s.forgotten()
+        judge("forgotten-no-record", ids == "nobody knows", {"forgotten": ids}, s)
+
+    def on_unkind(how, name, launches, within):
+        def body(desk, start):
+            proxy = Unkind(os.path.join(desk.rt, "unkind"), os.path.join(desk.rt, desk.name), how)
+            try:
+                s = start(display="unkind", RESTORE_ASKS=ASKS)
+                ids, after = s.forgotten()
+                got = s.given(1)
+                judge(name, ids == "nobody knows" and within[0] <= after <= within[1] and s.kinds() == launches and (how != "old" or proxy.told_old),
+                      {"forgotten": ids, "after": after, "launches": got, "told old": proxy.told_old}, s)
+            finally:
+                proxy.close()
+        body.__name__ = name.replace("-", "_")
+        return body
+
+    on_a_desk(work, record, forgotten, offers=True)
+    on_a_desk(work, record, forgotten_no_record, without=("state/windows.json",))
+    on_a_desk(work, record, on_unkind("old", "forgotten-old-desk", ["restore"], (0, HELD_S[0])))
+    on_a_desk(work, record, on_unkind("silent", "forgotten-silent", ["activate"], HELD_S))
+
     # An app with one window, whose name has no `id`.
     record.put_back()
     shutil.rmtree(os.path.join(work, "state"))
@@ -379,14 +426,21 @@ def run(work):
 
 class Unkind(shape.Proxy):
     """In front of the compositor: the connection that binds the protocol's manager is, from then on,
-    `silent` (nothing of it goes on) or `gone` (closed on the app)."""
+    `silent` (nothing of it goes on) or `gone` (closed on the app). `old`: the compositor offers the
+    manager's first version alone."""
+    MANAGER = b"rouge_restore_manager_v1"
+    OFFERED = MANAGER + bytes(4) + struct.pack("=I", 2)
+    FIRST = MANAGER + bytes(4) + struct.pack("=I", 1)
 
     def __init__(self, path, target, how):
-        self.how, self.muted, self.questions = how, set(), 0
+        self.how, self.muted, self.questions, self.told_old = how, set(), 0, 0
         super().__init__(path, target, hold_first=False)
 
     def passing(self, data, n, from_client):
-        if from_client and b"rouge_restore_manager_v1" in data:
+        if self.how == "old":
+            self.told_old += not from_client and self.OFFERED in data
+            return data if from_client else data.replace(self.OFFERED, self.FIRST)
+        if from_client and self.MANAGER in data:
             self.muted.add(n)
             self.questions += 1
         if from_client and n in self.muted:

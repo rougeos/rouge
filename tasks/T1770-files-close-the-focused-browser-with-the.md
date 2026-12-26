@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:06Z
-blocked: Waiting for an installed desktop with f6f5a0290 to check Control-W from a focused Files browser.
+updated: 2026-12-26T21:48Z
+blocked: Waiting for an installed desktop containing f6f5a0290. Check that the shortcut advertised by the installed menu closes the focused browser. With Kit 32 it is Control-W. After T1796 it is Command-W.
 parent: T1490
 ---
 
@@ -44,3 +44,5 @@ Let the focused browser take the same close path from the standard shortcut as f
 - 2026-12-26T20:59Z blocked: Waiting for Kit 32 on main and Control-W in the installed browser.
 - 2026-12-26T21:06Z The signed shortcut change landed in f6f5a0290. I compared the Files and Kit sources in 29a9b5617 with the tested tree at 1e7f1ae9c. They match. The test PC image with desktop 30 predates this shortcut.
 - 2026-12-26T21:06Z blocked: Waiting for an installed desktop with f6f5a0290 to check Control-W from a focused Files browser.
+- 2026-12-26T21:31Z Files uses Kit’s standard window.close shortcut in commands.ts. Desktop 32 maps it to Control-W on Linux. If the installed check follows T1796, first confirm that desktop’s mapping and menu label, then check the focused window with its advertised shortcut. The key choice for T1796 remains open.
+- 2026-12-26T21:48Z blocked: Waiting for an installed desktop containing f6f5a0290. Check that the shortcut advertised by the installed menu closes the focused browser. With Kit 32 it is Control-W. After T1796 it is Command-W.

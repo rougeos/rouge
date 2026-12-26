@@ -120,6 +120,15 @@ This change touches every handler that reads the selection.
 - **What it changes goes into the app's Undo,** like the person's own changes.
 - **The handler is not told who calls.** Otherwise apps would start to behave differently for agents, and the person could not check what an agent did by doing it.
 
+### What three of our apps showed (T1800)
+
+Apps read one command each in Files, Preview and Notes against this proposal. Naming the items is not enough for any of them. What the declaration has to add:
+
+- **An action that must move the selection is not offered as it is.** Files' Open goes into the folder and clears the selection and the search; a new note becomes the selected one. The app offers a reading (what is in this folder) or an action that only makes the note, or it writes `"none"`.
+- **A call is tied once to one window and to exact items, and ends if they go.** A window's place can be taken by another window, and a document can be replaced while its page loads. So the call carries which one it meant, and is refused if that one is gone, never applied to the next. An item's id says what it belongs to: two libraries of notes may hold the same id.
+- **An answer says what is done:** a change is saved, something is read, or a picture is on the screen. That a handler ran says none of these, and that is all the commands package reports today.
+- **"Not known" is an answer of its own,** beside done and failed. After a failure that changed nothing, an agent may try again. After "not known" it has to read first. Stopping an action does not promise that it is undone.
+
 ### Windows, an app that is not running, versions
 
 - **Several windows:** a call goes to the front window that handles the command, or to the one that it names. If a dialog covers the window, the answer says so.

@@ -3441,6 +3441,83 @@ test("T1337 a failed sweep refreshes once without changing the automatic update 
 
 const automaticGroup = { ...group, by: "itself" };
 
+test("a deferred app updates on its own after the earlier automatic group ended", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  const sweep = { ...groupDone, by: "itself", changed: false };
+  await watch.progress(snapshot(sweep));
+  await s.calls.at(-1).answer(currentList);
+  await watch.progress(snapshot(automatic, sweep));
+  await watch.progress(snapshot({ ...updated, restart: false }, sweep));
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "List"]);
+  await s.calls.at(-1).answer({ ...available, apps: [closedBuild] });
+  await watch.progress({ ...snapshot({ ...updated, restart: false }, sweep), updates: "off" });
+  assert.equal(s.current.store.inventory.apps[0].hasUpdate.value, false);
+  assert.equal(s.current.job, undefined);
+  assert.equal(s.calls.length, 4);
+});
+
+for (const reconnect of [false, true]) {
+  test(`T1789 one List after a manual app update${reconnect ? " on reconnect" : ""}`, async t => {
+    if (reconnect) t.mock.timers.enable({ apis: ["setTimeout"] });
+    const s = await session(t, useStoreUpdates);
+    await s.calls[0].answer(currentList);
+    const first = s.calls[1];
+    await first.progress(snapshot(updating));
+    if (reconnect) {
+      await first.finish({ kind: "unknown", reason: "closed" });
+      await act(() => t.mock.timers.tick(1_000));
+    }
+    const watch = s.calls.at(-1);
+    const done = { ...updating, step: "done", changed: true, restart: true };
+    await watch.progress(snapshot(done));
+    await watch.progress(snapshot(done));
+    const read = s.calls.at(-1);
+    assert.equal(read.method, "List");
+    await read.answer({ ...available, apps: [nextBuild] });
+    await watch.progress({ ...snapshot(done), updates: "off" });
+    assert.equal(s.current.store.inventory.apps[0].commit, nextBuild.commit);
+    assert.equal(s.current.job, undefined);
+    assert.equal(s.current.cancel, undefined);
+    assert.deepEqual(s.calls.map(c => c.method), reconnect
+      ? ["List", "Watch", "Watch", "List"] : ["List", "Watch", "List"]);
+  });
+}
+
+test("T1789 a group finishing covers all its parts with one List", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  const waiting = { ...automatic, id: "org.example.Second", job: "second", step: "waiting" };
+  const second = { ...waiting, step: "done", changed: true, restart: false };
+  await watch.progress(snapshot(automaticGroup, automatic, waiting));
+  await watch.progress(snapshot(automaticGroup, updated, waiting));
+  await watch.progress(snapshot(automaticGroup, updated, second));
+  assert.equal(s.calls.length, 2);
+  const end = snapshot({ ...groupDone, by: "itself" }, updated, second);
+  await watch.progress(end);
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer({ ...available, apps: [nextBuild] });
+  await watch.progress(end);
+  assert.equal(s.current.store.inventory.apps[0].hasUpdate.value, false);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+});
+
+test("T1789 a separate waiting group covers an individual finish even if cancelled", async t => {
+  const s = await updates(t);
+  const watch = s.calls[1];
+  await watch.progress(snapshot(automatic));
+  await watch.progress(snapshot(automatic, group));
+  await watch.progress(snapshot(updated, group));
+  assert.equal(s.calls.length, 2);
+  await watch.progress(snapshot(updated, { ...group, step: "cancelled" }));
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer({ ...available, apps: [nextBuild] });
+  await watch.progress(snapshot(updated));
+  assert.equal(s.current.store.inventory.apps[0].commit, nextBuild.commit);
+  assert.equal(s.current.cancel, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+});
+
 for (const first of ["receipt", "watch"]) {
   test(`T1338 Update Now claims the same group only after both answers, ${first} first`, async t => {
     const s = await updates(t);
