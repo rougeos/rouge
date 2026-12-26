@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:28Z
+updated: 2026-12-26T21:42Z
 parent: T1778
 ---
 
@@ -49,3 +49,4 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
 - 2026-12-26T21:28Z started
 - 2026-12-26T21:28Z Plan accepted with four points. Built to the list's document as it stands on base/answers-kept at 52b3c45be (not on main yet). Branch kit/t1780-computer-answers.
   - A replaced choice ends superseded (the word for not sent, replaced); a write behind a call with no answer is given 30 s, then ends unavailable.
+- 2026-12-26T21:42Z First hosted job gh-52011306690: 20 of 24 check cases passed, package tests passed, all six faults seen. Three faults of mine: a write's done came before the kept value was told (helper); the stand-in's second owner took the name at once; one case waited for half of what it judged. Fixed in ec9ff178e; second job gh-52012925630. Clippy had not run (not installed); it is in this one.

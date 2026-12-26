@@ -1,12 +1,11 @@
 ---
 id: T1789
 title: Store — Refresh Updates when one app finishes on its own
-status: in-progress
+status: done
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:39Z
-blocked: Waiting for Kit 33 to land on main after its full runs. Compare the two Store files with 2bf558da3 at landing.
+updated: 2026-12-26T22:06Z
 parent: T1786
 ---
 
@@ -36,3 +35,13 @@ Refresh local inventory after an individual update finishes. Keep the existing b
 - 2026-12-26T21:39Z I checked the two Store files at 2bf558da3 against 12c334088. The patch IDs match. I read the built-module reports for arm64 52011761894 and x86_64 52011771567. Both passed all 169 Store tests with none skipped. The system suite passed 140 and skipped one on each. Kit’s full runs and landing remain.
 - 2026-12-26T21:39Z checked: Check the Store tests and types with a clean install, compare against the latest inventory reader, and review Linux results for both architectures before landing.
 - 2026-12-26T21:39Z blocked: Waiting for Kit 33 to land on main after its full runs. Compare the two Store files with 2bf558da3 at landing.
+- 2026-12-26T22:06Z unblocked: Kit 33 landed on main. Compared the full Store directory and both Linux reports.
+- 2026-12-26T22:06Z The controller and five new tests landed in d03b844eb. Their file contents match 2bf558da3 and the full Kit 33 run on d202e576c. All 26 jobs in 52012638480 succeeded. I read 169 of 169 Store passes in each unit log, arm64 160820079767 and x86_64 160820217246.
+  - The Store, Kit and desktop trees on main at eed399c41 match the full run. T1787 covers installed service observations separately.
+- 2026-12-26T22:06Z done
+
+## Result
+
+Updates now rereads the installed builds after an individual app update finishes. A group still gets one refresh at the end. Both Linux targets passed all 169 Store cases.
+
+The service does not identify a job’s parent. If an individual update finishes while an unrelated group runs, the refresh can wait until the group ends or the reader reconnects.

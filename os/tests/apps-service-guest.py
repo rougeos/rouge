@@ -16,8 +16,8 @@ mount.
 Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
 as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …},
 and answers.json the whole answers of os/tests/apps-service-answers, by name.
-appsService.ts and serviceCall.ts are the desktop's reader of the service
-(kit/packages/system/src).
+appsService.ts and serviceCall.ts, with what they import, are the desktop's
+reader of the service (kit/packages/system/src).
 
 Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
 """
@@ -357,7 +357,7 @@ def by_the_reader(user):
     image)}, or what it said instead."""
     folder = f"{WORK}/reader"
     here = os.path.dirname(os.path.abspath(__file__))
-    fg.sh(f"install -Dm644 -t {folder} {here}/appsService.ts {here}/serviceCall.ts")
+    fg.sh(f"install -Dm644 -t {folder} {here}/*.ts")
     with open(f"{folder}/list.mjs", "w") as f:
         f.write("""import { appsService } from "./appsService.ts";
 import { callService } from "./serviceCall.ts";

@@ -585,6 +585,8 @@ pub struct Udev {
     own: bool,
     pub renderer: ScreenRenderer,
     pub libinput: Libinput,
+    /// The keyboards that are open, for their lights (Caps Lock, Num Lock).
+    pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
     pub is_shift_down: Rc<Cell<bool>>,
     /// The DRM render node of a hardware GPU; none on a software path.
@@ -1337,6 +1339,7 @@ impl UdevOpen {
             own,
             renderer,
             libinput,
+            keyboards: Vec::new(),
             is_shift_down,
             render_node,
             renderer_desc,
@@ -2446,7 +2449,14 @@ impl Comp {
                 self.gesture_input(event.device().sysname(), Kind::Pinch, Step::End { cancelled: event.cancelled() }, event.time());
             }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
-            InputEvent::DeviceAdded { device } => {
+            InputEvent::DeviceAdded { mut device } => {
+                // A keyboard shows what is locked from the start, however late it comes.
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard)
+                    && let Backend::Udev(u) = &mut self.backend
+                {
+                    device.led_update(self.seat.get_keyboard().unwrap().led_state().into());
+                    u.keyboards.push(device.clone());
+                }
                 if let Some(applied) = self.touchpads.add(device) {
                     tracing::info!("touchpad added: {:?}", applied);
                 }
@@ -2456,6 +2466,9 @@ impl Comp {
                 // repeat ends now (state.rs, `key_repeat_start`).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();
+                }
+                if let Backend::Udev(u) = &mut self.backend {
+                    u.keyboards.retain(|k| *k != device);
                 }
                 self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());

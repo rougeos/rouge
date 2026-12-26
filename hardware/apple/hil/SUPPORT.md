@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`ac609ba48`) | `[##############------]` 72.4% | 42 / 58 | 7 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`0fac40097`) | `[###############-----]` 74.1% | 43 / 58 | 6 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -20,7 +20,7 @@ Do not edit manually.
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 3/4 (75%) | 0/4 (0%) |
-| Power & Thermal | 4/8 (50%) | 0/9 (0%) |
+| Power & Thermal | 5/8 (62%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
 | Audio | 3/5 (60%) | 0/5 (0%) |
 | Camera & Media | 7/8 (88%) | 0/11 (0%) |
@@ -93,7 +93,7 @@ Do not edit manually.
 | Battery Telemetry & Charging | `battery` | `battery` | PASS | UNTESTED (T605) |
 | MagSafe 3 Charging & Status LED | `magsafe` | `magsafe` | N/A | UNTESTED (T597) |
 | SMC Sensors & Thermal Telemetry | `smc` | `smc` | PASS | UNTESTED (T605) |
-| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T1186) | UNTESTED (T1186) |
+| Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PASS | UNTESTED (T1186) |
 | AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
 | Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PASS | UNTESTED (T597) |
@@ -154,7 +154,7 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (16 remaining)
+### `j313` — MacBook Air 13" (M1) (15 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
@@ -166,7 +166,6 @@ Do not edit manually.
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
-| `power-profiles` | PARTIAL | T1186 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
 | `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |

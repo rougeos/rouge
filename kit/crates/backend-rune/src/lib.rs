@@ -866,6 +866,10 @@ impl Backend for RuneBackend {
                 launches::give_token(req);
                 json!(true)
             }
+            Request::HeldWindows { req } => {
+                launches::tell_held(req);
+                json!(true)
+            }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
                 json!(true)

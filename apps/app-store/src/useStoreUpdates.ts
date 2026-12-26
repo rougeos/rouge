@@ -69,8 +69,12 @@ export const useStoreUpdates = controller(function useStoreUpdates(
   const hasRefreshed = useRef(false);
   useLayoutEffect(() => {
     if (!jobs) return;
-    const next = jobs.filter(row => row.kind === "updateAll" && finished(row)).map(row => row.job);
-    if (interruptions.current !== source.interruptions || next.some(id => !ends.current.has(id))) {
+    // An automatic update held for an open app runs later on its own.
+    // During a group, one read at the end still covers all its parts.
+    const next = jobs.filter(row => finished(row) &&
+      (row.kind === "updateAll" || (row.kind === "update" && row.appId.kind === "value")));
+    if (interruptions.current !== source.interruptions ||
+        next.some(row => (row.kind === "updateAll" || !isBusy) && !ends.current.has(row.job))) {
       // A still outstanding check can have sampled the group before it
       // finished. Let the new inventory start a fresh check in its place.
       if (!receipt) {
@@ -84,7 +88,7 @@ export const useStoreUpdates = controller(function useStoreUpdates(
     // the List we just requested. Another active group does.
     if (isBusy) hasRefreshed.current = false;
     interruptions.current = source.interruptions;
-    ends.current = new Set(next);
+    ends.current = new Set(next.map(row => row.job));
   }, [source, jobs, isBusy, rereadLocal, receipt]);
 
   useEffect(() => {

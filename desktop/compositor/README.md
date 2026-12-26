@@ -31,6 +31,16 @@ shares no build with the renderer.
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
     While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
+  - **The keyboard's layout** (T1774, `src/layout.rs`) is the person's own, else the computer's. The
+    person's is `/run/rouge/keyboard/<uid>.json`, `{"layout":"ch","variant":"fr"}` (D421; the base
+    system writes it, 4 KiB at most), read at the start and at each change. The computer's is
+    `X11Layout` and `X11Variant` of the system's `org.freedesktop.locale1`, the first of each, compiled from `/usr/share/X11/xkb`
+    alone, and followed as it changes. Model and options stay. Until the service has answered, and
+    when what it says cannot be used, the keymap of `XKB_DEFAULT_*` or the last one holds, with one
+    line in the log for each kind of trouble. **It is asked only in a session's start**, which is
+    `NOTIFY_SOCKET` set (a `Type=notify` unit): a unit that runs the compositor for the sign-in screen,
+    the first-start setup or a session has to be one. The service's address is the system bus's
+    (`DBUS_SYSTEM_BUS_ADDRESS` if set).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     the screen back, draws a whole frame at once, and then opens the input devices, which can take
@@ -1482,7 +1492,9 @@ shares no build with the renderer.
   checks it on virtual cards, the lock on screens that come and go included (the same feature; no
   password can be typed there). It is a step of the workflow's `scanout` job (137 s with 162 checks,
   2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
-  its line in the job's summary (`UNJUDGED`), not its color. The check's `test_click`, `test_key`, `test_motion`,
+  its line in the job's summary (`UNJUDGED`), not its color. The lights of Caps Lock and Num Lock go to
+  every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
+  made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
@@ -1922,6 +1934,9 @@ What a client can and cannot do today:
     says when it has made those that it brings. It has its turn by asking, or by a window that shows. The answer
     waits until it is decided what comes back, for 5 s at the most. An app in a sandbox is not offered this for now,
     and starts as ever: whether an app of another maker is told is open.
+  - **And which it may still be asked for at all** (T1771, `get_held`, since version 2), so that it can let go what
+    it keeps of the others: all that is held here or may stand in the file, a write that is not done or that failed
+    included. Asking takes no turn. When that is not known, `unknown` says so, never an empty list.
   - **Nothing is started before the session is in front** for the first time with its input devices open: after a
     sign-in it starts behind the sign-in screen.
   - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
@@ -3172,19 +3187,21 @@ between two writes is cut to 0.1 s (`ROUGE_COMPOSITOR_TEST_PLACES_MS`), and `ROU
 disk that takes that long for the first write of the guard (both with test input only).
 
 Then the windows of the last session (task T426, `windows_come_back`): what is written of them; in which order
-their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
-keyboard; a fault while they come back, one right after it, three in a row, and the offer after them; Shift; a disk
-that is slow, and one that takes neither the record nor the guard; an app that hangs, one that shows nothing, and
-nobody who starts any; what an app says that it brings, and one that asks before that is decided; the setting; and
-each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`), a second time,
-taken back, with no new line to be had and with the bus gone, by a login service that started again, by one that did
-so as the machine stops, told by nobody, and one that does not come; and an app
-that calls its window by another name again and again. Time runs up to 60 times as fast where it is waited for
-(`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
-read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1`
-is Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
-test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC, and
-a real session that comes to the front with Shift held.
+their apps are to be started, and what a program that starts anew is told; where each window goes and who has
+the keyboard; a fault while they come back, one right after it, three in a row, and the offer after them;
+Shift; a disk that is slow, and one that takes neither the record nor the guard; an app that hangs, one that
+shows nothing, and nobody who starts any; what an app says that it brings, and one that asks before that is
+decided; which windows an app may still be asked for, while a write is not done and after a kill, and each case
+in which that is not known (T1771); the setting; and each end: told by the account service, by the login
+service (a bus of the check's own, `LoginBus`), a second time, taken back, with no new line to be had and with
+the bus gone, by a login service that started again, by one that did so as the machine stops, told by nobody,
+and one that does not come; and an app that calls its window by another name again and again. Time runs up to
+60 times as fast where it is waited for (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`).
+`ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be read,
+`ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1` is
+Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
+test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC,
+and a real session that comes to the front with Shift held.
 
 Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
@@ -3194,6 +3211,13 @@ no answer; a film; and what the unit is told meanwhile. The signs of life come m
 often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
 input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
 with a program of a few lines under a real one.
+
+Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
+at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
+the lock's password field is there; a window opened after it; what cannot be used; a service that goes and comes; a
+flood of signals; a bus that goes; a service that never answers, and none; and the person's own file, over the
+computer's while it is there, in a folder made after the start. What a client types is what the probe makes
+of the keys by the keymap it was given (`typed`).
 
 Then what is under the pointer (task T1039, `pointer_lookup`; [the page](docs/proposals/pointer-lookup.md)): a motion
 passes over the windows that are not near it, and each window's place is kept on it (`src/placed.rs`). Over
@@ -3307,6 +3331,25 @@ whole output compiles a variant of its own (about 68 ms on a runner, against the
 timings. Each step then starts from a copy of Mesa's shader cache as that warm-up left it, and
 from nothing an earlier step compiled: the order of the steps, which the parts change whenever a
 step is added or weighed again, cannot change a step's timings.
+
+### Two X11 apps on two X servers
+
+`test/x11/apart.py` runs two X11 apps, each on an X server of its own (D196,
+[docs/proposals/x11-apps.md](docs/proposals/x11-apps.md), section 8). Neither can list, picture or
+read the other's windows or send them keys, and copy and paste between them works both ways.
+
+- **Where**: a step of the workflow's `touchpad` job, on arm64 (T1784). It adds 55 s: 10 s for the
+  packages, 25 s for the bridge, 20 s for the two runs side by side (run 52008898703, 2026-12-26).
+- **The bridge** (xwayland-satellite) is the one the image ships: `test/x11/run.sh` reads its pin,
+  its patches and its options from `os/` and builds it. A change of those under `os/` alone does not
+  start this workflow.
+- **The X server** is the runner's, not the image's.
+- **A second run has both apps on one server**, where each of the 18 lines that say "cannot" must
+  fail. They print `RED`, not `FAIL`.
+- **`UNJUDGED`**: a package, the bridge's source or its crates could not be fetched, or the X server
+  lacks what the check uses. The step is then green and nothing was checked: read its line in the
+  job's summary.
+- **By hand**, on a machine with Xwayland: `bash test/x11/run.sh target/checked/rouge-compositor`.
 
 ### Other toolkits: a check run by hand
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:41Z
+updated: 2026-12-26T21:42Z
 blocked: On main. Left: the test PC over a sleep and its lean to speed, with the image that main builds now; and one look on the laptop by the Mac's coordinator.
 parent: T1186
 ---
@@ -78,3 +78,4 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T20:38Z checked: Read by both outside harnesses before it lands (it runs as root), and green in a full run
 - 2026-12-26T20:38Z On main; the older program is out of the image. Left: one look on the test PC over a sleep, and the lean to speed there.
 - 2026-12-26T20:41Z blocked: On main. Left: the test PC over a sleep and its lean to speed, with the image that main builds now; and one look on the laptop by the Mac's coordinator.
+- 2026-12-26T21:42Z On the laptop, with main's own image: the service runs from the start, offers power saver and balanced, and each choice arrives in the firmware's file and goes back. Left: the test PC over a sleep, and the lean to speed there.

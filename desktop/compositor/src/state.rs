@@ -226,6 +226,7 @@ pub struct Comp {
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
     pub away: crate::away::Away,
+    pub layouts: crate::layout::Layouts,
     /// Who started us, as a unit (session.rs).
     pub manager: crate::session::Manager,
     /// What keeps the screen on, and which apps the person stopped (awake.rs).
@@ -555,6 +556,7 @@ impl Comp {
             contexts,
             idle,
             away: crate::away::Away::new(),
+            layouts: Default::default(),
             manager: Default::default(),
             awake,
             apps: Default::default(),
@@ -3901,6 +3903,15 @@ impl SeatHandler for Comp {
 
     fn seat_state(&mut self) -> &mut SeatState<Comp> {
         &mut self.seat_state
+    }
+
+    /// Caps Lock or Num Lock changed: every keyboard's lights say so (T1795).
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, leds: smithay::input::keyboard::LedState) {
+        if let Backend::Udev(u) = &mut self.backend {
+            for keyboard in &mut u.keyboards {
+                keyboard.led_update(leds.into());
+            }
+        }
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {

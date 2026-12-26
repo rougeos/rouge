@@ -231,13 +231,13 @@ impl Series {
         self.0.push_back(v);
     }
 
-    /// null with no reading: the median, the 90th and 99th of a hundred, the largest, and how many.
+    /// null with no reading: the median, the 90th, 95th and 99th of a hundred, the largest, and how many.
     fn report(&self) -> serde_json::Value {
         let mut v: Vec<f64> = self.0.iter().copied().collect();
         v.sort_by(f64::total_cmp);
         let Some(&max) = v.last() else { return serde_json::Value::Null };
         let at = |p: usize| v[(v.len() * p).div_ceil(100).max(1) - 1];
-        serde_json::json!({"median": at(50), "p90": at(90), "p99": at(99), "max": max, "n": v.len()})
+        serde_json::json!({"median": at(50), "p90": at(90), "p95": at(95), "p99": at(99), "max": max, "n": v.len()})
     }
 }
 
