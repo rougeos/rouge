@@ -287,6 +287,8 @@ They reach the person's session so (D421, T1776), from the next sign-in on:
   - The service writes it at its start and after every change, by a rename, and only where its text changes. It is removed when the account has no layout any more or is wiped, and stays when the service ends.
   - `variant` is always there, `""` where there is none. No file: the computer's keyboard holds. The compositor reads and watches it (T1774).
 
+The sign-in screen has the computer's, by a file that its unit reads ([os/docs/computer-answers.md](../os/docs/computer-answers.md)), never a person's.
+
 Integrity test G25 has a person with both, and one with none before and after the computer has its own.
 
 **Tests.** The two searches of section 12 also run a held creation, confirmed and not, with the person's word as part of the state: before it the computer is still new, and once recovered it is new exactly while it has had no account. Each search first shows that its creation gets to its end when nothing is in its way. Part FA (FA1 to FA4) does it on a machine without accounts.

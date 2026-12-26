@@ -118,8 +118,14 @@ def visit(user, uid, lang):
     got = languages(out("systemctl show-environment").splitlines())
     check(f"nothing of it is the system's, with {user} signed in", got == {"LANG": IMAGES}, got)
     rc, said = sh(f"rouge-accounts signout {user}")
-    check(f"{user} is signed out", rc == 0, said)
+    check(f"{user} is signed out, and the sign-in screen is back",
+          rc == 0 and wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30), said)
     STATE = ""
+
+
+def sign_in_screen(lang, when):
+    got = of_process(out("systemctl show -P MainPID rouge-greeter.service"))
+    check(f"the sign-in screen {when}", got == {"LANG": lang}, got)
 
 
 def order():
@@ -148,6 +154,8 @@ def main():
     mia, noa = out(f"id -u {MIA}"), out(f"id -u {NOA}")
 
     # Nobody chose anything for the computer yet.
+    wait(lambda: sh("systemctl -q is-active rouge-greeter")[0] == 0, 30)
+    sign_in_screen(IMAGES, "with nothing chosen has the image's language")
     visit(NOA, noa, IMAGES)
     # From here the computer has its own, and the account service is not told.
     call = "busctl --timeout=20 call org.freedesktop.locale1 /org/freedesktop/locale1 org.freedesktop.locale1"
@@ -169,7 +177,10 @@ def main():
           and before[f"{mia}.json"][0] == '{"layout":"ch","variant":"fr"}', before)
     check("root's, and anyone reads it", (oct(st.st_mode & 0o7777), st.st_uid, oct(sf.st_mode & 0o7777), sf.st_uid) == ("0o755", 0, "0o644", 0))
 
+    sh("systemctl restart rouge-greeter")
+    sign_in_screen(COMPUTERS, "started again has the computer's")
     visit(MIA, mia, OWN)
+    sign_in_screen(COMPUTERS, "after a person with her own has the computer's still")
     visit(NOA, noa, COMPUTERS)
 
     check("a sign-in and a sign-out leave the file as it was", files() == before, files())

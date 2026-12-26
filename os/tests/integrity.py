@@ -2879,7 +2879,8 @@ def t_own_language():
             "computer's for the one who has none, with no restart of the account service, which begins after the computer's "
             "answers are listed: in the person's service manager, in a program it starts, in the "
             "compositor, in a text sign-in through login's and sshd's PAM stacks, and in no process another; LANGUAGE and "
-            "LC_ are nowhere, and the system's own LANG stays the image's. A compositor that reads the file says that it "
+            "LC_ are nowhere, and the system's own LANG stays the image's. The sign-in screen has the image's, then the "
+            "computer's once it is started again, also after the person with her own. A compositor that reads the file says that it "
             "took another layout. The file is the same one after the sign-outs and after the service's stop and start, "
             "and is gone once the account is wiped")
     here = os.path.dirname(os.path.abspath(__file__))

@@ -32,7 +32,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 - keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. The two change places in one step, so the file's name is never missing: a missing one means that the answer was taken back, and the copy goes too. A question counts as not answered only when there is no good copy either;
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
-- writes the list of answered questions, with what is kept for each.
+- writes the list of answered questions, with what is kept for each;
+- writes the language once more, alone, for the sign-in screen's unit: `LANG=fr_CH.UTF-8` in `/run/rouge-computer/language.env`. This file is ours and no interface for apps, which read the list. It is there only while the computer has a language of its own. The screen reads it when it starts, so a change made while it is up shows the next time it comes.
 
 The three services wait for it at a start, so they never read a file it has not checked.
 
