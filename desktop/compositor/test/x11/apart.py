@@ -268,7 +268,8 @@ def main():
 
     desk = Desk(os.path.abspath(args.compositor), os.path.abspath(args.satellite), args.scale)
     try:
-        first = desk.server(61)
+        # Numbers of its own for each kind of run: run.sh has two at a time.
+        first = desk.server(63 if args.one_server else 61)
         second = first if args.one_server else desk.server(62)
         apps = [App(first, "one", secrets.token_hex(8), 0xC81E5A), App(second, "two", secrets.token_hex(8), 0x1E9BC8)]
         if lacks := apps[0].lacks():

@@ -72,12 +72,18 @@ echo "--- the bridge: ${pin:0:9} with $patches patches, options \"$args\", in $(
 # The check. Its sockets are in the machine's runtime folder, or in /tmp: under the
 # checkout their paths could pass a socket's limit of 107 bytes.
 [ -d "${XDG_RUNTIME_DIR:-}" ] || unset XDG_RUNTIME_DIR
-for how in "" --one-server; do
-  echo "--- ${how:-two servers}"
-  # shellcheck disable=SC2086 # one word, or none
-  timeout -k 5 150 python3 -B "$here/apart.py" --compositor "$compositor" --satellite "$work/bridge" $how 2>&1 | tee "$work/check.log"
-  rc=${PIPESTATUS[0]}
-  [ "$rc" = 0 ] || red "${how:-two servers}: ended with $rc, Xwayland $xserver"
-  if grep '^UNJUDGED' "$work/check.log"; then exit 0; fi
-done
+# Both at the same time, each with a compositor and X servers of its own: most of a
+# run is waiting for keys that must not come.
+run() { timeout -k 5 150 python3 -B "$here/apart.py" --compositor "$compositor" --satellite "$work/bridge" "$@"; }
+run > "$work/two.log" 2>&1 &
+two=$!
+run --one-server > "$work/one.log" 2>&1 &
+one=$!
+wait "$two"; two=$?
+wait "$one"; one=$?
+echo "--- two servers"; cat "$work/two.log"
+echo "--- one server"; cat "$work/one.log"
+[ "$two" = 0 ] || red "two servers: ended with $two, Xwayland $xserver"
+[ "$one" = 0 ] || red "one server: ended with $one, Xwayland $xserver"
+grep -h '^UNJUDGED' "$work/two.log" "$work/one.log" | head -1 | grep . && exit 0
 echo "PASS x11: two X11 apps on two servers are apart, and on one server they are not; Xwayland $xserver, $((SECONDS - began)) s"
