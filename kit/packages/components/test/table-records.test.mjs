@@ -145,7 +145,7 @@ test("a name edited in its row reads no row again, and sends none", async () => 
   // The table has the focus, as when Return opens the edit.
   const given = { rows, selected: ["b"] };
   await sent(given);
-  event({ t: "focus", id: sent.grid, on: true });
+  event({ t: "focuswithin", id: sent.grid, on: true });
   assert.deepEqual((await sent(given)).map((r) => r.key), ["b"]);
   count.reads = 0;
   assert.deepEqual(await sent({ ...given, edit: edit() }), []);

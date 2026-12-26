@@ -809,8 +809,8 @@ export function Table<T>(props: TableProps<T>) {
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
-  // An edit of a row and a column that are here. The table looks as focused while it lasts: the focus
-  // is in it, and the selection must not change color.
+  // An edit of a row and a column that are here. The table looks as focused from the frame that opens
+  // it, before the field has the focus.
   const editIndex = useMemo(() => (edit ? order.indexOf(edit.row) : -1), [order, edit?.row]);
   const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
   const isEditing = useRef(false);
@@ -1153,8 +1153,10 @@ export function Table<T>(props: TableProps<T>) {
       // for the controls of an empty table: it would take their Space.
       keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
-      onFocus={() => s.setFocused(true)}
-      onBlur={() => s.setFocused(false)}
+      // Its own focus or that of what is in it: when the field of an edit gives the focus back, or a
+      // press takes it to another row, the table never was without it, and the selection keeps its
+      // color in every frame.
+      onFocusWithin={s.setFocused}
     >
       <Header role="row" testID={`${testID}-header`}>
         {cols.map((c, i) => {

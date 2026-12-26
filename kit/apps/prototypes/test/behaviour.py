@@ -855,8 +855,8 @@ def files():
 
 def files_ink():
     """T523: in the Files window every column's text is the primary text token, the name's ink
-    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row, light and
-    dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
+    and Date Modified's, Size's and Kind's alike, in a row at rest and in a selected row without the
+    focus; and the accent's ink in all of them in a selected row with it (T642); light and dark (owner, 2026-12-22: "Let's have the table content text be white, not grey (change base
     component)."; until then, T191, the other columns were in the lighter secondary ink, which
     this check held, and which run 51096458417 saw fail on the new table: every column 214 in
     dark at rest). Read from the window's pixels: a column's ink is its strongest difference from
@@ -875,7 +875,7 @@ def files_ink():
         diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
         heads = {c: bounds(a, f"files-table-h-{c}") for c in ("name", "modified", "size", "kind")}
 
-        def inks(row, name):
+        def inks(row, name, on_accent=False):
             a.inspect.idle(5)
             time.sleep(0.2)
             b = bounds(a, row)
@@ -884,9 +884,10 @@ def files_ink():
             im = Image.open(path).convert("RGB")
             sx = im.width / int(b[2])
             ground = im.getpixel((int(4 * sx), im.height // 2))
-            # The primary token over this ground: black at 90% in light, white at 90% in dark.
-            ink = 255 if dark else 0
-            out = {"token": round(max(abs(0.9 * (ink - g)) for g in ground[:3]))}
+            # The primary token over this ground: black at 90% in light, white at 90% in dark. On the
+            # accent, its own ink, #1a1a1a in both.
+            ink, cover = (0x1a, 1) if on_accent else (255 if dark else 0, 0.9)
+            out = {"token": round(max(abs(cover * (ink - g)) for g in ground[:3]))}
             for c, h in heads.items():
                 x0 = h[0] + (18 + 26 if c == "name" else 8) - int(b[0])
                 x1 = min(h[0] + h[2] - 8 - int(b[0]), int(b[2]) - 1)
@@ -905,8 +906,11 @@ def files_ink():
             rest = inks(row, f"{mode}-rest")
             check(f"files.primary-columns.{mode}.rest", primary(rest), rest)
             click(a, row)
-            sel = inks(row, f"{mode}-selected")
+            sel = inks(row, f"{mode}-selected", on_accent=True)
             check(f"files.primary-columns.{mode}.selected", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
+            click(a, "files-search")
+            sel = inks(row, f"{mode}-selected-without-focus")
+            check(f"files.primary-columns.{mode}.selected-without-focus", "selected" in (node(a, row).get("states") or []) and primary(sel), sel)
             modclick(a, row, "ctrl")
     finally:
         a.stop()
@@ -1535,21 +1539,28 @@ def looks_checks(a, settle, bar_point):
             break
     pick(row)
     today = colour(row, "row-today")
-    # Accent: the accent (#f0b100) while the table has the focus. The switch takes the press, so
-    # the row is pressed again to give the table the focus back.
+    # Today is a table's own look, the accent (#f0b100) while it has the focus (T642). The switch takes
+    # the press, so the row is pressed again to give the table the focus back.
     pick("mat-desk-looks-list-accent")
     pick(row)
     accent = colour(row, "row-accent")
+    # Gray: the same with the focus as without it.
+    pick("mat-desk-looks-list-fill")
+    pick(row)
+    gray = colour(row, "row-gray")
     # Tint: a tint of the accent, focused or not.
     pick("mat-desk-looks-list-tint")
     tint = colour(row, "row-tint")
+    # The switch has the focus, so Today is gray, until the row is pressed.
     pick("mat-desk-looks-list-today")
+    away = colour(row, "row-today-away")
+    pick(row)
     back = colour(row, "row-today-again")
     yellow = lambda c: c[0] - c[2]
     check("looks.selection-switches",
-          yellow(today) < 12 and abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8
-          and yellow(tint) > 40 and sum(tint) > sum(accent) and back == today,
-          {"today": today, "accent": accent, "tint": tint, "today again": back})
+          abs(accent[0] - 0xf0) <= 6 and abs(accent[1] - 0xb1) <= 6 and accent[2] <= 8 and today == accent == back
+          and yellow(gray) < 12 and away == gray and yellow(tint) > 40 and sum(tint) > sum(accent),
+          {"today": today, "accent": accent, "gray": gray, "tint": tint, "today without the focus": away, "today again": back})
     # The sidebar's: Tint paints the selected place's row with the accent's tint; Today, as before.
     # (Means: the row is over the translucent chrome, whose pixels vary with what is behind.)
     place = next((n["id"] for n in walk(node(a, side)) if "selected" in (n.get("states") or []) and n.get("role") == "treeitem"), None)

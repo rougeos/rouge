@@ -191,7 +191,7 @@ const FOCUS_CASES = [
   { focused: "table", caption: "The Table Has the Focus" },
   { focused: undefined, caption: "To Try: Click in One, Then in the Other, or Press Tab" },
 ] as const;
-// As Files draws its rows: 26 pt tall, filled icons, the folders in the accent.
+// As Files draws its rows: filled icons, the folders in the accent.
 const filesColumns = (pictures: ReadonlyMap<string, DecodedImage>): TableColumn<Sample>[] => {
   const [name, ...others] = sampleColumns(pictures);
   return [{ ...name!, isIconFilled: true, iconTone: (f) => (f.id === "folder" ? "accent" : "secondary") }, ...others];
@@ -616,7 +616,7 @@ const FocusPair: FC<FocusPairProps> = props => {
           forceState={focused === "list" ? ["focus"] : undefined} testID={`${testID}-list`} />
       </ConversationsPane>
       <FilesPane>
-        <Table label="Files" rows={SAMPLES.slice(0, 7)} rowKey={(f) => f.id} columns={columns} defaultSelected={["wide", "tall"]} rowHeight={26}
+        <Table label="Files" rows={SAMPLES.slice(0, 7)} rowKey={(f) => f.id} columns={columns} defaultSelected={["wide", "tall"]}
           isFramed forceState={focused === "table" ? ["focus"] : undefined} testID={`${testID}-table`} />
       </FilesPane>
     </Row4>
