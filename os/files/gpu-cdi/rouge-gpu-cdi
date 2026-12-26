@@ -13,10 +13,11 @@
 #
 # Numbers follow the PCI bus, as nvidia-smi numbers the cards. Nodes keep
 # their host names in the container. A card of an open driver is its render
-# node alone (the container brings Mesa or ROCm); never a card* node, which
-# can set the screen. Nvidia's driver is its nodes and, read-only, the files
-# the image names in /usr/share/rouge/gpu/nvidia.mounts (written by
-# nvidia/userspace.bst; lines "PATH-ON-THE-MACHINE PATH-IN-THE-CONTAINER").
+# node alone (the container brings Mesa or ROCm). No node that can set the
+# screen is handed over: no card* node, nor Nvidia's modeset node. Nvidia's
+# driver is its nodes and, read-only, the files the image names in
+# /usr/share/rouge/gpu/nvidia.mounts (written by nvidia/userspace.bst; lines
+# "PATH-ON-THE-MACHINE PATH-IN-THE-CONTAINER").
 # A file of that list that is not there is left out, since Podman refuses to
 # start a container at all over one missing path.
 #
@@ -152,8 +153,9 @@ LIST
   done
 fi
 if [ -n "$nvidia" ]; then
-  # Not nvidia-uvm-tools, which is for profilers.
-  for c in nvidiactl nvidia-modeset nvidia-uvm; do
+  # Not nvidia-uvm-tools, which is for profilers, nor nvidia-modeset, which
+  # can set the screen and which computing, drawing and video do without.
+  for c in nvidiactl nvidia-uvm; do
     is_node "$dev/$c" || continue
     control=$(add "$control" "$(node "/dev/$c")")
     all=$(add "$all" "$(node "/dev/$c")")

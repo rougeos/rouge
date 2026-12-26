@@ -182,7 +182,7 @@ def nvidia():
     check("Nvidia: card 0 is the first on the bus, with its render node under the host's name",
           nv.get("devices") == {"0": ["/dev/nvidia1", r(129)], "1": ["/dev/nvidia0", r(128)],
                                 "all": ["/dev/nvidia1", r(129), "/dev/nvidia0", r(128)]}, nv.get("devices"))
-    ctl = ["/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm"]
+    ctl = ["/dev/nvidiactl", "/dev/nvidia-uvm"]
     check("Nvidia: the control nodes go with any card, the profiler's not", nv.get("nodes") == ctl, nv.get("nodes"))
     opts = ["ro", "nosuid", "nodev", "bind"]
     want = [("/usr/lib/x/libone.so.1.2", "/usr/lib64/libone.so.1.2", opts), ("/usr/bin/smi", "/usr/lib64/smi", opts)]
@@ -347,7 +347,7 @@ def both():
           and n.get("nvidia.com/gpu", {}).get("all") == ["/dev/nvidia0", r(129)], n)
     check("system/gpu has both, kfd, Nvidia's nodes and its files",
           sorted(n.get("system/gpu", {}).get("all", [])) == sorted([r(128), r(129), "/dev/kfd", "/dev/nvidia0",
-                  "/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm"])
+                  "/dev/nvidiactl", "/dev/nvidia-uvm"])
           and s["system/gpu"]["mounts"] == s["nvidia.com/gpu"]["mounts"] and s["amd.com/gpu"]["mounts"] == [], n)
 
     # Nvidia's card unbound from its driver: the node stays, the card is not
