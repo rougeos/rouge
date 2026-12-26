@@ -2691,13 +2691,15 @@ def t_idle_sleep():
     checks = ["image_says_never", "the_file", "nobody_signed_in_holds", "nobody_signed_in_stays", "graphical_lets_go",
               "in_use_stays", "ended_takes_it_back", "idle_sleeps", "why_idle", "nobody_sleeps_again", "why_nobody", "console_holds",
               "console_stays", "console_gone_sleeps", "stopped_no_file", "stopped_holds", "stopped_stays",
-              "started_stands_down"]
+              "started_stands_down", "person_reads", "person_may_not_set", "admin_sets", "set_reaches_the_file",
+              "watcher_is_told"]
     crit = ("The TEST image's compositor file says never. With logind's idle action 8 s and every sign-in ended, the "
             "guard holds the idle inhibitor and nothing sleeps; with one graphical sign-in it lets go, nothing sleeps "
             "while that one is in use, nor after the session's unit has run its step for an ended compositor, and it sleeps once that one says idle, the record saying why=idle, and again with "
             "why=nobody when it says so anew at once; a text console keeps it awake until it ends; with the guard "
             "stopped its file is gone, the stand-in holds the inhibitor and nothing sleeps; the file is the time less "
-            "logind's wait")
+            "logind's wait; a person reads the times and may not set them, an administrator does, and the file and a "
+            "watcher follow")
     d = overlay("G23")
     v = vm(d, "G23")
     v.start()

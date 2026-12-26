@@ -636,7 +636,8 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 
 **The system's side** is element `rouge/idle-guard.bst` (`os/services/idle-guard`, `os/files/idle-guard`):
 
-- The times are 600 s on battery and 1800 s plugged in (a computer with no battery is plugged in). The file holds the time less logind's 2 minutes. A setting is kept in `services/sleep/times` in the machine area; nothing sets it yet. Plugged in may be `never`; on battery may not, until the owner says.
+- The times are 600 s on battery and 1800 s plugged in (a computer with no battery is plugged in). The file holds the time less logind's 2 minutes. A setting is kept in `services/sleep/times` in the machine area; set with the call below. Plugged in may be `never`; on battery may not, until the owner says.
+- `com.rougeos.Sleep`, Varlink on the guard's socket `/run/rouge-idle-guard/socket` (`os/services/idle-guard/com.rougeos.Sleep.varlink`): `GetTimes` and `Watch` for anyone, `SetTimes` for an administrator, both times or neither, each 180 to 86400 s. An administrator is root, or a person outside a sandbox whose connection carries the group `wheel` (who may change the times is open, the owner's). Groups are those of the sign-in: an account made, or unmade, an administrator is answered as before until it signs in again.
 - `rouge-idle-guard` writes the file, again when a charger comes or goes.
 - It holds an `idle` inhibitor unless there is a graphical session and no other kind: a **text console** would otherwise sleep 2 minutes after the last key (logind goes by the terminal's last use), a **remote sign-in** is somebody there, and with **no session at all** logind would count idle from its own start.
 - Where it is not running, the computer stays awake: the file is gone and `rouge-idle-hold` holds the inhibitor.
@@ -647,7 +648,7 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 
 **A cost:** logind's idle hint and its time can be read by any program outside a sandbox.
 
-**Tested** in a VM in every build (integrity test G23), with the suspend and the desktop stood in for. Not tried: with the desktop's own word, a charger pulled out, and on real hardware.
+**Tested** in a VM in every build (integrity test G23), with the suspend and the desktop stood in for, the call included. Not tried: with the desktop's own word, a charger pulled out, and on real hardware.
 
 ## Appendix A. Evidence
 

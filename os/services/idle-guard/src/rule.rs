@@ -51,6 +51,16 @@ pub struct Times {
 
 const NEVER: Times = Times { battery: None, plugged: None };
 
+/// What may be set, in seconds: 0 is never.
+pub fn may_be_set(battery: u64, plugged: u64) -> Option<Times> {
+    let time = |seconds: u64, never: bool| match seconds {
+        0 => never.then_some(None),
+        180..=86_400 => Some(Some(seconds)),
+        _ => None,
+    };
+    Some(Times { battery: time(battery, BATTERY_MAY_BE_NEVER)?, plugged: time(plugged, true)? })
+}
+
 impl Times {
     /// `battery=600` and `plugged=1800`, both, nothing else; `never` for a time.
     fn parse(text: &str) -> Option<Times> {
@@ -71,6 +81,12 @@ impl Times {
             }
         }
         Some(Times { battery: battery?, plugged: plugged? })
+    }
+
+    /// As the setting's file holds it.
+    pub fn file(&self) -> String {
+        let text = |t: Option<u64>| t.map_or("never".into(), |t| t.to_string());
+        format!("battery={}\nplugged={}\n", text(self.battery), text(self.plugged))
     }
 
     /// The setting where there is one that makes sense, else the image's file

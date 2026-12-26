@@ -124,5 +124,31 @@ idle false
 systemctl start rouge-idle-guard
 sleep 2
 check started_stands_down sh -c "! systemctl is-active -q rouge-idle-hold.service && grep -qx 4 $wait_file"
+
+# The call (com.rougeos.Sleep), by a person, then by an administrator (dev is
+# in wheel). The sleeping is checked above, so logind is left as it is.
+as() {
+    who=$1 method=$2
+    shift 2
+    systemd-run --quiet --collect --wait --pipe -p PAMName=login -p User="$who" \
+        varlinkctl call --json=short /run/rouge-idle-guard/socket "com.rougeos.Sleep.$method" "$@" 2>&1
+}
+useradd -M g23plain
+check person_reads sh -c 'echo "$1" | grep -q "\"battery\":12,\"plugged\":12"' - "$(as g23plain GetTimes '{}')"
+check person_may_not_set sh -c 'echo "$1" | grep -q NotAllowed' - "$(as g23plain SetTimes '{"battery":600,"plugged":1800}')"
+systemd-run --quiet --collect --unit=g23-watch -p StandardOutput=file:$d/watch \
+    varlinkctl call --more --json=short /run/rouge-idle-guard/socket com.rougeos.Sleep.Watch '{}'
+sleep 2
+as dev SetTimes '{"battery":600,"plugged":0}'
+sleep 2
+check admin_sets sh -c "grep -qx plugged=never $area/times && grep -qx never $wait_file"
+as dev SetTimes '{"battery":600,"plugged":300}'
+sleep 2
+check set_reaches_the_file grep -qx 292 $wait_file
+check watcher_is_told sh -c "grep -q '\"plugged\":0}' $d/watch && grep -q '\"plugged\":300}' $d/watch"
+cat $d/watch
+systemctl stop g23-watch
+userdel g23plain
+
 systemctl status --no-pager rouge-idle-guard | tail -n 8
 journalctl -b --no-pager -u rouge-idle-guard -u rouge-sleep-record | tail -n 20

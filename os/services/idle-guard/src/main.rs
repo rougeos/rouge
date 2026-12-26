@@ -12,11 +12,17 @@
 //!    came or went, or the setting changed).
 //!
 //! Where it cannot tell, it keeps the computer awake.
+//!
+//! It also answers who reads and sets the two times (com.rougeos.Sleep,
+//! varlink.rs), on threads of their own that do nothing for 1 and 2.
 
 mod rule;
+mod varlink;
 
+use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::signal::unix::{SignalKind, signal};
@@ -26,6 +32,7 @@ use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use rule::{Session, Times};
+use varlink::Shared;
 
 const LOGIN: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -107,10 +114,16 @@ fn ready() {
     }
 }
 
-async fn run() -> Result<()> {
+async fn run(listener: UnixListener) -> Result<()> {
     // First: a reload that comes before this handler would end the process.
     let mut hup = signal(SignalKind::hangup())?;
     let mut term = signal(SignalKind::terminate())?;
+
+    // A setting taken by a caller is a reload, and a reload is told to whoever
+    // watches.
+    let (taken, mut set) = tokio::sync::mpsc::unbounded_channel();
+    let shared = Arc::new(Shared::new(Path::new(SETTING), Path::new(DEFAULTS), taken));
+    varlink::serve(listener, shared.clone())?;
 
     let bus = Connection::system().await?;
     let rule = MatchRule::builder()
@@ -135,6 +148,7 @@ async fn run() -> Result<()> {
         let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"));
         let line = times.wait(on_battery, action_wait(&bus).await?);
         publish(Path::new(WAIT), &line)?;
+        shared.changed();
         if !told {
             ready();
             told = true;
@@ -144,6 +158,7 @@ async fn run() -> Result<()> {
             // Ends, to be started again on a bus that is there.
             () = bus.closed() => return Err("the bus is gone".into()),
             _ = hup.recv() => {}
+            _ = set.recv() => {}
             change = changes.next() => {
                 if change.is_none() {
                     return Err("the bus says nothing more".into());
@@ -156,6 +171,14 @@ async fn run() -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    // First, while there is one thread: it changes the environment.
+    let listener = match rouge_peer::listen_activated() {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("rouge-idle-guard: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -163,7 +186,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run()) {
+    match runtime.block_on(run(listener)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rouge-idle-guard: {e}");

@@ -96,3 +96,15 @@ fn battery_or_mains() {
     d.write("ucsi/online", "1\n");
     assert!(!on_battery(&d.0));
 }
+
+#[test]
+fn what_may_be_set() {
+    let set = may_be_set(600, 0).unwrap();
+    assert_eq!(set, Times { battery: Some(600), plugged: None });
+    assert_eq!(set.file(), "battery=600\nplugged=never\n");
+    assert_eq!(Times::parse(&set.file()), Some(set));
+    assert!(may_be_set(180, 86_400).is_some());
+    for (battery, plugged) in [(0, 600), (179, 600), (600, 179), (600, 86_401)] {
+        assert_eq!(may_be_set(battery, plugged), None, "{battery} {plugged}");
+    }
+}

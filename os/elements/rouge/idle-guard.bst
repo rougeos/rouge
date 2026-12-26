@@ -10,11 +10,14 @@ sources:
   path: services/idle-guard
   directory: services/idle-guard
 - kind: local
+  path: peer
+  directory: peer
+- kind: local
   path: files/idle-guard
   directory: files
 - kind: cargo-vendor
   manifest: services/idle-guard/Cargo.toml
-  ref: f3a5ce75ace8e00206e55516ba75b7d9eba31760ce369043239ef061a5d522db
+  ref: 3e573498626039b047837f459d5c97a6882da39f8f004bc00dbb2bbbd898d4da
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -45,9 +48,11 @@ config:
   - cargo test --release --frozen --offline --manifest-path services/idle-guard/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/idle-guard/target/release/rouge-idle-guard
-  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-hold.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" files/rouge-idle-guard.service files/rouge-idle-guard.socket files/rouge-idle-hold.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-idle-guard.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-idle-guard.service"
+  - install -d "%{install-root}%{unitdir}/sockets.target.wants"
+  - ln -s ../rouge-idle-guard.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-idle-guard.socket"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/udev/rules.d" files/82-rouge-idle-guard.rules
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" files/50-rouge-idle-sleep.conf
   - install -Dm644 -t "%{install-root}%{indep-libdir}/rouge/idle-times.d" files/50-rouge.conf

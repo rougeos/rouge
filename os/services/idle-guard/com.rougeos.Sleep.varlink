@@ -1,0 +1,31 @@
+# When an idle computer sleeps (D430). Socket: /run/rouge-idle-guard/socket,
+# one call a connection.
+#
+# A time is the seconds without input until the computer sleeps; 0 is never.
+# battery is for a computer on its battery, plugged for one on mains, and for
+# one that has no battery.
+interface com.rougeos.Sleep
+
+# The times now in force. Anyone may ask.
+method GetTimes() -> (battery: int, plugged: int)
+
+# Both times, or neither. From 180 to 86400; 0 for plugged, not for battery.
+# An administrator may (a member of wheel, outside a sandbox).
+method SetTimes(battery: int, plugged: int) -> ()
+
+# The times now, then again at each change (must be called with more: true).
+method Watch() -> (battery: int, plugged: int)
+
+error NotAllowed ()
+
+# Not one message of this interface's, or one over 4096 bytes.
+error BadRequest ()
+
+# A parameter is missing, unknown or out of range, or `more` is wrong.
+error InvalidParameter ()
+
+# Eight watchers are there already.
+error TooManyWatchers ()
+
+# The setting could not be saved; the old one holds.
+error Failed ()

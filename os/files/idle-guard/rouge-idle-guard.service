@@ -5,12 +5,17 @@
 # the inhibitor in its place.
 [Unit]
 Description=Idle sleep guard
+# Its socket is where the times are read and set (com.rougeos.Sleep).
+Requires=rouge-idle-guard.socket
 Wants=systemd-logind.service rouge-machine-area.service
-After=dbus.service systemd-logind.service rouge-machine-area.service systemd-tmpfiles-setup.service
+After=rouge-idle-guard.socket dbus.service systemd-logind.service rouge-machine-area.service rouge-sleep-lost.service systemd-tmpfiles-setup.service
 StartLimitIntervalSec=0
 
 [Service]
 Type=notify
+# 20 threads that mostly wait: one heap for all, or each takes 2 MiB of its own
+# (measured: 16 MiB against 3).
+Environment=MALLOC_ARENA_MAX=1
 ExecStart=/usr/libexec/rouge-idle-guard/rouge-idle-guard
 # A charger came or went (our udev rule), or the setting changed.
 ExecReload=/usr/bin/kill -HUP $MAINPID
@@ -24,8 +29,11 @@ RestartSec=1
 RestartSteps=6
 RestartMaxDelaySec=60
 TimeoutStartSec=30
-# Root, to read the sleep folder of the machine area; no capability. It writes
-# in /run/rouge/sleep alone (os/docs/service.md).
+# Root, for the sleep folder of the machine area, where the setting is kept (with
+# no area it is in memory, and forgotten at the next start); no capability. It
+# writes there and in /run/rouge/sleep alone (os/docs/service.md).
+StateDirectory=rouge/area/services/sleep
+StateDirectoryMode=0700
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
@@ -47,7 +55,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-ProtectProc=invisible
+# Not ProtectProc=invisible: the caller check reads /proc (rouge-peer).
 ProcSubset=pid
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -58,8 +66,10 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
-UMask=0022
+UMask=0077
 LimitCORE=0
 MemoryMax=32M
 MemorySwapMax=0
-TasksMax=16
+# 20 threads for callers, the accepting one and the main one, and the two
+# commands around the start and the stop.
+TasksMax=26
