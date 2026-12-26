@@ -228,6 +228,7 @@ mod tests {
         assert_eq!(ask("yes read-write | head -n 100", soon()).map(|said| said.len()), Some(MAX_ANSWER));
         let begun = Instant::now();
         assert_eq!(ask("echo read-write; sleep 60 & exit 0", soon()).as_deref(), Some(b"read-write\n".as_slice()), "what it leaves behind is not waited for");
+        assert_eq!(ask("sleep 60 & exit 0", soon()), None, "nor when it has said nothing");
         for endless in ["echo read-write; exec sleep 60", "exec yes read-write"] {
             let until = Instant::now().checked_add(Duration::from_millis(200)).expect("a time");
             assert_eq!(ask(endless, until), None, "{endless}");
