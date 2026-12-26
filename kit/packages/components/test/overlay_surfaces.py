@@ -224,6 +224,30 @@ def open_menu(a, ctl, w, again=True):
     return float(f["wall"]) - t0, f
 
 
+def held_keys(a, ctl, w, path):
+    """A menu and a select opened by a press that stays held, in surfaces of their own, hear the keys: Escape closes them,
+    Down and Return choose. The release afterwards opens nothing again."""
+    for name, node, trigger, keys in (("menu-escape", MENU, "edge", (ESC,)), ("menu-pick", MENU, "edge", (DOWN, ENTER)),
+                                      ("select-escape", "edge-select-menu", "edge-select", (ESC,))):
+        b = find(a.tree(), trigger)["bounds"]
+        at = (w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "button": 272})
+        shown = bool(wait_for(lambda: len(lines(a, "overlay-first-frame")) > n if a.surfaces else is_open(a, node), 5, 0.005))
+        settle(a)
+        for code in keys:
+            key(ctl, code)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "release", "button": 272})
+        settle(a)
+        stays = not is_open(a, node)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.held.{name}", shown and closed and stays and (ENTER not in keys or picked != before),
+              {"shown": shown, "closed": closed, "stays-closed": stays, "picked": [before, picked]})
+        close_all(a, ctl)
+
+
 def steps(a, f):
     """Each traced step of the overlay's opening, in ms from the check's press: `press` (to the
     view that asked for it), then the backend's steps (view-relative) shifted by it."""
@@ -794,6 +818,10 @@ def run(work, surfaces, offsets):
             else:
                 check(f"os.{path}.exit", shows == [("escape", True, 1), ("cut", True, 0)] and readout(a, "out-picked") == "cut",
                       {"closed, pictures made": shows, "picked": readout(a, "out-picked"), "compositor": ask(ctl, {"cmd": "leaving"}).get("leaving")})
+        # Keys while the press that opened a menu is still held, in its own surface (T1584).
+        if surfaces:
+            close_menu(a, ctl)
+            held_keys(a, ctl, w, path)
         open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
