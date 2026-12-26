@@ -19,9 +19,10 @@ interface Request {
 export interface StoreActionsController {
   /** The last request for this app, with the build shown at the press. */
   readonly request: Request | undefined;
-  /** The acknowledged job, while retained. Its restart flag is from completion.
-   *  For what is running now, use page.installed.openBuilds and needsRestart. */
+  /** The acknowledged job. Its restart flag is historical. */
   readonly job: AppJob | undefined;
+  /** Current restart advice only when List and Watch agree on the open builds. */
+  readonly needsRestart: boolean | undefined;
   readonly install: (() => void) | undefined;
   readonly update: (() => void) | undefined;
   readonly remove: (() => void) | undefined;
@@ -109,7 +110,7 @@ export function storeRequests() {
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
-  const { inventory, page, restartCheckId, rereadLocal } = store;
+  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal } = store;
   const snapshot = useSystemValue(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const id = page?.selection.id ?? restartCheckId;
@@ -124,7 +125,7 @@ export const useStoreActions = controller(function useStoreActions(
     }
     notify();
   }), [requests]);
-  const request = useSyncExternalStore(subscribe, () => id ? requests.get(id) : undefined);
+  const request = useSyncExternalStore(subscribe, () => selectedId ? requests.get(selectedId) : undefined);
   const jobId = request?.reply.kind === "done" ? request.reply.value.job : undefined;
   const job = jobId ? jobs?.find(item => item.job === jobId) : undefined;
   const isBusy = !id || !jobs || busy(jobs, id);
@@ -169,6 +170,31 @@ export const useStoreActions = controller(function useStoreActions(
       affected.current = { except: needsCheck ? undefined : id };
     }
   }, [source, jobs, id, inventory, request, job, restartCheckId, isCurrent, reconcile, requests]);
+
+  // Watch samples the whole account. A short start and exit may show
+  // up only in List, so compare both readings, even on an unchanged Watch.
+  const mark = snapshot.kind === "value" ? snapshot.value.openMark : undefined;
+  const now = mark?.kind === "value" ? mark.value : undefined;
+  const listed = inventory?.openMark.kind === "value" ? inventory.openMark.value : undefined;
+  const previous = useRef<{ now?: string; listed?: string; failed: boolean } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const last = previous.current;
+    // Let a pending read (including a job check above) answer first.
+    if (isLoading || !selectedId) {
+      if (last?.failed) previous.current = undefined;
+      return;
+    }
+    if (!failure && !isCurrent?.()) return;
+    previous.current = { now, listed, failed: !!failure };
+    if (now === undefined) return;
+    // A failed or missing reading waits for a new Watch value. List can
+    // also be ahead of Watch. Don't spin on an identical disagreement.
+    if (failure) {
+      if (last?.failed && last.now !== now) rereadLocal();
+    } else if (now !== listed && (last?.now !== now || (listed !== undefined && last.listed !== listed))) {
+      rereadLocal();
+    }
+  }, [selectedId, now, listed, isLoading, failure, isCurrent, rereadLocal]);
 
   // A missing row is normal just after acceptance. Check again if it
   // disappears or the page, inventory or connection is renewed.
@@ -261,7 +287,10 @@ export const useStoreActions = controller(function useStoreActions(
       if (!signal.aborted) requests.revise(request, { cancelReply });
     });
   } : undefined;
-  const actions = { request, job, install, update, remove, cancel };
+  const restart = page?.installed?.needsRestart;
+  const needsRestart = now !== undefined && now === listed && !store.isStale && restart?.kind === "value"
+    ? restart.value : undefined;
+  const actions = { request, job, needsRestart, install, update, remove, cancel };
   useLayoutEffect(() => {
     ready.current = actions;
     return () => { ready.current = undefined; };
