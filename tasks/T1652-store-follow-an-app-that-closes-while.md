@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:58Z
+updated: 2026-12-26T18:06Z
 blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 parent: T851
 ---
@@ -45,3 +45,5 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T17:41Z blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 - 2026-12-26T17:58Z Read arm64 unit job 160728632450. All 152 Store tests passed, including the eight cases for T1652. The staged merge with 44a2a45c2 preserves the tested Store tree exactly.
   - The three local TEST images predate the service change. T1745 prepares the installed comparison. The x86_64 jobs start after the arm64 run passes.
+- 2026-12-26T18:03Z All six arm64 window jobs are green. The x86_64 build started after them, about 23 minutes after the push. This run checks the two systems in sequence. Check the remaining jobs at 18:15 UTC.
+- 2026-12-26T18:06Z Replayed the merge with desktop 30 as a temporary tree. Its only changes are the same three Store files. All 152 Store checks, both controller structure checks and strict types passed with the new Kit packages. Waiting separately for x86_64 on the branch.
