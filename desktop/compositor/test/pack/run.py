@@ -460,6 +460,37 @@ def ours(scene, kind, seconds, clocks):
     return {"scene": scene[0], "runs": runs}
 
 
+def shared_steps(scene, kind, seconds, clocks):
+    """Why sharing saves less on one screen than another: the sharing scene's card time step by
+    step, each blur on its own and shared, with the pixels the shared picture has and those of the
+    blurs' parts in it."""
+    count = scene[5]
+    say(f"\n== steps-{scene[0]}: the card's steps, ms at the middle and the 99th")
+    runs = []
+    for alone in (True, False):
+        d = Desktop(scene, kind)
+        try:
+            d.blurred(count)
+            asked(d.ctl, cmd="set_material", on=True, alone=alone)
+            time.sleep(1)
+            asked(d.ctl, cmd="card_times", mode="steps")
+            time.sleep(seconds)
+            times = asked(d.ctl, cmd="card_times")["times"]
+            stats = asked(d.ctl, cmd="material")["stats"]
+        finally:
+            d.close()
+        shared, parts, picture = stats["shared"]
+        say(f"  {'each on its own' if alone else 'steps shared   '}: {shared} blurs in shared steps, their parts {parts / 1e6:.2f} "
+            f"million pixels in a shared picture of {picture / 1e6:.2f}; each blur reads "
+            + ", ".join(sorted({f"{w}x{h}" for w, h in stats["regions"]})))
+        steps = sorted(((v["median"], v["p99"], k) for k, v in times["card"].items() if v), reverse=True)
+        say("    " + (", ".join(f"{k} {m:.2f}/{p:.2f}" for m, p, k in steps) or f"not told ({times['why']})"))
+        say("    pixels written and read a frame, millions: "
+            + ", ".join(f"{k} {v['written'] / 1e6:.2f}/{v['read'] / 1e6:.2f}" for k, v in times["px"].items()))
+        runs.append({"alone": alone, "stats": stats, "times": times, "told": d.told})
+    return {"scene": f"steps-{scene[0]}", "runs": runs}
+
+
 def rest(scene, kind, seconds, clocks):
     """Windows that drew once: what is done while nothing changes, and the first pictures after."""
     d = Desktop(scene, kind)
@@ -522,7 +553,7 @@ def main():
         a.seconds = min(a.seconds, 4.0)
     elif a.ours:
         say(f"'as ours': each window says that its content is opaque and has a {SIDEBAR}-point glass strip with our material; 'plain' is the last trial's")
-        wanted = [(ours, s) for s in OURS]
+        wanted = [(ours, s) for s in OURS] + [(shared_steps, s) for s in SHARING if s[5] == 8]
         a.seconds = min(a.seconds, 4.0)
     else:
         wanted = [(scene_run, s) for s in SCENES] + [(scene_run, STILL), (rest, REST), (fences, FENCES)]

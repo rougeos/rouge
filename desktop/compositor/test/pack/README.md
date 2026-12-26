@@ -41,7 +41,8 @@ it.
 `./run.sh --ours` reads, at 5120x2880 mostly, the trial's plain windows against windows as our apps
 make them (content said to be opaque, a glass strip with our material at the left), by turns, with
 what each window had left out as covered and, where there is a blur, each step of the card's work
-(`ours.txt`).
+(`ours.txt`); and for the eight blurred strips of `--sharing`, each step's time and the size of the
+shared picture.
 
 One pass in several hundred waits for the graphics driver, on each of the machines read so far, and
 how often goes by the number of hand-overs.
