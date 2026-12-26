@@ -1188,8 +1188,10 @@ function handle(m: any, traced = false) {
     const { t: _, ask, ...sent } = m;
     const launch = readLaunch(sent as SentLaunch);
     const answer = ask === undefined ? undefined : launchAnswerer(ask);
-    // An app that takes no launches, or not yet: its window need not wait for it.
-    if (!runLaunch(launch, answer) && thread.hasCommitted) answer?.(undefined);
+    // An app that takes no launches, or not yet: its window need not wait for it. But `restore` is not
+    // answered before a handler has had it, which may register after the first commit: the launches
+    // after it would not wait. The backend's own bound holds them where none ever does.
+    if (!runLaunch(launch, answer) && thread.hasCommitted && launch.kind !== "restore") answer?.(undefined);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();

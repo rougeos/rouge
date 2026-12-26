@@ -35,6 +35,14 @@ Each entry says what changed, and one of:
   word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
   let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
   ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
+  "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
+  - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
+    render no `<Window>` before the first launch. An `id` holds from a window's first render, so a window shown at
+    the start and then given a row's `id` is a new one to the desktop.
+  - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
+  - An app with one window that renders it from its start changes nothing.
+  - To use it: build the native module again.
 - **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
   `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
   answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").
