@@ -179,6 +179,8 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
 /// rebuilt when its batch lands), or an empty slot's.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    crate::row_cost::key();
     match h.tree().row(list, i).or_else(|| late_row(list, i)) {
         Some(c) => format!("r{c}"),
         None => format!("p{list}-{i}"),
@@ -519,6 +521,10 @@ fn lists_json() -> Vec<Value> {
 /// (input, the view, layout with any wait for rows, paint) and the encoding took, and the empty
 /// slots of each list's visible rows. The renderer's hook changes nothing about when frames run.
 pub fn frame_encoded(slot: Slot, f: &rune::FrameEncoded) {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    if f.outcome() == rune::FrameOutcome::Drawn {
+        crate::row_cost::frame();
+    }
     if f.outcome() != rune::FrameOutcome::Drawn || !PROBE.lock().unwrap().recording {
         return;
     }

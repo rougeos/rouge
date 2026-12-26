@@ -217,6 +217,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
                     // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
                     move |h: &Host, i| {
+                        #[cfg(all(unix, feature = "frame-profile"))]
+                        crate::row_cost::row(id, i);
                         let row = h.tree().row(id, i);
                         match row {
                             Some(c) => {

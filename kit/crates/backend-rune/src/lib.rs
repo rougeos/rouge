@@ -74,6 +74,8 @@ mod scroll_record;
 pub mod surface;
 mod system_menus;
 mod resized;
+#[cfg(all(unix, feature = "frame-profile"))]
+mod row_cost;
 mod rows;
 mod scene;
 mod script_fonts;

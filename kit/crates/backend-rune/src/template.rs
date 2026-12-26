@@ -173,6 +173,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(slot_key(h, id, i)) },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
+                #[cfg(all(unix, feature = "frame-profile"))]
+                crate::row_cost::row(id, i);
                 let given = h.tree().row(id, i);
                 match given {
                     // A row the interface renders itself (the escape hatch) takes the slot.
@@ -216,6 +218,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
 
 /// The key of row `i`'s element in list `list`.
 pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    crate::row_cost::key();
     let tree = h.tree();
     match tree.row(list, i) {
         Some(c) => format!("r{c}"),
