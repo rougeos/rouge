@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T22:15Z
+updated: 2026-12-26T23:08Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -320,3 +320,4 @@ Lean: 1
 - 2026-12-26T20:25Z On main (186cef199): where the windows were is had as soon as it is read, and an app that asks before that waits for its answer. So an app is not taken for a new one on a slow disk.
 - 2026-12-26T22:03Z On the test PC with the thirtieth build: a Files window comes back over a sign-out at its moved place and in its folder, three times of three. A session ended by a command within a minute of a restore counts as an end nobody told, as designed; then the windows are only offered, and nothing on the screen shows the offer yet.
 - 2026-12-26T22:15Z Correction to the test PC's reading: Files starts with every session by its own unit, and then asks for its windows. So the trial shows that a window comes back at its place and in its folder when its app starts. That the desktop starts the apps of the last session is not built yet; Kit has a task for it.
+- 2026-12-26T23:08Z For the trial on an image, from the apps' review of T1806: Files as the base starts it, already running when the desktop reads its list; Files opened by hand at the very start of the session; Shift held with Files running. In each: no window twice, none raised over what the person does, none at Home that was not asked for.

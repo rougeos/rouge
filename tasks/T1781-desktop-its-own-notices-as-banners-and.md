@@ -5,7 +5,7 @@ status: in-progress
 owner: t1781-own-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T22:48Z
+updated: 2026-12-26T23:28Z
 parent: T1599
 ---
 
@@ -48,3 +48,10 @@ An update that failed is told by nothing today, so it is not part of this.
 - 2026-12-26T22:34Z Merged head clean (job 52017304015: behaviour 49/0, edge 145/0, all behaviour checks seen red). Whole runs on kit/t1781-whole at 94fa5060a: kit 52018913207, desktop 52018916004.
 - 2026-12-26T22:35Z Looking for the cause of the extra wakes at rest (coordinator's ask): hosted job 52019046958 traces the desktop's program, branch and main, column closed, 30 s.
 - 2026-12-26T22:48Z Whole run 52018913207: behaviour-6 (arm64) ran no check (no cargo in test jobs, part 553 built the stand-ins with it). Fixed at ee3d563ca (build job installs the three stand-ins beside the helper); trial with cargo off PATH in hosted job 52020454407. Image builds name their programs, so no stand-in ships.
+- 2026-12-26T22:57Z Stand-ins trial (52020454407): with cargo off PATH, notices 28 PASS 0 FAIL from target/addon; without the stand-ins one FAIL line (notices.stand-ins). Head b994e8953 has the three repairs; column and notices running on it (52021043474).
+- 2026-12-26T23:01Z The wakes at rest are settled: 150 seconds each on one machine, the desktop's program with the notices and main's without. 225 and 227 switches, and in 142 and 141 of the 147 seconds in which nothing was drawn the program did not wake at all. What wakes it is the clock's minute, in both. The higher count of the first reading did not come again. Nothing to repair.
+- 2026-12-26T23:02Z Head b994e8953: column and notices 49 PASS 0 FAIL (52021043474).
+  - Wakes at rest (52020078639, 150 s): branch 225, main 227 context switches; 147 seconds without a picture 86 and 84. No wake a second, no poll of the database.
+  - The earlier 155 v 93 in 60 s: probably how many bursts (a minute's picture, one late burst after start) fell in the window; not proven.
+- 2026-12-26T23:02Z Whole runs ended: desktop 52018916004 success; kit 52018913207 failed in behaviour-6, unit and conformance (arm64), all three repaired at b994e8953; its x86_64 jobs were skipped, so not checked on x86_64. The joint tree's run is what will show it.
+- 2026-12-26T23:28Z The joint tree's whole runs (52021633394, 52021631059): all green on both processor types but one line, notices.open-again-starts-the-app, red on both. The notice goes and the app's program is not seen to start within 8 seconds. Being looked at with repeats that say what was answered.
