@@ -8,3 +8,8 @@ export function storageSize(bytes: number): string {
     style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: 1,
   }).format(bytes / scale);
 }
+
+// The combined number is an estimate, never a slice of the account bar.
+export function storageEstimate(data: number | undefined, program: number | undefined, shared = 0) {
+  return data === undefined || program === undefined ? undefined : storageSize(data + program + shared);
+}

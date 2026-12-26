@@ -1,14 +1,13 @@
 // This pane belongs to the Storage page in T372. Its parent owns navigation.
 import type { FC } from "react";
-import { Column } from "@rouge-kit/components";
+import { Column, Section, SectionRow } from "@rouge-kit/components";
 import { clock, hardDrive, user, users } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { StorageCapacity } from "./storageCapacity.tsx";
 import { StorageCollection } from "./storageCollection.tsx";
 import { StorageDetails } from "./storageDetails.tsx";
-import { StorageGroup } from "./storageGroup.tsx";
-import { StorageRow } from "./storageRow.tsx";
+import { StorageTile } from "./storageTile.tsx";
 import { storageSize } from "./storageSize.ts";
 import { useStorage } from "./useStorage.ts";
 
@@ -75,24 +74,27 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
       {page.kind !== "apps" && files.length > 0 && (
         <StorageCollection kind="files" report={report} isPreview={isOverview} testID={`${testID}-files`} onOpen={onOpen} />
       )}
-      {isOverview && others && (
-        <StorageGroup title={t`People`} testID={`${testID}-people`}>
-          <StorageRow title={t`You`} detail={t`Your files and app data`} value={storageSize(account.used)}
-            icon={user} hue="green" isFirst testID={`${testID}-you`} />
-          {others.accounts ? others.accounts.map(person => (
-            <StorageRow key={person.id} title={person.label} value={storageSize(person.bytes)} icon={user} hue="pink"
-              testID={`${testID}-person-${person.id}`} />
+      {isOverview && (
+        <Section title={t`People`} testID={`${testID}-people`}>
+          <SectionRow label={t`You`} value={storageSize(account.used)} picture={<StorageTile icon={user} hue="green" />}
+            testID={`${testID}-you`} />
+          {others?.accounts ? others.accounts.map(person => (
+            <SectionRow key={person.id} label={person.label} value={storageSize(person.bytes)}
+              picture={<StorageTile icon={user} hue="pink" />} testID={`${testID}-person-${person.id}`} />
           )) : (
-            <StorageRow title={t`Other People`} value={storageSize(others.total)} icon={users} hue="pink" testID={`${testID}-others`} />
+            <SectionRow label={t`Other People`} value={others ? storageSize(others.total) : t`Unknown`}
+              picture={<StorageTile icon={users} hue="pink" />} testID={`${testID}-others`} />
           )}
-        </StorageGroup>
+        </Section>
       )}
-      {isOverview && (system !== undefined || reserve !== undefined) && (
-        <StorageGroup title={t`System`} testID={`${testID}-system`}>
-          {system !== undefined && <StorageRow title={t`Operating System`} value={storageSize(system)} icon={hardDrive} isFirst testID={`${testID}-os`} />}
-          {reserve !== undefined && <StorageRow title={t`Reserved Space`} detail={t`For updates and emergencies`}
-            value={storageSize(reserve)} icon={clock} isFirst={system === undefined} testID={`${testID}-reserve`} />}
-        </StorageGroup>
+      {isOverview && (
+        <Section title={t`System`} testID={`${testID}-system`}>
+          <SectionRow label={t`Operating System`} value={system === undefined ? t`Unknown` : storageSize(system)}
+            picture={<StorageTile icon={hardDrive} />} testID={`${testID}-os`} />
+          <SectionRow label={t`Reserved Space`} detail={t`For updates and emergencies`}
+            value={reserve === undefined ? t`Unknown` : storageSize(reserve)}
+            picture={<StorageTile icon={clock} />} testID={`${testID}-reserve`} />
+        </Section>
       )}
     </Layout>
   );

@@ -1,11 +1,11 @@
 import { controller } from "@rouge-kit/react";
 
-// The part of T813's read-only report used by Settings. All sizes are bytes.
+// Read-only Storage design. The app estimates overlap measured account use.
 // A missing measurement is distinct from a measured zero.
 export type AppStorage = {
   readonly id: string;
   readonly name: string;
-  // Allocated account data only. Program estimates never affect row order.
+  // Allocated account data only. The program is shown separately in the breakdown.
   readonly bytes: number | undefined;
 } & (
   | { readonly isInstalled: true; readonly program: number | undefined; readonly data: number | undefined;
@@ -19,14 +19,14 @@ export interface StorageReport {
     readonly capacity: number;
     readonly used: number;
     readonly free: number;
-    readonly growth: number | undefined;
-    readonly available: number | undefined;
-    readonly rest: number;
-    readonly parts: readonly { readonly tone: "files" | "apps" | "rest" | "free"; readonly bytes: number }[];
+    readonly shared: number | undefined;
     readonly appData: number | undefined;
   };
   readonly apps: readonly AppStorage[];
   readonly programEstimate: number | undefined;
+  readonly fileBytes: number;
+  // Independent, disjoint folder readings. Never add individual file allocations.
+  readonly folders: readonly { readonly name: string; readonly bytes: number }[];
   readonly files: readonly {
     readonly id: string;
     readonly name: string;
