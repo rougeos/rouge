@@ -1,11 +1,11 @@
 ---
 id: T1729
 title: Compositor: fewer hand-overs to the card in a picture
-status: in-progress
+status: done
 owner: t1729-handovers
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:59Z
+updated: 2026-12-26T20:25Z
 parent: T1566
 ---
 
@@ -25,8 +25,8 @@ The bar is the owner's: 120 pictures a second with room to spare, also with a 5K
 
 - [x] The hand-overs of a pass are counted by the step that makes them, with one, three and six windows, the menu bar and the dock, with and without a blur, on both processor types
 - [x] What decides their number is said in one rule, held against those counts
-- [ ] What can go without a change in the library is proposed with what it saves, and what was agreed is built, with the pictures the same to the byte
-- [ ] A check in the ordinary suite holds the cause (the painter makes no fences, and there is one graphics context), seen red with the fences back; the counting build is kept as a tool, and is run when the library's version moves
+- [x] What can go without a change in the library is proposed with what it saves, and what was agreed is built, with the pictures the same to the byte
+- [x] A check in the ordinary suite holds the cause (the painter makes no fences, and there is one graphics context), seen red with the fences back; the counting build is kept as a tool, and is run when the library's version moves
 
 ## Log
 
@@ -53,3 +53,15 @@ The bar is the owner's: 120 pictures a second with room to spare, also with a 5K
 - 2026-12-26T18:50Z one long picture in a run is left, not from this; cause not known. To be looked at after this lands.
 - 2026-12-26T18:55Z ready to land: kit/t1729-handovers at 8084a6d67, desktop run 51990724867 green on arm64 and x86_64 (13 jobs, unit tests 451 passed, 0 failed, no UNJUDGED); reported to kit-coordinator
 - 2026-12-26T18:59Z The whole desktop run 51990724867 is green on both processor types: 2140, 1452, 1933 and 1892 lines a part, no failure, nothing left unjudged. It is in the next build's tree.
+- 2026-12-26T20:25Z checked: What can go without a change in the library is proposed with what it saves, and what was agreed is built, with the pictures the same to the byte
+- 2026-12-26T20:25Z checked: A check in the ordinary suite holds the cause (the painter makes no fences, and there is one graphics context), seen red with the fences back; the counting build is kept as a tool, and is run when the library's version moves
+- 2026-12-26T20:25Z done
+
+## Result
+
+On main (186cef199). A picture is handed to the graphics card once or twice in place of 23 to 338 times, with the same pictures to the byte.
+
+- The many hand-overs came from fences that order one graphics context against another. The desktop has one, so they did nothing.
+- Read on both real machines: faster in every scene, slower in none.
+- A test holds the cause; it was seen red with the fences back.
+- Left: one long picture in a run, its cause not known. It is looked at with T1753.

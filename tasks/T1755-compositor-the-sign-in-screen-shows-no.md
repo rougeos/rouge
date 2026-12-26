@@ -5,7 +5,7 @@ status: in-progress
 owner: t1755-padlock
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:05Z
+updated: 2026-12-26T19:37Z
 parent: T1276
 ---
 
@@ -29,3 +29,9 @@ Seen by the base's coordinator in the check of the desktop's twenty-eighth build
 - 2026-12-26T19:03Z assigned: t1755-padlock
 - 2026-12-26T19:04Z Plan: rule in lock.rs (greeter and no check ready: no field, keys dropped), class read once in main.rs, check in the lock_password step.
 - 2026-12-26T19:05Z b175910c36 pushed (kit/t1755-padlock). Hosted jobs started: gh-51994331479 (arm64: clean, unit tests, four faults), gh-51994338157 (x86_64: clean, clippy).
+- 2026-12-26T19:36Z T1755 done on the branch, head 7ea6f070b1 (kit/t1755-padlock). No code change since 0cce12b8d6, only the quiet-service case (cheap, kept).
+  - arm64 gh-51995855899: clean 238 PASS, 0 failed, unit tests 450 passed. Six faults, each red on pixman and gles, each log ended with its FAIL line: rule out 14, class ignored 2 (person loses the field), readiness ignored 8, is-ready-now 2 (ready then gone), keys kept 8, main.rs first lock_field removed 2 (quiet service).
+  - x86_64 gh-51994894638 (on 0cce12b8d6, so without the quiet case): 237 PASS, 0 failed, clippy exit 0.
+  - Steps run: typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts; no whole run, no image. Not landed; the base's coordinator not yet told.
+- 2026-12-26T19:37Z The coordinator read the change and its trials and accepted it: 238 lines on arm64 and 237 on x86_64, none red; six faults were put back and each was red at its own lines, on both painters.
+  - It goes into the build after the thirty-first. Left after that: a look at the real sign-in screen on an image.

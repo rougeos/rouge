@@ -5,7 +5,7 @@ status: in-progress
 owner: t1732-column
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:12Z
+updated: 2026-12-26T20:25Z
 parent: T1599
 ---
 
@@ -21,9 +21,9 @@ The page: kit/docs/proposals/notifications-and-controls.md, sections 1, 7 and 9.
 
 ## Done when
 
-- [ ] Dark Mode, Increase Contrast and Reduce Motion are changed from an app or the desktop through the framework's helper, and the file survives two writers at once and a full disk
-- [ ] The clock opens and closes the column in the desktop's program, with the approved look, by the pointer and by the keyboard
-- [ ] Volume, brightness, the battery, Dark Mode and Accessibility work in it, and a tile without its service is not there
+- [x] Dark Mode, Increase Contrast and Reduce Motion are changed from an app or the desktop through the framework's helper, and the file survives two writers at once and a full disk
+- [x] The clock opens and closes the column in the desktop's program, with the approved look, by the pointer and by the keyboard
+- [x] Volume, brightness, the battery, Dark Mode and Accessibility work in it, and a tile without its service is not there
 - [ ] Seen under our compositor with real windows, and by the owner on the real system
 
 ## Log
@@ -46,3 +46,9 @@ The page: kit/docs/proposals/notifications-and-controls.md, sections 1, 7 and 9.
 - 2026-12-26T19:12Z Both parts are in the next build's tree, with the edge (T1731); its whole runs are 51995198648 (kit) and 51995202719 (desktop).
   - The column's own part: 19 checks, clean in 8 of 8 runs, and each of the 18 faults put in by hand seen red. Looked at by the coordinator in the canvas: a muted volume showed the speaker with its waves; it is crossed now, as in the overlay of the volume's keys.
   - Not done: a key that opens the Accessibility tile's menu (T1756), and a look on a real machine.
+- 2026-12-26T19:43Z From the OS coordinator: the change of `os/elements/kit/launcher.bst` has to come with the pin of the thirty-first, not with its landing. The image is still built from the desktop's version before, whose program has no `area` line, so the new check would stop every image build of `main`. The OS side brings the file in the commit that moves the pin.
+- 2026-12-26T20:25Z checked: Dark Mode, Increase Contrast and Reduce Motion are changed from an app or the desktop through the framework's helper, and the file survives two writers at once and a full disk
+- 2026-12-26T20:25Z checked: The clock opens and closes the column in the desktop's program, with the approved look, by the pointer and by the keyboard
+- 2026-12-26T20:25Z checked: Volume, brightness, the battery, Dark Mode and Accessibility work in it, and a tile without its service is not there
+- 2026-12-26T20:25Z On main (186cef199). The whole runs are clean on both processor types: kit 51995198648, desktop 52001093277.
+  - Left: the owner sees it on the real system, once an image has this version.

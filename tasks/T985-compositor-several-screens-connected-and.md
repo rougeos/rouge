@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T18:51Z
+updated: 2026-12-26T20:25Z
 ---
 
 ## Goal
@@ -177,3 +177,7 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T18:48Z Step 3: what is left is listed to the coordinator (two small pieces of work on virtual cards, and the trial with two real screens); waiting on which goes in.
 - 2026-12-26T18:48Z Step 3, the two pieces the coordinator chose: branch kit/t985-lock-and-asks from main; first the display query that reads connectors while the screens' thread works, then a check of the lock on connectors that come and go.
 - 2026-12-26T18:51Z Step 3: the display query waits for the screens' thread (a59c61835). The check of the lock on connectors that come and go is written on kit/t985-lock-and-asks; its hosted trial runs. Not checkable on a virtual card: typing a password (keys can only be planted headless); the test tool opens it instead.
+- 2026-12-26T19:21Z Step 3, both pieces are on kit/t985-lock-and-asks (03ca7c64c): screens 208/0, scanout 40/0, clippy and 450 unit tests clean on a hosted runner (gh-51995200394); three faults seen to fail (gh-51992622955). No fault found in the lock. The whole desktop run comes after T1731 is merged.
+- 2026-12-26T19:21Z The coordinator read kit/t985-lock-and-asks at 03ca7c64c and accepted it: the display query waits while the screens are being read or set, and the check that a new screen starts covered while the desktop is locked. Trial gh-51995200394: 208 lines for the screens and 40 for the direct way, none red; the three planted faults were each seen red before (gh-51992622955).
+  - It goes into the build after the thirty-first. Left after it: the trial with two real screens, for which somebody has to be there to move the cables. It stays switched off until then.
+- 2026-12-26T20:25Z Step 3: the thirty-first build's main is merged into kit/t985-lock-and-asks (f54c0ee34, no conflict); a trial of the meeting steps runs on both processor types (gh-52003903327, gh-52003911627).

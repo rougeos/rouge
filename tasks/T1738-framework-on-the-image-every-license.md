@@ -5,7 +5,7 @@ status: in-progress
 owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:06Z
+updated: 2026-12-26T20:09Z
 parent: T1595
 ---
 
@@ -45,3 +45,14 @@ Found while the list for Settings was made (T1595). The elements that build the 
   - The native module: 59 of 118 crates ship no license file (54 of them the renderer's). The compositor: 10 of 142.
   - More third-party code in the renderer than the list of T1595 has: its accessibility, keyboard and drawing crates.
   - The proposal for the file and its form is with the framework's coordinator.
+- 2026-12-26T19:22Z Branch kit/t1738-license-texts: os/files/license-texts (index, texts, collect), the check of the index in notices.py, and the two elements' step as a last commit.
+  - On a hosted runner, without compiling: the module's 118 and the compositor's 141 crates all have a text; 8 faults of 8 stop collect.
+  - The elements' commit goes in with a move of their pins, and no image build has run it.
+  - Kit run 51996400285 is started.
+- 2026-12-26T19:23Z The coordinator read the branch up to b59b7bab2: each copyright line of the index was held against the renderer's sources and is there. Accepted with one repair: the script stops when a crate is built in another version than a line names, which two programs with two versions of one crate would run into.
+  - The folder, the check and the page go into the build after the thirty-first. The two elements that run the script go in with the next move of the base's pins, by the base's coordinator.
+- 2026-12-26T20:09Z Kit run 51996400285 (on b59b7bab2) passed: 27 jobs, arm64, x86_64 and macOS.
+  - The coordinator's point is repaired (a line for a version that one program does not build stops no build), seen in gh-51996652199.
+  - The branch ends at 06be0a298, the elements' commit last.
+- 2026-12-26T20:09Z The coordinator read the whole framework run (51996400285), 27 jobs on both processor types and macOS, no red line, and the trial of the repair. Accepted: it is in the tree of the build after the thirty-first.
+  - The step in the two elements goes in with the base's next move of the pins. No image has been built with it yet, so both items stay open.

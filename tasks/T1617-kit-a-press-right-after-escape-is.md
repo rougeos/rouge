@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:15Z
+updated: 2026-12-26T19:40Z
 ---
 
 ## Goal
@@ -55,3 +55,9 @@ Likely the popup's Escape and the window's press being read from two queues, the
 - 2026-12-26T19:12Z Read by the coordinator: with five busy programs 10 to 20 of 100 clicks are lost without the repair, on both processor types, and none of 100 with it, in each of the three cases (Escape, an item chosen by key, an item clicked). It goes in with the renderer's next pin.
 - 2026-12-26T19:14Z The renderer's commit and the pin are made, on the branch kit/pin-t. Left: the menu and surface parts on arm64, then a whole run with the build after the thirty-first.
 - 2026-12-26T19:15Z The kit coordinator has the fork commit and the pin on kit/pin-t (f1ab3e3ba, with T1714's small blurs, without T1543's two patches). Running there on arm64: the menu, overlay, surface and slow-press parts (gh-51995490352) and the whole conformance suite, first-frame and the input groups included (gh-51995514946).
+- 2026-12-26T19:35Z Conformance on kit/pin-t, arm64 (gh-51995514946): 264 PASS, 0 FAIL, 0 UNJUDGED, one KNOWN of T098 (scroll.replay.regrab-bounce).
+  - The first parts job there (gh-51995490352) had no compositor, so nine parts were UNJUDGED; they are being run again with it built (gh-51996972766).
+- 2026-12-26T19:39Z Arm64 on kit/pin-t: the menu, overlay, surface and slow-press parts, 385 PASS, 0 FAIL, 0 UNJUDGED between the two jobs (gh-51995490352 for those that need no compositor, gh-51996972766 for the other nine).
+- 2026-12-26T19:39Z The coordinator read the trials on the renderer's next version, arm64: the nine parts that need the compositor, 231 lines, none red, none skipped, and the two lines that were known faults are gone; the other parts 154 lines; the whole conformance suite 264. On x86_64 the parts were read before.
+  - It goes in with the build after the thirty-first, as the renderer's version moves there.
+- 2026-12-26T19:40Z The rule that a hosted job ends red on an unjudged part is one sentence in kit/docs/remote.md, on kit/t1617-remote-note (5c41349be), to be landed with the pin.

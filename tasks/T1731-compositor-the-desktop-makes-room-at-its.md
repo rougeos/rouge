@@ -1,11 +1,11 @@
 ---
 id: T1731
 title: Compositor: the desktop makes room at its end edge for a column
-status: in-progress
+status: done
 owner: t1731-edge
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:03Z
+updated: 2026-12-26T20:25Z
 parent: T1599
 ---
 
@@ -21,10 +21,10 @@ No window is told of it, resized or drawn again.
 
 ## Done when
 
-- [ ] A surface of the desktop's program asks for the end edge and gives it back, and the desktop's area moves there and back at the screen's full rate with real windows in it
-- [ ] A press beside the column reaches the column or nothing, and closes it on the cropped desktop and on another screen
-- [ ] The lock, a window over the whole screen, the end of the program and a screen that goes give the edge back, each seen
-- [ ] The cost of a frame while the edge moves is read at two screen sizes, and is less than a list that scrolls
+- [x] A surface of the desktop's program asks for the end edge and gives it back, and the desktop's area moves there and back at the screen's full rate with real windows in it
+- [x] A press beside the column reaches the column or nothing, and closes it on the cropped desktop and on another screen
+- [x] The lock, a window over the whole screen, the end of the program and a screen that goes give the edge back, each seen
+- [x] The cost of a frame while the edge moves is read at two screen sizes, and is less than a list that scrolls
 
 ## Log
 
@@ -53,3 +53,34 @@ No window is told of it, resized or drawn again.
   - Clean run gh-51993307812 (68f1a8928): 457 unit tests, clippy clean, edge_ends PASS 28 lines on both painters. Step edge FAIL 2 of 43: at scale 1.5 the check read the usable width, which is rounded down, and not the width of the screen itself. Repaired in the check.
   - main merged in: 313ee3412. It touches nothing under desktop/.
   - Under way on that head: gh-51994101963 (step edge clean, 5 faults), gh-51994108276 (6 faults), gh-51994114046 (the neighbouring steps clean, 1 fault).
+- 2026-12-26T19:17Z The three jobs on 313ee3412 are read.
+  - Clean, on both painters: edge PASS 43 lines, edge_ends PASS 28, desktop_corners 66, launcher 45, pieces 8, system_keys 26; clippy clean.
+  - 10 of the 12 faults are red by the line named for them.
+  - One was not seen: the surface of a program that ended, while a child still holds its connection. The check let that child end by itself, so nothing held the connection. Repaired; the line asks the child now.
+  - One made its line red, then stopped the step with an exception. The check reads that case as red now.
+  - Both again, after a clean run of both steps, on 829804fab: gh-51995767937.
+- 2026-12-26T19:26Z Trial gh-51995767937 with the repaired check: the two steps are clean on both painters (43 and 28 lines each), and both planted faults are red, each at the line that names it. The one that nothing had caught, a surface kept in use after its program ended, is caught now. So all the faults of the last round have been seen red.
+  - The joint run of the build had met the same weakness of the check: its first part stopped on both processor types where the check ends a program that had gone already. The repair is in the build, and the desktop's whole run was started again.
+- 2026-12-26T19:26Z checked: A surface of the desktop's program asks for the end edge and gives it back, and the desktop's area moves there and back at the screen's full rate with real windows in it
+- 2026-12-26T19:26Z checked: A press beside the column reaches the column or nothing, and closes it on the cropped desktop and on another screen
+- 2026-12-26T19:26Z checked: The lock, a window over the whole screen, the end of the program and a screen that goes give the edge back, each seen
+- 2026-12-26T19:26Z checked: The cost of a frame while the edge moves is read at two screen sizes, and is less than a list that scrolls
+- 2026-12-26T19:26Z Ready: kit/t1731-edge at 829804fab. The coordinator has it in the joint tree.
+  - gh-51995767937 on that head: edge PASS 43 lines and edge_ends PASS 28 on both painters; the last two faults are red by the lines named for them, dead-holds-it by that line alone.
+  - In all 34 faults were put back, and each was seen red by its named line, on pixman. 22 of them ran at f7feb7cbf; only edge.rs changed in the sources since, by 6 lines.
+  - "Real windows" and "full rate" were seen on the headless screen at 60 Hz, with a test client as the window. Not seen: a real screen, a real card, the real program of the desktop.
+- 2026-12-26T19:27Z The coordinator accepted the agent's final report (829804fab). 34 faults were put back one by one, and each was seen red at the line named for it.
+  - Limits, as built:
+  - Volume, media and the other keys that open nothing leave the edge as it is. The launcher's key gives it back.
+  - An ask while the launcher is open is refused.
+  - Behind the column is black: a translucent material of the column's is not drawn.
+  - The pointer and the scroll over the part of the desktop that is still shown reach its windows; only a press gives the edge back.
+  - An app opened from the column gets the keyboard once the column goes.
+- 2026-12-26T20:25Z done
+
+## Result
+
+On main (186cef199). The desktop makes room at its end edge for a column and gives it back, at the screen's full rate. The lock, a window over the whole screen, the end of the program and a screen that goes give the edge back too.
+
+- Checks: 43 and 28 lines in two steps, on both processor types.
+- Not seen yet: a real graphics card, and the image.
