@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T15:03Z
+updated: 2026-12-26T20:05Z
 blocked: Safe retirement needs Kit to confirm that a saved placement can no longer be requested, including offers accepted or set aside across sessions. Current restore replies can’t establish this. Files must also recheck pending and open window keys before retirement.
 parent: T1490
 ---
@@ -37,3 +37,4 @@ Kit’s offer lasts seven days. Start the eight-day grace period when Files firs
   - Replay and notes are in build/t1678. The launch host ran Files 70ee73461 against real SQLite. Desktop timing and sign-in were modeled from source. No schema change or production sweep.
 - 2026-12-26T14:56Z blocked: Safe retirement needs Kit to confirm that a saved placement can no longer be requested, including offers accepted or set aside across sessions. Current restore replies can’t establish this. Files must also recheck pending and open window keys before retirement.
 - 2026-12-26T15:03Z Kit confirmed that Files should keep the rows. After T1509 the desktop can consider answering which of the saved IDs are still held. Until that exists an empty offer cannot justify deletion.
+- 2026-12-26T20:05Z OS found 47 retained window rows on the test computer. Some were created before the desktop could restore them. T1771 asks Kit for the missing distinction after T1509. No rows were removed.
