@@ -1,11 +1,11 @@
 ---
 id: T1679
 title: Checks: a part that judges times says how fast its machine was
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:01Z
+updated: 2026-12-26T18:27Z
 ---
 
 ## Goal
@@ -20,3 +20,11 @@ The limits stay as they are, and a part over its limit stays red. What is new is
 
 - [ ] Each part that judges times prints and stores the machine's speed before and after, and the time taken away from it
 - [ ] The verdict names the machine's speed beside a time over its limit
+
+## Log
+
+- 2026-12-26T18:17Z started
+- 2026-12-26T18:18Z Committed on base/licenses (not pushed). Parts that judge times now print and store the machine speed (fixed loop before and after) and steal time.
+  - No usual value yet: read it from the times files of hosted runs, then set USUAL in os/tests/request_times.py.
+  - Unit tests pass here; no hosted run yet.
+- 2026-12-26T18:27Z Read and accepted; in base/joint-4. What is usual on a hosted machine gets its number after a few runs.

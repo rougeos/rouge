@@ -5,7 +5,8 @@ status: in-progress
 owner: t1448-open-builds
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:48Z
+updated: 2026-12-26T18:14Z
+blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T516
 ---
 
@@ -36,3 +37,4 @@ Today the service updates once a day, whatever is open. An app that is open goes
 - 2026-12-26T16:37Z d7bbb440d read and accepted by the OS coordinator, with one small change asked: an update that is refused is not asked for again each minute. It lands with the second joint branch. What is left after that is one look with the login service's real word, once the desktop gives it (its thirtieth build, T1552).
 - 2026-12-26T16:48Z An update that waited is now asked once, whatever the answer (local commit d7a70bf3c). With the rule broken on purpose in three ways, its tests go red each time. 105 unit tests and clippy pass.
 - 2026-12-26T16:48Z d7a70bf3c read and accepted: an update that waited is asked once, whatever came of it. Joined into the second joint branch, together with T1707. The branch gets its full run once the first one is on main.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.

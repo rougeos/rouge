@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:05Z
+updated: 2026-12-26T18:27Z
 parent: T1595
 ---
 
@@ -28,3 +28,7 @@ Some parts of ours are not there. Seen so far: the kernel and the account servic
 - 2026-12-26T17:55Z started
 - 2026-12-26T17:56Z Branch base/licenses. Read every element: cargo services have their texts; accounts, both kernels, nvidia's modules and the Node apps need a look.
 - 2026-12-26T18:05Z Edits made: accounts, bootc, anvil, btvirt and two new kernel-licenses elements; own-elements check now refuses an element with no license text and no word why. Checking cache keys and building.
+- 2026-12-26T18:16Z Committed on base/licenses (not pushed). Kernel, accounts, bootc crates, anvil, btvirt now bring texts; own-elements check refuses a new element without them.
+  - Built for real on the Linux machine: kernel-licenses, accounts, btvirt. bootc and anvil: their install step run on the fetched sources, not built.
+  - Kernel cache keys unchanged.
+- 2026-12-26T18:27Z Read and accepted. In base/joint-4; the image build with the new texts is running now. The two kinds of license entries for crates that ship no text are settled together with T1738.

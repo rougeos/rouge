@@ -269,7 +269,8 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
 - **Our patch to the portal's front end (T1701).** Before sandboxed apps are offered the desktop's file dialogs; those come with Kit's part.
 - **Small writes when the disk is full (T1632, for Files' T1207).** Tried on 2026-12-26: a small database of its own, in a place without history and with its room taken in advance, took every write. The owner is asked through Apps; the base's part is that place in each app's folder.
 - **The engine for web pages in a sandboxed app (T1674, for Kit's T1656):** it runs with its own sandbox inside ours on the PC. The same on a computer with 16 KiB memory pages is still to be tried. How the engine reaches people as a piece of its own is T1662.
-- Tests that judge a time also say how fast their machine was (T1679), after the joint branch.
+- **The license texts of every part of the image (T1730).** The kernel's, the account service's and those of the updater's parts were missing; a check now stops an element that brings none and does not say why. Written on 2026-12-26, in the fourth joint branch.
+- Tests that judge a time also say how fast their machine was (T1679), and a change of the computer's settings that comes while the last one is being finished is applied too (T863): in the same branch.
 - A network address lost after several quick sleeps (T1547) was seen in a virtual machine only: the test PC kept its address through 24 of them. It waits.
 
 What a person sees when the computer cannot start (T1540): decided on 2026-12-26 (D425), one screen in plain words with a way to get help. The program that draws it is being built; the counting of failed starts follows when T054's first stage is on `main`. It has to be settled before the sign-in screen goes into the product image, where nobody has a login prompt to fall back to.

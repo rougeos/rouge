@@ -5,7 +5,7 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-26T18:12Z
+updated: 2026-12-26T18:27Z
 blocked: Rules 1 and 3 are on main. Rule 2 (sleep after a time without input, D430) is decided and its file is agreed with Kit; Kit builds its half in T1552, and ours follows when that is near. Open with the owner: whether "never" may also be chosen on battery.
 ---
 
@@ -129,3 +129,4 @@ Lean: 1
 - 2026-12-26T18:12Z The system's half is built, read by me and accepted (base/idle-sleep). In a machine all 23 checks pass: who keeps the computer awake, when it sleeps, what the record says, who may read and set the times.
   - Next: both outside readers, since the service is reachable by every program; then the joint branch after the one now running.
   - The desktop's half is in its thirtieth build, in the run that is under way.
+- 2026-12-26T18:27Z Both outside readings are in. One change of design from them: our guard orders the sleep itself, logind does not any more; so without the guard nothing sleeps, and no stand-in is needed. The desktop's half does not change.
