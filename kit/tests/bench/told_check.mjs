@@ -93,8 +93,8 @@ async function flick() {
 const frames = async () => (await ask({ cmd: "frames" })).frames;
 /** Waits until the desktop has drawn nothing for a while: every glide, transition and scroll bar is done. */
 async function quiet() {
-  let drawn = -1, since = 0;
-  const end = Date.now() + 30_000;
+  let drawn = -1, since = Date.now();
+  const end = since + 30_000;
   while (Date.now() - since < 1500) {
     if (Date.now() > end) throw new Error("the screen never came to rest");
     const now = (await frames()).drawn;
