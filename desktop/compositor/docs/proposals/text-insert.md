@@ -578,6 +578,7 @@ release, and gives the ordinary keymap back. Nothing is offered to the app, and 
 ### The answer
 
 - **Typing works in every app tried but Chromium's engine**, GTK 4 among them, and ordinary typing stays as it was.
+  The one exception is an accent left half typed (below).
 - **So text input need not be offered to other makers' apps, with one exception:** Chromium and Electron. Offering it to
   them does no harm to their accents (section 10, and again here), and takes every emoji.
 - **GTK 4 is offered nothing**, and still gets the emoji, so its accents are safe.
@@ -605,7 +606,7 @@ on; the second layout in use; a shortcut right after; an app stopped while all o
 
 | App | By default | Seen |
 | --- | --- | --- |
-| GTK 4 | typed | every emoji, everything around it as before |
+| GTK 4 | typed | every emoji; all around it as before, but a half-typed accent |
 | GTK 3 (and VTE terminals) | typed | the same |
 | Qt 6 (and Konsole) | typed | the same |
 | Firefox | typed | the same |
