@@ -1900,7 +1900,9 @@ What a client can and cannot do today:
   - **At a sign-out** the account service calls `com.rougeos.Session.Ending()` on
     `$XDG_RUNTIME_DIR/rouge-compositor/session` (varlink; the folder is the person's alone).
   - **At a restart or a shutdown** the login service tells whoever holds a line there ("delay"). It may take that
-    back, and then all goes on. If it goes itself, or the bus, the end stands.
+    back, and then all goes on. If it goes itself, or the bus, the end stands. It is followed by its
+    connection on the bus: one that starts again is asked whether the machine stops already, and for a new line.
+    With no answer within 10 s all of it begins again on a new connection.
   - **If the compositor is still there 45 s after the last word,** it goes on, and offers what went meanwhile. (A
     person's programs have 30 s to end, and the login service waits for 5 s before that.)
   - **When only the compositor is asked to stop,** an app that went in the 5 s before counts as open, however it
@@ -3110,7 +3112,8 @@ keyboard; a fault while they come back, one right after it, three in a row, and 
 that is slow, and one that takes neither the record nor the guard; an app that hangs, one that shows nothing, and
 nobody who starts any; what an app says that it brings, and one that asks before that is decided; the setting; and
 each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`), a second time,
-taken back, with no new line to be had and with the bus gone, told by nobody, and one that does not come; and an app
+taken back, with no new line to be had and with the bus gone, by a login service that started again, by one that did
+so as the machine stops, told by nobody, and one that does not come; and an app
 that calls its window by another name again and again. Time runs up to 60 times as fast where it is waited for
 (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
 read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1`
@@ -3121,7 +3124,8 @@ a real session that comes to the front with Shift held.
 Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
 no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
-and a word that is not the login service's; a film; and what the unit is told meanwhile. The signs of life come more
+and a word that is not the login service's; a login service that is there after the compositor, and one that gives
+no answer; a film; and what the unit is told meanwhile. The signs of life come more
 often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
 input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
 with a program of a few lines under a real one.
