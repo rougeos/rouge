@@ -92,6 +92,16 @@ impl Client {
             // SAFETY: the ioctl reads and writes the 16 bytes of the array.
             let r = unsafe { libc::ioctl(self.card.0.as_raw_fd(), 0xC010_6441u64 as _, attach.as_mut_ptr()) };
             assert_eq!(r, 0, "attach: {}", std::io::Error::last_os_error());
+            {
+                let fd = self.card.buffer_to_prime_fd(db.handle(), drm::CLOEXEC | drm::RDWR).expect("prime fd");
+                let mut q = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+                // SAFETY: one entry of ours, no wait.
+                let n = unsafe { libc::poll(&mut q, 1, 0) };
+                let mut st: libc::stat = unsafe { std::mem::zeroed() };
+                // SAFETY: a stat of an open descriptor into ours.
+                unsafe { libc::fstat(fd.as_raw_fd(), &mut st) };
+                eprintln!("T1573DBG client: handle={} fence={} poll={n} revents={:#x} ino={}", u32::from(db.handle()), attach[2], q.revents, st.st_ino);
+            }
             self.held.push((db, attach[2], color));
             self.last_held = Some((surface.clone(), buffer));
         }

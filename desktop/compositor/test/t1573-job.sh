@@ -6,5 +6,5 @@ build || exit 1
 cargo clippy --locked --release --all-targets -- -D warnings > /tmp/clippy.log 2>&1 && echo "CLIPPY clean" || grep -E '^(error|warning)' -A12 /tmp/clippy.log | head -60
 echo "=== CLEAN"
 run held_pictures
-grep -E '^(PASS|FAIL|UNJUDGED)|Traceback|^    |Error' /tmp/run.log | head -90
+grep -E 'T1573DBG|^(PASS|FAIL)' /tmp/run.log | head -30
 echo "job done"
