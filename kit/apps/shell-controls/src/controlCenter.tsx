@@ -26,7 +26,6 @@ const Place = tiwi.view`
 
 const Content = tiwi.view`
   h-full
-  origin-top
   enter-standard-blur
   enter-delay-40
   exit-standard-blur
