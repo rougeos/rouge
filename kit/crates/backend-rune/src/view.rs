@@ -205,6 +205,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // more the strip's room is clear, cut hard, by the offset of the frame drawn.
                 let clip = rune::ScrollFade::strength(strip).full_at(0.5).stops(&[(0.999, 0.0)]);
                 s = s.overscroll_behavior(rune::OverscrollBehavior::None).scroll_fade(clip).scroll_margin(strip);
+                // At rest both ends stand on a whole row. Not while it scrolls by itself: with
+                // snapping on, that would glide to a row instead of keeping its speed.
+                if !h.flinging.contains(&n.key) {
+                    let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
+                    s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
+                }
             }
             s
         }
@@ -790,6 +796,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let group = st.group == Some(true);
     if group {
         e = crate::group_press::group(e, id);
+    }
+    // What such a list comes to rest on: any of its rows and headings.
+    if p.role != Some(Role::Separator) && tree.nodes.get(&n.parent).is_some_and(|p| p.props.end_strips.is_some()) {
+        e = e.scroll_snap_align(rune::ScrollSnapAlign::Start);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));

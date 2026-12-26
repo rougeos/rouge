@@ -270,6 +270,8 @@ pub struct Host {
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
+    /// The scroll areas the app has on their way by themselves (`Effect::Fling`), by their keys.
+    pub(crate) flinging: HashSet<String>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -769,7 +771,14 @@ impl Host {
             },
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => self.scroll_ask(ScrollAsk::Reveal(key), tx),
-            Effect::Fling(key, speed) => self.scroll_ask(ScrollAsk::Fling(key, speed), tx),
+            Effect::Fling(key, speed) => {
+                if speed == 0.0 {
+                    self.flinging.remove(&key);
+                } else {
+                    self.flinging.insert(key.clone());
+                }
+                self.scroll_ask(ScrollAsk::Fling(key, speed), tx)
+            }
             // The renderer finds the first in the node by the same rule; the core's answer says
             // whether there is one, so that nothing scrolls when there is none. A column that
             // comes in with its motion takes the focus once it shows.
