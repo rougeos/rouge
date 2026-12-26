@@ -141,7 +141,8 @@ class Person:
         self.is_over = False
         self.pump = threading.Thread(target=self.follow, daemon=True)
         open(self.at("events"), "w").close()
-        os.makedirs(self.at("rita", "data"))
+        # The framework keeps an app's session in its data folder, which counts only at <id>/data.
+        os.makedirs(self.at("rita", RITA, "data"))
         with open(self.at("rita", "package.json"), "w") as f:
             json.dump({"name": "rita", "private": True, "kit": {"id": RITA, "titleBar": "hidden", "size": [320, 220]}}, f)
         self.pump.start()
@@ -252,7 +253,7 @@ class Person:
                              "KIT_SYSTEM_HELPER": "/nonexistent"},
                      "own": {RITA: {"bundle": RITA_BUNDLE, "folder": self.at("rita"),
                                     "env": {"RESTORE_OUT": self.at("rita", "launches"), "RESTORE_ROWS": '["a"]', "RESTORE_OPEN": '["a"]',
-                                            "XDG_DATA_HOME": self.at("rita", "data"), "KIT_TRACE_WINDOW": "1"}}}}
+                                            "XDG_DATA_HOME": self.at("rita", RITA, "data"), "KIT_TRACE_WINDOW": "1"}}}}
             with open(self.at("given.json"), "w") as f:
                 json.dump(given, f)
 
