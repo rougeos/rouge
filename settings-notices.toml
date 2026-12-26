@@ -150,7 +150,7 @@ license = "MIT"
 used = "inside the native module and the compositor"
 keeper = "kit"
 elsewhere = "the crate's protocols/COPYING and the head of each protocol"
-image = "not yet: T1738 (the native module); the compositor: no task"
+image = "not yet: T1738"
 
 [[notice]]
 name = "The session management protocol"
@@ -158,7 +158,7 @@ license = "MIT"
 used = "inside the compositor and the native module"
 keeper = "kit"
 text = ["desktop/compositor/protocols/xdg-session-management-v1.xml"]
-image = "not yet: no task"
+image = "not yet: T1738"
 
 [[notice]]
 name = "Code taken from Smithay's examples"

@@ -52,8 +52,9 @@ What it cannot see: a font, picture or piece of code that came with no license f
 crate holds inside under another license than its field says. Those are on the list only because
 somebody put them there; look when a fork or a vendored folder moves.
 
-A change under `os/` alone starts neither run, so a new file or lock there is seen at the next kit
-run.
+A change under `os/` alone starts neither run. Whoever adds a license file or a lock file there runs
+`python3 kit/tests/ci/notices.py --files`: it needs git alone, takes a second, and checks everything
+but the packages.
 
 ## What Settings has to do with it
 

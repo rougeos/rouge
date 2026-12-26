@@ -4,10 +4,11 @@ and its lock files (kit/docs/notices.md).
     python3 kit/tests/ci/notices.py                  the check
     python3 kit/tests/ci/notices.py --list           every package of what ships, with its license
     python3 kit/tests/ci/notices.py --under desktop  the packages of the locks under that folder only
+    python3 kit/tests/ci/notices.py --files          the check without the packages: git alone
 
 Fails when a license or notice file of the repository is on no line, when a lock file is not named,
 when a file that a line names is gone, and when a license is outside the set (kit/system/tests/spdx.py)
-with no decision of its own. Needs git and cargo, which fetches what a lock names.
+with no decision of its own. Needs git and, but for --files, cargo, which fetches what a lock names.
 """
 import glob, json, os, re, subprocess, sys, tomllib
 
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.join(root, "kit", "system", "tests"))
 from spdx import has_allowed_choice  # noqa: E402
 
 listing = "--list" in sys.argv
+files_only = "--files" in sys.argv
 under = sys.argv[sys.argv.index("--under") + 1] + "/" if "--under" in sys.argv else ""
 failed, told = [], []
 
@@ -102,7 +104,7 @@ for (package, license), number in exceptions.items():
     if not decided(number):
         failed.append(f"{package}: there is no decision {number}")
 count = 0
-for lock in locks:
+for lock in [] if files_only else locks:
     if not lock["ships"] or not lock["lock"].startswith(under) or lock["lock"] not in in_repository:
         continue
     found = packages(lock)
@@ -120,5 +122,6 @@ for f in failed:
     print(f"FAIL notices: {f}", file=sys.stderr if listing else sys.stdout)
 if not failed and not listing:
     print(f"PASS notices: {len(notices)} lines, {len(files)} license and notice files each named, "
-          f"{len(in_repository)} lock files each named, {count} packages of what ships each with an allowed license")
+          f"{len(in_repository)} lock files each named, "
+          + ("the packages not looked at (--files)" if files_only else f"{count} packages of what ships each with an allowed license"))
 sys.exit(1 if failed else 0)
