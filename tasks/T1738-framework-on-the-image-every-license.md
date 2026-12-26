@@ -1,11 +1,11 @@
 ---
 id: T1738
 title: License texts on the image: what is inside the framework's native module and the compositor comes with its own
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1595-notices
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:17Z
+updated: 2026-12-26T19:06Z
 parent: T1595
 ---
 
@@ -39,3 +39,9 @@ Found while the list for Settings was made (T1595). The elements that build the 
 - 2026-12-26T18:17Z Agreed with the base's coordinator: one way for crates that ship no license text, for the framework, the desktop and the base alike (T1730 has 27 of them).
   - A file in the repository holds the standard text of each license and the copyright line from the crate's own source, by crate and version. The elements of both kinds copy from it.
   - The proposal comes from this task, for it has the most; the base follows.
+- 2026-12-26T19:01Z started
+- 2026-12-26T19:03Z assigned: t1595-notices
+- 2026-12-26T19:06Z Read what the two programs hold.
+  - The native module: 59 of 118 crates ship no license file (54 of them the renderer's). The compositor: 10 of 142.
+  - More third-party code in the renderer than the list of T1595 has: its accessibility, keyboard and drawing crates.
+  - The proposal for the file and its form is with the framework's coordinator.

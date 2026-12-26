@@ -5,7 +5,7 @@ status: in-progress
 owner: t1584-lost-key
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T18:32Z
+updated: 2026-12-26T19:15Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Likely the popup's Escape and the window's press being read from two queues, the
 
 ## Done when
 
-- [ ] A trace of a swallowed press shows the cause
+- [x] A trace of a swallowed press shows the cause
 - [ ] slow-press.surface-escape passes 100 of 100 and the KNOWN is gone
 
 ## Log
@@ -44,3 +44,14 @@ Likely the popup's Escape and the window's press being read from two queues, the
   - The check's change (both KNOWN lines gone, a new case where the menu's item is pressed by the pointer) is a commit of its own (5c4c0a9a1) for when the pin moves.
   - Running: the case on the pin and on the patch, both processor types, 100 tries, and the menu parts on the patch with T1543's two proposed patches. Nothing verified yet.
 - 2026-12-26T18:32Z The cause is known, from six lost presses that were traced. On a busy machine the app's window looks at the press before the menu has had the Escape that waits for it, so the menu, on its way out, takes the press. The repair is a small patch to the renderer; it is being tried.
+- 2026-12-26T18:38Z Control for the cause (gh-51989285732, x86_64 with five busy programs, the pin, the same trace): the press sent 20 ms after the key instead of at once. Lost: 0 of 100 after Escape and 0 of 100 after choosing.
+- 2026-12-26T18:38Z checked: A trace of a swallowed press shows the cause
+- 2026-12-26T19:10Z The patch repairs it (hosted runners, five busy programs, 100 tries a case; lost after Escape / after choosing by key / after pressing the item):
+  - pin: x86_64 20 / 10 / 10 (gh-51990016178), arm64 19 / 20 / 10 (gh-51990022134). The press on the item by pointer loses the next press too.
+  - with the patch and T1543's two proposed patches: 0 / 0 / 0 on both, under load and with nothing beside it (gh-51990028641, gh-51990034847).
+  - x86_64 with the three patches: menu, overlay, surface and slow-press parts 385 passed, 0 failed, one KNOWN of T577; slow-press under load again 26 of 26, its .kept cases included (gh-51990041262).
+  - counted (gh-51990047428): with no popup ever opened the probe is never set (35 presses, 0 asks); after popups, 163 asks found none open and stopped there, 95 found one open, 8 found input waiting. Wakes themselves were not counted.
+  - On main the KNOWN stays until the pin moves; 5c4c0a9a1 removes it then.
+- 2026-12-26T19:12Z Read by the coordinator: with five busy programs 10 to 20 of 100 clicks are lost without the repair, on both processor types, and none of 100 with it, in each of the three cases (Escape, an item chosen by key, an item clicked). It goes in with the renderer's next pin.
+- 2026-12-26T19:14Z The renderer's commit and the pin are made, on the branch kit/pin-t. Left: the menu and surface parts on arm64, then a whole run with the build after the thirty-first.
+- 2026-12-26T19:15Z The kit coordinator has the fork commit and the pin on kit/pin-t (f1ab3e3ba, with T1714's small blurs, without T1543's two patches). Running there on arm64: the menu, overlay, surface and slow-press parts (gh-51995490352) and the whole conformance suite, first-frame and the input groups included (gh-51995514946).
