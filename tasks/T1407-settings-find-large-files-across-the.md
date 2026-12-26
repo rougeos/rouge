@@ -5,8 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:55Z
-blocked: The review stopped before the nested folder trial ran. No reader was delivered. The account-wide Large Files result remains unverified.
+updated: 2026-12-26T21:01Z
 parent: T1129
 ---
 
@@ -28,3 +27,5 @@ Build the smallest reusable nonvisual reader from existing public facilities if 
   - Testing the first rows by allocated size against a direct nested reference, with cross-folder hard links, inaccessible folders, mounts and cancellation.
 - 2026-12-24T10:55Z blocked: The review stopped before the nested folder trial ran. No reader was delivered. The account-wide Large Files result remains unverified.
 - 2026-12-24T10:55Z The assigned session declined this trial during planning. Existing T1398 measurements cover one directory only. No production traversal or replacement trial started.
+- 2026-12-26T21:01Z unblocked: Resume the account storage comparison with a generated folder tree and public app reads only. Check which rows can be offered to Files with T1041. Keep the design separate.
+- 2026-12-26T21:01Z started

@@ -187,7 +187,9 @@ Limits of this first version:
 - Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
   yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
-- No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
+- With the keyboard on a menu's trigger in a surface, Space opens the menu and gives it the
+  keyboard. The bar never has the keyboard and no key brings it there, so its menus open by a press
+  only.
 
 ## The material
 

@@ -56,6 +56,19 @@ A change under `os/` alone starts neither run. Whoever adds a license file or a 
 `python3 kit/tests/ci/notices.py --files`: it needs git alone, takes a second, and checks everything
 but the packages.
 
+## The texts of what brings none
+
+Many crates ship no license file, the renderer's among them, and some hold another project's code
+or keep its text in a folder below. [`os/files/license-texts`](../../os/files/license-texts/index)
+is the index of those texts, and `collect`, beside it, puts them among the image's licenses: the
+elements that build a program run it. It stops the build for a compiled crate with no license text
+and no line of its version, for a line about the renderer at another commit than the one built, and
+for a named file that is gone. A text is what the crate or its source says: no copyright line is made up. Its format is at
+the top of the index. The check below reads the index too.
+
+The check also looks into the renderer's crates for a `THIRD_PARTY` file or a head of a source that
+says its code is from elsewhere, and fails until a line of the list names the crate (`crates`).
+
 ## What Settings has to do with it
 
 The page (T372) shows every `[[notice]]` that ships and every package of the `[[packages]]` lines

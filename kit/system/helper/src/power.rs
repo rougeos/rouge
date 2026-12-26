@@ -11,7 +11,8 @@
 //!
 //! Nothing is polled. The helper subscribes to every signal the service sends (a device's
 //! properties changed, a device added or removed) and to the service's name coming or going, and
-//! reads the whole state again after each. The service is followed by its connection. So one that
+//! reads the whole state again after that. What is said while it reads is taken as it comes, and
+//! means one more read, however much it was. The service is followed by its connection. So one that
 //! restarts is read again when its name comes back, and a change made while it was away is not
 //! missed.
 //!
@@ -20,7 +21,7 @@
 //! family does. So an app started before the system bus, or while it is restarted, finds the
 //! battery by itself; once it is read there is no clock any more.
 use std::collections::HashMap;
-use std::time::Duration;
+use std::pin::pin;
 
 use futures_lite::{StreamExt, future};
 use serde_json::{Value as Json, json};
@@ -41,7 +42,8 @@ const SOURCE: &str = "power.battery";
 /// UPower's device type for a battery (its documentation, `Device.Type`).
 const TYPE_BATTERY: u32 = 2;
 
-/// Why the state is read again.
+/// Why the state is read again; the last of these counts before the others.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Next {
     /// The service said something, or the pause after a failure is over.
     Read,
@@ -54,7 +56,7 @@ enum Next {
 pub async fn run() {
     let mut last = String::new();
     let mut tries = Tries::new("power");
-    let (conn, mut owners) = loop {
+    let (conn, owners) = loop {
         match connect().await {
             Ok(connected) => break connected,
             Err(failure) => {
@@ -63,30 +65,29 @@ pub async fn run() {
             }
         }
     };
-    // What the connection that has the service's name says; none without one.
-    let mut signals = None;
+    let mut heard = Heard { owners, signals: None };
     let mut is_followed = false;
     loop {
-        let got = async {
-            if !is_followed {
-                // (Before the read, so that a change between the two is not lost.)
-                signals = bus::step("follow the service", signals_now(&conn)).await?;
-                is_followed = true;
-            }
-            read(&conn).await
-        };
-        let mut pause = None;
-        match got.await {
+        let (got, came) = now(&conn, &mut heard, &mut is_followed).await;
+        let next = match got {
             Ok(line) => {
                 send(&mut last, &line);
                 tries.worked();
+                match came {
+                    Some(next) => next,
+                    None => heard.next().await,
+                }
             }
             Err(failure) => {
                 send(&mut last, &json!({ "source": SOURCE, "state": failure.state }));
-                pause = Some(tries.failed(failure));
+                let pause = tokio::time::sleep(tries.failed(failure));
+                match came {
+                    Some(next) => next,
+                    None => future::or(heard.next(), async { pause.await; Next::Read }).await,
+                }
             }
-        }
-        match next(&mut owners, &mut signals, pause).await {
+        };
+        match next {
             Next::Read => {}
             Next::Owner => is_followed = false,
             // The helper ends, and the package starts it again.
@@ -95,22 +96,55 @@ pub async fn run() {
     }
 }
 
-async fn next(owners: &mut MessageStream, signals: &mut Option<MessageStream>, pause: Option<Duration>) -> Next {
-    let owner = async { owners.next().await.map_or(Next::BusEnded, |_| Next::Owner) };
-    let said = async {
+/// The source's line now, and why it is to be read again already.
+async fn now(conn: &Connection, heard: &mut Heard, is_followed: &mut bool) -> (Result<Json, Failure>, Option<Next>) {
+    let mut before = None;
+    // (Before the read, so that a change between the two is not lost.)
+    if !*is_followed {
+        heard.signals = None;
+        let (signals, came) = heard.during(bus::step("follow the service", signals_now(conn))).await;
         match signals {
-            Some(signals) => signals.next().await.map_or(Next::BusEnded, |_| Next::Read),
-            None => future::pending().await,
+            Ok(signals) => heard.signals = signals,
+            Err(failure) => return (Err(failure), came),
         }
-    };
-    let paused = async {
-        match pause {
-            Some(pause) => tokio::time::sleep(pause).await,
-            None => future::pending().await,
+        (*is_followed, before) = (true, came);
+    }
+    let (line, came) = heard.during(read(conn)).await;
+    (line, before.max(came))
+}
+
+struct Heard {
+    /// The changes of who has the service's name.
+    owners: MessageStream,
+    /// What the connection that has it says; none without one.
+    signals: Option<MessageStream>,
+}
+
+impl Heard {
+    async fn next(&mut self) -> Next {
+        let owner = async { self.owners.next().await.map_or(Next::BusEnded, |_| Next::Owner) };
+        let said = async {
+            match &mut self.signals {
+                Some(signals) => signals.next().await.map_or(Next::BusEnded, |_| Next::Read),
+                None => future::pending().await,
+            }
+        };
+        future::or(owner, said).await
+    }
+
+    /// What `work` gives, and what came meanwhile. That is taken as it comes: the connection reads
+    /// an answer only once it has room for what was said before it.
+    async fn during<T>(&mut self, work: impl Future<Output = T>) -> (T, Option<Next>) {
+        let mut work = pin!(work);
+        let mut came = None;
+        loop {
+            match future::or(async { Ok(work.as_mut().await) }, async { Err(self.next().await) }).await {
+                Ok(got) => return (got, came),
+                Err(Next::BusEnded) => return (work.await, Some(Next::BusEnded)),
+                Err(next) => came = came.max(Some(next)),
+            }
         }
-        Next::Read
-    };
-    future::or(owner, future::or(said, paused)).await
+    }
 }
 
 /// Writes the line, unless it says what the last one said.

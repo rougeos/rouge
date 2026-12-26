@@ -115,13 +115,15 @@ pub struct Checks {
     pause: Duration,
     /// The last connection was lost, or could not be made.
     is_lost: bool,
+    /// There has been a check since this start.
+    was_ready: bool,
     /// `LIMIT`, or the check's (main.rs).
     pub limit: Duration,
 }
 
 impl Default for Checks {
     fn default() -> Self {
-        Checks { service: None, line: Line::Closed, number: 0, asked: None, pause: PAUSE, is_lost: false, limit: LIMIT }
+        Checks { service: None, line: Line::Closed, number: 0, asked: None, pause: PAUSE, is_lost: false, was_ready: false, limit: LIMIT }
     }
 }
 
@@ -129,6 +131,11 @@ impl Checks {
     /// Whether a password can be checked now.
     pub fn is_ready(&self) -> bool {
         matches!(&self.line, Line::Open(open) if open.is_ready)
+    }
+
+    /// Whether there has been one since this start.
+    pub fn was_ready(&self) -> bool {
+        self.was_ready
     }
 
     /// Whether a check runs.
@@ -257,6 +264,7 @@ impl Comp {
                 Line::Open(open) if !open.is_ready => open.is_ready = true,
                 _ => return Err(TURN),
             }
+            self.check.was_ready = true;
             (self.check.pause, self.check.is_lost) = (PAUSE, false);
             tracing::info!("the password can be checked");
             self.check_send();
