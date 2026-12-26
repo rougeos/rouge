@@ -321,7 +321,7 @@ function flush(force = false) {
       inputRecorder?.(full);
     });
   } else if (tracing) {
-    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded, ops: ops.length, bytes: batch.length }));
   }
   stats.commits++;
   stats.ops += ops.length;

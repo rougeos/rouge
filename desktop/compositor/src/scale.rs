@@ -453,15 +453,15 @@ pub fn whole(scale: f64) -> i32 {
 /// first buffer, their subsurfaces and popups), layer surfaces and their
 /// popups, the cursor's surface, a drag's icon (those two to
 /// `CURSOR_NODES` surfaces).
-fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
+fn each_surface(c: &Comp, screen: ScreenId, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // Smithay's `with_surfaces` of a window and of a layer surface walks
     // its subsurfaces and its popups.
-    let drawn = c.draw_scale();
+    let drawn = c.draw_scale(screen);
     for w in c.space.elements().chain(c.unmapped.iter()) {
         let drawn = drawn * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
-    for l in layer_map_for_output(&c.output).layers() {
+    for l in layer_map_for_output(&c.screens[screen].output).layers() {
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
     // The launcher's, while it is kept off the screen (launcher.rs).
@@ -469,7 +469,7 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
-        let own = c.scale();
+        let own = c.scale(screen);
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
     if let Some(icon) = c.drag_icon() {
@@ -480,26 +480,26 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
 
 impl Comp {
     /// The output's scale now.
-    pub fn scale(&self) -> f64 {
-        self.output.current_scale().fractional_scale()
+    pub fn scale(&self, screen: ScreenId) -> f64 {
+        self.screens[screen].output.current_scale().fractional_scale()
     }
 
     /// The way scales between whole numbers are drawn now.
-    pub fn scale_way(&self) -> Way {
-        self.output.user_data().get::<WayCell>().map(|w| w.get()).unwrap_or_default()
+    pub fn scale_way(&self, screen: ScreenId) -> Way {
+        self.screens[screen].output.user_data().get::<WayCell>().map(|w| w.get()).unwrap_or_default()
     }
 
     /// Why the way in force is not the one asked, if it is not.
-    pub fn scale_way_note(&self) -> Option<String> {
-        self.output.user_data().get::<WayCell>().and_then(|w| w.note())
+    pub fn scale_way_note(&self, screen: ScreenId) -> Option<String> {
+        self.screens[screen].output.user_data().get::<WayCell>().and_then(|w| w.note())
     }
 
     /// The scale the scene is composed at, and that clients and the painter
     /// are told: the output's in the exact way, its next whole number in the
     /// shrink way (the composed picture is then shrunk to the screen).
-    pub fn draw_scale(&self) -> f64 {
-        let s = self.scale();
-        match self.scale_way() {
+    pub fn draw_scale(&self, screen: ScreenId) -> f64 {
+        let s = self.scale(screen);
+        match self.scale_way(screen) {
             Way::Shrink if s > 1.0 && s.fract() != 0.0 => s.ceil(),
             _ => s,
         }
@@ -508,11 +508,11 @@ impl Comp {
     /// Why the shrink way cannot draw `scale` on this output, if it cannot
     /// (and is asked to: at a whole scale or below 1 there is nothing to
     /// refuse).
-    pub fn shrink_refusal(&self, scale: f64, way: Way) -> Option<String> {
+    pub fn shrink_refusal(&self, screen: ScreenId, scale: f64, way: Way) -> Option<String> {
         if way != Way::Shrink || scale <= 1.0 || scale.fract() == 0.0 {
             return None;
         }
-        let Some(px) = mode_px(&self.output) else {
+        let Some(px) = mode_px(&self.screens[screen].output) else {
             return Some("the shrink way needs the output's size, and it has none".into());
         };
         let max = (self.max_texture as i64).min(SHRINK_MAX_SIDE);
@@ -526,19 +526,19 @@ impl Comp {
     /// Why `scale` cannot be the output's, if it cannot: below 1, one that
     /// makes the output larger in points than `LOGICAL_MAX_SIDE` (or the
     /// renderer's limit, if lower) a side.
-    pub fn logical_refusal(&self, scale: f64) -> Option<String> {
-        logical_refused(mode_px(&self.output)?, scale, self.max_texture as i64)
+    pub fn logical_refusal(&self, screen: ScreenId, scale: f64) -> Option<String> {
+        logical_refused(mode_px(&self.screens[screen].output)?, scale, self.max_texture as i64)
     }
 
     /// The way at the start: the one asked, if the shrink way can draw the
     /// scale; else exact, and why (in the log and the control socket's
     /// `scale`).
-    pub fn start_way(&mut self, way: Way) {
-        let note = self.shrink_refusal(self.scale(), way);
+    pub fn start_way(&mut self, screen: ScreenId, way: Way) {
+        let note = self.shrink_refusal(screen, self.scale(screen), way);
         if let Some(n) = &note {
             tracing::warn!("{n}: drawn the exact way");
         }
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(if note.is_some() { Way::Exact } else { way }, note);
         }
     }
@@ -548,13 +548,13 @@ impl Comp {
     /// the control socket's `scale`. Nothing is tried again at each frame.
     /// The caller schedules the next frame (unless its own frame failed:
     /// frame_failed's retry keeps its backoff).
-    pub fn shrink_failed(&mut self, why: String) {
+    pub fn shrink_failed(&mut self, screen: ScreenId, why: String) {
         tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
         self.backend.redraw_all();
     }
@@ -582,11 +582,12 @@ impl Comp {
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
+        let screen = self.surface_screen(surface);
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
                 if &s == c {
-                    return self.scale();
+                    return self.scale(screen);
                 }
                 match get_parent(&s) {
                     Some(p) => s = p,
@@ -594,7 +595,7 @@ impl Comp {
                 }
             }
         }
-        self.draw_scale() * crate::app_scale::of(surface)
+        self.draw_scale(screen) * crate::app_scale::of(surface)
     }
 
     /// `tell_scale` for one surface, at its scale.
@@ -613,23 +614,23 @@ impl Comp {
     /// `set_scale`). Everything follows before the next frame, in the
     /// order of this module's documentation. `way`: the way to draw it in
     /// (None: as now).
-    pub fn set_scale(&mut self, scale: f64, way: Option<Way>) -> Result<f64, String> {
+    pub fn set_scale(&mut self, screen: ScreenId, scale: f64, way: Option<Way>) -> Result<f64, String> {
         let s120 = to_120(scale).ok_or_else(|| format!("a scale is between {} and {}", MIN_120 as f64 / 120.0, MAX_120 as f64 / 120.0))?;
         let new = s120 as f64 / 120.0;
-        let old = self.scale();
-        let old_way = self.scale_way();
+        let old = self.scale(screen);
+        let old_way = self.scale_way(screen);
         let asked = way;
         let way = way.unwrap_or(old_way);
-        if let Some(why) = self.shrink_refusal(new, way).or_else(|| self.logical_refusal(new)) {
+        if let Some(why) = self.shrink_refusal(screen, new, way).or_else(|| self.logical_refusal(screen, new)) {
             return Err(why);
         }
         if (new - old).abs() < f64::EPSILON {
             // The same scale: the way changes only when one is asked (the
             // way in force and why are kept otherwise).
             if let Some(way) = asked
-                && (way != old_way || self.scale_way_note().is_some())
+                && (way != old_way || self.scale_way_note(screen).is_some())
             {
-                self.set_way(way);
+                self.set_way(screen, way);
             }
             return Ok(new);
         }
@@ -659,28 +660,28 @@ impl Comp {
         if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
             self.client_grab = None;
         }
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
         // The pointer stays on the same device pixel.
         let at = pointer.current_location();
-        let before = self.usable_rect();
+        let before = self.usable_rect(screen);
         // Which windows nobody has moved or resized since they were placed.
         let placed: Vec<(Window, bool)> = self.space.elements().map(|w| (w.clone(), crate::state::untouched(w))).collect();
 
-        self.output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
-        self.screens[ScreenId::ONLY].cursor_arrow = crate::cursor::arrow(whole(new));
+        self.screens[screen].output.change_current_state(None, None, Some(Scale::Fractional(new)), None);
+        self.screens[screen].cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
 
         // The shell's layer surfaces laid out on the new size (each told its
         // new size); every toplevel's bounds; then the usable area, and
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         self.launcher_lay();
-        layer_map_for_output(&self.output).arrange();
+        layer_map_for_output(&self.screens[screen].output).arrange();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             self.tell_room(w, Size::default());
@@ -724,7 +725,7 @@ impl Comp {
         // The pointer on the same device pixel, in the new points (inside
         // the output: its far edges keep their pixel); what is under it is
         // told where it is now.
-        let out = self.output_rect();
+        let out = self.output_rect(screen);
         let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
         let p: Point<f64, Logical> = (inside(at.x * old / new, out.size.w), inside(at.y * old / new, out.size.h)).into();
         self.pointer_to(p, now);
@@ -741,14 +742,14 @@ impl Comp {
     /// The way changed, the scale not: the layout in points is the same;
     /// every surface is told the scale it is to draw at now, the frames'
     /// pieces are asked again at it, and the output is drawn again.
-    pub fn set_way(&mut self, way: Way) {
-        if let Some(w) = self.output.user_data().get::<WayCell>() {
+    pub fn set_way(&mut self, screen: ScreenId, way: Way) {
+        if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
         self.refresh_factors();
-        each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        each_surface(self, screen, |s, d, scale| self.tell_scale(s, d, scale));
         self.send_now();
-        tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
+        tracing::info!("the output's scale {} drawn the {} way", self.scale(screen), way.name());
         self.backend.redraw_all();
         self.schedule_redraw();
     }
@@ -756,7 +757,9 @@ impl Comp {
     /// Every popup dismissed (a change of scale, the lock).
     pub(crate) fn dismiss_popups(&mut self, by: &str) {
         let mut roots: Vec<WlSurface> = self.space.elements().chain(self.unmapped.iter()).filter_map(|w| w.toplevel().map(|t| t.wl_surface().clone())).collect();
-        roots.extend(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()));
+        for screen in self.screens.ids() {
+            roots.extend(layer_map_for_output(&self.screens[screen].output).layers().map(|l| l.wl_surface().clone()));
+        }
         for root in roots {
             let popups: Vec<PopupKind> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
             for p in popups {
@@ -780,8 +783,8 @@ impl Comp {
     /// it was kept (sessions.rs) is placed again from there, and one that was
     /// asked for another size and has not drawn it yet is asked anew: the room
     /// may be what it was before.
-    pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
-        let u = self.usable_rect();
+    pub(crate) fn refit_to_usable(&mut self, screen: ScreenId, before: Rectangle<i32, Logical>) {
+        let u = self.usable_rect(screen);
         // One that comes back, on its way: offered its size for this room.
         for w in self.unmapped.iter().filter(|w| crate::state::is_returned(w) && crate::mode::mode_of(w) == crate::mode::Mode::Normal) {
             let Some(tl) = w.toplevel().filter(|t| t.is_initial_configure_sent()) else { continue };
@@ -903,7 +906,7 @@ impl Comp {
     /// Its home's own place when the area is the home's again, even over an
     /// edge: the person put it there.
     fn keep_proportion(&self, w: &Window, home: &Home, s1: Size<i32, Logical>) -> Point<i32, Logical> {
-        let (loc, s0, before, now) = (home.rect.loc, home.rect.size, home.area, self.usable_rect());
+        let (loc, s0, before, now) = (home.rect.loc, home.rect.size, home.area, self.usable_rect(self.window_screen(w)));
         if now == before && s1 == s0 {
             return loc;
         }

@@ -277,6 +277,8 @@ pub struct Comp {
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
     pub backend: Backend,
+    /// Set while the control socket looks at what a frame is made of (cost.rs).
+    pub cost: Option<std::cell::RefCell<crate::cost::Cost>>,
     pub control_path: Option<PathBuf>,
 
     pub next_window_id: u64,
@@ -505,7 +507,6 @@ impl Comp {
             let fb = DmabufFeedbackBuilder::new(node.dev_id(), formats).build().ok()?;
             Some(dmabuf_state.create_global_with_default_feedback::<Self>(&dh, &fb))
         });
-        let scale = output.current_scale().fractional_scale().ceil() as i32;
 
         Ok(Comp {
             start,
@@ -523,8 +524,8 @@ impl Comp {
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
+            screens: Screens::new(ScreenState::new(output.clone(), pass_began)),
             output,
-            screens: Screens::new(ScreenState::new(pass_began, scale)),
             unmapped: Vec::new(),
             compositor_state,
             xdg_shell_state,
@@ -554,6 +555,7 @@ impl Comp {
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
+            cost: None,
             control_path,
             next_window_id: 1,
             last_take_out: None,
@@ -620,16 +622,16 @@ impl Comp {
         self.start.elapsed().as_secs_f64() * 1000.0
     }
 
-    pub fn output_rect(&self) -> Rectangle<i32, Logical> {
-        self.space.output_geometry(&self.output).unwrap_or_default()
+    pub fn output_rect(&self, screen: ScreenId) -> Rectangle<i32, Logical> {
+        self.space.output_geometry(&self.screens[screen].output).unwrap_or_default()
     }
 
     /// The output less the layer surfaces' exclusive zones: where windows
     /// are placed and maximized.
-    pub fn usable_rect(&self) -> Rectangle<i32, Logical> {
-        let out = self.output_rect();
-        let mut zone = layer_map_for_output(&self.output).non_exclusive_zone();
-        for h in &self.screens[ScreenId::ONLY].held_zones {
+    pub fn usable_rect(&self, screen: ScreenId) -> Rectangle<i32, Logical> {
+        let out = self.output_rect(screen);
+        let mut zone = layer_map_for_output(&self.screens[screen].output).non_exclusive_zone();
+        for h in &self.screens[screen].held_zones {
             let n = h.amount;
             match h.edge {
                 Edge::Top => {
@@ -814,7 +816,7 @@ impl Comp {
     /// windows itself and passes false.
     pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
-        let u = self.usable_rect();
+        let u = self.usable_rect(ScreenId::ONLY);
         let before = self.screens[ScreenId::ONLY].usable_logged.replace(u);
         if before != Some(u) {
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
@@ -824,9 +826,9 @@ impl Comp {
         self.mode_refit();
         // (At the first layer surface, windows may be there already: they
         // had the whole output.)
-        let before = before.unwrap_or_else(|| self.output_rect());
+        let before = before.unwrap_or_else(|| self.output_rect(ScreenId::ONLY));
         if refit && before != u {
-            self.refit_to_usable(before);
+            self.refit_to_usable(ScreenId::ONLY, before);
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
         // surface that has it can no longer take it, it goes back. The
@@ -956,8 +958,8 @@ impl Comp {
     /// Where new windows go: the usable area, or the output when the
     /// usable area is shorter than a bar and a point (N8 C).
     pub(crate) fn place_area(&self) -> Rectangle<i32, Logical> {
-        let u = self.usable_rect();
-        if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect() } else { u }
+        let u = self.usable_rect(ScreenId::ONLY);
+        if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect(ScreenId::ONLY) } else { u }
     }
 
     /// A new window's bar height (a server frame's), 0 without one.
@@ -1187,12 +1189,12 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let mut target = self.output_rect();
+        let mut target = self.output_rect(ScreenId::ONLY);
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
             // From the window's place, in its app's points (app_scale.rs).
-            target = self.usable_rect();
+            target = self.usable_rect(ScreenId::ONLY);
             target.loc = sub(target.loc, geo.loc);
             target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
             target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
@@ -3307,7 +3309,7 @@ impl XdgShellHandler for Comp {
         // Its client's factor at the scale drawn at now: the scale may have
         // changed while it had no window (app_scale.rs).
         if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
-            d.factor.refresh(self.draw_scale());
+            d.factor.refresh(self.draw_scale(ScreenId::ONLY));
         }
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
@@ -3686,7 +3688,7 @@ impl SeatHandler for Comp {
         // A surface that becomes the cursor is told the scale now: it may
         // have been made at another (scale.rs).
         if let CursorImageStatus::Surface(s) = &image {
-            self.tell_scale_tree(s, self.scale());
+            self.tell_scale_tree(s, self.scale(ScreenId::ONLY));
         }
         self.cursor_status = image;
         self.schedule_redraw();
@@ -3741,7 +3743,7 @@ impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
-            self.tell_scale_tree(i, self.draw_scale() * crate::app_scale::of(i));
+            self.tell_scale_tree(i, self.draw_scale(ScreenId::ONLY) * crate::app_scale::of(i));
         }
         match type_ {
             GrabType::Pointer => {

@@ -1,7 +1,7 @@
 # Several screens
 
 Design for task T985, accepted by the coordinator on 2026-12-23. Step 1 of section 10 is being built,
-in three parts; nothing else here is built. It is the base that T121 (screens do not flash) and T122
+in three parts, of which the first two are built; nothing else here is built. It is the base that T121 (screens do not flash) and T122
 (layouts remembered for each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
@@ -295,6 +295,23 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | 4 | Windows over two scales: section 4. | Pictures of both screens at 1 and 2, and at 1.25 and 2. The count of scales told during a slow drag. A screenshot's size. |
 | 5 | The return, the lid. After the answers of section 11. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
+
+**Part 2** told every reader of the screen, its scale, its room and its refresh which screen it is
+asked of. Where a function knows what it means, it asks by that name: `main_screen`, `window_screen`,
+`surface_screen`, `pointer_screen`, all of them the one screen today.
+
+**Measured after part 1** (2026-12-25, one hosted runner, five runs of each build by turns): frame
+times are those of before it, but for one. Rounded windows on the card's painter took 5.76 ms where
+they took 5.72, slower in all five runs, so a real difference. To be looked at in part 3 once
+`ScreenId::ONLY` is gone; the likely place is a lookup inside a loop over windows.
+
+**Left for part 3:**
+
+- `ScreenId::ONLY`, wherever a caller in `state.rs`, `render.rs`, `udev.rs` and `backend.rs` is not
+  told a screen yet.
+- `Comp::output` goes; the screen's struct has its output already.
+- `keep()` in leaving.rs takes an empty area when its screen is gone (`unwrap_or_default`). With real
+  screens that is to be a refusal.
 
 The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
 is chosen in one function.

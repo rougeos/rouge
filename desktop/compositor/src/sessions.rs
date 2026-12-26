@@ -214,7 +214,7 @@ impl Comp {
         if crate::dialogs::parent_of(w).is_some() {
             return None;
         }
-        let (mode, room) = (mode_of(w), self.usable_rect());
+        let (mode, room) = (mode_of(w), self.usable_rect(self.window_screen(w)));
         let is_empty = |s: Size<i32, Logical>| s.w <= 0 || s.h <= 0;
         // (As it goes it may have no picture any more, and so no size.)
         let size = Some(crate::shape::geometry(w).size).filter(|s| !is_empty(*s)).or_else(|| with(w, |s| s.noted).flatten().map(|(size, _)| size))?;

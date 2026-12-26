@@ -311,8 +311,9 @@
 //!                                                for one that never was), "held":
 //!                                                the buffers not yet released at each one's start,
 //!                                                "told": when each was begun, at its callback (monotonic, ms)}
-//!   damages N SIDE STEP [FRAMES]                 its picture again, with N separate damages of SIDE pixels, one
-//!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
+//!   damages N SIDE STEP [FRAMES [X Y]]           its picture again, with N separate damages of SIDE pixels (or
+//!                                                WIDTHxHEIGHT), one every STEP from X Y (0 0); FRAMES times,
+//!                                                each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
 //!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
@@ -2844,8 +2845,13 @@ fn main() {
             ["damages", n, side, step, frames @ ..] => {
                 // The window's picture again, in a new buffer, with N
                 // separate damages of SIDE pixels, one every STEP; FRAMES
-                // times, each when the last one's callback came.
-                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                // times, each when the last one's callback came. FRAMES X Y: the
+                // first of them there, not at the window's corner.
+                let (n, step): (i32, i32) = (n.parse().unwrap(), step.parse().unwrap());
+                let (w, h) = side.split_once('x').unwrap_or((side, side));
+                let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
+                let at = |i: usize| frames.get(i).map_or(0, |v| v.parse::<i32>().unwrap());
+                let (x, y) = (at(1), at(2));
                 let frames: u32 = frames.first().map_or(1, |f| f.parse().unwrap());
                 let wn = win.as_ref().unwrap();
                 let bufs = [cx.buffer(wn.w, wn.h, wn.rgb), cx.buffer(wn.w, wn.h, wn.rgb)];
@@ -2855,7 +2861,7 @@ fn main() {
                     let before = cx.state.done;
                     wn.surface.attach(Some(&bufs[f as usize % 2]), 0, 0);
                     for k in 0..n {
-                        wn.surface.damage_buffer(k % across * step, k / across * step, side, side);
+                        wn.surface.damage_buffer(x + k % across * step, y + k / across * step, w, h);
                     }
                     wn.surface.frame(&cx.qh, ());
                     wn.surface.commit();

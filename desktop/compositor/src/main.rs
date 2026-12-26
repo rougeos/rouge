@@ -12,6 +12,7 @@ mod clients;
 mod control;
 mod copied;
 mod corners;
+mod cost;
 mod cursor;
 mod damage;
 mod decorations;
@@ -47,6 +48,7 @@ mod scroll;
 mod session;
 mod sessions;
 mod blur;
+mod card_times;
 mod fill;
 mod leaving;
 mod lock;
@@ -300,7 +302,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
 
     // The screen first (its mode is the output's), or a headless output.
     let (backend_open, mode, name, panel, screen, session) = if args.headless {
-        let mode = Mode { size: args.size.into(), refresh: 60_000 };
+        // ROUGE_COMPOSITOR_TEST_REFRESH=HZ: a headless screen of another rate (the blur's trial).
+        let hz: i32 = std::env::var("ROUGE_COMPOSITOR_TEST_REFRESH").ok().and_then(|v| v.parse().ok()).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
+        let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
         (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
     } else {
@@ -420,11 +424,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
     state.set_tint(state.wallpaper.color);
-    if let Some(why) = state.logical_refusal(state.scale()) {
+    if let Some(why) = state.logical_refusal(state.main_screen(), state.scale(state.main_screen())) {
         tracing::warn!("{why}: 1 instead");
-        let _ = state.set_scale(1.0, None);
+        let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
-    state.start_way(args.way);
+    state.start_way(state.main_screen(), args.way);
     // Where each window was: in the folder that whoever starts us names, or, in a
     // session, in our own (record.rs).
     match record::folder(|name| std::env::var_os(name), notify.is_some()) {
@@ -499,7 +503,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if state.is_in_front() {
         state.lock_on(lock::Event::Front, "the session is in front");
     }
-    let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
+    let center = state.output_rect(state.main_screen()).size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
     // The check may start the pointer off the output, where nothing of it
     // is drawn or asked (the painter's checks count the pieces shown).

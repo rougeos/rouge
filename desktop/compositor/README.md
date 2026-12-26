@@ -875,6 +875,14 @@ shares no build with the renderer.
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
     shortens the first wait; its `steps` draws every fill (below) with its corners in steps.
+  - **What a blur costs** (T1563) is measured, off until asked. `card_times` on the control socket
+    reads the card's time for each step (`src/card_times.rs`, timer queries, never waited for),
+    the drawing thread's CPU and the start of a pass to the card's fence; `set_material`'s
+    `reblur` turns the kept picture off, so that every frame drawn blurs. `test/blur-trial.py`
+    runs both with something moving behind a large window, against a running session or a
+    headless compositor of its own, and prints one table. On a card that draws in tiles a query
+    round one step may mislead: the table holds the steps' sum against one query round the whole
+    pass. A software painter's times say nothing about a card.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -1334,7 +1342,13 @@ shares no build with the renderer.
   `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
-  (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
+  (the test image's session does). `frame_cost` says what a frame is made of (T1567; off unless
+  asked, and it changes nothing drawn): `{"cmd":"frame_cost","mode":"pixels"}` counts the pixels
+  of each element from then on, `"times"` our own time in each step of a pass, `"off"` ends
+  either, and without `mode` it answers what was counted, with the layouts the screen's buffers
+  may have. `test/frame-cost.py` reads it over eight scenes, headless or with `--read SECONDS`
+  against a running session ([docs/proposals/frame-cost.md](docs/proposals/frame-cost.md)). The
+  check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
