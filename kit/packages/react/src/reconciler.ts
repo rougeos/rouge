@@ -768,6 +768,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.document) w.document = true;
     if (p.returnSubmits) w.return_submits = true;
+    if (p.insertsTab) w.inserts_tab = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }

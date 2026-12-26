@@ -86,6 +86,7 @@ CASES = [
     ("tab", ["- a", "<Return>", "<Tab>", "b", "<Return>", "c", "<Return>", "<shift+Tab>", "d"], "- a\n  - b\n  - c\n- d"),
     ("return-goes-up-a-level", ["1. a", "<Return>", "<Tab>", "b", "<Return>", "<Return>", "c", "<Return>", "<Return>", "d"], "1. a\n  1. b\n2. c\nd"),
     ("tab-is-told", ["- a", "<Return>", "b", "<Tab>"], "- a\n  - b"),
+    ("tab-in-the-text", ["a", "<Tab>", "b"], "a\tb"),
     ("in-the-middle-of-a-list", ["- a", "<Return>", "c", "<Up>", "<End>", "<Return>", "b"], "- a\n- b\n- c"),
 ]
 

@@ -5,9 +5,12 @@
 // a field's; a TextArea is the control, for a few lines in a form.
 //
 // Lists start as they are typed, at a line's start: `- ` or `* ` a bullet, `1. ` or `1) ` a number,
-// `[] ` a task, whose box a press turns. Return goes on with the list, and in an empty item leaves
-// it; Tab and Shift+Tab nest. One undo gives the typed characters back, and they stay text. A
+// `[] ` a task, whose box a press turns. One undo gives the typed characters back, and they stay
+// text. Return goes on with the list, and in an empty item leaves it; Tab and Shift+Tab nest. A
 // toolbar's button for tasks has the field do it: `native.edit(editor, "taskList")`.
+//
+// Elsewhere Tab types a tab, as in every document. Control-Tab goes on to the next control, which a
+// screen reader says after the document's name.
 //
 // Its value is one string, which an app keeps as it is and can show as text anywhere: the title,
 // then the lines, a list's with their marks (`- `, `1. `, `- [ ] `, `- [x] `; two spaces a level).
@@ -18,7 +21,7 @@
 // A document of its own has a React `key` of its own: undo, a correction and an edit that arrives
 // late then never reach another document.
 import type { FC, Ref } from "react";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
@@ -92,8 +95,10 @@ export const DocumentEditor: FC<DocumentEditorProps> = props => {
         ref={ref}
         multiline
         document
+        insertsTab
         role="textbox"
         aria-label={label}
+        aria-description={t`Press Control-Tab to leave the text.`}
         value={value}
         placeholder={placeholder}
         spelling={spelling}
