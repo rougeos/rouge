@@ -16,7 +16,11 @@ import kitapp  # noqa: E402
 import overlay_surfaces as menus  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 
-GAPS = [-1, 0, 0, 5, 10, 15, 20, 30, 45, 60]
+GAPS = [int(g) for g in os.environ.get("TRIAL_GAPS", "-1,0,0,5,10,15,20,30,45,60").split(",")]
+# With TRIAL_DEBUG, the app's own wire and hold traces, and what both sides said in the first
+# rounds that lost a key, kept as files.
+DEBUG = os.environ.get("TRIAL_DEBUG") == "1"
+KEPT = collections.Counter()
 # The key, and what a menu that got it has picked after Return (None: the key itself closes it).
 KEYS = [("escape", menus.ESC, None), ("c", menus.KEY_C, "charlie"), ("down", menus.DOWN, "alpha"), ("return", menus.ENTER, None)]
 FORMS = ["tap", "held"]
@@ -59,6 +63,21 @@ def focus(sc):
 
 def shut(sc, trace, seconds=3):
     return bool(wait_for(lambda: not trace.is_open(), seconds, 0.01))
+
+
+def keep(sc, cell, got, start):
+    """What the app and the compositor wrote in a round that lost a key."""
+    kind = ("before" if cell[0] < 0 else "after", got.get("focus at send"), got.get("next key"))
+    if KEPT[kind] >= 3:
+        return
+    KEPT[kind] += 1
+    with open(os.path.join(os.environ["KIT_JOB_FILES"], f"kept-{NAME}-{sum(KEPT.values())}.txt"), "w") as out:
+        out.write(f"{cell} {({k: v for k, v in got.items() if k != 'trace'})}\n")
+        for name, path, at in (("APP", sc.a.err_path, start[0]), ("COMPOSITOR", sc.log_path, start[1])):
+            with open(path, errors="replace") as f:
+                f.seek(at)
+                lines = [l for l in f.read().splitlines() if "overlay-window-frame" not in l]
+            out.write(f"== {name}\n" + "\n".join(lines[-1500:]) + "\n")
 
 
 def one(sc, trace, line, gap, key, form):
@@ -122,7 +141,7 @@ def main():
         while time.time() < end:
             scenes += 1
             try:
-                sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True)
+                sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True, menu_env={"WAYLAND_DEBUG": "client", "KIT_HOLD_TRACE": "1"} if DEBUG else None)
             except Exception:
                 for f in glob.glob(os.path.join(own, "app-*.err"))[:4]:
                     print("    APP", f, open(f, errors="replace").read()[-1500:], flush=True)
@@ -140,6 +159,7 @@ def main():
                     if not plan:
                         plan = list(itertools.product(GAPS, range(len(KEYS)), FORMS))
                     gap, k, form = plan.pop(rng.randrange(len(plan)))
+                    start = (os.path.getsize(sc.a.err_path), os.path.getsize(sc.log_path))
                     got = one(sc, trace, line, gap, KEYS[k], form)
                     total += 1
                     cell = (gap, KEYS[k][0], form)
@@ -151,8 +171,10 @@ def main():
                     tries[cell] += 1
                     if got:
                         lost[cell] += 1
+                        if DEBUG:
+                            keep(sc, cell, got, start)
                         print("LOST", cell, {k: v for k, v in got.items() if k != "trace"}, flush=True)
-                        if sum(lost.values()) <= 4:
+                        if not DEBUG and sum(lost.values()) <= 4:
                             print("\n".join("    " + l for l in got.get("trace", [])[-30:]), flush=True)
                         blur.close_all(sc)
                     if total % 200 == 0:
