@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T15:41Z
+updated: 2026-12-26T16:07Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The details are with the coordinators of OS and Kit.
 - 2026-12-26T15:34Z started
 - 2026-12-26T15:34Z Worktree and branch base/portal-front made; reading the element and the source.
 - 2026-12-26T15:41Z Patch and element written on base/portal-front; looking at what BuildStream would build.
+- 2026-12-26T16:07Z Patch built with meson and as the element. Kit's check: today's front end 4 pass, 6 fail; patched 10 of 10. Artifact compared with today's: unit files unchanged.

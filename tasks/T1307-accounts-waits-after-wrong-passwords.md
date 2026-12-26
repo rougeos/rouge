@@ -5,7 +5,7 @@ status: in-progress
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T15:47Z
+updated: 2026-12-26T16:08Z
 parent: T1276
 ---
 
@@ -44,3 +44,9 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
 - 2026-12-26T15:36Z Started on a work branch: the count, its waits and unit tests first, then the image tests and the measurement.
 - 2026-12-26T15:36Z assigned: t1317-leader
 - 2026-12-26T15:47Z The count, its waits and their unit tests are written. Image tests for the lock screen and the sign-in screen are running in a local VM.
+- 2026-12-26T16:06Z Committed on the work branch base/wrong-tries, not pushed.
+  - Unit tests (count, check, sign-in, account modules) pass; the lock screen's image checks and the sign-in screen's phases pass in a local VM.
+  - Waiting for the coordinator's readings.
+- 2026-12-26T16:06Z blocked: Built and tested on the work branch; waiting for the OS coordinator's answers to the proposals and for the two outside readings.
+- 2026-12-26T16:08Z unblocked
+- 2026-12-26T16:08Z Read and accepted by the coordinator; a few follow-ups asked for, started.

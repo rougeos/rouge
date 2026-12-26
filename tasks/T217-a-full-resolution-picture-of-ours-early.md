@@ -2,10 +2,10 @@
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
 status: in-progress
-owner: t217-early-picture
+owner: os-coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-26T15:55Z
+updated: 2026-12-26T16:15Z
 ---
 
 ## Goal
@@ -128,3 +128,7 @@ Lean: 1
 - 2026-12-26T15:55Z Full run 51965107679: the picture's own test passes in the product image. It is on the screen without a break until the login prompt; the coordinator looked at the screens.
   - 41 jobs green; one red check, the restart of the sound services (T1717, not this branch). Its job is running again on the same commit.
   - It lands when that is green. Left after that: the start with the Nvidia driver, on the test PC.
+- 2026-12-26T16:15Z The picture is on main (merge of base/early-picture, d366e29a5). Its full run 51965107679 is green with the repeated job: 273 results, 267 pass, 6 only record a figure.
+  - A product image shows our picture from before the kernel until the first text; a test image keeps its text.
+  - Left: one start of the product's kind on the test PC with the Nvidia driver. Kit's first frame is T1631.
+- 2026-12-26T16:15Z assigned: os-coordinator
