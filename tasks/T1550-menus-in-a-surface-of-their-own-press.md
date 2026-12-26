@@ -5,7 +5,7 @@ status: in-progress
 owner: t1550-held-press
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:20Z
+updated: 2026-12-25T23:45Z
 parent: T535
 ---
 
@@ -99,3 +99,8 @@ It matters now, because the menus of the menu bar always open in a surface of th
   - Two lines of the long menus were red in a surface and are not explained yet. In one, a select's list opened with the row under the resting pointer highlighted in place of the chosen one (read from the kept picture); in the other, resting on a submenu's arrow scrolled nothing.
   - A hosted job compares with the branch without the held press (gh-51848833973).
 - 2026-12-25T22:20Z gh-51850960942, read late (my wait was lost): select-keys is red only with this branch's code. held-strip and held-row red rounds show the list not scrolling under a held pointer, as T1543's lost scroll does (not yet shown). Next job: both codes traced with the wire at the select, and 20 held rounds with and without T1543's one line.
+- 2026-12-25T22:46Z gh-51857369230: at the select, both codes get the same pointer events; this branch hears the release (the base's press never ends). The base is red there too with the wire traced (picked u40), so select-keys depends on timing. Held rounds rerunning in gh-51859609431.
+- 2026-12-25T23:16Z Proof of the last repair (gh-51861640640, hosted arm64): select-keys 30 of 30 with it and 0 of 30 without, by turns; a move of no length after opening lights nothing in a surface (6 of 6, red 6 of 6 without; in the window it passes both ways); held-strip and held-row 20 of 20. Whole kit run and desktop run of kit/t1550-choose at 87c0e9ccf started.
+- 2026-12-25T23:18Z Proof of the last repair (gh-51861640640, hosted arm64, one runner by turns): select-keys 30/30 with it, 0/30 without; a move of no length after opening lights nothing in a surface (6/6 with, 0/6 without; the window passes both ways); held-strip and held-row 20/20. Whole kit run 51863064880 and desktop run 51863067997 at 87c0e9ccf started (a first pair was cancelled by me in between).
+- 2026-12-25T23:39Z Reader in a held press (gh-51864884388): a menu opened by a click tells the hovered rows, a held one told none, in a window and a surface. So it is a fault of the held way (not modal, so no focus); one line in menuList repairs it, being proven with its checks.
+- 2026-12-25T23:45Z Reader repair proven (gh-51864978546): overlay_surfaces 85/0 and shell_menus 37/0 with it; without it reader.held and reader.held-bar red in window and surface, 0 focus events for two rows against 6 (window) and 4 (surface) with it, the same as a click-opened menu with or without it. reader.held-after passes both ways: it guards only.

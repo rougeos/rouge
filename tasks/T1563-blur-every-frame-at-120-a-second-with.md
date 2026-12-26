@@ -5,7 +5,7 @@ status: in-progress
 owner: t1563-live-blur
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:36Z
+updated: 2026-12-25T23:42Z
 parent: T530
 ---
 
@@ -42,3 +42,8 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
 - 2026-12-25T22:35Z started
 - 2026-12-25T22:35Z assigned: t1563-live-blur
 - 2026-12-25T22:36Z Read the blur's drawing code and the earlier readings; plan for step 1 (measuring) sent to kit-coordinator, no code yet. Branch kit/t1563-blur-times from main.
+- 2026-12-25T22:47Z Step 1 written and pushed on kit/t1563-blur-times (66e33d0ec): card_times and set_material reblur, test/blur-trial.py, a headless step and a unit count. First hosted job (gh-51859636143) builds it, runs it and puts five faults back.
+- 2026-12-25T23:11Z Hosted job gh-51861253595 clean: card_times step 17 passed 0 failed twice, 366 unit tests, clippy. Faults seen red: reblur ignored, filter steps unmeasured, one-query mode measuring the steps too; from gh-51859636143: on by default, doublings unmeasured, measuring asks a frame, one level more.
+  - The software painter's timers hold within one batch only, so the check holds the blur's own steps against what the blur adds to a frame.
+  - Trial now checked against a running compositor too. Started: job gh-51862379346 and the whole desktop run on both processor types at a507f39bd.
+- 2026-12-25T23:42Z Desktop run 51863874836 read whole: 6,607 checks a type, none failed. Code read whole. One fault found by reading, before any real machine was read: the single query round a whole pass is closed by the first step that ends, so with a blur it times the backdrop alone. Being repaired, with a check that sees it. Then main is merged and the head goes into the joint tree.

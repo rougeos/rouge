@@ -5,7 +5,7 @@ status: in-progress
 owner: t1568-app-frame
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:43Z
+updated: 2026-12-25T23:45Z
 parent: T1566
 ---
 
@@ -30,3 +30,8 @@ First the reading and the list, no change to the framework.
 
 - 2026-12-25T22:43Z assigned: t1568-app-frame
 - 2026-12-25T22:43Z started
+- 2026-12-25T22:45Z Read the brief, the frame's way and the renderer at the pin; the plan for step 1 is with the coordinator. No code yet.
+- 2026-12-25T22:49Z Bench written (kit/tests/bench/app_frame*), pushed to kit/t1568-app-frame at e37842170; a first hosted trial is running (gh-51859865272).
+- 2026-12-25T23:36Z The page is written: kit/docs/proposals/app-frame-cost.md, on kit/t1568-app-frame. Figures from run gh-51863228565 (hosted, software drawing, 36 cases, none failed).
+- 2026-12-25T23:39Z Page and bench read whole; the bench accepted. One conclusion turned round: a frame that is drawn whole need not be told to the desktop as whole. The renderer has the means for the shell's surfaces already, and not for windows (read, not run). A plan for that is asked first; it comes before both other cuts, since it needs no memory and spares the desktop its work and its blur.
+- 2026-12-25T23:45Z The first cut is chosen and its plan accepted: a window tells the desktop only what differs from its last picture, also where it was drawn whole. The renderer does it for the shell's surfaces today, and gives no reason why not for windows; its newest version is the same. The check that decides compares pictures: after each step the desktop's own picture must be the same as one drawn anew.

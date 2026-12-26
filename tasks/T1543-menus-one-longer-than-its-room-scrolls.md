@@ -2,10 +2,10 @@
 id: T1543
 title: Menus: one longer than its room scrolls
 status: in-progress
-owner: t1543-long-menus
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T22:36Z
+updated: 2026-12-25T23:26Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T535
@@ -44,7 +44,7 @@ Lean: 1
 - [x] A menu, a submenu, a context menu, a menu bar's menu and a select's list that are longer than their room can be scrolled to every item: with two fingers or a wheel, with the arrow keys, and by resting the pointer at an end that has more
 - [x] A select's list opens with its chosen row in view, and nothing changes for a menu that fits
 - [x] It is the same for a menu inside its window and one in a surface of its own (T535), and a screen reader hears every item
-- [ ] Each new check was seen to fail with its fault put back, and the whole kit run is read
+- [x] Each new check was seen to fail with its fault put back, and the whole kit run is read
 - [ ] The owner has seen how an end with more items looks
 
 ## Log
@@ -196,3 +196,7 @@ Lean: 1
   - Item 4 stays open: menubar.room was never run against a fault, and the whole run on the branch joined with main's newest build is to come.
   - The look is with the owner.
 - 2026-12-25T22:36Z Main (b7b9d52fb, with T1560) merged into the branch: 73e666336. Running: faults for menubar.room and menu.room, the reader's focus fault in a surface and clippy (gh-51858434147), and the whole kit run on the merged head.
+- 2026-12-25T23:26Z Whole kit run on the merged head 73e666336 (51858445194, arm64, x86_64, macOS 14 and 27): every job passed, every stage passed, no FAIL; none of main's 5,851 names lost (8 are UNJUDGED or KNOWN lines here), 123 new. menubar.room is red with fit taken off its menu, green under main's rule; said in the file (2c0dfbd22, a comment only). reader.focus red in a surface with its fault. Clippy passes.
+- 2026-12-25T23:26Z checked: Each new check was seen to fail with its fault put back, and the whole kit run is read
+- 2026-12-25T23:26Z Accepted at 2c0dfbd22 (73e666336 and one comment). The whole kit run 51858445194 read by me too: 0 FAIL on both processor types and on both macOS versions, none of main's 5,851 checks missing, 123 new. Every new check was seen red with its fault put back. What is left is the owner's look; T1553 and T1550 land with it.
+- 2026-12-25T23:26Z assigned: kit-coordinator
