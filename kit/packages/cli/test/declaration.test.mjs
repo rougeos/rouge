@@ -58,12 +58,23 @@ test("the declaration is read and checked", () => {
   assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
   assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
+  // Who locks the screen, asked for on that feed (T1516).
+  const locks = { hasWindow: false, readsShellFeed: true, locksScreen: true };
+  assert.equal(withApp(locks, readDeclaration).locksScreen, true);
+  assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...locks, locksScreen: "yes" }, readDeclaration), /locksScreen must/);
   // The launcher's panel, told on that feed what became of it (T972).
   const launcher = { id: "com.rougeos.Shell", hasWindow: false, readsShellFeed: true, launcherSurface: "launcher" };
   assert.equal(withApp(launcher, readDeclaration).launcherSurface, "launcher");
   assert.throws(() => withApp({ ...launcher, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...launcher, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the launcher", true]) assert.throws(() => withApp({ ...launcher, launcherSurface: name }, readDeclaration), /launcherSurface must/);
+  // The column's surface, shown as the compositor moves the desktop's edge (T1732).
+  const area = { ...launcher, launcherSurface: undefined, areaSurface: "column" };
+  assert.equal(withApp(area, readDeclaration).areaSurface, "column");
+  assert.throws(() => withApp({ ...area, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...area, id: undefined }, readDeclaration), /needs kit.id/);
+  assert.throws(() => withApp({ ...area, areaSurface: "the column" }, readDeclaration), /areaSurface must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
   assert.throws(() => withApp({ id: "Dock" }, readDeclaration), /not an application id/);
   assert.throws(() => withApp({ hasWindow: "no" }, readDeclaration), /hasWindow/);

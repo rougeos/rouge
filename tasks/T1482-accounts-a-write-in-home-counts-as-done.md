@@ -1,11 +1,11 @@
 ---
 id: T1482
 title: Accounts: a write in Home counts as done while it is only in memory; try direct I/O for the folder's loop device
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T13:49Z
+updated: 2026-12-26T19:01Z
 parent: T1474
 ---
 
@@ -107,3 +107,14 @@ Measured by Apps in T1471.
 - 2026-12-26T13:31Z unblocked
 - 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.
 - 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T14:42Z Committed on base/j1-disk as 65723053f, not pushed. Unit tests: 218 pass. Root folder tests: all pass but three when run together under load; two of those pass alone, the third (a sign-out gives back an emptied folder) passed twice and failed once in three runs alone, on a count of kernel log lines that other work on the build machine shares.
+- 2026-12-26T14:59Z The change is accepted and joined into local base/joint-1. Nothing further is ticked: the first item asks for both ways on our own image, and only the direct one was measured there (GB8); the other way was measured on a hosted runner.
+- 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T17:36Z On main. A write that is told as done is on the disk (GB8 in the full run). Left: the small-file reading on the test PC with this image.
+- 2026-12-26T19:00Z Small files on the test PC, on main's image, both ways: writing them is no slower with direct I/O, reading them cold by one stream is slower, by several streams nearly equal. Nothing in it speaks against the decision.
+- 2026-12-26T19:01Z done
+
+## Result
+
+A person's folder uses direct I/O; a write that is told as done is on the disk.
+The first item is met for the way we use (GB8 on the image). The other way was held to a slow disk on a hosted runner only; the decision does not hang on it.

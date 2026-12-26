@@ -29,6 +29,64 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. Settings can read and change what a person said an app may do: `answersService` in
+  `@rouge-kit/system`** (T1744; [README](../packages/system/README.md#calling-a-service-of-the-systems),
+  with the switch as an example). Today one thing, notifications. Read it in a controller.
+  - `read(app?)` gives the apps and a `revision`, or says that there is no service (`noService`, which is
+    never "not allowed") or that it was not read.
+  - `save(app, answers, { revision })` ends as `kept` (show what it gives, not what was pressed),
+    `refused` with a reason, or `notKnown`. `changed` is that something, of any app, changed since your
+    read: read again, show it, and let the person press again. Never save again by itself.
+  - Nothing tells of a change yet: read again when your window becomes active, and after each save.
+  - `@rouge-kit/system/testing` has `startFakeAnswers` for tests and `fakeAnswers` for a canvas entry.
+  - The system's service is not in the image yet: until it is, every read is `noService`.
+- **New. An app that keeps `appsService.list` hears when to read it again** (T1448, T1527). `list` and
+  `watch` both have `openMark`, a mark of the builds that are open now: when `watch` says another one than
+  your `list`'s, read `list` again. It is a `Given`: compare the values, never the objects. Compare the two at each
+  word of `watch` and when a `list` comes back, holding back only where your `list` had no mark, and never
+  let an older `list` replace a newer one. When `watch`'s is missing, keep what you have
+  ([os/docs/apps-service.md](../../os/docs/apps-service.md), "When an open app ends or starts").
+- **New. The clock opens the Control Center** (T1732), where the compositor can make room for it:
+  volume, brightness, the battery, Dark Mode and Accessibility. No app has anything to change.
+  `@rouge-kit/system` gains `brightness.display`, the built-in screen's light (`{ level }`, 0 to 1).
+- **New. Dark Mode, contrast, motion and the accent can be read and changed** (T1732): `appearance.settings`
+  of `@rouge-kit/system`, with `useSystemValue` and `useSystemWrite`, one key a write
+  (`{ colorScheme: "dark" }`; `undefined` is the default again). An app follows a change as before, by
+  itself: this is for a screen that shows or sets the choice, as Settings does. `noService` in a sandbox
+  and on a Mac.
+- **New. After a restart an app is told which windows to bring back** (T426, T1509; [app-structure.md](app-structure.md),
+  "Launches"): a fifth kind of `Launch`, `{ kind: "restore", windows }`, the app's first one. On our desktop only.
+  - **Act, in an app that keeps a row for each open window:** show for `restore` the rows that `windows` names, and
+    render no `<Window>` before the first launch. An `id` holds from a window's first render, so a window shown at
+    the start and then given a row's `id` is a new one to the desktop.
+  - **Act, if a handler of `onLaunch` takes everything that is not `open` for `activate`:** name `restore`.
+  - An app with one window that renders it from its start changes nothing.
+  - To use it: build the native module again.
+- **New. In another app's Open dialog the person can choose whether that app may save or only read** (T1718). A request
+  has `access` where there is a choice, and an answer says what the person left it at. Name `access` in `serves` once your
+  dialog draws it; until then nothing changes. For Files alone ([packages/apps/README.md](../packages/apps/README.md),
+  "Dialogs for other apps").
+- **New. `pinChoice` answers `notAllowed` for a folder that no app is given** (T1718): Home as a whole, a hidden folder
+  in it, and what is neither in Home nor on a disk that was put in. Say so in the dialog, which is still open.
+- **New. `presentedIn(windowId, { signal })` tells whether one window has shown a change** (T1713), as
+  `{ isShown }`. Use it in place of `notifyOnNextCommit` in an app of several windows, where that one is
+  answered by whichever draws first ([app-structure.md](app-structure.md), "Several windows").
+- **Act, an app of several windows. The `id` that `onLaunch` answers with means the window that has it at that
+  moment** (T1715). If that one closes before it could come forward, none does; until now another window that
+  had taken the `id` came forward for it. A handler that waits for something and finds its window gone returns
+  `false` ([app-structure.md](app-structure.md), "Launches").
+- **Note. In a table, a row's icon stands under the start of its column's heading** (T1671). It was 3 pt
+  further in, and the names now start 2 pt earlier, 42 pt from the table's edge instead of 44. Nothing to
+  change in an app, unless it places something of its own over the first column by numbers.
+- **Act, only where another process opens your app's database. `LiveDb.open` opens it for one process**
+  (T1694). On a full disk the first write ended the whole app; now it throws "database or disk is full" and
+  the app goes on. Another process is refused with "database is locked". What to change:
+  - A database that another process opens too: `LiveDb.open(path, { isShared: true })`.
+  - Nothing else in the app opens the file, not even to read or copy it. `VACUUM INTO` writes a copy.
+  - A check that reads it while the app runs copies the log and the database first.
+  - The rules and the reasons: [app-structure.md](app-structure.md), "The app's database".
+- **Note. A commit of another connection is no longer missed when a write of the app's own comes right after
+  it** (T1699). The queries that read it are run again with that write.
 - **Note. A field that takes the place of the focused control gets the focus it asks for** (T1629).
   `shouldAutoFocus` now counts a control that the same change removes as no focus at all, so a panel
   that turns into another one needs no `native.focus` in an effect. A control that stays keeps the
@@ -48,6 +106,57 @@ Each entry says what changed, and one of:
   website). Naming the package's folder to `kit-canvas`, `snapshot` or `list` shows them, and a task's focused
   preview finds them by title.
 
+- **New. `ProgressBar`** (T804): `<ProgressBar label={t`Copying 3 items`} value={share} />`, with `share` from 0 to
+  1, or `undefined` while the total is not known. The fill moves evenly from each share to the next by itself, so
+  give it the measured share each time you have one, once a second is enough; do not animate or smooth it in the app.
+- **New. The role `progressbar`** (T804): for an element of your own that shows how far something is, with its
+  `range`. Without a range assistive technology is told that the share is not known. `ProgressBar` has it.
+- **New. `linear` on a slide loop** (T804): `loop: { k: "slide", p, to, linear: true }` in a `style` sweeps at one
+  speed; without it the sweep eases in and out, as before.
+- **New. Show in Files** (T1041; [@rouge-kit/apps](../packages/apps/README.md#show-in-files)):
+  `showInFiles` asks Files to show one measured item and says whether it did; `serveShowRequests` is Files' side,
+  with `turn.comeForward(id?)`, which returns `false` once nobody waits for the answer.
+  - **For Files:** the visit, as the README has it. Until then an asker hears `noAnswer`.
+  - **For Settings:** take both identities before and after the size, and offer the button only with both.
+- **Note. Control-Command-Q locks the screen on our desktop** (T1516; Ctrl+Super+Q), so no app is sent it, nor any
+  key that is typed at the lock.
+- **Note. On our desktop an app gets what is copied only right after a press in it** (the owner; T781). A
+  field's Paste is as before: by the keys, from the menu bar and from a context menu. An app that reads what
+  is copied at another time (at its start, as it comes to the front, on a timer) gets it empty, with no
+  error. So read it where a key press or a click is handled. The rule is in the compositor's
+  [README](../../desktop/compositor/README.md), "Security notes".
+- **New. The standard entrance and exit have names, without a blur and with one** (T1596;
+  [motion.md](motion.md), "The standard entrance and exit"). Use them for anything of yours that
+  appears or leaves:
+
+  ```tsx
+  const Popover = tiwi.view`
+    enter-standard
+    exit-standard
+  `;
+
+  const Notice = tiwi.view`
+    enter-standard-blur
+    exit-standard-blur
+  `;
+  ```
+
+  In over 0.25 s from 96% of the size, out over 0.2 s; the blur is by the element's size. The same
+  classes work in `tiwi!`. The movement is the one of `enter-scale exit-scale`, which stay. The
+  library's popover and menus, and the desktop's notices, take the names; nothing moves differently.
+  - Both ways take the same one: with one of the two on `-blur`, both blur.
+  - On an element with a spring of its own (`motion-resize`) they play on that spring. Put the spring
+    on the box around it.
+- **Note. An entrance or an exit put together by hand fails the checks** (T1596), as a curve of its
+  own does: any `enter-*`, `exit-*` or `blur-fade` in an app's style that is not one of the names
+  above. No app has one today. A design that needs one is listed with its reason in
+  `packages/components/test/motion-one-offs.test.mjs`.
+- **New. `Dialog` has a second choice** (T1664): `alternate={{ label, isDisabled, onPress }}`, the type
+  `DialogAlternate`. It stands at the left end of the buttons, or on a line of its own above Cancel and the
+  default when the row is too narrow. Keep its label short, about what fits on one line in German: a longer one
+  is cut. Pass `undefined` where there is no such choice. For two answers to one
+  question ("Open Once" and "Always Open") in place of a checkbox; there is no fourth button. A dialog
+  without it looks and behaves as before.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that

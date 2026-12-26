@@ -95,8 +95,8 @@ OTHER_KINDS = ((r"dm-\d+", "a device-mapper device"), (r"md\d+|md_.+", "a softwa
 # Every program the run calls, found once in SAFE_PATH and called by that
 # absolute path.
 SAFE_PATH = "/usr/bin:/usr/sbin"
-TOOLS = ("blkid", "bootc", "btrfs", "lsblk", "mkfs.btrfs", "mkfs.vfat", "mount", "sfdisk", "skopeo", "sync",
-         "udevadm", "umount", "wipefs")
+TOOLS = ("blkid", "bootc", "btrfs", "lsblk", "mkfs.btrfs", "mkfs.vfat", "mount", "rouge-metadata-room", "sfdisk",
+         "skopeo", "sync", "udevadm", "umount", "wipefs")
 TOOL = {}
 
 
@@ -548,6 +548,20 @@ def sh(name, *args, check=True, inp=None, binary=False, tmp=None, proxy=None):
             e = err.decode("utf-8", "replace") if binary else (err or out)
             raise Refuse(f"{name} {' '.join(args[:2])} failed: {e.strip()[-400:]}")
     return Ran(p.returncode, out, err)
+
+
+def make_metadata_room(top):
+    """Room for the new partition's metadata (spec 26 section 10), so that no
+    first start waits for it. If it is not all made here, the installation
+    goes on and says it."""
+    # The staging subvolume just deleted holds its space until btrfs has
+    # cleaned it.
+    sh("btrfs", "subvolume", "sync", top, check=False)
+    r = sh("rouge-metadata-room", top, check=False)
+    if r.returncode:
+        say(f"the metadata's room was not made here, a start tries again: {(r.stderr or r.stdout).strip()[-300:]}")
+    else:
+        say(r.stdout.strip()[-300:])
 
 
 def read(path):
@@ -1035,6 +1049,8 @@ class Install:
             sh("umount", "--recursive", m)
             self.mounts.remove(m)
         sh("btrfs", "-q", "subvolume", "delete", st)
+        self.phase = "installed; the metadata's room being made"
+        make_metadata_room(top)
         if self.keys:
             self.phase = "installed; the SSH keys being written"
             self.same()

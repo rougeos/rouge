@@ -139,6 +139,9 @@ pub enum Op {
     /// Ask where what has the keyboard's focus inside a node is, in the frame now on screen,
     /// answered by [`Event::FocusPlace`] with the same `ask`.
     FocusPlace { id: NodeId, ask: u64 },
+    /// Ask to be told once the window of this node shows a frame that holds this batch, by
+    /// [`Event::PresentedIn`] with the same `ask`. No other window's frame answers it.
+    PresentedIn { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -456,6 +459,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -502,6 +506,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
+            Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
@@ -694,6 +699,10 @@ pub enum Event {
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },
+    /// The answer to [`Op::PresentedIn`] `ask`: whether that window has the batch on the screen. Not
+    /// `shown`: it went before it had.
+    #[serde(rename = "presentedin")]
+    PresentedIn { ask: u64, shown: bool },
     #[serde(rename = "error")]
     Error { message: String },
     /// Asks the app to call `pong(seq)` as soon as it reaches this event: every event sent

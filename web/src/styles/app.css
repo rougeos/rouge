@@ -415,4 +415,31 @@
     border: 0;
     border-block-start: 1px solid var(--color-line-0);
   }
+
+  /* ProductShot light/dark switching without JS hydration mismatch or paint flash. */
+  [data-shot-variant="light"] {
+    display: block;
+  }
+
+  [data-shot-variant="dark"] {
+    display: none;
+  }
+
+  :root[data-appearance="dark"] [data-shot-variant="light"] {
+    display: none;
+  }
+
+  :root[data-appearance="dark"] [data-shot-variant="dark"] {
+    display: block;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-appearance="light"]) [data-shot-variant="light"] {
+      display: none;
+    }
+
+    :root:not([data-appearance="light"]) [data-shot-variant="dark"] {
+      display: block;
+    }
+  }
 }

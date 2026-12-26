@@ -1,11 +1,11 @@
 ---
 id: T284
 title: Text: one focus ring around a link that wraps, instead of one per line
-status: in-progress
+status: done
 owner: t154-logical-borders
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T12:27Z
+updated: 2026-12-26T14:14Z
 preview: page Before and after
 ---
 
@@ -38,9 +38,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] An inline run that wraps (a link over two or more lines) shows one focus ring around the union of its line boxes, rounded at its outer corners, instead of one ring per line
-- [ ] Checks from the pixels at scale 1 and 2, and the canvas entry 'inline runs' under Components / Text showing it
-- [ ] Shown to the owner in the canvas
+- [x] An inline run that wraps (a link over two or more lines) shows one focus ring around the union of its line boxes, rounded at its outer corners, instead of one ring per line
+- [x] Checks from the pixels at scale 1 and 2, and the canvas entry 'inline runs' under Components / Text showing it
+- [x] Shown to the owner in the canvas
 
 ## Log
 
@@ -70,3 +70,12 @@ Lean: 1
   - inline-text.mjs: one outline where the lines meet, and no square outer corner.
   - Without the change the first fails; with the earlier square-cornered patch the second fails; with the patch both pass, at scale 1 and 2, light and dark.
   - Hosted job gh-51945973141 passed (a trial, not a check). The kit run waits for a pin that carries the patch.
+- 2026-12-26T14:14Z checked: An inline run that wraps (a link over two or more lines) shows one focus ring around the union of its line boxes, rounded at its outer corners, instead of one ring per line
+- 2026-12-26T14:14Z checked: Checks from the pixels at scale 1 and 2, and the canvas entry 'inline runs' under Components / Text showing it
+- 2026-12-26T14:14Z checked: Shown to the owner in the canvas
+- 2026-12-26T14:14Z done
+
+## Result
+
+On main in 49a01ff0a: a link over several lines has one ring around it, the owner's second option; the whole runs 51953988217 (kit) and 51949990269 (desktop) read job by job.
+- Where two lines do not overlap sideways, each keeps its own ring.

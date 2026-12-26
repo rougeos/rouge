@@ -46,6 +46,22 @@ Within a value, a field the service does not know is `undefined`, never 0.
 
 ## The sources
 
+### `appearance.settings`
+
+What the person has set for how the system looks and moves, read and written
+([the file and its rules](../../system/README.md#appearance)):
+
+| Field | |
+| --- | --- |
+| `colorScheme` | `dark` or `light`; `undefined` is no preference |
+| `accentColor` | `#rrggbb` |
+| `contrast` | `high` or `normal` |
+| `isMotionReduced` | |
+
+A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+An app needs none of this to look right: the settings portal tells it. It is `noService` where there
+is no helper: in a sandbox, and on a Mac.
+
 ### `power.battery`
 
 The machine's battery, as the power service sums it up (`Battery`):
@@ -530,6 +546,31 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
+`answersService` is what the person said each app may do (today, notifications), for Settings. Its
+switch, in a controller: read, save with the revision that was read, and read again for every end
+but `kept`.
+
+```ts
+const readAgain = async () => {
+  const read = await answersService.read(app);
+  if (read.kind === "read") setAnswers(read);
+  setIsUnavailable(read.kind !== "read");
+};
+
+const allow = async (isOn: boolean) => {
+  if (answers === undefined) return;
+  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
+  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
+  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
+  // have been kept. Neither is saved again by itself.
+  await readAgain();
+};
+```
+
+Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
+save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
+a no.
+
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,
@@ -543,6 +584,8 @@ that tells, its reader, the method that changes, and when a change is shown.
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
+`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
+and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
 ## Setting a value
 
@@ -677,7 +720,7 @@ export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): 
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
-one process per family (`power`, `sound`, `player`, `apps`, `units`), started at the family's first watch and ended after
+one process per family (`appearance`, `power`, `sound`, `player`, `apps`, `units`, `storage`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
@@ -710,6 +753,6 @@ stripping, which checks no type), then the helper's processes as the package run
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
-count; then the calls to a service, against the package's fake one, and the apps service's readers
-against its interface file. The helper with an app's side
+count; then the calls to a service, against the package's fake one, the apps service's readers
+against its interface file, and the answers service, with its stand-in, against its own. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

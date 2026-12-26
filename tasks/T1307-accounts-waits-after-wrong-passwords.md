@@ -1,11 +1,12 @@
 ---
 id: T1307
 title: Accounts: waits after wrong passwords
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:46Z
+updated: 2026-12-26T19:21Z
+blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1276
 ---
 
@@ -39,3 +40,21 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
 - 2026-12-26T12:46Z checked: The owner has chosen the numbers
 - 2026-12-26T12:46Z One count instead of two, on the desktop's proposal: the owner was told "Restarting gives no new tries", and with two counts a restart would give three.
   - The recovery key is tried also during a wait, on its proposal. Both outside readers look at that part.
+- 2026-12-26T15:27Z OS coordinator: one measurement more for this piece: how long the lock screen waits for its connection while another program connects to the same socket again and again.
+- 2026-12-26T15:36Z started
+- 2026-12-26T15:36Z Started on a work branch: the count, its waits and unit tests first, then the image tests and the measurement.
+- 2026-12-26T15:36Z assigned: t1317-leader
+- 2026-12-26T15:47Z The count, its waits and their unit tests are written. Image tests for the lock screen and the sign-in screen are running in a local VM.
+- 2026-12-26T16:06Z Committed on the work branch base/wrong-tries, not pushed.
+  - Unit tests (count, check, sign-in, account modules) pass; the lock screen's image checks and the sign-in screen's phases pass in a local VM.
+  - Waiting for the coordinator's readings.
+- 2026-12-26T16:06Z blocked: Built and tested on the work branch; waiting for the OS coordinator's answers to the proposals and for the two outside readings.
+- 2026-12-26T16:08Z unblocked
+- 2026-12-26T16:08Z Read and accepted by the coordinator; a few follow-ups asked for, started.
+- 2026-12-26T16:18Z Both outside readings are in; working through the coordinator's list.
+- 2026-12-26T16:44Z The coordinator's list is in, in two further commits on the work branch, not pushed.
+  - The whole cargo test passes (root-only tests stay ignored); the lock screen's checks, WT1 to WT3 and the sign-in screen's phases pass in a local VM, one flood check only when the Mac is less loaded.
+- 2026-12-26T16:44Z blocked: The follow-ups are committed; waiting for the OS coordinator to read them.
+- 2026-12-26T16:45Z Both commits (cd349bc5d, 962cad65b) are read and accepted by the OS coordinator. Next: the third joint branch, with its checks run in an image for the first time.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.

@@ -86,6 +86,8 @@ pub enum Effect {
     FocusFirst(NodeId, u64),
     /// Answer the ask with the place of what has the focus inside this node.
     FocusPlace(NodeId, u64),
+    /// Answer the ask once the window that draws this node has shown it as it is now.
+    PresentedIn(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -568,6 +570,10 @@ impl Tree {
                 self.ask(id, Effect::FocusPlace(id, ask));
                 Ok(false)
             }
+            Op::PresentedIn { id, ask } => {
+                self.ask(id, Effect::PresentedIn(id, ask));
+                Ok(false)
+            }
             Op::SetValue { name, value } => {
                 self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
@@ -643,7 +649,7 @@ impl Tree {
                         self.effects.push((about, effect));
                         continue;
                     }
-                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..)) => Place::Program,
+                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..) | Effect::PresentedIn(..)) => Place::Program,
                     None => continue,
                 },
             };

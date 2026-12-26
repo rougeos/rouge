@@ -1,11 +1,11 @@
 ---
 id: T1654
 title: kit-canvas: allow a package to opt out of default sidebar discovery
-status: queued
-owner: unassigned
+status: done
+owner: t1651-web-preview
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:07Z
+updated: 2026-12-26T14:14Z
 parent: T1653
 ---
 
@@ -19,6 +19,21 @@ Needed by T1653 so the website's reproducible screenshot entries can live in a w
 
 ## Done when
 
-- [ ] Package.json "kit" block supports opting a package out of default kit-canvas sidebar discovery
-- [ ] Pointing kit-canvas or kit-canvas snapshot directly at that package still discovers and renders its entries
-- [ ] Documented and verified on main
+- [x] Package.json "kit" block supports opting a package out of default kit-canvas sidebar discovery
+- [x] Pointing kit-canvas or kit-canvas snapshot directly at that package still discovers and renders its entries
+- [x] Documented and verified on main
+
+## Log
+
+- 2026-12-26T13:09Z assigned: t1651-web-preview
+- 2026-12-26T13:10Z started
+- 2026-12-26T13:12Z Pushed c8dc61a6b on kit/t1654-canvas-opt-out.
+  - canvas 24, cli 89, react 188 node tests pass; tsc -p kit passes; 7 faults each turned a test red.
+- 2026-12-26T13:12Z checked: Package.json "kit" block supports opting a package out of default kit-canvas sidebar discovery
+- 2026-12-26T13:12Z checked: Pointing kit-canvas or kit-canvas snapshot directly at that package still discovers and renders its entries
+- 2026-12-26T14:14Z checked: Documented and verified on main
+- 2026-12-26T14:14Z done
+
+## Result
+
+On main in 49a01ff0a: a package can keep its entries out of the canvas's own list, for the website's screenshots; the whole runs 51953988217 (kit) and 51949990269 (desktop) read job by job.

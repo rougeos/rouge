@@ -13,8 +13,11 @@ many windows are saved, and nothing is written but REPORT. It starts no app.
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import sys
+import tempfile
+import time
 
 HOME = os.path.expanduser("~")
 MARKER = f"{HOME}/user/SharedHomeMarker.txt"
@@ -34,18 +37,32 @@ def need(holds, why):
 
 
 def windows(app):
-    """Its saved windows: [fingerprint of the key, fingerprint of the row]."""
+    """Its saved windows: [fingerprint of the key, fingerprint of the row].
+
+    Read from a copy: a running app keeps its database for itself (T1694).
+    The log is copied first, so that what goes from it into the database
+    meanwhile is in one of the two; a copy that caught the app in the middle
+    of a write is made again."""
     path = database(app)
     if not os.path.exists(path):
         return []
     need(os.path.realpath(path) == os.path.realpath(HOME) + path[len(HOME):], "a link leads to an app's data")
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)
-    try:
-        need(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "a database is damaged")
-        return sorted([hashlib.sha256(str(key).encode()).hexdigest(), hashlib.sha256(repr(row).encode()).hexdigest()]
-                      for key, *row in db.execute("SELECT window_key, * FROM open_windows"))
-    finally:
-        db.close()
+    for left in reversed(range(5)):
+        with tempfile.TemporaryDirectory() as into:
+            if os.path.exists(f"{path}-wal"):
+                shutil.copy(f"{path}-wal", into)
+            db = sqlite3.connect(shutil.copy(path, into))
+            try:
+                if db.execute("PRAGMA integrity_check").fetchone()[0] == "ok":
+                    return sorted([hashlib.sha256(str(key).encode()).hexdigest(), hashlib.sha256(repr(row).encode()).hexdigest()]
+                                  for key, *row in db.execute("SELECT window_key, * FROM open_windows"))
+            except sqlite3.Error:
+                if not left:
+                    raise
+            finally:
+                db.close()
+        time.sleep(1)
+    need(False, "a database is damaged")
 
 
 def main(step, report):

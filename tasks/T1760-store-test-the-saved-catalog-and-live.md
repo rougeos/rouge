@@ -1,0 +1,46 @@
+---
+id: T1760
+title: Store — Test saved search and live inventory with the new Kit reader
+status: in-progress
+owner: Store index agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T20:03Z
+blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
+parent: T1728
+---
+
+## Goal
+
+Bring T1727 and T1728 onto the landed Store code from T1652. Test against the Kit reader in the second joint OS build for T1707 before the branch lands. Use a private copy and preserve the earlier controls.
+
+Prove that a saved listing from a retired source cannot still be used. Keep the catalog parser and T508 design separate.
+
+## Done when
+
+- [x] Produce a reviewable Store-only change against main and check the matching public reader. Cover the late source and open-build observations together.
+- [x] Compare old and new behavior using repeatable tests. Record the exact inputs, any remaining Linux checks and what must still be true before landing.
+
+## Log
+
+- 2026-12-26T19:24Z reworded the title; it was: Store — Test the saved catalog and live inventory together with the release candidate reader
+- 2026-12-26T19:25Z started
+- 2026-12-26T19:26Z Checked the landed Store tree against 4995895dc. T1652 already includes the Watch fixture correction that had to be added separately in the first trial.
+  - In 566507e5a the Kit packages differ from this checkout only in the public Apps reader, the example and its tests. Using all three from the same revision with its interface and recorded answers.
+- 2026-12-26T19:27Z The Kit reader passed all 21 checks. The landed Store passed 151 of 152, with the old Watch expectation missing sourcesMark. This same failure remained after combining the two patches, alongside four expected failures when testing without the T1728 implementation.
+  - Using exactly the one-line Store snapshot expectation from the OS branch. The older branch’s appAccess tests must not replace the 212 lines of landed T1652 coverage.
+- 2026-12-26T19:28Z Reviewing the earlier reader against the T1707 service. If one source can no longer be read, an established Watch can lose its aggregate mark. Check that the reader asks for a fresh List once and keeps only independently identified sources, including after a reconnect.
+  - Kit has room after the thirty-first build and T1707 land. Test the two upstream changes together privately first.
+- 2026-12-26T19:30Z After taking the upstream Store assertion, 152 original and 155 with the saved index passed. Adding the four watch checks without T1728 gave exactly four failures. The combined patches passed 159. The same 159 passed in a private three-file simulation with Kit ca50fe0a4 and serviceRead.ts.
+  - A new control exposed a further problem in both combinations. When the source mark went from known to missing with the service still connected, no local List checked which sources were still valid. A disconnect and reconnect did refresh. Testing a bounded fix that also covers a late initial List.
+- 2026-12-26T19:32Z A loss of the aggregate source mark now prompts one local List, including when the first reply was delayed. An unanswered first Watch, repeated missing values and actual disconnect remain distinct.
+  - With both Kit readers, two of the three added controls failed without the fix. With it, each passed 162 Store cases, 21 public reader cases, strict types and all eight Store controller checks. The independent source survived, and the retired icon released once.
+  - The earlier note on appAccess line count meant the T1652 coverage as a whole. The candidate preserves every original line of the landed test and appends the new cases.
+- 2026-12-26T19:33Z checked: Produce a reviewable Store-only change against main and check the matching public reader. Cover the late source and open-build observations together.
+- 2026-12-26T19:33Z The two mounted readers agreed with the matcher on 395 saved catalog pages across two languages. For each language, 48 changed searches ran 48 queries. Another 32 unchanged renders ran none.
+  - Private patch and replay under build/t1760. The three upstream files combined cleanly in the simulation, including the shared decoder. The real merge and both Linux checks still belong to Kit and OS. T1761 covers the installed service.
+- 2026-12-26T19:33Z checked: Compare old and new behavior using repeatable tests. Record the exact inputs, any remaining Linux checks and what must still be true before landing.
+- 2026-12-26T19:36Z Coordinator reproduced both failures without the correction. The first List finished after the source mark was lost, and an open page could still accept a selection. The correction passed all 162 Store tests and 21 reader tests in each combination, plus strict types and eight controller checks.
+  - Kit has offered the next shared build once T1707 and build 31 are on main. Only the root dependency lock changes outside the Store. The upstream snapshot assertion stays with T1707.
+- 2026-12-26T19:36Z blocked: Awaiting OS T1707 and Kit build 31 on main. Recheck the combined patch there and send Kit one branch for the next build.
+- 2026-12-26T20:03Z Compared the latest joint OS (c843411a5) and Kit (55a059862) branches against the local trial inputs. Neither changed the Store or its Kit reader. The desktop and image checks remain in progress. T1766 must also verify catalog origin before a new import supplies visible results.

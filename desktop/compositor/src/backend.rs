@@ -15,7 +15,7 @@ use smithay::{
             Bind, ImportDma, Offscreen, Renderer,
             damage::OutputDamageTracker,
             element::Id,
-            gles::{GlesRenderbuffer, GlesRenderer},
+            gles::{Capability, GlesError, GlesRenderbuffer, GlesRenderer},
             pixman::PixmanRenderer,
         },
     },
@@ -56,6 +56,19 @@ pub enum Backend {
 }
 
 impl Backend {
+    /// Whether Shift was held as the input devices were opened.
+    pub fn is_shift_down(&self) -> bool {
+        matches!(self, Backend::Udev(u) if u.is_shift_down.get())
+    }
+
+    /// Whether they are open, with the screen ours: always, with none.
+    pub fn has_input(&self) -> bool {
+        match self {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.has_input(),
+        }
+    }
+
     /// Each screen's blur and shrunk picture.
     fn each_shrink(&mut self, mut f: impl FnMut(&mut ShrinkCache)) {
         match self {
@@ -574,8 +587,22 @@ fn gles_gfx() -> Result<HeadlessGfx, String> {
         None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
     };
     let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
-    let renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
+    let renderer = gles_renderer(context).map_err(|e| format!("GLES: {e}"))?;
     Ok(HeadlessGfx::Gles { renderer, node })
+}
+
+/// The OpenGL ES renderer of both backends: without the library's fences and waits, each of which is
+/// a hand-over of work to the card (T1729; README, "Drawing without the library's fences").
+/// Our one context orders its own work; a second one that shares its pictures would not be ordered
+/// after it, so before there is one the fences must come back (`Capability::Fencing`).
+pub fn gles_renderer(context: EGLContext) -> Result<GlesRenderer, GlesError> {
+    assert!(!context.is_shared(), "the EGL context is shared: the renderer draws without fences, which shared contexts need");
+    // SAFETY: the context is current on no other thread: it was made by the caller and moves into the renderer.
+    unsafe {
+        let capabilities = GlesRenderer::supported_capabilities(&context)?;
+        // (With no OpenGL ES 3 there is none to take out.)
+        GlesRenderer::with_capabilities(context, capabilities.into_iter().filter(|c| !matches!(c, Capability::Fencing)))
+    }
 }
 
 fn pixman_gfx() -> Result<HeadlessGfx, String> {
@@ -663,6 +690,9 @@ impl Comp {
         }
         let now = smithay::backend::input::InputTime::now();
         self.end_under_way(screen, "the screen is gone", now);
+        if screen == self.main_screen() {
+            self.edge_back(crate::edge::Why::Screen);
+        }
         self.leaving.screen_goes(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
@@ -758,7 +788,7 @@ impl Comp {
 
     /// The last screen goes: nothing moves. Nothing is drawn, a locked screen counts as covered,
     /// and clients still hear, at the pace of a window nobody sees, that they may draw.
-    fn darken_screen(&mut self, screen: ScreenId) {
+    pub fn darken_screen(&mut self, screen: ScreenId) {
         let s = &mut self.screens[screen];
         (s.is_dark, s.dirty) = (true, false);
         if let Some(token) = s.overdue_timer.take() {
@@ -1216,5 +1246,17 @@ mod tests {
         let mode = Mode { size: (1920, 1080).into(), refresh: 60_000 };
         let said = new_output("DP-1".into(), panel, mode, 1.0, (1.0, String::new()), &screen).physical_properties();
         assert_eq!([said.make, said.model, said.serial_number], ["ABC", "Screen", "Unknown"]);
+    }
+
+    /// The cause of the count, which the ordinary build cannot take itself (test/calls/ does).
+    #[test]
+    fn the_renderer_makes_no_fences() {
+        let Ok(HeadlessGfx::Gles { renderer, .. }) = gles_gfx() else { panic!("no OpenGL ES here (Mesa's software renderer is enough)") };
+        assert!(!renderer.capabilities().contains(&Capability::Fencing), "the renderer makes fences");
+        assert!(!renderer.egl_context().is_shared(), "the context is shared: without fences nothing orders the two");
+        // Both backends make theirs by `gles_renderer`, not by the library's own way.
+        for source in [include_str!("backend.rs"), include_str!("udev.rs")] {
+            assert!(!source.contains(concat!("GlesRenderer::", "new(")), "a renderer made with every capability");
+        }
     }
 }

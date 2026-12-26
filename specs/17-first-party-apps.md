@@ -19,7 +19,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 | Word processor | Create and edit formatted documents. | [D537](../decisions/D537-productivity-suite.md). DOCX is a candidate (Q536). |
 | Spreadsheet editor | Create and edit workbooks. | [D537](../decisions/D537-productivity-suite.md). XLSX is a candidate (Q536). |
 | Presentation app | Create, edit and present slide decks. | [D537](../decisions/D537-productivity-suite.md). PPTX is a candidate (Q536). |
-| Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
+| [Video player](#video-player) | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
 | Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. [Quit and Force Quit](#task-manager) apply to a group or a single launch. Broader visibility remains open (Q503). The existing Tasks app is the project board. |
 | Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
@@ -51,6 +51,14 @@ Across the apps:
 **Open in [Q536](open-questions.md) (T1636).** The owner suggested DOCX for documents, XLSX for workbooks and PPTX for presentations. Compare using each format directly with importing and exporting it. A file that looks right on opening can still lose content when saved.
 
 Try a small edit, save, then reopen the result in both the new editor and the originating application. Check whether pagination and tables survive in a document, formulas across sheets still calculate, and slide layouts and speaker notes remain intact. Include an edit away from an unsupported feature to see whether it survives untouched.
+
+## Video player
+
+**Decided (D92, T504).** Start with local files. Opening, playing and seeking a local video should work without a server or account.
+
+**Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
+
+Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
 ## First setup
 
@@ -108,7 +116,15 @@ T989 measured the first 24 results after parsing and matching each of two public
 
 T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
-**Open in Q527 (T1003).** Flatpak already fetches the catalogs. Its search can combine sources and omits full descriptions and artwork. Compare the system AppStream library with adapting the existing system reader to fill the index before deciding whether to package another program. T1000 compared two builds of the same prototype. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+T1721 compared the streaming trial with AppStream 1.1.3 on a published x86_64 Flathub catalog. The Store found 3,429 listings in common with identical names, publishers, categories and cached icon references. Streaming also offered an untyped PyQt BaseApp as an app. Differences in language fallback changed search results for Canadian French and US English.
+
+Each trial measured six reads on arm64 Linux after warm-up. Across the two trials, the median peak memory of the reader alone was 2.5–3.3 MiB for streaming and about 433 MiB for AppStream. Median read times were 331–396 ms and 763–801 ms respectively. These measurements exclude the Store, matching and SQLite. They do not measure the image’s pinned library.
+
+T1723 repeated the comparison on arm64 Linux with the SDK’s minimal AppStream 1.1.6 build. A small adapter gave the library the original catalog header and up to 32 complete components at once. The batches and the whole read produced identical listings in both languages, including 3,430 exact build matches, 3,429 search results and 6,854 cached icon references. A canceled import, malformed XML and an oversized entry each left the previous SQLite generation intact.
+
+Across three sets of four timed reads after warm-up, batching reduced the reader’s median peak memory from 431–433 MiB to 24–25 MiB. Reading took 31–60% longer. These figures exclude the Store and SQLite. The trial used the library in a Linux build environment. The installed Store’s access to it still needs checking.
+
+**Open in Q527 (T1003).** Flatpak already fetches the catalogs. Its search can combine sources and omits full descriptions and artwork. The proposal is a small native helper shipped with the Store that uses AppStream in batches. The alternatives are maintaining our own parser or relying on Flatpak’s search with fewer details. T1000 compared two builds of the same prototype. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
 
 If we ship a worker with the Store, it must exit with the app. A separate native helper would need packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits.
 

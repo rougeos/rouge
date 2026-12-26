@@ -723,14 +723,17 @@ const Cell = tiwi.view`
   px-2
 `;
 
-// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+// The icon's 16 pt box before the first cell's text. It begins where a cell's text does, and so
+// under the start of its heading, and not centered in 22 pt as the list's and the sidebar's, which
+// have no heading (owner, T1133: "in the Name column, it doesn't really look aligned with the
+// icons"; T1671). A picture is fitted in the same box.
 const CellIcon = tiwi.view`
-  w-[22px]
+  w-4
   h-full
   shrink-0
   items-center
   justify-center
-  me-1
+  me-2
 
   ${{
     ink: {
