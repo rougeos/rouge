@@ -85,6 +85,7 @@ use crate::{
     activation::Stroke,
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
+    password::Did,
     screens::{ScreenId, ScreenState, Screens},
 };
 
@@ -429,6 +430,9 @@ pub struct Comp {
     /// Whether the screen is locked, and its cover (lock.rs). Open until
     /// main.rs sets the start that was asked.
     pub lock: crate::lock::Lock,
+    /// What is typed at it, and the service that checks that (T1516).
+    pub password: crate::password::Password,
+    pub check: crate::check::Checks,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The passes that are due are to be drawn (render.rs, `draw_due`).
@@ -628,6 +632,8 @@ impl Comp {
             tint: Default::default(),
             leaving,
             lock: crate::lock::Lock::new(crate::lock::Start::Open, None),
+            password: Default::default(),
+            check: Default::default(),
             frame_draws: Default::default(),
             due_queued: false,
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
@@ -1619,7 +1625,7 @@ impl Comp {
     /// the launcher (launcher.rs). Caps Lock goes to the client as any key;
     /// its state after the key goes on the feed. While the screen is locked
     /// (lock.rs) the VT keys and the system keys do as ever, and every other
-    /// key is kept.
+    /// key is kept: it types the password. The key that locks is kept too.
     pub fn key_input(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -1647,6 +1653,9 @@ impl Comp {
         // progress (drag.rs) and is nobody else's.
         let mut ends_drag = false;
         let is_locked = self.lock.is_shut();
+        // The key that locks; and what a key did to the password.
+        let mut is_lock = false;
+        let mut typed = Did::Nothing;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1670,6 +1679,16 @@ impl Comp {
             {
                 KeyFate::System(key)
             } else if is_locked {
+                let one = [keysym.modified_sym()];
+                let xkb = keysym.xkb().lock().unwrap();
+                // Several at once, on some layouts. Read in place: a copy of them
+                // would stay behind in memory.
+                // SAFETY: the state is not kept.
+                let all = unsafe { xkb.state() }.key_get_syms(code);
+                typed = data.lock_key(if all.len() > 1 { all } else { &one }, held);
+                KeyFate::Locked
+            } else if crate::lock::is_key(keysym.raw_latin_sym_or_raw_current_sym(), held) {
+                is_lock = true;
                 KeyFate::Locked
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -1755,9 +1774,14 @@ impl Comp {
         if ends_drag {
             self.drag_escape();
         }
-        // Last: it may move the keyboard, which the next key then follows.
+        self.lock_typed(typed);
+        // Last: they may move the keyboard, which the next key then follows.
         if is_launcher {
             self.launcher_key(time);
+        }
+        if is_lock {
+            // (Refused, it says so in the log.)
+            let _ = self.lock_order("the key");
         }
         kept
     }
@@ -2346,7 +2370,8 @@ impl Comp {
 
 /// Where a key's press went (T555): forwarded to the focused client, kept as
 /// a VT switch, as a system key for the shell or as the launcher's, dropped while an app
-/// opens (opening.rs), or while the screen is locked (lock.rs). Written at every press of the code, over what was there, and taken at its release, so that a
+/// opens (opening.rs), or the lock's: the key that locks, and any while it is
+/// locked (lock.rs). Written at every press of the code, over what was there, and taken at its release, so that a
 /// press and its release go the same way whatever changed between them (the
 /// shell piece's state, a keyboard unplugged, a release that never came).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
