@@ -283,7 +283,10 @@ def came_back(person):
     person.open_apps([D, C, B, A])
     first, second, third, fourth = expected = person.stacked()
     person.sign_out()
-    person.behaves(first, "hold 2")
+    # The first is slow to show, and so are the two after it: the fourth is started after the press
+    # below, however long the bar takes to be there.
+    for app in (first, second, third):
+        person.behaves(app, "hold 2")
     d = person.sign_in(apps)
     wait_for(lambda: person.seen("began"), 30, 0.02)
     # A press on the bar while the first app is coming: what is started after it takes no token of it.
@@ -298,7 +301,7 @@ def came_back(person):
           len(expected) == 4 and order[:1] == [first] and set(order[1:3]) == {second, third} and order[3:] == [fourth],
           {"started": order, "expected": expected})
     after = [e["app"] for e in began if e["at"] > pressed]
-    check("again.no-token-of-a-press", is_drawn and len(after) >= 2 and not any(e["token"] for e in began),
+    check("again.no-token-of-a-press", is_drawn and fourth in after and not any(e["token"] for e in began),
           {"started after the press": after, "tokens": {e["app"]: e["token"] for e in began}})
 
     # The person quits one, seconds after the sign-in: it did not break, and is not offered.
@@ -400,7 +403,7 @@ def main():
             check(f"again.{name}-ran", False, {"error": repr(e)[:1500], "log": person.d.text()[-3000:] if person.d else None})
         finally:
             person.over()
-    return failures()
+    return len(failures)
 
 
 if __name__ == "__main__":
