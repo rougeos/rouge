@@ -93,8 +93,9 @@ class Notices:
         while (said := p.stdout.readline().strip()) != answer:
             assert said, f"the stand-in {name} ended"
 
-    def power(self, **battery):
-        self.tell("power", {"battery": battery}, "fake-power: set")
+    def power(self, **display):
+        """What the power service says of the machine as a whole (UPower's display device)."""
+        self.tell("power", {"display": display}, "fake-power: set")
 
     def put(self, folder, what):
         path = os.path.join(self.stand, folder, f"{os.getuid()}.json")
@@ -156,7 +157,9 @@ class Notices:
         return bool(wait_for(lambda: self.d.node("control-center") is None, 5, 0.05)) and not time.sleep(0.6)
 
     def focused_id(self):
-        return next((n.get("id") for n in walk(self.d.tree()) if "focused" in (n.get("states") or [])), None)
+        """The id of the column's element that has the focus. (The bar's clock keeps its own mark.)"""
+        return next((n.get("id") for n in walk(self.d.tree())
+                     if "focused" in (n.get("states") or []) and str(n.get("id") or "").startswith(("control-center", "column-"))), None)
 
     def keep(self, name):
         """A picture of the screen, where the job or the run collects files."""
@@ -209,7 +212,7 @@ def checks(n):
     banner = n.comes("appQuit")
     time.sleep(0.6)
     rect = banner and n.card_on_screen(n.banners("appQuit")[0])
-    check("notices.an-app-that-quit", bool(banner) and "Files quit unexpectedly" in json.dumps(banner) and "Open Again" in json.dumps(banner) + json.dumps(d.tree()),
+    check("notices.an-app-that-quit", bool(banner) and "Files quit unexpectedly" in json.dumps(banner),
           {"banner": banner})
     check("notices.the-banners-place", bool(rect) and rect[0] + rect[2] == SCREEN_WIDTH - 8 and rect[1] == BAR_HEIGHT + 8 and rect[2] == CARD,
           {"rect": rect})
@@ -322,12 +325,21 @@ def checks(n):
     n.quits(FILES, START[::-1])
     time.sleep(1)
     n.open_column()
-    action = next(iter(n.nodes(r"column-appQuit-\d+-open")), None)
+    # The test's manager starts nothing, so it leaves the bus: the app is then started by the desktop's
+    # own process, as where a system has no user manager.
+    n.tell("units", {"leaves": True}, "fake-units: set")
+    card = next(iter(n.listed("appQuit")), None)
+    if card:
+        x, y, w, h = card["bounds"]
+        ask_ok(d.ctl, {"cmd": "test_motion", "x": round(SCREEN_WIDTH - COLUMN + x + w / 2), "y": round(BAR_HEIGHT + y + h / 2)})
+    action = next(iter(wait_for(lambda: n.nodes(r"column-appQuit-\d+-action-open"), 3, 0.05) or []), None)
     if action:
         n.press(action, COLUMN)
     started = wait_for(lambda: os.path.exists(n.started_files), 8)
-    time.sleep(1)
-    check("notices.open-again-starts-the-app", bool(action and started), {"notice": action and action["id"], "started": bool(started)})
+    gone = wait_for(lambda: not n.listed("appQuit"), 5)
+    check("notices.open-again-starts-the-app", bool(action and "Open Again" in json.dumps(action) and started and gone),
+          {"action": action, "started": bool(started), "gone": bool(gone),
+           "said": [line for line in d.text().splitlines() if "[notices]" in line or "was not started" in line][-4:]})
 
     # What is said at a session's start.
     n.put("notices", {"last_changes_lost": True})

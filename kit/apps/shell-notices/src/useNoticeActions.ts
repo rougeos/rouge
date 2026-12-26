@@ -30,6 +30,9 @@ export const useNoticeActions = (): NoticeActions => {
         result => {
           if (result.kind === "activated" || result.kind === "started") {
             clear([notice.id]);
+          } else {
+            // The kind of answer alone: it says nothing of what the notice says.
+            log(`[notices] an app was not started: ${result.kind}`);
           }
         },
         // No app's id in the log: what a notice says is private.
