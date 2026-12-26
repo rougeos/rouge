@@ -1032,18 +1032,26 @@ pub(crate) fn has_popups(at: Slot) -> bool {
 }
 
 /// The window, or a shell surface, gained or lost the keyboard.
-pub(crate) fn parent_focus(at: Slot, focused: bool) {
+pub(crate) fn parent_focus(h: &mut Host, focused: bool) {
     if tracing() {
         eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());
     }
-    let popups = of(at);
+    let popups = of(h.slot);
     popups.is_focused.set(focused);
     if focused && tracing() {
         popups.focused_at.set(Some(Instant::now()));
     }
-    if let Some(host) = popups.state.borrow_mut().host.as_mut() {
-        host.handle_parent_focus_changed(focused)
-    }
+    let Some(mut host) = popups.state.borrow_mut().host.take() else { return };
+    // Losing the keyboard, the host first hands each popup the input that was already read for it
+    // (a key pressed just after a menu's grab). Its handlers are the window's, as at a poll, so the
+    // window's state is lent here too: without it the key was lost, or the app aborted.
+    rune::popup::lend_parent_state(h, || {
+        host.handle_parent_focus_changed(focused);
+        let _ = host.drain_actions();
+    });
+    popups.state.borrow_mut().host = Some(host);
+    // What that read told of the popups is taken in at the next poll.
+    popups.wake();
 }
 
 /// The window `slot` closed: every popup of its goes with it.
