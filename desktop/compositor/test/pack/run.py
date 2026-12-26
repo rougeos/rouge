@@ -12,8 +12,10 @@ import importlib.util
 import json
 import os
 import platform
+import signal
 import socket
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -178,8 +180,23 @@ class Desktop:
                             got.append((int(parts[0]) / 1e6 - offset, None if parts[1] == "-1" else int(parts[1]) / 1e6))
         return sorted(got)
 
+    def layouts(self):
+        """What the windows' buffers are, as each client said it."""
+        got = set()
+        for path in self.logs:
+            if os.path.exists(path):
+                with open(path) as f:
+                    got.update(line.strip() for line in f if line.startswith("buffers "))
+        return "; ".join(sorted(got)) or ("shared memory" if self.kind == "shm" else "none made")
+
     def close(self):
+        # One that is on its way out has a moment to be gone, so that how it ended is told.
+        try:
+            self.comp.wait(0.2)
+        except subprocess.TimeoutExpired:
+            pass
         ended = self.comp.poll()
+        had = f"{len(self.logs)} windows, {self.layouts()}"
         for app in self.apps:
             app.p.kill()
             app.close()
@@ -190,7 +207,8 @@ class Desktop:
         Desktop.renderer = next((line[line.find("GL Renderer"):].strip() for line in log if "GL Renderer" in line), "not told")
         Desktop.last_said = log[-12:]
         if ended is not None:
-            Desktop.last_said.append(f"the compositor had ended by itself, with status {ended}")
+            how = signal.Signals(-ended).name if ended < 0 else f"status {ended}"
+            Desktop.last_said.append(f"THE COMPOSITOR HAD ENDED BY ITSELF, with {how}; it had {had}")
         self.tmp.cleanup()
 
 
@@ -233,7 +251,7 @@ def timed(scene, kind, seconds, clocks, fences=True, picture=None):
             with open(picture, "wb") as f:
                 f.write(hc.ask(d.ctl, {"cmd": "picture"}, timeout=60)["png"])
         run["commits"] = d.commits(run["offset"])
-        run["told"] = d.told
+        run["told"] = f"{d.told}; {d.layouts()}"
     finally:
         d.close()
     if len(run["passes"]) < 20:

@@ -136,10 +136,12 @@ impl Card {
 
     /// The window drawn `frames` times, each when the last one's callback came, at the scale the
     /// screen asks of it. `log` gets a line a frame: when it was committed (CLOCK_MONOTONIC, ns)
-    /// and what the card took to draw it (ns, -1: not told).
+    /// and what the card took to draw it (ns, -1: not told);
+    /// and, when the buffers are made, a line that says their size, format and layout.
     pub fn draws(&mut self, cx: &mut Ctx, win: &Win, frames: u32, log: &str) -> Result<String, String> {
         let scale = cx.state.told_each.get(&win.surface.id()).copied().unwrap_or(1).max(1);
         let (w, h) = (win.w * scale, win.h * scale);
+        let mut log = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
         if self.pictures.first().is_none_or(|(b, ..)| b.size() != Size::from((w, h))) {
             self.pictures.clear();
             // Three, as an app has: one shown, one waiting, one drawn.
@@ -148,6 +150,10 @@ impl Card {
                 let dmabuf = buffer.export().map_err(|e| format!("export: {e}"))?;
                 let params = self.dmabuf.create_params(&cx.qh, ());
                 let modifier = u64::from(dmabuf.format().modifier);
+                if self.pictures.is_empty() {
+                    // Said before the compositor has them: what it had, if it ends on them.
+                    writeln!(log, "buffers of {w}x{h} {} layout {modifier:#x}", self.fourcc).map_err(|e| e.to_string())?;
+                }
                 for (i, ((fd, offset), stride)) in dmabuf.handles().zip(dmabuf.offsets()).zip(dmabuf.strides()).enumerate() {
                     params.add(fd.as_fd(), i as u32, offset, stride, (modifier >> 32) as u32, modifier as u32);
                 }
@@ -157,7 +163,6 @@ impl Card {
             }
             cx.queue.roundtrip(&mut cx.state).map_err(|e| format!("the compositor refused the buffers: {e}"))?;
         }
-        let mut log = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
         let mut queries = [0u32; 4];
         if self.has_timer {
             // SAFETY: room for the four names asked for.
