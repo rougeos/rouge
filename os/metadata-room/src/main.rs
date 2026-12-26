@@ -6,7 +6,9 @@
 //!
 //! It reads how much metadata the partition holds, makes what is missing,
 //! says one line and ends. Given seconds, it stops making when they are over,
-//! and the next run goes on. `room` is what it decides, `btrfs` how it is done.
+//! and the next run goes on. Given none, it ends with 3 if the room is not all
+//! there: the installer and the disk builder must know. `room` is what it
+//! decides, `btrfs` how it is done.
 
 mod btrfs;
 mod room;
@@ -27,7 +29,11 @@ fn main() -> ExitCode {
     match btrfs::Partition::open(Path::new(at), time.flatten()).and_then(|mut p| room::make(&mut p)) {
         Ok(outcome) => {
             println!("{outcome}");
-            ExitCode::SUCCESS
+            if args.len() == 1 && outcome.is_short() {
+                ExitCode::from(3)
+            } else {
+                ExitCode::SUCCESS
+            }
         }
         Err(e) => {
             eprintln!("metadata room: {e}");

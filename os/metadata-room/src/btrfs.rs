@@ -1,9 +1,9 @@
 //! The partition, by btrfs's ioctls (linux/btrfs.h, linux/btrfs_tree.h).
 
-use crate::room::{Chunk, Disk, State, Try};
+use crate::room::{Chunk, Disk, Note, State, Try};
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
@@ -38,7 +38,8 @@ const PRIVATE: &str = "/run/rouge-metadata-room";
 /// The folder of the anchors and of the filler, in the top level.
 const FOLDER: &str = "metadata-room";
 const FILLER: &str = "fill";
-/// Beside the anchors: "held wanted", left by a limited run that got nowhere.
+/// Beside the anchors: "version held wanted", and "free" after them if it was
+/// for want of room, left by a limited run that got nowhere.
 const NOTE: &str = "slow";
 /// Files of filler in a piece, and the bytes each holds inside the metadata.
 const PIECE: u64 = 512;
@@ -231,7 +232,8 @@ impl Partition {
     /// Keep the subvolume just made at `path` if its tree lies in one of
     /// `missing`. It is looked at before anything is committed, so that a
     /// miss costs no commit; and again once it is read-only and committed,
-    /// and only then does it count.
+    /// and only then does it count. btrfs commits in SUBVOL_SETFLAGS itself:
+    /// the commit after it is a guard against a kernel that does not.
     fn settle(&mut self, path: &Path, missing: &[Chunk]) -> io::Result<Option<u64>> {
         let wrong = |e: String| io::Error::other(e);
         let among = |block: Option<u64>| block.filter(|&b| missing.iter().any(|c| c.holds(b)));
@@ -282,6 +284,18 @@ impl Partition {
             _ => Err(io::Error::last_os_error()),
         }
     }
+}
+
+/// The version of the system that runs: VERSION_ID of the boot image's
+/// os-release, which systemd-stub leaves here; "-" where there is none. The
+/// image's own files name no version.
+fn system_version() -> String {
+    let release = fs::read_to_string("/run/systemd/stub/os-release").unwrap_or_default();
+    let version = release.lines().find_map(|l| l.strip_prefix("VERSION_ID="));
+    let version = version
+        .map(|v| v.trim_matches('"'))
+        .filter(|v| !v.is_empty() && !v.contains(' '));
+    version.unwrap_or("-").to_owned()
 }
 
 /// The partition's device, as btrfs names it.
@@ -341,10 +355,10 @@ impl Disk for Partition {
         }
     }
 
-    fn anchors(&mut self, chunks: &[Chunk]) -> Res<Vec<u64>> {
+    fn anchors(&mut self, chunks: &[Chunk]) -> Res<(Vec<u64>, bool)> {
         let entries = match fs::read_dir(&self.room) {
             Ok(e) => e,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((vec![], false)),
             Err(e) => return at(self.room.display(), Err(e)),
         };
         let mut names = vec![];
@@ -355,7 +369,7 @@ impl Disk for Partition {
             }
         }
         names.sort_unstable();
-        let (mut good, mut taken) = (vec![], vec![]);
+        let (mut good, mut taken, mut removed) = (vec![], vec![], false);
         for n in names {
             let name = n.to_string();
             let chunk = self
@@ -369,10 +383,11 @@ impl Disk for Partition {
                 _ => {
                     let f = self.make_folder()?;
                     self.delete(&f, &name)?;
+                    removed = true;
                 }
             }
         }
-        Ok(good)
+        Ok((good, removed))
     }
 
     fn commit(&mut self) -> Res<()> {
@@ -462,27 +477,45 @@ impl Disk for Partition {
         self.until.is_some()
     }
 
-    fn note(&mut self) -> Res<Option<(u64, u64)>> {
+    fn note(&mut self) -> Res<Option<Note>> {
         let path = self.room.join(NOTE);
         match fs::read_to_string(&path) {
             Ok(s) => {
-                let mut n = s.split_whitespace().map(str::parse);
-                Ok(match (n.next(), n.next()) {
-                    (Some(Ok(held)), Some(Ok(want))) => Some((held, want)),
-                    _ => None,
-                })
+                let mut words = s.split_whitespace();
+                let Some(version) = words.next() else {
+                    return Ok(None);
+                };
+                let n: Result<Vec<u64>, _> = words.map(str::parse).collect();
+                let (held, want, free) = match n.as_deref() {
+                    Ok(&[held, want]) => (held, want, None),
+                    Ok(&[held, want, free]) => (held, want, Some(free)),
+                    _ => return Ok(None),
+                };
+                Ok(Some(Note {
+                    held,
+                    want,
+                    free,
+                    this_version: version == system_version(),
+                }))
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => at(path.display(), Err(e)),
         }
     }
 
-    fn set_note(&mut self, note: Option<(u64, u64)>) -> Res<()> {
+    fn set_note(&mut self, note: Option<Note>) -> Res<()> {
         let path = self.room.join(NOTE);
         match note {
-            Some((held, want)) => {
+            Some(Note { held, want, free, .. }) => {
                 self.make_folder()?;
-                at(path.display(), fs::write(&path, format!("{held} {want}\n")))?;
+                let free = free.map(|f| format!(" {f}")).unwrap_or_default();
+                // The data too: a commit writes none.
+                let write = || {
+                    let mut f = File::create(&path)?;
+                    f.write_all(format!("{} {held} {want}{free}\n", system_version()).as_bytes())?;
+                    f.sync_all()
+                };
+                at(path.display(), write())?;
             }
             None => match fs::remove_file(&path) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return at(path.display(), Err(e)),

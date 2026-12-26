@@ -64,7 +64,11 @@ podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
 # program on the file system's top, as rouge-install makes it on a new
 # partition: the first start then has nothing to do. The filler it wrote and
 # deleted is discarded, so that the disk file does not carry it.
-if podman run --rm "${ref}" test -x /usr/bin/rouge-metadata-room; then
+# An image from before the program has none (status 1 from test). Any other
+# failure, and a room that is not all there (status 3), fails the disk.
+has=0; podman run --rm "${ref}" test -x /usr/bin/rouge-metadata-room || has=$?
+[ "${has}" -le 1 ] || { echo "make-disk-subvol: cannot look into ${ref} (status ${has})" >&2; exit 1; }
+if [ "${has}" = 0 ]; then
   top=$(mktemp -d /var/tmp/rouge-top.XXXXXX)
   mount "${dev}p2" "${top}"
   SECONDS=0
