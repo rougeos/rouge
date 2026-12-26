@@ -125,7 +125,7 @@ Off unless `ROUGE_COMPOSITOR_SCANOUT` is set. It stays off:
 2. until the code has had its outside readings.
 
 Seen on a virtual card (`test/scanout-check.py`, the workflow `desktop`'s job `scanout`), on no real
-one. It is one screen's: the advice, the window that has it, its pictures' layouts and a refusal
+one. It is one screen's: the advice, the window that has it and how often the screen was set up
 move to each screen's own when there are two.
 
 **The app is told** what the screen takes, when its window is in front and fullscreen, in 8 bits a
