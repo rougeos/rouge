@@ -159,7 +159,7 @@ What was verified with Secure Boot off is in section 12.
 
 ### 6.1 How it works
 
-- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`, and the same image as the x86_64 half of `ghcr.io/rougeos/rouge-dev`, which the lab machine follows. `rouge-lab` is for a build tried by hand before it is on `main`. The tags of `rouge-lab` are the commit and the moving tag `lab`, which points only at an image whose run passed every test (section 2.1). Both packages are public, so the machine pulls it with no credential, and no token is put on the machine.
+- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`, and the same image as the x86_64 half of `ghcr.io/rougeos/rouge-dev`, which `lab/update.sh` takes unless told otherwise. `rouge-lab` is for a build tried by hand before it is on `main`. The tags of `rouge-lab` are the commit and the moving tag `lab`, which points only at an image whose run passed every test (section 2.1). Both packages are public, so the machine pulls it with no credential, and no token is put on the machine.
 - `lab/update.sh [IMAGE]` runs from the Mac over SSH:
   1. Reports what runs: image, digest, composefs digest, boot entry, Secure Boot state, kernel, and the signers of the UKI and systemd-boot.
   2. `bootc switch IMAGE` the first time, `bootc upgrade` afterwards. Records the bytes received on the wired link, and the time.

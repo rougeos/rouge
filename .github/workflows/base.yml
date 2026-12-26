@@ -2307,6 +2307,8 @@ jobs:
       id: sign
       env:
         GH_TOKEN: ${{ github.token }}
+        X86_64: ${{ needs.dev-x86_64.outputs.digest }}
+        AARCH64: ${{ needs.dev-aarch64.outputs.digest }}
         DEV_IMAGE_KEY: ${{ secrets.DEV_IMAGE_KEY }}
         DEV_IMAGE_KEY_PASSPHRASE: ${{ secrets.DEV_IMAGE_KEY_PASSPHRASE }}
       run: |
@@ -2320,7 +2322,7 @@ jobs:
           printf '%s\n' "$DEV_IMAGE_KEY_PASSPHRASE" > "$d/passphrase" )
         unset DEV_IMAGE_KEY DEV_IMAGE_KEY_PASSPHRASE
         os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
-        os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase"
+        os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase" "$X86_64" "$AARCH64"
         echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
     - name: Delete the private key
       if: always()
@@ -2436,7 +2438,8 @@ jobs:
         if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
         { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
-        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key" "$k/private/passphrase" | tee -a out/sign.txt
+        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key" "$k/private/passphrase" \
+          "$(cat release/rouge-dev-x86_64.digest)" "$(cat release/rouge-dev-aarch64.digest)" | tee -a out/sign.txt
         rm -rf "$k/private"
         verify | tee -a out/sign.txt
         { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md

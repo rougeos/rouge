@@ -35,6 +35,11 @@ on:
       # job): the label seal-image sets here (aarch64, and the rehearsal's
       # x86_64 stand-in); the lab job's image carries it on x86_64.
       version: {type: string, required: true}
+    outputs:
+      # The manifest digest of rouge-dev:SHA-ARCH as this call pushed it:
+      # base.yml's job dev-sign signs that and nothing else (task T1546).
+      digest:
+        value: ${{ jobs.disk.outputs.digest }}
 
 permissions:
   contents: read
@@ -70,6 +75,8 @@ jobs:
       contents: read
       actions: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     env:
       ARCH: ${{ inputs.arch }}
       SHA: ${{ github.sha }}
@@ -168,6 +175,7 @@ jobs:
     # rehearsal does the same copy on the runner's registry, from a stand-in
     # pushed first as rouge-lab:SHA.
     - name: Push rouge-dev:${{ github.sha }}-${{ inputs.arch }}
+      id: push
       env:
         GH_TOKEN: ${{ github.token }}
         LAB: ${{ inputs.lab-digest }}
@@ -187,6 +195,7 @@ jobs:
         sudo -E os/tools/dev-publish push "$src" "$dest" | tee out/push.txt
         d=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
         echo "$d" > disk/rouge-dev-$ARCH.digest
+        echo "digest=$d" >> "$GITHUB_OUTPUT"
         echo "pushed: $dest @ $d (from $src)" | tee -a out/sealed-by.txt >> "$GITHUB_STEP_SUMMARY"
         sudo -E os/tools/dev-publish pull "$REG/rouge-dev@$d" containers-storage:localhost/rouge-dev:published
     - name: The sealed image for the rehearsal

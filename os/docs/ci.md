@@ -181,7 +181,7 @@ A version names a build: a tag already written is never moved, so a second run o
 
 A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with one of its two TEST keys (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8).
 
-- On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
+- On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
 - The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
 - On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
 - The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.

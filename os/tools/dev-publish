@@ -12,10 +12,12 @@ disks (D189, task T214).
                                                its digest kept
   os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
                                                and REF:SHA-aarch64; prints its digest
-  os/tools/dev-publish sign REF SHA KEY PASSPHRASE
+  os/tools/dev-publish sign REF SHA KEY PASSPHRASE X86_64 AARCH64
                                                sign the index REF:SHA and each of
                                                its images with the sigstore private
-                                               key in the file KEY (task T1546)
+                                               key in the file KEY, only when those
+                                               images are these two digests (the
+                                               ones this run built; task T1546)
   os/tools/dev-publish verify REF INDEX [--keys DIR]
                                                read back what REF holds at INDEX,
                                                the index and each image, with the
@@ -309,10 +311,21 @@ def done(*cmd, what):
     return r.stdout
 
 
-def sign(ref, commit, key, passphrase):
+def only_these(index_doc, digests, ref):
+    """A signature says that main published an image, and a tag can be written
+    by others than the job that signs: the index must hold exactly the images
+    this run built, DIGESTS in the order of ARCHES."""
+    got = [m.get("digest") for m in index_doc.get("manifests", [])]
+    if got != list(digests):
+        raise Fault(f"{ref} holds {got}, and this run built {list(digests)}: nothing is signed")
+
+
+def sign(ref, commit, key, passphrase, digests):
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {ref} is not signed")
-    before = sha(Registry(ref).manifest(commit)[0])
+    body, doc = Registry(ref).manifest(commit)
+    before = sha(body)
+    only_these(doc, digests, f"{ref}:{commit}")
     host = ref.split("/", 1)[0]
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "sign.yaml"), "w") as f:
@@ -321,10 +334,12 @@ def sign(ref, commit, key, passphrase):
         if not local(ref):
             login(host)
         try:
-            # The name onto itself: nothing is uploaded but the signatures.
+            # From the digest just checked onto its own name: whatever the tag
+            # holds meanwhile, only this is signed. Nothing is uploaded but the
+            # signatures.
             done("skopeo", "--registries.d", d, "copy", "-q", "--retry-times", "3", "--all", "--preserve-digests",
                  *tls, "--sign-by-sigstore-private-key", key, "--sign-passphrase-file", passphrase,
-                 f"docker://{ref}:{commit}", f"docker://{ref}:{commit}", what=f"signing {ref}:{commit}")
+                 f"docker://{ref}@{before}", f"docker://{ref}:{commit}", what=f"signing {ref}:{commit}")
         finally:
             if not local(ref):
                 subprocess.run(["skopeo", "logout", host], capture_output=True)
@@ -914,6 +929,17 @@ def self_test():
     check("index signature: of another digest, or of another name",
           (signed_for(said, "localhost:5000/rouge-dev", "sha256:bb"),
            signed_for(said, "localhost:5000/rouge-lab", "sha256:aa")), (False, False))
+    two = {"manifests": [{"digest": "sha256:aa"}, {"digest": "sha256:bb"}]}
+
+    def signs(digests):
+        try:
+            only_these(two, digests, "r:s")
+            return True
+        except Fault:
+            return False
+    check("signed: only the two images this run built",
+          [signs(d) for d in (["sha256:aa", "sha256:bb"], ["sha256:aa", "sha256:cc"], ["sha256:bb", "sha256:aa"],
+                              ["", ""])], [True, False, False, False])
     # The read-back after the index is written: the registry may answer 404
     # for a few seconds after its own 201 (main's run 50959883138).
     def getter(answers):
@@ -1097,8 +1123,8 @@ def main():
             check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
-        elif len(a) == 5 and a[0] == "sign":
-            sign(a[1], a[2], a[3], a[4])
+        elif len(a) == 7 and a[0] == "sign":
+            sign(a[1], a[2], a[3], a[4], a[5:])
         elif len(a) == 3 and a[0] == "verify":
             verify(a[1], a[2])
         elif len(a) == 5 and a[0] == "verify" and a[3] == "--keys":
