@@ -179,7 +179,7 @@ jobs:
       timeout-minutes: 30
       run: |
         mkdir -p build
-        cp desktop/compositor/test/compare.py /tmp/compare.py; bash desktop/compositor/test/try-compare.sh 2>&1 | grep -v 'Compiling\|Downloaded' | tee build/screens.log
+        bash desktop/compositor/test/try-screens.sh 2>&1 | grep -v 'Compiling\|Downloaded' | tee build/screens.log
 
     - name: Start the container
       timeout-minutes: 25
