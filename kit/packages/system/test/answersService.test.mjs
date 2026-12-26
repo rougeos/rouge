@@ -89,12 +89,25 @@ test("read: a word, a state or a field of a later service is left out, and is no
   const fake = await standIn(t, {}, (call) => call.answer({
     apps: [{ id: MAPS, later: 1, words: [
       { word: "camera", state: "yes", may_ask: false },
-      { word: "notifications", state: "sometimes", may_ask: false },
+      { word: "camera", state: "no", may_ask: false },
       { word: "notifications", state: "no", may_ask: true, later: {} },
-    ] }],
+    ] }, { id: "org.example.Later", words: [{ word: "notifications", state: "sometimes", may_ask: false }] }],
     revision: 7, later: true,
   }));
-  assert.deepEqual(await fake.service.read(), { kind: "read", revision: 7, apps: [said("no", true)] });
+  assert.deepEqual(await fake.service.read(), { kind: "read", revision: 7, apps: [said("no", true), { id: "org.example.Later", words: [] }] });
+});
+
+test("a word or an app said twice is no answer", async (t) => {
+  let apps;
+  const fake = await standIn(t, {}, (call) => call.answer({ apps, app: apps[0], revision: 42 }));
+  const word = (state) => ({ word: "notifications", state, may_ask: false });
+  for (const second of ["no", "sometimes"]) {
+    apps = [{ id: MAPS, words: [word("yes"), word(second)] }];
+    assert.deepEqual(await fake.service.read(MAPS), { kind: "notRead", reason: "unreadable" }, second);
+    assert.deepEqual(await fake.service.save(MAPS, ON, { revision: 41 }), fakeAnswers.notKnown, second);
+  }
+  apps = [{ id: MAPS, words: [word("yes")] }, { id: MAPS, words: [word("no")] }];
+  assert.deepEqual(await fake.service.read(), { kind: "notRead", reason: "unreadable" });
 });
 
 test("save: kept, and the answer shows what is kept", async (t) => {

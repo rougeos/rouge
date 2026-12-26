@@ -117,22 +117,30 @@ function asSave(result: ServiceResult<{ app: AppAnswers; revision: number }>): A
   }
 }
 
+/** The service says each app once, and each of its words once: an answer that says one twice could be
+ *  read either way, so it is not one. */
+function once(names: readonly string[]): void {
+  if (new Set(names).size !== names.length) throw new Error("said twice");
+}
+
 function readApp(item: unknown): AppAnswers {
   const o = fieldsOf(item);
+  const known = listOf(o.words, fieldsOf).filter((w) => oneOf(w.word, WORDS) !== "not-known");
+  once(known.map((w) => textOf(w.word)));
   return {
     id: textOf(o.id),
-    words: listOf(o.words, (entry) => {
-      const w = fieldsOf(entry);
-      const word = oneOf(w.word, WORDS);
+    words: known.flatMap((w) => {
       const state = oneOf(w.state, STATES);
-      return word === "not-known" || state === "not-known" ? undefined : { word, state, mayAsk: truthOf(w.may_ask) };
-    }).filter((word) => word !== undefined),
+      return state === "not-known" ? [] : [{ word: w.word as AnswerWordName, state, mayAsk: truthOf(w.may_ask) }];
+    }),
   };
 }
 
 function readAll(answer: unknown): { apps: readonly AppAnswers[]; revision: number } {
   const o = fieldsOf(answer);
-  return { apps: listOf(o.apps, readApp), revision: countOf(o.revision) };
+  const apps = listOf(o.apps, readApp);
+  once(apps.map((app) => app.id));
+  return { apps, revision: countOf(o.revision) };
 }
 
 function readSaved(answer: unknown): { app: AppAnswers; revision: number } {
