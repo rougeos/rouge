@@ -18,6 +18,7 @@ mod failure;
 mod flatpak;
 mod framework;
 mod halves;
+mod hold;
 mod jobs;
 mod landlock;
 mod lock;
@@ -247,10 +248,11 @@ fn main() {
     let state = rouge_peer::state::state_dir().unwrap_or_else(|e| die("the state folder", e));
     let program = std::env::current_exe().unwrap_or_else(|e| die("this program", e));
     let s = Duration::from_secs;
-    let sources = Marks::of_sources(of_account());
+    let with_state = || Apps { state: state.clone(), ..of_account() };
+    let sources = Marks::of_sources(with_state());
     let worker = Worker {
         program,
-        apps: of_account(),
+        apps: with_state(),
         // The page promises an answer to Look within 30 seconds, and the end
         // of a refresh two minutes after the source's last word.
         one: Limits { silence: s(28), total: s(28) },

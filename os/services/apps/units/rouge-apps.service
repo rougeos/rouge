@@ -7,8 +7,8 @@ Description=Apps and their sources
 Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
 Requires=rouge-apps.socket
 # Not required: without one every other answer is still there.
-Wants=rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket
-After=rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket
+Wants=rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket
+After=rouge-apps.socket rouge-apps-rules.socket rouge-apps-pull.socket rouge-apps-place.socket rouge-apps-bus.socket rouge-apps-hold.socket
 ConditionEnvironment=FLATPAK_USER_DIR
 # With systemd's own limit, five starts in ten seconds, a service that died
 # more often would take its socket with it until the next sign-in. The pause

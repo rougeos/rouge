@@ -173,7 +173,7 @@ impl Marks {
 
     /// Of the sources of an account, read as often.
     pub fn of_sources(apps: Apps) -> Marks {
-        Marks::new(Box::new(move || changed::look(&apps.account, &sources::of_image(&apps.folders)).all), EVERY)
+        Marks::new(Box::new(move || changed::look(&apps.account, &apps.state, &sources::of_image(&apps.folders)).all), EVERY)
     }
 
     /// How long until the last look is old, and the next `get` looks again.
