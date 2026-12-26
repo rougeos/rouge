@@ -3,7 +3,7 @@
 # the registry, instead of reinstalling it (spec 25). Run from the Mac while
 # the machine runs our TEST image from its internal disk:
 #
-#   lab/update.sh [IMAGE]      default ghcr.io/rougeos/rouge-lab:lab
+#   lab/update.sh [IMAGE]      default ghcr.io/rougeos/rouge-dev:latest
 #   lab/update.sh --status     only report what runs now
 #
 # What it does:
@@ -69,7 +69,7 @@
 # fingerprint the machine logs over SSH only.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-ref="${1:-ghcr.io/rougeos/rouge-lab:lab}"
+ref="${1:-ghcr.io/rougeos/rouge-dev:latest}"
 ssh() { "$root/lab/ssh.sh" "$@"; }
 mkdir -p "$root/build/lab/results"
 out="$root/build/lab/results/update-$(date +%Y%m%d-%H%M%S).txt"

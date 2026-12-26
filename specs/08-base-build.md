@@ -541,6 +541,10 @@ With the fix (base run [49638333523](https://github.com/rougeos/rouge/actions/ru
 
 **Not covered by the fix.** A deployment that drops out still leaves its folder until the next update (bootc's own collection removes it then, or this patch does if that update has its digest); machines that already hold such a folder from before the fix are covered, since the patch acts on whatever folder is there when the update is staged. Removing the folder when bootc drops the deployment (the collection at finalization) was not done: that code runs at shutdown for every update, and moving the state removal ahead of its `prune_repo` check changes what every collection without pruning does, which is more than this defect needs.
 
+### 10.2 The TEST/dev image's signature (T1546)
+
+The TEST/dev image asks a signature of what it pulls from `ghcr.io/rougeos/rouge-dev` ([21](21-boot-integrity.md) section 8). It comes from the element `rouge/image-policy.bst`, which no product image may carry (`os/files/product-absent`, and a check by file in the image lint). The keys are TEST keys. The workflow signs the published index and both images on `main`, reads them back with the policy taken out of the images, and moves no tag if that fails; a branch's rehearsal does the same with a key made in the job, and also checks that the unsigned image is refused. The update tests put their own policy and keys in the image in place of this one (`os/tests/signing.py`).
+
 ## 11. Bit for bit
 
 **Since 2026-12-24 (T264)** the check no longer builds everything twice from nothing. That had outgrown the six hours a hosted job may run, and it had not finished since 2026-12-19. Now, once a day, each piece that `main` ships is built once more and compared with `main`'s own, and only when that exact piece has no verdict yet: our elements, the parts of freedesktop-sdk that its public cache does not serve, and the images, layer by layer. How it works, what it costs and what to do when it is red is in [os/docs/ci.md](../os/docs/ci.md).

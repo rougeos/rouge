@@ -38,7 +38,7 @@ Scripts in `lab/`, run from the owner's Mac:
 4. Installs it with `os/tools/make-disk-subvol` into a 12 GB raw disk in the D101 layout.
 5. Publishes two things:
    - The disk, compressed with zstd: artifact `lab-disk-x86_64`, kept 7 days, with the db certificate as PEM, DER and an EFI signature list.
-   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists, and with the moving tag `lab`. The moving tag is moved by the run's last job, to the very image the run pushed, only when every image, lint, integrity, updates, accounts and lab job of a run of `main` has passed (a skipped or cancelled job is not a pass), and only when every commit that holds the tag is older in `main`'s history; anything that cannot be read for certain stops the job and moves nothing (`os/tools/lab-tag`, with a self-test in the lint job; T214). A disk made by the lab job follows a name it can pull from its first start: the moving tag on `main`, its own commit's tag on a work branch. It is never published under the product name.
+   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists, and with the moving tag `lab`. The moving tag is moved by the run's last job, to the very image the run pushed, only when every image, lint, integrity, updates, accounts and lab job of a run of `main` has passed (a skipped or cancelled job is not a pass), and only when every commit that holds the tag is older in `main`'s history; anything that cannot be read for certain stops the job and moves nothing (`os/tools/lab-tag`, with a self-test in the lint job; T214). A disk made by the lab job follows a name it can pull from its first start: on `main` the TEST/dev image's moving tag, `rouge-dev:latest`, whose x86_64 image is this one, signed (section 6.3); on a work branch its own commit's tag under `rouge-lab`. It is never published under the product name.
 
 `lab.yml` is the only job that names the `lab-signing` environment; the integrity and repro jobs keep their per-run throwaway keys.
 
@@ -159,7 +159,7 @@ What was verified with Secure Boot off is in section 12.
 
 ### 6.1 How it works
 
-- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`. The tags are the commit and the moving tag `lab`, which points only at an image whose run passed every test (section 2.1). The package is public, so the machine pulls it with no credential, and no token is put on the machine.
+- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`, and the same image as the x86_64 half of `ghcr.io/rougeos/rouge-dev`, which the lab machine follows. `rouge-lab` is for a build tried by hand before it is on `main`. The tags of `rouge-lab` are the commit and the moving tag `lab`, which points only at an image whose run passed every test (section 2.1). Both packages are public, so the machine pulls it with no credential, and no token is put on the machine.
 - `lab/update.sh [IMAGE]` runs from the Mac over SSH:
   1. Reports what runs: image, digest, composefs digest, boot entry, Secure Boot state, kernel, and the signers of the UKI and systemd-boot.
   2. `bootc switch IMAGE` the first time, `bootc upgrade` afterwards. Records the bytes received on the wired link, and the time.
@@ -181,7 +181,7 @@ Both scripts can be rehearsed against the same image in QEMU. Set `LAB_HOST`, `L
 
 ### 6.3 What is not checked on this path
 
-**No signature of ours is checked before an image is staged.** Spec 21 section 8 designs that check and it is not built. Today the lab relies on:
+**A signature is checked for `rouge-dev` only** (spec 21 section 8, T1546): a machine whose image holds that policy stages from it only what is signed with a TEST image key. The first update to such an image is not checked, and nothing under `rouge-lab` is. For those the lab relies on:
 - TLS to ghcr.io, and the registry's access control on who can push `rouge-lab`. Only the lab job, through its own `GITHUB_TOKEN`, can push.
 - The image's own seal, at boot:
   - With Secure Boot on, the firmware would refuse a UKI not signed by a key in db.

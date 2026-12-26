@@ -2062,6 +2062,19 @@ jobs:
             2>&1 | sed "s/^/not_opened_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its kinds that no app opens by a click" >&2; exit 1; }
         done
+    # The TEST/dev image's policy and public TEST keys (task T1546,
+    # rouge/image-policy.bst): there, and in no product image (D107, D133), by
+    # file, beside the element's name in os/files/product-absent.
+    - name: The TEST signing keys, TEST image only
+      run: |
+        set -o pipefail
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls /etc/containers/policy.json /etc/containers/registries.d/40-rouge-TEST-dev.yaml /usr/lib/rouge/keys/TEST-dev-1.pub /usr/lib/rouge/keys/TEST-dev-2.pub' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $PRODUCTS; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /etc/containers/policy.json /etc/containers/registries.d/*TEST* /usr/lib/rouge/keys/TEST-* 2>/dev/null' | grep .; then
+            echo "the product image $v holds the TEST image's signing policy or keys" >&2; exit 1
+          fi
+          echo "test_signing_keys_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
     # element names in os/files/product-absent. A step of its own: the step
@@ -2266,10 +2279,67 @@ jobs:
   # than 30 days pruned (os/tools/dev-publish). Anywhere else, the
   # rehearsal: the same steps against a registry on this runner, the
   # Release and the pruning printed, not done. One at a time across runs.
+  # The signature the TEST/dev image asks of its updates (task T1546, spec 21
+  # section 8): the index rouge-dev:SHA and each of its images, before any tag
+  # a computer follows moves (dev-tag needs this job). Only this job names the
+  # environment dev-image-signing, whose secrets GitHub hands to runs of main
+  # alone; on any other ref it is skipped, so the environment is never asked
+  # for. A branch's rehearsal signs in dev-tag with a key made there.
+  dev-sign:
+    name: dev sign
+    needs: [dev-x86_64, dev-aarch64]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main'
+      && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    environment: dev-image-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      index: ${{ steps.sign.outputs.index }}
+    env:
+      SHA: ${{ github.sha }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Sign rouge-dev:${{ github.sha }} and its images with the TEST key
+      id: sign
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEV_IMAGE_KEY: ${{ secrets.DEV_IMAGE_KEY }}
+        DEV_IMAGE_KEY_PASSPHRASE: ${{ secrets.DEV_IMAGE_KEY_PASSPHRASE }}
+      run: |
+        set -o pipefail
+        d="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$d"
+        if [ -z "$DEV_IMAGE_KEY" ] || [ -z "$DEV_IMAGE_KEY_PASSPHRASE" ]; then
+          echo "the dev-image-signing secrets are empty"; exit 1
+        fi
+        ( umask 077
+          printf '%s\n' "$DEV_IMAGE_KEY" > "$d/key"
+          printf '%s\n' "$DEV_IMAGE_KEY_PASSPHRASE" > "$d/passphrase" )
+        unset DEV_IMAGE_KEY DEV_IMAGE_KEY_PASSPHRASE
+        os/tools/dev-publish index ghcr.io/rougeos/rouge-dev "$SHA" | tee index.txt
+        os/tools/dev-publish sign ghcr.io/rougeos/rouge-dev "$SHA" "$d/key" "$d/passphrase"
+        echo "index=$(tail -1 index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')" >> "$GITHUB_OUTPUT"
+    - name: Delete the private key
+      if: always()
+      run: |
+        rm -rf "$RUNNER_TEMP/dev-sign"
+        [ ! -e "$RUNNER_TEMP/dev-sign" ]
+    - name: Read it back with the policy inside each image
+      env:
+        INDEX: ${{ steps.sign.outputs.index }}
+      run: |
+        set -o pipefail
+        sudo -E os/tools/dev-publish verify ghcr.io/rougeos/rouge-dev "$INDEX" | tee -a "$GITHUB_STEP_SUMMARY"
+
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, plan]
-    if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, dev-sign, plan]
+    if: >-
+      always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+      && (github.ref != 'refs/heads/main' || needs.dev-sign.result == 'success')
     concurrency:
       group: rouge-dev-tag
       cancel-in-progress: false
@@ -2333,6 +2403,7 @@ jobs:
     - name: The index rouge-dev:${{ github.sha }}
       env:
         GH_TOKEN: ${{ github.token }}
+        SIGNED: ${{ needs.dev-sign.outputs.index }}
       run: |
         set -o pipefail
         if [ "$PUBLISH" = true ]; then REG=ghcr.io/rougeos; else REG=localhost:5000; fi
@@ -2340,6 +2411,9 @@ jobs:
         os/tools/dev-publish index $REG/rouge-dev $SHA | tee out/index.txt
         idx=$(tail -1 out/index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')
         echo "INDEX=$idx" >> "$GITHUB_ENV"
+        if [ "$PUBLISH" = true ] && [ "$idx" != "$SIGNED" ]; then
+          echo "the index is $idx, not the one that was signed ($SIGNED)"; exit 1
+        fi
         # The one name resolves per architecture.
         tls=; [ "$PUBLISH" = true ] || tls=--tls-verify=false
         for a in amd64 arm64; do
@@ -2348,6 +2422,24 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    # Task T1546, as main's job dev-sign does it, with a key made here: refused
+    # before it is signed, taken after.
+    - name: Sign, read back and refuse (rehearsal)
+      if: env.PUBLISH != 'true'
+      run: |
+        set -o pipefail
+        k="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$k/private" "$k/public"
+        : > "$k/private/passphrase"
+        skopeo generate-sigstore-key --output-prefix "$k/private/key" --passphrase-file "$k/private/passphrase" > /dev/null
+        cp "$k/private/key.pub" "$k/public/"
+        verify() { sudo -E os/tools/dev-publish verify localhost:5000/rouge-dev "$INDEX" --keys "$k/public"; }
+        if verify > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
+        grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
+        { echo "before signing, refused:"; grep 'A signature was required' out/unsigned.txt | head -1; } | tee out/sign.txt
+        os/tools/dev-publish sign localhost:5000/rouge-dev "$SHA" "$k/private/key" "$k/private/passphrase" | tee -a out/sign.txt
+        rm -rf "$k/private"
+        verify | tee -a out/sign.txt
+        { echo '### The signature'; echo '```'; cat out/sign.txt; echo '```'; } >> out/summary.md
     # Task T1489: before `latest` moves. A list that names a version that is
     # not published, or drops one that `latest` has, stops the job here.
     - name: The versions no computer may skip

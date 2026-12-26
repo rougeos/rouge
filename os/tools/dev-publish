@@ -12,6 +12,16 @@ disks (D189, task T214).
                                                its digest kept
   os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
                                                and REF:SHA-aarch64; prints its digest
+  os/tools/dev-publish sign REF SHA KEY PASSPHRASE
+                                               sign the index REF:SHA and each of
+                                               its images with the sigstore private
+                                               key in the file KEY (task T1546)
+  os/tools/dev-publish verify REF INDEX [--keys DIR]
+                                               read back what REF holds at INDEX,
+                                               the index and each image, with the
+                                               policy inside each image (needs
+                                               root and podman); DIR: public keys
+                                               that stand in for the image's own
   os/tools/dev-publish release SHA INDEX DIR VERSION
                                                replace the rolling Release rouge-dev
                                                with the files in DIR, move its git
@@ -28,6 +38,13 @@ disks (D189, task T214).
                                                `latest` there lists was dropped
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
   os/tools/dev-publish self-test               the decisions, without a registry
+
+The signature (task T1546, spec 21 section 8). The image asks for one of what
+it pulls from ghcr.io/rougeos/rouge-dev (os/files/image-policy). base.yml signs
+on main (job dev-sign) after the index is written and before `latest` or the
+version tag moves; `verify` then asks of the registry what a computer will ask,
+with the policy and keys taken out of the images, and any failure stops the run.
+A rehearsal does the same against its own registry with keys made in the job.
 
 Where it writes. A registry on this machine (localhost or 127.0.0.1) always:
 that is the rehearsal of a work branch. ghcr.io and the repository's Release
@@ -71,6 +88,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -84,6 +102,8 @@ VARIANT_LABEL = "org.opencontainers.image.variant"
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
 RELEASE = "rouge-dev"
+# The name the image's policy asks a signature of.
+PUBLISHED = "ghcr.io/rougeos/rouge-dev"
 MOVING = "latest"
 KEEP_DAYS = 30
 PRUNE_MAX = 20
@@ -228,6 +248,178 @@ def index(ref, commit):
     read_back(lambda: reg.manifest(commit)[0], body, f"{ref}:{commit}")
     print(f"{ref}:{commit} @ {sha(body)} (index of {len(children)})")
     return sha(body)
+
+
+# -- the signature (task T1546) --------------------------------------------------
+
+def attachments(ref):
+    """registries.d for REF: its signatures are kept beside it."""
+    return f"docker:\n  {ref}:\n    use-sigstore-attachments: true\n"
+
+
+def turns_on(text, ref):
+    """Whether a registries.d file's TEXT does that for REF. Without it a
+    computer never fetches a signature."""
+    return re.search(rf"^  {re.escape(ref)}:\n    use-sigstore-attachments: true$", text, re.M) is not None
+
+
+def localized_policies(policy, ref, keys):
+    """An image's policy made into those of a read-back: what it asks of
+    PUBLISHED, asked of REF (the same name on main), with the key files at
+    hand (KEYS: {file name in the policy: path}), and nothing else accepted.
+    One policy for each key, and a signature has to satisfy one of them: the
+    image lists its keys under `keyPaths`, which the runner's skopeo (1.13)
+    does not know. A Fault when it asks no signature of PUBLISHED, or anything
+    that this does not carry over."""
+    entries = ((policy.get("transports") or {}).get("docker") or {}).get(PUBLISHED) or []
+    if len(entries) != 1 or entries[0].get("type") != "sigstoreSigned" or not entries[0].get("keyPaths") \
+            or set(entries[0]) - {"type", "keyPaths", "signedIdentity"}:
+        raise Fault(f"the image's policy does not ask for one of a list of keys for {PUBLISHED}")
+    made = []
+    for p in entries[0]["keyPaths"]:
+        name = os.path.basename(p)
+        if name not in keys:
+            raise Fault(f"the image's policy names a key it does not hold: {p}")
+        asked = {k: v for k, v in entries[0].items() if k != "keyPaths"}
+        asked["keyPath"] = keys[name]
+        made.append({"default": [{"type": "reject"}], "transports": {"docker": {ref: [asked]}}})
+    return made
+
+
+def taken(policies, conf, path, args, what):
+    """skopeo copy ARGS under the first of POLICIES (files at PATH) that takes
+    it; the first one's words when none does."""
+    said = []
+    for policy in policies:
+        with open(path, "w") as f:
+            json.dump(policy, f)
+        try:
+            done("skopeo", "--policy", path, "--registries.d", conf, "copy", "-q", "--retry-times", "3",
+                 *args, what=what)
+            return
+        except Fault as e:
+            said.append(e)
+    raise said[0]
+
+
+def done(*cmd, what):
+    r = subprocess.run(list(cmd), text=True, capture_output=True, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        raise Fault(f"{what}: {r.stderr.strip()[-600:]}")
+    return r.stdout
+
+
+def sign(ref, commit, key, passphrase):
+    if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
+        raise Fault(f"not a run of main: {ref} is not signed")
+    before = sha(Registry(ref).manifest(commit)[0])
+    host = ref.split("/", 1)[0]
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "sign.yaml"), "w") as f:
+            f.write(attachments(ref))
+        tls = ["--src-tls-verify=false", "--dest-tls-verify=false"] if local(ref) else []
+        if not local(ref):
+            login(host)
+        try:
+            # The name onto itself: nothing is uploaded but the signatures.
+            done("skopeo", "--registries.d", d, "copy", "-q", "--retry-times", "3", "--all", "--preserve-digests",
+                 *tls, "--sign-by-sigstore-private-key", key, "--sign-passphrase-file", passphrase,
+                 f"docker://{ref}:{commit}", f"docker://{ref}:{commit}", what=f"signing {ref}:{commit}")
+        finally:
+            if not local(ref):
+                subprocess.run(["skopeo", "logout", host], capture_output=True)
+    after = read_back(lambda: Registry(ref).manifest(commit)[0], Registry(ref).manifest(before)[0], f"{ref}:{commit}")
+    print(f"signed {ref}:{commit} @ {after}, the index and its images")
+
+
+def from_image(image, folder):
+    """The policy, the registries.d files and the keys out of IMAGE, into
+    FOLDER."""
+    cid = done("podman", "create", "--pull=never", image, "/nothing", what="podman create").strip()
+    try:
+        for path in ("/etc/containers/policy.json", "/etc/containers/registries.d", "/usr/lib/rouge/keys"):
+            done("podman", "cp", f"{cid}:{path}", folder, what=f"the image has no {path}")
+    finally:
+        subprocess.run(["podman", "rm", "-f", cid], capture_output=True)
+
+
+def signed_for(payload, ref, digest):
+    """Whether a signature's PAYLOAD (the signed bytes) is about DIGEST under
+    REF's name."""
+    said = json.loads(payload)["critical"]
+    identity = said["identity"]["docker-reference"]
+    name = identity.rsplit(":", 1)[0] if ":" in identity.rsplit("/", 1)[-1] else identity
+    return said["image"]["docker-manifest-digest"] == digest and name == ref
+
+
+def index_signed(ref, digest, keys, folder):
+    """Raises unless the registry holds a signature of the index DIGEST by one
+    of the public KEYS. skopeo cannot be asked: once the images are signed it
+    takes a tag of the index for their signatures, and `copy --multi-arch
+    index-only` asks the policy nothing."""
+    tls = ["--src-tls-verify=false"] if local(ref) else []
+    out = os.path.join(folder, "index-signature")
+    done("skopeo", "--insecure-policy", "copy", "-q", "--retry-times", "3", *tls,
+         f"docker://{ref}:{digest.replace(':', '-')}.sig", f"dir:{out}",
+         what=f"{ref}@{digest} (the index) has no signature")
+    with open(os.path.join(out, "manifest.json")) as f:
+        layers = json.load(f)["layers"]
+    for layer in layers:
+        payload = os.path.join(out, layer["digest"].split(":", 1)[1])
+        signature = os.path.join(out, "signature")
+        with open(signature, "wb") as f:
+            f.write(base64.b64decode(layer["annotations"]["dev.cosignproject.cosign/signature"]))
+        for key in keys:
+            r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", key, "-signature", signature, payload],
+                               capture_output=True)
+            with open(payload, "rb") as f:
+                if r.returncode == 0 and signed_for(f.read(), ref, digest):
+                    return
+    raise Fault(f"{ref}@{digest} (the index) has no signature by these keys")
+
+
+def verify(ref, digest, stand_in=None):
+    """The index at DIGEST and each of its images, taken only as a computer
+    with that image would take them."""
+    reg = Registry(ref)
+    children = [m["digest"] for m in reg.manifest(digest)[1].get("manifests", [])]
+    if len(children) != len(ARCHES):
+        raise Fault(f"{ref}@{digest} is not an index of {len(ARCHES)} images")
+    tls = ["--src-tls-verify=false"] if local(ref) else []
+    read, checked = "localhost/dev-verify:read", "localhost/dev-verify:checked"
+    with tempfile.TemporaryDirectory() as d:
+        conf = os.path.join(d, "registries.d")
+        os.mkdir(conf)
+        with open(os.path.join(conf, "verify.yaml"), "w") as f:
+            f.write(attachments(ref))
+        policy = os.path.join(d, "policy.json")
+        for n, child in enumerate(children):
+            out = os.path.join(d, str(n))
+            os.mkdir(out)
+            pull(f"{ref}@{child}", f"containers-storage:{read}")
+            try:
+                from_image(read, out)
+                texts = []
+                for name in os.listdir(os.path.join(out, "registries.d")):
+                    with open(os.path.join(out, "registries.d", name)) as f:
+                        texts.append(f.read())
+                if not any(turns_on(t, PUBLISHED) for t in texts):
+                    raise Fault(f"the image does not fetch signatures for {PUBLISHED}")
+                keys = stand_in or os.path.join(out, "keys")
+                with open(os.path.join(out, "policy.json")) as f:
+                    asked = json.load(f)
+                if stand_in:
+                    for e in asked["transports"]["docker"].get(PUBLISHED, []):
+                        e["keyPaths"] = sorted(n for n in os.listdir(stand_in) if n.endswith(".pub"))
+                made = localized_policies(asked, ref, {n: os.path.join(keys, n) for n in os.listdir(keys)})
+                taken(made, conf, policy, ["--preserve-digests", *tls, f"docker://{ref}@{child}",
+                                           f"containers-storage:{checked}"], f"{ref}@{child} is refused")
+                print(f"{ref}@{child}: taken with the image's policy")
+                if n == 0:
+                    index_signed(ref, digest, [m["transports"]["docker"][ref][0]["keyPath"] for m in made], out)
+                    print(f"{ref}@{digest}: the index is signed with one of the image's keys")
+            finally:
+                subprocess.run(["podman", "rmi", "-f", read, checked], capture_output=True)
 
 
 # -- the versions no computer may skip (task T1489) ------------------------------
@@ -689,6 +881,39 @@ def self_test():
     check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
           [("linux", "amd64"), ("linux", "arm64")])
     check("the index's type", i["mediaType"], OCI_INDEX)
+    # The signature (T1546): what the read-back asks, from an image's policy.
+    mine = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "files", "image-policy")
+    with open(os.path.join(mine, "policy.json")) as f:
+        asked = json.load(f)
+    with open(os.path.join(mine, "40-rouge-TEST-dev.yaml")) as f:
+        conf = f.read()
+    keys = {n: f"/k/{n}" for n in os.listdir(mine) if n.endswith(".pub")}
+    made = localized_policies(asked, "localhost:5000/rouge-dev", keys)
+    check("read-back: nothing but the name read is accepted",
+          [(m["default"], list(m["transports"]["docker"])) for m in made],
+          [([{"type": "reject"}], ["localhost:5000/rouge-dev"])] * 2)
+    check("read-back: each of the image's two keys, from the files at hand",
+          [m["transports"]["docker"]["localhost:5000/rouge-dev"][0]["keyPath"] for m in made],
+          ["/k/TEST-dev-1.pub", "/k/TEST-dev-2.pub"])
+    check("the image's registries.d fetches signatures for the published name", turns_on(conf, PUBLISHED), True)
+    check("but not for another", turns_on(conf, "ghcr.io/rougeos/rouge-lab"), False)
+
+    def faults(policy, have=keys):
+        try:
+            localized_policies(policy, "localhost:5000/rouge-dev", have)
+            return False
+        except Fault:
+            return True
+    check("read-back: a policy that accepts anything is a fault",
+          faults({"default": [{"type": "insecureAcceptAnything"}]}), True)
+    check("read-back: a key the image does not hold is a fault", faults(asked, {}), True)
+    said = json.dumps({"critical": {"identity": {"docker-reference": "localhost:5000/rouge-dev:abc"},
+                                    "image": {"docker-manifest-digest": "sha256:aa"}}})
+    check("index signature: about this digest under this name",
+          signed_for(said, "localhost:5000/rouge-dev", "sha256:aa"), True)
+    check("index signature: of another digest, or of another name",
+          (signed_for(said, "localhost:5000/rouge-dev", "sha256:bb"),
+           signed_for(said, "localhost:5000/rouge-lab", "sha256:aa")), (False, False))
     # The read-back after the index is written: the registry may answer 404
     # for a few seconds after its own 201 (main's run 50959883138).
     def getter(answers):
@@ -872,6 +1097,12 @@ def main():
             check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
+        elif len(a) == 5 and a[0] == "sign":
+            sign(a[1], a[2], a[3], a[4])
+        elif len(a) == 3 and a[0] == "verify":
+            verify(a[1], a[2])
+        elif len(a) == 5 and a[0] == "verify" and a[3] == "--keys":
+            verify(a[1], a[2], os.path.abspath(a[4]))
         elif len(a) == 5 and a[0] == "release":
             release(a[1], a[2], a[3], a[4], apply)
         elif len(a) == 2 and a[0] == "prune":

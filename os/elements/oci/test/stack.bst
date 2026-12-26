@@ -5,6 +5,9 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+# The signature the TEST/dev image asks of its own published updates, with
+# TEST keys (task T1546).
+- rouge/image-policy.bst
 - test/flatpak-ceiling.bst
 # The development door: SSH with the key given to the machine, the test
 # account signed in (task T216).

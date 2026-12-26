@@ -127,6 +127,8 @@ cache_elements() {
   echo services/now-playing/now-playing.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
+  # The TEST/dev image's signature policy and keys (task T1546).
+  echo rouge/image-policy.bst
   # Our own compositor (task T240), TEST/dev image only for now.
   echo rouge/compositor.bst
   # The desktop's portal backend (task T341), TEST/dev image only: a small

@@ -32,7 +32,7 @@ One at a time, in slots agreed by message (task T678). The OS coordinator holds 
 - `lab/install-nvme.sh DISK --wipe` copies the running image's disk (the virtual USB drive) to the internal disk and grows the root partition (spec 25). It is the clean-slate install, needed again whenever the disk layout changes.
 - `lab/person-times.sh` prints one line each for the sign-in, the sign-out, the restart, the shut-down and the start (task T1136), to set beside the test machines' (`os/tests/person_times.py`). It makes a throwaway account, wipes it, and restarts the machine once; it refuses when an update is staged or a USB disk is attached.
 - `lab/wake.sh` starts the machine from shutdown with a Wake-on-LAN magic packet (see "Starting the machine without a person").
-- `lab/update.sh [IMAGE]` updates the installed system through bootc from the registry (default `ghcr.io/rougeos/rouge-lab:lab`), tries the new boot entry once, and gets the previous one back by itself if the new image does not come up; `lab/update.sh --status` reports the running image and the signer of the running UKI (spec 25).
+- `lab/update.sh [IMAGE]` updates the installed system through bootc from the registry (default `ghcr.io/rougeos/rouge-dev:latest`; a build not yet on `main` by name, `ghcr.io/rougeos/rouge-lab:<commit>`), tries the new boot entry once, and gets the previous one back by itself if the new image does not come up; `lab/update.sh --status` reports the running image and the signer of the running UKI (spec 25).
 
 The scripts take their own directory's `build/lab/`; from a git worktree, link `build/lab` to the main checkout's.
 

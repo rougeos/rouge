@@ -12,7 +12,7 @@ There is no new image. The TEST image (`oci/test/image.bst`, artifact `rouge-tes
 - The TEST image already logs root in on every console; whoever can reach a dev machine's console is root already. The door adds no power that the TEST image does not already hand to anyone at the machine.
 - No existing test needs the SSH server off. The tests that a signed-in account would disturb (the account service's stress and space tests, the start-up times of S1, M1's own test user) are kept as they were: the account is made and signed in only on a machine that was given a developer key (below), and CI's other boots give none.
 
-Its name says what it is: os-release's `VARIANT` (and so the console's banner) is "TEST and development, root on the consoles, SSH by key"; its packages are `rouge-test` and `rouge-lab`, never the product's name; it is sealed with throwaway or lab TEST keys only (D133), which no product machine trusts.
+Its name says what it is: os-release's `VARIANT` (and so the console's banner) is "TEST and development, root on the consoles, SSH by key"; its packages are `rouge-test` and `rouge-lab`, never the product's name; it is sealed with throwaway or lab TEST keys only (D133), which no product machine trusts. What a computer with this image takes from `rouge-dev` later has to be signed with a second kind of TEST key, which only this image trusts (`rouge/image-policy.bst`; [ci.md](ci.md), "The TEST/dev image's signature").
 
 ## How the key gets in
 

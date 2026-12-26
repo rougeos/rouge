@@ -83,7 +83,9 @@ def variant_args(folder):
              ("/etc/containers/registries.d/50-rouge-test.yaml", "guest.yaml")]
     files += [(f"{KEY_FOLDER}/test-{k}.pub", f"{k}.pub") for k in ACCEPTED]
     for path, name in files:
-        args += ["--add", path, "644", os.path.join(folder, name)]
+        # The TEST/dev image has a policy of its own (rouge/image-policy.bst):
+        # this one takes its place.
+        args += ["--put", path, "644", os.path.join(folder, name)]
     return args
 
 
