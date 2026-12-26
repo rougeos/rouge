@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:33Z
+updated: 2026-12-26T23:41Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -157,3 +157,7 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T23:29Z OS clarified T1757. The program is /usr/libexec/rouge-setup/program. Treat absent suggestions as version 1 with no choices. Keep every confirmed answer, including an explicit false.
   - At startup and after a dropped connection once confirmation was sent, Kit checks the current state. Before confirmation, losing the connection returns to editing. A new attempt can report busy while the previous one is undone. Kit 46c51dc9e owns the check. Apps opens no second connection.
 - 2026-12-26T23:33Z T1843 covered a missing suggestions file and a dropped connection before or after confirmation. A deliberate new attempt can meet a busy service. Keep that reason distinct from a missing answer. I checked 14 in-memory programs with the Kit operation. They issued no computer preference writes.
+- 2026-12-26T23:39Z I repeated T1845 with 14 independent processes. Without the suggestions file, the trial restored the computer reviews, the offline choice, explicit accessibility false and an unfinished keyboard edit. Interrupting the writer before replacement kept the prior progress intact.
+  - The two staged records together occupied 8,192 bytes locally. The installed system still needs a restart and cleanup check. No account information entered these records.
+- 2026-12-26T23:41Z Kit reports changes in progress on T1817. Confirming or signing in can report a slow reply after 60 seconds. An undone attempt clears the fields. Recheck Back during account creation and the example’s form refusals with the next Kit revision.
+  - T1848 is measuring the whole database directory against the OS allowance. No format has been chosen.
