@@ -1,11 +1,11 @@
 ---
 id: T1599
 title: Desktop: the Control Center and the notifications as a real piece of the shell
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T09:01Z
+updated: 2026-12-26T17:17Z
 parent: T203
 ---
 
@@ -34,3 +34,12 @@ The code that receives notifications goes to both outside readers before it land
 - [ ] The column opens from the clock on the real desktop, with the tiles that have a service, and the crop holds the screen's rate
 - [ ] Keep Awake names the app that keeps the screen on and stops it (T868)
 - [ ] Banners and kept notices for apps outside and inside a sandbox, read by both outside readers
+
+## Log
+
+- 2026-12-26T17:11Z The page is begun, by an agent of its own: tiles and services, who receives notifications and with which bounds, what is kept, the crop, the steps. No code before it is read.
+- 2026-12-26T17:11Z started
+- 2026-12-26T17:17Z The reading is done and the plan is with the coordinator by message: where each process and file stands, and three choices.
+  - The choices: the portal alone at first or the standard bus name too; who writes the table of kept notices; a module of the portal service or a service of its own.
+  - Found: nothing on main writes the appearance file that the portal service reads, so the Dark Mode, Increase Contrast and Reduce Motion tiles need that first.
+  - The page is written when the choices are answered.

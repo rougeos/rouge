@@ -5,7 +5,8 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T15:26Z
+updated: 2026-12-26T17:06Z
+blocked: Built and on main (4d1679ffb, D247). It waits for the owner's second round by hand on the real system, with the eight apps of the entry of 2026-12-26T13:42Z. No agent has work on it until then.
 ---
 
 ## Goal
@@ -161,3 +162,4 @@ Lean: 1
 - 2026-12-26T15:26Z On main in 4d1679ffb (D247): an app gets what was copied only right after a press in it; the whole runs 51964774395 (kit) and 51965202683 (desktop) read job by job.
   - Left: the owner's second round on the real system, with the eight apps of the entry of 2026-12-26T13:42Z. LibreOffice Writer's Paste button from behind pastes nothing, before this rule and after it (T1683).
   - Our own clipboard history (T743) and an app that the person allows come with their own tasks.
+- 2026-12-26T17:06Z blocked: Built and on main (4d1679ffb, D247). It waits for the owner's second round by hand on the real system, with the eight apps of the entry of 2026-12-26T13:42Z. No agent has work on it until then.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T16:53Z
+updated: 2026-12-26T17:07Z
 parent: T090
 ---
 
@@ -50,3 +50,5 @@ The times wait for the owner's answer in T090. The mechanism does not depend on 
   - The words to the service manager were tried under a real one with a stand-in: watched only from the word on, off again with 0, a hung program ended and started anew.
   - It is on the session's page as point 8 of the compositor's contract.
 - 2026-12-26T16:53Z Trial gh-51976026306: each of the seven faults is caught by the line meant for it, and 450 unit tests pass. The check was red in three of its five runs without a fault, for two faults of its own kind: a clock started after the change instead of before it, and a file read twice where a disk changes its time stamp after it was put in its place. Both repaired; ten runs in a row are under way (the next job).
+- 2026-12-26T17:07Z Ten runs of the check in a row are green (gh-51978424920, hosted arm64), and the whole of its step's neighbours once: 183 lines, no failure. The job itself was red for two lines of the linter in the restore work underneath (T426), which are repaired there.
+  - It waits for T426's last repairs, and then both have their whole runs in the thirtieth build.
