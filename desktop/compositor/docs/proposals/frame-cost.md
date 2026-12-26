@@ -327,7 +327,7 @@ nearly, and not at 5120x2880 once three windows lie over each other, or a blur i
 **Where the time goes on that one**, as far as these readings can say:
 
 - Little of it is the compositor's own processor time. Most is the card working on our picture.
-- The card's time goes with the pixels: four times the pixels take about four times as long.
+- The card's time goes roughly with the number of pixels.
 - Each further window adds to it. The trial's windows do not say what of them is opaque, so each is
   blended over all that lies under it, seen or not.
 - A blur adds to it, and adds more the more windows lie under it: what is behind the blurred strip
