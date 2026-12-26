@@ -249,6 +249,10 @@ pub struct Shape {
     pub bottom_only: bool,
 }
 
+/// How a window is cut: its corners' radius, whether only the bottom ones, and the rectangle
+/// relative to the window.
+pub type Cut = (u32, bool, Rectangle<i32, Logical>);
+
 /// A window's own copies, kept between frames.
 #[derive(Default)]
 pub struct WinFrame {
@@ -269,13 +273,10 @@ pub struct WinFrame {
     dim_px: Option<MemoryRenderBuffer>,
     /// How it was cut in the last frame (its radius and corners), so that
     /// a change is drawn in full.
-    /// How it was cut in the last frame drawn on the output, and in the
-    /// one being prepared (radius, bottom only, the rectangle relative to
-    /// the window): a picture or a timing pass prepares a frame that the
-    /// output's damage tracker never sees, so the first is moved on only
-    /// after the output's frame (`frames_shown`).
-    round_shown: Option<(u32, bool, Rectangle<i32, Logical>)>,
-    round_now: Option<(u32, bool, Rectangle<i32, Logical>)>,
+    /// How it is cut in the frame being prepared. A picture or a timing pass prepares a frame that
+    /// no screen's damage tracker ever sees, so what a screen last showed is moved on only after
+    /// that screen's frame (`frames_shown`).
+    round_now: Option<Cut>,
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
@@ -340,7 +341,7 @@ impl Comp {
             if let Some(loc) = self.space.element_location(w) {
                 let rel = |rect: Rectangle<i32, Logical>, d: Point<i32, Logical>| Rectangle::new(rect.loc + d, rect.size);
                 let round_now = frame.round.map(|r| (r.radius, r.bottom_only, rel(r.rect, Point::default() - loc)));
-                let shown = data.borrow().frame.round_shown;
+                let shown = self.screens[screen].round_shown.get(&crate::state::win_id(w)).copied();
                 if shown != round_now {
                     match (&mut frame.round, shown) {
                         (Some(round), Some((radius, bottom_only, rect))) => round.was = Some((rel(rect, loc), radius, bottom_only)),
@@ -553,15 +554,20 @@ impl Comp {
 }
 
 impl Comp {
-    /// After a frame drawn on the output: how each window was cut in it is
-    /// what the next frame's change is measured from.
+    /// After a frame drawn on a screen: how each window was cut in it is
+    /// what the screen's next change is measured from.
     pub fn frames_shown(&mut self, screen: ScreenId) {
+        let mut shown = std::mem::take(&mut self.screens[screen].round_shown);
+        shown.clear();
         for w in self.windows_shown(screen) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-                let mut d = d.borrow_mut();
-                d.frame.round_shown = d.frame.round_now;
+                let d = d.borrow();
+                if let Some(cut) = d.frame.round_now {
+                    shown.insert(d.id, cut);
+                }
             }
         }
+        self.screens[screen].round_shown = shown;
     }
 }
 
