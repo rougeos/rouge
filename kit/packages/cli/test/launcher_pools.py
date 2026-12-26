@@ -18,6 +18,11 @@ have a slice of 0.5 ms, `turns-threads` no other thread has it, `turns-program` 
 app left running, and `turns-nice` all of them have the nice value the app was started with. A kernel
 before 6.12 has no slice to set: UNJUDGED.
 
+`turns-refused` starts it with a kernel that refuses the call, by a seccomp filter that answers
+sched_setattr with EPERM and then ENOSYS (this script as `refuse ERRNO PROOF COMMAND...`): the two
+threads have the slice they had without the call, the app draws and answers a press, and its output
+is that of the same app without the filter.
+
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 launcher_pools.py"""
 import ctypes, errno, json, os, re, shutil, subprocess, sys, time
@@ -26,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 ROOT = os.path.dirname(KIT)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import NODE, PAINTER_ENV, RUN  # noqa: E402
+from kitapp import Inspect, NODE, PAINTER_ENV, RUN, inspect_path  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
 
 BUILT = os.path.join(KIT, "packages", "components", "test", "app", "dist")
@@ -126,6 +131,72 @@ def turns(name, pid, said):
     check(f"launcher-pools.{name}.turns-nice", all(n == nice for _, n in every), {"started_with": nice, "slice_and_nice": every})
 
 
+class Filter(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8), ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
+
+
+class Program(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_uint16), ("filter", ctypes.POINTER(Filter))]
+
+
+def refuse(number, proof, command):
+    """Becomes `command` under a filter that answers sched_setattr with the errno `number`, as a
+    kernel that refuses the call does. Every program started from here has the filter too. What a
+    call of this process's own then gets is written to `proof`, and nothing to its output."""
+    libc, set_nr = ctypes.CDLL(None, use_errno=True), SCHED_CALLS[os.uname().machine][0]
+    # Classic BPF: load the call's number; if it is sched_setattr's, answer the errno, else allow.
+    filters = (Filter * 4)((0x20, 0, 0, 0), (0x15, 0, 1, set_nr), (0x06, 0, 0, 0x00050000 | number), (0x06, 0, 0, 0x7FFF0000))
+    # no_new_privs first, without which only root may set a filter.
+    if libc.prctl(38, 1, 0, 0, 0) != 0 or libc.prctl(22, 2, ctypes.byref(Program(4, filters)), 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "the filter was not set")
+    # A call that the kernel would take: this thread as it is.
+    a = SchedAttr(size=ctypes.sizeof(SchedAttr), nice=scheduled(0)[1])
+    answer = libc.syscall(set_nr, 0, ctypes.byref(a), 0)
+    with open(proof, "w") as f:
+        f.write(str(ctypes.get_errno() if answer else 0))
+    os.execvp(command[0], command)
+
+
+def refused(name, command):
+    """The app started with the call refused, beside the same start without the filter."""
+    default = scheduled(0)[0]
+
+    def one(tag, number):
+        run, proof = f"{name}-{tag}", os.path.join(WORK, f"{name}-{tag}.proof")
+        sock, mark = inspect_path(os.path.join(WORK, "inspect.sock")), os.path.join(WORK, f"{run}.json.pressed")
+
+        def press(_, pid, said):
+            Inspect(sock).act("press")
+            end = time.monotonic() + 5
+            while not os.path.exists(mark) and time.monotonic() < end:
+                time.sleep(0.02)
+            return {"drawing": scheduled(pid)[0], "javascript": scheduled(said["thread"])[0], "pressed": os.path.exists(mark)}
+
+        wrap = [sys.executable, os.path.abspath(__file__), "refuse", str(number), proof] if number else []
+        if os.path.exists(sock):
+            os.remove(sock)
+        seen = started(run, [*wrap, *command], then=press, extra={"KIT_INSPECT": sock})
+        # Times, process ids and the like differ from one start to the next.
+        with open(os.path.join(WORK, f"{run}.err"), errors="replace") as f:
+            seen["output"] = sorted(re.sub(r"\d+", "N", line) for line in f.read().splitlines())
+        if number:
+            with open(proof) as f:
+                seen["refused"] = int(f.read())
+        return seen
+
+    plain = one("plain", 0)
+    good, all_seen = True, {"default_slice": default, "plain_output": plain["output"]}
+    for number in (errno.EPERM, errno.ENOSYS):
+        tag = errno.errorcode[number]
+        seen = one(tag, number)
+        then = seen.get("then")
+        good = good and seen["refused"] == number and then == {"drawing": default, "javascript": default, "pressed": True} \
+            and seen["output"] == plain["output"]
+        all_seen[tag] = {"refused": seen["refused"], "app": then, "stderr": seen.get("stderr"),
+                         "output": "the same" if seen["output"] == plain["output"] else seen["output"]}
+    check(f"launcher-pools.{name}.turns-refused", good, all_seen)
+
+
 def read(pid):
     """What the process was started with, and what it holds."""
     given = [v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")]
@@ -147,15 +218,16 @@ def read(pid):
     return {"limit": given, "pools": pools, "private_kb": private}
 
 
-def started(name, command, limit=None, then=None):
+def started(name, command, limit=None, then=None, extra=None):
     out, err_path = os.path.join(WORK, f"{name}.json"), os.path.join(WORK, f"{name}.err")
     env = dict(os.environ, POOLS_OUT=out, **PAINTER_ENV["cpu"])
     for k in ("MALLOC_ARENA_MAX", "KIT_INSPECT"):
         env.pop(k, None)
+    env.update(extra or {})
     if limit:
         env["MALLOC_ARENA_MAX"] = limit
     with open(err_path, "w") as err:
-        p = subprocess.Popen([*command, "--size", "400x300"], env=env, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+        p = subprocess.Popen([*command, "--size", "400x300"], env=env, stdout=err, stderr=err, start_new_session=True)
         try:
             end = time.monotonic() + START_S
             text = ""
@@ -167,9 +239,8 @@ def started(name, command, limit=None, then=None):
             if p.poll() is not None or not os.path.exists(out):
                 return {"said": None, "stderr": text[-600:]}
             said = json.load(open(out))
-            if then:
-                then(name, p.pid, said)
-            return {"said": {k: said[k] for k in ("program", "app")}, **read(p.pid)}
+            got = then(name, p.pid, said) if then else None
+            return {"said": {k: said[k] for k in ("program", "app")}, **({"then": got} if got else {}), **read(p.pid)}
         finally:
             if p.poll() is None:
                 os.killpg(p.pid, 9)
@@ -188,10 +259,14 @@ def main():
         check(f"launcher-pools.{name}.limited", seen["said"] is not None and seen["limit"] == ["2"] and seen["pools"] <= POOLS
               and seen["private_kb"] <= PRIVATE_KB, {**seen, "pools_bound": POOLS, "private_kb_bound": PRIVATE_KB})
         check(f"launcher-pools.{name}.not-handed-on", seen["said"] == none, seen)
+        if name == "image":
+            refused(name, command)
         seen = started(f"{name}-kept", command, limit="5")
         check(f"launcher-pools.{name}.kept", seen["said"] == none and seen["limit"] == ["5"] and seen["pools"] > POOLS, seen)
 
 
+if sys.argv[1:2] == ["refuse"]:
+    refuse(int(sys.argv[2]), sys.argv[3], sys.argv[4:])
 main()
 shutil.rmtree(WORK, ignore_errors=True)
 sys.exit(len(failures))

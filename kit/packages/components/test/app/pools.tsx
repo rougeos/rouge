@@ -1,13 +1,14 @@
 // An app that says what a program it starts is given (packages/cli/test/launcher_pools.py, T522): one
 // line in POOLS_OUT once its window is there, with the limit on the C library's memory pools as the
 // program sees it, and as the app does. For the kernel's time slices (T1578) it also says which
-// thread runs its code, and leaves a program running until the check ends the app.
+// thread runs its code, and leaves a program running until the check ends the app. A press of its
+// button leaves a file beside POOLS_OUT.
 import { execFileSync, spawn } from "node:child_process";
 import { readlinkSync, writeFileSync } from "node:fs";
 import { useEffect, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Text } from "../../src/index.ts";
+import { Button, Text } from "../../src/index.ts";
 
 //
 // Style.
@@ -33,7 +34,10 @@ const App: FC = () => {
   }, []);
   return (
     <Window onClose={() => process.exit(0)}>
-      <Page><Text>Started</Text></Page>
+      <Page>
+        <Text>Started</Text>
+        <Button testID="press" onPress={() => writeFileSync(`${process.env.POOLS_OUT}.pressed`, "")}>Press</Button>
+      </Page>
     </Window>
   );
 };
