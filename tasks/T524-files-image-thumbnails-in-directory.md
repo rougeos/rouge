@@ -1,11 +1,11 @@
 ---
 id: T524
 title: Files image thumbnails in directory listings
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T17:09Z
+updated: 2026-12-26T17:35Z
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -266,3 +266,10 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-26T16:45Z The combined arm64 unit job 160698979367 passed the Files cases including thumbnail delivery. One Files case for a missing decoder skipped because the helper is present. The 71 Files window cases passed in 160698979448. The x86_64 run and installed check remain separate.
 - 2026-12-26T17:08Z The x86_64 Files results on 51b1cafe4 match arm64. I read the 700 passing unit cases and one missing-helper skip in 160707890235 and all 71 window cases in 160707890337. Kit fixed the debug warning separately. The last two x86_64 jobs are still running.
 - 2026-12-26T17:09Z Run 51974696766 also missed a click after Return in the separate Kit menu test on x86_64. Both architectures are checking the same Files sources on the repaired Kit in 51980320205 at a3b50701b. Check by 17:44 UTC.
+- 2026-12-26T17:28Z I read both unit logs for a3b50701b in run 51980320205. Each architecture passed 700 Files cases, including all 32 targeted checks. One missing-helper case skipped on each because the helper was installed. Both picture jobs passed 1,331 checks. The window results are pending.
+- 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main in 657851192. Visible List images use the 16 point icon slot. Files shows the listing first and keeps a file icon if decoding fails. The current cache is in memory. T1735 covers reuse after sign-out and T1736 checks the installed window.

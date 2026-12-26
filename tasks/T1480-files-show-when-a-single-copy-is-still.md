@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T17:32Z
+updated: 2026-12-26T17:36Z
+blocked: Keep the private sample separate while T797 iteration 7 is under review. Use the final T804 progress control for the next iteration.
 parent: T797
 ---
 
@@ -15,8 +16,8 @@ In T1478 the queue acknowledged Stop within a millisecond, but the disk took ano
 
 ## Done when
 
-- [ ] Offer Stop for a running single file copy in the grouped and separate views. Make the wait clear, keep the other copy’s measured rate visible and show the eventual outcome separately from a skipped conflict. Never promise an outcome when the request is merely accepted. Keep the folder and cross-volume move questions open.
-- [ ] Keep the four current entry names and the original preview intact. Review the drawings for both widths and appearances. Use only scoped types and off-screen draws. No interactive verification, live operations, workflow, change of preview target or owner post before coordinator review.
+- [x] Offer Stop for a running single file copy in the grouped and separate views. Make the wait clear, keep the other copy’s measured rate visible and show the eventual outcome separately from a skipped conflict. Never promise an outcome when the request is merely accepted. Keep the folder and cross-volume move questions open.
+- [x] Keep the four current entry names and the original preview intact. Review the drawings for both widths and appearances. Use only scoped types and off-screen draws. No interactive verification, live operations, workflow, change of preview target or owner post before coordinator review.
 
 ## Log
 
@@ -30,3 +31,11 @@ In T1478 the queue acknowledged Stop within a millisecond, but the disk took ano
 - 2026-12-26T17:28Z unblocked: The private T1481 answer now carries Skip evidence. Preparing a separate nonvisual-simulation design candidate from iteration 7 at 5aae394c4. Confirmed all four transfer entries and the separate Browse Home sample.
 - 2026-12-26T17:32Z Iteration 7 already offers Stop for a running copy and shows Stopping… until a reply. The grouped sample will include a skipped move with the same filename already in Documents. The separate sample keeps its rename.
   - Found a matching local renderer for Kit 8862ebb60 with the final T804 control. Keeping Kit and the T1481 result type in private drawing inputs.
+- 2026-12-26T17:34Z Scoped Files types passed with the T1481 result union in a private copy. The regular drawing shows Stopping… and 38.5 MB/s for the other copy.
+  - After the simulated reply, the first row says Stopped, the move says Skipped, and only the archive contributes to the group’s 32 MB/s.
+- 2026-12-26T17:35Z Reviewed grouped and separate drawings in light and dark at 980 × 600 and 680 × 360. Stopping the separate archive leaves the movie reading 122 then 115 MB/s. The compact 380 pt window shortens the destination in its title. The standard 428 pt window shows it in full.
+  - Prepared the four-file design diff for coordinator review. The four entry titles and registered preview are unchanged. No live operations, interaction, formal checks or workflows. The drawings freeze motion. Folder and cross-volume policy remain open.
+- 2026-12-26T17:35Z checked: Offer Stop for a running single file copy in the grouped and separate views. Make the wait clear, keep the other copy’s measured rate visible and show the eventual outcome separately from a skipped conflict. Never promise an outcome when the request is merely accepted. Keep the folder and cross-volume move questions open.
+- 2026-12-26T17:35Z checked: Keep the four current entry names and the original preview intact. Review the drawings for both widths and appearances. Use only scoped types and off-screen draws. No interactive verification, live operations, workflow, change of preview target or owner post before coordinator review.
+- 2026-12-26T17:36Z Reviewed the private view at both widths. With Stop pending the two displayed rates are 61.5 and 38.5 MB/s. With the answer, the group distinguishes Stopped and Skipped while the remaining copy reports 32 MB/s. These values are sample data. The compact pop-out shortens the destination.
+- 2026-12-26T17:36Z blocked: Keep the private sample separate while T797 iteration 7 is under review. Use the final T804 progress control for the next iteration.

@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:18Z
+updated: 2026-12-26T17:35Z
+blocked: Waiting for the first installed image with 657851192 or equivalent Files code. OS accepted the test requester. Rebuild it at the exact pin and verify the reply, visible row and frontmost window separately. Keep the Settings action unavailable.
 parent: T802
 ---
 
@@ -69,3 +70,7 @@ The request identifies the folder and item that Settings measured. Never rebuild
   - The target remains the installed Files user unit. Check the presented row, actual keyboard focus and shown answer separately. When Files already has a browser, require the same window and process. No test PC, live press, GUI or installed launch was exercised here.
 - 2026-12-26T17:17Z Rebuilt the private requester from source in a separate folder. Its three deliverables were byte-identical and all ten fixture and focus controls passed. Sent the instructions to OS for review. The actual installed Kit pin is still needed to prepare the final requester.
 - 2026-12-26T17:18Z OS accepted the requester and will run B then A on the first installed image with the receiver. Rebuild the package from the exact Kit pin, hand over the checksums, then compare replies, visible highlights and focus.
+- 2026-12-26T17:28Z I read both unit logs for a3b50701b in run 51980320205. Each architecture passed 700 Files cases, including all 32 targeted checks. One missing-helper case skipped on each because the helper was installed. Both picture jobs passed 1,331 checks. The window results are pending.
+- 2026-12-26T17:30Z I read the arm64 window job 160716909797 at a3b50701b. All 71 Files cases passed, including the six Show in Files checks. Three first listings each showed 22 rows, with no previous or empty frame reported. A desktop session after installation is a separate check.
+- 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
+- 2026-12-26T17:35Z blocked: Waiting for the first installed image with 657851192 or equivalent Files code. OS accepted the test requester. Rebuild it at the exact pin and verify the reply, visible row and frontmost window separately. Keep the Settings action unavailable.

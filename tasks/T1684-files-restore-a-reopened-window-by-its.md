@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:17Z
+updated: 2026-12-26T17:35Z
 blocked: Kit is checking the build 30 trial with the Files changes. Read the three files-restore checks in the full run and follow the installed desktop separately.
 parent: T1490
 ---
@@ -48,3 +48,4 @@ Adapt the Files part of T1509 to find the saved window by placement, restore the
   - Strict types and 610 local Files cases passed. The 96 skips need other platforms. Both scripts passed syntax checks. The native restart, installed desktop and joint runs remain.
 - 2026-12-26T17:12Z blocked: Kit is checking the build 30 trial with the Files changes. Read the three files-restore checks in the full run and follow the installed desktop separately.
 - 2026-12-26T17:17Z Compared 0152c4f03 with 1fd02d4ae. All Apps files and the Files shard are identical. Kit’s review accepted the change and its types and unit trial passed. Their restart trial runs on arm64. An x86_64 desktop startup check is holding the full run.
+- 2026-12-26T17:35Z Kit reports the three restore cases passed in the arm64 compositor trial 51981271857. Both full Linux runs and macOS started on kit/joint-hh-4 at 17:33 UTC. The first change now matches main and the restore commit remains with Kit.

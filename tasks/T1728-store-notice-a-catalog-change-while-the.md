@@ -5,7 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:32Z
+updated: 2026-12-26T17:36Z
+blocked: Waiting with T1652 and T1727 for the new service fields in T1448 and T1707. Verify the combined change on Linux and the installed service.
 parent: T1727
 ---
 
@@ -29,3 +30,6 @@ Use the existing Store subscription to update local inventory even with no app s
 - 2026-12-26T17:32Z checked: Exercise initial loading, reconnect, delayed replies, missing observations and repeated equal events. Check that two changes arriving together do not start competing reads. A failure cannot trigger an endless retry.
 - 2026-12-26T17:32Z checked: Connect to the T1727 reader and check a disabled or replaced source and a changed catalog under the same name. Do not accept a previous press or icon for the new result. Preserve the query and any independent source whose identity is still known.
 - 2026-12-26T17:32Z The fourth control held a List from an older source and a late Look. Neither could restore a retired offer or source. The isolated replay passes 159/159, including the four failures on the unchanged controller. Both subscribers preserved the query and independent source after local reconciliation. Type and controller checks pass. No installed service or user interface was exercised.
+- 2026-12-26T17:36Z I replayed the combination against the T1707 service reader. The revised observations alone passed 155 checks. The four new cases failed on the previous code and all 159 passed with the change, along with strict types and four controller checks.
+  - This was an offline Store test. The local List and Watch still need checking with the installed service.
+- 2026-12-26T17:36Z blocked: Waiting with T1652 and T1727 for the new service fields in T1448 and T1707. Verify the combined change on Linux and the installed service.

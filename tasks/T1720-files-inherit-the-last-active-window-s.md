@@ -1,11 +1,11 @@
 ---
 id: T1720
 title: Files — Inherit the last active window’s view and sidebar width
-status: in-progress
+status: done
 owner: Files state agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:09Z
+updated: 2026-12-26T17:35Z
 parent: T786
 ---
 
@@ -42,3 +42,13 @@ Use the existing SQLite window store. T775 covers drawing each view and T875 cov
   - The earlier Kit warning failed the debug job. Letting all remaining jobs finish. I will check the Files change on the corrected Kit tree before landing.
 - 2026-12-26T17:09Z Run 51974696766 ended with two failures outside Files. In addition to the debug warning, a click just after Return reached the button in four of five tries in the x86_64 menu check. Sent the result to Kit.
   - Run 51980320205 on kit/t1720-files at a3b50701b applies the identical Files change to main c58e166b8, including both Kit repairs. Both architectures started together to recheck the x86_64 result. Check by 17:44 UTC.
+- 2026-12-26T17:28Z I read both unit logs for a3b50701b in run 51980320205. Each architecture passed 700 Files cases, including all 32 targeted checks. One missing-helper case skipped on each because the helper was installed. Both picture jobs passed 1,331 checks. The window results are pending.
+- 2026-12-26T17:28Z I counted 18 simultaneous jobs in this run. Conformance passed 264 checks on arm64 and 263 on x86_64. The x86_64 machine ran at 1.55 times the reference duration. Its separate Kit canvas switching measurement was unjudged, including a 7.53-frame return to Curves.
+  - That test opens the examples in kit/apps/canvas. These 23 files are confined to apps/files. No switching code or example in that measurement changed.
+- 2026-12-26T17:35Z Merged a3b50701b into main in 657851192. The Apps trees match. Run 51980320205 succeeded. The same 71 Files window cases passed on both architectures. All three racing opens on each showed the correct 22 rows. The separate Kit menu retry passed on both.
+- 2026-12-26T17:35Z The two menu jobs ended last after about 18 minutes each. Four launch environment checks per architecture could not run in the hosted kernel. The x86_64 canvas timing also remained unjudged. Neither affected the Files suite. T1617 tracks the separate menu delay.
+- 2026-12-26T17:35Z done
+
+## Result
+
+On main in 657851192. Each saved browser keeps its view and sidebar width. New browsers inherit both from the last active window. The installed launcher still opens one List window. T1709 and T775 cover the other controls.

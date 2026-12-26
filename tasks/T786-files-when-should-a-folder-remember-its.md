@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T16:47Z
+updated: 2026-12-26T17:35Z
 blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.
 parent: T775
 ---
@@ -46,3 +46,4 @@ Lean: 1
 - 2026-12-26T16:40Z As in T161, the private app’s name in the owner’s words appears here as “[the reference app]”.
 - 2026-12-26T16:40Z The v7 candidate on 51b1cafe4 kept each saved window’s view and sidebar width through restart. A fresh window inherited the active browser’s choices even after the two windows closed in the opposite order. Checking the combined Linux runs in T1720. The three live views and installed two-window restore remain with T775 and T1709.
 - 2026-12-26T16:47Z blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.
+- 2026-12-26T17:35Z T1720 landed on main in 657851192. The database and new-window rules now support D530. T1709, T775 and T875 still cover the visible controls and the two-window comparison.
