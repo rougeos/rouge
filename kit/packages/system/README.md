@@ -530,6 +530,31 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
+`answersService` is what the person said each app may do (today, notifications), for Settings. Its
+switch, in a controller: read, save with the revision that was read, and read again for every end
+but `kept`.
+
+```ts
+const readAgain = async () => {
+  const read = await answersService.read(app);
+  if (read.kind === "read") setAnswers(read);
+  setIsUnavailable(read.kind !== "read");
+};
+
+const allow = async (isOn: boolean) => {
+  if (answers === undefined) return;
+  const saved = await answersService.save(app, [{ word: "notifications", yes: isOn }], { revision: answers.revision });
+  if (saved.kind === "kept") return setAnswers({ kind: "read", apps: [saved.app], revision: saved.revision });
+  // `changed`: something else was, so show that and let the person press again. `notKnown`: it may
+  // have been kept. Neither is saved again by itself.
+  await readAgain();
+};
+```
+
+Nothing tells of a change made elsewhere yet: read again when the window becomes active, and after each
+save. Poll nothing. A word that is missing from an app's `words` is not allowed, and `noService` is not
+a no.
+
 A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
 socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
 what is not an answer and passes over a field it does not know. One that a second app needs moves here,
@@ -543,6 +568,8 @@ that tells, its reader, the method that changes, and when a change is shown.
 tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
 each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
+`startFakeAnswers` there stands in for the answers service (`service` is `answersService` asked of it),
+and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
 ## Setting a value
 
