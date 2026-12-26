@@ -972,7 +972,8 @@ def held(work):
         close_all(a, ctl)
         r = ask(ctl, {"cmd": "test_click", "x": centre("edge")[0], "y": centre("edge")[1]})  # the one click in one breath
         is_kept = bool(wait_for(lambda: is_open(a) and rows(), 5)) and stays()
-        click(ctl, *rows()["Echo"])
+        if is_kept:  # else there is no row to click, and the check says so
+            click(ctl, *rows()["Echo"])
         closed = shut()
         check("os.surface.held.quick", r.get("ok", True) and is_kept and closed and picked() == "echo", {"open": is_kept, "picked": picked()})
 
@@ -1017,7 +1018,8 @@ def held(work):
             button(ctl, at, "release")
             is_kept = bool(wait_for(lambda: is_open(a) and rows(), 5)) and stays()
             same = picked() == before
-            click(ctl, *rows()["Small" if ms == 20 else "Larger"])
+            if is_kept:
+                click(ctl, *rows()["Small" if ms == 20 else "Larger"])
             closed = shut()
             want = "small" if ms == 20 else "larger"
             check(f"os.surface.held.select-click-{ms}ms", is_kept and same and closed and picked() == want, {"open": is_kept, "unchanged": same, "picked": picked()})
