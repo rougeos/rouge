@@ -9,6 +9,7 @@ import type { Text } from "@rouge-kit/intl";
 import { MENU_SIZE, Pressable, type MenuEntry } from "@rouge-kit/components";
 import { MenuList } from "../../../packages/components/src/menuList.tsx";
 import { useInPreview } from "../../../packages/components/src/preview.tsx";
+import { TooltipPanel } from "../../../packages/components/src/tooltipPanel.tsx";
 
 //
 // Props.
@@ -68,25 +69,6 @@ const Tile = tiwi(Pressable)`
   }}
 `;
 
-const Name = tiwi.view`
-  px-2
-  py-[3px]
-  rounded-[9px]
-  corner-continuous
-  bg-surface-1
-  dark:bg-surface-2
-  border-hairline
-  border-line-1
-  dark:border-line-2
-  shadow-xs
-`;
-
-const NameText = tiwi.text`
-  text-[13px]
-  leading-[18px]
-  text-primary
-`;
-
 //
 // Component.
 //
@@ -107,7 +89,7 @@ export const DockItem: FC<DockItemProps> = props => {
       <Tile label={label} isOpen={isOpen || isMenuOpen} testID={testID} $darkens={isTileFilled} style={{ abs: [0, 0], w: tile, h: tile, radius: tile * 0.235 }} onPress={onPress} />
       {around}
       {(isPointerOver || isNameShown) && !isMenuOpen && !isOpen ? (
-        <Name role="tooltip" overlay={{ anchor, side: "top", align: "center", gap: 4, passive: true }} testID={`${testID}-name`}><NameText>{label}</NameText></Name>
+        <TooltipPanel label={label} shortcut={undefined} place={{ anchor, side: "top", align: "center" }} testID={`${testID}-name`} />
       ) : null}
       {isMenuOpen ? (
         <MenuList

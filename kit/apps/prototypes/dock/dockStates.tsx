@@ -84,7 +84,7 @@ const NamePlace = tiwi.view`
 
 const Name = tiwi.view`
   px-2
-  py-[3px]
+  py-[3.5px]
   rounded-[9px]
   corner-continuous
   bg-surface-1
@@ -96,8 +96,7 @@ const Name = tiwi.view`
 `;
 
 const NameText = tiwi.text`
-  text-[13px]
-  leading-[18px]
+  text-xs
   text-primary
 `;
 

@@ -49,6 +49,17 @@ def recorded(a, do, watched, settle=0.9):
     return out
 
 
+def is_drawn(a, element):
+    """In the next frame drawn. The tree of `ids` has no decoration (role none); a frame has it."""
+    a.inspect.call("lists", record=True)
+    a.inspect.present()
+    time.sleep(0.3)
+    frames = (a.inspect.call("lists", record=False) or {}).get("drawn") or []
+    if not frames:
+        raise SystemExit(f"no frame was drawn: whether {element} shows is not known")
+    return element in (frames[-1].get("nodes") or {})
+
+
 def frames_in(a, seconds):
     """How many frames are drawn in so long, with nothing asking for one."""
     a.inspect.call("lists", record=True)
@@ -79,7 +90,7 @@ def is_front(a, window):
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "dock.mjs"), size="1488x1012", env={"KIT_WATCH_DRAWN": "desktop-messages-1,dock,dock-files,dock-window-*"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "dock.mjs"), size="1488x1012", env={"KIT_WATCH_DRAWN": "desktop-messages-1,dock,dock-files,dock-window-*,dock-photos-veil"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -124,10 +135,10 @@ def main():
         shot(a, "06b-photos-opening")
         away(a)
         time.sleep(3.4)
-        check("dock.not-late-yet", "dock-photos-veil" not in ids(a), "no veil at 4 s")
+        check("dock.not-late-yet", not is_drawn(a, "dock-photos-veil"), "no veil at 4 s")
         time.sleep(6.5)
         shot(a, "07-photos-late")
-        check("dock.late", "dock-photos-veil" in ids(a) and node(a, "dock-photos").get("label") == "Photos", node(a, "dock-photos").get("label"))
+        check("dock.late", is_drawn(a, "dock-photos-veil") and node(a, "dock-photos").get("label") == "Photos", node(a, "dock-photos").get("label"))
 
         away(a)
         time.sleep(4)
@@ -144,14 +155,14 @@ def main():
         shot(a, "08-photos-menu")
         check("dock.menu", any("menu" in i for i in ids(a)), [i for i in ids(a) if "photos" in i])
         click(a, "dock-photos-menu-quit")
-        check("dock.force-quit", wait_for(lambda: "dock-photos-veil" not in ids(a)), "no veil")
+        check("dock.force-quit", wait_for(lambda: not is_drawn(a, "dock-photos-veil")), "no veil")
         click(a, "dock-photos")
         time.sleep(7)
-        check("dock.starts-anew", "dock-photos-veil" not in ids(a), "not late 7 s after a second start")
+        check("dock.starts-anew", not is_drawn(a, "dock-photos-veil"), "not late 7 s after a second start")
 
         click(a, "dock-folder-downloads")
         opened = wait_for(lambda: "dock-panel-downloads" in ids(a))
-        check("dock.folder", opened and node(a, "dock-panel-downloads").get("bounds")[3] > 400, node(a, "dock-panel-downloads").get("bounds"))
+        check("dock.folder", opened and round(node(a, "dock-panel-downloads").get("bounds")[3]) == 366, node(a, "dock-panel-downloads").get("bounds"))
         away(a)
         time.sleep(0.4)
         shot(a, "09-downloads")

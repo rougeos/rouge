@@ -1,6 +1,6 @@
 // A file in a pinned folder (T780), as Files' large icons show it (T777): its picture whole in a
-// square, or the glyph of its kind for a file that has none. One that is still arriving is a paler
-// glyph with how far it is under it, in the same square.
+// square, or the glyph of its kind for a file that has none. One that is still arriving is the
+// glyph, a little smaller, over a bar that shows how far it is.
 import type { FC } from "react";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -44,13 +44,10 @@ const Box = tiwi.view`
 `;
 
 const Picture = tiwi(Image)`
-  rounded-[2px]
+  rounded-[4px]
+  corner-continuous
   border-hairline
   border-line-2
-`;
-
-const Pale = tiwi.view`
-  opacity-50
 `;
 
 const Track = tiwi.view`
@@ -79,13 +76,13 @@ export const FileThumb: FC<FileThumbProps> = props => {
     <Box role="none" style={{ w: size, h: size }}>
       {share !== undefined ? (
         <>
-          <Pale role="none"><Icon icon={FILE_GLYPHS[kind]} size={size - BAR} stroke={1} /></Pale>
+          <Icon icon={FILE_GLYPHS[kind]} size={size - BAR} stroke={1.25} />
           <Track role="none" style={{ w: size - BAR }}><Done role="none" style={{ w: (size - BAR) * share }} /></Track>
         </>
       ) : picture ? (
         <Picture source={{ pixels: picture }} isDecorative style={{ w: picture.width * scale, h: picture.height * scale }} />
       ) : (
-        <Icon icon={FILE_GLYPHS[kind]} size={size} stroke={1} />
+        <Icon icon={FILE_GLYPHS[kind]} size={size} stroke={1.25} />
       )}
     </Box>
   );

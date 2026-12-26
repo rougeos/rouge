@@ -2,7 +2,7 @@
 // do for the desktop, and to quit. One that is slow to open, does not answer or quit by a fault says so
 // in its menu's first line: the name over its icon stays the app's name (the owner, 2026-12-26: "Keep
 // it as the app name."). A folder shown as a list is a menu too, of what is in it.
-import { t, type Text } from "@rouge-kit/intl";
+import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry } from "@rouge-kit/components";
 import type { DockApp, PinnedFolder } from "./dock-apps.ts";
 import type { DockPresence, FolderLayout } from "./dock-choices.ts";
@@ -73,10 +73,11 @@ export function dockMenu(presence: DockPresence): MenuEntry[] {
 
 /** What a folder shown as a list opens: its newest items, and the folder itself. */
 export function folderContents(folder: PinnedFolder): MenuEntry[] {
-  const { download, items } = folder;
+  const { count, download, items } = folder;
   const name = download?.name;
   const percent = Math.round((download?.share ?? 0) * 100);
   return [
+    { group: t.string`${plural(count, { one: "# item", other: "# items" })}` },
     ...(download ? [{ value: "download", label: t`${name} (${percent}%)`, icon: FILE_GLYPHS[download.kind], isDisabled: true }] : []),
     ...items.map((item): MenuEntry => ({ value: item.id, label: item.name, icon: FILE_GLYPHS[item.kind] })),
     SEPARATOR,

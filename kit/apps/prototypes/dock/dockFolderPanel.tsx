@@ -1,5 +1,5 @@
-// A pinned folder open above the dock (T774, T780): its newest items as Files' large icons (T777's
-// tile: 48 pt icon, 8 pt around, the name on two lines), on the dock's own material. A download under
+// A pinned folder open above the dock (T774, T780): its newest items as large icons (as T777
+// proposes for Files: 48 pt icon, 8 pt above and under, the name on two lines), on the dock's own material. A download under
 // way is the first of them, with a bar under its icon. A press on an item opens it; the folder itself
 // opens in Files from the header.
 //
@@ -38,11 +38,13 @@ interface DockFolderPanelProps {
 // Style.
 //
 
+// 12 pt from its edge to what is seen in it, on every side: 4 here and 8 in the header and in each
+// tile, so that a pressed tile's fill stands 4 inside the edge, as a menu's row does.
 const Surface = tiwi.view`
   flex
   flex-col
-  gap-2
-  p-3
+  gap-1
+  p-1
   rounded-xl
   corner-continuous
   text-primary
@@ -54,19 +56,21 @@ const Surface = tiwi.view`
   exit-scale
 `;
 
-// Its text starts where a tile does inside its padding.
 const Header = tiwi(Row)`
   items-center
   gap-2
-  ps-2
+  px-2
+  pt-2
 `;
 
 const Name = tiwi.text`
+  text-xs
   font-semibold
 `;
 
 const Count = tiwi.text`
   grow
+  text-xs
   text-secondary
 `;
 
@@ -82,9 +86,9 @@ const Item = tiwi(Pressable)`
   flex
   flex-col
   items-center
-  w-24
+  w-28
   h-[102px]
-  px-1
+  px-2
   py-2
   gap-1.5
   rounded-lg
@@ -96,15 +100,16 @@ const Item = tiwi(Pressable)`
 const Arriving = tiwi(Column)`
   text-secondary
   items-center
-  w-24
+  w-28
   h-[102px]
-  px-1
+  px-2
   py-2
   gap-1.5
 `;
 
 const ItemName = tiwi.text`
   w-full
+  text-xs
   text-center
   whitespace-normal
   line-clamp-2
@@ -149,7 +154,7 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
         <Header>
           <Name>{folder.name}</Name>
           <Count>{plural(count, { one: "# item", other: "# items" })}</Count>
-          <Button testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
+          <Button variant="light" testID={`${testID}-files`} onPress={onClose}><Tr>Open in Files</Tr></Button>
         </Header>
         <CutTextTooltip isEnabled testID={`${testID}-names`}>
           <Lines>{lines.map((line, i) => <Line key={i}>{line}</Line>)}</Lines>
