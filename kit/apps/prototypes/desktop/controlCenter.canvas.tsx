@@ -17,11 +17,12 @@ import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 const GROUP = "Prototypes/Desktop";
 
 const NOTES = [
-  "The Control Center (T193, the owner's option 2, and T203): tiles for Bluetooth, night light, Do Not Disturb and accessibility, the brightness, and larger controls for what the menu bar also shows: Wi-Fi, the sound with its output device, the battery. From the brief: dark appearance, airplane mode, screen recording, keep awake. One button in the bar, the clock, opens the column with these controls at its top (the owner, 2026-12-21: \"Let's have a combined center + clock button\"; 2026-12-23: \"Let's try with just the time at the top, without the control center icon.\").",
-  "After Android's quick settings, in our look: a tile toggles its setting in one press; on, it is filled with the accent and its ink is the accent's; off, it sits on the black's lightest fill; its name and a state line under it. A tile with more to it has a chevron at its end, its own button, that opens the setting's menu under it: the same menu as its item in the bar (the owner, 2026-12-21: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). Turning it off, the choices with a check on what is chosen, its page in Settings. The second lines a status item's menu will have (a lock, \"Connected\") wait for a richer menu row (kit/design/status-items.md, M3). Android opens the detail with a long press; we give it a visible chevron, as a press and hold is not discoverable with a pointer (D63).",
-  "The brightness and the volume are bars the column's width, 36 pt tall, drawn as the system overlay turned over (the owner, 2026-12-21: \"The inverted overlays work.\"): the pill in the accent, the icon and the level's line in black; a press or a drag sets the level where the pointer is, the arrows move it by 5%. The output device is a round button beside the volume; it opens its menu.",
-  "The keyboard: Tab enters the tiles once, the arrows move among them and their chevrons, Space toggles, Return or Space on a chevron opens its menu, which works as every menu does; Escape returns to the chevron. Each tile is a toggle button for assistive technology, named with its state line (\"Wi-Fi, Home\"), and reports pressed when on.",
-  "Two columns of wide tiles, layout A of three (T193). Still open: which tiles by default and in what order; an edit mode as Android's (add, remove and move tiles), proposed for Settings first rather than in the column; whether a tile's long press also opens its menu; the battery's power modes need a power-profiles service the image does not have yet.",
+  "The Control Center, at the top of the column the clock opens, as the owner approved it on 2026-12-26 (T193, T203; D210). Its values, and the owner's words for each: kit/design/notifications.md, sections 14 and 15.",
+  "A press on a tile toggles its setting. On, it is filled with the accent; off, it sits on the black's lightest fill. Its state is the line under its name.",
+  "A tile with more to it has a chevron, a button of its own, that opens the setting's menu: the same menu as its item in the bar.",
+  "The brightness and the volume are the system overlay turned over. A press or a drag sets the level, and the arrows move it by 5%. The round button beside the volume chooses the output.",
+  "The keyboard: Tab enters the tiles once, and the arrows move among them and their chevrons. Space toggles a tile; Space or Return on a chevron opens its menu, and Escape returns to the chevron.",
+  "Still open: which tiles come by default and in what order, an edit mode, and whether a long press on a tile opens its menu too.",
 ];
 
 const STATES: { state: QuickTileState; label: string; status: string }[] = [
@@ -81,7 +82,7 @@ const Note = tiwi.text`
 // content in the dark treatment, 16 pt in from each side.
 const Black = tiwi(Column)`
   w-[360px]
-  h-[520px]
+  h-[540px]
   px-4
   pt-3
   bg-black
@@ -175,4 +176,4 @@ export const ControlCenterLive = entry("Desktop: Control Center", () => <Live />
 
 export const ControlCenterStates = entry("Desktop: Control Center, a tile's states", () => <States />, { ...OPTIONS, size: [360, 400] });
 
-export const ControlCenterDetails = entry("Desktop: Control Center, a menu open", () => <Details />, { ...OPTIONS, size: [1200, 640] });
+export const ControlCenterDetails = entry("Desktop: Control Center, a menu open", () => <Details />, { ...OPTIONS, size: [1200, 660] });
