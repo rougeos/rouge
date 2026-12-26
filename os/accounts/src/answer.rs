@@ -16,6 +16,9 @@ use std::os::unix::fs::{DirEntryExt, MetadataExt, OpenOptionsExt, PermissionsExt
 use std::path::{Path, PathBuf};
 
 pub const DIR: &str = "/run/rouge/space";
+/// What a session is told of its sign-in (task T1621), one file for each
+/// signed-in account.
+pub const NOTICES: &str = "/run/rouge/notices";
 /// A file whose figures did not change is written again after this long, in
 /// seconds, so that its reader sees it is current.
 const RENEW: u64 = 10;
@@ -427,6 +430,32 @@ impl Files {
         }
         self.say(fault);
     }
+}
+
+/// `<dir>/<uid>.json`, root's, readable by `gid`: whether changes made to the
+/// folder in its last seconds may be missing.
+pub fn tell(dir: &Path, uid: u32, gid: u32, lost: bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
+    put(&dir.join(format!("{uid}.json")), gid, json!({"last_changes_lost": lost}).to_string().as_bytes())
+}
+
+/// Whether the file of `uid` is there and says so.
+pub fn told(dir: &Path, uid: u32) -> bool {
+    std::fs::read(dir.join(format!("{uid}.json"))).ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v["last_changes_lost"] == true)
+}
+
+/// The file of `uid` taken away, a half-written one too.
+pub fn forget(dir: &Path, uid: u32) -> std::io::Result<()> {
+    for end in ["json", "new"] {
+        match std::fs::remove_file(dir.join(format!("{uid}.{end}"))) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// `data` at `path`, readable by `gid` alone beside the owner, in place only

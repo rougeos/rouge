@@ -94,6 +94,8 @@ pub struct WinData {
     pub id: u64,
     /// Placed and shown (its first commit with content has arrived).
     pub mapped: bool,
+    /// Its client wants a server frame (decorations.rs, `frame_wanted`).
+    pub wants_frame: bool,
     /// It never has been, since then (apps.rs, `now`).
     pub waiting: Option<std::time::Duration>,
     /// Its step in the cascade from the centre, while it is shown there.
@@ -2780,6 +2782,7 @@ impl CompositorHandler for Comp {
         let shown_before = if self.screens.is_one() { 0 } else { self.screens_showing(&tree_root(surface)) };
         let screen = self.surface_screen(surface);
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
+        let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         self.drag_commit(surface);
@@ -2809,6 +2812,7 @@ impl CompositorHandler for Comp {
                 } else {
                     self.session_commit(&window, false);
                     unmapped = self.unmap_window(&window);
+                    crate::decorations::asked_still(&window);
                 }
             } else {
                 // A desynchronized subsurface's own commit changes what the
@@ -2825,7 +2829,7 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         if !unmapped && !self.launcher_commit(surface) {
-            ensure_initial_configure(self, surface);
+            ensure_initial_configure(self, surface, had_buffer && !has_buffer(surface));
         }
         grabs::resize_commit(self, surface);
         self.pointer_recheck = true;
@@ -3360,7 +3364,9 @@ impl Comp {
     }
 }
 
-pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+/// `hides`: this commit took the surface's picture away. A layer surface begins anew with that: it
+/// asks for nothing any more, and its next commit is the one to answer.
+pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bool) {
     if let Some(window) = state.window_for_surface(surface) {
         let toplevel = window.toplevel().unwrap();
         let sent = with_states(surface, |states| {
@@ -3393,14 +3399,14 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let answers = state.take_size_asked(l.layer_surface());
         let before = l.layer_surface().with_pending_state(|s| s.size);
         map.arrange();
-        if !sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before) {
+        if !hides && (!sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before)) {
             l.layer_surface().send_configure();
         }
         let zone = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).map(|l| l.cached_state().exclusive_zone);
         drop(map);
         state.layers_changed();
         if let Some(i) = surface.client().and_then(|c| crate::shell::running(state, &c)) {
-            crate::shell::layer_committed(state, i, !sent, has_buffer(surface), zone);
+            crate::shell::layer_committed(state, i, !sent && !hides, has_buffer(surface), zone);
         }
     }
 }
@@ -3515,13 +3521,14 @@ impl XdgShellHandler for Comp {
             s.decoration_mode = Some(DecorationMode::ClientSide);
         });
         // Asked for through KDE's protocol before the surface had its role.
-        if crate::decorations::kde_wants_server(surface.wl_surface()) {
+        let wants_frame = crate::decorations::kde_wants_server(surface.wl_surface());
+        if wants_frame {
             surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
         }
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default() }));
         self.unmapped.push(window);
     }
 
@@ -3824,10 +3831,12 @@ impl XdgDecorationHandler for Comp {
     // Client-side unless a client asks for server side (decorations.rs):
     // our apps draw their own chrome.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        self.frame_wanted(toplevel.wl_surface(), false);
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
+        self.frame_wanted(toplevel.wl_surface(), mode == DecorationMode::ServerSide);
         if mode == DecorationMode::ServerSide {
             // Smithay sends the decoration's configure only when the mode
             // changes: a second request for server side gets the
@@ -3862,6 +3871,7 @@ impl XdgDecorationHandler for Comp {
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
         // Its frame goes with it (the protocol: the client draws its own).
+        self.frame_wanted(toplevel.wl_surface(), false);
         toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
         self.decoration_changed(&toplevel);
         if toplevel.is_initial_configure_sent() {

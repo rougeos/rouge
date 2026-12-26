@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-26T19:09Z
+updated: 2026-12-26T20:25Z
 blocked: Step 3 is built and accepted; it lands after the second outside reading, which waits for T1487 (or 26 December). Steps 4 and 5 follow it. The pictures (step 6) wait for the answer on T1139.
 ---
 
@@ -315,3 +315,6 @@ Lean: 1
   - Hosted trials of the head on both architectures are running.
 - 2026-12-26T19:09Z The repair for a record that is read late is in the next build's tree. Its control: main's code with the guard's first write slowed by 400 ms gives the very two lines that were red on main. With the repair, 85 of 85 three times in a row on both processor types, and eight faults put in by hand each red for its own line.
   - An app that names a window's id before the places are read has its answer once they are, after 5 s at the most, and keeps the id.
+- 2026-12-26T19:23Z Seen on the image for the first time, by the base's coordinator's session tests of the image that holds the thirtieth build: Files was open at the sign-out and came back in the next session, with the same row and the same placement. The tests' four red lines were expectations of the time before this change; they are put right on the base's branch.
+  - Still open: the showing on a real start with two apps, several windows, a draft and a missing screen.
+- 2026-12-26T20:25Z On main (186cef199): where the windows were is had as soon as it is read, and an app that asks before that waits for its answer. So an app is not taken for a new one on a slow disk.

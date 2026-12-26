@@ -4,7 +4,7 @@ import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, 
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { FILES_KEYMAP } from "./commands.ts";
+import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { folderRows } from "./folderRows.ts";
@@ -57,7 +57,7 @@ const SidePane = tiwi(Column)`
 
 export const Files: FC<FilesProps> = props => {
   const { isAppWindow, testID, onVisit, onSearch } = props;
-  const registry = useCommandRegistry(FILES_KEYMAP);
+  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? FILES_MENUS : undefined);
   const view = useWindowState();
   const { state, update } = view;
   const { path, direction } = state;

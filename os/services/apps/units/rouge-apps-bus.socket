@@ -1,4 +1,4 @@
-# Three errands on the buses, which rouge-apps asks for
+# Four errands on the buses, which rouge-apps asks for
 # (rouge-apps-bus@.service). In the folder of the service's own socket.
 [Unit]
 Description=What the apps service needs of the buses (socket)

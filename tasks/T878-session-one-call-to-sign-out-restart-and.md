@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T19:21Z
+updated: 2026-12-26T20:38Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 ---
 
@@ -226,3 +226,5 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-26T14:45Z The wait at a stop is in the service now, and the unit's own fixed wait is gone (e29512fab, read and accepted): told to stop, it ends at once unless an order has no answer yet; then it passes the answer on first, two seconds at most. It rests until the joint branch is on main, then has its full run.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 - 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z Stage 1 is on main: sign out, restart and shut down in one call; with others signed in it names them and asks for an administrator. Its three tests pass on the image. Codex did not read the security parts, Gemini and a fresh Claude reader did.
+  - Left: stage 2, the administrator's password in the desktop's own dialog.

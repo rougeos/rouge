@@ -3615,3 +3615,93 @@ test("T1338 a mismatched receipt cannot leave a stale verification blocking the 
   assert.equal(typeof s.current.updateAll, "function");
   assert.equal(s.calls.filter(c => c.method === "UpdateAll").length, 1);
 });
+
+test("source and open build observations share one local List and retire the offer", async t => {
+  const s = await session(t, useStoreActions);
+  const [first, watch] = s.calls;
+  await s.select(page);
+  await watch.progress({ ...openWatch("old"), sources_mark: "A" });
+  assert.equal(s.calls.length, 2);
+  await first.answer({ ...openList("old"), sources_mark: "A" });
+  await s.calls[2].answer({ ...listing, can: "AlreadyInstalled" });
+  assert.equal(s.current.store.page.offered.kind, "done");
+  const start = s.calls.length;
+  await watch.progress({ ...openWatch("next"), sources_mark: "B" });
+  await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "B" });
+  assert.equal(s.current.needsRestart, false);
+  assert.equal(s.current.store.page.offered, undefined);
+  await watch.progress({ ...openWatch("next"), sources_mark: "C" });
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "C" });
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.slice(start).map(c => c.method), ["List", "Access", "List", "Access"]);
+});
+
+test("a late offer and superseded Lists cannot restore a source after Watch changes", async t => {
+  const s = await session(t, useStoreActions);
+  const [first, watch] = s.calls;
+  await s.select(page);
+  const mark = sources_mark => ({ ...snapshot(), sources_mark });
+  const listed = sources_mark => ({ ...available, sources_mark });
+  await watch.progress(mark("B"));
+  await first.answer(listed("A"));
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer(listed("B"));
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  await act(s.current.store.reload);
+  await s.calls.at(-1).answer(listed("B"));
+  const look = s.calls.at(-1);
+  assert.equal(look.method, "Look");
+  await watch.progress(mark("C"));
+  assert.ok(look.signal.aborted);
+  const stale = s.calls.at(-1);
+  assert.equal(stale.method, "List");
+  await watch.progress(mark("D"));
+  assert.equal(s.calls.at(-1), stale);
+  await act(s.current.store.rereadLocal);
+  assert.ok(stale.signal.aborted);
+  const latest = s.calls.at(-1);
+  await latest.answer({ ...listed("D"), sources: [] });
+  await stale.answer(listed("C"));
+  await look.answer(offered);
+  assert.equal(s.current.store.page.source, undefined);
+  assert.equal(s.current.store.page.offered, undefined);
+  assert.equal(s.current.install, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "List", "Look", "List", "List"]);
+});
+
+test("a late marked first List meets an already unknown Watch only once", async t => {
+  const s = await session(t, useStoreActions);
+  const [first, watch] = s.calls;
+  await s.select(page);
+  const missing = { ...snapshot(), sources_mark_missing: "not-known" };
+  await watch.progress(missing);
+  await watch.progress({ ...missing, updates: "off" });
+  assert.equal(s.calls.length, 2);
+  await first.answer({ ...available, sources_mark: "A" });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  await s.calls.at(-1).answer({ ...available, sources_mark: "A" });
+  await watch.progress(missing);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.calls.length, 3);
+});
+
+test("a missing sources mark during the first List needs one local check alongside the open builds", async t => {
+  const s = await session(t, useStoreActions);
+  const [first, watch] = s.calls;
+  await s.select(page);
+  const missing = { ...openWatch("old"), sources_mark_missing: "not-known" };
+  await watch.progress({ ...openWatch("old"), sources_mark: "A" });
+  await watch.progress(missing);
+  assert.equal(s.calls.length, 2);
+  await first.answer({ ...openList("old"), sources_mark: "A" });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List"]);
+  const next = s.calls.at(-1);
+  await watch.progress({ ...missing, open_mark: "next" });
+  assert.equal(s.calls.at(-1), next);
+  await next.answer({ ...openList("next", closedBuild), sources_mark_missing: "not-known" });
+  assert.equal(s.current.needsRestart, false);
+  assert.equal(s.current.store.page.isLookDeferred, true);
+  await watch.progress({ ...missing, open_mark: "next", updates: "off" });
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "List", "Access"]);
+});

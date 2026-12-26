@@ -9020,6 +9020,54 @@ def server_frames(renderer, target, work):
 
     run_one(renderer + "-kde", 1, kde)
 
+    def hidden(comp, ctl, cenv, probes, scale):
+        # Hidden and shown again a window has the bar that its app asked for last (T1762).
+        def shown(p, i):
+            p("remap")
+            p("frame 300")
+            w = byid(ctl, i)
+            return w["decorated"], w["frame"]
+
+        XDG, KDE = "decoration ", "kde-decoration "
+        for who, first, meanwhile, is_framed in (
+                ("asked for it", XDG + "server", None, True), ("asked for it through KDE's protocol", KDE + "server", None, True),
+                ("asked for none", XDG + "client", None, False), ("never asked", None, None, False),
+                ("asks for none while it is hidden", XDG + "server", "asks xdg client", False),
+                ("does so through KDE's protocol", KDE + "server", "asks kde client", False),
+                ("asks for it while it is hidden", XDG + "client", "asks xdg server", True),
+                ("does that through KDE's protocol", KDE + "client", "asks kde server", True),
+                ("gives its decoration object up while it is hidden", XDG + "server", "asks xdg nothing", False),
+                ("gives up KDE's", KDE + "server", "asks kde nothing", False)):
+            p, i = open_window(ctl, cenv, probes, "3355aa", None)
+            if first:
+                p(first)
+                p("frame 300")
+            w = byid(ctl, i)
+            frame = {"x": w["x"], "y": w["y"] - BAR, "width": 300, "height": 200 + BAR}
+            before = w["decorated"], w["frame"]
+            p("unmap")
+            if meanwhile:
+                p(meanwhile)
+            r = shown(p, i)
+            p("unmap")
+            r2 = shown(p, i)
+            asked = first is not None and first.endswith("server")
+            ok = before == (asked, frame if asked else None) and r[0] == is_framed and bool(r[1]) == is_framed and r2 == r
+            if is_framed and asked:
+                ok = ok and r[1] == frame
+            check(ok, f"{renderer}: a window whose app {who}, hidden and shown again twice: {before}, then {r}, {r2} (hidden, T1762)")
+            p.close()
+        p, i = open_window(ctl, cenv, probes, "3355aa maximized server", None)
+        want = byid(ctl, i)["frame"]
+        p.close()
+        p, i = open_window(ctl, cenv, probes, "3355aa", "server")
+        p("unmap")
+        p("maximize")
+        r = shown(p, i)
+        check(r == (True, want) and want["height"] > 228, f"{renderer}: and one that is maximized while it is hidden has room for it: {r}, wanted {want} (hidden, T1762)")
+
+    run_one(renderer + "-hidden", 1, hidden)
+
     def timing(comp, ctl, cenv, probes, scale):
         for i in range(6):
             open_window(ctl, cenv, probes, f"{0x224466 + 0x101010 * i:06x}", "server")
@@ -22888,6 +22936,12 @@ def launcher(renderer, target, work):
         prompt("layer other top 100 60 444444 anchor=b")
         asked = [prompt("layer-ask other 100 5000"), prompt("layer-ask other 100 5000"), prompt("layer-ask other")]
         check(asked == [f"configured 100 {SIZE[1]}"] * 2 + ["none"], f"{renderer}: so is any layer surface: {asked} (T1185)")
+        # Its picture taken away, and shown again at the size it had: begun anew, it is in the middle.
+        prompt("layer-ask other 100 60")
+        told, size = prompt("layer-unmap other"), prompt("layer-size")
+        check(told == "none", f"{renderer}: any layer surface's picture taken away is answered with nothing: {told}, the last size told is {size} (T1764)")
+        before, told = middle(), prompt("layer-map other 100 60 444444")
+        check(told == "configured 100 60" and not close(before, (0x44, 0x44, 0x44)) and shows((0x44, 0x44, 0x44)), f"{renderer}: shown again at the size it had, it is told it: {told}, {before} then {middle()} (T1764)")
         prompt("layer-destroy other")
         was = desk("scale-heard")
         ask(ctl, {"cmd": "set_scale", "scale": 1.25})
@@ -23807,9 +23861,9 @@ def edge_ends(renderer, target, work):
         # where it goes at once.)
         d.say({"motion": "reduced"})
         takes = f"layer-keyboard {d.COLUMN} exclusive"
-        draws = f"layer-draw {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
+        shows = f"layer-map {d.COLUMN} {d.WIDE} {SIZE[1] - d.BAR} 0122aa44"
         # (One whose picture was taken away begins anew, and asks for the keyboard again.)
-        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: (d.desk(draws), d.desk(takes))), ("layer-destroy", d.column)):
+        for change, again in (("layer-keyboard", lambda: d.desk(takes)), ("layer-unmap", lambda: d.desk(shows)), ("layer-destroy", d.column)):
             d.into()
             backs = d.told()[-1]["backs"]
             d.desk(f"{change} {d.COLUMN}" + (" none" if change == "layer-keyboard" else ""))
@@ -25104,6 +25158,45 @@ def lock_password(renderer, target, work):
             say(wait_for(lambda: big() == small() == (dots, None), 2), f"{dots} dots on each of two screens, at scale 2 and 1: {big()}, {small()}")
         text = c.logged()
         say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
+
+    # T1755: the sign-in screen (a session of class greeter) has no field until
+    # there has been somebody to ask; a person's lock has it then too, with its sign.
+    greeter = lambda ok, what: check(ok, f"{renderer}: {what} (T1755)")
+    picture = lambda c: png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2]
+    with lock_with(renderer, target, rt, "wayland-lock-greeter", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
+        first = picture(c)
+        below = first[len(first) // 2 + FIELD_DOWN - 1:]
+        bare = all(bytes(r) == bytes(first[0][:4]) * (len(r) // 4) for r in below)
+        greeter(bare and padlock_seen(first) and beside_cover(first) is None, f"a sign-in screen with nobody to ask: the padlock alone, no field: {field_seen(first)}")
+        c.type("vexq")
+        press(c.ctl, BACKSPACE, ENTER)
+        c.type("vex")
+        # (Drawn at the next frame.)
+        time.sleep(0.3)
+        greeter(picture(c) == first, f"nor after keys and Return: {field_seen(picture(c))}")
+        accounts = Accounts(os.path.join(rt, "wayland-lock-greeter.accounts"), right)
+        try:
+            greeter(c.shows((0, None), 15), f"the service comes: the field is there, and of what was typed not even a count: {c.seen()}")
+            accounts.stop()
+            greeter(c.shows((0, "cannot")), f"the service gone again: the field stays, with its sign, as any lock: {c.seen()}")
+            accounts.start()
+            greeter(c.shows((0, None), 15), f"and back again: {c.seen()}")
+            c.type(right)
+            press(c.ctl, ENTER)
+            greeter(stage_is(c.ctl, "open") and accounts.asked == [right.encode()], f"and it opens as any lock: {c.stage()}, asked {len(accounts.asked)} times")
+        finally:
+            accounts.stop()
+    # A service that has taken the connection and says nothing: neither a check nor a lost one.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as quiet:
+        quiet.bind(os.path.join(rt, "wayland-lock-quiet.accounts"))
+        quiet.listen(1)
+        quiet.settimeout(5)
+        with lock_with(renderer, target, rt, "wayland-lock-quiet", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
+            first = picture(c)
+            with quiet.accept()[0]:
+                greeter(field_seen(first) is None and padlock_seen(first), f"a service that says nothing: no field from the first picture on: {field_seen(first)}")
+    with lock_with(renderer, target, rt, "wayland-lock-person", right, {"XDG_SESSION_CLASS": "user"}, permit=None, service=False) as c:
+        greeter(c.shows((0, "cannot")), f"a person's own lock with nobody to ask: the field with its sign: {c.seen()}")
 
     if renderer == "gles":
         return
