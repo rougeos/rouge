@@ -7,6 +7,7 @@ its own, drawing with this machine's card; no screen, session or setting is touc
 Everything goes to out/ beside the pack: report.txt (also printed), all.json and the pictures.
 """
 import argparse
+import contextlib
 import glob
 import importlib.util
 import json
@@ -190,11 +191,14 @@ class Desktop:
         return "; ".join(sorted(got)) or ("shared memory" if self.kind == "shm" else "none made")
 
     def close(self):
-        # One that is on its way out has a moment to be gone, so that how it ended is told.
+        # One that is on its way out is waited for, so that how it ended is told: it takes its
+        # control socket away first, and its memory may then be a while in being written out.
         try:
             self.comp.wait(0.2)
         except subprocess.TimeoutExpired:
-            pass
+            if not os.path.exists(self.ctl):
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    self.comp.wait(30)
         ended = self.comp.poll()
         had = f"{len(self.logs)} windows, {self.layouts()}"
         for app in self.apps:
