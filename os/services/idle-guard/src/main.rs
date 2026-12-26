@@ -6,10 +6,11 @@
 //! 1. `/run/rouge/sleep/idle-after`: the desktop's wait, from the times and
 //!    whether the computer is on battery. Written again at SIGHUP (a charger
 //!    came or went) and when the times are set.
-//! 2. logind's `IdleActionSec` after the desktop has said that nobody is there,
-//!    with somebody at a graphical session and nowhere else, and no inhibitor
-//!    of idle or sleep held: `Suspend`. The record's word for it, `idle` or
-//!    `nobody`, is in `/run/rouge/sleep/why`.
+//! 2. `Suspend`, once for logind's `IdleActionSec` without a break the desktop
+//!    has said that nobody is there, with somebody at a graphical session and
+//!    nowhere else, and no inhibitor of idle or sleep held. With a time of
+//!    never, only where nobody has been there since the last wake. The record's
+//!    word for it, `idle` or `nobody`, is in `/run/rouge/sleep/why`.
 //!
 //! Whatever cannot be read: no sleep, and another look later.
 //!
@@ -130,10 +131,10 @@ fn ready() {
 struct Guard {
     bus: Connection,
     shared: Arc<Shared>,
-    first: u64,
+    /// Since when every look has found nothing against a sleep.
+    quiet: Option<u64>,
+    /// The last wake, for the record's word.
     wake: Option<u64>,
-    owner: u64,
-    changed: u64,
     line: String,
     times: Option<Times>,
     fault: Option<String>,
@@ -162,20 +163,24 @@ impl Guard {
         let mut manager = Properties::of(&self.bus, PATH, MANAGER).await?;
         let wait: u64 = manager.take("IdleActionUSec")?;
         let on_battery = rule::on_battery(Path::new("/sys/class/power_supply"));
-        let line = times.wait(on_battery, wait / 1_000_000);
+        let line = times.wait(on_battery, wait);
         publish(Path::new(WAIT), &line)?;
         if line != self.line {
             self.line = line;
-            self.changed = monotonic();
+            self.quiet = None;
         }
         let hint: bool = manager.take("IdleHint")?;
         let since: u64 = manager.take("IdleSinceHintMonotonic")?;
         let blocked: String = manager.take("BlockInhibited")?;
-        if !hint || self.line == "never\n" || rule::blocked(&blocked) || rule::keeps_awake(&sessions(&self.bus).await?) {
+        let why = rule::why(since, self.wake);
+        // Never is never by itself; a wake that nobody follows is another thing.
+        let never = self.line == "never\n" && why != "nobody";
+        if !hint || wait == rule::NO_SLEEP || never || rule::blocked(&blocked) || rule::keeps_awake(&sessions(&self.bus).await?) {
+            self.quiet = None;
             return Ok(None);
         }
-        let at = rule::due(since, self.wake, self.changed, self.first, self.owner, wait);
-        Ok(Some((at, rule::why(since, self.wake))))
+        let quiet = *self.quiet.get_or_insert_with(monotonic);
+        Ok(Some((rule::due(since, quiet, wait), why)))
     }
 
     fn failed(&mut self, what: &str) {
@@ -214,6 +219,8 @@ impl Guard {
         }
         match self.look().await {
             Err(e) => {
+                // What cannot be read is against a sleep.
+                self.quiet = None;
                 if monotonic() >= self.not_before {
                     self.failed(&e.to_string());
                 }
@@ -244,6 +251,7 @@ impl Guard {
                 Ok(true) => self.ordered = false,
                 Ok(false) => {
                     self.wake = Some(monotonic());
+                    self.quiet = None;
                     self.ordered = false;
                     self.failures = 0;
                     self.not_before = 0;
@@ -251,10 +259,10 @@ impl Guard {
                 }
                 Err(_) => {}
             },
-            // A new logind: everything is read again, from now.
+            // A new logind: the wait starts again.
             Some("NameOwnerChanged") => {
                 if signal.body().deserialize::<(String, String, String)>().is_ok_and(|(.., new)| !new.is_empty()) {
-                    self.owner = monotonic();
+                    self.quiet = None;
                 }
             }
             _ => {}
@@ -318,11 +326,9 @@ async fn run(listener: UnixListener) -> Result<()> {
     let mut guard = Guard {
         bus: bus.clone(),
         shared,
-        first: monotonic(),
+        quiet: None,
         wake: None,
-        owner: 0,
-        changed: 0,
-        line: std::fs::read_to_string(WAIT).unwrap_or_default(),
+        line: String::new(),
         times: None,
         fault: None,
         not_before: 0,

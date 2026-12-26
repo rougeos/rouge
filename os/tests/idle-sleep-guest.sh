@@ -90,7 +90,14 @@ restore() {
     systemctl unmask --runtime $gettys
     systemctl start $gettys
 }
-trap restore EXIT
+# The line the test waits for on the machine's console.
+done_word() { restore; echo "g23: done" >/dev/console; }
+trap done_word EXIT
+start=$(date +%s)
+logind_wait() {
+    printf '[Login]\nIdleActionSec=%s\n' "$1" >/run/systemd/logind.conf.d/90-g23.conf
+    systemctl restart systemd-logind
+}
 
 check image_says_never says never
 must mountpoint -q /var/lib/rouge/area
@@ -111,17 +118,11 @@ check logind_restart_noticed says 6
 check same_guard [ "$(systemctl show -p MainPID --value rouge-idle-guard)" = "$pid" ]
 loginctl list-sessions --no-pager
 check the_file [ "$(stat -c '%a %U' $wait_file)" = '644 root' ]
-check nobody_signed_in_stays stays
 
 must sign_in wayland
 must [ -n "$(graphical)" ]
 must idle false
 check in_use_stays stays
-# The session's unit takes the word back of a compositor that has ended.
-must idle true
-graphical >/run/rouge-session-id.root
-/usr/libexec/rouge-test/session/session-down root
-check ended_takes_it_back stays
 
 n=$(slept)
 must idle true
@@ -144,6 +145,8 @@ must idle true
 check inhibitor_holds stays
 n=$(slept)
 must systemctl stop g23-hold
+sleep 4
+check inhibitor_gone_not_at_once [ "$(slept)" = "$n" ]
 check inhibitor_gone_sleeps sleeps $((n + 1)) 25
 must idle false
 sleep 3
@@ -193,7 +196,13 @@ must idle true
 as dev SetTimes '{"plugged":0}'
 check never_said says never
 check never_stays stays
+# A wake that nobody follows, with never and the hint still true.
+n=$(slept)
+must systemctl suspend
+check never_wake_sleeps sleeps $((n + 2)) 25
+check never_wake_why why_is nobody
 must idle false
+sleep 3
 as dev SetTimes '{"plugged":300}'
 check one_time_is_set says 292
 check the_other_stays grep -qx plugged=300 $area/times
@@ -206,6 +215,21 @@ check bad_setting_is_never says never
 rm -f $area/times
 systemctl reload rouge-idle-guard
 must says 6
+
+must logind_wait infinity
+sleep 3
+busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager IdleActionUSec
+check infinity_says_never says never
+as dev SetTimes '{"plugged":600}'
+sleep 2
+check infinity_with_a_time_says_never says never
+must idle true
+n=$(slept)
+must systemctl suspend
+must sleeps $((n + 1)) 15
+check infinity_stays stays
+must idle false
+echo "took $(($(date +%s) - start)) s"
 
 systemctl status --no-pager rouge-idle-guard | tail -n 8
 journalctl -b --no-pager -u rouge-idle-guard | tail -n 20

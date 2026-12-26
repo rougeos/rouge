@@ -632,23 +632,18 @@ On the lab desktop (an Alienware Aurora ACT1250, firmware 1.12.0, our kernel 7.4
 
 **The guard orders every such sleep** (`rouge-idle-guard`). logind's own idle action is off (`IdleAction=ignore`) in every image. So where the guard is not running, nothing orders a sleep.
 
-**When.** logind's `IdleActionSec` (2 minutes) after the latest of:
+**When.** Once everything below has held for logind's `IdleActionSec` (2 minutes) without a break, and every session has said for as long that nobody is at it. Anything against it starts the 2 minutes again, and so do a wake, a new logind and a change of the desktop's wait. So an inhibitor that ends, or a console that closes, after hours does not put the computer to sleep at once. The clock is the monotonic one, which stands still in sleep.
 
-- the moment every session had said that nobody is at it;
-- the last wake;
-- the last change of the desktop's wait;
-- the guard's own start, or logind's.
-
-The clock is the monotonic one, which stands still in sleep.
-
-**Only if all of this holds**, read again at that moment:
+**What has to hold:**
 
 - There is a graphical session and no other kind. A **text console** and a **remote sign-in** are somebody there. So is **no session at all**. A session class or state that is not known is somebody too; a service manager or a cron job is nobody.
 - logind says that every session is idle.
 - No inhibitor of `idle` or `sleep` is held.
-- The desktop's wait is not `never`.
+- The desktop's wait is not `never`, or nobody has been there since the last wake: **after a wake that nobody follows it sleeps again after 2 minutes, always** (D430).
 
 Anything that cannot be read, or an order that logind refuses: no sleep, and another look later, each time twice as long, to 5 minutes.
+
+**Off:** `IdleActionSec=infinity` is no sleep of any kind, after a wake either, and the desktop's file says `never` whatever the times are.
 
 **The desktop says "nobody there"** for a graphical session, with the session's idle hint (not built yet). It waits the time written in `/run/rouge/sleep/idle-after`: one line, seconds without input, or `never`; world-readable, replaced by rename, in a folder that is there from the start and never removed. At each wake it says "not idle" and at once "idle", so that with no input the computer sleeps again 2 minutes later, every time. A compositor that ends says nothing more: the session's unit takes its session's "idle" back.
 
@@ -667,7 +662,7 @@ Anything that cannot be read, or an order that logind refuses: no sleep, and ano
 
 **The record** says `why=idle` where the guard ordered the sleep, and `why=nobody` where nobody had been there since the wake before. A sleep by hand or by the lid has an empty `why`.
 
-**TEST and lab images do not sleep by themselves:** their times are `never`.
+**TEST and lab images do not sleep by themselves:** `IdleActionSec=infinity`.
 
 **A cost:** logind's idle hint and its time can be read by any program outside a sandbox.
 

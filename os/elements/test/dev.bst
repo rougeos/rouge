@@ -27,4 +27,4 @@ config:
   - install -Dm644 -t "%{install-root}%{kargsdir}" 90-rouge-test-credentials.toml
   - install -Dm644 sshd_config-rouge-dev.conf "%{install-root}%{sysconfdir}/ssh/sshd_config.d/50-rouge-dev.conf"
   # No TEST or lab machine sleeps by itself (D430; files/idle-guard).
-  - install -Dm644 -t "%{install-root}%{indep-libdir}/rouge/idle-times.d" 60-rouge-test.conf
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/logind.conf.d" 60-rouge-test-no-idle-sleep.conf

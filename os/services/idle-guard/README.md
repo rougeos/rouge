@@ -3,7 +3,7 @@
 The system's half of idle sleep (D166, D430; spec 22 section 12.8). The desktop's compositor says when nobody is at a graphical session; this program:
 
 - writes `/run/rouge/sleep/idle-after`, the wait the desktop keeps, from the two times and whether the computer is on battery, and again at SIGHUP;
-- orders the sleep (logind's `Suspend`), `IdleActionSec` after the desktop's word, with somebody at a graphical session and nowhere else and no `idle` or `sleep` inhibitor held. logind's own idle action is off, so where this is not running nothing sleeps the computer;
+- orders the sleep (logind's `Suspend`) once all of this has held for `IdleActionSec` without a break: the desktop's word, somebody at a graphical session and nowhere else, no `idle` or `sleep` inhibitor. With a time of `never`, only after a wake that nobody follows; with `IdleActionSec=infinity` (TEST images), never. logind's own idle action is off, so where this is not running nothing sleeps the computer;
 - reads and sets the two times for who asks: `com.rougeos.Sleep` (`com.rougeos.Sleep.varlink`) on `/run/rouge-idle-guard/socket`.
 
 The times: the image's file of `/usr/lib/rouge/idle-times.d` that sorts last (`battery=600`, `plugged=1800`, or `never`), with what has been set (`services/sleep/times` in the machine area) in its place. A setting that cannot be read or makes no sense is never on both.

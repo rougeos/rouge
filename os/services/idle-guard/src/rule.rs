@@ -48,11 +48,14 @@ pub fn blocked(list: &str) -> bool {
 }
 
 /// When the sleep is due, on the monotonic clock in microseconds: logind's wait
-/// after the latest of what it says of the idle time, the last wake, the last
-/// change of the desktop's wait, the guard's first look and logind's start.
-pub fn due(since: u64, wake: Option<u64>, changed: u64, first: u64, owner: u64, wait: u64) -> u64 {
-    since.max(wake.unwrap_or(0)).max(changed).max(first).max(owner).saturating_add(wait)
+/// after the moment since which everything has allowed it without a break, or
+/// after logind's own idle time where that began later.
+pub fn due(since: u64, quiet: u64, wait: u64) -> u64 {
+    since.max(quiet).saturating_add(wait)
 }
+
+/// logind's `IdleActionSec=infinity`: no sleep of any kind.
+pub const NO_SLEEP: u64 = u64::MAX;
 
 /// The record's word for a sleep the guard orders: `nobody` where nobody has
 /// been there since the last wake (the desktop says "idle" again at a wake).
@@ -195,11 +198,12 @@ impl Times {
             Err(e) => (NEVER, Some(e.to_string())),
         }
     }
-    /// The compositor's line: the time less logind's own wait, at least 1.
+    /// The compositor's line: the time less logind's own wait (in
+    /// microseconds), at least 1.
     pub fn wait(&self, on_battery: bool, logind_wait: u64) -> String {
         match if on_battery { self.battery } else { self.plugged } {
-            Some(time) => format!("{}\n", time.saturating_sub(logind_wait).max(1)),
-            None => "never\n".into(),
+            Some(time) if logind_wait != NO_SLEEP => format!("{}\n", time.saturating_sub(logind_wait / 1_000_000).max(1)),
+            _ => "never\n".into(),
         }
     }
 }

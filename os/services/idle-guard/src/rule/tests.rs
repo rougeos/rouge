@@ -37,10 +37,9 @@ fn who_keeps_the_computer_awake() {
 fn inhibitors_and_the_moment() {
     assert!(blocked("shutdown:sleep") && blocked("idle") && blocked("handle-lid-switch:idle"));
     assert!(!blocked("") && !blocked("shutdown:handle-lid-switch"));
-    assert_eq!(due(10, None, 1, 1, 0, 5), 15);
-    assert_eq!(due(10, Some(20), 1, 1, 0, 5), 25, "the last wake");
-    assert_eq!(due(10, Some(20), 30, 1, 0, 5), 35, "a new wait");
-    assert_eq!(due(10, None, 1, 40, 50, 5), 55, "logind's start");
+    assert_eq!(due(10, 1, 5), 15, "logind's idle time began later");
+    assert_eq!(due(10, 30, 5), 35, "something was against it until then");
+    assert_eq!(due(10, 30, NO_SLEEP), NO_SLEEP);
     assert_eq!(why(100_000_000, None), "idle");
     assert_eq!(why(100_000_000, Some(100_000_000)), "nobody");
     assert_eq!(why(5, Some(100_000_000)), "nobody", "said before the sleep");
@@ -99,9 +98,10 @@ fn the_times() {
 #[test]
 fn the_compositors_line() {
     let t = Times { battery: Some(600), plugged: None };
-    assert_eq!(t.wait(true, 120), "480\n");
-    assert_eq!(t.wait(false, 120), "never\n");
-    assert_eq!(Times { battery: Some(60), plugged: Some(60) }.wait(true, 120), "1\n");
+    assert_eq!(t.wait(true, 120_000_000), "480\n");
+    assert_eq!(t.wait(false, 120_000_000), "never\n");
+    assert_eq!(t.wait(true, NO_SLEEP), "never\n", "whatever the times are");
+    assert_eq!(Times { battery: Some(60), plugged: Some(60) }.wait(true, 120_000_000), "1\n");
 }
 
 #[test]
