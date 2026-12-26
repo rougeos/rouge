@@ -424,6 +424,8 @@ fn op_create(req: &Value) -> R {
         used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
         let uid = subid::take(&used)?;
+        // Nothing of an account that had the number before.
+        forget_notice(name, uid);
         {
             let _l = refresh_lock().lock().unwrap_or_else(|e| e.into_inner());
             let mut with_new = svc().area.records()?;
@@ -492,6 +494,8 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 note_signin(name);
             }
             let signins = svc().area.read_note(name).signin;
+            let lost = svc().area.read_note(name).lost;
+            tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, false, true);
             return Ok(json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
@@ -515,7 +519,8 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         let fl = space::folder_lock(name);
         // From before it is given its space until it is watched.
         let moving = space::Moving::begin(name, false);
-        let r = slow::timed("opening the folder", || -> Res<(Option<String>, space::Plan, u64, std::sync::MutexGuard<'_, ()>)> {
+        let lost = svc().area.read_note(name).lost;
+        let r = slow::timed("opening the folder", || -> Res<(Option<String>, space::Plan, u64, bool, std::sync::MutexGuard<'_, ()>)> {
             let held = space::try_lock_for(&fl, space::FOLDER_WAIT)
                 .ok_or_else(|| format!("Busy: the folder of {name} is still being resized; try again"))?;
             let plan = {
@@ -525,7 +530,11 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
                 let node = crate::dm::node(&folder::dm_name(name)?)?;
                 space::before_mount(name, dev.image(), &node).map_err(maybe_full)?
             };
-            let top = folder::mount_top(name).map_err(maybe_full)?;
+            // A note that cannot be kept does not keep the person out: this
+            // session is told all the same.
+            let mark = |set: bool| note_lost(&svc().area, name, if set { Some(true) } else { lost });
+            let (top, set_aside) = folder::mount_top_at_sign_in(name, mark).map_err(maybe_full)?;
+            HOOK.at("signin", name, 1)?;
             let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
             let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
             // A failure goes straight to the close protocol, which unmounts
@@ -539,9 +548,9 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
             // device's (review 6, item 6).
             let image = space::reopen(dev.image())?;
             space::register(name, image, dir);
-            Ok((note, plan, size, held))
+            Ok((note, plan, size, set_aside, held))
         });
-        let (note, plan, size, held) = match r {
+        let (note, plan, size, set_aside, held) = match r {
             Ok(n) => n,
             Err(e) => {
                 if let Err(c) = folder::close(name) {
@@ -553,6 +562,8 @@ fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&Uni
         drop(moving);
         drop(held);
         let space_v = space::report()["open"][name].clone();
+        // Before there is a session to read it.
+        tell_session(Path::new(answer::NOTICES), name, (rec.uid, rec.gid), lost, set_aside, false);
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
         if noted {
             note_signin(name);
@@ -665,7 +676,7 @@ fn note_signin(name: &str) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let area = &svc().area;
     let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
-    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false };
+    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false, ..area.read_note(name) };
     if let Err(e) = area.write_note(name, &note) {
         eprintln!("{name}: the note of the sign-in: {e}");
     }
@@ -679,6 +690,35 @@ fn note_unsaved(name: &str) {
     let note = Note { unsaved: true, ..area.read_note(name) };
     if let Err(e) = area.write_note(name, &note) {
         eprintln!("{name}: the note of what was not saved: {e}");
+    }
+}
+
+/// That a log of this person's folder was set aside (task T1621): kept until
+/// a clean sign-out after it was told, so that it is said again after a crash.
+fn note_lost(area: &Area, name: &str, lost: Option<bool>) {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let note = area.read_note(name);
+    if note.lost != lost {
+        if let Err(e) = area.write_note(name, &Note { lost, ..note }) {
+            eprintln!("{name}: the note of the log set aside: {e}");
+        }
+    }
+}
+
+/// The file the session reads, made at a sign-in from the note's `lost` and
+/// from what this sign-in did (`set_aside`). Where the folder was `open`
+/// already, a file that says so goes on saying it.
+fn tell_session(dir: &Path, name: &str, (uid, gid): (u32, u32), lost: Option<bool>, set_aside: bool, open: bool) {
+    let lost = set_aside || lost == Some(true) || open && answer::told(dir, uid);
+    if let Err(e) = answer::tell(dir, uid, gid, lost) {
+        eprintln!("{name}: the notice for the session: {e}");
+    }
+}
+
+/// The session's file taken away: at a sign-out, a wipe and a creation.
+fn forget_notice(name: &str, uid: u32) {
+    if let Err(e) = answer::forget(Path::new(answer::NOTICES), uid) {
+        eprintln!("{name}: the notice for the session: {e}");
     }
 }
 
@@ -877,6 +917,8 @@ fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_reb
     if c.data_may_be_lost {
         note_unsaved(name);
     }
+    // The session is over, and what it was told with it.
+    forget_notice(name, uid);
     drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
@@ -991,7 +1033,17 @@ fn signout_hurried(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let _hurry = turns::hurry(name);
     // Despite NeedsRepair: such a user may be signed in with the recovery key
     // (crash re-check, finding 4).
-    with_user_as(name, true, || signout_locked(name, budget, asked, true))
+    with_user_as(name, true, || {
+        let told = record(name).is_ok_and(|r| answer::told(Path::new(answer::NOTICES), r.uid));
+        let v = signout_locked(name, budget, asked, true)?;
+        // Signed out in order after a session that had it to read. Not so a
+        // try of the sign-in screen taken back (`screen_signout`), which
+        // showed nothing.
+        if told && v["outcome"] == "closed" {
+            note_lost(&svc().area, name, Some(false));
+        }
+        Ok(v)
+    })
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -1139,6 +1191,8 @@ fn op_wipe(req: &Value) -> R {
         }
         let t0 = Instant::now();
         let mut shrink = Value::Null;
+        // Before the record goes: what the session's notice is named by.
+        let uid = svc().area.read_record(name).ok().flatten().map(|r| r.uid);
         if folder::is_open(name)? {
             // No time to give anything back: the image goes next.
             shrink = signout_locked(name, std::time::Duration::ZERO, false, true)?["shrink"].take();
@@ -1147,6 +1201,9 @@ fn op_wipe(req: &Value) -> R {
         // Not of the account's existence: a name made again starts without it.
         if let Err(e) = svc().area.remove_note(name) {
             eprintln!("{name}: the note: {e}");
+        }
+        if let Some(uid) = uid {
+            forget_notice(name, uid);
         }
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
         // Asked of the kernel, not of /dev/mapper (udev's links can lag a
@@ -1690,6 +1747,57 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Task T1621: the session is told in a file, made at each sign-in from
+    // the note; a note that cannot be written does not stop it, and one that
+    // cannot be read is not taken to say no.
+    #[test]
+    fn a_session_is_told_by_a_file_of_what_its_sign_in_set_aside() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let d = crate::store::temp_dir("notice");
+        let area = Area::open(&d.join("area")).unwrap();
+        let dir = d.join("notices");
+        // SAFETY: no arguments.
+        let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+        let file = dir.join(format!("{uid}.json"));
+        let says = |lost: bool| assert_eq!(std::fs::read_to_string(&file).unwrap(), format!(r#"{{"last_changes_lost":{lost}}}"#));
+        let sign_in = |set_aside, open| tell_session(&dir, "ann", (uid, gid), area.read_note("ann").lost, set_aside, open);
+        sign_in(false, false);
+        says(false);
+        let m = std::fs::metadata(&file).unwrap();
+        assert_eq!((m.permissions().mode() & 0o7777, m.gid()), (0o440, gid));
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o7777, 0o755);
+        note_lost(&area, "ann", Some(true));
+        // Every later sign-in says it, until the note is cleared.
+        for _ in 0..2 {
+            std::fs::remove_file(&file).unwrap();
+            sign_in(false, false);
+            says(true);
+        }
+        note_lost(&area, "ann", Some(false));
+        // Into a folder that is open, what was said stays said.
+        sign_in(false, true);
+        says(true);
+        sign_in(false, false);
+        says(false);
+        assert!(!answer::told(&dir, uid));
+        std::fs::write(dir.join(format!("{uid}.new")), b"half").unwrap();
+        answer::forget(&dir, uid).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        // A note that cannot be read is written again without saying no.
+        std::fs::write(d.join("area/notes/ann.json"), b"{\"lost\": tr").unwrap();
+        assert_eq!(area.read_note("ann").lost, None);
+        area.write_note("ann", &Note { signin: Some(4), ..area.read_note("ann") }).unwrap();
+        assert_eq!(area.read_note("ann"), Note { signin: Some(4), unsaved: false, lost: None });
+        // No note can be written: the sign-in that set the log aside says so.
+        std::fs::remove_dir_all(d.join("area/notes")).unwrap();
+        std::fs::write(d.join("area/notes"), b"").unwrap();
+        note_lost(&area, "ann", Some(true));
+        assert_ne!(area.read_note("ann").lost, Some(true));
+        sign_in(true, false);
+        says(true);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn a_folders_size_is_whole_blocks() {
