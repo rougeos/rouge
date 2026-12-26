@@ -1797,6 +1797,8 @@ jobs:
         python3 -I os/tests/test_machine_secret.py
         # What the computer itself remembers (T863): which files are refused.
         python3 -I os/tests/test_computer.py
+        # What the base does around the first start's setup (T1757).
+        python3 -I os/tests/test_setup_state.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
         # A variant's boot bundle on the EFI partition (T261): the manifest,

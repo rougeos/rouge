@@ -28,7 +28,7 @@ use crate::util;
 use rouge_peer::session::{self, Real};
 use serde_json::{json, Value};
 use std::io::{self, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
@@ -315,9 +315,11 @@ fn until(limit: Duration, mut done: impl FnMut() -> Option<bool>) -> bool {
 }
 
 /// `caller`: the connection of a sign-in; none where tries are taken back at
-/// the start.
+/// the start. `screen`: the unit whose screen asked, which comes forward
+/// again after a failed try.
 struct System<'a> {
     caller: Option<&'a UnixStream>,
+    screen: &'static str,
 }
 
 impl World for System<'_> {
@@ -457,7 +459,7 @@ impl World for System<'_> {
 
     fn back(&mut self, user: &str) {
         if may_cover(user, loginctl) {
-            activate_unit(GREETER_UNIT);
+            activate_unit(self.screen);
         }
     }
 
@@ -480,7 +482,7 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
-    undo_left(&mut System { caller: None });
+    undo_left(&mut System { caller: None, screen: GREETER_UNIT });
 }
 
 /// A try as its note says it.
@@ -579,31 +581,51 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
                 send(&mut (&s), &json!({"answer": "busy"}));
                 return;
             };
-            let mut to = &s;
-            let answer = attempt(&mut System { caller: Some(&s) }, user, password, &gone, &mut |v| {
-                if !check::ended(leader.as_raw_fd()) {
-                    let _ = to.write_all(format!("{v}\n").as_bytes());
-                }
-            });
-            if let Some(answer) = answer {
-                if !check::ended(leader.as_raw_fd()) {
-                    send(&mut (&s), &answer);
-                }
-                // Once answered: it is the sign-in screen that asked. The
-                // place is held until it is gone, so that no try after this
-                // one acts over the session just shown.
-                if answer["answer"] == "done" {
-                    systemctl(&["stop", GREETER_UNIT]);
-                    // The rules once more: a session that has ended since
-                    // it was shown found the sign-in screen still there.
-                    systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
-                }
+            // The place is held until the screen that asked is gone, so that
+            // no try after this one acts over the session just shown.
+            if answered(&s, leader.as_raw_fd(), GREETER_UNIT, user, password) {
+                close_screen(GREETER_UNIT, user);
             }
             drop(one);
         }
         _ => {
             send(&mut s, &json!({"answer": "unavailable", "reason": "request"}));
         }
+    }
+}
+
+/// One try for the screen in the unit `screen`, its lines and its answer sent
+/// on `s`. True when the person's session is shown: the screen is then to be
+/// closed.
+pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user: &str, password: Password) -> bool {
+    let gone = || hung_up(s.as_raw_fd()) || check::ended(leader);
+    let mut to = s;
+    let answer = attempt(&mut System { caller: Some(s), screen }, user, password, &gone, &mut |v| {
+        if !check::ended(leader) {
+            let _ = to.write_all(format!("{v}\n").as_bytes());
+        }
+    });
+    let Some(answer) = answer else { return false };
+    if !check::ended(leader) {
+        send(&mut to, &answer);
+    }
+    answer["answer"] == "done"
+}
+
+/// The screen in the unit `screen` gives way to `user`'s session.
+pub(crate) fn close_screen(screen: &str, user: &str) {
+    systemctl(&["stop", screen]);
+    // The rules once more: a session that has ended since it was shown found
+    // the screen still there.
+    systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
+}
+
+/// The screen in the unit `screen` ends with nobody signed in, if it runs: the
+/// screen rules then say what comes.
+pub(crate) fn end_screen(screen: &str) {
+    if matches!(property(screen, "ActiveState").as_str(), "active" | "activating") {
+        systemctl(&["stop", screen]);
+        systemctl(&["restart", "--no-block", "rouge-screen.service"]);
     }
 }
 

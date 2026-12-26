@@ -237,13 +237,22 @@ The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/t
 - A folder image that another computer left on the partition also makes the computer not new. Only a factory reset leads out.
 - The wipe of an account whose identity could no longer be read, from the record or the folder, leaves nothing to put on the list. A computer with no other account is then new again, and that is right: nobody could sign in to it.
 
-**The requests.** One to a connection, each after the line `{"answer":"ready"}`, each a line of JSON. A line arrives whole within 10 s.
+**The requests.** One to a connection (but `signin`, below), each after the line `{"answer":"ready"}`, each a line of JSON. A line arrives whole within 10 s.
 
 | Request | Answers |
 | --- | --- |
 | `{"op":"state"}` | `new`, `not-new`, `unavailable` |
 | `{"op":"create","user","name","language","layout","variant","length":N}`, then the N bytes of the password | `key` with `recovery_key`; `not-new`, `busy`, `unavailable` |
 | `{"op":"confirm"}`, on the connection that was sent the key | `done`, `again`, `unavailable` |
+| `{"op":"signin","length":N}` and the password's N bytes, on the connection that was answered `done` | the sign-in screen's lines and answers (34 section 6) |
+
+**Signing in at the end** (task T1757). On the connection whose `confirm` answered `done`, and once, the setup asks `{"op":"signin","length":N}`, then the password's N bytes: the service signs that account in as for the sign-in screen, counting a wrong password as it does, with the setup in that screen's place. Whatever comes of it, the setup then ends: the person is in their session or at the sign-in screen.
+
+- No other field and no user name: it is the account that this connection made.
+- The setup has 5 minutes after `done` to begin the line; from its first byte on, line and password arrive whole within 10 s. Neither time runs while the computer sleeps.
+- The lines `{"step":…}` (`checking`, `starting`, `showing`) come first, then one of `done`, `wrong` or `early` (with `seconds`), `busy`, `failed` (with `at`: `start`, `ready`, `front`, `frame`), `unavailable` (with `reason`).
+- A second `signin` line gets nothing but the closed connection. A connection closed before `starting` takes the try back.
+- When `state` answers `not-new` and no creation or sign-in is under way, the service ends the installed system's setup, not the stick's screens: an answer that was lost leaves no setup that nothing would end.
 
 - `unavailable` has a `reason`: `request`, `user`, `name`, `password`, `space`, `memory` or `error`. The text of an error goes to the log only.
 - All of the fields are needed, and any other one is refused, `admin` and `size` among them. The account is an administrator's and its folder may take the whole partition, whoever asks.

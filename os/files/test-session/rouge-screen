@@ -4,11 +4,15 @@
 #   rouge-screen            a graphics card was announced (70-rouge-screen.rules)
 #   rouge-screen --late     10 s after the start (rouge-screen.timer)
 #   rouge-screen NAME       NAME's session has left, or is being signed out
-#   rouge-screen -failed    the greeter has ended too often (its OnFailure=);
-#                           no user's name begins with "-"
-# The greeter comes forward; where none is wanted, or it does not come, the
-# text login of terminal 1.
+#   rouge-screen -failed    the greeter or the setup has ended too often (their
+#                           OnFailure=); no user's name begins with "-"
+# The greeter comes forward, or on a new computer the first start's setup
+# (task T1757); where none is wanted, or it does not come, the text login of
+# terminal 1.
 set -u
+greeter=rouge-greeter.service
+setup=rouge-setup-first.service
+screen=$greeter
 late= name=
 case "${1:-}" in --late) late=1 ;; *) name=${1:-} ;; esac
 # One at a time: its three callers would otherwise act on what another is
@@ -76,8 +80,9 @@ card() {
 
 if [ "$name" = -failed ]; then
   # OnFailure= also follows a stop that did not end well.
-  [ "$(systemctl show -P Result rouge-greeter.service)" = start-limit-hit ] || exit 0
-  echo "rouge-screen: the sign-in screen ended again and again; the text login instead"
+  [ "$(systemctl show -P Result $greeter)" = start-limit-hit ] ||
+    [ "$(systemctl show -P Result $setup)" = start-limit-hit ] || exit 0
+  echo "rouge-screen: the screen ended again and again; the text login instead"
   name=
   text_login
   ask_to_come_forward
@@ -107,7 +112,7 @@ if [ -n "$late" ]; then
     start_getty
     exit 0
   fi
-  ! systemctl -q is-active rouge-greeter.service || exit 0
+  ! systemctl -q is-active $greeter $setup || exit 0
 fi
 
 if [ -n "$late" ] && ! card; then
@@ -128,26 +133,58 @@ ask_to_come_forward
 # greeter.
 rm -f /run/rouge-text-login
 
+# Which screen. The setup comes with the sign-in screen (the credential above),
+# where its program is, and never on a TEST machine with a developer's key
+# (ROUGE_SETUP_UNLESS, set by the TEST image alone). One that is there stays:
+# the account it is making looks like none yet.
+if [ -x /usr/libexec/rouge-setup/program ] && [ ! -e "${ROUGE_SETUP_UNLESS:-/nonexistent}" ]; then
+  case "$(systemctl show -P ActiveState $setup)" in
+    active | activating | reloading) screen=$setup ;;
+    *)
+      case "$(/usr/libexec/rouge/setup-state computer)" in
+        new) screen=$setup ;;
+        no-account)
+          # Neither new nor with an account: an empty sign-in screen would say
+          # nothing. The one place that decides it; the screen of T1540
+          # ("cannot start") takes this case over.
+          mkdir -p /run/issue.d
+          echo "This computer holds part of an account it does not know. Restart it; if this stays, it has to be reset." \
+            >/run/issue.d/50-rouge-no-account.issue
+          systemctl stop $greeter
+          text_login
+          ask_to_come_forward
+          chvt 1
+          exit 0
+          ;;
+        not-new)
+          # What a power cut left of the setup.
+          [ -z "$(ls -A /var/lib/rouge/area/services/rouge-setup 2>/dev/null)" ] || /usr/libexec/rouge/setup-state over
+          ;;
+      esac
+      ;;
+  esac
+fi
+
 # Seconds since the start, by a clock that nobody sets.
 now() { cut -d. -f1 /proc/uptime; }
 
-# A greeter that was stopped, or had given up, is counted anew (StartLimit*=);
+# A screen that was stopped, or had given up, is counted anew (StartLimit*=);
 # one that systemd is starting again is not.
-case "$(systemctl is-active rouge-greeter.service)" in
-  inactive | failed) systemctl reset-failed rouge-greeter.service 2>/dev/null ;;
+case "$(systemctl is-active "$screen")" in
+  inactive | failed) systemctl reset-failed "$screen" 2>/dev/null ;;
 esac
 # Not the start job's result: systemd starts a greeter that failed again, and
 # one of those may come up. One that goes between two questions is asked again.
-systemctl start --no-block rouge-greeter.service
+systemctl start --no-block "$screen"
 end=$(($(now) + 20))
 unknown=
 while :; do
-  if systemctl -q is-active rouge-greeter.service; then
+  if systemctl -q is-active "$screen"; then
     may_come_forward
     case $? in
       0)
         unknown=
-        pid=$(systemctl show -P MainPID rouge-greeter.service)
+        pid=$(systemctl show -P MainPID "$screen")
         sid=$(sed -n 's#^0::/user\.slice/user-[0-9]*\.slice/session-\([0-9a-z]*\)\.scope$#\1#p' "/proc/$pid/cgroup" 2>/dev/null)
         [ -n "$sid" ] && loginctl activate "$sid" && exit 0
         ;;
@@ -159,9 +196,9 @@ while :; do
   sleep 0.2
 done
 [ -z "$unknown" ] || exit 1
-echo "rouge-screen: the sign-in screen did not come in 20 s; the text login instead"
+echo "rouge-screen: $screen did not come in 20 s; the text login instead"
 # Stopped, or its next start would end the text login (Conflicts=).
-systemctl stop rouge-greeter.service
+systemctl stop "$screen"
 text_login
 ask_to_come_forward
 chvt 1

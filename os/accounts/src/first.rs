@@ -15,13 +15,19 @@
 //! cannot be told, and a new connection's `state` says. A closed connection, the
 //! end of the calling process, any other line or `HOLD` undoes it.
 //!
+//! After `done`, once, on the same connection: `{"op":"signin","length":N}`
+//! and the password's N bytes signs that account in as for the sign-in screen
+//! (greet.rs), with the setup in that screen's place. The setup screen of the
+//! installed system ends after it, whatever came of it, and also when `state`
+//! finds an account and nothing is under way.
+//!
 //! While a person reads the key, no lock is held and neither the key nor the
 //! password is kept. Other answers: `busy` (another creation is under way),
 //! `not-new`, and `unavailable` with its reason.
 
 use crate::check;
 use crate::form;
-use crate::greet::{line, send, turn, uid_of, ARRIVE, TURN};
+use crate::greet::{self, line, send, turn, uid_of, ARRIVE, TURN};
 use crate::own;
 use crate::record::{self, Record};
 use crate::signin;
@@ -37,6 +43,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SOCKET: &str = "/run/rouge/first-account";
+/// The installed system's setup screen. The stick's screens share its user and
+/// are another unit, which nothing here ends.
+const SCREEN: &str = "rouge-setup-first.service";
+/// How long the setup has after `done` to begin its `signin`. Instant stops
+/// while the computer sleeps, as it does for `HOLD`.
+const SIGNIN: Duration = Duration::from_secs(5 * 60);
 /// Its connections at once: a creation, the state, and those given up that we
 /// have not yet seen closed.
 const CONNECTIONS: usize = 4;
@@ -110,10 +122,24 @@ fn gone(s: RawFd, leader: RawFd) -> bool {
     turns::hung_up(s) || check::ended(leader)
 }
 
+/// The `signin` that may follow `done`: its line begun within `SIGNIN`, then
+/// line and password whole within `ARRIVE`. None for anything else, and for a
+/// caller that has gone.
+fn signin_asked(s: &mut UnixStream, leader: RawFd, wait: Duration) -> Option<signin::Password> {
+    check::awaited(s.as_raw_fd(), leader, Some(Instant::now() + wait))?;
+    let end = Instant::now() + ARRIVE;
+    let req = line::<64>(s, end)?;
+    if req.as_object()?.len() != 2 || req["op"] != "signin" {
+        return None;
+    }
+    signin::password_by(s, usize::try_from(req["length"].as_u64()?).ok()?, end)
+}
+
 /// The creation that waits for its person: `made` becomes the account at
-/// their word, and at anything else `undo` leaves nothing of it.
+/// their word, and at anything else `undo` leaves nothing of it. The account's
+/// name once it is there.
 fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
-        confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) {
+        confirm: impl FnOnce(&Record) -> Result<(), NotDone>, undo: impl FnOnce(&Record)) -> Option<String> {
     let Created { record, recovery_key, .. } = made;
     let end = Instant::now() + hold;
     let confirmed = send_key(s, recovery_key)
@@ -121,7 +147,8 @@ fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
         && line::<64>(s, Instant::now() + ARRIVE) == Some(json!({"op": "confirm"}))
         && !gone(s.as_raw_fd(), leader);
     if !confirmed {
-        return undo(&record);
+        undo(&record);
+        return None;
     }
     let answer = match confirm(&record) {
         Ok(()) => json!({"answer": "done"}),
@@ -129,6 +156,7 @@ fn held(s: &mut UnixStream, made: Created, hold: Duration, leader: RawFd,
         Err(NotDone::Unknown(_)) => unavailable("error"),
     };
     send(s, &answer);
+    (answer["answer"] == "done").then_some(record.user_name)
 }
 
 fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
@@ -153,7 +181,20 @@ fn create(s: &mut UnixStream, leader: RawFd, req: &Value, busy: &Mutex<()>) {
     let made = own::first_make(NewAccount { password: password.bytes(), ..new });
     drop(password);
     match made {
-        Ok(made) => held(s, made, HOLD, leader, own::first_confirm, own::first_undo),
+        Ok(made) => {
+            let Some(user) = held(s, made, HOLD, leader, own::first_confirm, own::first_undo) else { return };
+            // Still the one creation: `state` leaves the setup alone.
+            let shown = match signin_asked(s, leader, SIGNIN) {
+                Some(password) => greet::answered(s, leader, SCREEN, &user, password),
+                None => false,
+            };
+            if shown {
+                greet::close_screen(SCREEN, &user);
+            } else {
+                let _ = s.shutdown(std::net::Shutdown::Both);
+                greet::end_screen(SCREEN);
+            }
+        }
         Err(e) => refuse(s, refused(&e)),
     }
 }
@@ -177,6 +218,22 @@ fn serve(mut s: UnixStream, leader: OwnedFd, busy: &Mutex<()>) {
         unavailable("request")
     };
     send(&mut s, &answer);
+    // An account and nothing under way: a setup that is still there lost the
+    // end of its creation, and nothing else would end it.
+    if answer["answer"] == "not-new" && busy.try_lock().is_ok() {
+        let _ = s.shutdown(std::net::Shutdown::Write);
+        greet::end_screen(SCREEN);
+    }
+}
+
+/// What the screen rules (`rouge-screen`) ask: `new`; `not-new` with an
+/// account; `no-account`, neither new nor with one.
+pub(crate) fn computer(is_new: bool, accounts: usize) -> &'static str {
+    match (is_new, accounts) {
+        (true, _) => "new",
+        (false, 0) => "no-account",
+        (false, _) => "not-new",
+    }
 }
 
 /// The caller, if it is the setup screen's user: by the kernel's word, and
@@ -291,6 +348,31 @@ mod tests {
     }
 
     const LONG: Duration = Duration::from_secs(600);
+
+    #[test]
+    fn after_done_only_one_signin_line_with_its_password_is_taken() {
+        let asked = |sent: &str| {
+            let (mut screen, mut s) = UnixStream::pair().unwrap();
+            let (_process, leader) = UnixStream::pair().unwrap();
+            screen.write_all(sent.as_bytes()).unwrap();
+            screen.shutdown(std::net::Shutdown::Write).unwrap();
+            signin_asked(&mut s, leader.as_raw_fd(), LONG).map(|mut p| p.bytes().to_vec())
+        };
+        assert_eq!(asked("{\"op\":\"signin\",\"length\":6}\nsecret"), Some(b"secret".to_vec()));
+        for other in ["", "{\"op\":\"state\"}\n", "{\"op\":\"signin\",\"length\":6,\"user\":\"bo\"}\nsecret",
+                      "{\"op\":\"signin\",\"length\":0}\n", "{\"op\":\"signin\",\"length\":9}\nsecret",
+                      "{\"op\":\"signin\"}\n", "yes\n"] {
+            assert_eq!(asked(other), None, "{other}");
+        }
+        let (_screen, mut s) = UnixStream::pair().unwrap();
+        let (_process, leader) = UnixStream::pair().unwrap();
+        assert!(signin_asked(&mut s, leader.as_raw_fd(), Duration::ZERO).is_none());
+    }
+
+    #[test]
+    fn the_screen_rules_are_told_new_an_account_or_neither() {
+        assert_eq!([computer(true, 0), computer(false, 0), computer(false, 2)], ["new", "no-account", "not-new"]);
+    }
 
     /// A creation held for `then`: what the screen read after the key, and what
     /// was done, in order. No outcome hangs on how fast this runs.

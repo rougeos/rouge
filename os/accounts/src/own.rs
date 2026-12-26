@@ -1592,6 +1592,7 @@ fn dispatch(req: &Value) -> R {
         "list" => op_list(req),
         "reconcile" => reconcile(),
         "space" => Ok(space::report_with(true, None)),
+        "computer-state" => Ok(json!({"computer": first::computer(first_is_new()?, svc().area.records()?.len())})),
         "ping" => Ok(json!({"pid": std::process::id(), "service": "own"})),
         other => Err(format!("unknown op {other:?}")),
     }

@@ -1,0 +1,53 @@
+# The first start's setup of a new computer (task T1757; os/docs/setup.md), on
+# terminal 1 in the sign-in screen's place. Started by the screen rules
+# (rouge-screen), never at boot by itself. It comes on where the sign-in screen
+# does: whoever makes that screen the default makes the setup come with it.
+[Unit]
+Description=First setup of a new computer
+Wants=rouge-setup-suggestions.service
+After=rouge-setup-suggestions.service systemd-user-sessions.service rouge-accounts.service systemd-logind.service getty@tty1.service
+Conflicts=getty@tty1.service
+# Its progress is kept in the machine area: no area, no setup.
+Requires=rouge-machine-area.service
+After=rouge-machine-area.service
+AssertPathIsMountPoint=/var/lib/rouge/area
+# The sign-in screen's limits, and its way out to the text login.
+StartLimitIntervalSec=300
+StartLimitBurst=8
+OnFailure=rouge-screen@-failed.service
+
+[Service]
+User=rouge-setup
+PAMName=rouge-setup
+TTYPath=/dev/tty1
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rouge-setup
+# What the setup has been told so far, for after a restart. No password, no key
+# and no network secret goes there. Emptied once there is an account.
+StateDirectory=rouge/area/services/rouge-setup
+StateDirectoryMode=0700
+RuntimeDirectory=rouge-setup
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/rouge-setup XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=greeter XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
+Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
+# Tells the program that it runs on the installed computer and not on the stick.
+Environment=ROUGE_SETUP=computer
+CapabilityBoundingSet=
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+Type=notify
+NotifyAccess=main
+# Not on a computer that has an account, whatever started this.
+ExecCondition=+/usr/libexec/rouge/setup-state is-new
+ExecStart=/usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-setup/program
+ExecStopPost=+/usr/libexec/rouge/setup-state over
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10
+TimeoutStartSec=20
+TimeoutStartFailureMode=kill
+TimeoutStopSec=5
