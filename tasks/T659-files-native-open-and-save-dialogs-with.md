@@ -5,9 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:28Z
+updated: 2026-12-26T12:02Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
-waiting: the owner
 parent: T651
 preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 ---
@@ -37,6 +36,8 @@ A person should be able to attach a picture in another app, try several pictures
   - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
   - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
   - Is it clear which file you’re looking at and exactly where the new one will go?
+- 2026-12-26T10:35Z owner: I don't love the positioning and layout of the file text input at the bottom. I think we can do better. Also, let's challenge whether the bottom is the best place for this vs another panel to the right for example. Also, not sure we need to show the full path. Also, let's have a mini (simple) version of the dialogs like exists on mac.
+- 2026-12-26T12:02Z agent, state: I’ll compare a simpler Save dialog and a right-side name panel with the bottom field. The folder needs to be recognizable without the full path taking over the dialog.
 
 ## Done when
 

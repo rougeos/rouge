@@ -5,7 +5,7 @@ status: in-progress
 owner: t1308-guard
 area: os
 created: 2026-12-24
-updated: 2026-12-25T09:41Z
+updated: 2026-12-26T11:58Z
 blocked: Finished with pausing switched off, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487. Its agent works on T1520.
 parent: T114
 ---
@@ -106,3 +106,5 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-25T09:41Z Price of the moment, checked with memory going both ways: it does not reach 1 on a healthy machine (peak 0.68), but it can take about 1 GiB off the room and drop to 0 from one look to the next.
   - Smallest cure tried on the record, not built: count the compressed size, and take the moment's price only while little is being read back from swap. A runaway reads the same with it.
   - Still open before pausing is switched on.
+- 2026-12-25T11:21Z T1520's measurement is done; the result is on T1520.
+- 2026-12-26T11:58Z The second reading is in: nothing in what ships, which only watches. Three points must change before pausing is switched on; they are a task of their own (T1622).

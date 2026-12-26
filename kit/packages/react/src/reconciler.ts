@@ -321,7 +321,7 @@ function flush(force = false) {
       inputRecorder?.(full);
     });
   } else if (tracing) {
-    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded, ops: ops.length, bytes: batch.length }));
   }
   stats.commits++;
   stats.ops += ops.length;
@@ -780,7 +780,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.filled) w.filled = true;
   }
   if (p.window) w.window = wireWindow(p.window);
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
   if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
   if (p.image) w.image = wireImage(p.image);

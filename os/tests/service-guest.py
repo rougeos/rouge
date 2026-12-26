@@ -4,7 +4,7 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10 and SV12. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10, SV12 and SV16. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
         after a reboot: SV8, then SV13 and SV14 (the size limits of the
@@ -24,6 +24,7 @@ checks ran and held (Verdicts, as in os/tests/integrity.py): a check not
 reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
+import fcntl
 import hashlib
 import hmac
 import json
@@ -317,6 +318,65 @@ def manager_env(uid):
         return None
 
 
+OPENABLE_LOCKS = """
+import json, os, re, sys
+uid, found = os.getuid(), []
+for top, _, files in os.walk("/run"):
+    if not os.access(top, os.X_OK):
+        continue
+    for name in files:
+        path = os.path.join(top, name)
+        try:
+            st = os.lstat(path)
+            if st.st_uid == uid or st.st_mode & 0o170000 != 0o100000:
+                continue
+            os.close(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+        except OSError:
+            continue
+        found.append([path, st.st_dev, st.st_ino])
+print(json.dumps(found))
+"""
+
+
+def openable_locks(user):
+    """The lock files under /run that USER can open and does not own: by
+    their name, or by a lock that is held on them now."""
+    p = pwd.getpwnam(user)
+    r = subprocess.run(["python3", "-I", "-c", OPENABLE_LOCKS], user=p.pw_uid, group=p.pw_gid,
+                       extra_groups=os.getgrouplist(user, p.pw_gid), cwd="/", capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return None, r.stderr[-300:]
+    with open("/proc/locks") as f:
+        held = {tuple(m.groups()) for m in re.finditer(r" ([0-9a-f]+):([0-9a-f]+):([0-9]+) ", f.read())}
+    return [p for p, dev, ino in json.loads(r.stdout)
+            if re.search(r"(^|[._-])(lock|lck)$", os.path.basename(p))
+            or ("%02x" % os.major(dev), "%02x" % os.minor(dev), str(ino)) in held], ""
+
+
+def sv16(V, user):
+    """SV16: a lock is held by whoever can open its file, for reading too. So
+    no lock file under /run that is not a person's own can be opened by them."""
+    mine = {"/run/sv16.lock": 0o644, "/run/sv16-root.lock": 0o600, "/run/sv16-held": 0o644}
+    fds = []
+    for path, mode in mine.items():
+        fds.append(os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, mode))
+        os.fchmod(fds[-1], mode)
+    fcntl.flock(fds[-1], fcntl.LOCK_EX)
+    try:
+        found, why = openable_locks(user)
+    finally:
+        for fd, path in zip(fds, mine):
+            os.close(fd)
+            os.unlink(path)
+    V.note("SV16", "ran", found is not None, why or f"{len(found)} found")
+    found = found or []
+    V.note("SV16", "seen", {p for p in found if p in mine} == {"/run/sv16.lock", "/run/sv16-held"},
+           "of the test's own three, the two that a person can open")
+    # /run/sv is the test's own too: its programs and the app source they make.
+    others = [p for p in found if p not in mine and not p.startswith("/run/sv/")]
+    V.note("SV16", "none", others == [], f"others: {others}")
+
+
 def secret_sha():
     with open(f"{STATE}/secret", "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
@@ -333,6 +393,7 @@ def before(user, other, out_user, never_user):
         "SV7": ["stop", "inactive", "socket", "cgroup", "credentials", "folder", "processes", "again"],
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
+        "SV16": ["ran", "seen", "none"],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
@@ -513,9 +574,10 @@ def before(user, other, out_user, never_user):
     sv10(V, user, out_user, never_user)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
+    sv16(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
 
@@ -955,7 +1017,7 @@ def sv14(V):
     that start is killed once with a copy made and once just after the
     exchange."""
     rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service bluetooth.service "
-                    "rouge-crash-logs.service", 120)
+                    "rouge-crash-logs.service upower.service", 120)
     V.note("SV14", "stopped", rc == 0, f"rc={rc} {err[-200:]}")
     with open(f"{AREA}/shared/sv14-marker", "w") as f:
         f.write("sv14\n")

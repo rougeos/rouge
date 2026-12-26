@@ -15,14 +15,20 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: f30cfed2ed65af8932021a36ae975617b5392c0c
+  ref: 013dce3f2bf62142ca5662c84077fad779c739a7
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
+- kind: local
+  path: tools/app-catalogue
+  directory: os-catalogue
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
 - rouge/nodejs.bst
+# The catalogue's icons (os/tools/app-catalogue).
+- freedesktop-sdk.bst:components/librsvg.bst
+- freedesktop-sdk.bst:components/python3.bst
 # For its source-commit: the bundle and the module must come from one commit.
 - kit/node-host.bst
 - kit/tools/esbuild.bst
@@ -59,6 +65,7 @@ config:
     cd apps/files
     node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
       --arch %{arch} --id %{appid} --out ../../flatpak
+  - python3 -I os-catalogue/app-catalogue icons flatpak %{appid}
   - cat flatpak/metadata
 
   install-commands:

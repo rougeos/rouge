@@ -1,11 +1,11 @@
 ---
 id: T1529
 title: Menus outside the window: the blur behind them
-status: in-progress
-owner: t1529-menu-blur
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T08:47Z
+updated: 2026-12-25T10:44Z
 parent: T535
 ---
 
@@ -21,11 +21,11 @@ Not in it: a menu out of the menu bar (the compositor keeps that request and doe
 
 ## Done when
 
-- [ ] A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
-- [ ] Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
-- [ ] A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
-- [ ] Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
-- [ ] The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
+- [x] A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
+- [x] Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
+- [x] A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
+- [x] Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
+- [x] The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
 
 ## Log
 
@@ -43,3 +43,33 @@ Not in it: a menu out of the menu bar (the compositor keeps that request and doe
   - It is on main too, but only behind the switch that is off by default (T535), so nobody has it.
   - Decided: a small patch to the renderer, which hands the window's settings on, and a check for each.
 - 2026-12-25T08:47Z The renderer's patch (kit/patches/rune/proposed/popup-runtime-settings.patch, ae67fadb3) is read by the coordinator: it reaches all five places that make a menu's content, changes nothing for anyone who gives no settings, and applies to the pin. It goes on the fork once the checks say which of the three settings show.
+- 2026-12-25T09:07Z With the renderer patch, on a hosted runner: every menu's first frame shown now has its content whole, and that check is red with presence opt-in taken back. The earlier faults are each caught.
+  - Price, press to first frame, blurred against opaque: CPU 23.3 against 23.1 ms, software GPU 27.3 against 26.8 ms.
+  - Still open: the submenu case of the check, a flick check (a menu cannot scroll yet, so it is in a popover's list now), and the font smoothing, which made no difference with the CPU painter.
+- 2026-12-25T09:19Z The renderer patch keeps the text setting too: a popup's letters are alike on Linux with and without it, because the renderer's default there is already ours. On macOS its default is another one, and menus in a surface of their own run there too (behind the same switch). To be shown once on a macOS runner.
+- 2026-12-25T09:27Z Font smoothing shows on macOS, where the renderer's default differs, so it stays in the renderer patch.
+  - A row's letters, hosted macOS trial (run 51762049912):
+  - popup with the setting against the same menu in its window: the same, once the one pixel between the two captures is taken out (light 0 difference, dark 0.007 at most);
+  - popup with the setting taken back: about 210 of 1600 pixels differ, visibly heavier.
+- 2026-12-25T09:40Z Final hosted run gh-51762719137 passed: 217 PASS and no FAIL over the new check and the four parts beside it, and each fault seen red where expected.
+  - Price, press to first frame, blurred against opaque: CPU 22.2 against 22.1 ms, software GPU 25.0 against 24.6 ms.
+  - Waiting for the renderer patch to be on the fork; then the pin, and the whole kit run.
+- 2026-12-25T09:52Z The renderer's pin and the joint tree.
+  - The two patches are in the renderer's fork (`47666740` a popup's settings, `a49ff3f1` two pointer shapes; tag `pin-2026-12-25o`).
+  - `kit/joint-r` at 0ca825699 holds main, this piece (90f0b8e32), T1441 (ef7535aba), T100 (518b9e76a) and the new pin.
+  - I looked at the pictures of the hosted job: the menu and its submenu blur what lies behind them, half over the window and half over the one behind; with the blur off the menu is opaque; the same menu inside its window is as before.
+  - Plain tests on that tree: 0 failed. The whole kit run is 51766002857, the desktop run 51766005923. It lands on a green reading of both.
+- 2026-12-25T10:22Z assigned: kit-coordinator
+- 2026-12-25T10:22Z Accepted by the coordinator at 90f0b8e32. On the joint tree the arm64 and macOS jobs of kit run 51766002857 are read: 0 FAIL, main's counts and 44 new checks of this piece; the desktop run 51766005923 is green on both processor types. The x86_64 jobs are still running.
+- 2026-12-25T10:44Z checked: A menu, a select's list, a context menu and a submenu that leave their window show the desktop's blur behind them on our compositor, from their first frame
+- 2026-12-25T10:44Z checked: Where the compositor does not draw it (switched off, another compositor, a menu out of the menu bar), the menu keeps the opaque form, and changes when the answer changes while it is open
+- 2026-12-25T10:44Z checked: A closing menu keeps its look until it is gone, and nothing is told of a surface that has gone
+- 2026-12-25T10:44Z checked: Each new check seen to fail with its fault put back; the whole framework run and the desktop's read
+- 2026-12-25T10:44Z checked: The price from the press to the first frame, with and without the blur, measured the same way as in kit/docs/overlays.md
+- 2026-12-25T10:44Z done
+
+## Result
+
+On main in 7d6724d79: a menu, a select's list, a context menu and a submenu that leave their window have the desktop's blur behind them from the first frame, and are opaque where nothing draws it; kit run 51766002857 and desktop run 51766005923, read job by job.
+From the press to the first frame it costs nothing that can be measured on a hosted runner (CPU 22.2 against 22.1 ms, software GPU 25.0 against 24.6 ms).
+Menus still stay in their window by default (T535). Left for that: a frame at 60 Hz on the laptop, the owner's look, and a menu out of the menu bar, whose blur the compositor does not draw yet. When the blur is turned off under an open menu, what lies behind shows sharp for a frame or so.

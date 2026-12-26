@@ -427,6 +427,7 @@ CASES = [
     ("portal: portal: no interface", "", lambda fx: portal(fx, PPORTAL, "org.freedesktop.impl.portal.Settings;", ";"), 1, "lists no interface"),
     ("portal: portal: one more key", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "Priority=1\nDBusName="), 1, "Priority= is not allowed in this file"),
     ("portal: portal: another desktop", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=gnome\nDBusName="), 1, "UseIn=gnome; it must be rouge"),
+    ("portal: portal: UseIn= the desktop's", "", lambda fx: portal(fx, PPORTAL, "DBusName=", "UseIn=rouge\nDBusName="), 0, ""),
     ("portal: conf: another default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets", "default=gtk"), 1, "default=gtk; it must be rouge;rouge-secrets"),
     ("portal: conf: the desktop's alone", "", lambda fx: portal(fx, PCONF, ";rouge-secrets", ""), 1, "default=rouge; it must be"),
     ("portal: conf: no default", "", lambda fx: portal(fx, PCONF, "default=rouge;rouge-secrets\n", ""), 1, "has no default="),

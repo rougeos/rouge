@@ -1,6 +1,6 @@
 # 35. A full-resolution picture early in start-up
 
-**Status: investigation (task T217), 2026-12-18. Nothing here is decided and nothing is built. It is not on the critical path of [os-plan.md](os-plan.md).**
+**Status: decided on 2026-12-26 by the owner ([D424](../decisions/D424-a-picture-of-ours-from-before-the-kernel.md)): option 1 below is built, with a plain placeholder until the owner gives the picture; it is in work (task T217). Investigated 2026-12-18; tried on the lab desktop on 2026-12-26 ([What the lab desktop showed](#what-the-lab-desktop-showed)). It is not on the critical path of [os-plan.md](os-plan.md).**
 
 The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do."
 
@@ -11,7 +11,8 @@ How it was studied: reading of the kernel's, systemd's and Nvidia's open driver'
 - On a normal PC the firmware already gives the kernel a framebuffer at the screen's own resolution. On the lab desktop that is 2560x1440. Resolution is not the problem. What is missing is a picture of ours, and a way to keep it on screen.
 - The cheapest picture of ours is a `.splash` section in our signed kernel image (UKI). systemd-stub draws it before the kernel starts: in the first fraction of a second after the firmware, at the firmware's resolution. It is measured into the TPM before it is drawn. It costs one BMP of 0.2 to 0.5 MB and no start-up time.
 - Today our kernel throws that picture away at 0.75 s. The framebuffer console (fbcon) takes the screen when simpledrm registers and clears it, even with no text to print. Our kernel does not enable `CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER`. Turning that on, with `quiet`, keeps the picture until the real graphics driver loads.
-- On a PC with an Nvidia card, the picture cannot be kept across the driver's takeover at about 4 s. nvidia-drm removes simpledrm and sets a mode on a new, black buffer. There is no documented option to inherit the firmware's picture. The best we can do is to draw the same picture again, quickly, after the takeover. Intel (fastboot) and AMD APUs (seamless boot) can keep it.
+- On a PC with an Nvidia card the picture stays too, as long as no text console is on the screen. From the driver's source we had concluded the opposite; the lab desktop showed that the picture outlives the driver's start and is there until the compositor takes the screen. Intel (fastboot) and AMD APUs (seamless boot) should keep it as well; neither was tried.
+- What is left between our picture and the desktop is one short black moment, as the compositor sets its mode. That is the desktop's to close (option 2).
 
 ## 1. What decides the resolution the firmware hands over
 
@@ -140,7 +141,7 @@ How it was studied: reading of the kernel's, systemd's and Nvidia's open driver'
   3. tells NVKMS that the firmware console is gone (`framebufferConsoleDisabled`);
   4. starts its own fbdev client (`drm_client_setup`), which sets a mode on a newly allocated buffer.
 - Nvidia's README says nothing about keeping the boot picture, and we found no option for it. The coordinator's reading on the lab (console to a dummy device, then back to a framebuffer device at 4.0 to 4.2 s) matches this path.
-- **Conclusion for Nvidia:** the screen goes black at the takeover. Whether the screen also loses its signal for a moment (link training) is not known; the lab will show it.
+- **Conclusion for Nvidia, corrected on 2026-12-26:** from the source we expected a black screen at the takeover. On the lab desktop it stays black only when a text console is on the screen. With none, nothing asks the driver's fbdev client to show its buffer, so no mode is set and the card goes on showing the firmware's picture. The reason is our reading; the picture that stays is what we saw. The signal did not drop in any of the pictures taken.
 - With `fbdev=0`, nvidia-drm skips the removal of simpledrm. The picture might then stay until the compositor's first mode set. This is our inference from the code. It leaves two DRM devices (simpledrm and nvidia), which is why some kernels refuse simpledrm when `nvidia-drm.modeset=1` is set (kernel-ark MR 1788). It is a second experiment, not a fix.
 
 **Driver to compositor.** What to ask of the desktop team:
@@ -153,10 +154,7 @@ How it was studied: reading of the kernel's, systemd's and Nvidia's open driver'
 - Read by the desktop team in Smithay, at the commit the test compositor uses (2026-12-18): the DRM device must be opened without disabling the connectors (the test compositor asks for them to be disabled, which resets every CRTC and blanks the screen); and Smithay's DRM compositor avoids a mode set only when the state it is about to commit equals the state read from the kernel. Whether a new mode blob for the same mode counts as a change has to be checked on hardware.
 - Fedora's equivalent is Plymouth keeping its last frame (`--retain-splash`) while GDM puts up its own (Plymouth list, 2019). We found no source on whether mutter or KWin commit without a mode set; this is believed, not confirmed.
 
-**What cannot be had on a PC with an Nvidia card today.** One unbroken picture from firmware to desktop. The open driver sets a mode on a new buffer when it loads, and there is no inherit option. We can:
-- keep our picture from firmware to about 4 s;
-- accept a short black gap;
-- draw the identical picture again as soon as anything owns the new device: the compositor, or a small DRM program started by udev.
+**On a PC with an Nvidia card.** The picture holds from the firmware to the compositor (seen on the lab desktop). The black moment that is left is the compositor's own first mode set, the same as on any other card.
 
 Making the gap short is in our hands. Making it zero is not.
 
@@ -205,7 +203,7 @@ Making the gap short is in our hands. Making it zero is not.
 ## Options, ranked
 
 1. **`.splash` in the UKI plus deferred fbcon takeover and `quiet` (product image).**
-   - Gives: our picture at the firmware's resolution from before the kernel until the real driver loads. On Intel, and AMD APUs, until the compositor.
+   - Gives: our picture at the firmware's resolution from before the kernel until the compositor. Seen with an Nvidia card; expected on Intel and AMD APUs.
    - Costs:
      - a BMP of 0.16 to 0.5 MB in the UKI;
      - one kernel option, which means one kernel rebuild;
@@ -214,17 +212,17 @@ Making the gap short is in our hands. Making it zero is not.
    - Breaks: screen text in the product image, unless something fails.
    - Depends on: a picture from the owner or the desktop team; the kernel element accepting one more `scripts/config` line.
 2. **The compositor's first frame is the same picture, with no mode set when the mode is right.**
-   - Gives: a seamless hand-over on Intel and AMD APUs, and the shortest gap on Nvidia.
+   - Gives: a hand-over without the black moment.
    - Costs: work in the desktop, a rule in its spec.
    - Depends on: the compositor existing.
 3. **A small re-draw after the Nvidia takeover** (a udev-started DRM client, or Plymouth).
    - Gives: a shorter gap only if the compositor starts much later than the driver.
    - Costs: a program and its service; for Plymouth also an element and drm in the initramfs.
-   - Only if measurement shows a long gap.
+   - Not needed: the picture stays through the driver's start (lab desktop, 2026-12-26).
 4. **`nvidia_drm fbdev=0` experiment.**
    - Might keep simpledrm's picture until the compositor.
    - Costs: two DRM devices, and possibly a compositor that picks the wrong one.
-   - Uncertain.
+   - Not needed any more, for the same reason.
 5. **Keep the firmware's BGRT logo instead** (no `.splash`).
    - Costs nothing beyond option 1's kernel changes, but shows the maker's logo, not ours.
 6. **Choose the native GOP mode ourselves** in the boot loader.
@@ -234,11 +232,29 @@ Making the gap short is in our hands. Making it zero is not.
 
 ## What cannot be had, and why
 
-- **An unbroken picture through Nvidia's driver takeover.** nvidia-drm 620.85.02 removes the firmware framebuffer and sets a mode on a new buffer. No option to inherit was found in its code or its README.
 - **One BMP that is the same size on every screen.** The stub draws in physical pixels and never scales. A scaled picture needs a program after the kernel: Plymouth, ours, or the compositor.
 - **The native resolution on firmware that does not offer it, without a visible mode set.** A mode set has to happen somewhere, and the earliest place is the boot loader.
 
+## What the lab desktop showed
+
+Tried on 2026-12-26, on the lab desktop (Nvidia card, 2560x1440), with the kernel and the start-up files of `main`'s test image. Only the start file was made again: with a white placeholder on black, 512x512, and with `fbcon=map:9 vt.global_cursor_default=0`. No image was built. The file was started once, by a one-time choice in the boot loader, and removed. The screen was photographed several times a second, in that start and in the usual one after it.
+
+| Moment | The usual start of the test image | With the picture |
+| --- | --- | --- |
+| Before our file starts | The maker's logo | The maker's logo |
+| Before the kernel | The maker's logo | Our picture, at the screen's own resolution |
+| The kernel and the first services | Text | Our picture |
+| The Nvidia driver has started | A nearly empty text screen | Our picture |
+| The compositor takes the screen | Black, for a moment | Black, for a moment |
+| Then | The desktop | The desktop |
+
+- The boot loader leaves the picture alone, and so do simpledrm and Nvidia's driver.
+- The one gap is the compositor's first mode set.
+- Not shown by this: the product's own way, the kernel's deferred takeover in place of `fbcon=map:9`. It leaves the screen alone in the same way until text is written.
+
 ## The first experiment, for the lab desktop
+
+*Done on 2026-12-26 in a smaller way than planned here: the start file alone, with no image build.*
 
 **Goal.** See our picture at 2560x1440 before the kernel. See it kept through simpledrm (0.75 s). See exactly what happens at Nvidia's takeover (about 4 s) and at the test compositor's first frame.
 
@@ -293,10 +309,9 @@ The kernel option changes the kernel's cache key, so that run rebuilds the kerne
 
 ## Not verified
 
-- Anything on the lab desktop. Everything here is from QEMU or from source.
+- The kernel's deferred takeover on a real machine; the lab desktop was tried with `fbcon=map:9`.
+- Any computer but the lab desktop.
 - Times. QEMU ran under emulation, so only the order of events counts.
-- That the stub's splash survives systemd-boot on the lab's firmware. It does in OVMF (shot G).
-- What Nvidia's takeover looks like on the screen, and whether the signal drops.
 - The size of Plymouth, its start time, and whether freedesktop-sdk has it.
 - Mutter's and KWin's first-commit behaviour.
 - Apple's DCP driver hand-over.

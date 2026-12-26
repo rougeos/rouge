@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T01:46Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T12:09Z
 parent: T797
 ---
 
@@ -30,6 +28,10 @@ Using Projects from the start lets other apps use that path immediately. If the 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T12:09Z option 2: Use the requested name from the start; I've never seen anyone do this temporary name strategy. Is that thing? What we could do is show it slightly greyed out in the UI maybe, so that it's clear it's not fully ready.
+
 ## Done when
 
 - [ ] Record the decision and its effect on interruption and name conflicts. Coordinate the folder operations with Kit before enabling copies.
@@ -38,3 +40,4 @@ Lean: 1
 
 - 2026-12-24T01:46Z started
 - 2026-12-24T01:46Z asked: When you copy a folder called Projects, when should it get that name at the destination? I recommend showing it as “Projects (copying)” until all its contents arrive. If the disk fills up, you can tell the copy is incomplete and keep the files that made it. If someone creates Projects before the copy finishes, Files needs to ask about the name again. Using Projects from the start lets other apps use that path immediately. If the copy stops, the folder can look complete even when files are missing. (1: Use a temporary name until the folder is complete; 2: Use the requested name from the start)
+- 2026-12-26T12:09Z answered: option 2 (Use the requested name from the start); I've never seen anyone do this temporary name strategy. Is that thing? What we could do is show it slightly greyed out in the UI maybe, so that it's clear it's not fully ready.

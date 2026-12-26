@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1291708fd`) | `[##############------]` 69.0% | 40 / 58 | 9 | 3 | 6 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`5a715184c`) | `[##############------]` 70.7% | 41 / 58 | 8 | 3 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -20,7 +20,7 @@ Do not edit manually.
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 3/4 (75%) | 0/4 (0%) |
-| Power & Thermal | 3/8 (38%) | 0/9 (0%) |
+| Power & Thermal | 4/8 (50%) | 0/9 (0%) |
 | Security & SEP | 5/6 (83%) | 0/6 (0%) |
 | Audio | 3/5 (60%) | 0/5 (0%) |
 | Camera & Media | 6/8 (75%) | 0/11 (0%) |
@@ -96,7 +96,7 @@ Do not edit manually.
 | Power Profiles & Thermal Policy | `power-profiles` | `power_profiles` | PARTIAL (T1186) | UNTESTED (T1186) |
 | AOP Ambient Light & Inertial Sensors | `sensors-aop` | `sensors_aop` | PARTIAL (T601) | UNTESTED (T601) |
 | Idle Power Telemetry & SoC Low-Power States | `idle-power` | `idle_power` | PASS | UNTESTED (T597) |
-| Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PARTIAL (T597) | UNTESTED (T597) |
+| Suspend-to-Idle (s2idle) | `s2idle` | `s2idle` | PASS | UNTESTED (T597) |
 | Deep Suspend-to-RAM (S2R) | `deep-sleep` | `deep_sleep` | PARTIAL (T597) | UNTESTED (T597) |
 | Hibernation (Suspend-to-Disk) | `hibernation` | `hibernation` | FAIL (T597) | UNTESTED (T597) |
 
@@ -154,21 +154,20 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (18 remaining)
+### `j313` — MacBook Air 13" (M1) (17 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
 | `auto-brightness` | PARTIAL | T601 | rouge-power=active, but ALS lux channel unreadable/ENODATA |
 | `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
-| `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
+| `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], apple-sleep and PMP ready; requires on-disk aura Stage 1 boot object for deep S2R resume handoff |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T597 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `power-profiles` | PARTIAL | T1186 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
-| `s2idle` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
 | `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent |
 | `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |

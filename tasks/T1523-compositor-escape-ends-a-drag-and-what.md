@@ -5,7 +5,7 @@ status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T07:51Z
+updated: 2026-12-25T10:25Z
 ---
 
 ## Goal
@@ -47,6 +47,7 @@ After a session's start two apps come back by themselves, one in front of the ot
   - The check of the session's start opens a window that nobody asked for and expects it to be marked as asking for attention. Since this change nothing is marked before the person's first press or key, and that check pressed nothing.
   - It now presses one key first, as a person would have by then. The change is in this task's commit; the whole framework run goes again on the exact tree that is to land. The desktop's folder is the same as in the run that was read green.
 - 2026-12-25T07:51Z done
+- 2026-12-25T10:25Z Looked at on the test PC by the OS side, on main's own image (b270bda2b): a link dragged out of Chromium over the desktop, and Escape. Its picture is gone while the button is still held, and letting go afterwards does nothing. So a real browser on a real screen is shown now.
 
 ## Result
 

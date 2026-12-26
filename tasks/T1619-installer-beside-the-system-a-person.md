@@ -1,0 +1,38 @@
+---
+id: T1619
+title: Installer: beside the system a person already has
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-26
+updated: 2026-12-26T11:48Z
+parent: T1558
+---
+
+## Goal
+
+A person installs the system beside the one they have, and keeps both.
+
+The owner in T1558, 2026-12-26, about the first version erasing the whole disk: "Ok, but I think we'll quickly need to support partitioning. Especially on mac where people will pretty much need to install side by side."
+
+On a PC it means: make room beside Windows without losing anything, even when its disk is encrypted; a place for our boot files beside Windows' own; and start-up keys that let both systems start.
+
+On a Mac the place is made from macOS, and the engine takes the partitions it is given. That part is the Mac area's.
+
+It follows the first installer (T1559, T1561), and what is built there must not stand in its way.
+
+## Done when
+
+- [ ] A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
+- [ ] The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
+- [ ] Both systems start after it, with protection at start-up on
+- [ ] The Mac's installation uses the same engine
+
+## Log
+
+- 2026-12-26T11:48Z The Mac area has read the first installer's engine: nothing in it stands in the way. For installing into given partitions it will need:
+  - disks with 4096-byte sectors, which it refuses today;
+  - partitions taken by what they are and not by their number, with checks on those partitions only and the rest of the disk left as it is;
+  - more than one start-up partition on the disk, and one that already holds files that must stay;
+  - a computer whose own secret comes from another part than a security chip of a PC;
+  - a swap partition that is already there.

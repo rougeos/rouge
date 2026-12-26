@@ -46,7 +46,7 @@ The first person sees one continuous flow ([D528](../decisions/D528-first-setup-
 
 On restart, the system resumes unfinished computer setup from confirmed answers and the actual account state. If the administrator already exists, setup must not create another one. After sign-in Onboarding resumes at the [first applicable unanswered question](10-reactive-data.md#onboarding-without-a-step-counter) for that account, restoring unfinished choices and respecting explicit skips. Personal setup never replays the recovery key.
 
-Which language, keyboard and time zone choices the computer keeps after sign-in remains open in OS T863.
+The computer keeps the language, the keyboard and the time zone chosen here ([D421](../decisions/D421-the-computer-keeps-its-language-keyboard-and-time-zone.md)). A person's own language and keyboard win once they are chosen on the sign-in screen; the time zone is the computer's.
 
 ## Image size in Preview
 

@@ -88,6 +88,18 @@
 # And the portal's front end starts with the session (T1536): it offers the
 # Secret portal only a moment after it has taken its bus name, so a call that
 # wakes it is answered "no such interface".
+#
+# And a limit on the size of one message on a person's session bus (T1538),
+# which takes settings of our own that the bus is started with.
+#
+# And the two sound servers started with the graphical session, not with the
+# person's service manager (T1570): rtkit gives real-time priority only to a
+# person who has a session at a screen (polkit, allow_any: no), and PipeWire
+# asks once, when it starts a thread. A manager that runs before any session
+# (a lingering one, as the TEST image's dev account has) started them refused.
+# Sockets still start them for whoever asks first. Not covered: a socket used
+# before any session, or a server started again in the minute after a sign-out.
+# Integrity test G3.
 kind: manual
 
 sources:
@@ -96,6 +108,11 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+# For the check of the session bus's unit below.
+- freedesktop-sdk.bst:components/dbus.bst
+- freedesktop-sdk.bst:components/grep.bst
+# The NvPCR definitions and units that are masked below (T1548).
+- freedesktop-sdk.bst:components/systemd.bst
 
 variables:
   strip-binaries: ''
@@ -105,6 +122,7 @@ config:
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system-preset" 10-rouge.preset
   - install -Dm644 10-rouge-user.preset "%{install-root}%{indep-libdir}/systemd/user-preset/10-rouge.preset"
   - install -Dm644 rouge-boot-once.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-boot-once.conf"
+  - install -Dm644 rouge-fsck-lock.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-fsck-lock.conf"
   - install -Dm644 50-rouge-no-network-generator.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-network-generator.service.d/50-rouge-no-network-generator.conf"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-no-name-answers.conf "%{install-root}%{indep-libdir}/systemd/resolved.conf.d/50-rouge-no-name-answers.conf"
@@ -116,11 +134,34 @@ config:
   - install -Dm644 50-rouge-session-stop.conf "%{install-root}%{indep-libdir}/systemd/system/session-.scope.d/50-rouge-session-stop.conf"
   - install -Dm644 50-rouge-app-tmp.conf "%{install-root}%{indep-libdir}/systemd/user/app-.service.d/50-rouge-app-tmp.conf"
   - install -Dm644 50-rouge-app-tmp-folders.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+  # Our drop-in states the whole command: it must not outlive a change of theirs.
+  - |
+    grep -qxF 'ExecStart=/usr/bin/dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only' "%{indep-libdir}/systemd/user/dbus.service"
+  - install -Dm644 session-bus.conf "%{install-root}%{datadir}/rouge/session-bus.conf"
+  - install -Dm644 50-rouge-session-bus.conf "%{install-root}%{indep-libdir}/systemd/user/dbus.service.d/50-rouge-session-bus.conf"
   - install -Dm644 50-rouge-portal-front.conf "%{install-root}%{indep-libdir}/systemd/user/xdg-desktop-portal.service.d/50-rouge-portal-front.conf"
   - install -d "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants"
   - ln -s ../xdg-desktop-portal.service "%{install-root}%{indep-libdir}/systemd/user/graphical-session.target.wants/xdg-desktop-portal.service"
   - install -Dm644 50-rouge-desktop-folder.conf "%{install-root}%{datadir}/user-tmpfiles.d/50-rouge-desktop-folder.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  # No NvPCRs (T1548): every definition masked, and the two units that would
+  # write one off. The initramfs has the same masks (90rouge-tpm2-hwdb).
+  - |
+    install -d "%{install-root}%{sysconfdir}/nvpcr"
+    for f in "%{indep-libdir}"/nvpcr/*.nvpcr; do
+      [ -e "$f" ]
+      ln -s /dev/null "%{install-root}%{sysconfdir}/nvpcr/${f##*/}"
+    done
+    for u in systemd-pcrproduct.service systemd-pcrlogin@.service; do
+      [ -e "%{indep-libdir}/systemd/system/$u" ]
+      install -Dm644 50-rouge-no-nvpcr.conf "%{install-root}%{indep-libdir}/systemd/system/$u.d/50-rouge-no-nvpcr.conf"
+    done
+  - |
+    u="%{install-root}%{indep-libdir}/systemd/user"
+    install -d "$u/graphical-session.target.wants"
+    for s in pipewire pipewire-pulse; do
+      ln -s "../$s.service" "$u/graphical-session.target.wants/$s.service"
+    done
   - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
   - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-imds-generator"

@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T06:06Z
-waiting: the owner
+updated: 2026-12-26T12:02Z
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
 ---
@@ -38,6 +37,11 @@ Use the same folder, selection and search across three views. Large icons follow
   - Astra drew nine of the twelve file types. Kit refined six of those and drew the audio, spreadsheet and slide icons. Those three held up better at list size.
   - Try List, then select Map Viewer in Columns to see it larger. Are these clear enough at both sizes?
 - 2026-12-24T01:19Z agent: I also corrected the examples in Home. Library.csv and Weather.csv now show the sheet icon, and Garden plot.svg uses the image icon.
+- 2026-12-26T11:14Z owner: - The column view needs y padding.
+  - The icon view needs a border/rounded corner on images like a different agent has been building for images at small size.
+  - Not fully convinced by the new folder icon. Give me options. Work with astra if needed (when Astra is available again, send it a message and it will reply when up again).
+- 2026-12-26T11:49Z agent: The folder options you asked for are ready: four of them, in T1128 (Open Preview there, and answer in its thread).
+- 2026-12-26T12:02Z agent, state: I’ll add space above and below each column and use Kit’s rounded image edge. I’ll bring back folder icon options. Large Icons stays on an ordered grid.
 
 ## Done when
 

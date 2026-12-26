@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-24T13:26Z
-waiting: the owner
+updated: 2026-12-26T12:01Z
 parent: T118
 preview: canvas kit/t506-actions: Running apps
 ---
@@ -30,6 +29,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-24T01:23Z agent, iteration 3: I removed the footer and put Quit and Force Quit next to Search. Select Splice Room and try Quit. Then select another app and try Force Quit. The warning names the app and defaults to Cancel.
   - Only the twelve sample apps in this preview can disappear. No real apps are read or stopped.
   - Does the placement work for you, and is the difference between the two actions clear?
+- 2026-12-26T11:55Z owner: After I clicked quit, it focused the search. But apart from that, this is good enough for now.
+- 2026-12-26T12:01Z agent, state: I’ll trace why Quit moves focus to Search. T1148 also covers expanding an app to see its individual launches.
 
 ## Done when
 

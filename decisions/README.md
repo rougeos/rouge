@@ -220,6 +220,17 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D419](D419-a-woken-thread-runs-at-once.md) | A thread that wakes runs at once, so the desktop needs no real-time priority | decided | 2026-12-25 |
+| [D420](D420-dev-mode-and-host-commands.md) | Dev environments appear once an administrator turns on dev mode, and a linked app's host commands run inside the environment | decided | 2026-12-26 |
+| [D421](D421-the-computer-keeps-its-language-keyboard-and-time-zone.md) | The computer remembers its own language, keyboard and time zone | decided | 2026-12-26 |
+| [D422](D422-a-restart-with-someone-else-signed-in.md) | A restart or a shutdown while someone else is signed in needs an administrator | decided | 2026-12-26 |
+| [D423](D423-patches-to-lgpl-and-mpl-projects-stay-here.md) | Our patches to projects under the LGPL or the MPL stay in this repository, each folder with a notice | decided | 2026-12-26 |
+| [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
+| [D425](D425-one-screen-when-a-computer-cannot-start.md) | A computer that cannot start says so on one screen, in plain words, with a way to get help | decided | 2026-12-26 |
+| [D426](D426-room-for-swap-is-set-aside-at-installation.md) | Room for swap is set aside when Rouge is installed, as large as the computer's memory | decided | 2026-12-26 |
+| [D427](D427-a-closed-lid-with-a-monitor-and-the-charger.md) | A laptop stays on with its lid closed while a monitor and the charger are both connected | decided | 2026-12-26 |
+| [D428](D428-the-first-installer.md) | The first installer erases one whole disk, works from one USB stick for every PC, and leads a person through protection at start-up | decided | 2026-12-26 |
+| [D429](D429-the-public-test-image-is-signed.md) | The public test image is signed with a lasting test key, and the test PC follows it like any other computer | decided | 2026-12-26 |
 
 ### App state and integrations
 
@@ -390,3 +401,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D238](D238-window-edge-and-wallpaper-tint.md) | Every window has a double line at its edge, and its chrome takes a tint of the wallpaper | decided | 2026-12-23 |
 | [D242](D242-apps-and-windows-come-back.md) | After a restart, the apps and their windows come back, each behind a picture of its window until it is ready | decided | 2026-12-24 |
 | [D243](D243-every-app-may-read-two-gtk-style-files.md) | Every sandboxed app may read the account's two GTK style files, and only read them | decided | 2026-12-24 |
+| [D244](D244-every-app-may-have-its-menus-fade.md) | Every app may have its menus fade as they close, drawn by the desktop | decided | 2026-12-26 |
+| [D245](D245-a-window-opened-again-is-where-it-was.md) | A window that is opened again is where it was, always where it can be reached | decided | 2026-12-26 |

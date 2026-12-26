@@ -546,9 +546,6 @@ pub struct Props {
     /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
     /// inner counts; none marked: the whole window.
     pub is_window_content: bool,
-    /// The pointer's shape while it is over this element (or a descendant that names none) and
-    /// while a press on it is held: a column's resize handle. Absent: what the role gives.
-    pub cursor: Option<crate::surface::Cursor>,
 }
 
 /// The props that few elements have (under 1 in 100, over our apps and the canvas): apart, so that

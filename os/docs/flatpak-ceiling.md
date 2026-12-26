@@ -210,7 +210,9 @@ The lint also refuses, on a product image, `socket session-bus` and
 `socket system-bus` (the raw bus socket passes every name and portal
 rule), and on any image `socket fallback-x11` without `socket x11`: an
 app that does not ask for Wayland gets X11 through it, even in a
-Wayland session, so it is X11.
+Wayland session, so it is X11. On any image it refuses
+`socket inherit-wayland-socket`, and `socket OPEN-ANY` with it: this
+socket is never given.
 
 ## What each image carries
 
@@ -336,7 +338,8 @@ These are other pieces of D184's work, not done by the ceiling:
   grant files;
 - PipeWire's rules (what an app with the PipeWire socket may capture);
 - a network for apps without the host's loopback;
-- the compositor's security context for Wayland clients;
+- what the compositor offers an app, which is its own to say
+  ([apps.md](apps.md#what-the-compositor-offers-an-app-in-a-sandbox));
 - anything about the portals themselves: a listed portal answers as it
   does today, with or without asking the person.
 

@@ -30,6 +30,7 @@ use smithay::{
             },
         },
     },
+    reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Window, layer_map_for_output,
         utils::{
@@ -56,25 +57,27 @@ use smithay::reexports::pixman;
 use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::damage::{App, Counted};
+use crate::screens::ScreenId;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
-const FRAME_THROTTLE: Duration = Duration::from_secs(1);
+pub(crate) const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 
 /// When a surface's frame callbacks were last sent (time since start).
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
-/// Whether the last pass showed a surface through a material's blur alone (`seen_through`).
+/// The screens whose last pass showed a surface through a material's blur alone
+/// (`seen_through`), a bit for each (`ScreenId::bit`): one screen's pass says nothing of another's.
 #[derive(Default)]
-struct SeenThrough(Cell<bool>);
+struct SeenThrough(Cell<u8>);
 
-/// The output a surface is told of the frames of: where the last pass showed it, or `output`
-/// where only a material's blur did. What keeps the screen on (awake.rs) and which popups can
+/// The output a surface is told of the frames of: where the last pass showed it, or `output`,
+/// which is `screen`'s, where only a material's blur of its last pass did. What keeps the screen on (awake.rs) and which popups can
 /// leave (leaving.rs) ask where it is itself shown, not this.
-fn frame_output(surface: &WlSurface, states: &SurfaceData, output: &Output) -> Option<Output> {
+fn frame_output(surface: &WlSurface, states: &SurfaceData, screen: ScreenId, output: &Output) -> Option<Output> {
     surface_primary_scanout_output(surface, states)
-        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get()).then(|| output.clone()))
+        .or_else(|| states.data_map.get::<SeenThrough>().is_some_and(|s| s.0.get() & screen.bit() != 0).then(|| output.clone()))
 }
 
 /// The elements no part of a pass shows, though the blur of a material that it does show reads
@@ -144,6 +147,8 @@ pub type OutElem<R> = OutElems<R>;
 /// backend that holds the renderer).
 pub struct SceneInput<'a> {
     pub space: &'a crate::placed::PlacedWindows,
+    /// Whose pass's windows are meant; none with one screen (screens.rs, `windows_shown`).
+    pub of_screen: Option<ScreenId>,
     pub output: &'a Output,
     /// The scale the scene is composed at (`Comp::draw_scale`): the
     /// output's, or in the shrink way its next whole number.
@@ -189,35 +194,57 @@ pub struct SceneInput<'a> {
     pub front_full: bool,
     /// The lock's cover, while any of it is seen (lock.rs).
     pub cover: Option<crate::lock::CoverDraw<'a>>,
+    /// Looking at what this frame is made of (cost.rs): none, mostly.
+    pub cost: Option<&'a std::cell::RefCell<crate::cost::Cost>>,
+}
+
+/// Says what `elems` are, when the frame's cost is looked at (cost.rs).
+fn tag<R>(s: &SceneInput<'_>, elems: &[OutElem<R>], kind: &str)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if let Some(cost) = s.cost.filter(|c| crate::cost::counts(c)) {
+        cost.borrow_mut().labels.extend(elems.iter().map(|e| (e.id().clone(), kind.to_string())));
+    }
+}
+
+impl SceneInput<'_> {
+    /// The windows of the pass, back to front.
+    fn windows(&self) -> impl DoubleEndedIterator<Item = &Window> {
+        self.space.elements().filter(|w| self.of_screen.is_none_or(|s| crate::screens::in_pass(w, s)))
+    }
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
 /// the renderer) can be borrowed mutably beside it.
 #[macro_export]
 macro_rules! scene_input {
-    ($c:expr, $pointer:expr) => {{
-        $c.painter_frame();
-        $c.redrawn.clear();
-        $c.lock.prepare($c.output.current_scale().fractional_scale());
+    ($c:expr, $screen:expr, $pointer:expr) => {{
+        let screen = $screen;
+        $c.painter_frame(screen);
+        $c.screens[screen].redrawn.clear();
+        $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale());
         $crate::render::SceneInput {
             space: &$c.space,
-            output: &$c.output,
-            scale: $c.draw_scale(),
+            of_screen: $c.pass_of(screen),
+            output: &$c.screens[screen].output,
+            scale: $c.draw_scale(screen),
             max_side: $c.max_texture.min($crate::scale::SHRINK_MAX_SIDE as i32),
             pointer: $pointer,
             drag: $c.drag.as_ref().and_then(|d| Some((d.icon.as_ref()?, d.offset))),
             // Over no client's surface (a frame, a backdrop, nothing): the
             // default pointer, not the last client's cursor.
             cursor: &$c.cursor_status,
-            arrow: &$c.cursor_arrow,
+            arrow: &$c.screens[screen].cursor_arrow,
             ours: &$c.cursor_draw,
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
             wallpaper: &$c.wallpaper,
-            corners: &$c.desktop_corners,
-            corners_top: $c.corners_top(),
-            grip_tints: &$c.grip_tints,
+            corners: &$c.screens[screen].desktop_corners,
+            corners_top: $c.corners_top(screen),
+            grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
@@ -225,8 +252,9 @@ macro_rules! scene_input {
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
-            front_full: $c.mode_front_fullscreen(),
-            cover: $c.lock.cover(),
+            front_full: $c.mode_front_fullscreen(screen),
+            cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
+            cost: $c.cost.as_ref().filter(|_| $c.cost_screen == screen),
         }
     }};
 }
@@ -343,6 +371,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
+    tag(s, &out, "pointer");
     out.extend(content(r, s, s.scale));
     out
 }
@@ -465,7 +494,7 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool, one_filter: 
             whole = false;
         }
     };
-    for w in s.space.elements() {
+    for w in s.windows() {
         w.with_surfaces(&mut look);
     }
     for l in layer_map_for_output(s.output).layers() {
@@ -879,6 +908,12 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
         .collect()
 }
 
+impl<E> Rounded<E> {
+    pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
+        self.clip.squares()
+    }
+}
+
 impl<E: Element> Element for Rounded<E> {
     fn id(&self) -> &Id {
         self.inner.id()
@@ -1028,6 +1063,11 @@ const CORNER_MASKS_MAX: usize = 8;
 /// What a corner's coverage depends on: the radius, half the shorter side
 /// where the curve reaches it (0 where it does not), and the square's side.
 type CornerKey = (u64, u64, i32);
+
+/// Whether the pass now drawn enlarges by repeating pixels.
+pub(crate) fn is_sharp() -> bool {
+    SHARP.get()
+}
 
 thread_local! {
     /// Whether the pass enlarges by repeating pixels (`filters`): a frame
@@ -1550,8 +1590,12 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1567,25 +1611,45 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let mut tex = cache.gles.clone().ok_or("no picture")?;
         let mut inner = content(r, s, s.scale);
         let px = (inner_size.w, inner_size.h).into();
-        inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
+        let times = crate::card_times::of(r);
+        if let Some(t) = &times {
+            t.begin_on(r, crate::card_times::Step::Picture);
+        }
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
             let res = tracker.render_output(r, &mut target, cache.age, &inner, BG).map_err(|e| format!("{e:?}"))?;
             (res.damage.cloned(), res.states)
         };
+        if let Some(t) = &times {
+            let wrote = damage.iter().flatten().map(|d| d.size.w.max(0) as u64 * d.size.h.max(0) as u64).sum();
+            t.pixels(crate::card_times::Step::Picture, wrote, 0);
+        }
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((tex, states))
     })();
+    // Open only where the picture was being drawn, and closed whether or not that worked.
+    if let Some(t) = crate::card_times::of(r) {
+        t.end_on(r, crate::card_times::Step::Picture);
+    }
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
@@ -1638,8 +1702,12 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
-                elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+                let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+                tag(s, wall.as_slice(), "wallpaper");
+                elems.extend(wall);
+                let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
+                crate::cost::step(s.cost, "blur passes (in compose)", t);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
             return Composed { elems, inner: None, failed: None, whole };
@@ -1676,8 +1744,12 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         let mut inner = content(r, s, s.scale);
         let px = (w as i32, h as i32).into();
-        inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
+        tag(s, wall.as_slice(), "wallpaper");
+        inner.extend(wall);
+        let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
+        crate::cost::step(s.cost, "blur passes (in compose)", t);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1688,14 +1760,18 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         };
         cache.drawn(damage);
         cache.seen_through.extend(seen_through(&inner, &states, px, s.scale));
+        crate::cost::pass(s.cost, r, "shrink picture", &inner, px, s.scale, &states);
         Ok((PixmanTexture::from(image()?), states))
     })();
     match made {
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            tag(s, &elems, "pointer");
             crate::damage::share(&mut elems, outer);
-            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
+            let picture = OutElems::Full(cache.element(r.context_id(), tex, &plan));
+            tag(s, std::slice::from_ref(&picture), "shrunk picture");
+            elems.push(picture);
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_pixman(r, s, cache, e, screen),
@@ -1713,6 +1789,7 @@ where
     let outer = s.output.current_scale().fractional_scale();
     let whole = outer_filter(r, s, cache, outer, true, screen);
     let mut elems = cursor(r, s, outer);
+    tag(s, &elems, "pointer");
     elems.extend(content(r, s, outer));
     Composed { elems, inner: None, failed: Some(why), whole }
 }
@@ -1743,15 +1820,18 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    // The pointer's place is in the plane; what is drawn is from the screen's corner.
+    let corner = s.space.output_geometry(s.output).map(|g| g.loc.to_f64()).unwrap_or_default();
+    let pointer = s.pointer.map(|p| p - corner);
     let mut out = Vec::new();
     // The debug mark, in front of everything: below and right of the hot
     // spot, in the colour of where the picture comes from.
-    if let (Some(pos), Some(buf)) = (s.pointer, s.mark) {
+    if let (Some(pos), Some(buf)) = (pointer, s.mark) {
         let gap = crate::cursor::MARK_GAP as f64;
         let at = (pos + Point::from((gap, gap))).to_physical(scale).to_i32_round();
         out.push(OutElems::Solid(SolidColorRenderElement::from_buffer(buf, at, scale, 1.0, Kind::Cursor)));
     }
-    if let Some(pos) = s.pointer
+    if let Some(pos) = pointer
         && (s.ours.piece.is_some() || s.ours.cell.is_some())
     {
         // Ours, front to back: a spinner cursor's turning cell, then the
@@ -1764,7 +1844,7 @@ where
                 Err(e) => tracing::warn!("cursor: {e:?}"),
             }
         }
-    } else if let Some(pos) = s.pointer {
+    } else if let Some(pos) = pointer {
         match s.cursor {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) if !cursor_surface_ok(surface) => {
@@ -1817,7 +1897,9 @@ where
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, k)))),
         );
+        tag(s, &out, "drag picture");
     }
+    let before = out.len();
     for (buf, (pw, ph), at) in s.pieces {
         let loc = at.loc.to_f64().to_physical(scale);
         // The piece's own size as the source, stretched to its place.
@@ -1827,6 +1909,7 @@ where
             Err(e) => tracing::warn!("piece: {e:?}"),
         }
     }
+    tag(s, &out[before..], "shell piece");
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
     let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
@@ -1840,10 +1923,12 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             let app = App::of(l.wl_surface());
+            let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
-            out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), crate::material::fill_of(l.wl_surface()), parts.clone(), None, s.tint).map(OutElems::Fill));
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
@@ -1862,6 +1947,7 @@ where
         for l in bar {
             layer(r, &mut out, l);
         }
+        let before = out.len();
         for p in desktop_corners(s, scale) {
             let size = Size::<i32, Logical>::from(((p.at.size.w as f64 / scale).round() as i32, (p.at.size.h as f64 / scale).round() as i32));
             // The whole picture as the source (its own pixels), drawn one for one on its square.
@@ -1871,13 +1957,15 @@ where
                 Err(e) => tracing::warn!("desktop corner: {e:?}"),
             }
         }
+        tag(s, &out[before..], "desktop corner");
         for l in rest {
             layer(r, &mut out, l);
         }
     }
-    for w in s.space.elements().rev() {
+    for w in s.windows().rev() {
         // Its grips' tint over it, when shown: placed from the output's
         // origin in the pass's pixels (grips_show.rs).
+        let before = out.len();
         for (geo, buf) in s.grip_tints.get(&crate::state::win_id(w)).filter(|t| t.at(scale)).map_or(&[][..], |t| &t.pieces[..]) {
             let size = Size::<i32, Logical>::from(((geo.size.w as f64 / scale).round() as i32, (geo.size.h as f64 / scale).round() as i32));
             let src = Rectangle::from_size((geo.size.w as f64, geo.size.h as f64).into());
@@ -1886,6 +1974,7 @@ where
                 Err(e) => tracing::warn!("grips' tint: {e:?}"),
             }
         }
+        tag(s, &out[before..], "grip tint");
         let Some(loc) = s.space.element_location(w) else { continue };
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
@@ -1894,6 +1983,9 @@ where
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
+        // (A popup may reach a screen that nothing else of its window does.)
+        let popups = crate::app_scale::rect_holding(crate::shape::sane_rect(w.bbox_with_popups()), crate::shape::sane_rect(w.geometry()).loc, crate::app_scale::of_window(w));
+        let bbox = bbox.merge(Rectangle::new(origin + popups.loc, popups.size));
         let reach = frame
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
@@ -1916,11 +2008,13 @@ where
         match frame {
             None => {
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
+                let before = out.len();
                 out.extend(
                     w.render_elements::<WaylandSurfaceRenderElement<R>>(r, at.surfaces, Scale::from(at.scale), 1.0)
                         .into_iter()
                         .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
                 );
+                tag(s, &out[before..], "window");
             }
             Some(f) => window_framed(r, &mut out, w, f, &at, scale, s),
         }
@@ -2001,15 +2095,17 @@ fn window_framed<R>(
     for (popup, offset) in &popups {
         crate::leaving::draw(r, out, s.gone, surface, render_loc, drawn, |from| from == popup.wl_surface());
         let place = popup_px(render_loc, popup_from(w, popup, *offset), drawn);
+        let before = out.len();
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), place, drawn, 1.0, Kind::Unspecified)
                 .into_iter()
                 .map(|e| OutElems::Surface(Counted::new(app, AppSurface::new(e, at.k)))),
         );
+        tag(s, &out[before..], "popup");
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
         let parts = crate::blur::parts_px(popup.wl_surface(), place, drawn);
-        out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), crate::material::fill_of(popup.wl_surface()), parts.clone(), None, tint).map(OutElems::Fill));
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
@@ -2067,7 +2163,7 @@ fn window_framed<R>(
     // client painted nothing there; fill.rs), its material, then its shadow
     // behind it, which its backdrop leaves out (blur.rs, `skip`).
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
-        out.extend(crate::fill::FillElement::new(surface, parts(), outline, tint).map(OutElems::Fill));
+        out.extend(crate::fill::FillElement::new(surface, crate::material::fill_of(surface), parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
@@ -2083,14 +2179,17 @@ fn window_framed<R>(
             }
         }
         let n = out.len() - before;
+        tag(s, &out[before..], "shadow");
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
         }
     };
+    let before = out.len();
     memory(r, out, &f.bar);
     if let Some(s) = &f.spinner {
         memory(r, out, std::slice::from_ref(s));
     }
+    tag(s, &out[before..], "title bar");
     let tree = |r: &mut R| -> Vec<AppSurface<R>> {
         render_elements_from_surface_tree(r, surface, render_loc, drawn, 1.0, Kind::Unspecified).into_iter().map(|e| AppSurface::new(e, at.k)).collect()
     };
@@ -2107,6 +2206,7 @@ fn window_framed<R>(
         };
         let clip = clip_of(round.rect, round.radius, round.bottom_only);
         let was = round.was.map(|(rect, radius, bottom_only)| clip_of(rect, radius, bottom_only));
+        let before = out.len();
         let cut = match f.clip {
             Some(c) => round.rect.intersection(c).map(placed).unwrap_or_default(),
             None => clip.rect,
@@ -2154,6 +2254,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
+        tag(s, &out[before..], "window");
         shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
@@ -2166,10 +2267,12 @@ fn window_framed<R>(
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
     // Cut to what the mode lets be seen.
+    let before = out.len();
     match f.clip.map(placed) {
         Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
         None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
+    tag(s, &out[before..], "window");
     shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
@@ -2321,6 +2424,8 @@ pub struct FrameLog {
     /// Wake-ups for covered surfaces' overdue frame callbacks
     /// (`arm_overdue`).
     pub overdue_wakes: u64,
+    /// The windows that the last pass went through (screens.rs, `windows_shown`).
+    pub windows: usize,
     /// The enlarging filter of the last frame drawn, sharp (true) or
     /// smoothed: the output's pass's, and the shrink way's picture's
     /// (null when not drawn or not known). For the checks (T352).
@@ -2359,79 +2464,153 @@ impl FrameLog {
 impl Comp {
     /// Where the pointer is drawn, if it is on the output. Nowhere while the
     /// screen is locked: the cover has nothing to point at.
-    pub fn scene_pointer(&self) -> Option<Point<f64, Logical>> {
+    pub fn scene_pointer(&self, screen: ScreenId) -> Option<Point<f64, Logical>> {
         if self.lock.is_shut() {
             return None;
         }
         let pointer = self.seat.get_pointer().unwrap().current_location();
-        self.output_rect().to_f64().contains(pointer).then_some(pointer)
+        self.output_rect(screen).to_f64().contains(pointer).then_some(pointer)
     }
 
-    pub fn frame_duration(&self) -> Duration {
-        let mhz = self.output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
+    pub fn frame_duration(&self, screen: ScreenId) -> Duration {
+        let mhz = self.screens[screen].output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
         Duration::from_secs_f64(1000.0 / mhz as f64)
     }
 
     /// Ask for a frame. Nothing is drawn until something asks.
+    ///
+    /// It asks every screen for one: for what is not one screen's. A caller that knows the screens
+    /// says which (`schedule_redraw_on`), for a pass that finds nothing to draw on one screen still
+    /// takes time from the others', all of them on this thread.
     pub fn schedule_redraw(&mut self) {
-        self.dirty = true;
-        if self.render_queued {
-            return;
+        let mut queued = false;
+        for screen in self.screens.ids() {
+            queued |= self.queue_render(screen);
         }
-        self.render_queued = true;
-        self.handle.insert_idle(|state| {
-            state.render_queued = false;
-            if state.dirty {
-                state.render();
-            }
-        });
         // An idle callback runs only once the loop wakes: wake it, or the
         // frame waits for an unrelated event.
-        self.loop_signal.wakeup();
+        if queued {
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// The same for the screens that want it, a bit each (`ScreenId::bit`).
+    pub fn schedule_redraw_on(&mut self, screens: u8) {
+        let mut queued = false;
+        for screen in self.screens.ids().filter(|s| screens & s.bit() != 0) {
+            queued |= self.queue_render(screen);
+        }
+        if queued {
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// Whether a pass was queued now.
+    fn queue_render(&mut self, screen: ScreenId) -> bool {
+        self.screens[screen].dirty = true;
+        if self.screens[screen].render_queued {
+            return false;
+        }
+        self.screens[screen].render_queued = true;
+        self.queue_due(screen);
+        true
+    }
+
+    /// `screen`'s pass is drawn once the loop has heard of everything else that is due.
+    fn queue_due(&mut self, screen: ScreenId) {
+        self.screens[screen].is_due = true;
+        if !std::mem::replace(&mut self.due_queued, true) {
+            self.handle.insert_idle(|state| state.draw_due());
+        }
+    }
+
+    /// A screen's time to draw has come. With one screen it draws at once. With more, all that
+    /// came due together are drawn one after another by `draw_due`: one thread draws for all.
+    pub fn pass_due(&mut self, screen: ScreenId) {
+        if self.screens.is_one() {
+            self.render(screen);
+        } else {
+            self.queue_due(screen);
+        }
+    }
+
+    /// The passes that are due, the one whose refresh is nearest first
+    /// (docs/proposals/several-screens.md, section 5).
+    fn draw_due(&mut self) {
+        self.due_queued = false;
+        let now = Instant::now();
+        let mut due = Vec::new();
+        for screen in self.screens.ids() {
+            if std::mem::take(&mut self.screens[screen].is_due) {
+                let frame = self.frame_duration(screen);
+                // A screen with no clock of its own shows a pass a frame after it may begin.
+                let next = self.screens[screen].pace.next(now, frame).unwrap_or_else(|| self.backend.may_begin(screen).map_or(now, |at| at.max(now)) + frame);
+                due.push((next, screen));
+            }
+        }
+        due.sort_by_key(|(next, _)| *next);
+        for (_, screen) in due {
+            if !self.screens.has(screen) {
+                continue;
+            }
+            self.screens[screen].render_queued = false;
+            if self.screens[screen].dirty {
+                self.render(screen);
+            }
+        }
     }
 
     /// Render again after `delay` (if still wanted). False if the timer
     /// could not be made. No frame asked for meanwhile is drawn sooner: for a refresh, or for
     /// the wait after a frame that failed.
-    pub fn render_after(&mut self, delay: Duration) -> bool {
-        if self.render_queued {
+    pub fn render_after(&mut self, screen: ScreenId, delay: Duration) -> bool {
+        if self.screens[screen].render_queued {
             return true;
         }
         let ok = self
             .handle
-            .insert_source(Timer::from_duration(delay), |_, _, state| {
-                state.render_queued = false;
-                if state.dirty {
-                    state.render();
+            .insert_source(Timer::from_duration(delay), move |_, _, state| {
+                if !state.screens.has(screen) {
+                    return TimeoutAction::Drop;
+                }
+                state.screens[screen].render_queued = false;
+                if state.screens[screen].dirty {
+                    state.pass_due(screen);
                 }
                 TimeoutAction::Drop
             })
             .is_ok();
-        self.render_queued = ok;
+        self.screens[screen].render_queued = ok;
         ok
     }
 
-    pub fn render(&mut self) {
-        // Passes that draw nothing (commits without damage) at most one a
-        // refresh interval.
-        let frame = self.frame_duration();
-        if let Some(t) = self.last_empty_pass
-            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
-        {
-            self.dirty = true;
-            self.render_after(wait);
+    pub fn render(&mut self, screen: ScreenId) {
+        if self.screens[screen].is_dark {
             return;
         }
-        self.backend.set_material_held(self.grab_window.is_some());
+        // Passes that draw nothing (commits without damage) at most one a
+        // refresh interval.
+        let frame = self.frame_duration(screen);
+        if let Some(t) = self.screens[screen].last_empty_pass
+            && let Some(wait) = frame.checked_sub(t.elapsed()).filter(|w| !w.is_zero())
+        {
+            self.screens[screen].dirty = true;
+            self.render_after(screen, wait);
+            return;
+        }
+        self.take_finished_for_pass();
+        // A move or a resize holds the materials of the screens its window is on.
+        let is_grab_here = self.grab_window.as_ref().is_some_and(|w| self.screens.is_one() || self.window_screens(w) & screen.bit() != 0);
+        self.backend.set_material_held(is_grab_here);
         match &self.backend {
-            crate::backend::Backend::Headless(_) => self.render_headless(),
-            crate::backend::Backend::Udev(_) => self.render_udev(),
+            crate::backend::Backend::Headless(_) => self.render_headless(screen),
+            crate::backend::Backend::Udev(_) => self.render_udev(screen),
         }
         // The materials want another frame (blur.rs: a blur owed, a picture
         // behind one that changed, a grab's end): the next refresh.
-        if self.backend.material_refresh() {
-            self.dirty = true;
-            self.render_after(frame);
+        if self.backend.material_refresh(screen) {
+            self.screens[screen].dirty = true;
+            self.render_after(screen, frame);
         }
         // The blur's programs could not be made, or it failed: the clients are told; and told
         // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
@@ -2447,16 +2626,19 @@ impl Comp {
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
         // (None while the session is away or locked, which draws no material: the desktop's return
         // draws, and comes here again.)
-        if !self.material_timer
+        if !self.screens[screen].material_timer
             && self.is_in_front()
             && !self.lock.is_shut()
-            && let Some(wait) = self.backend.material_wakes_in()
+            && let Some(wait) = self.backend.material_wakes_in(screen)
         {
-            self.material_timer = self
+            self.screens[screen].material_timer = self
                 .handle
-                .insert_source(Timer::from_duration(wait.max(frame)), |_, _, state| {
-                    state.material_timer = false;
-                    state.schedule_redraw();
+                .insert_source(Timer::from_duration(wait.max(frame)), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
+                    state.screens[screen].material_timer = false;
+                    state.schedule_redraw_on(screen.bit());
                     TimeoutAction::Drop
                 })
                 .is_ok();
@@ -2466,9 +2648,9 @@ impl Comp {
     /// A frame was drawn again at once without the one element whose draw
     /// failed (`draw_sparing`): counted, and said in the log at first and
     /// then at each power of two, since a client can cause it at will.
-    pub fn frame_spared(&mut self, why: &str) {
-        self.frames.spared += 1;
-        let n = self.frames.spared;
+    pub fn frame_spared(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].frames.spared += 1;
+        let n = self.screens[screen].frames.spared;
         if n <= 3 || n.is_power_of_two() {
             tracing::warn!("a frame's draw failed on one element ({why}): drawn again at once without it ({n} since start)");
         }
@@ -2476,18 +2658,18 @@ impl Comp {
 
     /// A frame could not be drawn: draw again later (sooner at first). No
     /// client waits on it: the frame callbacks went out at its start.
-    pub fn frame_failed(&mut self, why: &str) {
-        self.render_failures = self.render_failures.saturating_add(1);
-        if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
-            tracing::error!("frame not drawn ({} in a row): {why}", self.render_failures);
+    pub fn frame_failed(&mut self, screen: ScreenId, why: &str) {
+        self.screens[screen].render_failures = self.screens[screen].render_failures.saturating_add(1);
+        if self.screens[screen].render_failures <= 3 || self.screens[screen].render_failures.is_power_of_two() {
+            tracing::error!("frame not drawn ({} in a row): {why}", self.screens[screen].render_failures);
         }
-        self.pace.drew_nothing();
-        self.dirty = true;
-        let delay = (self.frame_duration() * (1u32 << self.render_failures.min(6))).min(Duration::from_secs(1));
-        if !self.render_after(delay) {
+        self.screens[screen].pace.drew_nothing();
+        self.screens[screen].dirty = true;
+        let delay = (self.frame_duration(screen) * (1u32 << self.screens[screen].render_failures.min(6))).min(Duration::from_secs(1));
+        if !self.render_after(screen, delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.after_pass(false);
+        self.after_pass(screen, false);
     }
 
     pub fn has_window(&self) -> bool {
@@ -2497,13 +2679,14 @@ impl Comp {
     /// Which output each surface is shown on, from this frame's states:
     /// before the presentation feedback is taken, so that a surface shown
     /// for the first time gets its feedback for this frame.
-    pub fn update_primary_outputs(&mut self, states: &RenderElementStates) {
-        let output = self.output.clone();
-        let through = self.backend.seen_through();
+    pub fn update_primary_outputs(&mut self, screen: ScreenId, states: &RenderElementStates) {
+        let output = self.screens[screen].output.clone();
+        let through = self.backend.seen_through(screen);
         let update = |surface: &WlSurface, data: &SurfaceData| {
             data.data_map.insert_if_missing(SeenThrough::default);
             if let Some(s) = data.data_map.get::<SeenThrough>() {
-                s.0.set(through.contains(&Id::from(surface)));
+                let is_through = through.contains(&Id::from(surface));
+                s.0.set((s.0.get() & !screen.bit()) | if is_through { screen.bit() } else { 0 });
             }
             update_surface_primary_scanout_output(
                 surface,
@@ -2514,7 +2697,7 @@ impl Comp {
                 smithay::backend::renderer::element::default_primary_scanout_output_compare,
             );
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(update);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2526,88 +2709,146 @@ impl Comp {
         if let Some(i) = self.drag_icon() {
             with_surfaces_surface_tree(i, update);
         }
-        self.popups_shown();
+        self.popups_shown(screen);
     }
 
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
     /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
-    pub fn pass_draws(&mut self) -> bool {
+    pub fn pass_draws(&mut self, screen: ScreenId) -> bool {
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
-        self.dirty = false;
-        let turn = self.pace.turn(Instant::now(), self.frame_duration());
+        self.screens[screen].dirty = false;
+        let frame = self.frame_duration(screen);
+        let turn = self.screens[screen].pace.turn(Instant::now(), frame);
+        // (Found once a pass: the callbacks of a pass that draws now find them for its frames.)
+        self.screens[screen].is_marked = turn.wait_until.is_none() && (turn.tell || turn.answer);
         if turn.tell {
-            self.before_frame();
+            self.before_frame(screen);
         } else if turn.answer {
-            self.send_frame_callbacks();
+            self.send_frame_callbacks(screen);
         }
         let Some(at) = turn.wait_until else { return true };
-        if !self.pace_timer {
+        if !self.screens[screen].pace_timer {
             // Its own timer: one for a later time (`render_after`) does not stand in its way.
-            self.pace_timer = self
+            self.screens[screen].pace_timer = self
                 .handle
-                .insert_source(Timer::from_deadline(at), |_, _, state| {
-                    state.pace_timer = false;
-                    state.frames.pace_wakes += 1;
-                    if state.dirty {
-                        state.render();
+                .insert_source(Timer::from_deadline(at), move |_, _, state| {
+                    if !state.screens.has(screen) {
+                        return TimeoutAction::Drop;
+                    }
+                    state.screens[screen].pace_timer = false;
+                    state.screens[screen].frames.pace_wakes += 1;
+                    if state.screens[screen].dirty {
+                        state.pass_due(screen);
                     }
                     TimeoutAction::Drop
                 })
                 .is_ok();
         }
         // (Without a timer it draws at once.)
-        if self.pace_timer {
-            self.dirty = true;
+        if self.screens[screen].pace_timer {
+            self.screens[screen].dirty = true;
         }
-        !self.pace_timer
+        !self.screens[screen].pace_timer
+    }
+
+    /// Before a screen goes: no surface is told of frames by it any longer. No pass of it will
+    /// say that it shows one no more, and a surface still counted as its would hear of the others'
+    /// frames only at the slow pace.
+    pub fn forget_shown(&mut self, screen: ScreenId) {
+        let output = self.screens[screen].output.clone();
+        let none = RenderElementStates::default();
+        let forget = |surface: &WlSurface, states: &SurfaceData| {
+            if let Some(s) = states.data_map.get::<SeenThrough>() {
+                s.0.set(s.0.get() & !screen.bit());
+            }
+            update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
+        };
+        for w in self.space.elements().chain(self.unmapped.iter()) {
+            w.with_surfaces(forget);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(forget);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, forget);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, forget);
+        }
+    }
+
+    /// With no screen: every frame a surface asked for is answered, so that none waits for ever.
+    pub fn answer_frames(&mut self, screen: ScreenId) {
+        let time = self.start.elapsed().as_millis() as u32;
+        let answer = |_: &WlSurface, states: &SurfaceData| {
+            for cb in states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.drain(..) {
+                cb.done(time);
+            }
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(answer);
+        }
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
+            l.with_surfaces(answer);
+        }
+        if let CursorImageStatus::Surface(s) = &self.cursor_status {
+            with_surfaces_surface_tree(s, answer);
+        }
+        if let Some(i) = self.drag_icon() {
+            with_surfaces_surface_tree(i, answer);
+        }
     }
 
     /// How long the pass that began at `began` took, the card's work included: known as the card
     /// signals its fence, or now without one.
-    pub fn pass_took(&mut self, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
+    pub fn pass_took(&mut self, screen: ScreenId, began: Instant, fence: Option<std::os::fd::OwnedFd>) {
         let is_told = fence.is_some_and(|fd| {
             let done = Generic::new(fd, Interest::READ, Mode::OneShot);
             let added = self.handle.insert_source(done, move |_, _, state| {
-                state.pass_done(began);
+                if state.screens.has(screen) {
+                    state.pass_done(screen, began);
+                }
                 Ok(PostAction::Remove)
             });
             added.is_ok()
         });
         if !is_told {
-            self.pass_done(began);
+            self.pass_done(screen, began);
         }
     }
 
-    fn pass_done(&mut self, began: Instant) {
+    fn pass_done(&mut self, screen: ScreenId, began: Instant) {
         let took = began.elapsed();
-        self.pace.took(took);
-        if self.frames.whole.len() == 64 {
-            self.frames.whole.pop_front();
+        self.screens[screen].pace.took(took);
+        self.backend.card_whole(took.as_secs_f64() * 1000.0);
+        if self.screens[screen].frames.whole.len() == 64 {
+            self.screens[screen].frames.whole.pop_front();
         }
         let at = self.ms_since_start();
-        self.frames.whole.push_back([at, took.as_micros() as f64]);
+        self.screens[screen].frames.whole.push_back([at, took.as_micros() as f64]);
     }
 
     /// A picture came to the screen at `at`, by the screen's own clock or not: where passes wait
     /// the clients are told that they may draw, and the next pass is asked for.
-    pub fn refreshed(&mut self, at: Instant, is_by_clock: bool) {
-        let frame = self.frame_duration();
-        if self.pace.shown(at, is_by_clock, frame) && self.pace.late.is_power_of_two() {
+    pub fn refreshed(&mut self, screen: ScreenId, at: Instant, is_by_clock: bool) {
+        let frame = self.frame_duration(screen);
+        if self.screens[screen].pace.shown(at, is_by_clock, frame) && self.screens[screen].pace.late.is_power_of_two() {
             tracing::info!(
                 "a picture came a refresh late for having waited for the clients: passes draw at once for a while ({} of {} since start)",
-                self.pace.late,
-                self.pace.waited
+                self.screens[screen].pace.late,
+                self.screens[screen].pace.waited
             );
         }
-        (self.frames.waited, self.frames.late) = (self.pace.waited, self.pace.late);
-        let (worst, wait) = self.pace.report(Instant::now(), frame);
-        (self.frames.worst_us, self.frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
-        if self.pace.tells(Instant::now(), frame, self.dirty) {
-            self.before_frame();
+        (self.screens[screen].frames.waited, self.screens[screen].frames.late) = (self.screens[screen].pace.waited, self.screens[screen].pace.late);
+        let (worst, wait) = self.screens[screen].pace.report(Instant::now(), frame);
+        (self.screens[screen].frames.worst_us, self.screens[screen].frames.wait_us) = (worst.as_micros() as f64, wait.map(|w| w.as_micros() as f64));
+        let is_dirty = self.screens[screen].dirty;
+        if self.screens[screen].pace.tells(Instant::now(), frame, is_dirty) {
+            self.before_frame(screen);
         }
-        if self.dirty {
-            self.render();
+        if self.screens[screen].dirty {
+            self.pass_due(screen);
         }
     }
 
@@ -2616,53 +2857,57 @@ impl Comp {
     /// our drawing, and none is told by its callback how long that took (a blur behind another's
     /// window). A client that commits without damage cannot make us spin by it: passes that draw
     /// nothing are at most one a refresh (`render`).
-    pub fn before_frame(&mut self) {
-        self.pass_began = self.clock.now();
+    pub fn before_frame(&mut self, screen: ScreenId) {
+        self.screens[screen].pass_began = self.clock.now();
         // (Its step before the callbacks: the app draws it in that frame.)
-        self.glide_frame();
-        self.send_frame_callbacks();
+        self.glide_frame(screen);
+        self.send_frame_callbacks(screen);
     }
 
     /// After a frame, drawn or with nothing to draw.
-    pub fn after_frame(&mut self, drawn: bool) {
+    pub fn after_frame(&mut self, screen: ScreenId, drawn: bool) {
         if !drawn {
-            self.pace.drew_nothing();
+            self.screens[screen].pace.drew_nothing();
         }
-        self.glide_next(drawn);
-        self.render_failures = 0;
+        self.glide_next(screen, drawn);
+        self.screens[screen].render_failures = 0;
         self.keep_awake_look();
-        self.frames_shown();
-        self.last_empty_pass = (!drawn).then(Instant::now);
+        self.frames_shown(screen);
+        self.screens[screen].last_empty_pass = (!drawn).then(Instant::now);
         // A popup that leaves (leaving.rs), the cover that comes or goes
         // (lock.rs): the next frame, at the next refresh (on the screen, once
         // this one's page flip is done).
-        if self.leaving.runs() || self.lock.moves() {
+        if self.lock.moves() {
             self.schedule_redraw();
+        } else if self.leaving.runs() && self.windows_shown(screen).any(|w| w.toplevel().is_some_and(|t| self.leaving.places(t.wl_surface()).next().is_some())) {
+            self.schedule_redraw_on(screen.bit());
         }
-        self.after_pass(drawn);
+        self.after_pass(screen, drawn);
+        self.windows_passed(screen);
     }
 
     /// A surface that this pass uncovered was not among those shown when the
     /// pass began: its callbacks go out a refresh after that, if no other
     /// pass sends them before. (Not where the frame just queued sends them as it is shown:
     /// pace.rs.)
-    fn after_pass(&mut self, drawn: bool) {
-        let output = self.output.clone();
+    fn after_pass(&mut self, screen: ScreenId, drawn: bool) {
+        let output = self.screens[screen].output.clone();
         let mut owed = false;
         let mut look = |surface: &WlSurface, states: &SurfaceData| {
-            owed |= frame_output(surface, states, &output).is_some_and(|o| o == output)
+            owed |= frame_output(surface, states, screen, &output).is_some_and(|o| o == output)
                 && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut look);
         }
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut look);
         }
-        if owed && !(drawn && self.pace.flip_tells()) {
-            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
-            self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
+        if owed && !(drawn && self.screens[screen].pace.flip_tells()) {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.screens[screen].pass_began.into());
+            self.arm_overdue(screen, (self.start.elapsed() + self.frame_duration(screen)).saturating_sub(ago));
         }
+        self.scanout_advise(screen);
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
@@ -2676,11 +2921,12 @@ impl Comp {
     /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
     /// client waiting on one would otherwise wait for ever on an idle screen.
     /// The wake-up is at the earliest such deadline.
-    pub fn send_frame_callbacks(&mut self) {
+    pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
+        self.mark_windows(screen);
         let time = self.start.elapsed();
-        let output = self.output.clone();
-        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &output);
-        for w in self.space.elements() {
+        let output = self.screens[screen].output.clone();
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &output);
+        for w in self.windows_shown(screen) {
             w.send_frame(&output, time, None, told);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2693,7 +2939,7 @@ impl Comp {
             // so that a client driving its cursor from them is not slowed,
             // nor told by their timing that its picture was recognized
             // (T106, outside reading 6).
-            let stood_in = self.scene_pointer().is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
+            let stood_in = self.scene_pointer(screen).is_some() && (self.cursor_draw.piece.is_some() || self.cursor_draw.cell.is_some());
             let o = output.clone();
             smithay::desktop::utils::send_frames_surface_tree(s, &output, time, Some(FRAME_THROTTLE), move |surface, states| {
                 if stood_in { Some(o.clone()) } else { surface_primary_scanout_output(surface, states) }
@@ -2707,7 +2953,7 @@ impl Comp {
         let mut covered = |surface: &WlSurface, states: &SurfaceData| {
             states.data_map.insert_if_missing(|| std::cell::Cell::new(None::<LastFrame>));
             let last = states.data_map.get::<std::cell::Cell<Option<LastFrame>>>().unwrap();
-            if frame_output(surface, states, &output).is_some_and(|o| o == output) {
+            if frame_output(surface, states, screen, &output).is_some_and(|o| o == output) {
                 // Smithay sent them (or there were none): counted from now.
                 last.set(Some(LastFrame(time)));
                 return;
@@ -2729,7 +2975,7 @@ impl Comp {
                 next = Some(next.map_or(due, |n| n.min(due)));
             }
         };
-        for w in self.space.elements() {
+        for w in self.windows_shown(screen) {
             w.with_surfaces(&mut covered);
         }
         for l in layer_map_for_output(&output).layers() {
@@ -2737,7 +2983,7 @@ impl Comp {
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
-            self.arm_overdue(at);
+            self.arm_overdue(screen, at);
         }
     }
 
@@ -2748,35 +2994,40 @@ impl Comp {
     /// The loop warns of an event whose source is gone (T683). It has none in
     /// hand of a wake-up removed here: that one is later than `at`, and `at`
     /// is later than the beginning of the pass, or than now.
-    fn arm_overdue(&mut self, at: Duration) {
-        if let Some((token, when)) = self.overdue_timer {
+    fn arm_overdue(&mut self, screen: ScreenId, at: Duration) {
+        if let Some((token, when)) = self.screens[screen].overdue_timer {
             if when <= at {
                 return;
             }
             self.handle.remove(token);
-            self.overdue_timer = None;
+            self.screens[screen].overdue_timer = None;
         }
         let wait = at.saturating_sub(self.start.elapsed()).max(Duration::from_millis(1));
-        match self.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-            state.overdue_timer = None;
-            state.frames.overdue_wakes += 1;
-            state.send_frame_callbacks();
+        match self.handle.insert_source(Timer::from_duration(wait), move |_, _, state| {
+            if !state.screens.has(screen) {
+                return TimeoutAction::Drop;
+            }
+            state.screens[screen].overdue_timer = None;
+            state.screens[screen].frames.overdue_wakes += 1;
+            state.send_frame_callbacks(screen);
             TimeoutAction::Drop
         }) {
-            Ok(token) => self.overdue_timer = Some((token, at)),
+            Ok(token) => self.screens[screen].overdue_timer = Some((token, at)),
             Err(e) => tracing::warn!("frame callbacks: the wake-up for covered surfaces could not be set ({e}); tried again at the next frame"),
         }
     }
 
     /// The presentation-time feedback of everything shown in this frame.
-    pub fn take_feedback(&self, states: &RenderElementStates) -> OutputPresentationFeedback {
-        let mut fb = OutputPresentationFeedback::new(&self.output);
-        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states);
-        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, &self.output);
-        for w in self.space.elements() {
+    pub fn take_feedback(&self, screen: ScreenId, states: &RenderElementStates) -> OutputPresentationFeedback {
+        let mut fb = OutputPresentationFeedback::new(&self.screens[screen].output);
+        // No app is told its picture was shown as it is: it would learn from that when something
+        // came over its window.
+        let flags = |surface: &_, _: &_| surface_presentation_feedback_flags_from_states(surface, None, states) - wp_presentation_feedback::Kind::ZeroCopy;
+        let told = |surface: &WlSurface, states: &SurfaceData| frame_output(surface, states, screen, &self.screens[screen].output);
+        for w in self.windows_shown(screen) {
             w.take_presentation_feedback(&mut fb, told, flags);
         }
-        for l in layer_map_for_output(&self.output).layers() {
+        for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
         }
         if let Some(i) = self.drag_icon() {

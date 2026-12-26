@@ -2035,6 +2035,86 @@ def secrets_after(user):
             "app": ask_as(user, APP), "second_app": ask_as(user, SECOND)}
 
 
+# --- F24: the size of one message on the session bus (T1538) ------------------
+
+# One call of the portal's front end of each size asked, spoken by hand: the
+# size is that of the whole message, and no program here makes such a one.
+BIG = r"""
+import os, socket, struct, sys
+
+def pad(b, n):
+    return b + bytes(-len(b) % n)
+
+def message(serial, dest, path, interface, member, body=b"", signature=""):
+    fields = b""
+    named = [(1, "o", path), (6, "s", dest), (2, "s", interface), (3, "s", member)]
+    for code, kind, value in named + ([(8, "g", signature)] if signature else []):
+        fields = pad(fields, 8) + bytes([code, 1]) + kind.encode() + b"\0"
+        length = bytes([len(value)]) if kind == "g" else struct.pack("<I", len(value))
+        fields += length + value.encode() + b"\0"
+    return pad(struct.pack("<cBBBIII", b"l", 1, 0, 1, len(body), serial, len(fields)) + fields, 8) + body
+
+def answered(s, got):
+    "Whether an answer to the last call came, or the bus closed the connection."
+    while True:
+        while len(got) >= 16:
+            body, _, fields = struct.unpack_from("<III", got, 4)
+            total = (16 + fields + 7) // 8 * 8 + body
+            if len(got) < total:
+                break
+            kind = got[1]
+            del got[:total]
+            if kind in (2, 3):
+                return True
+        more = s.recv(65536)
+        if not more:
+            return False
+        got += more
+
+for size in map(int, sys.argv[1:]):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(60)
+    s.connect(os.environ["XDG_RUNTIME_DIR"] + "/bus")
+    s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+    assert s.recv(200).startswith(b"OK")
+    s.sendall(b"BEGIN\r\n")
+    got = bytearray()
+    s.sendall(message(1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello"))
+    assert answered(s, got)
+    to = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Peer", "Ping")
+    rest = size - len(message(2, *to, struct.pack("<I", 0), "ay"))
+    whole = message(2, *to, struct.pack("<I", rest) + bytes(rest), "ay")
+    try:
+        s.sendall(whole)
+        said = answered(s, got)
+    except (BrokenPipeError, ConnectionResetError):
+        said = False
+    print(f"{len(whole)} {'answered' if said else 'refused'}")
+"""
+
+
+def message_size(user):
+    script = f"{WORK}/big.py"
+    with open(script, "w") as f:
+        f.write(BIG)
+    os.chmod(script, 0o644)
+    limit = 16 * 1024 * 1024
+
+    def pids():
+        return as_user(user, "for u in dbus.service xdg-desktop-portal.service; do "
+                             "systemctl --user show -P MainPID $u; done")[1].split()
+
+    def ping():
+        return as_user(user, "busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop "
+                             "org.freedesktop.DBus.Peer Ping")[0]
+    res = {"ping": ping(), "before": pids()}
+    res["bus"] = sh(f"tr '\\0' ' ' < /proc/{(res['before'] or ['0'])[0]}/cmdline")[1]
+    res["under"] = as_user(user, f"python3 -I {script} {limit - 1024}", timeout=240)
+    res["over"] = as_user(user, f"python3 -I {script} {limit + 1024}", timeout=240)
+    res["ping_after"], res["after"] = ping(), pids()
+    return res
+
+
 def run(user):
     res = {}
     home = f"/home/{user}"
@@ -2271,6 +2351,7 @@ def main():
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
+    step("message_size", lambda: message_size(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))

@@ -5,9 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T12:07Z
-blocked: Waiting for the owner’s review of iteration 2.
-waiting: the owner
+updated: 2026-12-26T12:11Z
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
 ---
@@ -33,6 +31,14 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Open Photo Editor for its 20 GB of data and 4 GB program estimate, or Trail Maps for retained data.
   - In Storage with missing figures, measured sizes stay visible and missing ones say Unknown. The examples are read-only and made up.
   - Is it clear which numbers count toward your account?
+- 2026-12-26T08:00Z owner: That's pretty good. A few details:
+  - I don't think we should really call out "app data", that space should be app install + app data, and just be called Apps. From the user's point of view, both are kind of the same bucket. Will break both down when viewing a specific app. By doing this we can also remove the whole "estimated install sizes section". Shared runtimes can count towards the apps total.
+  - It's a good start. In the future, we might want to call out images/videos/other docs, and that might include specific app categories (the photos app might count towards "photos", while all messages app might count toward "messages").
+  - Not sure I love the "large files" section. Showing just 3 files isn't super useful. We need to find a better top-level visualization that can then be opened to view the details down to specific files.
+  - People section is good.
+  - This whole "settings section" component with header, rows, subtext needs to become part of the base component library, as I'm sure apps could benefit from using it.
+- 2026-12-26T08:00Z agent, state: seen
+- 2026-12-26T12:02Z agent, state: I’ll group programs, data and shared runtimes under Apps, with details per app. I’ll keep People and replace the three-file sample with an overview that opens into the full list. Kit is working on the shared settings section in T1589.
 
 ## Done when
 
@@ -118,3 +124,10 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-24T09:13Z T1350 found that the current collection example expects a complete list. Keep unmatched usage separate while either source is incomplete. A missing app row alone does not prove the remaining data belongs to a removed app.
 - 2026-12-24T10:05Z OS accepted the T1378 review. T1379 covers the Kit reader and T1380 checks the new quantities. Free is writable now. Shared is an upper bound. A missing or stale report clears previous details.
 - 2026-12-24T12:07Z On T1430 I confirmed six persistent samples after Remove App Only, even with the same empty app list as before installation. Program and data rows need their own common reading. A disk reading can arrive separately. Sent the findings to OS and Kit.
+- 2026-12-26T12:07Z The original three examples are clean on the designated preview branch. I am keeping a recovery copy and checking compatibility with current Kit before editing.
+- 2026-12-26T12:07Z unblocked
+- 2026-12-26T12:07Z started
+- 2026-12-26T12:08Z Current main brings the T1589 section controls into the preview without a merge conflict. I found an existing matching module and package lock. The previous sample and its local dependencies are preserved.
+- 2026-12-26T12:10Z Replaced the sample’s own settings groups with Kit Section and SectionRow, including named Show All actions. The app totals now include the program and data. Shared runtimes appear once in the full list.
+  - The overview shows a breakdown by Home folder. I am waiting for local memory pressure to ease before drawing it offscreen.
+- 2026-12-26T12:11Z Signed the local merge of current Kit and main at 463be09f3, keeping the design changes separate. The merge retained all nine original Storage sources.

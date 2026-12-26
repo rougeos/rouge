@@ -5,7 +5,9 @@ status: in-progress
 owner: t090-sleep
 area: os
 created: 2026-12-17
-updated: 2026-12-25T09:39Z
+updated: 2026-12-26T09:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,12 +22,28 @@ The owner adopted three sleep rules on 2026-12-17 (D166; spec 22 section 12.3):
 
 Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about input and about agents, so its first form may cover only the case with no session.
 
+## Choice
+
+When may a computer that nobody uses go to sleep by itself?
+
+Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty.
+
+A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in.
+
+I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later.
+
+1. After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always
+2. The same on battery and after a stray wake, but never by itself when plugged in
+3. Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake
+
+Lean: 1
+
 ## Done when
 
-- [ ] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- [x] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
 - [ ] Rule 1: after start-up only the listed devices hold the right to wake, per machine profile; checked on the lab desktop with the remote keyboard that woke it
 - [ ] Rule 2: a wake with no input returns to sleep after the chosen time; the time and the exceptions written in spec 22
-- [ ] Spec 22 says what was built
+- [x] Spec 22 says what was built
 
 ## Log
 
@@ -54,3 +72,30 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
   - Not run: the build of the element, integrity test SR1 (x86_64, CI), real hardware.
 - 2026-12-25T09:39Z Review's four points done and pushed: e062b714c, run 51764175284 ([lint] [integrity:tamper-1]).
   - The address lost in the aarch64 VM: reproduced with sleeps 0.3 to 2 s apart; 16 sleeps 7 s apart kept it.
+- 2026-12-25T10:21Z First run red on SR1: its sleeps used rtcwake, which does not go through systemd; its no-TPM start spent 4 minutes in the firmware's network boot; no QEMU card can wake. Test fixed: 53a64fdf4, run 51769601175.
+- 2026-12-25T10:49Z Run 51769601175 green (53a64fdf4): SR1 passes in 152 s; tamper-1 took 13.8 min. Ready for the coordinator.
+- 2026-12-25T11:42Z The record of each sleep and the list of what may wake the computer are finished: their test SR1 is green (51769601175). They are on the combined branch (T1549), whose full run is going, and land with it. After that: read on the test PC, then the third rule, back to sleep after a wake that nobody follows.
+- 2026-12-25T11:55Z checked: Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- 2026-12-25T12:25Z checked: Spec 22 says what was built
+- 2026-12-25T12:25Z Rules 1 and 3 are on main. Left: rule 1 seen on the test PC, and rule 2, back to sleep after a wake that nobody follows.
+- 2026-12-25T13:38Z Seen on the test PC, with main's image of today:
+  - Everything that holds the right to wake the computer is on the list, and nothing else.
+  - A network card that nobody asks for loses the right.
+  - One sleep of 10 seconds left one right line in the record.
+  - A fault found and repaired: a card that is asked to wake lost the right when its 'add' event came a second time. The repair was tried on the same card. It is on base/wake-once and goes with the next combined run.
+  - Left of rule 1: the keyboard that woke the PC at the time. It still may, because the right belongs to the whole device; rule 2 is for that.
+- 2026-12-25T13:38Z Rule 2: design started.
+- 2026-12-25T13:41Z Rule 2: design written (nothing built); waiting for the coordinator.
+- 2026-12-25T13:42Z Card wake rule: deciding from the .link file, on base/wake-once.
+- 2026-12-25T13:53Z Card wake rule redone on base/wake-once (signed, not pushed): decided from the .link file and drop-ins at every event. VM: udevadm verify passes, the rule answers disabled, then enabled with a drop-in. No VM card can wake, so the write itself is untried.
+- 2026-12-25T13:53Z Rule 2 design redone with idle sleep beside it (nothing built); two owner questions: the two times.
+- 2026-12-25T13:54Z The card's rule is written anew (base/wake-once e431d1e3c) and tried on the test PC's card: asked for, it has the right at every event; told off, or asked by nobody, it has not. It goes with the next combined run.
+  - My first repair was not enough: some cards start with wake switched on, and would have lost the right for good.
+  - Rule 2 is designed and the OS coordinator accepts it. The login service we already have puts the computer to sleep; the desktop only tells it when nobody is there. One mechanism does both: idle sleep, and back to sleep after a stray wake.
+- 2026-12-25T13:54Z asked: When may a computer that nobody uses go to sleep by itself? Today it never does. Only you, the lid or the power button put it to sleep. And when something wakes it by mistake, it stays awake until its battery is empty. A film, a call, a remote sign-in or an agent at work keeps it awake in every choice. A desktop computer counts as plugged in. I recommend the first. Two minutes after a stray wake is enough to look at the screen without touching anything, and Windows waits at least as long. Settings can change the times later. (1: After 10 minutes on battery and 30 minutes plugged in. After a wake that nobody follows: 2 minutes, always; 2: The same on battery and after a stray wake, but never by itself when plugged in; 3: Sooner: 5 minutes on battery, 15 plugged in, 1 after a stray wake)
+- 2026-12-25T15:54Z The rule for a network card that is asked to wake the computer is on main, and so is its check in every build. It asks each time the card appears or changes, so taking a card out and putting it back no longer loses the setting.
+  - Left: seen on the test PC's real card, and going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-25T16:50Z The rule for network cards is seen on the test PC's real card, in every case. What is left is going back to sleep by itself, which waits for the owner's answer about the times.
+- 2026-12-26T09:47Z The Mac's own rule for what may wake the laptop is merged into main. Its Bluetooth part no longer has the right; the lid, the power button and the keyboard keep theirs.
+  - The variant's run 51920460212 is green: the file is in the Mac's image and in no other.
+  - Which Bluetooth devices may wake a computer is T1585. The list on the laptop is read with the next image from main.

@@ -1,0 +1,32 @@
+---
+id: T1624
+title: Files — Use the shared 24 point row and verify the current Apps changes
+status: in-progress
+owner: Apps delivery agent
+area: apps
+created: 2026-12-26
+updated: 2026-12-26T12:08Z
+parent: T118
+---
+
+## Goal
+
+The owner accepted the standard row height in T642. Bring Files onto the default, then recheck the pending Files removals and transfer meter changes and the Store selection fix against the latest Kit. The first combined Store run failed on a dialog test.
+
+## Done when
+
+- [x] Check all uses of the previous Files height and of the retired cursor API. Keep 16 point icons, 13 point names and the approved table behavior. Account for the first visible rows at the new height.
+- [ ] Verify the combined sources in a targeted build followed by both Linux workflows. Check the previous dialog failure and all app suites. Compare the code on main before landing.
+
+## Log
+
+- 2026-12-26T12:01Z started
+- 2026-12-26T12:03Z On origin/main d9c50ed5c the only height override is in FilesTable. No Apps source or test mentions cursor, Cursor or a focus color override. The standard Kit Table uses a 24 point row, regular 13 point text and a 16 point glyph.
+  - The existing reopen check compares every drawn frame against the settled listing. Its minimum of 16 accepts both the old and new heights. I will check the actual row measurement and expected coverage at 980 × 600.
+- 2026-12-26T12:06Z In the recorded Files row the estimated and templated heights both changed from 26 to 24. Text stayed at 13, glyphs at 16 and the rest of the list template matched exactly. At 980 × 600 expect 22 rows including the last partial one, up from 20.
+  - The reopen check now uses the list bounds and checks the first row height. Generated frames rejected a missing last row on the first frame and at rest. Files strict types and both bundles passed. The four focused test files gave 73 passes and 11 skips on the Mac. Linux frames remain for the combined run.
+- 2026-12-26T12:06Z checked: Check all uses of the previous Files height and of the retired cursor API. Keep 16 point icons, 13 point names and the approved table behavior. Account for the first visible rows at the new height.
+- 2026-12-26T12:07Z Signed local candidate 96b26c9bf on kit/t1624-files-rows. Repeated the focused checks on that commit and verified the stored diff. The Files worktree is clean. No push.
+  - Apps has the candidate and replay for review. The combined Linux unit and behaviour-1 runs still need to confirm the first real frames and broader changes.
+- 2026-12-26T12:08Z Replayed the four signed changes on eb7dbe2f2. All eleven app files applied cleanly. The first check of 42072baa0 is running on arm64 in 51945491263 with the matching native modules from 51943043124.
+  - Check the build, Clippy, unit tests, Files opening and the two-window case. Review by 12:25 UTC. Both architectures still need the full workflow.
