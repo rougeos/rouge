@@ -144,8 +144,8 @@
     ],
     "row": [
       {"action":3,"alt":true,"cmd":true,"count":2,"early":"shown","id":7,"key":"r1","shift":true,"t":"row"},
-      {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"},
-      {"action":3,"id":7,"key":"r1","t":"row"}
+      {"action":3,"id":7,"key":"r1","t":"row"},
+      {"action":3,"at":[1.5,2.5],"id":7,"key":"r1","t":"row"}
     ],
     "rows": [
       {"first":1,"id":7,"last":20,"req":4,"t":"rows"}
