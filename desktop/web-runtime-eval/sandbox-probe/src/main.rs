@@ -423,14 +423,19 @@ fn worlds() -> String {
     ["mnt", "pid", "net", "user"].map(one).join(" ")
 }
 
-fn home() -> Result<PathBuf, String> {
-    std::env::var_os("HOME").map(PathBuf::from).filter(|path| path.is_absolute()).ok_or("there is no HOME".into())
+/// Where the person's files are. On our own system that is `user` in the home folder, whose top cannot
+/// be written.
+fn persons_folder() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|path| path.is_absolute()).ok_or("there is no HOME")?;
+    let user = home.join("user");
+    Ok(if user.is_dir() { user } else { home })
 }
 
 /// Outside Flatpak: a file of the person's, the tries here, and then those of the app.
 fn outside(app: Option<&str>) -> Result<Vec<Seen>, String> {
     let words = random().map_err(|e| e.to_string())?;
-    let person = Made::new(home()?.join(format!("web-probe-{words}.txt")), &words).map_err(|e| format!("a file in HOME: {e}"))?;
+    let person = Made::new(persons_folder()?.join(format!("web-probe-{words}.txt")), &words);
+    let person = person.map_err(|e| format!("a file of the person's: {e}"))?;
     let told = Told { words, person: person.0.clone(), data: None, port: None };
     let ground = Ground::new(&told.words).map_err(|e| e.to_string())?;
     println!("{HERE}: {}", worlds());

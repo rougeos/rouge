@@ -39,4 +39,4 @@ flatpak uninstall --user --delete-data com.rougeos.Test.WebProbe
 | 2 | the trial could not be made; the reason is the last line |
 | 3 | there is an UNSEEN and no FAIL |
 
-It removes what it made. If it is killed itself, `web-probe-*.txt` may stay in the home folder and in the app's data, and `/tmp/web-probe-*`. No copy stays.
+It removes what it made. If it is killed itself, `web-probe-*.txt` may stay with the person's files (`~/user` on our system, else the home folder) and in the app's data, and `/tmp/web-probe-*`. No copy stays.
