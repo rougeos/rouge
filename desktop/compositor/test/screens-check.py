@@ -42,7 +42,7 @@ def root(*command):
 
 class Card:
     """A virtual card with `n` connectors, each with a CRTC, a primary plane and an encoder of its
-    own, all connected."""
+    own, all connected until `plug` says otherwise."""
 
     def __init__(self, n):
         self.dir, self.n = f"{CONFIG}/screens{n}", n
@@ -64,6 +64,10 @@ class Card:
         self.path = new.pop()
         root("chmod", "a+rw", self.path)
 
+    def plug(self, i, is_in):
+        """Connector `i`'s cable, in or out; the kernel sends its notice."""
+        root("sh", "-c", f"echo {1 if is_in else 2} >{self.dir}/connectors/connector{i}/status")
+
     def lit(self):
         """How many of its CRTCs are active with a picture on them, by the kernel."""
         state = root("cat", f"/sys/kernel/debug/dri/{self.path.rsplit('card', 1)[1]}/state")
@@ -79,66 +83,171 @@ class Card:
         root("rmdir", *glob.glob(f"{self.dir}/*s/*[0-9]"), self.dir)
 
 
+class Compositor:
+    """One running on `card`, asked over its control socket; ended and the card removed at the end.
+    Its last lines are printed when a check failed while it ran."""
+
+    def __init__(self, target, renderer, card, switch):
+        self.target, self.renderer, self.card, self.switch = target, renderer, card, switch
+
+    def __enter__(self):
+        rt = tempfile.mkdtemp()
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1")
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("ROUGE_COMPOSITOR_SCREENS", None)
+        if self.switch:
+            env["ROUGE_COMPOSITOR_SCREENS"] = "all"
+        self.path, self.control, self.failed = rt + "/log", rt + "/wayland-s.control", counts["FAIL"]
+        self.process = subprocess.Popen(
+            [f"{self.target}/rouge-compositor", "--renderer", self.renderer, "--drm-device", self.card.path, "--socket", "wayland-s",
+             "--control", "--start", "open", "--no-shell-folders", "--scale", "1", "--wallpaper", "none"],
+            env=env, stdout=open(self.path, "w"), stderr=subprocess.STDOUT)
+        return self
+
+    def started(self):
+        assert hc.wait_for(lambda: os.path.exists(self.control), 20), "no control socket"
+        time.sleep(1.5)
+
+    def outputs(self):
+        return hc.ask(self.control, {"cmd": "scale"})["outputs"]
+
+    def names(self):
+        return [o["name"] for o in self.outputs()]
+
+    def flips(self):
+        return [hc.ask(self.control, {"cmd": "frames", "output": name})["frames"] for name in self.names()]
+
+    def set_scale(self, name, scale):
+        hc.ask(self.control, {"cmd": "set_scale", "scale": scale, "output": name})
+
+    def log(self):
+        return open(self.path, errors="replace").read()
+
+    def __exit__(self, kind, error, _trace):
+        if error is not None:
+            check(False, f"{self.renderer}, {self.card.n} connectors: {kind.__name__}: {error}")
+        self.process.terminate()
+        try:
+            self.process.wait(15)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        self.card.remove()
+        if counts["FAIL"] > self.failed:
+            for line in self.log().splitlines()[-20:]:
+                print("   log:", re.sub(r"\x1b\[[0-9;]*m", "", line)[:300])
+        return True
+
+
+def side_by_side(said):
+    """Whether they are in a row from the origin, in the order given."""
+    return [o["at"] for o in said] == [[sum(o["logical"][0] for o in said[:i]), 0] for i in range(len(said))]
+
+
+def shows_new_scale(comp, name, i, what):
+    """A scale screen `i` does not have: its new frame is asked for, shown and heard of there."""
+    output = comp.outputs()[i]
+    before = [f["flips"] for f in comp.flips()]
+    comp.set_scale(output["name"], 1 if output["scale"] == 2 else 2)
+    time.sleep(0.5)
+    after = [f["flips"] for f in comp.flips()]
+    check(after[i] > before[i], f"{name}: {what} is shown there ({before} to {after} frames)")
+
+
 def run(target, renderer, connectors, switch):
     name = f"{renderer}, {connectors} connectors, switch {'on' if switch else 'off'}"
     screens = connectors if switch else 1
     card = Card(connectors)
-    rt = tempfile.mkdtemp()
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, LIBSEAT_BACKEND="seatd", XDG_SESSION_ID="1")
-    env.pop("WAYLAND_DISPLAY", None)
-    env.pop("ROUGE_COMPOSITOR_SCREENS", None)
-    if switch:
-        env["ROUGE_COMPOSITOR_SCREENS"] = "all"
-    log = open(rt + "/log", "w")
-    comp = subprocess.Popen(
-        [f"{target}/rouge-compositor", "--renderer", renderer, "--drm-device", card.path, "--socket", "wayland-s",
-         "--control", "--start", "open", "--no-shell-folders", "--scale", "1", "--wallpaper", "none"],
-        env=env, stdout=log, stderr=log)
-    failed = counts["FAIL"]
-    try:
-        control = rt + "/wayland-s.control"
-        assert hc.wait_for(lambda: os.path.exists(control), 20), "no control socket"
-        time.sleep(1.5)
-
-        def outputs():
-            return hc.ask(control, {"cmd": "scale"})["outputs"]
-
-        def flips():
-            return [hc.ask(control, {"cmd": "frames", "output": o["name"]})["frames"] for o in outputs()]
-
-        said = outputs()
-        check(len(said) == screens, f"{name}: {screens} screens ({[o['name'] for o in said]})")
-        places = [o["at"] for o in said]
-        right = [[sum(o["logical"][0] for o in said[:i]), 0] for i in range(len(said))]
-        check(places == right, f"{name}: side by side, the main one first ({places})")
+    with Compositor(target, renderer, card, switch) as comp:
+        comp.started()
+        said = comp.outputs()
+        check(len(said) == screens, f"{name}: {screens} screens ({comp.names()})")
+        check(side_by_side(said), f"{name}: side by side, the main one first ({[o['at'] for o in said]})")
         check(card.lit() == screens, f"{name}: the kernel shows a picture on {card.lit()} of {connectors} CRTCs, not on more or less than {screens}")
-        first = flips()
+        first = comp.flips()
         check(all(f["flips"] > 0 for f in first), f"{name}: each screen has shown a frame ({[f['flips'] for f in first]})")
         check(all(first[0]["first_flip_ms"] <= f["first_flip_ms"] for f in first if f["first_flip_ms"] is not None),
               f"{name}: none before the main one ({[f['first_flip_ms'] for f in first]} ms)")
         # A change on one screen is drawn there and its end heard of there.
         for i, output in enumerate(said):
-            before = [f["flips"] for f in flips()]
-            hc.ask(control, {"cmd": "set_scale", "scale": 2, "output": output["name"]})
-            time.sleep(0.5)
-            after = [f["flips"] for f in flips()]
-            check(after[i] > before[i], f"{name}: a new scale on {output['name']} is shown there ({before} to {after} frames)")
+            shows_new_scale(comp, name, i, f"a new scale on {output['name']}")
+        refused = hc.ask(comp.control, {"cmd": "test_screen_remove", "output": said[-1]["name"]})
+        check(refused.get("ok") is False and len(comp.outputs()) == screens, f"{name}: the control socket takes no screen of a card away ({refused})")
+        if not switch:
+            # A cable out and in changes nothing, as before.
+            card.plug(0, False)
+            time.sleep(1)
+            card.plug(0, True)
+            time.sleep(1)
+            check(comp.names() == [said[0]["name"]], f"{name}: a notice changes no screen ({comp.names()})")
         time.sleep(1.2)  # past the watchdog of a frame in flight
-        text = open(rt + "/log", errors="replace").read()
-        check("page flip lost" not in text and comp.poll() is None, f"{name}: no frame was lost, and it runs")
-    except Exception as e:
-        check(False, f"{name}: {type(e).__name__}: {e}")
-    finally:
-        comp.terminate()
-        try:
-            comp.wait(15)
-        except subprocess.TimeoutExpired:
-            comp.kill()
-            comp.wait()
-        card.remove()
-        if counts["FAIL"] > failed:
-            for line in open(rt + "/log", errors="replace").read().splitlines()[-20:]:
-                print("   log:", re.sub(r"\x1b\[[0-9;]*m", "", line)[:300])
+        check("page flip lost" not in comp.log() and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
+
+
+def comes_and_goes(target, renderer):
+    """Cables pulled and put back, three connectors, the switch on."""
+    name = f"{renderer}, cables"
+    card = Card(3)
+    card.plug(2, False)
+    with Compositor(target, renderer, card, True) as comp:
+        comp.started()
+        a, b = comp.names() if len(comp.names()) == 2 else (None, None)
+        check(a is not None and card.lit() == 2, f"{name}: the one that is out at the start is no screen ({comp.names()})")
+
+        def becomes(screens, lit, what):
+            """The screens named `screens`, in that order (a number: so many), and `lit` CRTCs."""
+            def is_so():
+                names = comp.names()
+                return (len(names) == screens if isinstance(screens, int) else names == screens) and card.lit() == lit
+            ok = hc.wait_for(is_so, 5)
+            said = comp.outputs()
+            check(ok and side_by_side(said), f"{name}: {what}: {comp.names()} at {[o['at'] for o in said]}, {card.lit()} CRTCs lit")
+
+        card.plug(2, True)
+        becomes(3, 3, "one comes")
+        c = comp.names()[-1]
+        shows_new_scale(comp, name, 2, "a new scale on the one that came")
+        card.plug(1, False)
+        becomes([a, c], 2, "one between two goes")
+        shows_new_scale(comp, name, 1, "a new scale on the one after it")
+        card.plug(1, True)
+        becomes([a, c, b], 3, "it comes back, last")
+        shows_new_scale(comp, name, 2, "a new scale on it")
+        card.plug(0, False)
+        becomes([c, b], 2, "the main one goes")
+        shows_new_scale(comp, name, 0, "a new scale on the new main one")
+        shows_new_scale(comp, name, 1, "a new scale on the other")
+        card.plug(1, False)
+        card.plug(2, False)
+        becomes(1, 0, "all go, one stays for apps to see")
+        time.sleep(1)
+        card.plug(2, True)
+        becomes([c], 1, "its monitor comes back")
+        shows_new_scale(comp, name, 0, "a new scale after that")
+        card.plug(2, False)
+        becomes(1, 0, "it goes again")
+        card.plug(0, True)
+        becomes([a], 1, "another monitor comes to none")
+        shows_new_scale(comp, name, 0, "a new scale on that one")
+        card.plug(1, True)
+        card.plug(2, True)
+        becomes(3, 3, "the others come")
+        # A loose cable: notices closer together than a screen takes to be set up or to show a frame.
+        for ends_in in (True, False, True):
+            for k in range(10):
+                names = comp.names()
+                if len(names) == 3:
+                    comp.set_scale(names[1 + k % 2], 1 + k % 2)  # a frame is under way
+                card.plug(1, False)
+                time.sleep(0.003 * (k % 4))
+                card.plug(1, True)
+                time.sleep(0.003 * (k % 3))
+            card.plug(1, ends_in)
+            becomes(3 if ends_in else 2, 3 if ends_in else 2, f"a loose cable that ends {'in' if ends_in else 'out'}")
+        for i in range(3):
+            shows_new_scale(comp, name, i, f"a new scale on screen {i + 1} at the end")
+        time.sleep(1.2)
+        check("page flip lost" not in comp.log() and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
 
 
 def main():
@@ -151,6 +260,7 @@ def main():
     for renderer in ("pixman", "gles"):
         for connectors, switch in ((2, False), (1, True), (2, True), (3, True)):
             run(target, renderer, connectors, switch)
+        comes_and_goes(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
     print(f"{'PASS' if ok else 'FAIL'} screens: {counts['PASS']} PASS, {counts['FAIL']} FAIL")
     return 0 if ok else 1

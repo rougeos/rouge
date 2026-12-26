@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T05:26Z
+updated: 2026-12-26T07:13Z
 ---
 
 ## Goal
@@ -64,3 +64,10 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
   - Two scenes still tell the desktop too much: a video in a window tells the whole window, and a sliding sidebar about half. They are the next cuts on the app's side (T1568's page).
   - The bench's resize scene counts more than 100 %: the window grows while the bench divides by its first size. To be repaired with the next change of the bench.
 - 2026-12-26T05:26Z Two more cuts are on main with the twenty-third build: a window tells the desktop only what changed (T1568), and the blur stops one step earlier on the way up (T1563). A React list in a tall window no longer waits for its rows (T1576).
+- 2026-12-26T05:28Z The desktop's slowest passes look like a second kind of pass and not like a tail. A short run that keeps each of them whole is asked for on the first machine: which part took the time, what it waited for, and how far apart they come.
+- 2026-12-26T05:29Z Correction to 05:16Z: the video and the sidebar are not cuts.
+  - The video of that scene fills nearly the whole window, so telling all of it is right. Its slow frames are the first three after each start.
+  - The sidebar moves everything beside it, and its frames fit.
+  - What is left on the app's side is a fast scroll through a list in a very large window. How much of that is our own part, and not the renderer's, is measured next.
+- 2026-12-26T05:44Z The slow passes on the first real machine come by count, at even intervals, and the time is in the graphics library (T1582 looks for the call).
+- 2026-12-26T07:13Z The twenty-fourth build is on main: the second step of several screens (T985), so what a second screen costs the first can be read without one (the scene two-screens of frame-cost.py), and the last checks of T1573 and T1578, both done.

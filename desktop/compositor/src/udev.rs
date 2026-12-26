@@ -4,11 +4,12 @@
 //!
 //! Follows the shape of Smithay's `anvil` example (`anvil/src/udev.rs`, MIT,
 //! Copyright (c) 2017 Victor Berger and Smithay contributors) and of the
-//! earlier proof, reduced: no hot-plug, no second GPU.
+//! earlier proof, reduced: no second GPU.
 //!
 //! One screen, the first connector's, unless `SCREENS` is `all` (T985,
 //! docs/proposals/several-screens.md): then every connector connected at the
-//! start is a screen, the built-in panel first, and each has a
+//! start is a screen, the built-in panel first, the screens follow the
+//! kernel's notices (`sync_screens`), and each has a
 //! `DrmCompositor` of its own where the one screen's is the library's output
 //! manager's. The manager's way of making an output ends with a commit that
 //! waits for the screen's next refresh, on the thread that draws every
@@ -309,6 +310,12 @@ pub struct Monitor {
     pub screen: crate::places::Screen,
 }
 
+/// What the monitor on a connector says of itself, and the connector.
+fn said_by(drm: &DrmDevice, info: &connector::Info) -> crate::places::Screen {
+    let said = crate::display_props::edid_of(drm, info.handle()).map(|b| crate::display_props::screen(&b)).unwrap_or_default();
+    crate::places::Screen { connector: format!("{}-{}", info.interface().as_str(), info.interface_id()), ..said }
+}
+
 impl Monitor {
     fn of(drm: &DrmDevice, info: &connector::Info, crtc: crtc::Handle) -> Monitor {
         let mode = info.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)).copied().unwrap_or(info.modes()[0]);
@@ -317,8 +324,7 @@ impl Monitor {
         let internal = is_built_in(info.interface());
         let (w, h) = mode.size();
         let panel = crate::scale::Panel { px: (w as i32, h as i32), mm: info.size(), internal };
-        let said = crate::display_props::edid_of(drm, info.handle()).map(|b| crate::display_props::screen(&b)).unwrap_or_default();
-        let screen = crate::places::Screen { connector: connector_name.clone(), ..said };
+        let screen = said_by(drm, info);
         tracing::info!(connector = %connector_name, mm = ?info.size(), internal, "the panel");
         Monitor { found: Found { connector: info.handle(), crtc, mode }, connector_name, panel, screen }
     }
@@ -348,6 +354,8 @@ pub struct Head {
     pub mode_size: Size<i32, Physical>,
     /// What the output is set up on.
     found: Found,
+    /// Which monitor it is, by what it says of itself.
+    said: crate::places::Screen,
     /// The frame in flight, and the session's return.
     flip: Flip,
     /// The timer that gives up on the frame in flight's completion: armed
@@ -370,6 +378,7 @@ impl Head {
             connector_name: monitor.connector_name.clone(),
             mode_size: Size::from((w as i32, h as i32)),
             found: monitor.found,
+            said: monitor.screen.clone(),
             flip: Flip::default(),
             flip_watchdog: None,
             shrink: ShrinkCache::default(),
@@ -381,11 +390,17 @@ impl Head {
 pub struct Udev {
     pub session: LibSeatSession,
     card: Card,
-    /// Each screen's own, the main screen's first. Never empty.
+    /// Each screen's own, in the order of the compositor's screens: the main
+    /// screen's first. Never empty: that of the last screen stays, with no
+    /// output, when its monitor goes.
     pub heads: Vec<Head>,
-    /// The monitors there at the start that are not screens yet: after the
-    /// first frame of the main one, so that it waits for no other.
-    waiting: Vec<Monitor>,
+    /// The monitors there at the start beside the main one are not screens
+    /// yet: they are read after its first frame, so that it waits for none.
+    is_waiting: bool,
+    /// CRTCs whose screen went with a frame in flight: the word of its
+    /// completion names the CRTC alone, and would be taken for a new
+    /// screen's, so none is given one until it has come or been given up.
+    late: Vec<crtc::Handle>,
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
@@ -420,9 +435,10 @@ impl Udev {
         self.heads.iter_mut().find(|h| h.id == screen)
     }
 
-    /// The CRTCs that drive screens other than `screen`.
-    fn taken_crtcs(&self, screen: ScreenId) -> Vec<crtc::Handle> {
-        self.heads.iter().filter(|h| h.id != screen).map(|h| h.found.crtc).collect()
+    /// The CRTCs that a screen other than `screen` cannot have.
+    fn taken_crtcs(&self, screen: Option<ScreenId>) -> Vec<crtc::Handle> {
+        let driven = self.heads.iter().filter(|h| Some(h.id) != screen && h.screen.is_set_up()).map(|h| h.found.crtc);
+        driven.chain(self.late.iter().copied()).collect()
     }
 
     /// The layouts the screen's buffers may have, for the format they are made in: taken by the
@@ -710,8 +726,6 @@ pub struct UdevOpen {
     device_path: String,
     /// The main screen's monitor.
     pub main: Monitor,
-    /// The others, when `SCREENS` is `all`.
-    others: Vec<Monitor>,
     own: bool,
 }
 
@@ -777,9 +791,9 @@ fn wait_for_cards(seat: &str) -> Result<Option<Vec<PathBuf>>, String> {
     }
 }
 
-/// Take the seat from logind, open the screen's card and pick its connected
-/// connectors at their preferred modes: the first one, or every one when
-/// `SCREENS` is `all`. None: we were ordered to end
+/// Take the seat from logind, open the screen's card and pick its first
+/// connected connector at its preferred mode; when `SCREENS` is `all`, the
+/// built-in panel's if there is one. None: we were ordered to end
 /// while we waited for a card.
 pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<UdevOpen>, crate::Failure> {
     let (mut session, session_notifier) = LibSeatSession::new().map_err(|e| crate::Failure {
@@ -882,22 +896,10 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         // The built-in panel is the main screen.
         connected.sort_by_key(|i| !is_built_in(i.interface()));
     }
-    let mut monitors: Vec<Monitor> = Vec::new();
-    for info in &connected {
-        let taken: Vec<crtc::Handle> = monitors.iter().map(|m| m.found.crtc).collect();
-        let Some(crtc) = crtc_for(&drm, &res, info, &taken) else {
-            if !monitors.is_empty() {
-                tracing::warn!("no CRTC is left for the screen on {}-{}: it stays dark", info.interface().as_str(), info.interface_id());
-            }
-            continue;
-        };
-        monitors.push(Monitor::of(&drm, info, crtc));
-        if !own {
-            break;
-        }
-    }
-    let mut monitors = monitors.into_iter();
-    let main = monitors.next().ok_or("no connected connector with a usable CRTC")?;
+    let main = connected
+        .iter()
+        .find_map(|info| crtc_for(&drm, &res, info, &[]).map(|crtc| Monitor::of(&drm, info, crtc)))
+        .ok_or("no connected connector with a usable CRTC")?;
     tracing::info!(connector = %main.connector_name, mode = ?main.found.mode, renderer = %renderer_desc, "the screen");
     if behind {
         tracing::info!(renderer = %renderer_desc, "another session is in front: the renderer is made; the screen is set up and the input devices are opened when ours comes to the front");
@@ -914,7 +916,6 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         renderer_desc,
         device_path: path.display().to_string(),
         main,
-        others: monitors.collect(),
         own,
     }))
 }
@@ -947,7 +948,6 @@ impl UdevOpen {
             renderer_desc,
             device_path,
             main,
-            others,
             own,
         } = self;
         let card = drm.device_id();
@@ -1001,13 +1001,15 @@ impl UdevOpen {
             .insert_source(drm_notifier, move |event, meta, state| match event {
                 DrmEvent::VBlank(crtc) => {
                     let Backend::Udev(u) = &state.backend else { return };
-                    // With one screen, what the card says is said of that one.
-                    let of = match u.heads.as_slice() {
-                        [one] => Some(one.id),
-                        heads => heads.iter().find(|h| h.found.crtc == crtc).map(|h| h.id),
+                    // With the one screen of the manager's, what the card says
+                    // is said of it.
+                    let of = match u.own {
+                        false => Some(u.heads[0].id),
+                        true => u.heads.iter().find(|h| h.found.crtc == crtc && h.screen.is_set_up()).map(|h| h.id),
                     };
-                    if let Some(id) = of {
-                        state.on_vblank(id, meta);
+                    match of {
+                        Some(id) => state.on_vblank(id, meta),
+                        None => state.crtc_free(crtc),
                     }
                 }
                 DrmEvent::Error(e) => {
@@ -1043,6 +1045,9 @@ impl UdevOpen {
                 if takes_away(&event, card) {
                     state.failure = Some(gone.clone());
                     state.loop_signal.stop();
+                } else if matches!(event, UdevEvent::Changed { device_id } if device_id == card) {
+                    // A connector may have changed: the card is asked again.
+                    state.sync_screens(true);
                 }
             })
             .map_err(|e| format!("udev events: {e}"))?;
@@ -1051,7 +1056,8 @@ impl UdevOpen {
             session,
             card: card_of,
             heads: vec![Head::new(ScreenId::FIRST, screen, &main)],
-            waiting: others,
+            is_waiting: own,
+            late: Vec::new(),
             own,
             renderer,
             libinput,
@@ -1084,43 +1090,171 @@ impl Udev {
 }
 
 impl Comp {
-    /// The monitors that were there at the start, beside the main one's, one after the other.
-    /// One that cannot be set up stays dark.
-    fn light_waiting(&mut self) {
-        loop {
-            let Backend::Udev(u) = &mut self.backend else { return };
-            if u.waiting.is_empty() {
+    /// The connectors read again, and the screens made to match them: one
+    /// whose monitor is gone, or is another now, goes; a monitor with no
+    /// screen gets one. Only what the card says now counts, so notices may
+    /// follow each other in any number and order. `probe`: the card asks the
+    /// monitors themselves (after a notice). A connector with no mode is not
+    /// a screen.
+    pub fn sync_screens(&mut self, probe: bool) {
+        let Backend::Udev(u) = &self.backend else { return };
+        // Behind another session the card is not ours: read at the return.
+        if !u.own || !u.active {
+            return;
+        }
+        let connected = on_manager!(&u.card, |m| {
+            let drm = m.device();
+            drm.resource_handles().map(|res| {
+                let read = res.connectors().iter().filter_map(|&c| drm.get_connector(c, probe).ok());
+                let mut connected: Vec<connector::Info> =
+                    read.filter(|i| i.state() == connector::State::Connected && !i.modes().is_empty()).collect();
+                connected.sort_by_key(|i| !is_built_in(i.interface()));
+                connected
+            })
+        });
+        let connected = match connected {
+            Ok(connected) => connected,
+            Err(e) => {
+                tracing::warn!("the screens cannot be read: {e}");
                 return;
             }
-            let monitor = u.waiting.remove(0);
-            let Some(id) = self.screens.free_id() else {
-                tracing::warn!("at most {} screens: {} stays dark", crate::screens::SCREENS_MAX, monitor.connector_name);
-                return;
-            };
-            let (default, why) = crate::scale::default_for(&monitor.panel);
-            let mode = monitor.mode();
-            let too_large = crate::scale::logical_refused((mode.size.w, mode.size.h), default, crate::scale::LOGICAL_MAX_SIDE).is_some();
-            let scale = if too_large { 1.0 } else { default };
-            tracing::info!("the default scale of {}: {why}", monitor.connector_name);
-            let output = crate::backend::new_output(monitor.connector_name.clone(), monitor.panel, mode, scale, (default, why), &monitor.screen);
-            let Backend::Udev(u) = &mut self.backend else { return };
-            let mut screen = u.card.no_screen();
-            if let Err(e) = u.card.set_up_own(&mut screen, &monitor.found, &output) {
-                tracing::warn!("the screen on {} stays dark: {e}", monitor.connector_name);
+        };
+        // Those that stay: the same connector, its mode still there, the same monitor on it.
+        let is_same = |head: &Head, info: &connector::Info| {
+            info.handle() == head.found.connector
+                && info.modes().contains(&head.found.mode)
+                && on_manager!(&u.card, |m| said_by(m.device(), info)) == head.said
+        };
+        let live = u.heads.iter().filter(|h| h.screen.is_set_up());
+        let gone: Vec<ScreenId> = live.filter(|h| !connected.iter().any(|i| is_same(h, i))).map(|h| h.id).collect();
+        for id in gone {
+            if let Err(e) = self.remove_screen(id) {
+                tracing::warn!("a screen that is gone stays: {e}");
+            }
+        }
+        for info in &connected {
+            let Backend::Udev(u) = &self.backend else { return };
+            if u.heads.iter().any(|h| h.screen.is_set_up() && h.found.connector == info.handle()) {
                 continue;
             }
-            u.heads.push(Head::new(id, screen, &monitor));
-            if let Some(head) = u.head(id) {
-                u.say_plain_layout(head);
+            let taken = u.taken_crtcs(None);
+            let monitor = on_manager!(&u.card, |m| {
+                let drm = m.device();
+                drm.resource_handles().ok().and_then(|res| crtc_for(drm, &res, info, &taken)).map(|crtc| Monitor::of(drm, info, crtc))
+            });
+            match monitor {
+                Some(monitor) => self.add_monitor(monitor),
+                None => tracing::warn!("no CRTC is free for the screen on {}-{}: it stays dark", info.interface().as_str(), info.interface_id()),
             }
-            tracing::info!("a screen is added: {}, mode {}", monitor.connector_name, mode_name(&monitor.found.mode));
-            self.add_output(id, output);
-            if let Some(why) = self.logical_refusal(id, self.scale(id)) {
-                tracing::warn!("{why}: 1 instead");
-                let _ = self.set_scale(id, 1.0, None);
-            }
-            self.start_way(id, self.scale_way(self.main_screen()));
         }
+        let main = self.main_screen();
+        if let Backend::Udev(u) = &self.backend {
+            debug_assert!(u.heads[0].id == main, "the main screen's head is the first");
+        }
+    }
+
+    /// A screen for a monitor that has none. One that cannot be set up stays dark.
+    fn add_monitor(&mut self, monitor: Monitor) {
+        let main = self.main_screen();
+        // With no screen at all, the dark one is taken over: by its own monitor as it is,
+        // by another with a new output, after which the dark one's goes.
+        let dark = self.screens[main].is_dark.then_some(main);
+        let same = dark.filter(|&d| self.screens[d].output.user_data().get::<crate::places::Screen>() == Some(&monitor.screen));
+        let Some(id) = same.or_else(|| self.screens.free_id()) else {
+            tracing::warn!("at most {} screens: {} stays dark", crate::screens::SCREENS_MAX, monitor.connector_name);
+            return;
+        };
+        let mode = monitor.mode();
+        let output = match same {
+            Some(d) => self.screens[d].output.clone(),
+            None => {
+                let (default, why) = crate::scale::default_for(&monitor.panel);
+                let too_large = crate::scale::logical_refused((mode.size.w, mode.size.h), default, crate::scale::LOGICAL_MAX_SIDE).is_some();
+                let scale = if too_large { 1.0 } else { default };
+                tracing::info!("the default scale of {}: {why}", monitor.connector_name);
+                crate::backend::new_output(monitor.connector_name.clone(), monitor.panel, mode, scale, (default, why), &monitor.screen)
+            }
+        };
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let mut screen = u.card.no_screen();
+        if let Err(e) = u.card.set_up_own(&mut screen, &monitor.found, &output) {
+            tracing::warn!("the screen on {} stays dark: {e}", monitor.connector_name);
+            return;
+        }
+        let head = Head::new(id, screen, &monitor);
+        match u.heads.iter_mut().find(|h| h.id == id) {
+            Some(dark) => *dark = head,
+            None => u.heads.push(head),
+        }
+        if let Some(head) = u.head(id) {
+            u.say_plain_layout(head);
+        }
+        self.scanout.screen_changed();
+        tracing::info!("a screen is added: {}, mode {}", monitor.connector_name, mode_name(&monitor.found.mode));
+        match same {
+            Some(d) => {
+                if let Err(e) = self.relight(d, self.scale(d), mode) {
+                    tracing::warn!("{e}");
+                }
+            }
+            None => {
+                self.add_output(id, output);
+                if let Some(why) = self.logical_refusal(id, self.scale(id)) {
+                    tracing::warn!("{why}: 1 instead");
+                    let _ = self.set_scale(id, 1.0, None);
+                }
+                self.start_way(id, self.scale_way(main));
+                if let Some(d) = dark {
+                    // The head first: `remove_screen` asks the new one to draw.
+                    if let Err(e) = self.remove_screen(d) {
+                        tracing::warn!("a screen that is gone stays: {e}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A screen's output let go, with its buffers and planes. `is_last`: its head stays, dark.
+    pub fn let_go_head(&mut self, screen: ScreenId, is_last: bool) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let Some(at) = u.heads.iter().position(|h| h.id == screen) else { return };
+        let head = &mut u.heads[at];
+        if let Some(t) = head.flip_watchdog.take() {
+            self.handle.remove(t);
+        }
+        // No output any more: the surface's end switches the connector and the CRTC off.
+        let was_pending = head.flip.pending && head.screen.is_set_up();
+        let crtc = head.found.crtc;
+        head.flip = Flip::default();
+        head.shrink = ShrinkCache::default();
+        head.screen = u.card.no_screen();
+        if !is_last {
+            u.heads.remove(at);
+        }
+        self.scanout.screen_changed();
+        if was_pending {
+            u.late.push(crtc);
+            let timer = Timer::from_duration(FLIP_TIMEOUT);
+            if self.handle.insert_source(timer, move |_, _, state| {
+                state.crtc_free(crtc);
+                TimeoutAction::Drop
+            })
+            .is_err()
+            {
+                u.late.retain(|c| *c != crtc);
+            }
+        }
+    }
+
+    /// The word of a gone screen's last frame has come, or is given up: its CRTC can drive
+    /// another, and a monitor may be waiting for it.
+    fn crtc_free(&mut self, crtc: crtc::Handle) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        if !u.late.contains(&crtc) {
+            return;
+        }
+        u.late.retain(|c| *c != crtc);
+        self.sync_screens(false);
     }
 
     pub fn render_udev(&mut self, screen: ScreenId) {
@@ -1129,7 +1263,10 @@ impl Comp {
             // The session's return draws it.
             return;
         }
-        if u.head(screen).is_none_or(|h| h.flip.pending) {
+        if u.head(screen).is_none_or(|h| !h.screen.is_set_up()) {
+            return;
+        }
+        if u.head(screen).is_some_and(|h| h.flip.pending) {
             // The page flip's completion draws it; if none comes, the
             // watchdog does (armed when the frame was queued).
             arm_flip_watchdog(u, screen, &self.handle);
@@ -1197,7 +1334,7 @@ impl Comp {
                                 }
                                 (!f.is_empty, f.states)
                             })
-.map_err(|e| format!("{e:?}"))
+                            .map_err(|e| format!("{e:?}"))
                     })
                 });
                 crate::cost::step(input.cost, "render (damage and drawing)", from);
@@ -1386,8 +1523,11 @@ impl Comp {
         }
         self.refreshed(screen, shown, flags.contains(wp_presentation_feedback::Kind::HwClock));
         // The main screen has shown a frame: the others may be set up.
-        if screen == self.main_screen() {
-            self.light_waiting();
+        if screen == self.main_screen()
+            && let Backend::Udev(u) = &mut self.backend
+            && std::mem::take(&mut u.is_waiting)
+        {
+            self.sync_screens(false);
         }
     }
 
@@ -1584,24 +1724,25 @@ impl Comp {
             has_states.push((head.id, state));
         }
         u.heads[0].flip.taken(Instant::now());
-        if has_states[0].1.is_none() {
+        if has_states[0].1.is_none() && !u.own {
             // Before the scene of its first commit is made. (If that fails, the
             // permission to open is used up all the same, and the password is
             // asked.)
             self.lock_on(crate::lock::Event::Front, "the session is in front");
-            let Backend::Udev(u) = &self.backend else { return Ok(()) };
-            if !u.own {
-                return self.set_up_screen();
-            }
+            return self.set_up_screen();
         }
         for (id, state) in &has_states {
             let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
             if state.is_some() {
                 continue;
             }
+            // (A dark screen has no monitor to be set up for.)
+            if self.screens[*id].is_dark {
+                continue;
+            }
             // A compositor of our own, not made yet: its first frame is drawn as any other.
             let main = u.heads[0].id == *id;
-            let taken = u.taken_crtcs(*id);
+            let taken = u.taken_crtcs(Some(*id));
             let Some(head) = u.heads.iter().position(|h| h.id == *id) else { continue };
             let found = on_manager!(&u.card, |m| u.heads[head].found.again(m.device(), &taken));
             let output = self.screens[*id].output.clone();
@@ -1642,9 +1783,14 @@ impl Comp {
                 self.handle.remove(t);
             }
         }
+        // Monitors may have come and gone while another session had the card:
+        // before a frame is handed to one that is not there.
+        self.sync_screens(true);
         for (id, _) in has_states {
-            self.screens[id].dirty = true;
-            self.render(id);
+            if self.screens.has(id) {
+                self.screens[id].dirty = true;
+                self.render(id);
+            }
         }
         Ok(())
     }

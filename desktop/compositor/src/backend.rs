@@ -657,10 +657,8 @@ impl Comp {
     /// A screen goes: its windows, and the layer surfaces that named no output, to the main one.
     /// The last one stays for apps to see, dark, until the next comes (`ScreenState::is_dark`).
     pub fn remove_screen(&mut self, screen: ScreenId) -> Result<(), String> {
-        if !matches!(self.backend, Backend::Headless(_)) {
-            return Err("headless only".into());
-        }
-        if self.screens[screen].is_dark {
+        // (A dark one goes when another has come in its place.)
+        if self.screens[screen].is_dark && self.screens.is_one() {
             return Err("there is no screen".into());
         }
         let now = smithay::backend::input::InputTime::now();
@@ -697,8 +695,12 @@ impl Comp {
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);
         }
-        if let Backend::Headless(h) = &mut self.backend {
-            h.heads.retain(|(id, _)| *id != screen);
+        if let Some(token) = gone.dark_timer.take() {
+            self.handle.remove(token);
+        }
+        match &mut self.backend {
+            Backend::Headless(h) => h.heads.retain(|(id, _)| *id != screen),
+            Backend::Udev(_) => self.let_go_head(screen, false),
         }
         self.space.unmap_output(&output);
         self.lock.screen_goes(screen);
@@ -763,6 +765,7 @@ impl Comp {
             self.handle.remove(token.0);
         }
         self.lock.screen_goes(screen);
+        self.let_go_head(screen, true);
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
         self.screens[screen].dark_timer = self
             .handle
@@ -788,17 +791,23 @@ impl Comp {
         let fresh = Head::new(&mut h.gfx, mode.size, &output)?;
         let head = head_of(&mut h.heads, screen);
         (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
+        self.relight(screen, scale, mode)?;
+        tracing::info!("a screen is here again: {}, {width}x{height} at {hz} Hz, scale {scale}", output.name());
+        Ok(output.name())
+    }
+
+    /// The dark screen is lit again, its head made anew by its backend.
+    pub fn relight(&mut self, screen: ScreenId, scale: f64, mode: Mode) -> Result<(), String> {
         if let Some(token) = self.screens[screen].dark_timer.take() {
             self.handle.remove(token);
         }
         self.screens[screen].is_dark = false;
         self.lock.screen_comes(screen);
-        output.set_preferred(mode);
+        self.screens[screen].output.set_preferred(mode);
         self.change_screen(screen, scale, None, Some(mode))?;
-        tracing::info!("a screen is here again: {}, {width}x{height} at {hz} Hz, scale {scale}", output.name());
         self.backend.redraw_all();
         self.schedule_redraw();
-        Ok(output.name())
+        Ok(())
     }
 
     /// What a headless screen cannot be.

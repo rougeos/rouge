@@ -1394,7 +1394,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Err(e) => json!({"ok": false, "error": e}),
             }
         }
-        Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| state.remove_screen(screen)) {
+        Request::TestScreenRemove { output } => match named_screen(state, Some(&output)).and_then(|screen| match state.backend {
+            crate::backend::Backend::Headless(_) => state.remove_screen(screen),
+            _ => Err("headless only".into()),
+        }) {
             Ok(()) => json!({"ok": true}),
             Err(e) => json!({"ok": false, "error": e}),
         },
