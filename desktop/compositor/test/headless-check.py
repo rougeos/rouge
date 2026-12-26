@@ -4871,9 +4871,9 @@ def windows_come_back(renderer, target, work):
         """The permission that a sign-in leaves for the first start (lock.rs)."""
         return str(time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000 + 15_000_000)
 
-    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False, behind=False, every=50):
+    def begin(speed=None, shift=False, permit=None, slow=None, write=None, login=False, behind=False, every=50, state=kept):
         n[0] += 1
-        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": str(every), "STATE_DIRECTORY": kept, "NOTIFY_SOCKET": note.getsockname(),
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PLACES_MS": str(every), "STATE_DIRECTORY": state, "NOTIFY_SOCKET": note.getsockname(),
                "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus-{n[0]}", "CREDENTIALS_DIRECTORY": creds}
         for key, value in (("RESTORE_SPEED", speed), ("SHIFT", int(shift) or None), ("RECORD_MS", slow), ("RECORD_WRITE_MS", write), ("BEHIND", int(behind) or None)):
             if value:
@@ -5987,6 +5987,131 @@ def windows_come_back(renderer, target, work):
             with open(record, "w") as f:
                 f.write(whole)
         says(got == [(([FILM], []), (False, True))] * 3 + [(([], [FILM, TERM, MANY]), (False, True))], f"after three faults within ten minutes all are offered: {got}")
+
+        # Which windows an app may still be asked for (T1771).
+        BOTH, NOBODY = "one two done", "unknown"
+
+        def told_held(text):
+            """In the order of the alphabet, and then whether these were all."""
+            return " ".join(sorted(text.split()[:-1]) + text.split()[-1:])
+
+        def held(p, session=None):
+            return told_held(p(f"s held {session or ids[FILM]}"))
+
+        fills()
+        begin(every=600000)
+        comes(([FILM], []))
+        many = app(MANY)
+        r = held(many, ids[MANY])
+        film = starts(FILM)
+        r = r, held(film), film(f"s get one {ids[FILM]} 3"), film("s open f1 " + OPEN + "one"), comes(([TERM, MANY], []))
+        says(r == (BOTH, BOTH, "restored", KNOWN, ([TERM, MANY], [])), f"an app that asks which windows it may still be asked for is told those that wait, and that is not its turn: {r}")
+        film("s open f2 " + OPEN + "two")
+        film("s rename f2 second")
+        film("s open n " + OPEN + "new add")
+        film("s hide n")
+        film("s open w 300 200 3355aa in=one name=still add waits")
+        again = app(FILM)
+        again(f"s get one {ids[FILM]} 3")
+        r = held(again)
+        says(r == "new one second still two done", f"and all that are open, those of its other program too: one that is hidden, one that has not shown yet, and one that has another name by now by both, as the file has the old one: {r}")
+        r = held(app(TERM)), held(app(None)), held(again, "nobody-knows-it")
+        says(r == (NOBODY,) * 3, f"of another app's session, or one that is not known, nobody knows, and a program that is no app is told no more: {r}")
+        end()
+
+        # One that is forgotten is in the file until the next write is there.
+        fills()
+        begin(write=400)
+        many, term, film = fill()
+        wait_for(lambda: not places()["due"], 15)
+        film("s close f1")
+        film("s remove one one")
+        r = held(film)
+        end(kill=True)
+        begin()
+        r = r, coming(FILM)
+        film = app(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        film("s remove one one")
+        settled()
+        r = r, held(film), [e[:2] for e in on_disk() if e[0] == "Film"]
+        says(r == ((BOTH, ["two", "one"]), "two done", [("Film", "two")]), f"one that is forgotten may be asked for until the file is without it, since a fault brings it back: {r}")
+        end()
+
+        # An offer that is taken just before it is old, and an end before its app hears of it.
+        def aside(seconds):
+            its = json.loads(whole)
+            for e in its["entries"]:
+                e["aside"] = int(time.time()) - seconds
+            with open(record, "w") as f:
+                json.dump(its, f)
+            if os.path.exists(guard):
+                os.remove(guard)
+
+        aside(7 * 24 * 3600 - 60)
+        begin()
+        film = app(FILM)
+        r = told(), film(f"s waiting {ids[FILM]}"), held(film)
+        says(r == (([], ALL), "done", BOTH), f"those that are offered may be asked for, though none waits: {r}")
+        say("open")
+        comes(([FILM], []))
+        end()
+        begin(shift=True, permit=good())
+        film = app(FILM)
+        r = told(), held(film)
+        say("dismiss")
+        comes(([], []))
+        settled()
+        r = r, held(film)
+        says(r == ((([], ALL), BOTH), "done"), f"and at the next sign-in, where they are set aside anew; the person wants none of them, and it is none: {r}")
+        end()
+        aside(7 * 24 * 3600 + 60)
+        begin()
+        settled()
+        r = told(), held(app(FILM))
+        says(r == (([], []), "done"), f"nor is it one that was offered for a week: {r}")
+        end()
+
+        # Nobody knows.
+        fills()
+        begin(slow=2500)
+        film = app(FILM)
+        r = held(film), told_held(wait_for(lambda: film("s told"), 5) or "nothing")
+        end()
+        fills()
+        begin(slow=5000, speed=20)
+        film = app(FILM)
+        r = r, held(film), told_held(wait_for(lambda: film("s told"), 2) or "nothing"), len(json.loads(whole)["entries"]) == 5 and coming(FILM)
+        says(r == (("", BOTH), "", NOBODY, []), f"the answer waits until the last session is read, for 5 s at the most: {r}")
+        end()
+
+        def anew():
+            """A new session with a window, and the app's next program in it."""
+            first = app(FILM)
+            session = first("s get one - 1").split()[-1]
+            first("s open f1 " + OPEN + "one")
+            then = app(FILM)
+            then(f"s get one {session} 3")
+            return held(then, session), session
+
+        begin(state="")
+        r = anew()[0]
+        end()
+        os.remove(record)
+        os.mkdir(record)
+        begin()
+        r = r, anew()[0]
+        end()
+        os.rmdir(record)
+        with open(record, "w") as f:
+            f.write(whole.replace('"version":2', '"version":3'))
+        begin()
+        r = *r, *anew()
+        end()
+        begin()
+        r = *r[:3], held(app(FILM), r[3]), held(app(FILM))
+        says(r == (NOBODY, NOBODY, NOBODY, "one done", NOBODY), f"with no folder, with a record that cannot be read, and in the whole session after one that was put aside nobody knows, nor ever of a session that was in that one: {r}")
+        end()
     finally:
         if now.get("comp") and now["comp"].poll() is None:
             end()

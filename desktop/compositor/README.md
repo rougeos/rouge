@@ -1917,6 +1917,9 @@ What a client can and cannot do today:
     says when it has made those that it brings. It has its turn by asking, or by a window that shows. The answer
     waits until it is decided what comes back, for 5 s at the most. An app in a sandbox is not offered this for now,
     and starts as ever: whether an app of another maker is told is open.
+  - **And which it may still be asked for at all** (T1771, `get_held`, since version 2), so that it can let go what
+    it keeps of the others: all that is held here or may stand in the file, a write that is not done or that failed
+    included. Asking takes no turn. When that is not known, `unknown` says so, never an empty list.
   - **Nothing is started before the session is in front** for the first time with its input devices open: after a
     sign-in it starts behind the sign-in screen.
   - **What is offered instead** is told to the same piece, for 7 days: after a fault while they came back, or the
@@ -3166,19 +3169,21 @@ between two writes is cut to 0.1 s (`ROUGE_COMPOSITOR_TEST_PLACES_MS`), and `ROU
 disk that takes that long for the first write of the guard (both with test input only).
 
 Then the windows of the last session (task T426, `windows_come_back`): what is written of them; in which order
-their apps are to be started, and what a program that starts anew is told; where each window goes and who has the
-keyboard; a fault while they come back, one right after it, three in a row, and the offer after them; Shift; a disk
-that is slow, and one that takes neither the record nor the guard; an app that hangs, one that shows nothing, and
-nobody who starts any; what an app says that it brings, and one that asks before that is decided; the setting; and
-each end: told by the account service, by the login service (a bus of the check's own, `LoginBus`), a second time,
-taken back, with no new line to be had and with the bus gone, by a login service that started again, by one that did
-so as the machine stops, told by nobody, and one that does not come; and an app
-that calls its window by another name again and again. Time runs up to 60 times as fast where it is waited for
-(`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`). `ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be
-read, `ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1`
-is Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
-test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC, and
-a real session that comes to the front with Shift held.
+their apps are to be started, and what a program that starts anew is told; where each window goes and who has
+the keyboard; a fault while they come back, one right after it, three in a row, and the offer after them;
+Shift; a disk that is slow, and one that takes neither the record nor the guard; an app that hangs, one that
+shows nothing, and nobody who starts any; what an app says that it brings, and one that asks before that is
+decided; which windows an app may still be asked for, while a write is not done and after a kill, and each case
+in which that is not known (T1771); the setting; and each end: told by the account service, by the login
+service (a bus of the check's own, `LoginBus`), a second time, taken back, with no new line to be had and with
+the bus gone, by a login service that started again, by one that did so as the machine stops, told by nobody,
+and one that does not come; and an app that calls its window by another name again and again. Time runs up to
+60 times as fast where it is waited for (`ROUGE_COMPOSITOR_TEST_RESTORE_SPEED`).
+`ROUGE_COMPOSITOR_TEST_RECORD_MS` is a disk that takes that long to be read,
+`ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS` one that takes it for each write, `ROUGE_COMPOSITOR_TEST_SHIFT=1` is
+Shift held, and `ROUGE_COMPOSITOR_TEST_BEHIND=1` a start behind another session, until `test_front` (all with
+test input only). Not shown here: that the kernel says so of a real keyboard, which was tried on the test PC,
+and a real session that comes to the front with Shift held.
 
 Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the login service (`LoginBus`) is told
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
