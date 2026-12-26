@@ -113,7 +113,8 @@ export const connectTo = (path: string): Connect => (onText, onClose) => {
   return { send: (bytes) => void socket.write(bytes), close: () => void socket.destroy() };
 };
 
-/** The request's line, and the password's bytes behind it, in one piece. */
+/** The request's line and the password's bytes, for one write. The service may refuse by the line alone
+ *  and close: a second write would then fail, and its answer be lost with the connection. */
 function bytesOf(request: object, password: string | undefined): Uint8Array {
   if (password === undefined) return Buffer.from(`${JSON.stringify(request)}\n`);
   const bytes = Buffer.from(password);

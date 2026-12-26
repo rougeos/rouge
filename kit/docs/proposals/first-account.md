@@ -288,9 +288,12 @@ hangs on the order of things runs over connections that the test holds by hand. 
 | `a_lost_confirm_only_asks` | After it, only `state` is sent | `confirm` sent again |
 | `a_late_answer_changes_nothing` | `key` and `done` of a creation that was left, after the next one began | The left connection still read |
 | `the_sign_in_follows_on_the_same_connection` | Its line and the password's bytes, counted as bytes, in one piece | Its length counted in characters |
-| `a_refusal_before_a_reset_is_read` | The service answers and closes with bytes unread, as it does for a refused name | The connection's error taken first |
+| `a_refusal_before_a_reset_is_read` | The service answers and closes with bytes unread, as it does for a refused name | The password in a write of its own, with the program busy in between |
 | `lines_cut_anywhere` | An answer in pieces, two in one, one too long, a word not known | Each piece read as a line |
 | `no_secret_is_told` | At each stage, whatever line comes there, neither secret is in what is logged | The answer's line logged |
+
+Beside them: a socket that appears after the program has asked, every answer to `signin` that the service knows, a
+password that is too long, and the stand-in's lines held to the service's own.
 
 **On the image**, with T1757's test:
 

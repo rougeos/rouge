@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { renameSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -172,6 +173,19 @@ test("every_row_of_the_table: over a socket", async (t) => {
       assert.deepEqual(service.wrong, []);
     });
   }
+});
+
+test("the socket that comes after the program is found", { timeout: 20_000 }, async (t) => {
+  const service = await startService(t, {});
+  renameSync(service.path, `${service.path}-away`);
+  let tries = 0;
+  const connect = (onText, onClose) => connectTo(service.path)(onText, () => {
+    if (++tries === 1) renameSync(`${service.path}-away`, service.path);
+    onClose();
+  });
+  const operation = firstAccountOver(connect, { note: () => {}, pauseMs: 1 });
+  await new Promise((resolve) => operation.subscribe(() => operation.current().kind === "ready" && resolve()));
+  assert.deepEqual(service.sent, ["state"]);
 });
 
 test("every_row_of_the_table: the stand-in, in the service's own lines", async (t) => {
