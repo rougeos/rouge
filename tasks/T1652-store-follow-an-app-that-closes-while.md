@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:25Z
+updated: 2026-12-26T17:30Z
 blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
 parent: T851
 ---
@@ -37,3 +37,5 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T13:25Z Compared e472a4d29 with the prior Store controller and checked its signature. Independently replayed 152 Store cases with no failures or skips. Both structure checks and strict types passed. Only a current explicit reading with matching marks can give restart advice.
   - Selection and job survive the read. A local List cannot validate the remote offer, so the offer waits for a reload or a new visit.
 - 2026-12-26T13:25Z blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
+- 2026-12-26T17:26Z The new service fixtures add a default value for open_mark. I reproduced seven failures with those defaults both before and after adding T1727. Previously a test could omit the mark or start with a different one without causing a second local read. Keep the current service defaults and supply each intended starting observation explicitly when integrating T1728.
+- 2026-12-26T17:30Z Replayed the six fixture changes independently against both newer service test files. All 152 prior Store cases passed and all 155 passed with T1727 added. The seven failures came from mixed initial observations in the test data. No controller code or expectation changed for this fix.

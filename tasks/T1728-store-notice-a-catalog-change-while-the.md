@@ -1,11 +1,11 @@
 ---
 id: T1728
 title: Store — Notice a catalog change while the search stays open
-status: queued
+status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:18Z
+updated: 2026-12-26T17:32Z
 parent: T1727
 ---
 
@@ -17,5 +17,15 @@ Use the existing Store subscription to update local inventory even with no app s
 
 ## Done when
 
-- [ ] Exercise initial loading, reconnect, delayed replies, missing observations and repeated equal events. Check that two changes arriving together do not start competing reads. A failure cannot trigger an endless retry.
-- [ ] Connect to the T1727 reader and check a disabled or replaced source and a changed catalog under the same name. Do not accept a previous press or icon for the new result. Preserve the query and any independent source whose identity is still known.
+- [x] Exercise initial loading, reconnect, delayed replies, missing observations and repeated equal events. Check that two changes arriving together do not start competing reads. A failure cannot trigger an endless retry.
+- [x] Connect to the T1727 reader and check a disabled or replaced source and a changed catalog under the same name. Do not accept a previous press or icon for the new result. Preserve the query and any independent source whose identity is still known.
+
+## Log
+
+- 2026-12-26T17:27Z started
+- 2026-12-26T17:28Z The two upstream Store fixtures plus T1652 previously failed seven controls even without T1727. Matched each initial Watch to the generated List and explicitly sent missing marks where the test needs them. All 155 prior controls now pass together. Keeping this test-only change separate.
+- 2026-12-26T17:30Z I repeated the new initial observation controls, with and without the saved index. The existing controller cases passed in both runs. Check Watch and List changes during a read separately.
+- 2026-12-26T17:31Z Three new mounted controls failed with the prior controllers. A retained row still opened before render, a source-only change did not reread, and missing or failed readings could not recover through a changed catalog observation. The shared Watch now checks both values and the mounted replay passes 158/158 with no extra Look or mutation. Checking late replies and recovery through a reconnect.
+- 2026-12-26T17:32Z checked: Exercise initial loading, reconnect, delayed replies, missing observations and repeated equal events. Check that two changes arriving together do not start competing reads. A failure cannot trigger an endless retry.
+- 2026-12-26T17:32Z checked: Connect to the T1727 reader and check a disabled or replaced source and a changed catalog under the same name. Do not accept a previous press or icon for the new result. Preserve the query and any independent source whose identity is still known.
+- 2026-12-26T17:32Z The fourth control held a List from an older source and a late Look. Neither could restore a retired offer or source. The isolated replay passes 159/159, including the four failures on the unchanged controller. Both subscribers preserved the query and independent source after local reconciliation. Type and controller checks pass. No installed service or user interface was exercised.

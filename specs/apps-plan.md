@@ -38,7 +38,7 @@ T1453 checked both image recipes and the current source. Files opens the read-on
    - In T1471 two copies averaged 9.787 MiB/s together. Every 100 ms reading showed zero or no estimate. Kit T1474 tracks the 19.78 s gap between reports.
    - T1478 checks whether stopping one of two copies leaves both originals and reports the correct result for each destination.
    - T1480 distinguishes a pending Stop request from a confirmed stop or a skipped conflict. Keep the other copy’s rate visible.
-   - T1481 keeps the outcome of Skip available when a transfer moves between windows or a reader joins later.
+   - T1481 kept Skip distinct from Stop after reopening the database. Show both outcomes alongside the other transfer’s speed in T1480.
    - T1451 found no private Trash on the current account layout. Retry Put Back and the name conflict after OS T783 switches new accounts.
 4. **Finish viewing and delivery.** Quick Look comes before the separate Preview window. Open an image and a PDF from Files and prove read-only access on the installed system. Check the same launch after closing every window.
    - T1413 traces the current Preview package after the last window closes. Open one picture at a time and check the second launch.
@@ -77,13 +77,13 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Sort order remains open (T637). Use the shared thumbnail source (T524, Kit T642). T939 covers retention.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
-  - In 12,000 files a burst left eight sizes stale. Listening for changed names corrected all eight in 200 ms (T1479). T1726 prepares that shared reading for List, including edits during the last lookup.
+  - In 12,000 files a burst left eight sizes stale. Listening for changed names corrected all eight in 200 ms (T1479). T1726 repeated the burst with two readers in 130 ms. One notification for a file with two names updated both. Integrate this after the List review.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 and T1052 keep a matching name and kind in an open window. D517 governs reopening.
-  - T1425 checked thumbnail sizes with the image’s JPEG and PNG readers while Quick Look held the selected picture. T1703 followed the mounted List through the image’s decoder. At 1× and 2× the first correct thumbnail arrived in 80–83 ms from mount. Check the installed window separately.
+  - T1425 checked thumbnail sizes with the image’s JPEG and PNG readers while Quick Look held the selected picture. T1703 followed the mounted List through the image’s decoder. At 1× and 2× the first correct thumbnail arrived in 80–83 ms from mount. T1736 checks the installed List on the first image that includes T524, alongside T1710.
   - T1433 measures the proposed 32 MiB thumbnail allowance as browsing switches between all three sizes.
-  - T1437 checks the original before cached pixels reach a row. Use the retention policy in D533.
+  - T1437 checks the original before cached pixels reach a row. T1735 adds reuse after sign-out in Files’ own cache (D513, D533). Measure the space needed before choosing a default budget.
   - T1439 measures outstanding pixel buffers when two windows keep scrolling while the thumbnail store is slow.
   - T1442 checks that leaving a folder releases the original even when a thumbnail lookup has yet to answer.
 - **Navigate and edit.** Follow standard folders (T658), let people replace sidebar favorites (T1690), preserve sidebar width (T875), recover from a failed listing (T866) and check the installed assistive reader (T1105). Review creating and renaming folders (T634) and Open With (T644). T1207 covers a window whose position in Home cannot be saved.

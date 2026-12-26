@@ -5,8 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T17:14Z
-blocked: Waiting for the real distinction between a skipped conflict and a stopped copy in T1481. Carry it into the current T797 design after review.
+updated: 2026-12-26T17:32Z
 parent: T797
 ---
 
@@ -28,3 +27,6 @@ In T1478 the queue acknowledged Stop within a millisecond, but the disk took ano
 - 2026-12-26T17:14Z Reviewed the current T797 sample 5aae394c4 after the redesign. Stopping is visible while the other file still shows 38.5 MB/s. The separate archive has its own 41 MB/s rate. The single stopped file says Stopped after the simulated reply.
   - This version labels every canceled result Stopped and has no conflict example. The older draft used a private distinction the real queue cannot recover. Keep its branch intact. Check the two outcomes together once T1481 supplies that evidence.
 - 2026-12-26T17:14Z blocked: Waiting for the real distinction between a skipped conflict and a stopped copy in T1481. Carry it into the current T797 design after review.
+- 2026-12-26T17:28Z unblocked: The private T1481 answer now carries Skip evidence. Preparing a separate nonvisual-simulation design candidate from iteration 7 at 5aae394c4. Confirmed all four transfer entries and the separate Browse Home sample.
+- 2026-12-26T17:32Z Iteration 7 already offers Stop for a running copy and shows Stopping… until a reply. The grouped sample will include a skipped move with the same filename already in Documents. The separate sample keeps its rename.
+  - Found a matching local renderer for Kit 8862ebb60 with the final T804 control. Keeping Kit and the T1481 result type in private drawing inputs.

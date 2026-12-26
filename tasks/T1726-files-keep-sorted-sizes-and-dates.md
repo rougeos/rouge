@@ -1,11 +1,12 @@
 ---
 id: T1726
 title: Files — Keep sorted sizes and dates current while a folder changes
-status: queued
+status: in-progress
 owner: Files listing agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T17:04Z
+updated: 2026-12-26T17:22Z
+blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
 parent: T1133
 ---
 
@@ -15,5 +16,28 @@ Prepare the shared folder reading List needs for date and size order. Use T1479 
 
 ## Done when
 
-- [ ] Two readers of one folder share the work. After a single edit, a burst and an edit during the last lookup, both readers withdraw outdated results and agree with a fresh reading. Bound outstanding requests and retries.
-- [ ] Handle changes with no name, watch loss, replacement, budget exhaustion and either reader leaving. No partial reading appears complete. Show the cost on generated files and leave the preview and stored preferences unchanged.
+- [x] Two readers of one folder share the work. After a single edit, a burst and an edit during the last lookup, both readers withdraw outdated results and agree with a fresh reading. Bound outstanding requests and retries.
+- [x] Handle changes with no name, watch loss, replacement, budget exhaustion and either reader leaving. No partial reading appears complete. Show the cost on generated files and leave the preview and stored preferences unchanged.
+
+## Log
+
+- 2026-12-26T17:05Z started: Reviewing the existing Files listing, sort caller and cache invalidation paths. The candidate stays nonvisual and will use generated folder readings only.
+- 2026-12-26T17:07Z The current cache already groups detail requests in 24s. A first consumer can borrow that path for a whole reading. The cache must retire the reading when its listing or watch goes away, even if a refresh delivers the same names.
+  - The candidate will add a nonvisual List order consumer for size and modified time only. A quiet interval can trigger a correction without resetting the overall retry budget. No existing Name sort or stored choice changes.
+- 2026-12-26T17:13Z On 12,000 generated files the two readers shared one pass. Single, burst and steady edits needed 1, 8 and 1 repairs. The T1479 listing-only controls still missed 1, 8 and 1 entries.
+  - A change during the very last lookup first gave both readers an outdated value. They withdrew it when the watch spoke and agreed with fresh reads 77 ms after the edit. A writer pausing 130 ms between edits did not extend the 1.2 second deadline.
+- 2026-12-26T17:15Z Mounted the size and date order controller twice without a window. Filtering and reversing the comparison share the same metadata. The checked states distinguish an empty result, one unreadable entry and a stopped reading.
+  - Six focused cases pass, including a held result across file replacement, simulated brief pauses, watch loss and 24 repairs spread across two batches.
+- 2026-12-26T17:16Z Two generated names sharing a file on macOS both received a notification after a write through one name. Both rows went from 1 to 16 bytes.
+  - When the controlled watch delivered only the written name, the other kept its old size and time in both readers. Leaving and taking a new reading corrected it. The shared reading cannot detect a silently missed name.
+- 2026-12-26T17:19Z The private candidate now uses the file and device numbers from its existing lookups for multiply linked entries. Delivering just one name refreshed both rows with the same size and time. A separate unrelated file incurred no extra lookup.
+  - A 25-name group stopped before any repair, and an edit racing a first measurement stopped without publishing. An edit for which the watch sends no name at all remains undetectable if no event arrives.
+- 2026-12-26T17:20Z The candidate replayed all 17 generated conditions. Both readers shared a 12,000-name baseline and agreed with independent size and modification-time checks after bounded repairs. The 24 visible rows took 0.83 ms for the single edit, 14.89 ms in the burst and 1.19 ms with a steady writer on this run.
+  - Closing the last reader stopped new work. Watch loss, an unnamed change, too many names or retries, and exhausting time all stopped the reading. Files types passed. The folder suites passed 49 checks with 17 platform skips. No previews, preferences or Kit changes.
+- 2026-12-26T17:20Z checked: Two readers of one folder share the work. After a single edit, a burst and an edit during the last lookup, both readers withdraw outdated results and agree with a fresh reading. Bound outstanding requests and retries.
+- 2026-12-26T17:20Z checked: Handle changes with no name, watch loss, replacement, budget exhaustion and either reader leaving. No partial reading appears complete. Show the cost on generated files and leave the preview and stored preferences unchanged.
+- 2026-12-26T17:21Z Private review patch and replay notes are ready on kit/t1726-reading from 51b1cafe4. The patch reverses cleanly against the checked files. The candidate leaves the visible List and Name order unchanged.
+  - Linux watch behavior, a change with no delivered event and the visible handling of stopped or partial order remain outside this comparison.
+- 2026-12-26T17:22Z I applied the four files independently to a3b50701b. Strict types and 49 folder checks passed, with 17 platform skips. In 17 trials on 12,000 files the two readers agreed with fresh measurements after 81, 130 and 114 ms for single, burst and steady edits. The controls missed 1, 8 and 1 changes.
+  - One delivered name updated both hard links to 16 bytes. A group of 25 stopped without issuing repairs. A watch that delivers no event can still leave a stale reading.
+- 2026-12-26T17:22Z blocked: Keep this private until the T1133 List design is settled. Connect the visible sort, decide how to show incomplete readings and verify the integrated change on both Linux architectures then.
