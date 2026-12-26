@@ -114,8 +114,12 @@ Today the accent as text is 1.9 to 3.9 to 1 in light for all of the nine accents
 prototype offers (T372) but violet. An action's words take primary: 17.6 / 16.4 on a window's content.
 Marks, icons and fills keep the accent.
 
-In the library no control draws words in it. On `main` one place does: the Tasks app's "latest" badge
-in a thread. It takes primary.
+Two places on `main` draw text in it:
+
+- the Tasks app's "latest" badge in a thread, which takes primary;
+- a list's unread count, while its row is selected in the accent: the number is in the accent on a
+  near-black pill. It reads well (9.1 / 5.9), so this is for the rule and not for the contrast: it takes
+  white, as the owner's "black/white" says.
 
 A darker shade of each accent for text in light was drawn first, and dropped by the owner's answer.
 The history of the branch keeps it.
@@ -137,6 +141,7 @@ The history of the branch keeps it.
 | A disabled row, link or menu item | third, or a fade | `text-disabled` |
 | A disabled control in dark | fades to 65% | to 40%, as in light |
 | An action's words in the accent | the accent | primary |
+| A list's unread count on a row selected in the accent | the accent, on a near-black pill | white |
 
 Two color tokens go (`tertiary`, `placeholder`, with the first one's solid twin) and `opacity-disabled`
 is one number. One comes: `disabled`.
