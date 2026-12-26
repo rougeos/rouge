@@ -21,7 +21,7 @@ sudo mkdir -p /run/systemd/sessions
 printf 'ACTIVE=1\nSTATE=active\n' | sudo tee /run/systemd/sessions/1 >/dev/null
 for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
 
-build() { cargo build --locked --profile checked --features scanout-check --bins --examples 2>&1 | grep -E '^(error|warning)' -A8 | head -40; test "${PIPESTATUS[0]}" = 0; }
+build() { cargo build --locked --profile checked --features scanout-check --bins --examples >/tmp/build.log 2>&1 || { grep -A8 '^error' /tmp/build.log | head -40; return 1; }; }
 echo "=== clean"
 build
 python3 -I test/screens-check.py --target target/checked 2>&1 | tee /tmp/clean.log || true
