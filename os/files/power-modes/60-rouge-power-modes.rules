@@ -1,4 +1,27 @@
-# The firmware's platform profile comes with a driver that udev loads, often
-# after the power modes' daemon has looked for it once, or was not started for
-# want of anything to drive (T899). It looks again; the chosen mode is kept.
-ACTION=="add", SUBSYSTEM=="platform-profile", RUN+="/usr/bin/systemctl --no-block restart power-profiles-daemon.service"
+# The power modes (T899, T1620).
+#
+# The firmware's platform profile comes with a driver that udev loads, which may
+# be after the service has looked for it, or was not started for want of
+# anything to drive. It is started again; the chosen mode is kept. Not for the
+# events replayed for devices that were there already (at each start of the
+# computer; they carry SYNTH_UUID): the service sees those itself.
+ACTION=="add", SUBSYSTEM=="platform-profile", ENV{SYNTH_UUID}!="?*", RUN+="/usr/bin/systemctl --no-block restart rouge-power-modes.service"
+ACTION=="remove", SUBSYSTEM=="platform-profile", RUN+="/usr/bin/systemctl --no-block try-restart rouge-power-modes.service"
+
+# What follows only reloads a service that runs.
+#
+# A processor that comes online has the kernel's values, not the mode's.
+ACTION=="online", SUBSYSTEM=="cpu", RUN+="/usr/bin/systemctl --no-block try-reload-or-restart rouge-power-modes.service"
+
+# A charger came or went: the balanced mode differs on battery. A charger is any
+# supply that is neither a battery nor a device's (a mouse's). `!=` on a file
+# that is not there does not match, so these are excluded by `==`. A supply that
+# is gone has no files to ask.
+SUBSYSTEM!="power_supply", GOTO="rouge_power_modes_end"
+ACTION=="remove", GOTO="rouge_power_modes_charger"
+ACTION!="add|change", GOTO="rouge_power_modes_end"
+ATTR{type}=="Battery", GOTO="rouge_power_modes_end"
+ATTR{scope}=="Device", GOTO="rouge_power_modes_end"
+LABEL="rouge_power_modes_charger"
+RUN+="/usr/bin/systemctl --no-block try-reload-or-restart rouge-power-modes.service"
+LABEL="rouge_power_modes_end"

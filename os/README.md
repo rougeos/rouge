@@ -57,7 +57,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
 | [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
 | [computer-answers.md](docs/computer-answers.md) | The computer's own language, keyboard, time zone and name: where they are kept, how to set them, which are answered, and what the image can offer (T863). |
-| [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, and who may change them (T899). |
+| [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, what each mode writes, and who may change them (T899, T1620). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
