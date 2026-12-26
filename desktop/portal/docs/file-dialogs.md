@@ -502,7 +502,7 @@ What is marked as tried here was seen on 2026-12-26 in a Linux machine: the real
 
 ### What Files' code is given, and what it answers
 
-**Proposed** (T1718), to be agreed with Apps before any code. It is the same request with more in it: no new method on the bus, no new caller, no new call in `@rouge-kit/apps`.
+**Agreed by the kit coordinator** (T1718), and still to be agreed by Apps. Not built. It is the same request with more in it: no new method on the bus, no new caller, no new call in `@rouge-kit/apps`.
 
 ```ts
 type FileAccess = "save" | "read";   // reading and saving, or reading only
@@ -521,6 +521,7 @@ interface OpenRequest {
 ```
 
 - **Whether it may be changed has no word of its own:** where the request has `access`, it may. A choice that is fixed is not sent.
+- **Where the request has no `access`, Files shows nothing about reading only,** not even as a fixed sentence (decided, the kit coordinator). That a viewer can only read is not the person's concern.
 - **An item that the person cannot write** is Files' to find out, as the item is selected, for what the dialog shows. The service looks again and takes the right away in any case.
 - **Folders are in the interface already:** `picks: "folders"`, and `openFolders` and `openSeveralFolders` in `serves`. The folder that is shown is the item with the empty name.
 - **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Home as a whole among them. The dialog is still open then, and Files needs no list of its own.
@@ -532,7 +533,12 @@ interface OpenRequest {
 
 An answer with `access` to a request that had none loses it, with a line in the log.
 
-**Words that the framework's half does not know.** Today each one is refused, so one new word would fail every Open. Instead:
+**The rule for new words** (decided, the kit coordinator):
+
+- A new key is one that a right answer can lack.
+- What cannot be left out is a new `kind` or a new value of `picks`.
+
+**Words that the framework's half does not know.** Today each one is refused, so one new word would fail every Open. With that rule:
 
 | Not known | What happens | Why |
 | --- | --- | --- |
@@ -541,7 +547,6 @@ An answer with `access` to a request that had none loses it, with a line in the 
 | a value of `access` | passed over, and the answer has no `access` | the service takes that as reading only |
 
 - **What is passed over gets one line in the log,** with the key's name and never its value, once for each key while Files runs.
-- **This binds who adds a word:** a new key must be one that a right answer can lack. What cannot be left out comes as a new `kind` or a new value of `picks`.
 - **A known key with a value of another type, or past its limit,** is a fault and ends the request, or is left out, as section 4 has it.
 
 ### What Files draws
