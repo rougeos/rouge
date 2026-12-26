@@ -12334,13 +12334,14 @@ def speed_moves(name, target, ctl, cenv, asked, turn):
 
     a = Probe(target, cenv)
     try:
-        a("toplevel 200 150 3355aa")
+        a("toplevel 200 150 3355aa server")
 
         def window():
             return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"])
 
         wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
         rest()
+        wait_for(lambda: window()["decorated"])
         w = window()
         bar = (w["x"] + 100, w["y"] - 14)
 
