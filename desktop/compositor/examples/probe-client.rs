@@ -91,7 +91,7 @@
 //!                                                fractional: with a wp_fractional_scale_v1 object
 //!   popup ... [later] [of=NAME]                  `later`: asked for and configured, no picture yet
 //!                                                (`popup-redraw`); `of=`: out of that window (`d open`)
-//!   popup-redraw W H RRGGBB                      the popup drawn again
+//!   popup-redraw W H RRGGBB [pending]            the popup drawn again; `pending`: not committed
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
@@ -2443,13 +2443,16 @@ fn main() {
                     format!("ok done {}", cx.state.popup_done - done_before)
                 }
             }
-            ["popup-redraw", w, h, rgb] => {
+            ["popup-redraw", w, h, rgb, how @ ..] => {
                 let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
                 let surface = &popup.as_ref().expect("a popup first").surface;
                 let buf = cx.buffer(w, h, rgb);
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, w, h);
-                surface.commit();
+                // `pending`: for `popup-destroy committed`.
+                if how != ["pending"] {
+                    surface.commit();
+                }
                 cx.roundtrip();
                 "ok".into()
             }
