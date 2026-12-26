@@ -5,7 +5,7 @@ status: in-progress
 owner: t1632-small-writes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:06Z
+updated: 2026-12-26T12:26Z
 parent: T1207
 ---
 
@@ -30,3 +30,4 @@ First a trial of the ways, on a file system like the one a person's folder has, 
 - 2026-12-26T12:05Z assigned: t1632-small-writes
 - 2026-12-26T12:05Z started
 - 2026-12-26T12:06Z Read the folder, sizing and framework code. Plan: a throwaway rig (outer btrfs, NOCOW image, inner btrfs as a folder), writes through node:sqlite at the OS's Node version.
+- 2026-12-26T12:26Z First finding (tried): today's way on a full folder does not only fail, the process dies with SIGBUS at its first write (WAL's shared-memory file); opened on a full folder it gets a disk I/O error. Running the matrix of ways.

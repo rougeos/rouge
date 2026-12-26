@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T11:32Z
+updated: 2026-12-26T12:15Z
 parent: T346
 ---
 
@@ -36,3 +36,4 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
   - The program starts as released. The desktop's patch for dragging into X11 apps follows, with its notice (D423).
 - 2026-12-26T11:32Z started
 - 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
+- 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.

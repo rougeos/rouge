@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T10:47Z
+updated: 2026-12-26T12:14Z
 ---
 
 ## Goal
@@ -194,3 +194,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - LV2 passes on the image, every line as wanted. The restart stopped the service after 0.4 s and closed the person's folder after 0.7 s, with nothing lost. LV1 and every time limit pass.
   - G8 found a core dump of Files, in the step that takes the desktop away under it: the crash T1583 describes, whose repair is in the twenty-fifth desktop. This branch had the twenty-third.
   - main is merged into the branch, with that desktop. It is pushed once main's own images are built.
+- 2026-12-26T12:14Z Second reading's points: repaired in the worktree, not committed yet.
+  - 25 unit tests pass, and LV2's script gives all 40 lines as wanted in a container.
+  - "Begun" for a sign-out now waits until the service manager has taken the job, and the end is read from the unit's state, not from systemctl's words.
+  - Still running: the step with the firmware line 30 times on a busy machine (it was once asked too early, a fault of the test), and a wrong version that LV2 must catch.

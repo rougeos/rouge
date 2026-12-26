@@ -5,7 +5,7 @@ status: in-progress
 owner: t1489-step
 area: os
 created: 2026-12-24
-updated: 2026-12-25T09:35Z
+updated: 2026-12-26T12:24Z
 blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
 ---
 
@@ -60,3 +60,14 @@ Nobody should have to know about it: Settings shows one update, and at most a se
   - The check before publishing was tried read-only on the real registry again: today's published images pass its stricter form.
   - They are tested on a started image with the joint branch's next run.
 - 2026-12-25T09:35Z blocked: Finished and tested on the shared branch. It lands after the second outside reading, which waits for the owner's answer in T1487.
+- 2026-12-26T12:11Z Review points repaired, committed locally, not pushed.
+  - Each has a self-test that was seen failing with its repair taken out.
+  - A power-cut test P-d is written but not run: no images to try it with here.
+  - Not run: any build or update part.
+- 2026-12-26T12:12Z The repairs are read and accepted by the OS coordinator and are on the joint branch. A version that may not be skipped is now installed first however the newer one is asked for, and the rest of a two-step update survives a lost network, a restart and a power cut. Codex's reading is still to come.
+- 2026-12-26T12:23Z Further review points repaired, committed locally, not pushed.
+  - Each new self-test failed before its repair.
+  - To decide: a listed version that does not start can now only be replaced by one published before it was listed.
+  - Not run: any build or update part.
+- 2026-12-26T12:24Z The second outside reading is done, and its six points that hold are repaired, read and on the joint branch. A version that must not be skipped is now itself asked what it needs first, by us before it is published and by the computer before it is installed.
+  - Decided by the OS coordinator: a listed version that does not start cannot be replaced by a build made after it, for now. Only our own publishing script stands in the way, no computer does, so the way is written when the case comes.

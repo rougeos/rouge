@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:47Z
+updated: 2026-12-26T12:13Z
 blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 parent: T214
 ---
@@ -97,3 +97,4 @@ Lean: 1
   - Done: the two test keys are made. The first is stored on GitHub, where only runs of main can read it. The second is the spare and is not on GitHub, because a spare kept beside the first would leak with it; the owner keeps it.
   - Next, on base/image-policy: the public test image carries both public keys and asks for a signature, every published build is signed before the moving name points to it, and the test PC follows rouge-dev.
 - 2026-12-26T11:47Z blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
+- 2026-12-26T12:13Z Publishing part (one key scope, rouge-dev): written on base/image-policy, not pushed. Image element, sign and read-back in dev-publish and base.yml, lab disk and update.sh follow rouge-dev:latest. Waiting for the Mac's shared build lock to rehearse it against a local registry.

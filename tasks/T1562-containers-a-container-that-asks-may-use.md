@@ -5,7 +5,7 @@ status: in-progress
 owner: t-gpu-container
 area: os
 created: 2026-12-25
-updated: 2026-12-26T12:02Z
+updated: 2026-12-26T12:20Z
 blocked: Finished and tried on a real card. It lands after the second outside reading, which waits for the owner's answer in T1487 or for 26 December.
 parent: T215
 ---
@@ -75,3 +75,4 @@ What it opens: programs in a dev environment that compute or draw on the card.
   - Not taken: waiting for this before the sign-in, since nothing starts a container that early.
   - What is left: the second outside reader, then the last full run.
 - 2026-12-26T12:02Z Both second readings taken: committed on the branch, not pushed. Unit tests red on the old program, green on the new; the unit's retries, stop and restart tried in a VM
+- 2026-12-26T12:20Z Main merged (2b39e6f08), local checks pass, pushed with a full run: 51946780052
