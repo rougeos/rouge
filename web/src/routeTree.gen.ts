@@ -10,8 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as GuideRouteImport } from './routes/guide'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as GuideIndexRouteImport } from './routes/guide/index'
+import { Route as GuideSlugRouteImport } from './routes/guide/$slug'
 import { Route as RfdsIndexRouteImport } from './routes/rfds/index'
 import { Route as RfdsIdRouteImport } from './routes/rfds/$id'
 
@@ -20,14 +21,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const GuideRoute = GuideRouteImport.update({
-  id: '/guide',
-  path: '/guide',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideIndexRoute = GuideIndexRouteImport.update({
+  id: '/guide/',
+  path: '/guide/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideSlugRoute = GuideSlugRouteImport.update({
+  id: '/guide/$slug',
+  path: '/guide/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RfdsIndexRoute = RfdsIndexRouteImport.update({
@@ -43,39 +49,51 @@ const RfdsIdRoute = RfdsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/guide': typeof GuideRoute
   '/api/health': typeof ApiHealthRoute
+  '/guide/$slug': typeof GuideSlugRoute
   '/rfds/$id': typeof RfdsIdRoute
+  '/guide/': typeof GuideIndexRoute
   '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/guide': typeof GuideRoute
   '/api/health': typeof ApiHealthRoute
+  '/guide/$slug': typeof GuideSlugRoute
   '/rfds/$id': typeof RfdsIdRoute
+  '/guide': typeof GuideIndexRoute
   '/rfds': typeof RfdsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/guide': typeof GuideRoute
   '/api/health': typeof ApiHealthRoute
+  '/guide/$slug': typeof GuideSlugRoute
   '/rfds/$id': typeof RfdsIdRoute
+  '/guide/': typeof GuideIndexRoute
   '/rfds/': typeof RfdsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds/'
+  fullPaths:
+    '/' | '/api/health' | '/guide/$slug' | '/rfds/$id' | '/guide/' | '/rfds/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds'
-  id: '__root__' | '/' | '/guide' | '/api/health' | '/rfds/$id' | '/rfds/'
+  to: '/' | '/api/health' | '/guide/$slug' | '/rfds/$id' | '/guide' | '/rfds'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/health'
+    | '/guide/$slug'
+    | '/rfds/$id'
+    | '/guide/'
+    | '/rfds/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  GuideRoute: typeof GuideRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  GuideSlugRoute: typeof GuideSlugRoute
   RfdsIdRoute: typeof RfdsIdRoute
+  GuideIndexRoute: typeof GuideIndexRoute
   RfdsIndexRoute: typeof RfdsIndexRoute
 }
 
@@ -88,18 +106,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/guide': {
-      id: '/guide'
-      path: '/guide'
-      fullPath: '/guide'
-      preLoaderRoute: typeof GuideRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/': {
+      id: '/guide/'
+      path: '/guide'
+      fullPath: '/guide/'
+      preLoaderRoute: typeof GuideIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/$slug': {
+      id: '/guide/$slug'
+      path: '/guide/$slug'
+      fullPath: '/guide/$slug'
+      preLoaderRoute: typeof GuideSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rfds/': {
@@ -121,9 +146,10 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  GuideRoute: GuideRoute,
   ApiHealthRoute: ApiHealthRoute,
+  GuideSlugRoute: GuideSlugRoute,
   RfdsIdRoute: RfdsIdRoute,
+  GuideIndexRoute: GuideIndexRoute,
   RfdsIndexRoute: RfdsIndexRoute,
 }
 export const routeTree = rootRouteImport
