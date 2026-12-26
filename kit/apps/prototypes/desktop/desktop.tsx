@@ -31,6 +31,7 @@ import { strings as files } from "../files/strings.ts";
 import { strings as messages } from "../messages/strings.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
+import { useIsSettled } from "./useIsSettled.ts";
 import { Frost } from "../frost.ts";
 
 //
@@ -232,10 +233,15 @@ const AreaContent = tiwi.view`
 // 2026-12-26: "In terms of standard animation I was talking about the motion. I do want the blur.").
 const CropPanel = tiwi.view`
   absolute
-  enter-scale
   exit-scale
-  enter-delay-40
   blur-fade
+
+  ${{
+    comes: `
+      enter-scale
+      enter-delay-40
+    `,
+  }}
 `;
 
 // Over the cropped area while the panel is open: a press anywhere on the area closes the panel
@@ -599,10 +605,12 @@ const Status: FC<StatusProps> = props => {
   );
 };
 
-/** The panel beside the cropped area, on the black under the bar. */
+/** The panel beside the cropped area, on the black under the bar. Open as the desktop appears, it is
+ *  there at once, as everything else is; opened later, it comes in. */
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
   const { width, isOpen, screenWidth, screenHeight, panel, onReveal } = crop;
+  const isSettled = useIsSettled();
   useEffect(() => {
     if (isOpen) {
       onReveal?.();
@@ -613,7 +621,7 @@ const CropColumn: FC<CropColumnProps> = props => {
   }
 
   return (
-    <CropPanel role="none" testID={`${testID}-reveal`} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }}>{panel}</CropPanel>
+    <CropPanel role="none" testID={`${testID}-reveal`} $comes={isSettled} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }}>{panel}</CropPanel>
   );
 };
 

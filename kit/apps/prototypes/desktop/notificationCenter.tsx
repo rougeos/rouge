@@ -18,7 +18,7 @@
 // the newest, with a button for the others; its header, which the column's groups do not have,
 // clears the group. Clear All clears everything. Nothing changes on hover except a notice's
 // controls (its close control and its actions) when that is chosen (notificationCard.tsx).
-import { useEffect, useState, type FC, type ReactNode, type RefObject } from "react";
+import { useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
@@ -26,6 +26,7 @@ import { Button, Column, Icon, IconButton, Row, Slider, Switch } from "@rouge-ki
 import { NotificationCard, type NotificationCardControls, type NotificationCardMotion } from "./notificationCard.tsx";
 import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
+import { useIsSettled } from "./useIsSettled.ts";
 
 //
 // Types.
@@ -485,14 +486,6 @@ const EventTitle = tiwi.text`
 //
 // Component.
 //
-
-/** False while what holds it comes in, true after: what is there from the start comes in with the
- *  whole, and only what is added later has an entrance of its own. */
-const useIsSettled = (): boolean => {
-  const [isSettled, setIsSettled] = useState(false);
-  useEffect(() => setIsSettled(true), []);
-  return isSettled;
-};
 
 /** One app's notices in the column: the newest, or all of them, and the button that shows the rest. */
 const ColumnGroup: FC<ColumnGroupProps> = props => {
