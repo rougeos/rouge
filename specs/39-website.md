@@ -34,6 +34,12 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
   - Straightforward native scrolling (no scroll-jacking, no WebGL/3D spectacle, no blocking splash animations).
   - Delightful, purposeful micro-interactions on marketing pages (subtle interactive previews, crisp state switches, live light/dark appearance switching, micro-polish that respects `prefers-reduced-motion`).
   - Keep the **User Guide** (`/guide`) and **RFD archive** (`/rfds`) calm, fast, and distraction-free for reading.
+- **Responsive and great on mobile (decided 2026-12-26):**
+  - The owner, 2026-12-26: "Also of course: fully responsive, great on mobile."
+  - Every page, navigation shell, bento grid, feature breakdown, and guide layout is designed mobile-first and verified at mobile (`390 px`), tablet, and desktop widths in both light and dark modes.
+- **Localized from day one (decided 2026-12-26):**
+  - The owner, 2026-12-26: "Let's plan for localization from day one by the way."
+  - Matches `D95` and `D217`: every user-facing UI/marketing string goes through a clean localization layer from the start (no hardcoded English strings in components, proper pluralization/interpolation, locale-aware URLs and `hreflang`/`lang` attributes on SSR HTML, and localized `<ProductShot />` assets paired with `T1653`). Note: technical RFD records from `decisions/` remain in their canonical authored language with localized UI chrome around them.
 - **User Guide execution — modeled on `olo-desktop.com`:**
   - The owner, 2026-12-26: "One example of a well executed website: https://olo-desktop.com/ I like the user guide execution. But it's a completely different style."
   - Clear, well-structured guide covering the user mental model (three-folder home, immutable updates and rollback, encrypted accounts, one-dialog permissions, snapshots and backup, containers, and agents), styled in our own visual language.

@@ -1,11 +1,11 @@
 ---
 id: T1644
 title: Web: design tokens, light/dark shell and brand config
-status: queued
+status: in-progress
 owner: web shell agent
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T12:58Z
+updated: 2026-12-26T13:02Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ Build the base page shell (header, navigation, appearance switch, footer) and ce
 ## Log
 
 - 2026-12-26T12:58Z assigned: web shell agent
+- 2026-12-26T12:58Z started
+- 2026-12-26T13:02Z owner update (2026-12-26): fully responsive and great on mobile, plus localization from day one; forwarded to web shell agent
