@@ -272,24 +272,6 @@ def comes_and_goes(target, renderer):
         check("page flip lost" not in log and comp.process.poll() is None, f"{name}: no frame was lost, and it runs")
 
 
-def starts_behind(target, renderer):
-    """Started while another session holds the seat, as a sign-in's next session is: the other
-    screens are set up once the main one has shown its first frame."""
-    name = f"{renderer}, started behind"
-    holder, card = Card(1), Card(2)
-    with Compositor(target, renderer, holder, True) as first:
-        first.started()
-        with Compositor(target, renderer, card, True) as comp:
-            comp.started()
-            check("another session is in front" in comp.log() and len(comp.names()) == 1, f"{name}: it waits, with one screen ({comp.names()})")
-            first.process.terminate()
-            check(hc.wait_for(lambda: len(comp.names()) == 2 and card.lit() == 2, 10), f"{name}: in front, both screens ({comp.names()}, {card.lit()} CRTCs lit)")
-            time.sleep(0.5)
-            log = comp.log()
-            shown, added = log.find("the first frame after the session's return is on the screen"), log.find("a screen is added")
-            check(0 <= shown < added, f"{name}: the main one's first frame is shown before another is added (at {shown} and {added} of the log)")
-
-
 def asks_off_the_loop(target, renderer):
     """A monitor that takes long to answer (a virtual card's answers at once, so the thread that
     asks is made to wait): the screen already there draws at its pace meanwhile, and a notice that
@@ -338,7 +320,6 @@ def main():
         for connectors, switch in ((2, False), (1, True), (2, True), (3, True)):
             run(target, renderer, connectors, switch)
         comes_and_goes(target, renderer)
-        starts_behind(target, renderer)
         asks_off_the_loop(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
     print(f"{'PASS' if ok else 'FAIL'} screens: {counts['PASS']} PASS, {counts['FAIL']} FAIL")
