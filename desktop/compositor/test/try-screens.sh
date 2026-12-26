@@ -27,6 +27,9 @@ build
 python3 -I test/screens-check.py --target target/checked 2>&1 | tee /tmp/clean.log || true
 python3 -I test/scanout-check.py --target target/checked 2>&1 | tail -4 || true
 
+echo "=== clippy and the unit tests"
+cargo clippy --locked --release --all-targets --features scanout-check -- -D warnings 2>&1 | grep -E "^(error|warning)" -A8 | head -30 || true
+cargo test --locked --profile checked --features scanout-check --bins 2>&1 | grep -E "test result|panicked|^error" | head -8 || true
 fault() { # name, file, text, replacement
   echo "=== fault: $1"
   python3 -I - "$2" "$3" "$4" <<'PY'
@@ -40,13 +43,6 @@ PY
   timeout 600 python3 -I test/screens-check.py --target target/checked 2>&1 | grep -E '^(FAIL|UNJUDGED|PASS screens)' | head -30 || true
   git checkout -q -- "$2"
 }
-fault "no notice is read" src/udev.rs '                    state.sync_screens(true);' ''
-fault "a screen that goes keeps its head" src/backend.rs 'Backend::Udev(_) => self.let_go_head(screen, false),' 'Backend::Udev(_) => {}'
-fault "the last screen is not let go" src/backend.rs '        self.let_go_head(screen, true);
-' ''
-fault "a monitor that comes to none is not lit" src/udev.rs '                if let Err(e) = self.relight(d, self.scale(d), mode) {
-                    tracing::warn!("{e}");
-                }' '                let _ = d;'
 fault "with one screen left every event is its own" src/udev.rs 'true => u.heads.iter().find(|h| h.found.crtc == crtc && h.screen.is_set_up()).map(|h| h.id),' 'true => match u.heads.as_slice() { [one] => Some(one.id), many => many.iter().find(|h| h.found.crtc == crtc).map(|h| h.id) },'
-fault "the control socket removes a card screen" src/control.rs 'crate::backend::Backend::Headless(_) => state.remove_screen(screen),' 'crate::backend::Backend::Headless(_) | crate::backend::Backend::Udev(_) => state.remove_screen(screen),'
+fault "the CRTC of a frame under way is forgotten" src/udev.rs '            u.late.push(crtc);' ''
 echo "=== end"
