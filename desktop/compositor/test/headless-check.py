@@ -23345,6 +23345,30 @@ def card_times(renderer, target, work):
         check(steps.get("why") is None and all(read.get(k, 0) >= 11 for k in want) and read.get("one") == 0 and steps["cpu"] and steps["whole"],
               f"{renderer}: every step has a reading: {read}, why {steps.get('why')}, disjoint {steps.get('disjoint')}, skipped {steps.get('skipped')}")
         px = steps.get("px") or {}
+        # Passes traced by their parts, with no query; then a blur's calls with no blur.
+        def traced(calls):
+            ask(ctl, {"cmd": "card_times", "mode": "off", "slow": True, "calls": calls})
+            bench(12)
+            got = times()
+            ask(ctl, {"cmd": "card_times", "mode": "off"})
+            t = got.get("traces") or {}
+            part = {n: (w or {}).get("median", 0) for n, w in zip(t.get("parts", []), t.get("part_wall", []))}
+            return t, part
+
+        def shown_as(t, part):
+            return f"{t.get('passes')} passes, {t.get('over')} slow, parts {part}"
+
+        t, part = traced(False)
+        first = (t.get("slow") or [{}])[0]
+        check(t.get("passes", 0) >= 12 and part.get("behind", 0) > 0 and part.get("filter", 0) > 0 and part.get("output", 0) > 0 and len(first.get("wall", [])) == 6 and len(first.get("cores", [])) == 2,
+              f"{renderer}: each pass is traced by its parts, and a slow one kept: {shown_as(t, part)}; {first}")
+        ask(ctl, {"cmd": "set_material", "on": False})
+        t, part = traced(False)
+        check(t.get("passes", 0) >= 12 and part.get("filter") == 0, f"{renderer}: with no material drawn no filter runs: {shown_as(t, part)}")
+        t, part = traced(True)
+        check(t.get("passes", 0) >= 12 and part.get("filter", 0) > 0 and part.get("behind", 0) > 0,
+              f"{renderer}: and with a blur's calls asked for, each pass makes them: {shown_as(t, part)}")
+        ask(ctl, {"cmd": "set_material", "on": True})
         taps = {"halve": 5, "double": 8, "last": 8}
         check(px.get("last", {}).get("written") == 400 * 300 and all(px.get(k, {}).get("read") == n * px[k]["written"] for k, n in taps.items()),
               f"{renderer}: the pixels each step wrote and read: {px}")

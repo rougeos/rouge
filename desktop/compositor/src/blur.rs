@@ -111,7 +111,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use crate::card_times::{self, Step as CardStep};
+use crate::card_times::{self, Part, Step as CardStep};
 use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, REST, Stirred, Told, admit, decide, drawing};
@@ -894,6 +894,8 @@ pub const FREEZE_OVER_MS: f64 = 4.0;
 
 /// How many of a window's last blurs `FREEZE_OVER_MS` is judged on.
 const TIMES: usize = 5;
+/// The side of the picture `calls_only` blurs.
+const CALLS_PX: i32 = 64;
 /// The elements behind a material recorded one by one; the rest by a fingerprint, where any
 /// change is a change.
 const BEHIND_MAX: usize = 256;
@@ -2328,6 +2330,13 @@ fn blur_gles(
 ) -> Result<(GlesTexture, Rect), String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
+    let times = card_times::of(r);
+    let mark = |part| {
+        if let Some(t) = &times {
+            t.mark(part);
+        }
+    };
+    mark(Part::Other);
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
@@ -2337,8 +2346,12 @@ fn blur_gles(
         for k in 0..=n {
             v.push(Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(halved(size, k))).map_err(|e| format!("{e:?}"))?);
         }
+        if let Some(t) = &times {
+            t.textures(v.len());
+        }
         *chain = Some((size, v));
     }
+    mark(Part::Pictures);
     let levels = &mut chain.as_mut().ok_or("no chain")?.1;
     // The picture: of the box, drawn by a last step, or the first level's texels under it.
     let is_last_drawn = job.is_last_drawn;
@@ -2349,7 +2362,6 @@ fn blur_gles(
         let covers = Rectangle::new(region.loc + Point::from((2 * under.loc.x, 2 * under.loc.y)), (2 * under.size.w, 2 * under.size.h).into());
         (under.size, covers)
     };
-    let times = card_times::of(r);
     if let Some(t) = &times {
         for (step, written, read) in cost(size, picture, n as usize, is_last_drawn) {
             t.pixels(step, written, read);
@@ -2361,12 +2373,19 @@ fn blur_gles(
         t.end_on(r, CardStep::Behind);
     }
     drawn?;
+    mark(Part::Behind);
     // One frame of the library's.
     *pieces += 1;
     let out = match old.and_then(|mut t| (t.size() == buffer(picture) && t.is_unique_reference()).then_some(t)) {
         Some(t) => t,
-        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?,
+        None => {
+            if let Some(t) = &times {
+                t.textures(1);
+            }
+            Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(picture)).map_err(|e| format!("{e:?}"))?
+        }
     };
+    mark(Part::Pictures);
     // A texel is two of the level before it, exactly: a side that is odd reads past its end, where
     // the texture gives its last pixel again. So the halvings lie on the grid of the region.
     let part = |dst: &GlesTexture, k: f64| Rectangle::<f64, BufferCoords>::from_size((dst.size().w as f64 * k, dst.size().h as f64 * k).into());
@@ -2399,7 +2418,24 @@ fn blur_gles(
         .collect();
     filter(r, &draws, job.fail)?;
     drop(draws);
+    mark(Part::Filter);
     Ok((out, covers))
+}
+
+/// What one blur asks of the driver, on a picture of next to nothing over nothing
+/// (card_times.rs, `calls`): its textures kept, its framebuffers, its steps and their
+/// programs, so that many calls and many pixels come apart.
+pub(crate) fn calls_only(r: &mut GlesRenderer, scale: f64, load: &mut card_times::Load) -> Result<(), String> {
+    if !programs(r) {
+        return Err("no programs".into());
+    }
+    let at = Rectangle::from_size((CALLS_PX, CALLS_PX).into());
+    let parts = [PxPart::new(at, [0.0; 4])];
+    let (seen, inside) = ([at], [at]);
+    let job = Job { region: at, at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale, fail: false, is_last_drawn: false };
+    let (picture, _) = blur_gles(r, &[], &job, &mut load.chain, load.picture.take(), &mut 0)?;
+    load.picture = Some(picture);
+    Ok(())
 }
 
 /// The blur of what is behind within the job's region, made on the CPU

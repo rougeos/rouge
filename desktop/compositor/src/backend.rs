@@ -229,10 +229,10 @@ impl Backend {
 
     /// The control command `card_times` (card_times.rs): what is measured from now on, if
     /// said, and what was read so far.
-    pub fn card_times(&mut self, mode: Option<card_times::Mode>) -> serde_json::Value {
+    pub fn card_times(&mut self, set: Option<(card_times::Mode, bool, Option<f64>)>) -> serde_json::Value {
         let Some(r) = self.gles() else { return serde_json::json!({"why": "pixman draws on the processor"}) };
-        if let Some(mode) = mode {
-            card_times::set(r, mode);
+        if let Some((mode, slow, calls)) = set {
+            card_times::set(r, mode, slow, calls);
         }
         match card_times::of(r) {
             Some(t) => t.report(r),

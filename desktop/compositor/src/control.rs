@@ -50,7 +50,9 @@
 //!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
 //!                       step (card_times.rs); "one": one query round the whole
-//!                       pass; "off" as at the start; no mode: the readings
+//!                       pass; "off" as at the start; no mode: the readings.
+//!                       "slow": true traces each pass and keeps the slow ones;
+//!                       "calls": true makes a blur's calls with next to no pixels
 //!   {"cmd":"leaving"}   the popups that have gone and are still seen
 //!                       (leaving.rs), and what their pictures cost
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
@@ -389,7 +391,10 @@ enum Request {
     /// said, "off" (the start), "steps" or "one" (one query round the whole
     /// pass), forgets every reading; the answer's `times` are those read so
     /// far, in ms, or `why` there are none.
-    CardTimes { mode: Option<crate::card_times::Mode> },
+    /// `slow`: every pass traced by its parts, the slow ones kept one by one (`traces`), in any
+    /// mode. `calls`: each pass makes what one blur asks of the driver, on a picture of next to
+    /// nothing. Either, said, forgets every reading too.
+    CardTimes { mode: Option<crate::card_times::Mode>, slow: Option<bool>, calls: Option<bool> },
 }
 
 struct Conn {
@@ -1391,7 +1396,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::CardTimes { mode } => json!({"ok": true, "times": state.backend.card_times(mode)}),
+        Request::CardTimes { mode, slow, calls } => {
+            let is_set = mode.is_some() || slow.is_some() || calls.is_some();
+            let scale = state.output.current_scale().fractional_scale();
+            let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
+            json!({"ok": true, "times": state.backend.card_times(set)})
+        }
         Request::Bench { frames, reblur, watched } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
