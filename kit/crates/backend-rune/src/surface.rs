@@ -135,6 +135,10 @@ pub fn get(name: &str) -> Arc<RuneSurface> {
 /// on it): the producer reused a buffer we had not released, so zero-copy could tear.
 pub static REUSED_IN_USE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Dmabufs met for the first time, each of which the renderer imports: on a producer with a steady
+/// pool this stops growing once the pool has gone round (Linux).
+pub static DMABUF_IMPORTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn remove(name: &str) {
     registry().lock().unwrap().remove(name);
 }
@@ -488,9 +492,10 @@ mod linux {
     use std::os::fd::{BorrowedFd, OwnedFd};
     use std::os::unix::fs::MetadataExt;
 
-    /// How many of a producer's buffers we keep imported for one layer. A browser engine draws
-    /// into a small pool in turn; this is above its size, and bounds what we keep alive.
-    const KEPT: usize = 8;
+    /// How many of a producer's buffers we know again for one layer. It has to be at least the
+    /// producer's pool: with fewer, a pool taken in turn is never found. Chromium's capturer has
+    /// 11 (`kDesignLimitMaxFrames` and one, `frame_sink_video_capturer_impl.h`).
+    const KEPT: usize = 16;
 
     /// What tells one buffer from another: the file behind each plane (the descriptors are new at
     /// every frame, the files are not) and its layout.
@@ -529,6 +534,7 @@ mod linux {
             }
             let planes = fds.into_iter().zip(planes).map(|(fd, p)| DmabufPlane { fd, offset: p.offset, stride: p.stride, modifier }).collect();
             let buffer = Arc::new(DmabufBuffer::from_planes(planes, size, fourcc)?);
+            DMABUF_IMPORTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if self.0.len() == KEPT {
                 self.0.remove(0);
             }
@@ -579,6 +585,12 @@ mod linux {
             let first = get(&a, [64, 64]);
             assert!(Arc::ptr_eq(&first, &get(&a, [64, 64])), "the same file under a new descriptor");
             assert!(!Arc::ptr_eq(&first, &get(&b, [64, 64])), "another file");
+            // Chromium's pool, taken in turn: the second round makes nothing new.
+            let pool: Vec<File> = (0..11).map(|_| memory(64 * 64 * 4)).collect();
+            let round: Vec<_> = pool.iter().map(|f| get(f, [64, 64])).collect();
+            for (f, before) in pool.iter().zip(&round) {
+                assert!(Arc::ptr_eq(before, &get(f, [64, 64])), "a buffer of the pool, a round later");
+            }
             get(&a, [64, 32]);
             assert_eq!(imports.0.len(), 1, "another size drops the buffers of the old one");
         }

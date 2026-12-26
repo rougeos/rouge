@@ -502,6 +502,8 @@ fn reading(p: &mut Probe) {
             l.kinds.clear();
             l.buffers.clear();
         }
+        let imports = || kit_backend_rune::surface::DMABUF_IMPORTS.load(std::sync::atomic::Ordering::Relaxed);
+        let before = imports();
         let cpu0 = sys::cpu_tree();
         std::thread::sleep(Duration::from_secs(secs));
         let cpu1 = sys::cpu_tree();
@@ -510,6 +512,7 @@ fn reading(p: &mut Probe) {
             let l = p.log(v).0.lock().unwrap();
             let frames: u32 = l.kinds.values().sum();
             println!("moving page: {:.1} frames a second from the engine", f64::from(frames) / secs as f64);
+            println!("  dmabufs new to us: {} in all, {} of them while these {frames} frames came", imports(), imports() - before);
             for (kind, n) in &l.kinds {
                 println!("  {n} x {kind}");
             }

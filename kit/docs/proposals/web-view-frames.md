@@ -8,13 +8,13 @@ runners, with frames from the processor. **No graphics card has run any of it.**
 ## The answer in ten lines
 
 1. The first proof draws pages on Linux, both processor types, under our compositor (M).
-2. It had a fault on every platform we build: nothing woke the window for a new frame. Repaired (M).
+2. It had a fault in code all platforms share (R): nothing woke the window for a new frame. Seen on Linux, repaired (M).
 3. The card's way is wired: the engine's dmabuf goes to our renderer, sampled where it is when it can be. Compiled, not run (R).
 4. The ready-made framework takes the buffer back before we have read it: tearing is possible (R).
 5. It cannot be told when our screen shows a picture. It draws on its own timer (R).
 6. So 120 pictures a second in step needs our own embedding: hold the buffer until released, and pass our frame times in (I).
 7. A film cannot reach a screen plane today at any of the three places. It is one more draw each in the engine, the app and the desktop (R, I).
-8. A page costs 13 to 36 MiB more for a small one and about 110 to 125 MiB for a heavy one, in software (M).
+8. On top of the engine's own share (the engine page's number), each further page adds 13 to 36 MiB small, 110 to 125 heavy (M, software).
 9. The engine's library is 270 MB stripped; the arm64 one is aligned for 16 KiB pages (M).
 10. A reading pack for the two real machines is built; what it finds decides the rest.
 
@@ -64,6 +64,7 @@ One frame, from the engine to the screen. Steps 1 to 3 are the engine's, 4 to 7 
 | How long the planes are the engine's promise | **the callback only**; "cannot be accessed outside of this callback" | `cef_render_handler.h`, 158.0.7 |
 | How long we use them | 6a: until the next frame replaces it. 6b: until the copy at our next draw | `rune-media-surface/src/native_surface/linux.rs` at our pin |
 | Sync file | none given, none needed for the engine's writes (step 3). The renderer would take one | T1659; `Dmabuf::acquire_fence` |
+| Imports | once a buffer: we know 16 again (pool: 11). **The renderer keeps 512 MiB of imports**, 8 buffers at 5120x2880: there, a pool of 11 taken in turn is imported again at every frame (I, from the limit) | `surface.rs`; `OPENED_BYTES`, `linux/importer.rs` |
 | Ownership of the image | barriers from and to the "foreign" queue family around each use | same, `linux/importer.rs` |
 | Queue | the renderer's one graphics queue | same |
 | Which card | the engine must draw on the same card as our window | (I) |
@@ -122,9 +123,16 @@ three times: into the page's picture, into our window, into the screen's picture
 
 | Place | What stands in the way | What it would take |
 | --- | --- | --- |
-| Engine | off screen, the film is composed into the page's one picture; the ready-made framework hands out nothing else (R) | our own embedding hands the film out as its own surface with its own place (I: T1659 to name the path) |
+| Engine | off screen, the film is composed into the page's one picture; the ready-made framework hands out nothing else (R) | our own embedding, with its later output without a copy, hands the film out beside the page (below) |
 | Renderer | the web view is one texture. It can host a child surface (`attach_subsurface`), but its video path samples into the window (R) | the film's dmabuf on a subsurface, below the window with a hole in it where our controls must lie over the film (I) |
 | Compositor | no surface is marked for a plane, so none is tried; only a full-screen app's picture, behind a switch that is off (R, `desktop/compositor/docs/proposals/frame-cost.md`) | mark it, ask for a format the plane takes, and compose when the card says no |
+
+**The engine's path** (T1659, read in Chromium's main on 2026-12-26, not tried). The captured picture is
+always one composed picture, so this comes only with an output of our own in the engine's compositor (an
+`OutputPresenter` under `SkiaOutputDeviceBufferQueue`), which is given each plane through
+`ScheduleOverlayPlane`; `OverlayStrategyUnderlay` leaves a hole in the page where an opaque film lies.
+Off screen the engine makes no overlay processor, so that needs a patch of ours, and the engine must be told
+which buffers our side takes.
 
 A rounded window, a film faded or turned, or something translucent over it: composed as ever. So it is a
 saving in the common case (a film over the whole screen first), never a rule for the developer.
@@ -132,6 +140,9 @@ saving in the common case (a film over the whole screen first), never a rule for
 **Video decoding on the card inside the engine is a separate question** and is not looked at here.
 
 ## 5. Memory
+
+**Not to be added to the engine page's figure for an app with an open page.** That figure is the engine's own
+share, paid once. The totals below contain it already, and our probe; only "each further page" comes on top.
 
 Every process, proportional set size, all pages shown at 640x480 in one window, software drawing (M, runs
 above). A card changes these: pictures move to its memory.
@@ -172,12 +183,11 @@ a run shows), and libraries the system lacks. Those it can, it takes from the pa
 - 120 pictures a second from the engine.
 - What Chromium's pool and waiting do, taken from T1659's reading, not from mine.
 
-## For the owner
+## What follows for the plan
 
-1. **Is the ready-made framework's frame good enough for the first web view in apps (sign-in, documentation)?**
-   It may tear rarely and runs on its own timer. *Recommendation: no for shipping, yes for building the
-   component on.* The two repairs (hold the buffer, our frame times) are what our own embedding does anyway, so
-   they are not worth doing twice. Cost: nothing ships a web view until the embedding draws.
-2. **A film on a plane of its own: now or later?** *Recommendation: later, after the desktop can put a
-   full-screen app's picture on the screen's plane.* Cost: until then a film in a page costs the card three
-   draws a picture, and battery on a laptop.
+Decided by the framework's coordinator, 2026-12-26.
+
+- **The ready-made framework carries the building of the component.** Nothing ships a web view until our own
+  embedding holds the buffer until we release it and takes our frame times. The two repairs are not made twice.
+- **A film on a plane of its own comes later**, after the desktop can put a full-screen app's picture on the
+  screen's plane. Until then a film in a page costs the card three draws a picture, and battery on a laptop.

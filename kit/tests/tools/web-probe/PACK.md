@@ -17,9 +17,13 @@ It counts, at 2560x1600 and 5120x2880, with the engine asked for 60 and for 120 
 - whether the engine can run at all: the memory page against the library's alignment, and
   libraries that are missing;
 - which of the engine's settings hands frames over on the card (dmabuf), and in which format;
-- the frames a second that came, the buffers the engine reuses and how soon;
+- the frames a second that came, the buffers the engine reuses and how soon, and how many were new to us
+  (after the first moments that number must stand still);
 - the time from the engine's frame to our submit and to the card being done with it;
 - the processor's time and the memory, and the time from a wheel notch to the next frame.
+
+**What it writes stays private.** No name, id or figure of a real machine goes into a file of the
+repository, a log or a hosted job.
 
 The engine's binaries are the Chromium Embedded Framework's official minimal build, stripped, under
 the BSD license (`cef/LICENSE.txt`).
