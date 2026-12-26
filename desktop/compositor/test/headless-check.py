@@ -23043,11 +23043,11 @@ def edge(renderer, target, work):
                 f"{name}: never the other way, and at its place {at[-1] if at else 0:.2f} s after it set off (at most {1.75 * whole + 0.05:.2f})")
 
         # Turned round on its way.
-        whole_picture = []
+        kept = []
 
         def turn():
             d.say({"area": "back"})
-            whole_picture.append(d.picture())
+            kept.append(d.do("picture")["png"])  # (Read later: that takes longer than a frame.)
         got = d.follow(d.say_in, turn, 100)
         seen = list(got.values())
         times = [t - seen[0][0] + 0.05 for t, _ in seen]
@@ -23062,7 +23062,7 @@ def edge(renderer, target, work):
         stopped = compared(seen, turned(k, False))
         say(offs[k] <= 1.5 and stopped > 8 and seen[-1][1] == 0 and list(got) == list(range(min(got), max(got) + 1)),
             f"turned round in the middle it goes on from its place and its speed: {[p for _, p in seen]}, at most {offs[k]} off (stopped dead first: {stopped:.0f})")
-        rows = whole_picture[0]
+        rows = [bytes(r) for r in png_rgba(kept[0])[2]]
         at = d.edge_in(rows[d.ROW])
         torn = [y for y in range(d.BAR + 20, SIZE[1] - 20) if at is None or rows[y] != d.away[y][:4 * (SIZE[0] - at)] + d.inn[y][4 * (SIZE[0] - at):]]
         say(at and 60 < at < d.END and not torn, f"on its way every row is the desktop up to the edge and what lies beside it from there: {at} in, rows {torn[:5]} are not")
@@ -23075,7 +23075,10 @@ def edge(renderer, target, work):
         makes = lambda: ask(d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["made"]
         made, tall = makes(), SIZE[1] - d.BAR
         for name, act, at in (("in", d.say_in, d.END), ("back", lambda: d.say({"area": "back"}), 0)):
+            # (The first frame counted is the one after the first that is drawn.)
             d.do("frame_cost", mode="pixels", age=1)
+            d.do("test_motion", x=d.at["desktop"][0] + bool(at), y=d.at["desktop"][1])
+            d.rests()
             n = d.drawn()[0]
             act()
             there = d.is_at(at)
@@ -23086,7 +23089,7 @@ def edge(renderer, target, work):
             strip, changed = d.END * tall, p["sum"]["changed"]
             say(there and n >= 20, f"{name}: it moves with the screen's own refreshes: {n} frames at 60 a second")
             say(p["frames"] == n and strip <= changed <= strip + n * 4 * side * side,
-                f"{name}: each frame draws what lies between the old edge and the new, and the corners, once: {changed} pixels in {n} frames, the strip is {strip}, a corner {side * side}")
+                f"{name}: each frame draws what lies between the old edge and the new, and the corners, once: {changed} pixels in {p['frames']} frames of {n}, the strip is {strip}, a corner {side * side}")
         say(makes() == made, f"the corners' pictures are kept meanwhile: made {made} times, then {makes()}")
         say(d.window("configures") == configures, f"and no window is told anything: {configures}, then {d.window('configures')}")
 
@@ -23098,15 +23101,15 @@ def edge(renderer, target, work):
             got = d.pressed(where)
             say(got == want and d.told()[-1]["end"] == d.END and d.edge_in(d.row()) == d.END, f"a press on the {where}: {got} events for the window and the desktop's program (want {want}), and the edge stays in")
         for where, want in (("window", (2, 0)), ("desktop", (0, 0)), ("dock", (0, 2))):
-            backs = d.told()[-1]["backs"]
+            backs, configures = d.told()[-1]["backs"], d.window("configures")
             got, gone = d.pressed(where), d.is_at(0)
             say(got == (0, 0) and gone and d.told()[-1] == {"end": 0, "backs": backs + 1, "why": "press"}, f"a press on the {where} gives the edge back and reaches nobody: {got}, {d.told()[-1]}")
-            say(d.typed() == (1, 0), f"and the keyboard is the window's again: {d.window('kfocus')}")
+            typed, now = d.typed(), d.window("configures")
+            say(typed == (1, 0) and now == configures, f"and the keyboard is the window's again, which is told nothing else: a key {typed}, {configures} then {now}")
             got = d.pressed(where)
             say(got == want, f"the next press on the {where} is an ordinary one: {got}")
             d.pressed("window")
             d.into()
-        say(d.window("configures") == configures, f"no window was told anything by all this: {configures}, then {d.window('configures')}")
 
         # Menus.
         d.point("column")
@@ -23124,9 +23127,8 @@ def edge(renderer, target, work):
         d.desk("popup-destroy")
         say(told.startswith("ok done 0") and on == "kfocus popup" and d.typed() == (0, 1) and d.told()[-1]["end"] == d.END, f"a menu of the bar's opens and has the keyboard, and then the column has it: {told}, {on}")
         d.back()
-        told = d.desk(f"popup-of {d.COLUMN} -80 120 60 ff0000")
-        d.desk("popup-destroy")
-        say(told == "ok done 1", f"one the column opens while the edge is away is over at once: {told}")
+        told = d.desk(f"popup-ask {d.COLUMN}")
+        say(told == "done 1 configured false", f"one the column opens while the edge is away is over at once: {told}")
         d.pressed("window")
         d.window("popup 60 60 ff00ff grab last")
         on = d.window("kfocus")
