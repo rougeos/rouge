@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:41Z
+updated: 2026-12-26T23:46Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -161,3 +161,6 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - The two staged records together occupied 8,192 bytes locally. The installed system still needs a restart and cleanup check. No account information entered these records.
 - 2026-12-26T23:41Z Kit reports changes in progress on T1817. Confirming or signing in can report a slow reply after 60 seconds. An undone attempt clears the fields. Recheck Back during account creation and the example’s form refusals with the next Kit revision.
   - T1848 is measuring the whole database directory against the OS allowance. No format has been chosen.
+- 2026-12-26T23:45Z T1848 measured a small setup draft in the framework database. With a commit for each edit, the files exceeded 1 MiB at edit 251 even though closing left just 8 KiB. Check the whole directory while setup is open. The real write frequency and the storage format are still open.
+- 2026-12-26T23:46Z Agreed with Kit to launch the setup bundle through the image’s kit-react at the OS program entry. The package needs no additional Node. The separate processes in T1845 were a test harness only.
+  - Kit a776f1dbd changes the behavior while the account state is unavailable. After 30 seconds without an answer, wait for an explicit retry. Never start an account from an unknown state.
