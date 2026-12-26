@@ -400,7 +400,8 @@ pub struct Udev {
     /// CRTCs whose screen went with a frame in flight: the word of its
     /// completion names the CRTC alone, and would be taken for a new
     /// screen's, so none is given one until it has come or been given up.
-    late: Vec<crtc::Handle>,
+    /// With each, the timer that gives it up.
+    late: Vec<(crtc::Handle, RegistrationToken)>,
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
@@ -438,7 +439,7 @@ impl Udev {
     /// The CRTCs that a screen other than `screen` cannot have.
     fn taken_crtcs(&self, screen: Option<ScreenId>) -> Vec<crtc::Handle> {
         let driven = self.heads.iter().filter(|h| Some(h.id) != screen && h.screen.is_set_up()).map(|h| h.found.crtc);
-        driven.chain(self.late.iter().copied()).collect()
+        driven.chain(self.late.iter().map(|(c, _)| *c)).collect()
     }
 
     /// The layouts the screen's buffers may have, for the format they are made in: taken by the
@@ -1098,8 +1099,9 @@ impl Comp {
     /// a screen.
     pub fn sync_screens(&mut self, probe: bool) {
         let Backend::Udev(u) = &self.backend else { return };
-        // Behind another session the card is not ours: read at the return.
-        if !u.own || !u.active {
+        // Behind another session the card is not ours: read at the return. And
+        // before the main screen's first frame no other is set up (`is_waiting`).
+        if !u.own || !u.active || u.is_waiting {
             return;
         }
         let connected = on_manager!(&u.card, |m| {
@@ -1233,15 +1235,12 @@ impl Comp {
         }
         self.scanout.screen_changed();
         if was_pending {
-            u.late.push(crtc);
             let timer = Timer::from_duration(FLIP_TIMEOUT);
-            if self.handle.insert_source(timer, move |_, _, state| {
+            if let Ok(token) = self.handle.insert_source(timer, move |_, _, state| {
                 state.crtc_free(crtc, false);
                 TimeoutAction::Drop
-            })
-            .is_err()
-            {
-                u.late.retain(|c| *c != crtc);
+            }) {
+                u.late.push((crtc, token));
             }
         }
     }
@@ -1250,11 +1249,11 @@ impl Comp {
     /// can drive another, and a monitor may be waiting for it.
     fn crtc_free(&mut self, crtc: crtc::Handle, is_heard: bool) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        if !u.late.contains(&crtc) {
-            return;
-        }
-        u.late.retain(|c| *c != crtc);
+        let Some(at) = u.late.iter().position(|(c, _)| *c == crtc) else { return };
+        let (_, timer) = u.late.remove(at);
         if is_heard {
+            // (Or it would give up a later frame of the same CRTC.)
+            self.handle.remove(timer);
             tracing::info!("the last frame of a screen that went has ended");
         } else {
             tracing::warn!("the last frame of a screen that went was not heard of: given up");
