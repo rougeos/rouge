@@ -5,8 +5,7 @@ status: in-progress
 owner: t402-secrets
 area: os
 created: 2026-12-25
-updated: 2026-12-26T12:04Z
-blocked: Finished and green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T13:31Z
 parent: T402
 ---
 
@@ -60,3 +59,5 @@ Only the TEST and development images carry it at first, as the other portal serv
 - 2026-12-26T12:04Z The repairs from the first of the two late readings are committed (8860b87a6) and read by the OS coordinator: nothing an app hands over can hold the service up, a damaged secret has its own line in the journal, and a secret is on the disk before any app gets it.
   - An extra trial that was asked for beside them is left out; the repair does not need it.
   - Left: Codex's reading, then a full run and the landing.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z Both readings are done and their points repaired. The full run to land on is 51947220017: nothing red so far. The decision record (D418) is written.

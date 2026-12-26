@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:15Z
+updated: 2026-12-26T13:30Z
 ---
 
 ## Goal
@@ -203,3 +203,8 @@ A firmware update being written always holds a restart, whatever you choose here
   - Waiting for the shared build machine since about 04:14: load 30 to 99 on 9 processors, and the Mac's swap nearly full. Left to run: the whole suite, two broken versions, LV2's script once more. Then the commit.
 - 2026-12-26T13:15Z Unit tests: 25 of 25 pass on a machine that stood still for up to 14 seconds. A version that never writes the last reply fails 15 of them.
   - LV2's script on the final code has not run yet: its container never came up on the overloaded build machine, held a heavy slot for 29 minutes and was stopped. Queued again; it now gives up after five minutes.
+- 2026-12-26T13:22Z Committed on base/leave, not pushed: 38167bea8, both readings' points repaired.
+  - 25 unit tests and the source checks pass, and each of the two new unit checks fails on a version without its repair.
+  - Open on this commit: LV2's script, whole, in a container. It is queued for a heavy slot.
+- 2026-12-26T13:30Z Pushed to base/leave: 38167bea8, read and accepted by the coordinator, and 333e5243a, which asks for LV2 alone. Run 51954580847.
+  - Nothing of this task runs on the build machine any more. After a green LV2 the branch rests until base/joint-1 is on main; then main comes in and the full run goes.

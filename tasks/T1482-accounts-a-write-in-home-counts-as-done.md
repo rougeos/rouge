@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T12:29Z
-blocked: Finished, its full run is green. It lands after the second outside reading, which waits for the owner's answer in T1487.
+updated: 2026-12-26T13:31Z
 parent: T1474
 ---
 
@@ -105,3 +104,5 @@ Measured by Apps in T1471.
   - The image's loop device has an open file description of its own, so a sync of the service cannot take a write error from the folder's flush.
   - The test also writes data that compresses; spec 26 names the two limits of the promise.
   - Comments and one log line where the readings asked.
+- 2026-12-26T13:31Z unblocked
+- 2026-12-26T13:31Z The second outside reading is done. Its points are being repaired by this task's agent. Then the branch base/joint-1 gets its last full run and lands.

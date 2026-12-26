@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:15Z
+updated: 2026-12-26T13:35Z
 ---
 
 ## Goal
@@ -146,3 +146,8 @@ The building starts the same way for both answers.
 - 2026-12-26T13:15Z Run 51943733127: every job that has ended is green, but one still runs: integrity boot.
   - It has stood in "Seal (sign) the images" since 12:56 UTC. The eight other parts of integrity needed 1.3 to 3.1 minutes for that step, and none of its tests has started.
   - Its limit is 90 minutes, so by itself it ends at about 14:24 UTC. Asked the coordinator whether to end it and run that job again.
+- 2026-12-26T13:22Z The coordinator ends the hanging job and runs again what did not pass. The second attempt of 51943733127 is watched, one question every four minutes, with a word at once if the same step hangs again.
+- 2026-12-26T13:35Z The landing run is green: 51943733127 on b9f75a64c, second attempt. 43 jobs passed, 6 skipped, none failed.
+  - CA1, CA2 and CA3 pass, MS1 and MS2 too, G7 and G8 with the twenty-fifth desktop.
+  - Of the 83 integrity results 79 pass; the other 4 are of the kind that only records a number.
+  - The first attempt's one open job hung before its tests, while signing the images. The second needed 3.2 minutes for that step.
