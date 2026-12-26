@@ -52,6 +52,34 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ## The families
 
+### `appearance`
+
+One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
+the accent, contrast, motion). The file, its keys and what each says are in the
+[portal service's README](../../desktop/portal/README.md#where-the-setting-lives). That service reads it
+and tells every app; this family is how it is written (the desktop's program and Settings).
+
+- **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
+  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
+- **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
+  Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+- **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
+  it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
+  `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
+  other family waits.
+- **The file is replaced whole:** a new one, on the disk before it is renamed over the old. Keys that
+  are not known are kept. On a full disk, or past the 16 KB that the portal service reads, the write is
+  `refused` and the old file is as it was.
+- **A file that cannot be taken** (not a JSON object, over 16 KB, a link, a pipe) is put aside by the
+  next write as `appearance.json.broken` (one name, the last one wins), and the new file holds the one
+  key. A link is never followed, and one line in the log says it. A file that cannot be read at all, or
+  a folder in its place, is left, and the write is `unavailable`.
+- The helper makes `~/config/desktop` if `~/config` is there.
+- **An app in a sandbox has no helper.** The Framework that Flatpak apps use leaves `kit-system` out
+  (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
+  source is `noService`. It learns the appearance from the settings portal, as every app does.
+
 ### `storage`
 
 One source, `storage.report`: where the disk's space is, from the file the account service writes
@@ -76,14 +104,16 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
 
 One source, `power.battery`, read from the power service (UPower) on the system bus: its display
 device, which sums up the machine, and the first battery that powers the machine, for what only a
-battery says. The helper subscribes to every signal under the service's objects and to its name's
-changes of owner, and reads the whole state again after each one; so the service going is a
-`noService` line, and its coming back (a restart, a reconnect) is read again.
+battery says. The helper subscribes to its name's changes of owner and to every signal under the
+service's objects from the connection that has the name, and reads the whole state again after each
+one; so the service going is a `noService` line, and its coming back (a restart, a reconnect) is read
+again.
 
 A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
-helper itself, after 1 second and then twice as long each time, to 60. Meanwhile the source is
-`noService` (no bus, or a silent one) or `unknown` (the bus refused the subscription), said once.
-In a sandbox with no system bus that is a try a minute in the end; once subscribed no clock runs.
+helper itself, after 1 second and then twice as long each time, to 60; so is a read with no answer in
+that time. Meanwhile the source is `noService` (no bus, or a silent one) or `unknown` (the bus refused
+the subscription, or the service does not answer), said once. In a sandbox with no system bus that is
+a try a minute in the end; once the state is read no clock runs.
 
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
@@ -578,7 +608,8 @@ share no bus, path or process name with another.
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
   service, a value, a change, what is not known as null, the battery device gone, no battery, a
-  battery the service does not speak of, the service going and coming back, the bus going, no bus
+  battery the service does not speak of, the service going and coming back, signals of others among
+  its own, an answer that does not come in time, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app

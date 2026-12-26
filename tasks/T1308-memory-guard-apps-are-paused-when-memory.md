@@ -2,10 +2,11 @@
 id: T1308
 title: Memory guard: apps are paused when memory runs out, and the person chooses
 status: in-progress
-owner: t1308-guard
+owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-26T17:36Z
+updated: 2026-12-26T19:16Z
+blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).
 parent: T114
 ---
 
@@ -111,3 +112,5 @@ It gives the desktop the list of what is paused, and two orders: end this one, g
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T17:36Z unblocked
 - 2026-12-26T17:36Z On main, and it only watches: pausing stays off until T1622's three points and the desktop's dialog (T1485) are done. MG1 passes in the full run with pausing on in the test.
+- 2026-12-26T19:16Z assigned: os-coordinator
+- 2026-12-26T19:16Z blocked: The first part is on main and only watches. What is left waits for T1622 (three points before pausing may be switched on) and for the desktop's dialog (T1485).

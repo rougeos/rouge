@@ -1,0 +1,47 @@
+---
+id: T1771
+title: Tell Files when a saved window can no longer be restored
+status: in-progress
+owner: t486-app-lifetime
+area: kit
+created: 2026-12-26
+updated: 2026-12-26T20:14Z
+parent: T1678
+---
+
+## Goal
+
+The installed Files database retained 47 windows on a test computer. Explicit close already retires a window. For other cases Files needs to distinguish a placement the desktop can still offer from one it has forgotten.
+
+T1678 gives an example. Accept the offer just before day seven and end the session before Files receives it. On day eight the placement may still belong to a pending offer. An empty launch and the age of the row cannot establish retirement.
+
+## Done when
+
+- [ ] Provide a supported way to check saved placements after T1509, or document an existing equivalent. Distinguish a known retirement from an unanswered or delayed check, including a restore set aside across sessions.
+- [ ] Show how Files should preserve placements that are still loading or held and identify a retired placement that can no longer be delivered. Give Apps an example and the limits of the guarantee.
+
+## Log
+
+- 2026-12-26T20:06Z assigned: t486-app-lifetime
+- 2026-12-26T20:06Z The coordinator's proposal, given to the agent that built the restore, who judges it before any code:
+  - The desktop tells an app of ours every id of its own windows that the record still holds, also those set aside or taken and not finished.
+  - An id gets into the record only when the app opens a window with it. So one that is not in the list, and that is not open or opening in the app just then, can never be asked for again. No days are counted.
+  - A record that is not read yet, or could not be read, is "not known", never an empty list.
+- 2026-12-26T20:13Z started
+- 2026-12-26T20:13Z The plan is with the coordinator, from reading the source; nothing is built or run yet.
+  - The guarantee without days holds with four additions: the list also has what the file on the disk may still say; the app asks about ids it had before the question; what a restore handed over stays held; a session the desktop does not know is "not known".
+  - One case cannot be repaired and goes on the page: a backup of the desktop's record that is older than the app's rows.
+  - Waiting for the coordinator's word on the form of the call, and for the build before it to be on main.
+- 2026-12-26T20:13Z The plan is read and approved. The proposal holds, with four things added:
+  - The answer covers what the desktop remembers and what its file may still say, as a power cut can bring the file's state back.
+  - The app asks with the ids that it had before, and gets back those that can never come again. A mistake then keeps a row.
+  - Ids that a restore is still loading are kept out by the framework.
+  - A session that the desktop does not know is "not known", not empty.
+  - One case cannot be repaired and is said on the page: a backup of the desktop's record that is older than the app's rows.
+- 2026-12-26T20:14Z The coordinator approved the plan (message #11842):
+  - The call is forgottenWindows(ids): which of these can never come back, or undefined for "not known".
+  - A record that was put aside is "not known" for that whole session, and forgotten at the next start. One sentence on the page.
+  - An older backup of the record is said on the page, and nothing is built for it.
+  - The page also says what "forgotten" is not: whether the app itself wants the window again after a quit or a crash.
+  - Most of the work goes into the unit test over made-up orders. One case each is enough for the others.
+  - The branch starts when the coordinator writes that the build before it is on main.

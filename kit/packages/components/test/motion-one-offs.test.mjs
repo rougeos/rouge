@@ -99,6 +99,9 @@ const KEPT = {
   // The notification column's content, behind the column's edge; the motions are the set's. The
   // owner, 2026-12-23: "Let's move the delay to 40ms." (T203)
   "kit/apps/prototypes/desktop/desktop.tsx": ["enter-delay-40"],
+  // The same wait in the product: the Control Center's content, behind the desktop's edge, which
+  // the compositor moves (T1732; design/notifications.md, section 15).
+  "kit/apps/shell-controls/src/controlCenter.tsx": ["enter-delay-40"],
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
   // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob

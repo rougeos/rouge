@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:23Z
-blocked: The private Kit trial is ready for review. Installed verification still needs the T372 design review, T1733 service and T1744 integration, then a check against the desktop receiver while the app stays running.
+updated: 2026-12-26T20:27Z
+blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.
 parent: T498
 ---
 
@@ -49,3 +49,6 @@ Start with a private controller trial against generated replies. Keep the Settin
 - 2026-12-26T18:22Z Kit agreed to reject duplicate known words and duplicate app IDs before landing T1744. Repeat the test on the corrected reader when it is available.
 - 2026-12-26T18:23Z Replayed the controller against Kit’s corrected reader at ddf5db754. Strict types, all 31 controller cases and all 14 Kit answer service tests passed. For the duplicate word fixture the public reader now reports notRead. The Settings controller was unchanged.
   - The Kit interface copy after its source comment matches OS T1733 exactly. This used private sockets and generated answers.
+- 2026-12-26T19:02Z T1733 requires every Settings save to name the revision it displayed. The only save in the private reader supplies that revision. Kit at ddf5db754 requires it in the type and sends it on the wire. Confirmed this to OS and Kit.
+- 2026-12-26T20:26Z Kit T1744 landed in 186cef199. Its answer reader matches the corrected ddf5db754 trial. Settings still needs the installed service, receiver check and the T372 design review.
+- 2026-12-26T20:27Z blocked: Waiting for the Settings design (T372) and the installed OS service (T1733). Verify the Kit reader and notification receiver together while the app stays open.

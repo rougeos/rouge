@@ -1,12 +1,11 @@
 ---
 id: T1652
 title: Store — Follow an app that closes while its page stays open
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:23Z
-blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
+updated: 2026-12-26T18:30Z
 parent: T851
 ---
 
@@ -18,7 +17,7 @@ T1445 showed that an open Store page could still offer to restart an app after i
 
 - [x] Exercise a view that stays open through an exit, another launch, removal and a second update. Check a late list, a missing mark, a failed read, a reconnect and a service without the new fields.
 - [x] Compare marks by value on each Watch and List reply. No network lookups or polling for this refresh. Prevent repeat reads on a missing observation, suppress unconfirmed restart advice and keep old information labelled as stale on failure.
-- [ ] Review the controller in the shared Store session. Verify both Linux architectures with the published service reader before landing.
+- [x] Review the controller in the shared Store session. Verify both Linux architectures with the published service reader before landing.
 
 ## Log
 
@@ -51,3 +50,13 @@ T1445 showed that an open Store page could still offer to restart an app after i
   - Asked Kit once about runner delays. Allow the second set until 18:39 UTC. No repeat run.
 - 2026-12-26T18:15Z Kit confirmed normal timing. The x86_64 jobs started at 18:09 UTC. Expect the last between 18:26 and 18:30 UTC. Running both architectures together would remove the 23 minute delay but use more workers on a failing branch.
 - 2026-12-26T18:23Z Read x86_64 unit job 160738022417 at 6a2afeb7e. All 152 Store cases passed, including the eight T1652 cases. The full window and conformance run still has to finish.
+- 2026-12-26T18:30Z unblocked: Run 51984041238 succeeded on both targets. All 152 Store cases passed on each with no skipped or cancelled cases. Each architecture finished all six window jobs, pictures and conformance. The staged merge still matches the tested Store tree.
+- 2026-12-26T18:30Z checked: Review the controller in the shared Store session. Verify both Linux architectures with the published service reader before landing.
+- 2026-12-26T18:30Z Signed merge 4995895dc is on main. Its Store tree matches 6a2afeb7e and the three reviewed files are its only changes. The branch ran the Linux suites in sequence in about 49 minutes. Installation and live observation remain in T1745.
+- 2026-12-26T18:30Z done
+
+## Result
+
+The detail controller refreshes its local reading when an older build closes. It only offers restart advice when the service agrees about which builds are still open. The completed update retains its original result.
+
+Landed in 4995895dc. All 152 Store cases passed on each Linux target. T1745 covers the installed service.

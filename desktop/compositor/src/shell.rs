@@ -198,6 +198,9 @@ pub struct ShellProc {
     /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
     /// command never has one): launcher.rs, T972.
     pub launcher: Option<String>,
+    /// The namespace of the layer surface of its that lies beside the desktop's
+    /// area (`area` in its piece file, by the same rules): edge.rs, T1731.
+    pub area: Option<String>,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -211,7 +214,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { launcher: d.launcher, apps: d.apps, restores: d.restores, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { launcher: d.launcher, area: d.area, apps: d.apps, restores: d.restores, may_lock: d.may_lock, shows: d.shows, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -248,6 +251,7 @@ impl ShellProc {
             ends: 0,
             stopped: false,
             launcher: None,
+            area: None,
             drew: None,
         }
     }
@@ -279,7 +283,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let feed = match state.shell[i].feed {
         true => {
             let p = &state.shell[i];
-            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some())?;
+            let (ours, theirs) = crate::feed::pair(p.awake || p.apps || p.restores || p.may_lock || p.launcher.is_some() || p.area.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -509,6 +513,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     p.stderr = None;
     p.drew = None;
     state.launcher_died(i);
+    state.edge_died(i);
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
@@ -636,7 +641,6 @@ pub const READY_BOUND: Duration = Duration::from_secs(2);
 /// session's first windows) are placed with the shell's exclusive zones
 /// already counted.
 pub struct ReadyWait {
-    notify: String,
     status: String,
     /// By shell process: still waited for.
     waiting: Vec<bool>,
@@ -647,10 +651,10 @@ pub struct ReadyWait {
 /// layer surface's first state committed, or the painter's global bound),
 /// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
 /// first. Called before the shell's processes are started.
-pub fn wait_ready(state: &mut Comp, notify: String, status: String, start: Instant) {
+pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let waiting: Vec<bool> = state.shell.iter().map(|p| p.shows).collect();
     let none = !waiting.contains(&true);
-    state.ready_wait = Some(ReadyWait { notify, status, waiting, timer: None });
+    state.ready_wait = Some(ReadyWait { status, waiting, timer: None });
     if none {
         return send_ready(state, "no shell process to wait for");
     }
@@ -747,22 +751,17 @@ fn send_ready(state: &mut Comp, why: &str) {
     if let Some(t) = w.timer {
         state.handle.remove(t);
     }
-    match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
-        Ok(()) => {
-            let u = state.usable_rect(state.main_screen());
-            tracing::info!(
-                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
-                state.ms_since_start(),
-                u.loc.x,
-                u.loc.y,
-                u.size.w,
-                u.size.h
-            );
-        }
-        Err(e) => {
-            state.failure = Some(format!("sd_notify: {e}"));
-            state.loop_signal.stop();
-        }
+    // (Not taken yet, it is told again; one that cannot be told at all ends us: session.rs.)
+    if state.unit_says(&[("READY", "1"), ("STATUS", &w.status)]) {
+        let u = state.usable_rect(state.main_screen());
+        tracing::info!(
+            "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+            state.ms_since_start(),
+            u.loc.x,
+            u.loc.y,
+            u.size.w,
+            u.size.h
+        );
     }
 }
 

@@ -1,12 +1,11 @@
 ---
 id: T1307
 title: Accounts: waits after wrong passwords
-status: in-progress
+status: done
 owner: t1317-leader
 area: os
 created: 2026-12-24
-updated: 2026-12-26T16:45Z
-blocked: The follow-ups are committed; waiting for the OS coordinator to read them.
+updated: 2026-12-26T20:38Z
 parent: T1276
 ---
 
@@ -23,9 +22,9 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
 ## Done when
 
 - [x] The owner has chosen the numbers
-- [ ] Too early is refused without a check, also after a restart and after a power cut right behind a wrong try
-- [ ] A right password or recovery key sets the count back; only the compositor and the sign-in screen can add to it, so nobody shuts a person out from elsewhere
-- [ ] Both outside harnesses have read it
+- [x] Too early is refused without a check, also after a restart and after a power cut right behind a wrong try
+- [x] A right password or recovery key sets the count back; only the compositor and the sign-in screen can add to it, so nobody shuts a person out from elsewhere
+- [x] Both outside harnesses have read it
 
 ## Log
 
@@ -56,3 +55,15 @@ The recovery key is looked at while a wait runs, too: whoever holds it does not 
   - The whole cargo test passes (root-only tests stay ignored); the lock screen's checks, WT1 to WT3 and the sign-in screen's phases pass in a local VM, one flood check only when the Mac is less loaded.
 - 2026-12-26T16:44Z blocked: The follow-ups are committed; waiting for the OS coordinator to read them.
 - 2026-12-26T16:45Z Both commits (cd349bc5d, 962cad65b) are read and accepted by the OS coordinator. Next: the third joint branch, with its checks run in an image for the first time.
+- 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
+- 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: Too early is refused without a check, also after a restart and after a power cut right behind a wrong try
+- 2026-12-26T20:38Z checked: A right password or recovery key sets the count back; only the compositor and the sign-in screen can add to it, so nobody shuts a person out from elsewhere
+- 2026-12-26T20:38Z checked: Both outside harnesses have read it
+- 2026-12-26T20:38Z done
+
+## Result
+
+On main with the second joint branch. Its full run: 316 results, and the four that were red (our own checks of the new desktop) are green since.
+
+Three free tries, then 1, 5 and 15 minutes, 1, 3 and 8 hours. One count for each account, also after a restart and a power cut.
