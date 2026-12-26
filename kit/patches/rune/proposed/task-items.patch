@@ -316,7 +316,7 @@ index aa95fcf6..5d9e93c1 100644
                                  let mut label_buf = [0u8; 12];
                                  let label = helpers::fmt_u32_label(&mut label_buf, num, true);
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
-index f18b6dbe..b5771e5f 100644
+index f18b6dbe..d10353ba 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
 @@ -34,6 +34,17 @@ use super::{
@@ -328,9 +328,9 @@ index f18b6dbe..b5771e5f 100644
 +const TASK_CHECK: [[f32; 2]; 3] = [[0.214, 0.5], [0.393, 0.679], [0.786, 0.286]];
 +const TASK_CHECK_WIDTH: f32 = 0.107;
 +
-+/// [`Block::task_box`] on whole pixels, but in a text that is changing its scale (`tk`).
++/// [`crate::edit::Block::task_box`] on whole pixels, but in a text that is changing its scale (`tk`).
 +#[doc(hidden)] pub fn task_box(x: f32, baseline: f32, size: f32, s: f32, tk: f32) -> [f32; 3] {
-+    let at = Block::task_box(x, baseline, size, s * tk);
++    let at = crate::edit::Block::task_box(x, baseline, size, s * tk);
 +    if tk == 1.0 { at.map(f32::round) } else { at }
 +}
 +

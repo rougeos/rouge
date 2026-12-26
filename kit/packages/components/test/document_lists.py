@@ -11,7 +11,8 @@ read after each: the string with the lists' marks.
 - a task's box is turned by a press, and the caret stays;
 - the button's edit: the selected lines, again to take it back, and from the title a line under it;
 - a list copied, cut and pasted is the same list, and the caret is told in the string's units;
-- the first line is as tall empty as with words.
+- the first line is as tall empty as with words;
+- a task is a checkbox for an assistive client, with its line as its name, which can press it.
 
 Linux, in the shard's session:
 
@@ -25,6 +26,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, click, failures, key, node, out, typed, wait_for  # noqa: E402
 from kitapp import App, pointer  # noqa: E402
+import atspi  # noqa: E402
+
+# AT-SPI's role of a check box, and its state of one that is checked.
+CHECK_BOX, CHECKED = "7", 4
 
 BUNDLE = os.path.join(HERE, "app", "dist", "documentLists.mjs")
 
@@ -162,6 +167,21 @@ def main():
         start(a, "empty")
         alone = caret(a)[1]
         check("document-lists.an-empty-document-has-the-titles-caret", abs(alone[3] - with_words[3]) <= 0.6, {"with words": with_words, "empty": alone})
+
+        start(a, "nested")
+        reader = atspi.Client(a.p.pid)
+        field = reader.find("Note")
+        boxes = lambda: [(n["name"], CHECKED in n["states"]) for n in reader.walk() if n["role"] == CHECK_BOX]
+        wait_for(lambda: boxes() == [("deep", False)])
+        check("document-lists.a-task-is-a-checkbox", boxes() == [("deep", False)], {"check boxes": boxes(), "tree": reader.tree(details=True)})
+        text = reader.details(field) if field else ""
+        check("document-lists.a-reader-has-the-whole-text", "Title\\none\\ndeep\\ntwo" in text.replace("\\\\", "\\"), text)
+        box = reader.find("deep", CHECK_BOX)
+        if box:
+            reader.call(box["path"], "org.a11y.atspi.Action.DoAction", "0")
+        says(a, "a-reader-presses-it", "1. one\n  - [x] deep\n2. two\n\nend")
+        wait_for(lambda: boxes() == [("deep", True)])
+        check("document-lists.a-reader-is-told", boxes() == [("deep", True)], boxes())
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
