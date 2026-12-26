@@ -24,6 +24,11 @@
 // it does not get it, since Space would press what nobody sees. The scrolling part has it: Space and
 // the paging keys scroll, and Tab goes to the control and brings it into view.
 //
+// A dialog may offer a second choice beside its default (T1664): at the left end of the row,
+// Cancel and the default together at the right. In a row too narrow for that the second choice has
+// a line of its own above them; the layout decides it in the first frame. The focus at the opening
+// stays where it is without it, so that Space does not take the second choice unasked.
+//
 // The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
 // dialog that scrolls, and to none behind it.
@@ -54,7 +59,7 @@ const ROUNDING = 1;
 // Props.
 //
 
-export interface DialogProps {
+interface DialogBaseProps {
   /** A short, fixed phrase, one line: no file name, count or person in it (see above). */
   readonly title: Text;
   /** Where the variable part goes: what is acted on, and what follows. */
@@ -73,6 +78,23 @@ export interface DialogProps {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
+
+// A second choice has its label and its handler, or the dialog has none.
+type DialogAlternateProps =
+  | {
+    /** A second choice beside the default, at the left end of the buttons. It has no key of its
+     *  own, and is never the default. */
+    readonly alternateLabel: Text;
+    readonly isAlternateDisabled?: boolean;
+    readonly onAlternate: () => void;
+  }
+  | {
+    readonly alternateLabel?: never;
+    readonly isAlternateDisabled?: never;
+    readonly onAlternate?: never;
+  };
+
+export type DialogProps = DialogBaseProps & DialogAlternateProps;
 
 //
 // Style.
@@ -172,7 +194,23 @@ const Actions = tiwi.view`
 
   ${{
     spaced: "mt-4",
+    wrapped: `
+      flex-wrap
+      justify-start
+    `,
   }}
+`;
+
+// Cancel and the default, kept together and at the right, on the second choice's line or below it.
+const Pair = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  justify-end
+  grow
+  shrink
+  min-w-0
+  gap-2
 `;
 
 //
@@ -188,17 +226,21 @@ const Actions = tiwi.view`
 export const Dialog: FC<DialogProps> = props => {
   const {
     title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
-    children, onConfirm, onCancel,
+    children, alternateLabel, isAlternateDisabled, onConfirm, onCancel, onAlternate,
   } = props;
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
+  const pair = useRef<HostNode>(null);
   const [isReading, setIsReading] = useState(false);
   // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {
     void notifyOnNextCommit().then(async () => {
       const focus = middle.current ? await native.focusPlace(middle.current) : undefined;
       if (focus && focus.visible[3] < Math.min(focus.rect[3], CONTROL) - ROUNDING) setIsReading(true);
+      // Nothing above the buttons took the focus, so the second choice did, as the first control:
+      // it goes where it is without one. A preview is not modal and takes no focus.
+      if (!focus && !isPreview && pair.current) void native.focusFirst(pair.current);
     });
   }, []);
   useLayoutEffect(() => {
@@ -208,6 +250,12 @@ export const Dialog: FC<DialogProps> = props => {
     const offset = middle.current ? native.scroll(middle.current) : null;
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
+  const answers = (
+    <>
+      <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
+      <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+    </>
+  );
   return (
     <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
@@ -228,9 +276,13 @@ export const Dialog: FC<DialogProps> = props => {
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
-            <Actions $spaced={!hasMiddle} keys={LINE_KEYS} onKeyDown={scrollLine}>
-              <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-              <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+            <Actions $spaced={!hasMiddle} $wrapped={!!alternateLabel} keys={LINE_KEYS} onKeyDown={scrollLine}>
+              {alternateLabel ? (
+                <>
+                  <Button isDisabled={isAlternateDisabled} onPress={onAlternate} testID={testID && `${testID}-alternate`}>{alternateLabel}</Button>
+                  <Pair ref={pair}>{answers}</Pair>
+                </>
+              ) : answers}
             </Actions>
           </ControlSizeContext.Provider>
         </OnMaterial.Provider>
