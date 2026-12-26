@@ -53,10 +53,12 @@ for line in notices:
     if line.get("image"):
         told.append(f"NOT IN IMAGE notices: {name}: {line['image']}")
 
-# License and notice files that no line names. Decisions, tasks, reports and specs only talk of them.
+# License and notice files that no line names. Documents, decisions, tasks, reports and specs only talk
+# of them.
 NOTICE_FILE = re.compile(r"(?i)^(licen[cs]e|notice|copying|unlicense|ofl|third.party.notices)([-._]|$)|-licen[cs]e(\.[a-z]+)?$")
 named = {path for line in notices for path in line.get("text", [])}
-files = [p for p in tracked if NOTICE_FILE.search(os.path.basename(p)) and not p.startswith(("decisions/", "tasks/", "reports/", "specs/"))]
+files = [p for p in tracked if NOTICE_FILE.search(os.path.basename(p)) and not p.startswith(("decisions/", "tasks/", "reports/", "specs/"))
+         and "/docs/" not in p]
 for path in files:
     if path not in named:
         failed.append(f"{path} is a license or notice file that no line of notices.toml names")
