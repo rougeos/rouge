@@ -25997,6 +25997,8 @@ def screens_go(renderer, target, work):
         p("move")
         motion(x, y)
         button(x, y, "release")
+        # (What the lines after this say is of a window that was on that screen.)
+        assert sized(width)["x"] >= 800, ("not dragged to the second screen", windows())
 
     try:
         shell = ShellProbe(listener)
@@ -26011,7 +26013,10 @@ def screens_go(renderer, target, work):
         u1, u2 = (o[1] for o in outputs())
         c("states")
         b("output-told")
-        motion(800 + 790, 300)
+        entered = b("output-told 1")
+        # Over the top of the screen that goes, past the right of the one left: the nearest
+        # point of that one is on the bar, whose surface says where the pointer is on it.
+        motion(800 + 790, 10)
 
         done("test_screen_remove", output="HEADLESS-2")
         b1, after = sized(300), [w["id"] for w in windows()]
@@ -26023,11 +26028,11 @@ def screens_go(renderer, target, work):
         say(states == "states max 1 full 0 size 800 570" and (at["x"], at["y"]) == (0, 30), f"a maximized one is maximized there: '{states}' at {at['x']},{at['y']}")
         say(b1["was_on"][0] == "HEADLESS-2" and b1["was_on"][1:] == [b0["x"] - 800, b0["y"]] and sized(200)["was_on"] is None,
             f"where it was is kept: {b1['was_on']}, and of one that did not move {sized(200)['was_on']}")
-        told = shell("layers-closed"), [o[0] for o in outputs()], b("output-told")
-        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and not told[2].endswith("leave 0"),
+        told = shell("layers-closed"), [o[0] for o in outputs()], entered, b("output-told")
+        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and told[2].endswith("leave 0") and told[3].endswith("leave 1"),
             f"a layer surface that named it is closed, and its windows are told they left it: {told}")
-        pointer = c("pointer")
-        say(pointer.endswith("at 799 270"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
+        pointer = shell("pointer")
+        say(pointer.endswith("at 799 10"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
 
         # The main one goes: the next is the main one, and what named no output goes to it.
         added = done("test_screen_add", width=800, height=600)["output"]

@@ -2697,12 +2697,17 @@ impl Comp {
         !self.screens[screen].pace_timer
     }
 
-    /// The screen that went is in no surface's set of those that show it through a blur alone.
-    pub fn forget_seen_through(&mut self, screen: ScreenId) {
-        let forget = |_: &WlSurface, states: &SurfaceData| {
+    /// Before a screen goes: no surface is told of frames by it any longer. No pass of it will
+    /// say that it shows one no more, and a surface still counted as its would hear of the others'
+    /// frames only at the slow pace.
+    pub fn forget_shown(&mut self, screen: ScreenId) {
+        let output = self.screens[screen].output.clone();
+        let none = RenderElementStates::default();
+        let forget = |surface: &WlSurface, states: &SurfaceData| {
             if let Some(s) = states.data_map.get::<SeenThrough>() {
                 s.0.set(s.0.get() & !screen.bit());
             }
+            update_surface_primary_scanout_output(surface, &output, states, None, &none, smithay::backend::renderer::element::default_primary_scanout_output_compare);
         };
         for w in self.space.elements().chain(self.unmapped.iter()) {
             w.with_surfaces(forget);

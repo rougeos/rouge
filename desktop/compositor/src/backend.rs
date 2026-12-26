@@ -637,7 +637,7 @@ impl Comp {
         for l in &layers {
             layer_map_for_output(&output).unmap_layer(l);
         }
-        self.forget_seen_through(screen);
+        self.forget_shown(screen);
         let Some(mut gone) = self.screens.remove(screen) else { return Err("no such screen".into()) };
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);

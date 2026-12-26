@@ -3636,8 +3636,13 @@ fn main() {
             }
             // How often its surfaces were told that they are on an output, and
             // that they are not.
-            ["output-told"] => {
-                if !std::mem::replace(&mut cx.state.has_output, true) {
+            // `output-told N`: the N-th output offered is bound, to hear of it too.
+            ["output-told", which @ ..] => {
+                if let Some(n) = which.first() {
+                    let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
+                    let _: WlOutput = cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ());
+                    cx.roundtrip();
+                } else if !std::mem::replace(&mut cx.state.has_output, true) {
                     let _: WlOutput = cx.globals.bind(&cx.qh, 1..=4, ()).expect("an output");
                     cx.roundtrip();
                 }
