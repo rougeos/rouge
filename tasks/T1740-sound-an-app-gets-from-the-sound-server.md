@@ -5,7 +5,7 @@ status: in-progress
 owner: t1717-sound
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:18Z
+updated: 2026-12-26T22:58Z
 parent: T277
 ---
 
@@ -21,7 +21,7 @@ A small piece, before the microphone's own switch (T1733).
 
 - [x] The setting is in the image, and a test shows that playing and recording work as before
 - [x] A test holds the image to it
-- [ ] Three apps from Flathub that play or record are tried with it
+- [x] Three apps from Flathub that play or record are tried with it
 
 ## Log
 
@@ -36,3 +36,7 @@ A small piece, before the microphone's own switch (T1733).
 - 2026-12-26T20:38Z checked: A test holds the image to it
 - 2026-12-26T20:38Z On main; a test holds the image to it. Left: three apps from Flathub on the test PC.
 - 2026-12-26T22:18Z On main and in the test PC's image. What is left is the trial with three apps from Flathub there; it follows the update trial that runs now.
+- 2026-12-26T22:58Z checked: Three apps from Flathub that play or record are tried with it
+- 2026-12-26T22:58Z Three apps from Flathub tried on the test PC, each playing into a silent output and recording a tone: a browser (Chromium), a recorder (Tenacity) and a voice chat (Mumble). All three play and record.
+  - Mumble needs one choice first. It speaks to the sound server directly where it can, and that way is refused for now (spec 03, section on what an app reaches). It still takes it as its first choice, and is silent until the person picks the usual one in its sound setup.
+  - 191 of Flathub's 4,224 apps ask for the direct way, 26 of them for nothing else. That is a piece of its own.

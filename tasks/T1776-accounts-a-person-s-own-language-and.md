@@ -5,7 +5,7 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-26
-updated: 2026-12-26T22:41Z
+updated: 2026-12-26T22:58Z
 parent: T863
 ---
 
@@ -37,3 +37,6 @@ The rule is decided (D421): a person's own language and keyboard win, and the co
   - rouge-signin tried in a container: a person's LANG reaches the session, the service manager and a text sign-in.
   - The sign-in screen's unit reads the computer's checked language from a file of its own.
   - 264 unit tests of the service and 40 of the computer's answers pass.
+- 2026-12-26T22:45Z Tried in a container with the built service and the image's own systemd: own language, none with nothing chosen, none after the computer got German (no restart of the service). LANG was right each time in rouge-signin and in the service manager.
+  - The unit's own restrictions were lifted there. G25 on the image is what shows that they allow it.
+- 2026-12-26T22:58Z Review points repaired, on the machine only so far: the first run is still going and a push would end it.
