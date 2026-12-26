@@ -33,6 +33,7 @@ import { useContext, type FC, type ReactNode } from "react";
 import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
 import { InToolbar } from "./toolbar-context.ts";
 import type { Text } from "@rouge-kit/intl";
+import { TitleTrialContext, trialSpace } from "./title-trial.ts";
 
 //
 // Props.
@@ -79,6 +80,14 @@ const Title = tiwi.text`
   text-primary
   truncate
   inactive:text-tertiary
+
+  ${{
+    trial: {
+      size13: "text-[13px] leading-[16px]",
+      size14: "text-[14px] leading-[17px]",
+      size15: "text-[15px] leading-[18px]",
+    },
+  }}
 `;
 
 // 11 pt on a 14 pt line, which puts its cap height 6 pt under the title's baseline.
@@ -87,6 +96,13 @@ const Subtitle = tiwi.text`
   leading-[14px]
   text-tertiary
   truncate
+
+  ${{
+    trial: {
+      size11: "text-[11px] leading-[14px]",
+      size12: "text-[12px] leading-[16px]",
+    },
+  }}
 `;
 
 const Space = tiwi.view`
@@ -114,11 +130,13 @@ export const Toolbar: FC<ToolbarProps> = props => {
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
   const { title, subtitle, testID } = props;
+  // T1611's compare only.
+  const trial = useContext(TitleTrialContext);
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
-      <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle>{subtitle}</Subtitle> : undefined}
+      <Title $trial={trial && `size${trial.size}`} role="heading">{title}</Title>
+      {subtitle ? <Subtitle $trial={trial && `size${trial.subtitle}`} style={trial && { mt: trialSpace(trial) }}>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
 };

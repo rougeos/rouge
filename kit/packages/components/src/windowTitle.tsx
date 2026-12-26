@@ -2,8 +2,9 @@
 // painter paints it for the compositor's frames (apps/shell-painter): one line, semibold, cut with
 // an ellipsis when it does not fit, dimmer when the window is inactive.
 import { tiwi } from "@rouge-kit/style";
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import type { Text } from "@rouge-kit/intl";
+import { TitleTrialContext } from "./title-trial.ts";
 
 //
 // Props.
@@ -27,6 +28,11 @@ const Title = tiwi.text`
   shrink
 
   ${{
+    trial: {
+      size13: "text-[13px] leading-[16px]",
+      size14: "text-[14px] leading-[17px]",
+      size15: "text-[15px] leading-[18px]",
+    },
     inactive: "text-tertiary",
   }}
 `;
@@ -38,5 +44,8 @@ const Title = tiwi.text`
 export const WindowTitle: FC<WindowTitleProps> = props => {
   const { title, isInactive } = props;
 
-  return <Title $inactive={isInactive}>{title}</Title>;
+  // T1611's compare only.
+  const trial = useContext(TitleTrialContext);
+
+  return <Title $trial={trial && `size${trial.size}`} $inactive={isInactive}>{title}</Title>;
 };
