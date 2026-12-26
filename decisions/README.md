@@ -222,6 +222,8 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
 | [D419](D419-a-woken-thread-runs-at-once.md) | A thread that wakes runs at once, so the desktop needs no real-time priority | decided | 2026-12-25 |
 | [D420](D420-dev-mode-and-host-commands.md) | Dev environments appear once an administrator turns on dev mode, and a linked app's host commands run inside the environment | decided | 2026-12-26 |
+| [D421](D421-the-computer-keeps-its-language-keyboard-and-time-zone.md) | The computer remembers its own language, keyboard and time zone | decided | 2026-12-26 |
+| [D422](D422-a-restart-with-someone-else-signed-in.md) | A restart or a shutdown while someone else is signed in needs an administrator | decided | 2026-12-26 |
 
 ### App state and integrations
 

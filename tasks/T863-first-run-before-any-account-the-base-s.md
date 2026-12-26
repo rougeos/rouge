@@ -5,9 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-24T05:03Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T08:49Z
 ---
 
 ## Goal
@@ -46,6 +44,10 @@ The building starts the same way for both answers.
 
 1. The computer remembers all three; a person's own language and keyboard win (Recommended)
 2. Only until the first account takes them
+
+## Answer
+
+- 2026-12-26T08:46Z option 1: The computer remembers all three; a person's own language and keyboard win (Recommended)
 
 ## Done when
 
@@ -115,3 +117,7 @@ The building starts the same way for both answers.
   - Not run on an image yet: that is the full run, after the owner's answer.
 - 2026-12-24T00:09Z The coordinator read the repairs from both outside readings (08e632e1e, on the work branch, not pushed) and accepts them: a power cut during a recovery cannot lose the last good answer, a newer answer always wins, and a fault with one answer leaves the others in use. The full run on the image waits for the owner's answer to this task's question.
 - 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-26T08:46Z answered: option 1 (The computer remembers all three; a person's own language and keyboard win (Recommended))
+- 2026-12-26T08:49Z The owner's answer is D421: the computer remembers all three, a person's own language and keyboard win, and there is one time zone, the computer's.
+  - The first stage goes to its full run now. Both outside readings of it are done since 2026-12-23.
+  - Then the first account itself (stages 3 to 5), as T864's answer has it: setup hands off at sign-in.

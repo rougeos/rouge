@@ -2,10 +2,12 @@
 id: T826
 title: Dev environments: how a person links an app to one, designed before it is built
 status: in-progress
-owner: coordinator
+owner: t826-dev-env
 area: os
 created: 2026-12-23
-updated: 2026-12-26T08:09Z
+updated: 2026-12-26T08:35Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,32 +20,28 @@ The trial's scripts are in the untracked build/t475/scripts (rebuilt on 2026-12-
 
 ## Choice
 
-Linking an app to a dev environment: four choices before we build it.
+Linking an app to a dev environment: three choices before we build it.
 
-You chose that an editor stays a sandboxed app and is given the container engine of one environment. The apps and desktop coordinators have agreed on how it would look. Nothing is built, and nothing waits for this today.
+Your answer is recorded, and the risky part has been tried in a virtual machine. An app from Flathub asked to run commands "on the host", and they ran inside the environment's container. An app without a link was refused. None of our tries to reach the real system through it worked.
 
-How it would work:
-- An environment has a name, the folders you gave it (Projects/site, say) and its own containers.
-- You link the editor to "work". The apps menu then has "Editor" and "Editor in work", and the menu bar shows "work" beside the app's name.
-- Taking the link away cuts the connection at once. The editor stays open, and the containers go on.
-- An editor is open in one environment at a time. Opening "Editor in home" while it is open in "work" offers "Close and open in home".
+a) What does an app's own icon open, once it is linked?
+We had said that "Editor" opens with no environment, and "Editor in work" with one. But an editor with no environment has no working terminal, and so has a file you open from Files.
+Recommended: the plain icon opens the environment you linked first. "Editor in home" is there for a second one.
 
-The four choices, each with my recommendation:
+b) What do we do about Rex?
+- Anyone may install it in their own containers, for free. We may not ship it without a yes from its makers.
+- How it sends a terminal's live output is not published. Its terms also do not allow using it to make something that could compete with it, which our Terminal might.
+- Its app for Linux is announced and not out, so a Rex server would have nothing to connect to on Rouge today.
+Recommended: our own Terminal opens several environments in one window, first. It keeps nothing running once its window is closed. We offer Rex for each environment when its Linux app is out. Meanwhile you could ask its makers whether we may ship it.
 
-a) Where do environments live for a person? In Settings: a page for each environment, with its folders, its linked apps and what is running. Terminal can lead there. The other way is an app of its own.
+c) Is dev mode for one account or for the whole computer?
+Recommended: for one account. Each administrator turns it on for themselves, and nobody else sees a change.
 
-b) Which apps can be linked? Only apps known to work with containers, such as code editors. Their package says so, or a list of ours does. Any other app would gain nothing and only reach more of your files.
+1. All three as recommended
+2. As recommended, but build our own way to keep terminal sessions running now
+3. I answer point by point
 
-c) What does the person read before a link is made? "Editor can read and change everything in work: its folders (Projects/site) and what runs there." With a second link, one more line: the editor can then reach both, whichever way it is opened.
-
-d) Does every account start with one environment? Yes, made when it is first needed, with Projects as its folder, so that the Terminal and an editor work without setting anything up. The other way is that a person always makes the first one.
-
-1. All four as recommended (Recommended)
-2. I answer point by point
-
-## Answer
-
-- 2026-12-26T08:07Z wrote: a. We can start by having it in settings. We'll see how that feels and whether a dedicated app is needed. Not visible by default: need to enable "dev mode" first. Only for admins. b. I think part of the thing is going to allow apps to call "host" commands (which they can't in normal Rouge), but when linked to a dev env, host commands will go to the container. It's how apps can interface with docker, terminal commands, and so on. c. Sure. d. Yes, but only after enabling dev mode. And I think we'll have by default a rex-protocol server that exposes the environment to rex clients, making it possible to have a single terminal that can access multiple environments (without needing to start a terminal per env).
+Lean: 1
 
 ## Done when
 
@@ -71,3 +69,19 @@ d) Does every account start with one environment? Yes, made when it is first nee
   - Each environment is meant to offer a server that speaks the Rex protocol, so that one terminal reaches several.
   - The sentence before a link stays as proposed.
   - Next: the design is written anew with these in it, tried on our image, and shown to the owner before anything is built.
+- 2026-12-26T08:09Z assigned: t826-dev-env
+- 2026-12-26T08:09Z Draft 4 started: reading the decisions, draft 3 and Flatpak's source for host commands. A small trial in a virtual machine follows.
+- 2026-12-26T08:12Z Read: host commands are answered today by Flatpak's session helper under org.freedesktop.Flatpak, which also serves what flatpak run needs. Flathub: 196 of 4,224 apps ask for host commands or an engine socket, many of them no editors. Setting up a virtual machine for the trial.
+- 2026-12-26T08:30Z Trial on the aarch64 test image in a virtual machine, with a stand-in service that holds Flatpak's bus name:
+  - A linked app from Flathub ran its host commands in a rootless container. Paths, input, exit codes, signals, Ctrl-C and terminal size worked.
+  - An app with no link, a sandboxed session request, a sub-sandbox and a program in no sandbox were refused.
+  - Attempts to reach the host, through variables, arguments, and a stopped, removed or unlinked environment, all failed.
+  - Not tried: a real editor's window, an environment's own limited engine, x86_64.
+- 2026-12-26T08:30Z Draft 4 of the design is written (untracked, build/t826/design.md), for the coordinator. Found on the way: the Rex client and server protocol is not published and its server may not be shipped by us, so the design proposes a session holder of our own. Three questions remain for the owner; nothing is built.
+- 2026-12-26T08:35Z Coordinator: the new design and its trial are read, the trial's code and output included.
+  - Tried in a virtual machine, with a stand-in service: a linked app's host command runs in the environment's container. Folders, input, exit codes, signals and a terminal's size work.
+  - Refused, or never reached the real system: an app with no link, a program in no sandbox, an app's inner sandbox, and commands sent while the environment was stopped, removed or unlinked.
+  - Changed by me: which apps are offered (everything filed under Development, and the others that ask to run commands), and the part about Rex.
+  - Not tried yet: a real editor's window, an environment's own limited engine, two environments, x86_64.
+  - Three choices go to the owner. The apps coordinator reads the design next.
+- 2026-12-26T08:35Z asked: Linking an app to a dev environment: three choices before we build it. Your answer is recorded, and the risky part has been tried in a virtual machine. An app from Flathub asked to run commands "on the host", and they ran inside the environment's container. An app without a link was refused. None of our tries to reach the real system through it worked. a) What does an app's own icon open, once it is linked? We had said that "Editor" opens with no environment, and "Editor in work" with one. But an editor with no environment has no working terminal, and so has a file you open from Files. Recommended: the plain icon opens the environment you linked first. "Editor in home" is there for a second one. b) What do we do about Rex? - Anyone may install it in their own containers, for free. We may not ship it without a yes from its makers. - How it sends a terminal's live output is not published. Its terms also do not allow using it to make something that could compete with it, which our Terminal might. - Its app for Linux is announced and not out, so a Rex server would have nothing to connect to on Rouge today. Recommended: our own Terminal opens several environments in one window, first. It keeps nothing running once its window is closed. We offer Rex for each environment when its Linux app is out. Meanwhile you could ask its makers whether we may ship it. c) Is dev mode for one account or for the whole computer? Recommended: for one account. Each administrator turns it on for themselves, and nobody else sees a change. (1: All three as recommended; 2: As recommended, but build our own way to keep terminal sessions running now; 3: I answer point by point)
