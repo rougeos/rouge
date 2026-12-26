@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **New. `Dialog` has a second choice** (T1664): `alternate={{ label, isDisabled, onPress }}`, the type
+  `DialogAlternate`. It stands at the left end of the buttons, or on a line of its own above Cancel and the
+  default when the row is too narrow. Pass `undefined` where there is no such choice. For two answers to one
+  question ("Open Once" and "Always Open") in place of a checkbox; there is no fourth button. A dialog
+  without it looks and behaves as before.
 - **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
   app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
   `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
