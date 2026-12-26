@@ -4,6 +4,59 @@ use kit_core::document::{Document, Line, Start, copied, marked_offset, starts, t
 
 const TODO: Line = Line::Task { level: 0, done: false };
 
+/// How a string is read, for the apps' own reading of it too (packages/components, readDocument).
+fn shared() -> serde_json::Value {
+    serde_json::from_str(include_str!("document-lines.json")).unwrap()
+}
+
+/// Every line of up to `longest` of the pieces that marks are made of, the shorter ones first.
+fn short_lines(shared: &serde_json::Value) -> Vec<String> {
+    let pieces: Vec<_> = shared["pieces"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+    let mut lines = vec![String::new()];
+    let mut from = 0;
+    for _ in 0..shared["longest"].as_u64().unwrap() {
+        let to = lines.len();
+        for at in from..to {
+            for piece in &pieces {
+                lines.push(format!("{}{piece}", lines[at]));
+            }
+        }
+        from = to;
+    }
+    lines
+}
+
+/// The lines under a document's title, as the shared cases write them.
+fn written(document: &Document) -> Vec<String> {
+    let lines = document.text.split('\n').zip(&document.lines).skip(1);
+    lines
+        .map(|(text, kind)| match kind {
+            Line::Text => format!("text 0 {text}"),
+            Line::Bullet(level) => format!("bullet {level} {text}"),
+            Line::Number(level) => format!("number {level} {text}"),
+            Line::Task { level, done } => format!("{} {level} {text}", if *done { "done" } else { "open" }),
+        })
+        .collect()
+}
+
+#[test]
+fn a_string_is_read_as_the_apps_read_it() {
+    let shared = shared();
+    for case in shared["cases"].as_array().unwrap() {
+        let document = Document::parse(case["value"].as_str().unwrap());
+        assert_eq!(document.text.split('\n').next(), case["title"].as_str(), "{case}");
+        assert_eq!(serde_json::json!(written(&document)), case["lines"], "{case}");
+    }
+    let lines = short_lines(&shared);
+    let mut hash = 0x811c_9dc5_u32;
+    for line in &lines {
+        for byte in format!("{}\n", written(&Document::parse(&format!("Title\n{line}")))[0]).bytes() {
+            hash = (hash ^ byte as u32).wrapping_mul(0x0100_0193);
+        }
+    }
+    assert_eq!((lines.len() as u64, hash as u64), (shared["count"].as_u64().unwrap(), shared["hash"].as_u64().unwrap()));
+}
+
 #[test]
 fn a_string_is_read_into_lines_and_written_back() {
     let marked = "- not an item: the title\nText\n- one\n  - under it\n1. first\n2. second\n  - [x] done\n3. third\n- [ ] to do\n\n1. again";
@@ -47,23 +100,12 @@ fn every_line_a_document_can_hold_is_read_back() {
     }
 }
 
-/// Every line of up to five of the pieces that marks are made of, as text of each kind, and as a
-/// line of a string that comes from an app.
+/// Every short line of a mark's characters, as text of each kind, and as a line of a string that
+/// comes from an app.
 #[test]
 fn no_character_of_a_mark_is_lost() {
-    const PIECES: [&str; 10] = ["-", " ", "[", "]", "x", "1", ".", "\\", "  ", "a"];
     let kinds = [Line::Text, Line::Bullet(0), Line::Bullet(3), Line::Number(1), TODO, Line::Task { level: 2, done: true }];
-    let mut lines = vec![String::new()];
-    let mut from = 0;
-    for _ in 0..5 {
-        let to = lines.len();
-        for at in from..to {
-            for piece in PIECES {
-                lines.push(format!("{}{piece}", lines[at]));
-            }
-        }
-        from = to;
-    }
+    let lines = short_lines(&shared());
     for line in &lines {
         for kind in kinds {
             let d = Document { text: format!("{line}\n{line}\nend"), lines: vec![Line::Text, kind, Line::Text] };

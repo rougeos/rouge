@@ -10,6 +10,7 @@ import { Column } from "./column.tsx";
 import { DocumentEditor } from "./documentEditor.tsx";
 import { IconButton } from "./iconButton.tsx";
 import { List } from "./list.tsx";
+import { readDocument } from "./readDocument.ts";
 import { Row } from "./row.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
@@ -141,8 +142,8 @@ const Notebook: FC<NotebookProps> = props => {
   const [createdId, setCreatedId] = useState<string>();
   const editor = useRef<HostNode>(null);
   const items = useMemo(() => notes.map(note => {
-    const [title, ...lines] = note.text.split("\n");
-    const preview = lines.map(line => line.replace(/^ *(- (\[[ x]\] )?|\d+\. )/, "")).filter(line => line).join(" ");
+    const { title, text } = readDocument(note.text);
+    const preview = text.replace(/\n+/g, " ").trim();
     return { id: note.id, title: title || "New Note", subtitle: preview || "No additional text", accessory: note.time };
   }), [notes]);
 

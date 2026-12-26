@@ -16,7 +16,8 @@
 // Its value is one string, which an app keeps as it is: the title, then the lines, a list's with
 // their marks (`- `, `1. `, `- [ ] `, `- [x] `; two spaces a level), and a backslash before a line
 // that only looks like an item. It is this editor's to read and write. It looks like Markdown and is
-// not: an app gives it to no Markdown reader, and puts no Markdown in it.
+// not: an app gives it to no Markdown reader, and puts no Markdown in it. For a list of documents or
+// a search, `readDocument(value)` gives the title and the lines without their marks.
 //
 // It draws no focus ring: the caret shows the focus, as in a text view on macOS. Its space at the
 // sides is its own, so the app puts it straight in the pane, in a column.

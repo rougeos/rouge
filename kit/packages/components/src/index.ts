@@ -24,6 +24,7 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
 export { DocumentEditor, type DocumentEditorProps } from "./documentEditor.tsx";
+export { readDocument, type DocumentContent, type DocumentLine } from "./readDocument.ts";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";

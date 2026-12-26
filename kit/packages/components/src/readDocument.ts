@@ -1,0 +1,49 @@
+// What a document holds, for an app that shows it outside its editor (documentEditor.tsx): a list of
+// notes, a search, an export. The editor's string has marks and backslashes that are the editor's
+// to write, so nobody else reads them: this gives the title and the lines without them. It reads as
+// the editor does (crates/core/src/document.rs); the two are held together by the same cases
+// (crates/core/tests/document-lines.json).
+
+/** One line under a document's title. `level` is how deep an item is in its list, 0 to 3. */
+export type DocumentLine =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "bullet" | "number"; readonly level: number; readonly text: string }
+  | { readonly kind: "task"; readonly level: number; readonly isDone: boolean; readonly text: string };
+
+export interface DocumentContent {
+  /** Its first line; empty when that line is. */
+  readonly title: string;
+  /** What is under the title, as the editor shows it: a line break between two lines, no marks. */
+  readonly text: string;
+  /** The same lines, each with what it is. */
+  readonly lines: readonly DocumentLine[];
+}
+
+const MARK = /^((?:  ){0,3})(?:- \[([ x])\] |(- )|\d{1,9}\. )/;
+// A backslash before what would be read as a mark without it is the editor's; any other is text.
+const ESCAPED_LINE = /^\\+(?:  ){0,3}(?:- |\d{1,9}\. )/;
+const ESCAPED_BULLET = /^\\+\[[ x]\] /;
+
+/** The title, the text and the lines of a DocumentEditor's `value`. */
+export function readDocument(value: string): DocumentContent {
+  const [title = "", ...rest] = value.split("\n");
+  const lines = rest.map(readLine);
+  return { title, text: lines.map(line => line.text).join("\n"), lines };
+}
+
+function readLine(line: string): DocumentLine {
+  const mark = MARK.exec(line);
+  if (!mark) {
+    return { kind: "text", text: ESCAPED_LINE.test(line) ? line.slice(1) : line };
+  }
+  const [{ length }, indent = "", box, bullet] = mark;
+  const level = indent.length / 2;
+  const text = line.slice(length);
+  if (box) {
+    return { kind: "task", level, isDone: box === "x", text };
+  }
+  if (bullet) {
+    return { kind: "bullet", level, text: ESCAPED_BULLET.test(text) ? text.slice(1) : text };
+  }
+  return { kind: "number", level, text };
+}

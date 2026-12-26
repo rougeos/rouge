@@ -1,0 +1,29 @@
+{
+  "about": "How a document's string is read, for the core (document.rs) and for readDocument (packages/components/test/readDocument.test.mjs). A line is written as what it is (text, bullet, number, open, done), its level and its text. `hash` is FNV-1a, 32 bits, over every line of up to `longest` of the `pieces`, read under a title and written that way with a line break after it.",
+  "cases": [
+    { "value": "", "title": "", "lines": [] },
+    { "value": "Title", "title": "Title", "lines": [] },
+    { "value": "\n", "title": "", "lines": ["text 0 "] },
+    { "value": "- [ ] a title\n", "title": "- [ ] a title", "lines": ["text 0 "] },
+    { "value": "\\- a title\nText", "title": "\\- a title", "lines": ["text 0 Text"] },
+    {
+      "value": "Repair café\n- Needles\n  - Thread\n1. Open\n12. Sort\n      - [x] Water the fern\n- [ ] Photograph\n\nEnd",
+      "title": "Repair café",
+      "lines": ["bullet 0 Needles", "bullet 1 Thread", "number 0 Open", "number 0 Sort", "done 3 Water the fern", "open 0 Photograph", "text 0 ", "text 0 End"]
+    },
+    {
+      "value": "T\n\\- a\n\\\\- a\n\\  12. a\n\\a\n- \\[ ] a\n- \\- a\n- - a\n- [ ] \\[x] a\n1. \\- a",
+      "title": "T",
+      "lines": ["text 0 - a", "text 0 \\- a", "text 0   12. a", "text 0 \\a", "bullet 0 [ ] a", "bullet 0 \\- a", "bullet 0 - a", "open 0 \\[x] a", "number 0 \\- a"]
+    },
+    {
+      "value": "T\n-\n-a\n - a\n        - a\n\t- a\n* a\n1) a\n1234567890. a\n- [X] a\n- []",
+      "title": "T",
+      "lines": ["text 0 -", "text 0 -a", "text 0  - a", "text 0         - a", "text 0 \t- a", "text 0 * a", "text 0 1) a", "text 0 1234567890. a", "bullet 0 [X] a", "bullet 0 []"]
+    }
+  ],
+  "pieces": ["-", " ", "[", "]", "x", "1", ".", "\\", "  ", "a"],
+  "longest": 5,
+  "count": 111111,
+  "hash": 3931438579
+}
