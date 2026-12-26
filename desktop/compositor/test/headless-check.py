@@ -25142,7 +25142,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "held_pictures": (20, 20),
+    "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "held_pictures": (6, 6),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -25396,6 +25396,11 @@ class Held(Probe):
         self.p = subprocess.Popen([os.path.join(target, "examples", "fence-probe"), node], env=cenv,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
+    def __call__(self, line, timeout=20):
+        # Longer than vgem's 10 seconds: a compositor that waits for a fence answers late, and
+        # the check is to say so, not to break off.
+        return super().__call__(line, timeout)
+
     def frames(self):
         """The frame callbacks answered; -1 when the client gives no such answer."""
         r = self("sync")
@@ -25431,7 +25436,8 @@ def held_pictures(renderer, target, work):
         return ask(ctl, {"cmd": "frames"}, timeout=15)["held"]
 
     def held_window():
-        return window(ctl, "org.rouge.Held")
+        ws = ask(ctl, {"cmd": "windows"}, timeout=20)["windows"]
+        return next((w for w in ws if w["app_id"] == "org.rouge.Held"), None)
 
     def seen(x, y):
         """The composed picture's color at a point of the screen."""
@@ -25482,32 +25488,30 @@ def held_pictures(renderer, target, work):
         is_seen(*mid, yellow, "the next finished picture is shown")
         check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
 
-        had = p.frames()
-        p("commit 400 300 00ff00 held")
-        stays(*mid, yellow, "the slow window never shows an unfinished picture: the last one stays")
-        check(held()["now"] == 1 and p.frames() == had,
-              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {had}")
-
-        # Beside it, another app's animation and the pointer go on. The worst answer counts.
+        # Beside it, another app's animation and the pointer go on while the picture is awaited.
         apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
                                      env=cenv, stdout=subprocess.DEVNULL))
         assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest")), "the other app did not map"
-        drawn = frames(ctl)
+        had, drawn = p.frames(), frames(ctl)
+        p("commit 400 300 00ff00 held")
+        # The worst answer counts.
         worst, began = 0.0, time.monotonic()
         while time.monotonic() - began < 0.5:
             t = time.monotonic()
-            ask(ctl, {"cmd": "test_motion", "x": 40 + int((t - began) * 100), "y": 40}, timeout=15)
+            ask(ctl, {"cmd": "test_motion", "x": 40 + int((t - began) * 100), "y": 40}, timeout=20)
             worst = max(worst, time.monotonic() - t)
             time.sleep(0.008)
         passed = time.monotonic() - began
-        more = frames(ctl) - drawn
+        more = ask(ctl, {"cmd": "frames"}, timeout=20)["frames"]["drawn"] - drawn
         check(worst < 0.1 and more >= 40 * passed,
               f"{renderer}: held: the other app and the pointer keep their pace: the pointer's worst answer {worst * 1000:.0f} ms, "
               f"{more} frames in {passed:.2f} s")
         apps[-1].kill()
         apps.pop().wait()
         assert wait_for(lambda: window(ctl, "org.rouge.CompositorTest") is None), "the other app did not go"
-
+        stays(*mid, yellow, "the slow window never shows an unfinished picture: the last one stays")
+        check(held()["now"] == 1 and p.frames() == had,
+              f"{renderer}: held: the commit waits, with its frame callback: {held()}, {p.frames()} callbacks after {had}")
         p("finish")
         is_seen(*mid, green, "finished, it is shown")
         check(wait_for(lambda: p.frames() > had) and held()["now"] == 0,
@@ -25555,7 +25559,7 @@ def held_pictures(renderer, target, work):
                 p("finish")
                 got = wait_for(lambda: (u := held_window()) and (u["width"], u["height"]) == (width, height) and u)
                 check(got, f"{renderer}: held: {name}: finished, the window has the size it was given, {width}x{height}: {held_window()}")
-                got = got or held_window()
+                got = got or held_window() or before
                 is_seen(got["x"] + width // 2, got["y"] + height // 2, green if color == "00ff00" else yellow, f"{name}: with its picture")
 
         # A resize from the left, the pictures slower than the person's hand: the right edge stays

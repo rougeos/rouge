@@ -1,7 +1,7 @@
 # A trial of T1573, not for landing: build, clippy, the step, and each fault put back.
 cd desktop/compositor
 build() { cargo build --locked --profile checked --bins --examples > /tmp/build.log 2>&1 || { grep -E '^error' -A12 /tmp/build.log | head -80; return 1; }; }
-run() { timeout 600 python3 -I test/headless-check.py --renderer all --only "$1" --target target/checked > /tmp/run.log 2>&1; echo "exit $?"; }
+run() { timeout 600 python3 -I test/headless-check.py --renderer "${2:-all}" --only "$1" --target target/checked > /tmp/run.log 2>&1; echo "exit $?"; }
 show() { grep -E '^(PASS|FAIL|UNJUDGED)|Traceback|Error' /tmp/run.log | cut -c1-260; }
 build || exit 1
 cargo clippy --locked --release --all-targets -- -D warnings > /tmp/clippy.log 2>&1 && echo "CLIPPY clean" || grep -E '^(error|warning)' -A12 /tmp/clippy.log | head -60
@@ -20,7 +20,11 @@ grep -E '^(FAIL|UNJUDGED|PASS:)|Traceback|dmabuf' /tmp/run.log | head -30
 fault() { # name, file, old, new
   echo "=== FAULT $1"
   python3 -I -c 'import sys; p, o, n = sys.argv[1:]; s = open(p).read(); assert o in s, o; open(p, "w").write(s.replace(o, n, 1))' "$2" "$3" "$4" || { echo "fault not put in"; return; }
-  if build; then run held_pictures; grep -E '^(FAIL|PASS:)|Traceback' /tmp/run.log | cut -c1-220 | head -20; tail -1 /tmp/run.log; fi
+  if build; then
+    for r in pixman gles; do
+      echo "--- $r"; run held_pictures "$r"; grep -E '^(FAIL|signal:)|Traceback' /tmp/run.log | cut -c1-220 | head -24; tail -1 /tmp/run.log
+    done
+  fi
   git checkout -q -- src
 }
 fault no-blocker src/ready.rs 'add_blocker(surface, self.held.all[at].ready.clone());' ''

@@ -47,9 +47,9 @@ def run(renderer, target, late):
 
 
 for renderer in ("pixman", "gles"):
-    got = {"before": [], "after": [], "held": []}
+    got = {"before": [], "after": [], "held": [], "before-again": []}
     for round_ in range(10):
-        order = [("before", BEFORE, -1), ("after", AFTER, -1), ("held", AFTER, 2)]
+        order = [("before", BEFORE, -1), ("after", AFTER, -1), ("held", AFTER, 2), ("before-again", BEFORE, -1)]
         for name, target, late in (order if round_ % 2 == 0 else order[::-1]):
             r = run(renderer, target, late)
             got[name].append(r)

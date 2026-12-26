@@ -116,7 +116,11 @@ impl Client {
             let signal = [fence, 0];
             // SAFETY: the ioctl reads the 8 bytes of the array.
             let r = unsafe { libc::ioctl(self.card.0.as_raw_fd(), 0x4008_6442u64 as _, signal.as_ptr()) };
-            assert_eq!(r, 0, "signal: {}", std::io::Error::last_os_error());
+            // A fence that has ended by itself (vgem's, after 10 seconds) can no longer be
+            // signaled: said, and this client goes on, so that the check counts what it sees.
+            if r != 0 {
+                eprintln!("signal: {}", std::io::Error::last_os_error());
+            }
         }
     }
 }
