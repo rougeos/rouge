@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T14:07Z
+updated: 2026-12-26T15:04Z
 parent: T423
 ---
 
@@ -51,3 +51,15 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
   - A future desktop restore by placement ID must resolve that ID to the saved key. Unknown rows remain available, with retirement tracked under T1678. The physical checks remain open.
 - 2026-12-26T14:07Z Compared the placement migration against T1637, including the transaction guard for transfer writes. The saved row key stays distinct from the ID returned to the desktop. A later desktop request for that ID must resolve the saved key before opening.
   - Testing with the T1532 fixture change at ed884997c in hosted arm64 run 51958783420. Check by 14:20 UTC. The physical position and size still depend on Kit.
+- 2026-12-26T14:10Z The arm64 trial 51958783420 passed on ed884997c. All 681 Files passes include both closing orders, a late restore, a competing placement, a stale write, schema upgrade and the interrupted copy. One helper case skipped. All 65 window cases passed. Every first draw showed 22 correct rows.
+  - The x86_64 trial 51959078980 is running. Check by 14:23 UTC.
+- 2026-12-26T14:10Z Found the integration point on Kit’s restore candidate 7051073c9. It currently treats a desktop ID as the database key. After reusing a position these differ. Asked Kit to coordinate the lookup and the first frame before combining them.
+- 2026-12-26T14:13Z The x86_64 trial 51959078980 passed on ed884997c. Matched all 65 window checks, three complete first draws and 681 Files passes on arm64. Each trial skipped one helper check. Neither trial exercises the new desktop restore delivery. The shared Linux run follows the navigation fixture and restore integration reviews.
+- 2026-12-26T14:14Z Kit confirmed T1490 lands first. On top of that, prepare the Files part of 7051073c9 with the desktop ID resolved to its own saved row at restore. Kit will integrate it with T1509.
+  - Both hosted trials on ed884997c passed. The additional T1532 fixture correction is on f99374913. Hosted arm64 trial 51959606393 includes Clippy, unit tests and the affected window checks. Check by 14:33 UTC.
+- 2026-12-26T14:25Z Hosted arm64 trial 51959606393 on f99374913 passed in 45 s of preparation and 453 s of checks. Clippy, types, unit suites and 65 Files window checks passed. The first three frames each showed the right 22 rows.
+  - Joint Linux run 51960731048 on kit/t1490-apps started at 14:23 UTC. Check by 15:16 UTC. Kit T1509 will take the Files restore changes in T1684 separately.
+- 2026-12-26T14:42Z Read the arm64 unit results from 51960731048. All 13 new placement checks passed, with 681 Files passes and one helper skip. The full window checks and x86_64 results are pending.
+- 2026-12-26T14:46Z Read the arm64 window results from 51960731048. All 65 passed, including answering.two. The three first frames each showed the expected 22 rows without an empty or previous listing. The x86_64 build followed arm64 and is still running.
+- 2026-12-26T15:03Z Run 51960731048 started its x86_64 build at 14:45 UTC after the arm64 jobs. The x86_64 tests started at 14:51. The installed restore check still depends on T1509.
+- 2026-12-26T15:04Z The x86_64 unit job in 51960731048 passed all 13 placement checks, with 681 Files passes and one helper skip. I also reapplied the tested Files tree to 833f63443 and checked strict types and seven local suites. 228 passed and 22 skipped. Still waiting for x86_64 window checks.

@@ -81,7 +81,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 and T1052 keep a matching name and kind in an open window. D517 governs reopening.
-  - T1425 checks list, grid and column thumbnail sizes against the image’s JPEG and PNG readers while Quick Look holds the selected picture.
+  - T1425 checked thumbnail sizes with the image’s JPEG and PNG readers while Quick Look held the selected picture. T1703 follows the actual List requests from the browser to those readers.
   - T1433 measures the proposed 32 MiB thumbnail allowance as browsing switches between all three sizes.
   - T1437 checks the original before cached pixels reach a row. Use the retention policy in D533.
   - T1439 measures outstanding pixel buffers when two windows keep scrolling while the thumbnail store is slow.

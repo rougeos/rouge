@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T14:54Z
+updated: 2026-12-26T15:02Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T856
@@ -74,3 +74,5 @@ Lean: 1
   - We tested updates to existing rows. We still need to check new windows and clean restarts. A first launch with the account already full has no space set aside yet.
   - (1: Reserve space for window state and leave it out of history and backups; 2: Keep window state in backups and handle full storage in the app)
 - 2026-12-26T14:54Z The target system repeated the crash on the first running write. The small state database completed 200 of 200 updates in each of the three cases tried. These were existing rows in a 256 MB test account. Kit T1694 is checking the regular database independently.
+- 2026-12-26T15:02Z In OS’s second trial on the target, the proposed SQLite mode returned an ordinary full error. Both connections made all 200 state updates in three cases with the log retained.
+  - When the same process also read the database as a plain file, a second program could write and only 15 of 28 acknowledged rows remained. The integrity check still passed. This is a test of the proposed mode, not the current product. I flagged that case to Kit and OS on T1694. No storage policy changed.
