@@ -26,7 +26,8 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
-from shell import window  # noqa: E402
+from kitapp import App  # noqa: E402
+from shell import BUNDLE as WINDOW_BUNDLE, window  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 
 FAKES = os.path.join(KIT, "system", "target", "release")
@@ -192,7 +193,12 @@ def checks(n):
             n.click(first["x"] + first["width"] // 2, at)
         if wait_for(lambda: n.windows()[0]["maximized"], 1.5):
             break
-    n.opened.append(window({**d.ours, "KIT_APP_ID": OVER}))
+    # Numbered apart from the first: `window` gives each the same number, which names its files.
+    second = App(bundle=WINDOW_BUNDLE, size="400x300", painter="cpu", n=1, cwd=os.path.dirname(WINDOW_BUNDLE),
+                 env={"SHELL_TEST_MODE": "window", **d.ours, "KIT_APP_ID": OVER})
+    second.wait_first_frame(60)
+    second.wait_sockets()
+    n.opened.append(second)
     both = wait_for(lambda: len(n.windows()) == 2 and n.windows(), 10) or []
     under = next((w for w in both if w["id"] != OVER and w["maximized"]), None)
     over = next((w for w in both if w["id"] == OVER), None)

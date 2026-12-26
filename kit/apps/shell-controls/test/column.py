@@ -264,6 +264,7 @@ def with_services():
         is_open = lambda: bool(find_words(c.d.tree(), "Reduce Motion"))
         arrow = "control-center-accessibility-detail"
         wait_for(c.focused_in_column, 3, 0.05)
+        c.d.key(RIGHT)  # past Do Not Disturb, to Accessibility and then its arrow
         c.d.key(RIGHT)
         was = wait_for(lambda: c.focused_in_column() == arrow, 3, 0.05)
         c.d.key(SPACE)
