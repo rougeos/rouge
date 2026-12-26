@@ -13,6 +13,11 @@ Every headline, paragraph, User Guide chapter, landing page, and public RFD in `
 3. **Explain plainly, never sell in docs.** In `/guide` and `/rfds`, help the reader understand how the system works and what the tradeoffs are. Drop hype completely.
 4. **Trust the reader.** State the fact, the constraint, or the exact behavior and stop. Do not over-explain why it is impressive.
 5. **Respect the product's honesty.** Say plainly what works today and what is still in progress without sounding apologetic or defensive.
+6. **Witty, Apple-style section taglines on marketing pages.** The owner, 2026-12-26: *"Also, let's try to make the section taglines funny. Apple is so good at finding cool play on words in their copywriting."*
+   - On marketing pages (`/`, `/cosmos`, `/for/...`), aim for short, clever section taglines (2 to 6 words) with a real double meaning or dry turn of phrase tied directly to the feature.
+   - Keep the wit dry and sharp — never forced puns, exclamation-point cheese, or dad jokes.
+   - Examples of the right register (illustration only): *"Sleep on it."* (laptop power), *"Nothing up its sleeve."* (no hidden background apps), *"Apps know their place."* (sandboxing), *"Pull the plug. Nothing breaks."* (power-cut-safe updates), *"Three folders. Zero archaeology."* (home layout).
+   - Keep `/guide` and `/rfds` clear and direct; a light dry touch is fine, but clarity always wins in documentation.
 
 ## Banned AI writing tics (fail review on sight)
 
