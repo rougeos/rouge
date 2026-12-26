@@ -796,7 +796,7 @@ impl UdevOpen {
         }
 
         // The one screen there is: what the card says of it is said of this one.
-        let id = ScreenId::ONLY;
+        let id = ScreenId::FIRST;
         handle
             .insert_source(drm_notifier, move |event, meta, state| match event {
                 DrmEvent::VBlank(_) => state.on_vblank(id, meta),
