@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T15:30Z
+updated: 2026-12-26T15:47Z
 parent: T117
 ---
 
@@ -63,3 +63,5 @@ Lean: 1
 - 2026-12-26T15:20Z Hosted arm64 trial 51966114572 on d80d6c263 passed after 48 seconds of preparation and 451 seconds of checks. Clippy, types, Rust suites, 923 app checks including all 11 additions, 65 Files window checks and answering.two passed. Two app cases skipped with the helper present.
   - Each of the three racing opens showed all 22 right rows immediately. Whole run 51967195718 started on that commit for arm64 and x86_64. Check both by 16:15 UTC.
 - 2026-12-26T15:30Z Applied the 15 Files paths to Kit 4d1679ffb in a separate checkout and checked their contents against d80d6c263. Strict types and 596 Files cases passed locally, including all 11 new checks. Another 96 skipped. Run 51967195718 checks the earlier Kit base on Linux.
+- 2026-12-26T15:47Z At d80d6c263 run 51967195718 passed all 65 Files window checks and answering.two on arm64. All three racing opens showed the correct 22 rows. A Kit menu case missed the second click of five after Enter. It stopped the x86_64 app jobs before they started.
+  - Reported the separate menu failure to Kit and restarted failed jobs at 15:44 UTC. Check the arm64 result by 16:07 UTC and both architectures by 16:39 UTC.
