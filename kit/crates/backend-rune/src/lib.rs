@@ -558,8 +558,16 @@ fn run_loop(w: WindowSpec) {
     launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
-    // after the app's last moment (closing.rs).
-    app.run();
+    // after the app's last moment (closing.rs). It returns an error when the app could not start or
+    // lost its display. `App::run` would end the process there with `exit`, whose handlers run
+    // under the app's thread while it may still be starting: it then died by a fault (T1583;
+    // shell.rs, `unavailable`).
+    if let Err(why) = app.try_run() {
+        eprintln!("{why}");
+        // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+        // threads still running.
+        unsafe { libc::_exit(1) }
+    }
 }
 
 impl Backend for RuneBackend {
