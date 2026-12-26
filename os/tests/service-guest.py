@@ -372,7 +372,9 @@ def sv16(V, user):
     found = found or []
     V.note("SV16", "seen", {p for p in found if p in mine} == {"/run/sv16.lock", "/run/sv16-held"},
            "of the test's own three, the two that a person can open")
-    V.note("SV16", "none", [p for p in found if p not in mine] == [], f"others: {[p for p in found if p not in mine]}")
+    # /run/sv is the test's own too: its programs and the app source they make.
+    others = [p for p in found if p not in mine and not p.startswith("/run/sv/")]
+    V.note("SV16", "none", others == [], f"others: {others}")
 
 
 def secret_sha():

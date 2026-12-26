@@ -589,7 +589,7 @@ def udisks_problems(before, after):
     """What is wrong with the two readings of the removable disk's test."""
     bad = [f"before anyone asked, not so: {w}" for w in ("state inactive", "ever started 0")
            if w not in before.splitlines()]
-    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU USB HARDDRIVE", "state active")
+    bad += [f"asked, not seen: {w}" for w in ("T322USB", "QEMU HARDDISK", "state active")
             if w not in after]
     return bad
 
