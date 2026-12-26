@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T23:03Z
+updated: 2026-12-26T23:10Z
 blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
 waiting: the owner
 preview: canvas kit/t771-menu: Apps/Files/Apps
@@ -164,3 +164,5 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-26T13:47Z blocked: Waiting for feedback on the toolbar menu and removal choices in iteration 6. Row targeting needs Kit T1670.
 - 2026-12-26T23:03Z T1829 exposed a stale Forward visit in the sample after Back and Remove App Only. The warning checks the selected app. History stores just the path, selection and search. The same ID can now name a retained or reinstalled app. Retire those old visits with the app record.
   - OS and Kit have the request for current edit rights separately from installation identity. The removal choice and an authorized recovery copy are independent.
+- 2026-12-26T23:10Z Reviewed T1833’s private draft against b731d06e7. For the next iteration, tie each Show App Data visit and its children to the confirmed sample record. Drop visits on both Back and Forward when the record changes. A replaced open folder returns to Apps. Visits to other apps and ordinary folders remain.
+  - The sample can compare records directly. Real Files still needs T770 and T1331 to recheck the installation or retained data for this account. The draft passed a scoped type check only. Iteration 6 is unchanged.
