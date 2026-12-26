@@ -48,6 +48,19 @@ drawn (a pixel drawn twice counts twice). The buffers are two frames old.
 | Our material round an opaque middle: the content changed | 1.604, 1.620 | 6.941, 6.944 |
 | Our material round an opaque middle: the window dragged | 1.189, 1.797 | 3.995, 5.157 |
 
+The desktop's end edge (T1731, `src/edge.rs`), moved in by 392 points and back, over the same windows as
+the scrolled list, which are still then. A frame draws what lies between two places of the edge, in one
+pass, and no window draws anything:
+
+| Scene | 2560x1600 at 2: changed, written, the most in one frame | 5120x2880 at 2 |
+| --- | --- | --- |
+| The edge going in and back | 0.073, 0.150, 0.745 | 0.134, 0.269, 1.271 |
+| A list scrolled, for comparison | 2.304, 2.368, 2.368 | 8.294, 8.312, 8.312 |
+
+The most is where the edge is fastest, with the desktop, the black and the column each written there. A
+frame that comes late draws more at once, since the edge has gone further: in one reading of three at
+2560x1600 the most was 1.315.
+
 ## The material: whose pixels are whose
 
 The last two scenes have a window of the test program's with our material all round an opaque
