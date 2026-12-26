@@ -11019,7 +11019,10 @@ def app_scaled(renderer, target, work):
             ask(ctl, {"cmd": "test_motion", "x": w["x"] + (px + 30) * k, "y": w["y"] + (py + 20) * k})
             got = pos()
             check(got == [30, 20], f"{at}: the pointer in the middle of its popup is at 30 20 of it: {got} (popup, pointer)")
+            pr("popup-exit standard")
             pr("popup-destroy")
+            st = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]
+            check((st["made"], st["unshown"]) == (0, 1), f"{at}: its popup asked to fade, and goes at once: {st} (popup, exit)")
             tall = own(w["y"]) + 60
             r = pr(f"popup-up 60 {tall} ff0000")
             corner()
@@ -24683,7 +24686,7 @@ def popup_exit(renderer, target, work):
 
         # The bounds, the fades held so that none ends meanwhile.
         p, w = on.new("toplevel 420 300 dfe6ee")
-        for cmd, want in (("popup-flood 20 60 40 cc3333", (16, 4, 16 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):
+        for cmd, want in (("popup-flood 20 60 40 cc3333", (12, 8, 12 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):
             on.hold(0)
             s0 = on.told()["stats"]
             p(cmd)
@@ -24698,6 +24701,47 @@ def popup_exit(renderer, target, work):
             on.gone()
         print(f"    NOTE {name}: a picture of 700x500 made in {st['stats']['last_ms']:.1f} ms; a whole frame with it {with_:.2f} ms, "
               f"without {cost():.2f} ms (recorded, not judged)", flush=True)
+
+        # A window behind has a share of its own, and leaves the front one's whole.
+        front, _ = on.new("toplevel 200 150 aa6633")
+        on.hold(0)
+        for pr, where, most in ((p, "behind", 4), (front, "in front", 12)):
+            s0 = on.told()["stats"]
+            pr("popup-flood 20 60 40 cc3333")
+            s1 = on.told()["stats"]
+            got = (s1["made"] - s0["made"], s1["at_once"] - s0["at_once"])
+            check(got == (most, 20 - most), f"{name}: twenty popups of the window {where}: {got[0]} pictures, {got[1]} at once ({s1['why']}); want {most} (share)")
+        on.hold(None)
+        on.gone()
+        front.close()
+        wait_for(lambda: len(on.windows()) == 1, 5)
+
+        # Its content made small as it goes, its material still as large as the last frame drew it.
+        p("popup-at 160 110 200 120 03000000")
+        for c in ("rects 0 0 200 120 14", "fill ffffffcc", "commit"):
+            p(f"material popup {c}")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-redraw 20 20 22aa22 pending")
+        p("popup-destroy committed")
+        st = on.told()["stats"]
+        check(st["made"] == s0 + 1 and st["last_cost"] == 200 * 120, f"{name}: a menu of 200x120 made 20x20 as it goes: {st['made'] - s0} picture, "
+              f"counted for {st['last_cost']} pixels, want {200 * 120} (cost)")
+        on.gone()
+
+        # Its window unmapped meanwhile, its surface kept: no frame is to come, and none is held.
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-destroy")
+        p("unmap")
+        made = on.told()["stats"]["made"] - s0
+        ended = on.gone()
+        check(made == 1 and ended, f"{name}: a window unmapped under the fade of its menu: {made} picture, let go of: {ended} (unmapped)")
+        p("remap")
+        on.settled()
 
         # An exit the protocol has not.
         p("popup-at 160 110 200 120 22aa22")
@@ -25882,6 +25926,33 @@ def screens(renderer, target, work):
             gone("glass")
         finally:
             under_glass.close()
+
+        # A menu over the edge between two screens leaves once (leaving.rs): each has shown it.
+        menu = Probe(target, cenv)
+        try:
+            menu("toplevel 200 150 aaaa33")
+            w = max(ask(ctl, {"cmd": "windows"})["windows"], key=lambda w: w["id"])
+            x, y = w["x"] + 100, w["y"] + 75
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            menu("serial")
+            menu("move")
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0], "y": y})
+            ask(ctl, {"cmd": "test_button", "x": SIZE[0], "y": y, "state": "release"})
+            menu("popup-at 90 65 160 80 22aa22")
+            menu("popup-exit standard")
+            time.sleep(0.4)
+            both = [pixel(pic(o)[2], *at) for o, at in ((None, (SIZE[0] - 20, y - 20)), ("HEADLESS-2", (20, y - 20)))]
+            ask(ctl, {"cmd": "hold_leaving", "ms": 0})
+            s0 = ask(ctl, {"cmd": "leaving"})["leaving"]["stats"]["made"]
+            menu("popup-destroy")
+            time.sleep(0.3)
+            st = ask(ctl, {"cmd": "leaving"})["leaving"]
+            check(all(close(c, (0x22, 0xaa, 0x22)) for c in both) and (st["stats"]["made"] - s0, len(st["leaving"])) == (1, 1),
+                  f"{renderer}: a menu over the edge of two screens, seen on both {both}: gone, it has "
+                  f"{st['stats']['made'] - s0} picture, {len(st['leaving'])} held (screens)")
+        finally:
+            ask(ctl, {"cmd": "hold_leaving", "ms": None})
+            menu.close()
 
         # A window over the edge between two screens is drawn again on both.
         mover = Probe(target, cenv)
