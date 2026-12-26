@@ -3,9 +3,9 @@
 file as `kit-react shell-piece` writes it. How the compositor moves the edge is its own check's
 (desktop/compositor); here is what the program asks of it and shows:
 
-- the clock says what it opens and that it is closed; a press brings the column, the maximized window
-  gives it its width, and the focus is on the first tile; Tab and the arrows go through the tiles and
-  the bars; Escape gives the column back, and the window that had the keyboard has it again;
+- the clock says what it opens and that it is closed; a press brings the column, the desktop's edge
+  moves in over the maximized window (which the compositor neither moves nor tells), and the focus is
+  on the first tile; the arrows go among the tiles and Tab on to the bars; Escape gives the column back, and the window that had the keyboard has it again;
 - a press on the window beside closes it, and the clock opens it again;
 - Dark Mode and Reduce Motion are written to the appearance file, one key each, and read back;
 - the brightness bar sets the power service's display and follows it; the volume bar sets the sound
@@ -27,7 +27,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
 from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
@@ -63,8 +63,10 @@ class Column:
     def windows(self):
         return [w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
 
-    def width(self):
-        return next((w["width"] for w in self.windows()), None)
+    def beside(self):
+        """The color low on the screen at its end: the maximized window's while the edge is away, the
+        compositor's black once it is in, where the column draws nothing."""
+        return pixel(png_rows(ask(self.d.ctl, {"cmd": "picture"})["png"]), SCREEN_WIDTH - 40, 600)
 
     def maximized(self):
         """A window of our own, maximized by a double press on its title bar."""
@@ -75,7 +77,7 @@ class Column:
                 ask_ok(self.d.ctl, {"cmd": "test_click", "x": first["x"] + first["width"] // 2, "y": at})
             if wait_for(lambda: self.windows()[0]["maximized"], 1.5):
                 break
-        return bool(wait_for(lambda: self.windows()[0]["maximized"] and self.width() == SCREEN_WIDTH, 5))
+        return bool(wait_for(lambda: self.windows()[0]["maximized"] and self.windows()[0]["width"] == SCREEN_WIDTH and not near(self.beside(), (0, 0, 0), 3), 5))
 
     def states(self, id):
         return (self.d.node(id) or {}).get("states") or []
@@ -85,10 +87,10 @@ class Column:
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
     def is_in(self):
-        return bool(wait_for(lambda: self.d.node("control-center") and self.width() == SCREEN_WIDTH - WIDTH, 5, 0.05))
+        return bool(wait_for(lambda: self.d.node("control-center") and near(self.beside(), (0, 0, 0), 3), 5, 0.05))
 
     def is_back(self):
-        return bool(wait_for(lambda: self.d.node("control-center") is None and self.width() == SCREEN_WIDTH, 5, 0.05))
+        return bool(wait_for(lambda: self.d.node("control-center") is None and not near(self.beside(), (0, 0, 0), 3), 5, 0.05))
 
     def focused_in_column(self):
         """The id of the column's element that has the focus."""
@@ -137,36 +139,36 @@ def with_services():
         c.press_clock()
         is_in = c.is_in()
         check("column.a-press-on-the-clock-brings-it", is_in and "expanded" in c.states("menu-bar-clock"),
-              {"column": c.d.node("control-center") is not None, "window_width": c.width(), "clock": c.states("menu-bar-clock")})
+              {"column": c.d.node("control-center") is not None, "beside": c.beside(), "clock": c.states("menu-bar-clock")})
         first = wait_for(c.focused_in_column, 3, 0.05)
         check("column.the-focus-is-on-the-first-tile", str(first).startswith(TILES[0]), {"focused": first})
         walked = [first]
-        for code in (RIGHT, TAB, TAB):
+        for code in (RIGHT, RIGHT, TAB, TAB):
             c.d.key(code)
             time.sleep(0.2)
             walked.append(c.focused_in_column())
         check("column.the-keyboard-goes-through-it",
-              [str(w).removesuffix("-track") for w in walked[1:]] == [TILES[1], "control-center-brightness", "control-center-volume"],
+              walked[1:] == [f"{TILES[0]}-detail", TILES[1], "control-center-brightness", "control-center-volume"],
               {"walked": walked})
 
         level = c.power.level["display"]
         c.d.key(TAB)  # back round to the tiles
         x = c.d.node("control-center-brightness")
-        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs((x.get("range") or {}).get("v", -1) - level / 10000) < 0.01,
+        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs(float(x.get("value", -1)) - level / 10000) < 0.01,
               {"node": x, "service": level})
         c.press("control-center-brightness")
         set_ = wait_for(lambda: next((a for m, a in c.power.calls if m == "SetBrightness"), None), 5)
         check("column.the-brightness-bar-sets-it", bool(set_) and set_.get("target") == "display" and abs(set_.get("level_bps", 0) - 5000) < 800,
               {"asked": set_, "calls": [m for m, _ in c.power.calls]})
         c.power.set("display", 2000)
-        followed = wait_for(lambda: abs(((c.d.node("control-center-brightness") or {}).get("range") or {}).get("v", -1) - 0.2) < 0.01, 5)
+        followed = wait_for(lambda: abs(float((c.d.node("control-center-brightness") or {}).get("value", -1)) - 0.2) < 0.01, 5)
         check("column.the-brightness-bar-follows-it", bool(followed), {"node": c.d.node("control-center-brightness")})
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
         check("column.the-volume-bar-sets-the-output", bool(told), {"writes": writes(c.sound)})
 
         c.press("control-center-dark")
-        dark = wait_for(lambda: c.appearance() == {"color-scheme": "dark"}, 5)
+        dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
         check("column.dark-mode-is-written", bool(dark), {"file": c.appearance()})
         check("column.no-battery-tile-without-upower", c.d.node("control-center-battery") is None, {"node": c.d.node("control-center-battery")})
 
