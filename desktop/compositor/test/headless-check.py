@@ -22874,7 +22874,8 @@ class EdgeDesk:
         self.column()
 
     def column(self):
-        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 keyboard=exclusive")
+        # (At the other side, as far as it is asked.)
+        return self.desk(f"layer {self.COLUMN} top {self.WIDE} 0 0122aa44 anchor=tbl keyboard=exclusive")
 
     def do(self, cmd, **words):
         r = ask(self.ctl, {"cmd": cmd, **words}, timeout=30)
