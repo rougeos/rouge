@@ -170,7 +170,7 @@ export const EN_MESSAGES = {
     'This computer has no system on it yet. You can run the installer again using the USB stick.',
   'help.code.e.whatHappenedTitle': 'What happened',
   'help.code.e.whatHappenedBody':
-    'Installation stopped before the new system finished writing to the disk. The installer accepts an incomplete disk as it is, so you do not need to erase or format it first.',
+    'Installation stopped before the new system was complete. What was on the chosen disk before may already be erased. You can install again on the same disk; you do not need to format it first.',
 
   'help.steps.title': 'What to do on your computer',
   'help.steps.keyboardHint': 'Use the arrow keys to highlight a choice, then press Enter.',
@@ -189,7 +189,7 @@ export const EN_MESSAGES = {
     'Connect the USB stick you used to install {brand} before restarting.',
   'help.steps.installation.step2.action': 'Restart',
   'help.steps.installation.step2.detail':
-    'Highlight Restart and press Enter to boot the installer again. It will continue from the incomplete disk.',
+    "Highlight Restart and press Enter to start the installer again. It begins from the start and asks you to confirm the disk again. If this screen comes back, the computer started from its own disk again. Leave the USB stick in and choose it in the computer's start-up menu.",
   'help.steps.installation.step3.action': 'Turn off',
   'help.steps.installation.step3.detail':
     'Choose Turn off if you do not have the USB stick with you right now. The computer also turns off automatically after 5 minutes.',
