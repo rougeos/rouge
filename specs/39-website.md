@@ -67,13 +67,30 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Locales:** Matching the site's supported locales, driven by `@rouge-kit/intl` and localized fake-data fixtures (`<Fakes>`).
 - **Density:** Scale 2 (Retina) source renders, compressed to web-ready formats (WebP/PNG) with explicit pixel dimensions in a generated TypeScript manifest for zero layout shift.
 
-### Proposed architecture (coordinating with `kit-coordinator` and `apps-coordinator`)
-1. **Marketing canvas entries:** Dedicated `*.canvas.tsx` entries that import real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data (kept in a workspace-visible folder agreed with `kit-coordinator`, outside `web/package.json` so `web/` stays isolated).
-2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2` and locale selection (`--locale <code>`, to coordinate with `kit-coordinator`), emitting exact light and dark PNGs per entry and locale.
+### Agreed architecture (coordinated with `kit-coordinator` and `apps-coordinator`, 2026-12-26)
+1. **Marketing canvas entries (`kit/apps/website-shots/`):** Dedicated workspace package beside `demo` and `prototypes` (leaving `apps/` strictly for shipped applications) that imports real screens/components from `apps/` and `kit/` over deterministic, localized `<Fakes>` data. Opts out of `kit-canvas`'s default workspace sidebar discovery via `"isListedInCanvas": false` in its `"kit"` block (`T1654`), while remaining directly runnable via `kit-canvas snapshot kit/apps/website-shots`. Starting targets: `Files` and `Preview`.
+2. **Headless capture command:** Uses `kit-canvas snapshot` / `kit/apps/canvas/dev/snapshot-mac` with `--scale 2`, emitting exact light and dark PNGs plus a JSON summary. Asset paths include `<locale>` from day one (`en` first, falling back to `en` where a locale shot is absent); full `--locale` rendering is tracked in `T1655` once stage 4 translation catalogs land under `T165`.
 3. **Web asset pipeline (`web/scripts/sync-shots`):** Converts rendered PNGs to optimized web assets (WebP + fallback PNG where needed) under `web/public/shots/<locale>/<id>.<light|dark>.webp` (or imported assets), writes a typed `web/src/shots/manifest.ts` (dimensions, alt text keys, light/dark paths per locale), and renders via a shared `<ProductShot />` Tiwi component that swaps light/dark and locale cleanly.
 4. **Regeneration cadence:** One command regenerates all website shots whenever visual changes land in `kit/` or `apps/`, keeping the website permanently in sync with the real OS look.
 
-## 6. Cross-area seams
+## 6. Standalone app sub-sites (decided 2026-12-26)
+
+The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be the browser, Cosmos, another will be the Apple ecosystem support. So we'll need dedicated sub-websites for these (in a way that still belongs to the same identity, and makes it easy to find the main page, but still have their own color identify and work as standalone landing pages to download these other apps)."
+
+- **First standalone sub-sites (`T1663`):**
+  - **Cosmos:** Our standalone Chromium-based browser (Arc-style and Chrome-style layouts, cross-platform for Rouge, macOS, and Windows per `D69`).
+  - **Apple ecosystem support:** Standalone compatibility app/package (final product name and trademark-safe copy reviewed before public launch).
+  - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
+- **Shared family identity, distinct product accent:**
+  - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
+  - Scopes each standalone product's own accent palette (`--color-accent`, `--color-accent-hover`, `--color-accent-active`, `--color-accent-tint`, `--color-focus-ring`, `--color-selection`, `--color-accent-ink`, `--color-on-accent`) via `data-product="<id>"` so each product has its own unmistakable visual character without breaking visual harmony with the OS site.
+- **Easy discovery of the main OS page:**
+  - Quiet family header linking back to the main OS site (`Rouge / Cosmos`) and consistent cross-links in the hero and footer ("Built by Rouge — also included in Rouge OS").
+- **Standalone landing & download pages:**
+  - Each sub-site works cleanly on its own as a product and download landing page (hero, feature showcase, platform download CTA, system requirements, FAQ).
+  - Routed inside the same TanStack Start Cloudflare Worker (`web/`) so it works immediately via path routes (e.g., `/cosmos`) AND can later map cleanly to custom subdomains or standalone domains (`cosmos.<domain>`) at the Worker edge with zero code duplication.
+
+## 7. Cross-area seams
 
 - **OS (`os-coordinator`):**
   - Permanent zero-JS phone-friendly `/help` recovery route (`T1540`, `D425`) taking a short error code — requires settled domain before baking into signed images.
@@ -89,7 +106,7 @@ Every app and desktop screenshot shown on the website is generated reproducibly 
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 
-## 7. Open questions
+## 8. Open questions
 
 - **Naming and permanent domain (`Q79`):** Brand name, domain, and permanent `/help` recovery URL (`T1540`).
 - **Cloudflare deployment target (`T1647`):** Staging `workers.dev` vs. custom subdomain vs. local-only until first design round passes (waiting in owner's inbox).

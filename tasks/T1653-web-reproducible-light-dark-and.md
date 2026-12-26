@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: branding
 created: 2026-12-26
-updated: 2026-12-26T13:10Z
+updated: 2026-12-26T13:16Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Coordinate with kit-coordinator and apps-coordinator on where marketing *.canvas
   - Filed T1654 (area kit, parent T1653) to opt the package out of default kit-canvas sidebar discovery.
   - Filed T1655 (area kit, parent T165) for --locale in kit-canvas snapshot once stage 4 translation catalogs land; pipeline will use <locale> in asset paths from day one with English first and English fallback.
 - 2026-12-26T13:10Z apps-coordinator (#11194) prefers kit/apps/website-shots/ (alongside demo and prototypes, leaving apps/ strictly for shipped user apps), or tools/website-shots/ if Kit prefers keeping it under tools/ (added explicitly to root package.json workspaces with Kit agreement).
+- 2026-12-26T13:16Z kit-coordinator (#11214) settled folder and opt-out contract:
+  - Location: kit/apps/website-shots/ (beside demo and prototypes; apps/ stays strictly shipped user apps).
+  - Sidebar opt-out (T1654, landing in build 27 today): set "isListedInCanvas": false inside package.json's "kit" block so entries only appear when targeted directly (kit-canvas snapshot kit/apps/website-shots).
+  - Locale (T1655): build pipeline with <locale> in asset paths starting with en (falling back to en until stage 4 catalogs land).
