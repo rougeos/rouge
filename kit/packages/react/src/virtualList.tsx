@@ -30,6 +30,11 @@ type Win = readonly [number, number];
 /** The most rows mounted behind the visible ones, and ahead of them at rest, in viewports. */
 const BEHIND_VIEWPORTS = 2.5;
 const AHEAD_VIEWPORTS = 3;
+/**
+ * The band is renewed once fewer viewports than this are left ahead. So each renewal brings in about
+ * half a viewport of new rows, where waiting for the last viewport brought in two in one commit.
+ */
+const RENEW_VIEWPORTS = 2.5;
 /** How far ahead of a moving list to render, in milliseconds of travel at its current speed. */
 const LOOKAHEAD_MS = 250;
 /** Rows kept either side of the visible ones beyond a viewport: the rows cut by its edges. */
@@ -68,10 +73,10 @@ const same = (a: Win, b: Win) => a[0] === b[0] && a[1] === b[1];
 
 /** The window after the visible rows changed: `w` itself while it has enough to spare. */
 export function onVisible(w: Win, first: number, last: number, v: number, count: number): Win {
-  // Keep the window while the visible rows are inside it with at least a viewport plus
-  // what the list travels in half the look-ahead to spare in the direction of travel.
+  // Keep the window while the visible rows are inside it with enough to spare in the direction
+  // of travel: some viewports, plus what the list travels in half the look-ahead.
   const vis = Math.max(1, last - first);
-  const spare = vis + Math.abs(v) * LOOKAHEAD_MS * 0.5;
+  const spare = Math.ceil(vis * RENEW_VIEWPORTS) + Math.abs(v) * LOOKAHEAD_MS * 0.5;
   const roomAhead = v < 0 ? first - w[0] : w[1] - last;
   const roomBehind = v < 0 ? w[1] - last : first - w[0];
   const isAtEnd = v >= 0 ? w[1] >= count : w[0] <= 0;
