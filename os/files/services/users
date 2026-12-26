@@ -41,12 +41,14 @@ rouge-secrets            person   services/secrets/secrets.bst
 # cannot fall behind.
 reserved rouge-accounts
 reserved rouge-apple
+reserved rouge-boot
 reserved rouge-compositor
 reserved rouge-computer
 reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys
 reserved rouge-dev-user
+reserved rouge-esp-pieces
 reserved rouge-flatpak-remotes
 reserved rouge-gpu-cdi
 reserved rouge-graphical
@@ -55,7 +57,10 @@ reserved rouge-hostname-load
 reserved rouge-hostname-save
 reserved rouge-machine
 reserved rouge-marker
+reserved rouge-memory
+reserved rouge-metadata-room
 reserved rouge-mtest
+reserved rouge-screen
 reserved rouge-session
 reserved rouge-shell
 reserved rouge-signin

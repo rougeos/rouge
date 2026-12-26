@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T13:25Z
-blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
+updated: 2026-12-26T17:41Z
+blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.
 parent: T851
 ---
 
@@ -37,3 +37,9 @@ T1445 showed that an open Store page could still offer to restart an app after i
 - 2026-12-26T13:25Z Compared e472a4d29 with the prior Store controller and checked its signature. Independently replayed 152 Store cases with no failures or skips. Both structure checks and strict types passed. Only a current explicit reading with matching marks can give restart advice.
   - Selection and job survive the read. A local List cannot validate the remote offer, so the offer waits for a reload or a new visit.
 - 2026-12-26T13:25Z blocked: Waiting for OS T1448 and Kit T1527 on main before the combined Linux checks. The isolated controller replay used their proposed interface.
+- 2026-12-26T17:26Z The new service fixtures add a default value for open_mark. I reproduced seven failures with those defaults both before and after adding T1727. Previously a test could omit the mark or start with a different one without causing a second local read. Keep the current service defaults and supply each intended starting observation explicitly when integrating T1728.
+- 2026-12-26T17:30Z Replayed the six fixture changes independently against both newer service test files. All 152 prior Store cases passed and all 155 passed with T1727 added. The seven failures came from mixed initial observations in the test data. No controller code or expectation changed for this fix.
+- 2026-12-26T17:39Z unblocked: OS merged the service and Kit’s published reader in 1b2ba2d48. Check the Store controller with the new Watch and List defaults on both architectures. The catalog reader in T1727 and T1728 can follow separately.
+- 2026-12-26T17:41Z With the published service reader, strict types, both controller checks and 152 Store tests passed on the Mac. The six adjustments supply the initial readings in the tests. The controller matches e472a4d29.
+  - Signed 6a2afeb7e on kit/t1652-live. Run 51984041238 started at 17:40 UTC. Check both architectures by 18:15 UTC.
+- 2026-12-26T17:41Z blocked: Run 51984041238 checks the controller and its fixtures against the published Kit reader. Read the two unit logs and check the full run before landing.

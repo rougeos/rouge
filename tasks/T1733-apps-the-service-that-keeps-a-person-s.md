@@ -1,0 +1,78 @@
+---
+id: T1733
+title: Apps: the service that keeps a person's answers to an app's permissions
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-26
+updated: 2026-12-26T17:41Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T277
+---
+
+## Goal
+
+A person decides once what an app may do, and the system keeps to it.
+
+The owner decided the form in D143 and D196: one dialog at an app's first start, with where the app comes from, whether there is a potential risk, and a switch for every permission it asks for. An update that asks for more shows it again.
+
+The base's half exists as far as Flatpak: every app is held to a list, and what an app gets beyond it stands in a file of its own that only root writes (os/docs/flatpak-ceiling.md). Nothing writes that file yet, so on a released image no app would get anything it asks for.
+
+This is the service that writes it: it is asked when an app starts for the first time or asks for more, keeps the answers for each person, puts them where Flatpak and the portals read them, and lets Settings change them. The dialog itself is drawn by the desktop (Kit).
+
+It is what the notifications, the camera and the microphone of apps wait for.
+
+## Choice
+
+Four choices about the dialog that asks what an app may do.
+
+You decided that an app asks once, in one dialog at its first start. While we designed it, one fact got in the way: an app's package says that it wants your files or notifications, but it never says that it will record sound or use the camera. So the first dialog cannot know.
+
+- a) When do we ask for the microphone and the camera?
+Example: a week after you installed a chat app, you press its record button for the first time.
+My advice: at that moment, once. The other way is to put them into the first dialog for every app that could, and then most games would ask for a microphone.
+
+- b) When does the dialog warn of a risk?
+Example: a chat app that a stranger packaged, not the company that makes it.
+My advice: when nobody has confirmed who publishes the app. That is about 1 in 4 of the most used apps. Warning of every app that has both your files and the internet would hit more than half of them, and nobody would read it any more.
+
+- c) Which switches are on when the dialog opens?
+Example: a photo editor asks for your files and for notifications.
+My advice: on if its maker is confirmed, off if not. The microphone, the camera and the location always start off.
+
+- d) Does an app that asks for nothing show the dialog at all?
+Example: a calculator. About 1 in 3 of the most used apps have nothing to switch.
+My advice: no, it just opens, unless there is a risk to tell.
+
+Nothing waits for this today: notifications come first, and they need none of the four.
+
+1. All four as advised (Recommended)
+2. I answer point by point
+
+Lean: 1
+
+## Done when
+
+- [ ] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
+- [ ] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
+- [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
+- [ ] Read by both outside readers before it merges
+
+## Log
+
+- 2026-12-26T17:27Z started
+- 2026-12-26T17:28Z Read the decisions, the ceiling's page and the notifications proposal. Kit asked, through the coordinator, for a section on what the dialog is given and gives back (T1734): it goes in the design.
+- 2026-12-26T17:31Z Finding, to be settled in the design: an app's package names no portal it uses, so the first dialog can only list what the package says; and Flatpak decides which portals an app may call when it starts, so an app that was refused there can never ask 'once more'.
+- 2026-12-26T17:40Z The design is written and handed to the coordinator (not in the repository yet). Nothing is built or tried.
+  - Answers are kept per person by a small service with a user of its own, not root. Flatpak reads that person's folder.
+  - flatpak run itself holds the first start until the answer.
+  - The microphone, the camera and the background are in no package's list, so they are asked alone at first use.
+  - Counted on Flathub's 200 most used apps: 137 would show the first dialog, with 1 switch in the middle and 3 at most.
+  - Four questions for the owner are in it. First piece: notifications, with no change to Flatpak.
+- 2026-12-26T17:41Z The design is written, read and accepted.
+  - Each person has their own answers, kept by a small service without root. The start of an app waits for the answer.
+  - A finding: an app's package does not say that it records sound, uses the camera or runs in the background. The first dialog cannot list these, so they need a question of their own.
+  - Counted on the 200 most used apps of Flathub: 137 would show a dialog, with one switch as a rule and three at most.
+  - The first piece is notifications, and it starts now. Four questions go to the owner.
+- 2026-12-26T17:41Z asked: Four choices about the dialog that asks what an app may do. You decided that an app asks once, in one dialog at its first start. While we designed it, one fact got in the way: an app's package says that it wants your files or notifications, but it never says that it will record sound or use the camera. So the first dialog cannot know. - a) When do we ask for the microphone and the camera? Example: a week after you installed a chat app, you press its record button for the first time. My advice: at that moment, once. The other way is to put them into the first dialog for every app that could, and then most games would ask for a microphone. - b) When does the dialog warn of a risk? Example: a chat app that a stranger packaged, not the company that makes it. My advice: when nobody has confirmed who publishes the app. That is about 1 in 4 of the most used apps. Warning of every app that has both your files and the internet would hit more than half of them, and nobody would read it any more. - c) Which switches are on when the dialog opens? Example: a photo editor asks for your files and for notifications. My advice: on if its maker is confirmed, off if not. The microphone, the camera and the location always start off. - d) Does an app that asks for nothing show the dialog at all? Example: a calculator. About 1 in 3 of the most used apps have nothing to switch. My advice: no, it just opens, unless there is a risk to tell. Nothing waits for this today: notifications come first, and they need none of the four. (1: All four as advised (Recommended); 2: I answer point by point)

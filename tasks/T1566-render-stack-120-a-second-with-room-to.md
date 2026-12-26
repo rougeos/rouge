@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T12:35Z
+updated: 2026-12-26T17:20Z
 ---
 
 ## Goal
@@ -73,3 +73,7 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
 - 2026-12-26T07:13Z The twenty-fourth build is on main: the second step of several screens (T985), so what a second screen costs the first can be read without one (the scene two-screens of frame-cost.py), and the last checks of T1573 and T1578, both done.
 - 2026-12-26T08:44Z The twenty-fifth build is on main: the blur's steps without the call that made some passes long (T1582), and a React list's scroll that asks for no row's key (T1581).
 - 2026-12-26T12:35Z The twenty-sixth build is on main: a fast core for the app in front (T1586), and blurred windows of different sizes (T1587).
+- 2026-12-26T17:19Z A real session was read on one of the two real machines (T1582, now closed). A blur in every picture is well inside a picture's time at 60 a second there, and still over our own number for 120 (half a refresh in 99 of 100).
+  - What is over it is one kind of pass: every so many hand-overs to the card the graphics library cleans up, and that pass is longer.
+  - So the next cut is the number of hand-overs in a pass, not the work of a step. The figures are with the coordinators.
+- 2026-12-26T17:20Z Correction: that the number of hand-overs is what makes the long passes so frequent in a session is worked out from the trial's rule, not counted there. First a build that counts them in a session, by the step that makes them; then the cut.

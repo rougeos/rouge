@@ -5,8 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T16:53Z
-blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
+updated: 2026-12-26T17:43Z
 parent: T802
 ---
 
@@ -74,3 +73,8 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
   - Keep the installed check open. Use a generated active session in an OS-managed TEST fixture for the SPC2, SPC3, SPC5 and SPC6 transitions with the installed helper. No live file watch, renewal timing, Linux image or Settings screen was tested. The sandbox extension omits this helper.
 - 2026-12-26T16:53Z Reviewed and independently replayed the nine readings through the OS builder, Kit parser and two Settings subscribers. Role changes dropped the rows in both readers, and a measured subtotal of zero stayed incomplete. Shared and System recovered on the stable retry. No changes to installed services or Settings.
 - 2026-12-26T16:53Z blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
+- 2026-12-26T17:41Z unblocked: OS T803 reached main with the first joint branch. Prepare an installed check that omits account names and paths. OS will identify the appropriate generated session.
+- 2026-12-26T17:42Z The public Kit watch and current functions can supply storage.report directly to diskUsage. The installed system helper lives beside the Kit module on the TEST host.
+  - Preparing an eight-second read-only observation for the current test account. Limit output to counts, states and elapsed times. Suppress library and child diagnostics before launch because an error can include a private path.
+- 2026-12-26T17:43Z OS will run the read-only probe in a disposable session on the first image with T803. Build 28 in 4b00596c4 uses the same Kit storage reader as main. Only the unrelated apps service and testing files changed in that package.
+  - When Settings shows the live report, check two accounts, busy readings and a missing file in the OS accounts job.

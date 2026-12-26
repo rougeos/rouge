@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:02Z
+updated: 2026-12-26T17:21Z
 blocked: On main. It is seen on the test PC with main's next image.
 parent: T1638
 ---
@@ -27,3 +27,4 @@ It brings the live picture of the sound that plays, one focus ring around a link
 - 2026-12-26T16:01Z checked: A full run with the pin is green
 - 2026-12-26T16:02Z Full run 51965011321 green: 266 checks pass, 6 only record, none fails. It goes onto main now. Left: seeing it on the test PC.
 - 2026-12-26T16:02Z blocked: On main. It is seen on the test PC with main's next image.
+- 2026-12-26T17:21Z The look on the test PC is taken together with the twenty-eighth's (T1711), whose image holds everything of this one: one restart instead of two.

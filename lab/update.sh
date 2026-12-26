@@ -159,7 +159,10 @@ img=$(echo "$b" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"][
 echo "image: $img"
 entry=$(bootctl status 2>/dev/null | sed -n 's/^ *Current Entry: //p')
 echo "boot entry: $entry"
-uki=/boot$(sed -n 's/^uki //p' "/boot/loader/entries/$entry")
+# The loader names the entry without its boot counter; a version on trial still has one in its file name.
+file=/boot/loader/entries/$entry
+[ -e "$file" ] || file=$(echo /boot/loader/entries/"${entry%.conf}"+*.conf)
+uki=/boot$(sed -n 's/^uki //p' "$file")
 echo "secure boot: $(bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p')"
 echo "kernel: $(uname -r); composefs= $(tr ' ' '\n' </proc/cmdline | sed -n 's/^composefs=//p' | cut -c1-16)"
 signer() {  # the Authenticode signer certificate of a PE file
@@ -251,10 +254,12 @@ systemctl stop bootc-finalize-staged.service
 cur=$(grep -l -- "$booted" /boot/loader/entries/*.conf | head -1 || true)
 new=$(grep -l -- "$1" /boot/loader/entries/*.conf | head -1 || true)
 echo "entries: $(ls /boot/loader/entries | tr '\n' ' ')"
-echo "pin default: ${cur##*/}; one-shot: ${new##*/}"
+# The loader's entry ids leave out the boot counter in a file name (x+3.conf is x.conf).
+id_of() { echo "${1##*/}" | sed 's/+[0-9-]*\.conf$/.conf/'; }
+echo "pin default: $(id_of "$cur"); one-shot: $(id_of "$new")"
 [ -n "$cur" ] && [ -n "$new" ] && [ "$cur" != "$new" ] || { echo "could not find both entries"; exit 1; }
-bootctl set-default "${cur##*/}"
-bootctl set-oneshot "${new##*/}"
+bootctl set-default "$(id_of "$cur")"
+bootctl set-oneshot "$(id_of "$new")"
 REMOTE
 # The lab key on the ESP, so that the image that starts next takes it; and
 # whether the host key the machine shows now is the one it will show after

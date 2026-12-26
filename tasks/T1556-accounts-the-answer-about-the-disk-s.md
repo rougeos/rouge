@@ -1,12 +1,11 @@
 ---
 id: T1556
 title: Accounts: the answer about the disk's space does not wait for a resize
-status: in-progress
+status: done
 owner: t1521-joint
 area: os
 created: 2026-12-25
-updated: 2026-12-25T19:36Z
-blocked: Finished. Lands with the joint branch (T1521), which waits for the second outside reader (T1487).
+updated: 2026-12-26T17:36Z
 parent: T1521
 ---
 
@@ -38,3 +37,9 @@ Nobody sees it in the desktop: Settings reads a file that is kept up to date. Th
 - 2026-12-25T17:56Z checked: The account tests that need a folder's numbers ask again while it is busy
 - 2026-12-25T17:56Z In the full run the slowest answer about the disk's space took 1.0 s, against 2.7 s before. Lands with the joint branch.
 - 2026-12-25T19:36Z blocked: Finished. Lands with the joint branch (T1521), which waits for the second outside reader (T1487).
+- 2026-12-26T17:36Z unblocked
+- 2026-12-26T17:36Z done
+
+## Result
+
+On main. The answer waits one second at the most and says which folder is busy.

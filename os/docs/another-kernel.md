@@ -78,6 +78,8 @@ The image sets these (in `/usr/lib/bootc/kargs.d`); sealing writes them into the
 - `systemd.volatile=state` (TEST image only): `/etc` and `/var` in memory;
 - `lockdown=integrity module.sig_enforce=1`: dropped for a kernel without our kit, above;
 - `composefs.digest=v1-sha512-12:<digest>` and `composefs=<id>`: written by sealing; the root is the composefs image with this digest, and every file is checked against it;
+- `intel_iommu=on` (x86_64): a device reaches only the memory its driver gave it; a kernel without the option ignores it;
+- `preempt=full`: a woken thread runs at once;
 - the console and `panic=10`.
 
 There is no `root=`.

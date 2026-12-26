@@ -27,9 +27,18 @@ interface Row {
   readonly result: string | null;
 }
 
+export interface SavedTransfer extends StoredAttempt {
+  readonly isCurrentSession: boolean;
+  readonly state: Row["state"];
+  readonly progress: Progress | undefined;
+}
+
 export class TransferRequests {
   private readonly db: LiveDb;
   private readonly session = randomUUID();
+  private readonly handingOff = new Set<() => boolean>();
+  private rows: readonly Row[] = [];
+  private saved: readonly SavedTransfer[] = [];
 
   constructor(db: LiveDb) {
     this.db = db;
@@ -37,15 +46,34 @@ export class TransferRequests {
 
   // Exact Home-relative keys, including the NUL tag for raw bytes, travel
   // as JSON. A display label must never be decoded into a source or target.
-  read() {
+  read(): readonly SavedTransfer[] {
     const rows: Row[] = this.db.current(this.db.entry(READ, [], TABLES));
-    return rows.map(row => ({
-      request: JSON.parse(row.request) as TransferAttempt,
-      isCurrentSession: row.session === this.session,
-      state: row.state,
-      progress: row.progress ? JSON.parse(row.progress) as Progress : undefined,
-      result: row.result ? JSON.parse(row.result) as TransferResult : undefined,
-    }));
+    if (rows !== this.rows) {
+      // LiveDb reuses unchanged rows in place. Retain only the latest
+      // list here, so a dismissed request can be collected.
+      this.saved = Object.freeze(rows.map((row, index) => {
+        const previous = this.rows[index];
+        if (previous === row) return this.saved[index];
+        const request = row.request === previous?.request ? this.saved[index].request
+          : Object.freeze(JSON.parse(row.request) as TransferAttempt);
+        const progress = row.progress ? Object.freeze(JSON.parse(row.progress) as Progress) : undefined;
+        const result = row.result ? Object.freeze(JSON.parse(row.result) as TransferResult) : undefined;
+        if (result?.kind === "exists" && result.sizes) Object.freeze(result.sizes);
+        return Object.freeze({ request, isCurrentSession: row.session === this.session,
+          state: row.state, progress, result });
+      }));
+      this.rows = rows;
+    }
+    return this.saved;
+  }
+
+  // The saved list can publish just before the one-shot listener below
+  // hands the very same batch to the engine.
+  isHandingOff() {
+    for (const committed of this.handingOff) {
+      if (committed()) return true;
+    }
+    return false;
   }
 
   subscribe(notify: () => void) {
@@ -60,12 +88,15 @@ export class TransferRequests {
     const batch = randomUUID();
     const entry = this.db.entry("SELECT 1 FROM transfer_requests WHERE id = ? AND batch = ?",
       [items[0].request.id, batch], TABLES);
+    const committed = () => this.db.current(entry).length > 0;
     const stop = this.db.subscribe(entry, () => {
-      if (this.db.current(entry).length) {
+      if (committed()) {
         stop();
+        this.handingOff.delete(committed);
         accept();
       }
     });
+    this.handingOff.add(committed);
     try {
       writeFilesDb(this.db, () => {
         for (const { request, result } of items) {
@@ -81,7 +112,10 @@ export class TransferRequests {
         }
       });
     } finally {
-      queueMicrotask(stop);
+      queueMicrotask(() => {
+        stop();
+        this.handingOff.delete(committed);
+      });
     }
   }
 
@@ -98,9 +132,9 @@ export class TransferRequests {
   }
 
   progress(request: TransferAttempt, progress: Progress) {
-    writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET progress = ?
+    return writeFilesDb(this.db, () => this.db.run(`UPDATE transfer_requests SET progress = ?
       WHERE id = ? AND session = ? AND request = ? AND state = 'claimed'`,
-      [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES));
+      [JSON.stringify(progress), request.id, this.session, JSON.stringify(request)], TABLES).changes === 1);
   }
 
   answer(request: TransferAttempt, result: TransferResult, state: Row["state"]) {

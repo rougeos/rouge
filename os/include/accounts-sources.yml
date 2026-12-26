@@ -3,7 +3,14 @@
 sources:
 - kind: local
   path: accounts
+  directory: accounts
+# The check of who leads a session, a path dependency of the crate.
+- kind: local
+  path: peer
+  directory: peer
+# Its .cargo/config and the crates stay at the top, above both.
 - kind: cargo2
+  cargo-lock: accounts/Cargo.lock
   ref:
   - kind: registry
     name: block-buffer
@@ -109,6 +116,9 @@ sources:
     name: zmij
     version: 1.0.23
     sha: 29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b
+
+variables:
+  command-subdir: accounts
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'

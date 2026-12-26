@@ -1,5 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { Component, type ReactNode } from "react";
+import type { serveShowRequests, ShowAnswer } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import {
@@ -11,6 +12,8 @@ import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
+import { matchItem, noAnswer } from "./showItem.ts";
+import type { VisitHandler } from "./useNavigation.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { FilesWindows } from "./windowState.ts";
 
@@ -19,6 +22,7 @@ import { FilesWindows } from "./windowState.ts";
 export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
+  serve?: typeof serveShowRequests,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -30,6 +34,9 @@ export async function startFiles(
   let pending: { pin: AbortController; path?: string; restoreKey?: string; answer?: Answer } | undefined;
   let dispose = () => {};
   let stopLaunches = () => {};
+  let stopShowing = () => {};
+  let showing: AbortController | undefined;
+  const cancelShow = () => showing?.abort();
   let finished = false;
   const requests: { launch: Launch; answer?: Answer }[] = [];
 
@@ -47,6 +54,7 @@ export async function startFiles(
   };
 
   const cancel = () => {
+    cancelShow();
     pending?.answer?.(false);
     for (const request of requests.splice(0)) request.answer?.(false);
     pending?.pin.abort();
@@ -61,6 +69,7 @@ export async function startFiles(
     cache.transfers.end();
     cancel();
     stopLaunches();
+    stopShowing();
     dispose();
     for (const end of dialogs) {
       try {
@@ -137,6 +146,7 @@ export async function startFiles(
     const source = {
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
+      readThumbnail: cache.readThumbnail.bind(cache),
       subscribe(path: string, notify: () => void) {
         // Session end can run between a render and its passive subscription.
         if (finished) {
@@ -190,7 +200,109 @@ export async function startFiles(
       active = undefined;
       dismiss();
     };
-    const show = (visit?: (go: (path: string) => void) => void) => {
+    const openBrowser = (row?: string) => {
+      active = windows.open(row, identify
+        ? (state, signal) => cache.observeSelection(state, signal, identify)
+        : undefined);
+      if (first && ((first.saved ?? first.reserved) !== active.key || first.id !== active.id)) {
+        // An Open can supersede a restore, or another row can claim the
+        // placement while the folder loads. Mount with the accepted ID.
+        lifetime++;
+      } else if (earlySize) {
+        keepSize(earlySize);
+      }
+      first = undefined;
+      earlySize = undefined;
+      active.subscribe(() => {
+        // A local visit wins over an external read still in progress.
+        if (pending && pending.path !== active?.get().path) {
+          cancel();
+        }
+      });
+      return active;
+    };
+
+    // Register before rendering. A request can also start Files windowless.
+    if (serve) stopShowing = serve(async (request, turn) => {
+      if (finished || first || pending || requests.length || key || showing || turn.signal.aborted) return noAnswer;
+      if (!identify) return { kind: "unconfirmed", reason: "noProof" };
+      const pin = new AbortController();
+      showing = pin;
+      const signal = AbortSignal.any([pin.signal, turn.signal]);
+      let resolve!: (answer: ShowAnswer) => void;
+      const promise = new Promise<ShowAnswer>(answer => { resolve = answer; });
+      signal.addEventListener("abort", () => resolve(noAnswer), { once: true });
+      let stop = active?.subscribe(cancelShow);
+      try {
+        const before = active?.get();
+        const item = await Promise.race([matchItem(cache, request, signal, identify), promise]);
+        if ("kind" in item) return item;
+        const { path, name, listing, proof } = item;
+        const current = () => !signal.aborted && cache.get(path) === listing;
+        if (!current() || active?.get() !== before) return noAnswer;
+
+        // With no browser, come forward only after the match, before
+        // opening the first window. Otherwise wait for the current visit.
+        const isNew = !active;
+        let browser = active;
+        if (!browser) {
+          if (!turn.comeForward()) return noAnswer;
+          const created = windows.create(path);
+          try {
+            browser = openBrowser(created);
+            browser.reveal(path, name, proof);
+          } catch (error) {
+            active?.finish("ended");
+            active = undefined;
+            retire(created, "failed");
+            throw error;
+          }
+        }
+        let expected = browser.get();
+        const valid = () => current() && active?.key === browser.key && browser.get() === expected;
+        show(go => go(path, {
+          isNew,
+          windowId: browser.id,
+          signal,
+          select() {
+            if (!valid() || (!isNew && !turn.comeForward(browser.id))) {
+              resolve(noAnswer);
+              return false;
+            }
+            if (!isNew) {
+              stop?.();
+              try {
+                browser.reveal(path, name, proof);
+                expected = browser.get();
+              } catch {
+                resolve(noAnswer);
+                return false;
+              }
+            }
+            stop = browser.subscribe(cancelShow);
+            return true;
+          },
+          onPresented(state) {
+            resolve(state === expected && valid() && state.path === path
+              && state.selected.length === 1 && state.selected[0] === name ? { kind: "shown" } : noAnswer);
+          },
+        }));
+        return await promise;
+      } finally {
+        stop?.();
+        showing = undefined;
+        pin.abort();
+      }
+    });
+
+    const show = (visit?: VisitHandler) => {
+      // React can keep these props for the rest of the window's life.
+      // Release the verified listing once navigation takes the visit.
+      const deliver: VisitHandler | undefined = visit && (go => {
+        const once = visit;
+        visit = undefined;
+        once?.(go);
+      });
       const instance = lifetime;
       const current = active?.key ?? first?.saved;
       const resize = (size: WindowSize) => {
@@ -208,7 +320,7 @@ export async function startFiles(
             {active && (
               <FilesWindowContext.Provider value={active}>
                 <FolderCacheContext.Provider value={source}>
-                  <Files isAppWindow testID="files" onVisit={visit} />
+                  <Files isAppWindow testID="files" onVisit={deliver} onSearch={cancelShow} />
                 </FolderCacheContext.Provider>
               </FilesWindowContext.Provider>
             )}
@@ -222,6 +334,7 @@ export async function startFiles(
         return;
       }
       const pin = new AbortController();
+      cancelShow();
       pending = { pin, restoreKey, answer };
       const current = active;
       let created: string | undefined;
@@ -275,24 +388,7 @@ export async function startFiles(
           if (restoreKey === undefined) {
             created = windows.create(path, first?.reserved);
           }
-          active = windows.open(restoreKey ?? created, identify
-            ? (state, signal) => cache.observeSelection(state, signal, identify)
-            : undefined);
-          if (first && ((first.saved ?? first.reserved) !== active.key || first.id !== active.id)) {
-            // An Open can supersede a restore, or another row can claim the
-            // placement while the folder loads. Mount with the accepted ID.
-            lifetime++;
-          } else if (earlySize) {
-            keepSize(earlySize);
-          }
-          first = undefined;
-          earlySize = undefined;
-          active.subscribe(() => {
-            // A local visit wins over an external read still in progress.
-            if (pending && pending.path !== active?.get().path) {
-              cancel();
-            }
-          });
+          openBrowser(restoreKey ?? created);
           show();
         }
         shown = true;
