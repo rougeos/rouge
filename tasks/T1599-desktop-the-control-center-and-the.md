@@ -5,7 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:17Z
+updated: 2026-12-26T17:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T203
 ---
 
@@ -28,6 +30,21 @@ First a page, before any code:
 
 The code that receives notifications goes to both outside readers before it lands.
 
+## Choice
+
+How long should the notifications column keep a notification that you did not clear?
+
+The plan for the real notifications and the Control Center is written: kit/docs/proposals/notifications-and-controls.md. This is its one question for you.
+
+- A cleared notification goes at once, whatever you choose.
+- They stay on this computer only, in no backup.
+
+1. A week, then it goes by itself
+2. Until I clear it
+3. Until I sign out
+
+Lean: 1
+
 ## Done when
 
 - [ ] The page: tiles and their services, who receives notifications and with which bounds, what is kept, the crop, the steps; what the base must give is with the OS coordinator
@@ -43,3 +60,13 @@ The code that receives notifications goes to both outside readers before it land
   - The choices: the portal alone at first or the standard bus name too; who writes the table of kept notices; a module of the portal service or a service of its own.
   - Found: nothing on main writes the appearance file that the portal service reads, so the Dark Mode, Increase Contrast and Reduce Motion tiles need that first.
   - The page is written when the choices are answered.
+- 2026-12-26T17:24Z The page is written and with the coordinator for reading: kit/docs/proposals/notifications-and-controls.md on kit/t1599-notifications-page, 29ec4b953. Text only, no check run.
+  - Settled by the coordinator: the portal alone at first, the desktop's program writes the table, a service of its own receives.
+  - Found: kept notices belong in the cache folder, since the rest of the settings folder goes into the history and the backups.
+  - Found: the first-launch dialog has no task of its own (nearest: T277, Q141), and a product image waits for it before apps can send notices.
+  - Found: the notice after a power cut waits for T1621, whose file is not on main.
+  - One question for the owner is on the page, not asked yet: how long notices are kept.
+- 2026-12-26T17:25Z asked: How long should the notifications column keep a notification that you did not clear? The plan for the real notifications and the Control Center is written: kit/docs/proposals/notifications-and-controls.md. This is its one question for you. - A cleared notification goes at once, whatever you choose. - They stay on this computer only, in no backup. (1: A week, then it goes by itself; 2: Until I clear it; 3: Until I sign out)
+- 2026-12-26T17:25Z The page is read, accepted and on main (662bdd7d6). The owner is asked how long a notification is kept; nothing in the first two steps waits for that.
+  - The first step is handed out now: the column that the clock opens, with volume, brightness, the battery, Dark Mode, contrast and motion.
+  - The notice after a power cut stays until it is closed: it is the fourth on the list of those that do.
