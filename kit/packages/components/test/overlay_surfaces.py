@@ -248,6 +248,26 @@ def held_keys(a, ctl, w, path):
         close_all(a, ctl)
 
 
+def early_keys(a, ctl, w, path):
+    """Keys typed right after the press that opens a menu or a select, with no wait: they reach
+    the window, which has the keyboard until the popup's grab, and are the menu's all the same."""
+    for name, node, trigger, keys, want in (("menu-letter", MENU, "edge", (KEY_C, ENTER), "charlie"), ("menu-pick", MENU, "edge", (DOWN, ENTER), "alpha"),
+                                            ("menu-escape", MENU, "edge", (ESC,), None), ("select-escape", "edge-select-menu", "edge-select", (ESC,), None)):
+        b = find(a.tree(), trigger)["bounds"]
+        before = readout(a, "out-picked")
+        n = len(lines(a, "overlay-first-frame"))
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        for code in keys:
+            key(ctl, code)
+        # Shown, or closed before it was.
+        wait_for(lambda: len(lines(a, "overlay-first-frame")) > n, 1, 0.005)
+        closed = bool(wait_for(lambda: not is_open(a, node), 2))
+        settle(a)
+        picked = readout(a, "out-picked")
+        check(f"os.{path}.early.{name}", closed and not is_open(a, node) and picked == (want or before), {"closed": closed, "picked": [before, picked]})
+        close_all(a, ctl)
+
+
 def steps(a, f):
     """Each traced step of the overlay's opening, in ms from the check's press: `press` (to the
     view that asked for it), then the backend's steps (view-relative) shifted by it."""
@@ -822,6 +842,7 @@ def run(work, surfaces, offsets):
         if surfaces:
             close_menu(a, ctl)
             held_keys(a, ctl, w, path)
+            early_keys(a, ctl, w, path)
         open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
