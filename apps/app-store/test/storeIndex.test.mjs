@@ -77,7 +77,9 @@ async function session(t, name, sources, readIcon = async () => undefined, initi
     const { promise, resolve } = Promise.withResolvers();
     watches.push({
       signal,
-      send: (mark, updates = "on") => onProgress(method.read({ jobs: [], updates, sources_mark: mark })),
+      send: (mark, updates = "on") => onProgress(method.read({
+        jobs: [], updates, sources_mark: mark, sources_mark_missing: mark === undefined ? "not-known" : undefined,
+      })),
       end: () => resolve({ kind: "unknown", reason: "closed" }),
     });
     return promise;
@@ -294,13 +296,45 @@ test("Watch retires a catalog press before render and rereads locally without se
   assert.equal(s.calls.length, 0);
 });
 
+test("a first Watch without a sources mark retires a marked List even before render", async t => {
+  const s = await session(t, "first.db", [main, other], undefined, "A");
+  await act(() => {
+    publish(s.db, main, [item("Studio")]);
+    publish(s.db, other, [item("Alternative")]);
+  });
+  const [watch] = s.watches;
+  const before = s.page;
+  const row = before.matches[0];
+  assert.ok(before.selectionFor(row));
+  assert.equal(s.calls.length, 0);
+  await act(() => {
+    watch.send(undefined);
+    assert.equal(before.selectionFor(row), undefined);
+  });
+  s.check(0, []);
+  await act(() => watch.send(undefined, "off"));
+  assert.deepEqual(s.calls.map(c => c.method), [appsService.list]);
+  await s.list([{ ...main, mark: undefined, mark_missing: "not-known" }, other], "B");
+  await act(() => watch.send(undefined));
+  s.check(1, ["Alternative"]);
+  assert.equal(before.selectionFor(row), undefined);
+  assert.ok(s.page.selectionFor(s.page.matches[0]));
+  assert.equal(s.calls.length, 0);
+});
+
 test("stale, missing and failed inventory observations are bounded, reconnect uses one local read", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const s = await session(t, "reconnect.db", [main]);
   await act(() => publish(s.db, main, [item("Studio")]));
   const [watch] = s.watches;
-  await act(() => watch.send(undefined));
+  const before = s.page;
+  await act(() => {
+    watch.send(undefined);
+    assert.ok(before.selectionFor(before.matches[0]));
+  });
   s.check(1, ["Studio"]);
+  assert.ok(s.page.selectionFor(s.page.matches[0]));
+  assert.equal(s.calls.length, 0);
   await act(() => watch.send("A"));
   await s.list([main]);
   s.check(1, ["Studio"]);

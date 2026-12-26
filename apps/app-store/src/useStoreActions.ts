@@ -190,13 +190,16 @@ export const useStoreActions = controller(function useStoreActions(
   const listed = inventory?.openMark.kind === "value" ? inventory.openMark.value : undefined;
   const watching = sourcesMark(snapshot);
   const saved = inventory?.sourcesMark.kind === "value" ? inventory.sourcesMark.value : undefined;
-  const hadSourceMark = useRef(false);
+  const sourceCheck = useRef<"waiting" | "known" | "checked">("waiting");
+  const lostMark = (reading: SystemValue<AppJobs>) =>
+    reading.kind === "value" && reading.value.sourcesMark.kind === "missing" &&
+    (sourceCheck.current === "known" || (sourceCheck.current === "waiting" && saved !== undefined));
   const previous = useRef<{ now?: string; listed?: string; watching?: string; saved?: string; failed: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
-    // Remember a known mark even during the first List. A Watch that
-    // loses it needs one fresh List for the individual sources. A dropped
-    // Watch already has a separate local check on reconnection.
-    if (snapshot.kind !== "value" || watching !== undefined) hadSourceMark.current = watching !== undefined;
+    // Either List or Watch can supply the first known mark. Wait for
+    // both before consuming a missing one. Reconnection already rereads.
+    if (watching !== undefined) sourceCheck.current = "known";
+    else if (snapshot.kind !== "value" && source.interruptions) sourceCheck.current = "checked";
     const last = previous.current;
     // Let a pending read (including a job check above) answer first.
     if (isLoading) {
@@ -205,8 +208,9 @@ export const useStoreActions = controller(function useStoreActions(
     }
     if (!failure && !store.isCurrent()) return;
     previous.current = { now: selectedId ? now : undefined, listed, watching, saved, failed: !!failure };
-    if (hadSourceMark.current && watching === undefined) {
-      hadSourceMark.current = false;
+    const lost = lostMark(snapshot);
+    if (snapshot.kind === "value" && watching === undefined) sourceCheck.current = "checked";
+    if (lost) {
       rereadLocal();
     } else if (failure) {
       if (last?.failed && ((watching !== undefined && last.watching !== watching) ||
@@ -215,7 +219,7 @@ export const useStoreActions = controller(function useStoreActions(
         (selectedId && disagrees(now, listed, last?.now, last?.listed))) {
       rereadLocal();
     }
-  }, [selectedId, now, listed, watching, saved, snapshot.kind, isLoading, failure, store.isCurrent, rereadLocal]);
+  }, [selectedId, now, listed, watching, saved, snapshot, source, isLoading, failure, store.isCurrent, rereadLocal]);
 
   // No aggregate mark: List can still prove individual sources. A known
   // mismatch retires the old page, including a press before React runs.
@@ -224,7 +228,10 @@ export const useStoreActions = controller(function useStoreActions(
     (disconnected > 0 && snapshot.kind !== "value");
   const catalogs = {
     isStale: stale,
-    isCurrent: () => !stale && source.interruptions === disconnected && sourcesMark(current(source)) === watching,
+    isCurrent: () => {
+      const live = current(source);
+      return !stale && source.interruptions === disconnected && sourcesMark(live) === watching && !lostMark(live);
+    },
   };
 
   // A missing row is normal just after acceptance. Check again if it
