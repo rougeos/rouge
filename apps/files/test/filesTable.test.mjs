@@ -166,9 +166,10 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const identify = t.mock.fn(async (parent, names) => observation ?? ({
     directory: identified(folderIdentity), entries: names.map(() => identified(itemIdentity)),
   }));
-  const session = await startFiles(home, db, undefined, identify, serveShowRequests);
-  await session.open();
-  const [key] = windows.keys();
+  const key = windows.create();
+  const other = windows.create("Study");
+  await startFiles(home, db, undefined, identify, serveShowRequests);
+  send({ t: "launch", kind: "restore", windows: ["unknown", last, other], ask: 1 });
   const row = name => ops.findLast(op => op[0] === "rd" && op[4].some(item => item.key === name));
   const until = async ready => {
     for (let i = 0; !ready() && i < 200; i++) await delay(10);
@@ -179,9 +180,12 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   const browser = ops.find(op => op[0] === "c" && op[2] === "window");
   assert.equal(browser[3].window.id, last);
   assert.notEqual(key, last);
-  send({ t: "launch", kind: "open", paths: [home], ask: 1 });
   await until(() => replies.length);
   assert.deepEqual(replies, [{ op: "launched", ask: 1, root: browser[1] }]);
+  send({ t: "launch", kind: "open", paths: [home], ask: 2 });
+  await until(() => replies.length === 2);
+  assert.deepEqual(replies[1], { op: "launched", ask: 2, root: browser[1] });
+  assert.deepEqual(windows.keys(), [key, other]);
   const id = row("Readme.txt")[1];
   assert.equal(attempt.mock.callCount(), 0);
   send({ t: "range", id, first: 0, last: 3 });

@@ -489,6 +489,17 @@ export class FilesWindows {
     )?.id;
   }
 
+  // The desktop offers placements from front to back. A fresh row may
+  // be using a closed window's place, so its own key need not be on the list.
+  restoreKey(placements: readonly string[]): string | undefined {
+    for (const id of placements) {
+      const row = this.db.get<{ window_key: string }>(
+        "SELECT window_key FROM open_windows WHERE COALESCE(placement_id, window_key) = ?", [id],
+      );
+      if (row) return row.window_key;
+    }
+  }
+
   // A restore may come later. Leave unrelated saved rows alone and
   // never take a placement already claimed by one of them.
   nextPlacement(): string | undefined {
