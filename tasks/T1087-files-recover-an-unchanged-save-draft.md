@@ -1,12 +1,11 @@
 ---
 id: T1087
 title: Files — Recover an unchanged Save draft after the folder refreshes
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:47Z
-blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
+updated: 2026-12-24T03:02Z
 parent: T659
 ---
 
@@ -38,3 +37,14 @@ Keep the first observation through Replace. A refresh must never silently accept
 - 2026-12-23T22:46Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:46Z Reproduced the missing review and the lost retry after a failed answer. Checked the signed patch 160170240 against the replay and combined it with T1088. Linux arm64 passed 215 checks with one macOS-only skip. Files types and structure passed. Requested joint verification from Kit.
 - 2026-12-23T22:47Z Kit confirmed both changes are in the sixth combined tree. Its local types and Files checks passed. The full workflow is pending.
+- 2026-12-24T02:26Z Kit landed 482ac44b9 in b6fe0bf4e while x86_64 was still building. Compared all of apps and kit with 584242e90 in 51486420154. Both directories match. The arm64 and macOS checks passed.
+- 2026-12-24T02:26Z blocked: On main. Waiting for the x86_64 result of 51486420154 before closing this task.
+- 2026-12-24T03:02Z Run 51486420154 on 584242e90 passed on both Linux targets. Kit reported 492 Files tests passed and one skipped per target, with no failures.
+  - The apps and kit directories match the merge at b6fe0bf4e. Kit agreed to wait for both results before the next merge.
+- 2026-12-24T03:02Z done
+
+## Result
+
+Save keeps an unchanged draft after a directory refresh. Review, Save and any new Replace remain separate actions. The window remains in T659. Landed at 482ac44b9.
+
+Both Linux suites passed. The final item remains unchecked because x86_64 finished after landing.

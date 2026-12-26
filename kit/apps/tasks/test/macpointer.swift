@@ -26,8 +26,9 @@
 //   macpointer front                the pid of the frontmost application
 //   macpointer activate PID         makes the process the active application, all its windows
 //                                   in front; prints whether the system took it
-//   macpointer quit PID             asks the process to quit, as its Dock item does; prints whether
-//                                   the request was sent (window_controls_mac.py)
+//   macpointer quit PID             asks the process to quit, as its Dock item does, once the system
+//                                   counts it as launched; prints whether the request was sent
+//                                   (window_controls_mac.py)
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
 //   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
@@ -46,6 +47,18 @@ func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouse
     // Else it has the modifiers the system takes for held, a posted key's among them.
     e?.flags = []
     post(e)
+}
+// Lets the button go, and stays until the system has it. A program that only posted the release and
+// ended lost it now and then (macOS 27 on a hosted runner, T1497): the system went on taking the
+// button for held, and the app rightly for a press not let go, so a menu never took the focus.
+func release(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
+    mouse(type, p, clicks: clicks, button: button)
+    for _ in 0..<200 {
+        if !CGEventSource.buttonState(.combinedSessionState, button: button) { return }
+        usleep(5_000)
+    }
+    FileHandle.standardError.write("macpointer: the system never took the release at \(p.x) \(p.y)\n".data(using: .utf8)!)
+    exit(1)
 }
 func num(_ i: Int) -> Double { Double(a[i])! }
 
@@ -124,18 +137,24 @@ case "click":
     for i in 1...count {
         mouse(.leftMouseDown, p, clicks: Int64(i))
         usleep(30_000)
-        mouse(.leftMouseUp, p, clicks: Int64(i))
+        release(.leftMouseUp, p, clicks: Int64(i))
         usleep(60_000)
     }
 case "quit":
-    print(NSRunningApplication(processIdentifier: Int32(a[1])!)?.terminate() ?? false)
+    // The system sends no request before it counts the app as launched: at the app's first frame on
+    // macOS 15, up to 0.75 s after it on macOS 27 (T1034). Five seconds at most.
+    let app = NSRunningApplication(processIdentifier: Int32(a[1])!)
+    for _ in 0..<250 where app?.isFinishedLaunching == false {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+    }
+    print(app?.terminate() ?? false)
 case "rclick":
     let p = CGPoint(x: num(1), y: num(2))
     mouse(.mouseMoved, p)
     usleep(80_000)
     mouse(.rightMouseDown, p, button: .right)
     usleep(30_000)
-    mouse(.rightMouseUp, p, button: .right)
+    release(.rightMouseUp, p, button: .right)
     usleep(60_000)
 case "down", "up":
     let n = Int64(a[1])!, isDown = a[0] == "down"

@@ -32,7 +32,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 # It holds the person's secret: no core file.
 LimitCORE=0

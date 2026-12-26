@@ -100,8 +100,9 @@ Ruled: the client marks where, the compositor decides how.
   and its cost is the bounded one below (8).
 - **Fullscreen**: nothing is blurred; what is behind is the black backdrop, so the result is the
   same. **Maximized**: blurred, the wallpaper and the bar behind, square corners.
-- **Moving, resizing**: the blur follows in the same frame. A window dragged over a busy desktop
-  is blurred again every frame (that is the case to measure, below, 7).
+- **Moving, resizing**: the blur follows in the same frame. A window dragged over things at rest
+  draws its part of one wider blur (below, 5, "A move"); over things that change it is blurred
+  again every frame.
 - **Scales**: the blur is sized in device pixels, 30 times the scale, at 1, 2 and every
   fractional scale; in the shrink way it is drawn in the composed picture, at its whole scale.
 - **Nothing comes back**: no event carries pixels, sizes or colors of what is behind.
@@ -124,6 +125,10 @@ taps); the last one also applies the saturation and crops the margin. The number
 the taps' offset are chosen from the size wanted: five halvings give a standard deviation of
 about 30 pixels, six about 60 (fitted on the filter's impulse response). Written for this.
 
+A frame of the library's ends with a fence and a flush, each a trip through the kernel on a real
+card. So the passes are GL calls of our own, with nothing handed over between them (T1507): one
+blur is one piece of work, the drawing of what is behind, and the passes go with the next.
+
 Damage and cache:
 
 - A surface's blurred picture is kept between frames, with its own damage. It is made again only
@@ -131,10 +136,34 @@ Damage and cache:
   moved, or reports damage there since the last frame. A commit of the window itself (its own
   pixels over the blur) redraws the picture, not the blur.
 - So an idle desktop blurs nothing; a clock ticking under a menu re-blurs that menu only; a
-  window moved over the wallpaper is re-blurred each frame.
+  window moved over the wallpaper makes one blur, or two.
 - Kept: one picture a surface with material, the size of its seen box (MEASURE: a 1000x700 pt
   window at scale 2 is 11 MB in RGBA), plus the passes' pictures, which shrink by four each
-  level and are reused. They go with the surface, or when it is hidden for a second.
+  level and are reused. They go with the surface, or when it is hidden for a second. The kept
+  picture is written again while its size does not change.
+
+A move (T1512). What a place of the screen looks like blurred depends on what is there, not on the
+window over it. Two things follow.
+
+- **The grid.** The region a blur reads begins and ends on a grid of the output's: a texel of the
+  deepest halving, 32 pixels at scale 1 and 1.5, 64 at 2. Before, it began at the window's own
+  corner less the margin, so each pixel a window moved gave the halvings other pixels to average,
+  and the blur under a dragged window shimmered: over fine bright bars by up to 54 levels of 255,
+  in a model of the filter. On the grid that shimmer is gone: a place is the same within 3 levels
+  whichever window it is blurred for, on both painters.
+- **The wide picture** (OpenGL ES). When only the window's place or size changed, the blur is made
+  of more than its box, and the next frames draw their part of it with no blur. How much more: the
+  box grown on every side while the blur costs at most two of the box's, up to the whole output. It
+  is made only where nothing behind changed for 100 ms, or not for that long before the last change
+  (a caret that blinks); what changes behind is blurred in the same frame, the box alone. So the two
+  do not take turns under something that plays, and the worst that changes behind can do is a
+  quarter more than a blur of the box in each frame.
+- **Its end.** Half a second after the last move the box is blurred alone again, which on the grid
+  is the same picture, and the wide one's memory is given back. It never takes more than what the
+  caps leave.
+- The two times (100 and 500 ms) are choices, not measurements.
+- pixman keeps its own rule, the frozen picture: its pictures hold the window's own cut, so a part
+  of a wider one cannot be drawn as it is. It has the grid.
 
 ## 6. Without a GPU (pixman)
 
@@ -201,6 +230,25 @@ to 12 starts, from the app's first frame sent to told shown:
   though an opaque card covers most of it. What is in front is left in on purpose, so that moving
   something over a material blurs nothing again (`src/blur.rs`, "Its place").
 - **Not measured:** the same with a graphics card.
+
+**The processor's blur, made by rows** (T1061, 2026-12-23). Three quarters of a blur was its last step,
+which enlarged, saturated and cut the small picture one pixel at a time. It is now made a row at a
+time, a plane a channel, and so is the first step; the picture is the same to the byte
+(`by_rows_it_is_the_same_picture`). Medians of 8 starts, before and after by turns, release builds:
+
+| | arm64, before | by rows | x86_64, before | by rows |
+| --- | --- | --- | --- | --- |
+| Tasks, scale 1: one blur | 26.2 ms | 6.6 ms | 37.3 ms | 8.6 ms |
+| its window's first pass | 31.4 ms | 11.8 ms | 42.4 ms | 13.7 ms |
+| Files, scale 1: one blur | 20.1 ms | 5.2 ms | 24.8 ms | 7.4 ms |
+| its window's first pass | 24.6 ms | 9.7 ms | 29.4 ms | 12.1 ms |
+| Tasks, scale 2: one blur | 101.6 ms | 23.8 ms | 146.1 ms | 50.5 ms |
+| Files, scale 2: one blur | 77.3 ms | 18.8 ms | 95.7 ms | 24.1 ms |
+
+- At scale 1 both windows' first pass is within a frame. At scale 2 a blur of windows this large still
+  takes more than one. It stays so: we ship to no machine that has scale 2 and no graphics card.
+- A dragged window keeps its blur live more often, since fewer blurs take more than `FREEZE_OVER_MS`.
+- pixman's figures in this section's first table and above are from before this.
 
 The match with the framework's own material (job 20261222-191426-5f91): flat blocks under a
 560x380 pt window whose whole surface is the material, against the canvas entry "Material: the
@@ -276,7 +324,8 @@ slower CPU than the build machine's for pixman.
     is blurred again. A frozen drag held still asks for no frame; the grab's end asks one.
   - So a hostile client costs at most about two full-output blurs a frame (on the build
     machine's software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms
-    with OpenGL ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured), however many
+    with OpenGL ES on llvmpipe, about 100 ms on pixman before its blur was made by rows; on a GPU, not
+    measured), however many
     surfaces it makes. It can deny other windows behind it their blur, never their correctness.
 - **Coverage.** Where parts or the window's outline meet, each pixel is covered once: its share
   is o·(1 − Π(1 − cᵢ)): the parts' coverages joined, then cut by the outline's, on both painters

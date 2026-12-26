@@ -30,7 +30,7 @@ YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
     INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
-                "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-hinting": "slight", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
+                "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-rendering": "manual", "font-hinting": "none", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
 }
 CHOSEN = 5  # what the person's file sets; the rest is fixed
@@ -70,7 +70,7 @@ class Bus:
             self.service(name, command)
         if front_end:
             self.service(FRONT, f"XDG_DESKTOP_PORTAL_DIR={work}/portals exec {front_end}")
-            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={';'.join(interfaces)};\n")
+            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nUseIn=rouge\nInterfaces={';'.join(interfaces)};\n")
             (work / "portals/rouge-portals.conf").write_text("[preferred]\ndefault=none\n" + "".join(f"{interface}=rouge\n" for interface in interfaces))
         # The limits of a real session's bus: far above the daemon's own for a message's size. Unlike
         # one, it also carries an answer that nobody asked for.

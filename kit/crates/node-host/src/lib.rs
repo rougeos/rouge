@@ -14,7 +14,8 @@
 //! thread-safe function.
 //!
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
-//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
+//! `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS` name the font files
+//! (kit_core::backend::Fonts);
 //! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
 //! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env);
 //! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
@@ -228,8 +229,11 @@ pub fn request(json: String) -> Result<String> {
 /// The app's JavaScript makes what the next frame shows, so its thread is scheduled as the
 /// drawing thread is: on macOS at the interactive quality of service, ahead of background work
 /// (a worker thread starts at the default class, which shares the cores with every build and
-/// indexer on the machine; the drawing thread is raised by the backend).
+/// indexer on the machine; the drawing thread is raised by the backend). On Linux it asks for short
+/// turns, as the drawing thread does (kit_core::turns).
 fn interactive_thread() {
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
@@ -342,12 +346,21 @@ pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bo
         (true, false) => return Err(Error::from_reason("--open names what to show, and --windowless shows nothing")),
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
-            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            // A path is absolute by now; what is not came after `--uris`, as written.
+            let flag = if paths.iter().all(|p| p.starts_with(b"/")) { "--open" } else { "--uris" };
+            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("{flag}: {}", r.message()));
             let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+/// The variables this start's token came in, and any left by the program that started this one:
+/// the launcher takes them out of the environment once `claim_instance` has read it (T511).
+#[napi]
+pub fn token_variables() -> Vec<String> {
+    kit_core::launch::TOKEN_VARIABLES.map(str::to_string).to_vec()
 }
 
 /// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,

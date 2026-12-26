@@ -7,7 +7,10 @@
 //! of the family any more), or when a write to its output fails.
 //!
 //! Nothing here polls: between changes every thread sleeps. One reading is by the clock, that of
-//! the apps' folders every five minutes (folders.rs).
+//! the apps' folders every five minutes (folders.rs); the storage report has a timer for the moment
+//! it is too old (storage.rs).
+#[path = "../../../crates/core/src/app_folders.rs"]
+mod app_folders;
 mod apps;
 mod artwork;
 mod bus;
@@ -21,6 +24,8 @@ mod player;
 mod power;
 mod reads;
 mod sound;
+mod storage;
+mod units;
 
 use std::ffi::c_int;
 use std::path::PathBuf;
@@ -36,6 +41,10 @@ pub struct Outside {
     pub group_of: fn(i32) -> Option<String>,
     /// The folder of the units the image ships for the person's session.
     pub units: PathBuf,
+    /// The folder where the account service writes each account's storage report, and the user
+    /// whose files are believed there: root.
+    pub space: PathBuf,
+    pub space_owner: u32,
 }
 
 unsafe extern "C" {
@@ -51,9 +60,13 @@ pub fn run(outside: Outside) -> ExitCode {
     // piece, and then keeps up to 64 MB for good.
     mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps");
+    if !["power", "sound", "player", "apps", "units", "storage"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage");
         return ExitCode::from(2);
+    }
+    // An app that somebody said to end is ended, though who asked has gone.
+    if family == "units" {
+        lines::outlive_reader();
     }
     lines::send(&serde_json::json!({ "protocol": PROTOCOL, "family": family }));
     if family == "sound" {
@@ -61,13 +74,15 @@ pub fn run(outside: Outside) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    // Power and the apps take no writes: their input only ends them. The player's family reads its
-    // own.
-    if family != "player" {
+    // Power, the apps and the storage report take no writes: their input only ends them. The others read their own.
+    if family != "player" && family != "units" {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {
         apps::run();
+    }
+    if family == "storage" {
+        return storage::run(&outside.space, outside.space_owner);
     }
 
     // One thread runs everything. The bus connection's start uses Tokio's pool for a blocking
@@ -78,10 +93,10 @@ pub fn run(outside: Outside) -> ExitCode {
         .thread_keep_alive(std::time::Duration::from_millis(1))
         .build()
         .expect("a runtime of one thread");
-    if family == "power" {
-        runtime.block_on(power::run());
-    } else {
-        runtime.block_on(player::run(outside));
+    match family.as_str() {
+        "power" => runtime.block_on(power::run()),
+        "units" => runtime.block_on(units::run()),
+        _ => runtime.block_on(player::run(outside)),
     }
     ExitCode::SUCCESS
 }

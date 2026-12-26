@@ -38,11 +38,15 @@
 //! and only in the song M; the player is given its own id of the track with it, so that one that has
 //! just gone on to another passes it over.
 //!
-//! Nothing is polled: the helper sleeps until the bus, the app or a call's end says something, or
-//! until the next line may be written or the next read begin. Only while there is no bus, or none
-//! that answers, does it try again by the clock (bus.rs). Any program of the person can speak on
-//! the bus, so nothing that it says waits here in a number it chooses: the bus's signals are looked at
-//! as they come and leave at most a mark, and a full queue holds the bus back and loses none.
+//! The helper sleeps until the bus, the app or a call's end says something, or until the next line
+//! may be written or the next read begin. It uses the clock to ask again in two cases only: while
+//! there is no bus, or none that answers (bus.rs); and while a player is muted, which is read twice a
+//! second until it is followed again (reads.rs). With every player followed, nothing is polled.
+//!
+//! Any program of the person can speak on the bus, so nothing that it says waits in a number it
+//! chooses. Here the signals are looked at as they come and leave at most a mark, and a full queue
+//! holds the bus back and loses none. What is on its way stays small because only the players kept are
+//! followed, each by a rule of its own, and one that says too much has its rule taken away.
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -55,8 +59,9 @@ use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::oneshot;
+use tokio::task::JoinSet;
 use tokio::time::Instant;
-use zbus::message::Type as MessageType;
+use zbus::message::{Flags, Type as MessageType};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
@@ -64,7 +69,7 @@ use crate::Outside;
 use crate::artwork::{self, Address, Asker, Song, Step};
 use crate::bus::{self, Failure, Tries};
 use crate::lines;
-use crate::reads::Reads;
+use crate::reads::{Reads, Said};
 
 const SOURCE: &str = "player.current";
 const PREFIX: &str = "org.mpris.MediaPlayer2";
@@ -72,7 +77,7 @@ const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// The bus itself: who owns which name. Its list of players is read in turn with the players.
-const BUS: &str = "org.freedesktop.DBus";
+pub(crate) const BUS: &str = "org.freedesktop.DBus";
 /// What is read of a player: a change of anything else has it not read again.
 const TAKEN: [&str; 10] = ["PlaybackStatus", "Metadata", "Rate", "Position", "CanControl", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious", "CanSeek"];
 
@@ -102,11 +107,10 @@ const MAX_SPAN_US: i64 = 7 * 24 * 3600 * 1_000_000;
 const PAST_LENGTH_US: i64 = 5_000_000;
 /// The rates believed; any other is taken as 1.
 const RATES: RangeInclusive<f64> = 0.1..=10.0;
-/// The most that waits for the loop of each: the app's lines, what the calls' ends bring, and each
-/// kind of the bus's signals.
+/// The most that waits for the loop of each: the app's lines, and what the calls' ends bring.
 const MAX_WAITING: usize = 16;
 
-/// The signals followed, all kinds in one, until the bus ends.
+/// All that the bus sends, until it ends.
 type Signals = stream::Boxed<zbus::Result<Message>>;
 
 enum Event {
@@ -234,14 +238,18 @@ async fn follow(
         let event = loop {
             // Looked at each time round, so that no number of events puts them off.
             let now = Instant::now();
-            for owner in reads.begin(now) {
+            for (owner, is_to_follow) in reads.begin(now) {
                 if owner == BUS {
                     changed_since = Some(HashSet::new());
                     spawn_list(conn, &tx);
                 } else if let Some(who) = model.who(&owner) {
+                    if is_to_follow {
+                        send_rule(conn, "AddMatch", &owner).await;
+                    }
                     spawn_read(conn, &tx, outside, who);
                 } else {
                     reads.ended(&owner);
+                    reads.forget(&owner);
                 }
             }
             if out.due.is_some_and(|due| due <= now) {
@@ -257,30 +265,40 @@ async fn follow(
             }
             let until = out.due.into_iter().chain(ask_at).chain(reads.next()).min();
             match next(input, &mut ends, &mut signals, until).await {
-                Some(Event::Signal(signal)) => match model.heard(&signal) {
-                    Heard::Nothing => {}
-                    Heard::Change(owner) => reads.want(&owner, Instant::now()),
-                    Heard::Owner { name, old, new } => {
-                        let now = Instant::now();
-                        if model.name_lost(&name, &old) {
-                            reads.forget(&old);
-                            if let Some(left) = &mut starting {
-                                left.remove(&old);
+                Some(Event::Signal(signal)) => {
+                    let header = signal.header();
+                    // Who sent it, first: nothing of a muted player is read.
+                    match header.sender().map(|sender| (sender.as_str(), reads.said(sender.as_str(), Instant::now()))) {
+                        Some((_, Said::PassOver)) => {}
+                        Some((sender, Said::Mute)) => send_rule(conn, "RemoveMatch", sender).await,
+                        _ => match model.heard(&signal) {
+                            Heard::Nothing => {}
+                            Heard::Change(owner) => reads.want(&owner, Instant::now()),
+                            Heard::Owner { name, old, new } => {
+                                let now = Instant::now();
+                                if model.name_lost(&name, &old) {
+                                    if reads.forget(&old) {
+                                        send_rule(conn, "RemoveMatch", &old).await;
+                                    }
+                                    if let Some(left) = &mut starting {
+                                        left.remove(&old);
+                                    }
+                                }
+                                // What was past the cap may have its place now.
+                                if !old.is_empty() && model.is_over {
+                                    reads.want(BUS, now);
+                                }
+                                if model.name_owned(&name, &new, false) {
+                                    reads.want(&new, now);
+                                }
+                                if let Some(names) = &mut changed_since {
+                                    names.insert(name);
+                                }
+                                break None;
                             }
-                        }
-                        // What was past the cap may have its place now.
-                        if !old.is_empty() && model.is_over {
-                            reads.want(BUS, now);
-                        }
-                        if model.name_owned(&name, &new, false) {
-                            reads.want(&new, now);
-                        }
-                        if let Some(names) = &mut changed_since {
-                            names.insert(name);
-                        }
-                        break None;
+                        },
                     }
-                },
+                }
                 Some(event) => break Some(event),
                 None => {}
             }
@@ -332,8 +350,8 @@ async fn follow(
                     match answer {
                         Ok(answer) => model.read(&who.owner, answer, is_last),
                         Err(known) => {
-                            if known == Known::TooLarge {
-                                reads.forget(&who.owner);
+                            if known == Known::TooLarge && reads.forget(&who.owner) {
+                                send_rule(conn, "RemoveMatch", &who.owner).await;
                             }
                             model.not_read(&who.owner, known);
                         }
@@ -381,8 +399,9 @@ async fn next(input: &mut Receiver<Vec<u8>>, ends: &mut Receiver<Event>, signals
     let signal = async {
         loop {
             match signals.next().await {
-                Some(Ok(signal)) => break Event::Signal(signal),
-                Some(Err(_)) => {}
+                // The answers to the calls come this way too, and are the calls' own to take.
+                Some(Ok(message)) if message.message_type() == MessageType::Signal => break Event::Signal(message),
+                Some(_) => {}
                 None => break Event::BusEnded,
             }
         }
@@ -457,28 +476,28 @@ async fn connect() -> Result<(Connection, Signals), Failure> {
     Ok((conn, signals))
 }
 
-/// The names of the namespace changing owner, and every player's changes and seeks. The bus filters
-/// them, so that its other traffic never wakes the helper. No kind goes before another.
+/// The one stream of all that the bus sends, with the rule for the names of the namespace changing
+/// owner. Each followed player's changes and seeks come on it too, by a rule of its own (send_rule):
+/// the bus filters them, so that its other traffic never wakes the helper.
 async fn subscribe(conn: &Connection) -> zbus::Result<Signals> {
-    let signal = || MatchRule::builder().msg_type(MessageType::Signal);
-    let owners = signal().sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.arg0ns(PREFIX)?.build();
-    let changes = signal().interface(PROPERTIES)?.member("PropertiesChanged")?.path(PATH)?.build();
-    let seeks = signal().interface(PLAYER_INTERFACE)?.member("Seeked")?.path(PATH)?.build();
-    let followed = |rule| MessageStream::for_match_rule(rule, conn, Some(MAX_WAITING));
-    let mut signals: Signals = followed(owners).await?.boxed();
-    for rule in [changes, seeks] {
-        // Those followed already are taken meanwhile, since a full queue would hold back the bus's
-        // answer; and passed over, since nothing is read yet that they could change.
-        let passed_over = async {
-            while signals.next().await.is_some() {}
-            future::pending().await
-        };
-        let next = future::or(followed(rule), passed_over).await?;
-        // All of them end with the bus. One that had ended before would be taken for its end: a race
-        // says that it is over when either is, and the other waits.
-        signals = signals.race(next).boxed();
-    }
+    // Listening before the rule is asked for: what it brings from then on is all here.
+    let signals = MessageStream::from(conn).boxed();
+    let owners = MatchRule::builder().msg_type(MessageType::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.arg0ns(PREFIX)?.build();
+    conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "AddMatch", &(owners.to_string(),)).await?;
     Ok(signals)
+}
+
+/// `AddMatch` or `RemoveMatch` of the rule that follows a player. Sent, and no answer waited for: the
+/// bus takes what a connection sends in order, so the rule is there before the bus passes on the read
+/// sent after it, and is never taken away before it was added.
+async fn send_rule(conn: &Connection, method: &str, owner: &str) {
+    let sent = async {
+        let rule = MatchRule::builder().msg_type(MessageType::Signal).sender(owner)?.path(PATH)?.build().to_string();
+        let message = Message::method_call("/org/freedesktop/DBus", method)?.destination(BUS)?.interface(BUS)?.with_flags(Flags::NoReplyExpected)?;
+        conn.send(&message.build(&(rule,))?).await
+    };
+    // It fails only with the bus gone, which ends the stream.
+    let _: zbus::Result<()> = sent.await;
 }
 
 /// Reads the bus's list of players, in a task of its own with its bound.
@@ -492,22 +511,49 @@ fn spawn_list(conn: &Connection, tx: &Sender<Event>) {
 /// The names of the namespace now, with their owners, until there are more of either than are kept.
 async fn players_now(conn: &Connection) -> zbus::Result<Listed> {
     let names: Vec<String> = conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "ListNames", &()).await?.body().deserialize()?;
+    let mut names = names.into_iter().filter(|name| is_player_name(name));
     let mut players = Vec::new();
     let mut owners = HashSet::new();
-    for (i, name) in names.into_iter().filter(|name| is_player_name(name)).enumerate() {
-        if i == MAX_NAMES || owners.len() > MAX_PLAYERS {
-            return Ok(Listed { players, is_more: true });
+    let mut asked = 0;
+    loop {
+        // The owners are asked for together, as many at once as there are players kept: each answer
+        // waits behind the signals there are for the helper, so that one after another, on a busy bus
+        // and a slow computer, many names take longer than the step is given.
+        let mut asks = JoinSet::new();
+        let mut answers = Vec::new();
+        for (i, name) in names.by_ref().take(MAX_PLAYERS.min(MAX_NAMES - asked)).enumerate() {
+            let conn = conn.clone();
+            asks.spawn(async move { (i, owner_of(&conn, &name).await, name) });
+            answers.push(None);
         }
-        let owner: String = match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(&name,)).await {
-            Ok(reply) => reply.body().deserialize()?,
-            // Gone between the two calls.
-            Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => continue,
-            Err(e) => return Err(e),
-        };
-        owners.insert(owner.clone());
-        players.push((name, owner));
+        if answers.is_empty() {
+            break;
+        }
+        asked += answers.len();
+        while let Some(done) = asks.join_next().await {
+            let (i, owner, name) = done.expect("a call for a name's owner");
+            answers[i] = Some((owner?, name));
+        }
+        // In the list's order, which gives the players their numbers.
+        for (owner, name) in answers.into_iter().flatten() {
+            let Some(owner) = owner else { continue };
+            owners.insert(owner.clone());
+            players.push((name, owner));
+        }
+        if owners.len() > MAX_PLAYERS {
+            break;
+        }
     }
-    Ok(Listed { players, is_more: false })
+    Ok(Listed { players, is_more: names.next().is_some() })
+}
+
+/// Who owns a name of the bus; nobody for one that went since it was listed.
+async fn owner_of(conn: &Connection, name: &str) -> zbus::Result<Option<String>> {
+    match conn.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetNameOwner", &(name,)).await {
+        Ok(reply) => Ok(Some(reply.body().deserialize()?)),
+        Err(zbus::Error::MethodError(error, ..)) if error.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn is_player_name(name: &str) -> bool {
@@ -993,13 +1039,17 @@ impl Model {
     /// What a signal is, of those subscribed to, by who sent it. Only a kept player's is opened.
     fn heard(&mut self, signal: &Message) -> Heard {
         let header = signal.header();
-        let (Some(sender), Some(member)) = (header.sender(), header.member()) else { return Heard::Nothing };
-        if member.as_str() == "NameOwnerChanged" {
+        let (Some(sender), Some(interface), Some(member)) = (header.sender(), header.interface(), header.member()) else { return Heard::Nothing };
+        if (interface.as_str(), member.as_str()) == (BUS, "NameOwnerChanged") {
             let body = signal.body();
             return match body.deserialize::<(String, String, String)>() {
                 Ok((name, old, new)) if sender.as_str() == BUS && is_player_name(&name) => Heard::Owner { name, old, new },
                 _ => Heard::Nothing,
             };
+        }
+        let is_players = matches!((interface.as_str(), member.as_str()), (PROPERTIES, "PropertiesChanged") | (PLAYER_INTERFACE, "Seeked"));
+        if !is_players || header.path().is_none_or(|path| path.as_str() != PATH) {
+            return Heard::Nothing;
         }
         let Some(p) = self.players.get_mut(sender.as_str()).filter(|p| p.known != Known::TooLarge) else { return Heard::Nothing };
         let body = signal.body();
@@ -1835,7 +1885,7 @@ mod tests {
             let (ours, _bus) = tokio::net::UnixStream::pair().unwrap();
             let conn = zbus::connection::Builder::authenticated_socket(ours, "0123456789abcdef0123456789abcdef").unwrap().build().await.unwrap();
             let (_app, mut input) = channel(MAX_WAITING);
-            let outside = Arc::new(Outside { group_of: |_| None, units: "/".into() });
+            let outside = Arc::new(Outside { group_of: |_| None, units: "/".into(), space: "/".into(), space_owner: 0 });
             let failure = follow(&conn, stream::empty().boxed(), &mut input, &outside, &mut BeforeBus::default()).await;
             assert_eq!(failure.map(|failure| failure.state), Some("unknown"));
         });

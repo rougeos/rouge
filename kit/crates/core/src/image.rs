@@ -1,7 +1,7 @@
 //! Pictures: an `image` element draws a picture from a file, from bytes or from pixels another
 //! process decoded, fitted to its box (`docs/images.md`). The box comes from layout alone, so
-//! nothing moves when the picture arrives or fails; until it is ready, and when it fails, the
-//! element draws what its style draws.
+//! nothing moves when the picture arrives or fails; until its first picture can be drawn, and when
+//! one fails, the element draws what its style draws.
 //!
 //! Everything here is in our words: where a picture comes from, how it fits, where it sits, the
 //! size it is held at. Which library decodes it is the backend's business.
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::protocol::Op;
+use crate::record::Record;
 
 /// Where a picture comes from.
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -133,9 +134,10 @@ pub struct Image {
 /// Where a picture stands, as the inspect interface and the element's events say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// Being read and decoded; the element draws its style alone.
+    /// Being read, decoded or put on the GPU; the element draws the picture before it, or its style
+    /// alone when there is none.
     Loading,
-    /// On screen: its own size in pixels.
+    /// The next frame draws it: its own size in pixels.
     Shown { width: u32, height: u32 },
     /// It cannot be drawn: what kind of failure, and the text for a log. The element draws its
     /// style alone.
@@ -405,8 +407,8 @@ pub fn named_in(ops: &[Op]) -> Vec<Arc<Pixels>> {
 }
 
 /// The numbers of the pixels that a template list's record names in its fields.
-pub fn fields_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
-    record.as_object().into_iter().flat_map(|r| r.values().filter_map(named_by))
+pub fn fields_named(record: &Record) -> impl Iterator<Item = u64> + '_ {
+    record.values().iter().filter_map(|field| field.number_named("pixels"))
 }
 
 /// The size, in points, of a picture of `size` pixels fitted whole in a box: its own shape, as
@@ -419,15 +421,19 @@ pub fn fitted(size: [u32; 2], inside: [f32; 2]) -> [f32; 2] {
 
 /// What is wrong with an image element that its types could not catch, for the development
 /// log: no `image` prop; a box that its style does not give (both sides, or one side and an
-/// aspect ratio), since the picture's own size never sets it; an empty accessible name.
+/// aspect ratio; a side is also given by insets on its two edges), since the picture's own size
+/// never sets it; an empty accessible name.
 pub fn warnings(id: crate::NodeId, props: &crate::props::Props) -> Vec<String> {
     let mut out = vec![];
     if props.image.is_none() {
         out.push(format!("image {id}: no `image` prop (its source)"));
     }
-    let styles = [&props.tw, &props.style];
-    let has = |f: fn(&crate::style::Style) -> bool| styles.iter().any(|s| s.as_ref().is_some_and(f));
-    let (w, h, aspect) = (has(|s| s.w.is_some()), has(|s| s.h.is_some()), has(|s| s.aspect.is_some()));
+    let styles = [props.tw.as_deref(), props.style.as_deref()];
+    let has = |f: fn(&crate::style::Style) -> bool| styles.iter().flatten().any(|s| f(s));
+    let pinned = |s: &crate::style::Style| s.abs.filter(|a| !a.in_flow);
+    let w = has(|s| s.w.is_some()) || styles.iter().flatten().any(|s| pinned(s).is_some_and(|a| a.left.is_some() && a.right.is_some()));
+    let h = has(|s| s.h.is_some()) || styles.iter().flatten().any(|s| pinned(s).is_some_and(|a| a.top.is_some() && a.bottom.is_some()));
+    let aspect = has(|s| s.aspect.is_some());
     if !(w && h || (w || h) && aspect) {
         out.push(format!(
             "image {id}: no size of its own (give it a width and a height, or one of them and an aspect ratio); \
@@ -511,6 +517,13 @@ mod tests {
         assert!(warnings(1, &aspect).is_empty());
         let none = props(r#"{"image":{"source":{"path":"/a"}},"style":{"w":10}}"#);
         assert!(warnings(1, &none)[0].contains("no size of its own"));
+        // `absolute inset-0`, and one side from its two edges with the other said.
+        let inset = props(r#"{"image":{"source":{"path":"/a"}},"tw":{"abs":[0,0,0,0]}}"#);
+        assert!(warnings(1, &inset).is_empty(), "{:?}", warnings(1, &inset));
+        let across = props(r#"{"image":{"source":{"path":"/a"}},"style":{"abs":[0,0,0,null],"h":10}}"#);
+        assert!(warnings(1, &across).is_empty(), "{:?}", warnings(1, &across));
+        let corner = props(r#"{"image":{"source":{"path":"/a"}},"style":{"abs":[0,0]}}"#);
+        assert!(warnings(1, &corner)[0].contains("no size of its own"));
         let empty = props(r#"{"image":{"source":{"path":"/a"}},"style":{"w":10,"h":10},"label":" "}"#);
         assert!(warnings(1, &empty)[0].contains("empty label"));
         let bare = props(r#"{"style":{"w":10,"h":10}}"#);
@@ -567,8 +580,8 @@ mod tests {
         let id = a.id;
         let element: Image = serde_json::from_value(serde_json::json!({"source": {"pixels": id}})).unwrap();
         let ops = [
-            Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap() },
-            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}), serde_json::json!({"k": 2, "p": null})] },
+            Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap(), classes: None },
+            Op::Records { id: 2, start: 0, delete: 0, drawings: vec![], records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}).into(), serde_json::json!({"k": 2, "p": null}).into()] },
             Op::Text { id: 3, text: "none".into() },
         ];
         let batch = named_in(&ops);

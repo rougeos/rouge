@@ -8,14 +8,15 @@
 //! becomes a `row` event with the record's key ([`translate`]).
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kit_core::NodeId;
-use kit_core::protocol::Event;
+use kit_core::protocol::{Event, PressMods};
 use kit_core::style::{Env, Inherited};
+use kit_core::record::Record;
 use kit_core::template::{ListData, TNode};
 use kit_core::tree::Node;
 use rune::{El, ScrollSpec, col, el};
@@ -121,7 +122,7 @@ pub(crate) fn counts() -> serde_json::Value {
 pub fn translate(e: Event) -> Event {
     let (id, mods) = match e {
         Event::Press { id, mods } | Event::LongPress { id, mods } if id >= BASE => (id, mods),
-        Event::Action { id, .. } if id >= BASE => (id, Default::default()),
+        Event::Action { id, early, .. } if id >= BASE => (id, PressMods { early, ..Default::default() }),
         e => return e,
     };
     let actions = ACTIONS.lock().unwrap();
@@ -146,6 +147,10 @@ pub fn row_key(id: NodeId, k: &str) -> String {
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
     let tree = h.tree();
     let Some(data) = tree.lists.get(&id) else { return el() };
+    // The rows are in a tree of their own, where they do not see the list box they are in.
+    if cfg!(target_os = "macos") {
+        SCRATCH.with(|s| s.borrow_mut().entry(id).or_default().host.tree_mut().rows_of = tree.mac_list_around(id));
+    }
     let count = data.records.len();
     let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
@@ -166,11 +171,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             count,
             est,
             move |h: &Host, i| -> Cow<'_, str> {
-                let tree = h.tree();
-                match tree.row(id, i) {
-                    Some(c) => Cow::Owned(format!("r{c}")),
-                    None => Cow::Owned(format!("t{id}-{}", tree.lists.get(&id).map(|d| d.key(i)).unwrap_or_default())),
-                }
+                crate::rows::asked_key(id);
+                Cow::Owned(slot_key(h, id, i))
             },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
@@ -186,6 +188,17 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
+    // A row's place among those a reader counts. The renderer asks for it only while one reads, and the
+    // rows that do not count are looked for when it first does.
+    let rows = if data.counted_field.is_some() {
+        let (program, others) = (h.program.clone(), OnceCell::new());
+        rows.virtual_row_set_pos(move |i| {
+            let others = others.get_or_init(|| program.tree().lists.get(&id).and_then(ListData::uncounted).unwrap_or_default());
+            others.binary_search(&i).err().map(|before| (i - before + 1, Some(count.saturating_sub(others.len()))))
+        })
+    } else {
+        rows
+    };
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
@@ -202,6 +215,15 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // with the change, with no glide (D70). Scrolled up, it keeps its place.
     let view = if follow { view.keep_end_in_view() } else { view };
     view.child(rows)
+}
+
+/// The key of row `i`'s element in list `list`.
+pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
+    let tree = h.tree();
+    match tree.row(list, i) {
+        Some(c) => format!("r{c}"),
+        None => format!("t{list}-{}", tree.lists.get(&list).map(|d| d.key(i)).unwrap_or_default()),
+    }
 }
 
 /// Builds row `i` of template list `list` from its record.
@@ -243,7 +265,7 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
 /// Puts the nodes of `t` for one record into the scratch tree; returns the root's id, or `None`
 /// when the template hides it for this record.
 #[allow(clippy::too_many_arguments)]
-fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &serde_json::Value, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
+fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &Record, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
     let here = *place;
     *place += 1;
     let props = data.props_for(t, rec, now);
@@ -269,7 +291,7 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
         }
     }
     let node_key = props.id.clone().unwrap_or_else(|| format!("n{id}"));
-    let node = Node { kind: t.kind, raw: Map::new(), props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
+    let node = Node { kind: t.kind, raw: Map::new(), classes: None, props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
     tree.nodes.insert(id, Box::new(node));
     Some(id)
 }

@@ -14,7 +14,6 @@
 //! Held keys and the caret follow the keyboard, in the renderer, whatever is said here.
 
 use crate::Host;
-use crate::host::OWN_WINDOW;
 use rune::Tx;
 
 /// The display server says that the window became the active one, or stopped being it. A window
@@ -25,22 +24,28 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     h.window_activated = Some(active);
     if active {
         h.window_in_use = true;
+        crate::windows::note_used(h.slot);
     } else {
         left(h);
     }
+    crate::signals::focus(h);
     look(h, !active, tx);
 }
 
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
+    crate::trace_window("keyboard", &format!(r#""focused":{focused}"#));
     #[cfg(feature = "overlay-surfaces")]
     let to_popup = !focused && crate::popups::has_popups(h.slot);
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
+        h.focus_moved(tx);
         h.window_in_use = true;
-        if h.slot != OWN_WINDOW {
+        if crate::shell::active() {
             crate::shell::note_used_surface(h.slot);
+        } else {
+            crate::windows::note_used(h.slot);
         }
     } else if !to_popup {
         left(h);
@@ -50,6 +55,7 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
         None if to_popup => h.window_inactive,
         None => !focused,
     };
+    crate::signals::focus(h);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::parent_focus(h.slot, focused);
     look(h, inactive, tx);
@@ -64,6 +70,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
     h.window_in_use = false;
     h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
+    crate::signals::focus(h);
     crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
 }
 
@@ -73,6 +80,7 @@ pub(crate) fn opened(h: &mut Host) {
     h.window_activated = None;
     h.window_in_use = false;
     h.window_inactive = false;
+    crate::signals::focus(h);
 }
 
 /// The window was left: what a press outside closes is asked to close, in popups and in the

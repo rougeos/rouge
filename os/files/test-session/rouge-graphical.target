@@ -1,0 +1,10 @@
+# TEST IMAGE ONLY (spec 34 section 3; task T1317): in the person's service
+# manager, "a compositor is ready". The compositor runs in a system unit, so
+# the session's session-up starts this once it is ready, and it brings
+# graphical-session.target (which refuses a start by name) up with it.
+[Unit]
+Description=A compositor is ready
+BindsTo=graphical-session.target
+Before=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

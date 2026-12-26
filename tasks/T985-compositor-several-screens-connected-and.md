@@ -2,11 +2,10 @@
 id: T985
 title: Compositor: several screens, connected and taken away while in use
 status: in-progress
-owner: t310-lock
+owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
-blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
+updated: 2026-12-26T07:18Z
 ---
 
 ## Goal
@@ -56,3 +55,102 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - The rest waits for the coordinator's word, when the four open compositor branches are in.
 - 2026-12-23T22:17Z blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 - 2026-12-23T22:44Z The page is on main in 75ed6b00e.
+- 2026-12-23T23:33Z OS coordinator: whether a laptop goes on with its lid closed and a monitor connected is the owner's to say, since D135 allows no exception today. The recommendation is yes, as on macOS, with sleep within 5 seconds once the monitor is unplugged. It is asked when the steps for several screens begin.
+- 2026-12-25T22:42Z Moved forward: the owner wants 120 pictures a second with a 5K screen attached (T1566), and today the desktop draws only one screen.
+  - The rest of step 1 no longer waits for T1007 and T1008, which wait for an answer of the owner's. They will be brought onto the new tree when they are answered.
+  - Of the four branches it waited for, T664 and T972 with T455 are on main.
+- 2026-12-25T22:42Z unblocked
+- 2026-12-25T22:43Z assigned: t985-screens
+- 2026-12-25T22:43Z started
+- 2026-12-25T22:43Z t985-screens takes step 1: branch kit/t985-step-1 from main 2662b1b91. Reading and counting first; a plan goes to the coordinator before code.
+- 2026-12-25T22:44Z Recounted on main: 150 reads of the one screen in 90 functions of 22 files (test modules left out). Plan for step 1 sent to the coordinator; no code until the answer.
+- 2026-12-25T22:49Z Part 1 written on kit/t985-step-1 (not pushed yet): the five earlier commits on today's main, then three commits that move 18 fields into screens::ScreenState. A hosted build, unit tests and clippy (gh-51859872303) are running on a trial copy, kit/t985-step-1-try.
+- 2026-12-25T22:54Z Part 1 pushed to kit/t985-step-1 at e5f643006. Its trial build passed: build, 365 unit tests, clippy (gh-51859872303). Now running: the whole desktop run with x86_64 (51860433759), and a hosted job that builds each commit and takes the frame timings before and after, five times by turns (gh-51860430760).
+- 2026-12-25T23:13Z Part 1 of step 1 (e5f643006): desktop run 51860433759 read whole, 6,590 checks a processor type, 0 FAIL, all 196 steps; the change read. Before it lands: the before and after of a frame's time, whose first job measured nothing.
+  - The closed lid with a monitor attached is asked of the owner by OS as T1569. For step 3: the built-in screen is taken away when the lid closes and given back when it opens; what triggers it comes from the base after the answer.
+- 2026-12-25T23:14Z Part 1, desktop run 51860433759 on e5f643006: every job passed, 6590 PASS and 0 FAIL on arm64 and the same on x86_64, 365 unit tests. All nine commits build with no warning. The frame timing job ran nothing the first time (my script did not copy the probe programs); it is running again (gh-51862672968).
+- 2026-12-25T23:26Z Part 1 sent to the coordinator to land: kit/t985-step-1 at e5f643006. Frame timings before and after are the same within 0.04 ms (gh-51862672968, five rounds each, 149 PASS and 0 FAIL every round).
+- 2026-12-25T23:28Z Part 1 of step 1 is on main (eec5b6069): eighteen fields in one struct for each screen, windows asked for by two names. Frame times before and after, five rounds by turns: five of six cases alike, rounded windows on the card's painter 5.76 ms against 5.72, to be looked at in part 3. Main's own runs are started. Part 2 begins.
+- 2026-12-25T23:30Z Part 1 is on main (eec5b6069). Part 2 begun on main: every reader of the screen, its scale, room and refresh is told which screen. A trial build and unit tests are running (gh-51864552327, branch kit/t985-step-1-part-2-try).
+- 2026-12-25T23:35Z Part 2 pushed to kit/t985-step-1-part-2 at 6df38f6ba (trial build, 365 unit tests and clippy passed, gh-51864552327). Now running: the whole desktop run (51865038762) and the frame timings before and after (gh-51865035992).
+- 2026-12-25T23:54Z Part 2 sent to the coordinator to land: kit/t985-step-1-part-2 at 6df38f6ba. Desktop run 51865038762 all green, 6590 PASS and 0 FAIL on arm64 and on x86_64; frame timings as main's (gh-51865035992).
+- 2026-12-25T23:55Z Part 2 (6df38f6ba) read whole and accepted: every reader of the screen, its scale, its room and its refresh is told which screen. Its desktop run 51865038762: 6,590 checks a type, none failed; frame times as before. It is in the joint tree kit/joint-u. Part 3 begins on top of that.
+- 2026-12-26T00:26Z Step 1 part 3 is ready to land: kit/t985-step-1-part-3-done at 93ba965ed, on kit/joint-u (0bc692fd5).
+  - Comp::output is gone; a screen's frames are told which screen; each backend keeps one screen's parts in its head.
+  - Every commit builds without warnings, 367 unit tests and clippy pass. Desktop run 51868539841: 6598 PASS, 0 FAIL on each processor type, the same count as on the base.
+  - Times, five rounds each by turns: every median within 0.04 ms. Part 1's 0.04 ms did not come back over ten rounds of five builds.
+  - No new check, so no fault was put in.
+- 2026-12-26T00:31Z Step 1, part 3 accepted: read whole, desktop run 51868539841 with 6,620 passes a processor type and none failed. It lands with the next build. Step 2 (a second screen without a monitor, that comes and goes) begins with a plan.
+- 2026-12-26T00:32Z Step 2's plan is accepted, in four parts that land one by one:
+  - what is right only with one screen;
+  - a screen comes;
+  - a screen goes, the main one and the last one too;
+  - two screens paced so that neither makes the other late.
+  - A screen that comes while the desktop is locked shows the cover from its first picture; that has a check of its own.
+- 2026-12-26T00:33Z Step 2's plan is accepted by the coordinator, in four parts: A, what is right only with one screen; B, screens come; C, screens go; D, pacing and the second screen's cost. Part A begins on kit/t985-step-2-a.
+- 2026-12-26T00:37Z Part 2 of step 1 is on main in eec5b6069: every reader of the screen, its scale, its room and its refresh is told which screen; kit run 51867236382 and desktop run 51867239540, read job by job.
+  - The difference of a few hundredths of a millisecond that part 1 seemed to have for windows with round corners is not there: ten rounds of each of its commits, by turns, lie within the noise of the code before it (gh-51867536163).
+  - At work: part 3, the last of step 1.
+- 2026-12-26T00:42Z Correction to the last entry: part 3, the last of step 1, is not at work. It is built and accepted (93ba965ed) and lands with the next build. Part A of step 2 is at work.
+- 2026-12-26T01:02Z Step 2 part A is ready to land: kit/t985-step-2-a at f5c81b0ff, two commits on 93ba965ed.
+  - Each surface and client is told its own screen's scale; a change of scale closes and moves only that screen's; what a screen's last frame showed is kept for it.
+  - Both commits build without warnings, 367 unit tests and clippy pass. Desktop run 51872152966: 6598 PASS, 0 FAIL on each processor type, as before.
+  - Times, ten rounds by turns (gh-51872149951): every median within 0.04 ms.
+  - No new check, so no fault was put in.
+- 2026-12-26T01:15Z Part A of step 2 (what was right only with one screen) is accepted and in the next joint tree. Desktop run 51872152966: 6,620 checks a type, 0 failed. Ten rounds by turns show no difference in frame time (gh-51872149951).
+- 2026-12-26T01:24Z Step 2 B: headless screens can be added. First two checks pass but one assertion, which was the check's own (it sampled a point the probe leaves black). Fixed; a clean run and four faults are running (gh-51877200466).
+- 2026-12-26T01:42Z Step 2 B at 7e7dd1e6ac on kit/t985-step-2-b: lock cover on a screen that comes while locked, and the coordinator's three per-screen faults fixed. gh-51878250506: build 0 warnings, 368 unit tests, clippy, step screens PASS on both painters; each new line red with its fault. Next: redraw only the screen that needs it.
+- 2026-12-26T02:13Z A second screen with its own scale and refresh (job 51880691959): 120 pictures a second there and 60 on the first, and a new window opens on the screen of the app's last.
+  - Three lines were red in the clean run. The check was corrected after reading it against the code: its window never takes a new size by itself, and the pointer was aimed below it. The rerun has to show it.
+- 2026-12-26T02:14Z The corrected check of a second screen with its own scale and refresh is clean on both painters, and four planted faults are each red on their own line (job 51881493927).
+  - Shown: each app is told its own screen's scale, 60 pictures a second on one screen and 120 on the other, maximize takes the second screen's room, new windows open beside their app's last, and the pointer crosses over.
+  - Not shown yet: a fault that turns the maximize line red.
+- 2026-12-26T02:18Z On main: the last part of step 1 (c7089d406) and the first part of step 2 (1f6e36fd7); kit run 51878237684 and desktop run 51878240395, read job by job.
+  - At work: a second screen that comes, in our tests; then one that goes; then what it costs.
+- 2026-12-26T02:43Z Step 2 B complete on kit/t985-step-2-b-done (694ac2ef2), rebased onto joint-v2 (now on main). Added since: test_screen_set, screens to the right move at a size change, bench and frame_cost by output, per-screen checks each red with its fault. Whole desktop run started.
+- 2026-12-26T03:02Z Part B is accepted: more than one screen can be held in our tests, each drawn, scaled and paced on its own.
+  - Desktop run 51885607322 read on both types: every line of main's is there, and 17 new ones for each way of drawing.
+  - It goes into the next build as one commit (kit/joint-y). With one screen, a commit no longer pays for looking which screens showed the window before.
+  - Next is a screen that goes (part C).
+- 2026-12-26T03:56Z Part C (screens go) is built on kit/t985-step-2-c: hosted checks green, faults seen red; a last run is under way for two added lines (held room, the output withdrawn). Found by the check and repaired: a window of a screen that goes heard of its frames only once a second.
+- 2026-12-26T04:05Z Part C (a screen that goes) read whole by the coordinator at 3d63e8f65; not accepted yet. To repair:
+  - The menu bar that moves to the next main screen is told of frames at the slow pace, one a second, for up to five seconds: what a gone screen showed is forgotten only after its bars were taken off it. The check looked at a window's pace, not the bar's.
+  - A bar that asks for a screen that has just gone is to be closed, not left where nobody draws it.
+- 2026-12-26T04:14Z On main in 612f4087f: more than one screen can be held, each drawn, scaled and paced on its own; kit run 51890867453 and desktop run 51890870472, read job by job.
+  - A real session still has one screen. More of them come in our tests only.
+  - At work: a screen that goes (part C).
+- 2026-12-26T04:27Z Part C is repaired and accepted at fc1998a8f (kit/t985-step-2-c); its whole desktop run (51895868156) is still going.
+  - The two new lines were red on the old code first (gh-51894463161: the bar was told of one frame in half a second) and green on the repaired one (gh-51895194457).
+  - A menu that fades away on another screen stays now when a screen goes.
+  - It is in the next build's tree, which is compiled first.
+- 2026-12-26T04:38Z Part C: kit-coordinator's three points are in, their checks seen red first. Whole desktop run: two arm64 jobs red on a race in the vgem step (not part C's code); re-running them.
+- 2026-12-26T04:39Z Parts B and C accepted and in the next build's tree. Part D is not started: proposed to kit-coordinator that a new agent takes it, with a page of notes.
+- 2026-12-26T04:40Z assigned: t985-two-screens
+- 2026-12-26T04:40Z Part D (the pace of two screens, and what the second one costs) goes to a new agent, t985-two-screens. Part C's whole run had two jobs red at a step that is not its own: the workflow's race that main has repaired since. The whole runs of the next build's tree hold part C now.
+- 2026-12-26T04:43Z Part D (t985-two-screens): read; plan sent to the coordinator. Branch kit/t985-step-2-d from db7bb42aa.
+- 2026-12-26T04:43Z Part D (t985-two-screens): read; plan sent to the coordinator. Branch kit/t985-step-2-d from db7bb42aa.
+- 2026-12-26T05:17Z Part D, on the try branch: built, 370 unit tests and clippy pass. A first run hung the compositor: the cursor's screen was asked while the library held the pointer; repaired.
+  - The pass's time on the first screen still grows with windows on the other (pixman, hosted arm64: 95 us alone, 357 us with 60 more; before the change 92 and 417). Looking at it step by step before going on.
+- 2026-12-26T05:26Z Part C is on main in f3a28fc9e: a screen that goes hands its windows and its bar to the next one; kit run 51897486052 and desktop run 51899452460, read job by job.
+  - A real session still has one screen. More of them come and go in our tests only.
+  - At work: the pace of two screens and what the second one costs (part D).
+- 2026-12-26T06:02Z Part D, on the try branch: the check's lines were seen red with their faults, but one (a maximized window's room for a shadow), whose window had no frame; repaired, run again now.
+  - A menu that alone reached onto the second screen was not drawn there; repaired, and the check holds it.
+  - A pass still grows with the other screen's windows, about 3 us a window (was 5). Written as cuts 8 and 9 in frame-cost.md, as the coordinator decided.
+  - A busy 120 Hz screen misses nothing beside a 60 Hz one whose pass takes up to 3 ms; at 6 ms none or half, by how the refreshes fall.
+- 2026-12-26T06:18Z Part D is on kit/t985-step-2-d at db182b9fe (two commits, on db7bb42aa); every line of its check was seen red with its fault. The whole desktop run of the branch is started.
+- 2026-12-26T06:36Z The whole desktop run on part D's own branch (db182b9fe, run 51908194865, both processor types), read by the coordinator: 6,944 checks on each type of the compositor's steps, the new step `screens_pace` among them on both painters.
+  - One line is red, on arm64: the blur check's limit for bare stripes. The branch was made before main widened that limit (5b92600d6), and main measures the very same value and passes. So nothing of part D is red.
+  - Part D is in the next build's branch (67567cd7e) with two small changes of the coordinator's: a comment put back on its function, and one sentence of the frame-cost page.
+- 2026-12-26T06:36Z Part D, last of the measuring (hosted runners): a busy 120 Hz screen beside a 60 Hz one whose pass takes 6 ms missed none or about half of its refreshes, by how the two happen to fall; up to 3 ms none. The timing lines of the check pass pinned to 2 and to 4 processors. The scene two-screens of frame-cost.py ran.
+- 2026-12-26T06:36Z assigned: kit-coordinator
+- 2026-12-26T06:52Z assigned: t985-real-screens
+- 2026-12-26T06:53Z started
+- 2026-12-26T06:57Z Step 3, plan accepted: four parts behind ROUGE_COMPOSITOR_SCREENS=all. First a trial of a screen taken up with no waiting call (kit/t985-nowait-try, not for landing; job gh-51912303293), which also asks whether the virtual card's connector status sends the kernel's notice.
+- 2026-12-26T07:07Z Step 3 trial (gh-51912939733, virtual card): a screen lit by a thread and taken up by a DrmCompositor of its own holds our thread 1.3 to 1.5 ms (19.7 ms with the output manager), 30 takes, no failed commit; the first screen can be taken the same way. A connector status write sends the kernel's notice. Figures and the list of what the manager does sent to the coordinator.
+- 2026-12-26T07:10Z Step 3, part A written on kit/t985-step-3 (from joint-bb): a head for every connected connector with the switch on, panel first, names from the monitor; a hosted build, clippy and unit tests are running.
+- 2026-12-26T07:13Z Part D is on main in bd5ef0d4f and f16a608ac, and with it the whole second step; kit run 51909631493 and desktop run 51909634369, read job by job.
+  - Each screen is drawn at its own pace, and a pass goes only through the windows that reach its screen.
+  - A moving window, a menu, the pointer and a title ask for a picture only of the screens that show them.
+  - A real session still has one screen. Step 3 is real connectors, and it needs a real machine with a monitor to be seen.
+- 2026-12-26T07:18Z Step 3, part A: build without warnings, clippy and 371 unit tests pass (gh-51914028189). Running: the screens' check on virtual cards with 1 to 3 connectors, both renderers, clean and with faults put back (gh-51914561656, a trial copy kit/t985-step-3-try).

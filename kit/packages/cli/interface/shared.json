@@ -7,6 +7,7 @@
     "hasWindow",
     "icon",
     "id",
+    "launcherSurface",
     "links",
     "minSize",
     "name",
@@ -31,7 +32,8 @@
   ],
   "fonts": [
     "KIT_FONT_CODE",
-    "KIT_FONT_INTERFACE"
+    "KIT_FONT_INTERFACE",
+    "KIT_FONT_SCRIPTS"
   ],
   "forms": {
     "HeldPixels": {
@@ -39,7 +41,8 @@
       "release": "release(): void"
     },
     "NativeOpenRequest": {
-      "giveUp": "giveUp(): AppsAnswer[]"
+      "giveUp": "giveUp(): AppsAnswer[]",
+      "press": "press?(press: NativePress): void"
     },
     "AppsAnswer": {
       "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\"",
@@ -51,6 +54,9 @@
       "reason": "readonly reason?: string",
       "errno": "readonly errno?: number",
       "isTimedOut": "readonly isTimedOut?: boolean"
+    },
+    "NativePress": {
+      "__press": "readonly __press?: never"
     },
     "KindsAnswer": {
       "unavailable": "readonly unavailable?: \"sandboxed\" | \"timedOut\"",
@@ -112,6 +118,7 @@
     "saveDefaultApp": "saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>",
     "openSettings": "openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
     "startApp": "startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
+    "takePress": "takePress?(): NativePress",
     "matchFilters": "matchFilters?(names: Uint8Array, count: number, filters: {kinds: string[]; patterns: string[]}[], cancel: NativeMatchCancel): Promise<Uint8Array | null>",
     "MatchCancel": "MatchCancel?: new () => NativeMatchCancel",
     "serveFileRequests": "serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null",
@@ -124,6 +131,7 @@
     "renameWithoutReplacing": "renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<| {kind: \"renamed\" | \"exists\" | \"missing\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "moveWithoutReplacing": "moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"moved\" | \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "openRegularFile": "openRegularFile?(directory: number, name: Uint8Array): Promise<| NativeOpenedFile | {kind: \"notRegular\" | \"missing\" | \"invalidName\"} | {kind: \"failed\"; errno: number}>",
+    "createFolder": "createFolder?(directory: number, name: Uint8Array, mode: number): Promise<| NativeOpenedFile | {kind: \"exists\" | \"unsupported\" | \"invalidName\" | \"noSpace\"} | {kind: \"unproven\"; errno?: number} | {kind: \"failed\"; errno: number}>",
     "identifyEntries": "identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{kinds: Uint8Array; values: Int32Array; identities: Uint8Array;}>",
     "linkedFolders": "linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<({kind: \"folder\"; path: Uint8Array[]} | {kind: \"other\" | \"missing\" | \"unknown\" | \"invalidName\"})[]>",
     "NativeCancel": "NativeCancel?: new () => NativeCancel",
@@ -148,6 +156,7 @@
       "--bundle",
       "--files",
       "--from-bus",
+      "--uris",
       "--windowless"
     ],
     "did-not-start": []

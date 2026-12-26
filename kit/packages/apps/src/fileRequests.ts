@@ -1,6 +1,7 @@
 // What passes between the app that shows other apps' Open and Save dialogs and the framework
 // (serveFileRequests.ts; README.md, "Dialogs for other apps").
 import type { EntryIdentity, Identity } from "@rouge-kit/fs";
+import type { WindowParent } from "@rouge-kit/react";
 import type { FilePath } from "./filePath.ts";
 import type { FileFilter } from "./matchFilters.ts";
 
@@ -48,9 +49,9 @@ interface AnyRequest {
   /** Who asks, by the portal's word. The name is that of the installed app: safe to show. None: the app gave no
    *  id, or none is installed under it. */
   readonly app: { readonly id: string | undefined; readonly name: string | undefined };
-  /** The asking window. None: the dialog is one of its own. */
+  /** The asking window: for the `parent` of the dialog's `<Window>`. None: the dialog is one of its own. */
   readonly parent: WindowParent | undefined;
-  /** Whether the dialog holds the asking window. */
+  /** Whether the dialog holds the asking window: for the `isModal` of its `<Window>`. */
   readonly isModal: boolean;
   /** The app's own words, cleaned and cut. None: this app's own. */
   readonly title: string | undefined;
@@ -82,12 +83,6 @@ export interface SaveRequest extends AnyRequest {
 export interface SaveSeveralRequest extends AnyRequest {
   readonly kind: "saveSeveral";
   readonly names: readonly FilePath[];
-}
-
-/** Another app's window, as the desktop names it. For the window of the dialog and nothing else: never shown, and
- *  never logged. */
-export interface WindowParent {
-  readonly handle: string;
 }
 
 export type FileAnswer =

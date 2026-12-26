@@ -1,22 +1,24 @@
-// What the menu bar says of an app that is opening, does not answer or quit by a fault, until there
-// is a dock (T662; kit/docs/proposals/app-states.md), for the owner's design round: the name of the
-// app in front, the item for an app with no window, and the page's three questions, each to try.
-// One desktop that works: every menu, the stuck window and the questions answer a press. The apps
-// and what they do are made up.
+// An app that does not answer or quit by a fault, in the menu bar until there is a dock (T662;
+// kit/docs/proposals/app-states.md): the owner's design round, second iteration, after their answers
+// of 2026-12-26. "Not sure we need "not answering" in the menu bar. We can just gray out the
+// menus"; "I would only do it when not answering, and only the icons, not text. Also, when an app
+// quit unexpectedly, that can be a standard notification in the notification center."
+// One desktop that works: the bar's icons, the stuck window, the banner and the clock's column
+// answer a press. The apps and what they do are made up.
 import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Dialog, Preview, Row, SegmentedControl } from "@rouge-kit/components";
-import { t } from "@rouge-kit/intl";
-import type { AppAction, AppInState } from "./app-states.ts";
-import { AppStateSign } from "./appStateSign.tsx";
+import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { Desktop } from "./desktop.tsx";
 import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
-import type { Notice } from "./notifications.ts";
+import { NotificationBanners } from "./notificationBanners.tsx";
+import { NotificationCenter } from "./notificationCenter.tsx";
+import { IN_CENTER, type Notice } from "./notifications.ts";
+import { QuickControls } from "./quickControls.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
-import { StuckAppName, type StuckNameLook } from "./stuckAppName.tsx";
+import { StuckAppItem } from "./stuckAppItem.tsx";
 import { StuckWindow } from "./stuckWindow.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
@@ -27,19 +29,19 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
 /** The app in front: it answers, it does not, or it has been ended. */
 type Front = "answers" | "stuck" | "ended";
-type Other = "none" | "opening" | "late" | "stuck" | "ended" | "several";
-type Place = "status" | "menus";
-/** When Force Quit asks first. */
-type Asks = "answering" | "always" | "never";
-type OnPress = "asks" | "nothing";
-type Fault = "bar" | "notice";
+/** An app whose window is not in front. */
+type Other = "none" | "stuck" | "fault";
+/** Whether the app in front has its icon in the bar as well, or is only gray there. */
+type FrontIcon = "too" | "gray";
 
 //
 // Constants.
 //
 
 const FIXTURE = `${FILES}\n${MESSAGES}`;
-const SCREEN = { w: 1440, h: 900, shownH: 600 } as const;
+const SCREEN = { w: 1440, h: 900, shownH: 720 } as const;
+const COLUMN_W = 392;
+const BANNER_TIME = 6000;
 
 const FRONTS: { value: Front; label: string }[] = [
   { value: "answers", label: "Answers" },
@@ -47,60 +49,31 @@ const FRONTS: { value: Front; label: string }[] = [
   { value: "ended", label: "Not Running" },
 ];
 const OTHERS: { value: Other; label: string }[] = [
-  { value: "none", label: "Nothing to Say" },
-  { value: "opening", label: "Opening" },
-  { value: "late", label: "Taking Long" },
-  { value: "stuck", label: "Not Answering" },
-  { value: "ended", label: "Quit by a Fault" },
-  { value: "several", label: "With Mail" },
+  { value: "none", label: "Answers" },
+  { value: "stuck", label: "Does Not Answer" },
+  { value: "fault", label: "Quit Unexpectedly" },
 ];
-const LOOKS: { value: StuckNameLook; label: string }[] = [
-  { value: "words", label: "In Words" },
-  { value: "mark", label: "With a Mark" },
-];
-const PLACES: { value: Place; label: string }[] = [
-  { value: "status", label: "By the Status" },
-  { value: "menus", label: "After the Menus" },
-];
-const ASKS: { value: Asks; label: string }[] = [
-  { value: "answering", label: "While It Answers" },
-  { value: "always", label: "Always" },
-  { value: "never", label: "Never" },
-];
-const PRESSES: { value: OnPress; label: string }[] = [
-  { value: "asks", label: "Asks" },
-  { value: "nothing", label: "Does Nothing" },
-];
-const FAULTS: { value: Fault; label: string }[] = [
-  { value: "bar", label: "In the Bar" },
-  { value: "notice", label: "And a Notification" },
+const FRONT_ICONS: { value: FrontIcon; label: string }[] = [
+  { value: "too", label: "Has an Icon Too" },
+  { value: "gray", label: "Is Only Gray" },
 ];
 
-const NAME = "Messages";
-
-const OTHER_APPS: Record<Other, readonly AppInState[]> = {
-  none: [],
-  opening: [{ id: "photos", name: "Photos", state: "opening" }],
-  late: [{ id: "photos", name: "Photos", state: "late" }],
-  stuck: [{ id: "photos", name: "Photos", state: "stuck" }],
-  ended: [{ id: "photos", name: "Photos", state: "ended" }],
-  several: [{ id: "photos", name: "Photos", state: "late" }, { id: "mail", name: "Mail", state: "ended" }],
-};
-
-const FAULT_NOTICE: Notice = {
+const FAULT: Notice = {
   id: "fault",
   source: "photos",
-  title: "Photos quit unexpectedly",
+  title: "Quit unexpectedly",
   body: "You can open it again.",
   time: "now",
   actions: [{ id: "open", label: "Open" }],
+  isUnread: true,
 };
 
 const NOTES: readonly string[] = [
-  "An app in front that does not answer for 3 seconds says so by its name, and a press on the name offers Force Quit. Its menus come from the app and cannot act: with the words they go until it answers, with the mark they stay, faint.",
-  "An app with no window has an item of its own once it has been opening for 1 second. It is taking long after 10. By the status (my pick), it moves nothing when it comes or goes; after the menus, it moves with each app that comes to the front.",
-  "When there is a dock, its icons say this and the item goes. The name stays.",
+  "An app counts as not answering after 3 seconds without an answer. In front, its name and its menus go gray; its icon shows before the status items, and goes when the app answers again. The icon's menu says which app it is and offers Force Quit.",
+  "Nothing in the bar says that an app is opening or taking long to open: that waits for the dock.",
 ];
+
+const noop = () => undefined;
 
 //
 // Style.
@@ -111,7 +84,6 @@ const Page = tiwi(Column)`
 `;
 
 const Controls = tiwi(Row)`
-  flex-wrap
   items-center
   gap-4
 `;
@@ -131,11 +103,6 @@ const Screen = tiwi.view`
   overflow-hidden
 `;
 
-const Over = tiwi.view`
-  absolute
-  overflow-hidden
-`;
-
 const Note = tiwi.text`
   w-[1440px]
   text-xs
@@ -150,51 +117,35 @@ const Note = tiwi.text`
 const AppStates: FC = () => {
   const k = useKnobs({
     front: knob<Front>("stuck", ["answers", "stuck", "ended"]),
-    other: knob<Other>("late", ["none", "opening", "late", "stuck", "ended", "several"]),
-    look: knob<StuckNameLook>("words", ["words", "mark"]),
-    place: knob<Place>("status", ["status", "menus"]),
-    asks: knob<Asks>("answering", ["answering", "always", "never"]),
-    press: knob<OnPress>("asks", ["asks", "nothing"]),
-    fault: knob<Fault>("bar", ["bar", "notice"]),
+    other: knob<Other>("stuck", ["none", "stuck", "fault"]),
+    icon: knob<FrontIcon>("too", ["too", "gray"]),
     // For a picture: what is open from the start.
-    open: knob<string>("none", ["none", "name", "item", "window", "question"]),
+    open: knob<string>("none", ["none", "item", "window", "column"]),
   });
-  const [isAskingWindow, setAskingWindow] = useState(false);
-  const [isAskingQuit, setAskingQuit] = useState(false);
-  const [isNoticeShown, setNoticeShown] = useState(true);
-  const noticeRef = useRef(null);
-  // The apps of the item the person has dealt with, until the switch says another case.
-  const [dealtWith, setDealtWith] = useState<readonly string[]>([]);
-  const others = OTHER_APPS[k.other].filter(app => !dealtWith.includes(app.id));
+  const [isAsking, setAsking] = useState(false);
+  const [isColumnOpen, setColumnOpen] = useState(false);
+  const [isBannerShown, setBannerShown] = useState(true);
+  const [isDoNotDisturb, setDoNotDisturb] = useState(false);
+  const bannerRef = useRef(null);
   const isStuck = k.front === "stuck";
-  const isWindowAsking = isStuck && (isAskingWindow || k.open === "window");
-  const isQuitAsking = k.front !== "ended" && (isAskingQuit || k.open === "question");
+  const isFault = k.other === "fault";
+  const isOpen = isColumnOpen || k.open === "column";
+  const frame = { ...barFrame("r16", "black", DESKTOP_BAR)!, ps: 16, pe: 16 };
 
-  useEffect(() => setAskingWindow(false), [k.front, k.press]);
-  useEffect(() => setNoticeShown(true), [k.other, k.fault]);
-  useEffect(() => setDealtWith([]), [k.other]);
+  useEffect(() => setAsking(false), [k.front]);
+  useEffect(() => setBannerShown(true), [k.other]);
 
-  const end = () => {
-    setAskingWindow(false);
-    setAskingQuit(false);
+  const endFront = () => {
+    setAsking(false);
     setKnobs({ front: "ended", open: "none" });
   };
-  const forceQuit = () => {
-    const isAsked = k.asks === "always" || (k.asks === "answering" && !isStuck);
-    if (isAsked) {
-      setAskingQuit(true);
-    } else {
-      end();
-    }
+  // Forced to quit, opened again or its notice dismissed: there is nothing more to say of it.
+  const endOther = () => setKnobs({ other: "none", open: "none" });
+  const setColumn = (isWanted: boolean) => {
+    setColumnOpen(isWanted);
+    setBannerShown(false);
+    setKnobs({ open: "none" });
   };
-  // Whatever is chosen for an app, the bar has nothing more to say of it.
-  const act = (_action: AppAction, id: string) => {
-    setDealtWith([...dealtWith, id]);
-    setKnobs({ open: "none", ...(others.length === 1 ? { other: "none" } : {}) });
-  };
-  const sign = others.length > 0 ? (
-    <AppStateSign key={`${k.other}-${k.open}`} apps={others} isInitiallyOpen={k.open === "item"} testID="states-item" onAction={act} />
-  ) : undefined;
 
   return (
     <Page>
@@ -204,33 +155,12 @@ const AppStates: FC = () => {
           <SegmentedControl label="Messages, in front" options={FRONTS} value={k.front} size="small" testID="states-front" onChange={v => setKnobs({ front: v })} />
         </Control>
         <Control role="none">
-          <Label>Photos, no window</Label>
-          <SegmentedControl label="Photos, no window" options={OTHERS} value={k.other} size="small" testID="states-other" onChange={v => setKnobs({ other: v })} />
-        </Control>
-      </Controls>
-      <Controls role="none">
-        <Control role="none">
-          <Label>The name</Label>
-          <SegmentedControl label="The name" options={LOOKS} value={k.look} size="small" testID="states-look" onChange={v => setKnobs({ look: v })} />
+          <Label>Photos, not in front</Label>
+          <SegmentedControl label="Photos, not in front" options={OTHERS} value={k.other} size="small" testID="states-other" onChange={v => setKnobs({ other: v })} />
         </Control>
         <Control role="none">
-          <Label>The item</Label>
-          <SegmentedControl label="The item" options={PLACES} value={k.place} size="small" testID="states-place" onChange={v => setKnobs({ place: v })} />
-        </Control>
-      </Controls>
-      <Controls role="none">
-        <Control role="none">
-          <Label>1. Force Quit asks first</Label>
-          <SegmentedControl label="Force Quit asks first" options={ASKS} value={k.asks} size="small" testID="states-asks" onChange={v => setKnobs({ asks: v })} />
-          <Button size="small" isDisabled={k.front === "ended"} testID="states-quit" onPress={forceQuit}>Force Quit Messages</Button>
-        </Control>
-        <Control role="none">
-          <Label>2. A press on the stuck window</Label>
-          <SegmentedControl label="A press on the stuck window" options={PRESSES} value={k.press} size="small" testID="states-press" onChange={v => setKnobs({ press: v })} />
-        </Control>
-        <Control role="none">
-          <Label>3. A fault is said</Label>
-          <SegmentedControl label="A fault is said" options={FAULTS} value={k.fault} size="small" testID="states-fault" onChange={v => setKnobs({ fault: v })} />
+          <Label>The app in front</Label>
+          <SegmentedControl label="The app in front" options={FRONT_ICONS} value={k.icon} size="small" testID="states-icon" onChange={v => setKnobs({ icon: v })} />
         </Control>
       </Controls>
       <Screen role="none" style={{ w: SCREEN.w, h: SCREEN.shownH }}>
@@ -239,52 +169,76 @@ const AppStates: FC = () => {
             // Ended, it is another desktop: Files comes to the front.
             key={k.front === "ended" ? "ended" : "running"}
             layout="bar-and-dock"
-            barFrame={barFrame("r16", "black", DESKTOP_BAR)}
+            barFrame={frame}
             initialFocus={k.front === "ended" ? "files" : "messages"}
             apps={k.front === "ended" ? ["files"] : ["files", "messages"]}
             hasDock={false}
             stuckApp={isStuck ? {
               id: "messages",
-              name: <StuckAppName key={`${k.look}-${k.open}`} name={NAME} look={k.look} isInitiallyOpen={k.open === "name"} testID="states-name" onForceQuit={forceQuit} />,
-              hasFaintMenus: k.look === "mark",
               overWindow: (
                 <StuckWindow
-                  name={NAME}
-                  isAsking={isWindowAsking}
+                  name="Messages"
+                  isAsking={isAsking || k.open === "window"}
                   testID="states-window"
-                  onPress={() => setAskingWindow(k.press === "asks")}
-                  onWait={() => { setAskingWindow(false); setKnobs({ open: "none" }); }}
-                  onForceQuit={end}
+                  onPress={() => setAsking(true)}
+                  onWait={() => { setAsking(false); setKnobs({ open: "none" }); }}
+                  onForceQuit={endFront}
                 />
               ),
             } : undefined}
-            menusEnd={k.place === "menus" ? sign : undefined}
-            statusStart={k.place === "status" ? sign : undefined}
+            statusStart={(
+              <>
+                {isStuck && k.icon === "too" ? <StuckAppItem app="messages" isInitiallyOpen={false} testID="states-messages" onForceQuit={endFront} /> : null}
+                {k.other === "stuck" ? <StuckAppItem key={k.open} app="photos" isInitiallyOpen={k.open === "item"} testID="states-photos" onForceQuit={endOther} /> : null}
+              </>
+            )}
+            clock={{ isOpen, isDoNotDisturb, hasControls: true, onPress: () => setColumn(!isOpen) }}
+            crop={{
+              width: COLUMN_W,
+              isOpen,
+              screenWidth: SCREEN.w,
+              screenHeight: SCREEN.h,
+              onDesktopPress: () => setColumn(false),
+              panel: (
+                <NotificationCenter
+                  design="column"
+                  notices={isFault ? [FAULT, ...IN_CENTER] : IN_CENTER}
+                  openSources={[]}
+                  isDoNotDisturb={isDoNotDisturb}
+                  noticeControls="hover"
+                  quickControls={<QuickControls isDoNotDisturb={isDoNotDisturb} testID="states-controls" onDoNotDisturb={setDoNotDisturb} />}
+                  height={SCREEN.h - frame.h}
+                  testID="states-column"
+                  onEscape={() => setColumn(false)}
+                  onOpen={id => (id === FAULT.id ? endOther() : undefined)}
+                  onClear={id => (id === FAULT.id ? endOther() : undefined)}
+                  onClearGroup={noop}
+                  onClearAll={noop}
+                  onToggleGroup={noop}
+                  onDoNotDisturb={setDoNotDisturb}
+                  onAction={id => (id === FAULT.id ? endOther() : undefined)}
+                />
+              ),
+            }}
             testID="states-desktop"
           />
-        </ScreenMask>
-        {k.other === "ended" && k.fault === "notice" && isNoticeShown ? (
-          <Over role="none" style={{ abs: [SCREEN.w - 360 - 12, DESKTOP_BAR.h + 12], w: 360 }}>
-            <NotificationBanner bannerKey="fault" notice={FAULT_NOTICE} controls="always" time={6000} focusRef={noticeRef} onExpire={() => setNoticeShown(false)} onOpen={() => act("open", "photos")} onClose={() => setNoticeShown(false)} onAction={() => act("open", "photos")} />
-          </Over>
-        ) : undefined}
-        {isQuitAsking ? (
-          <Over role="none" style={{ abs: [0, DESKTOP_BAR.h], w: SCREEN.w, h: SCREEN.shownH - DESKTOP_BAR.h }}>
-            <Preview>
-              <Dialog
-                title={t`Force Quit?`}
-                description={isStuck
-                  ? t`${NAME} is not answering. What it has not saved is lost if you force it to quit.`
-                  : t`${NAME} still answers, and it says: “Sending 3 pictures”. That work is lost if you force it to quit.`}
-                confirmLabel={t`Force Quit`}
-                isDestructive
-                testID="states-question"
-                onConfirm={end}
-                onCancel={() => { setAskingQuit(false); setKnobs({ open: "none" }); }}
+          <NotificationBanners>
+            {isFault && isBannerShown && !isOpen ? (
+              <NotificationBanner
+                bannerKey="fault"
+                notice={FAULT}
+                controls="hover"
+                motion="both"
+                time={BANNER_TIME}
+                focusRef={bannerRef}
+                onExpire={() => setBannerShown(false)}
+                onOpen={endOther}
+                onClose={() => setBannerShown(false)}
+                onAction={endOther}
               />
-            </Preview>
-          </Over>
-        ) : undefined}
+            ) : undefined}
+          </NotificationBanners>
+        </ScreenMask>
       </Screen>
       {NOTES.map(n => <Note key={n}>{n}</Note>)}
     </Page>

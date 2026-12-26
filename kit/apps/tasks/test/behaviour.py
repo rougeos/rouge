@@ -245,18 +245,22 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    # The session's compositor has no window shape protocol: not shaped either (T258); nor the
-    # material's: nothing asked (T530). The person may close and minimize it (T858); the buttons are
-    # a Mac's. The app calls its one window nothing (T820).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
-                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None}
-    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
-    # look it was last drawn with (`inactive`, T535) is the focus checks'
-    # (packages/components/test/overlay_surfaces.py).
-    shown_window = {k: v for k, v in shown_window.items() if k not in ("drawnOn", "inactive")}
-    hidden_window = {k: v for k, v in hidden_window.items() if k not in ("drawnOn", "inactive")}
-    check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
-          and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
+    # In what the window reports, the request changes what was asked and nothing else: the two
+    # windows' reports are held to each other, so that a field another change adds is not this
+    # check's to know (packages/inspect/test/windowReport.test.mjs tells it, without a run: T1140).
+    # What draws a window (`drawnOn`) and the look it was last drawn with (`inactive`) are not the
+    # request's, and may differ between two starts.
+    unasked = ("drawnOn", "inactive")
+    both = lambda k: [w.get(k, "no field") for w in (shown_window, hidden_window)]
+    changed = {k: both(k) for k in {**shown_window, **hidden_window} if k not in unasked and both(k)[0] != both(k)[1]}
+    # And these say what they do in this session. Its compositor has no window shape protocol: not
+    # shaped either (T258); nor the material's: nothing asked (T530). The person may close and
+    # minimize it (T858); the buttons are a Mac's. The app calls its one window nothing (T820).
+    here = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
+            "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None, "windows": [None]}
+    wrong = {k: both(k) for k, v in here.items() if both(k) != [v, v]}
+    check("tasks.title-bar-window-reported", changed == {"titleBar": ["shown", "hidden"]} and not wrong,
+          {"changed by the request": changed, "not as here": wrong, "window": hidden_window})
     bar = hidden.get("tasks-toolbar")
     check("tasks.title-bar-toolbar-start", bar is not None and abs(bar[0] - 12) < 0.5 and "tasks-controls" not in hidden, {"toolbar": bar})
 
@@ -672,6 +676,14 @@ def send_command(a):
     return (c.get("isEnabled"), c.get("shortcuts")) if c else (None, None)
 
 
+def can_run(a, id, button):
+    """A command, its item in the published File menu and its button (T468): whether each can run."""
+    doc = a.inspect.call("commands") or {}
+    command = next((c.get("isEnabled") for c in doc.get("commands", []) if c.get("id") == id), None)
+    item = next((i.get("isEnabled") for m in doc.get("menus", []) for i in m.get("items", []) if i.get("id") == id), None)
+    return [command, item, "disabled" not in (node(a, button).get("states") or [])]
+
+
 def shortcut_checks(folder):
     """Command-Return sends the answer (T336; Control-Return here, on Linux): from the written
     answer's field, from a picked option with the focus on the group, never when Send is disabled,
@@ -686,6 +698,7 @@ def shortcut_checks(folder):
         # Nothing picked or written: the key does nothing, and the command says it cannot run.
         click(a, f"{C}-text")
         state = send_command(a)
+        follows = {"nothing picked": can_run(a, "answer.send", f"{C}-send"), "new task": can_run(a, "task.new", "tasks-new")}
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0, 1.0)
         send = node(a, f"{C}-send")
@@ -697,6 +710,7 @@ def shortcut_checks(folder):
         click(a, f"{C}-options-2")
         state = send_command(a)
         on_group = [i for i in focused(a) if i.startswith(f"{C}-options")]
+        follows["picked"] = can_run(a, "answer.send", f"{C}-send")
         key("ctrl+Return")
         got = settle(lambda: answer_lines(folder, f), 0)
         check("shortcut.sent-from-option", got == ["option 2: 14 pt, closer to current macOS"] and state[0] is True and on_group,
@@ -730,6 +744,8 @@ def shortcut_checks(folder):
             if node(a, "tasks-new-task"):
                 break
             time.sleep(0.02)
+        # Behind the dialog the command is out of reach; its button is drawn as it was.
+        follows["behind the dialog"] = can_run(a, "task.new", "tasks-new")[:2]
         key("Tab")
         on = focused(a)
         key("ctrl+Return")
@@ -752,8 +768,13 @@ def shortcut_checks(folder):
             time.sleep(0.02)
         click(a, f"{C}-text")
         typed("Only the first")
+        follows["no message"] = can_run(a, "thread.send", f"{R}-send")
         click(a, f"{R}-text")
         typed("Looks right")
+        follows["message written"] = can_run(a, "thread.send", f"{R}-send")
+        check("commands.menu-follows-command", follows == {
+            "nothing picked": [False] * 3, "new task": [True] * 3, "picked": [True] * 3, "behind the dialog": [False] * 2,
+            "no message": [False] * 3, "message written": [True] * 3}, follows)
         key("ctrl+Return")
         msgs = settle(lambda: owner_messages(folder, q), 0)
         check("shortcut.thread-field-unchanged", msgs == ["Looks right"] and answer_lines(folder, q) == [],

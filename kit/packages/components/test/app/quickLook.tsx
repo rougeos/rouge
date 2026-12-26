@@ -5,7 +5,8 @@
 // arrive as an app's do: Space at the list's scope, Escape at the panel. The machine has no picture
 // helper: a file's text is the color of its picture, and the panel's own hook reads it by that, so
 // that the opens, the closes and the late files are the real ones. QL_FROM=table shows the
-// files in a table, QL_START names the row selected at the start.
+// files in a table, QL_START names the row selected at the start. QL_CANCEL=1 puts a Cancel button, a
+// menu and a button that opens a dialog above the list: each hears Escape in its turn (T1070).
 import { readSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuick
 import type { readPicture } from "@rouge-kit/pictures";
 import { addKeyListener, decodedImage, fake, Fakes, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
+import { Button, Dialog, List, Menu, QuickLook, Row, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
 import { usePictureReadBy, useQuickLookPicture } from "../../src/useQuickLookPicture.ts";
 
 //
@@ -24,6 +25,7 @@ import { usePictureReadBy, useQuickLookPicture } from "../../src/useQuickLookPic
 const DIR = process.env.QL_DIR ?? "";
 const IS_TABLE = process.env.QL_FROM === "table";
 const START = process.env.QL_START ?? "f0";
+const HAS_CANCEL = process.env.QL_CANCEL === "1";
 const LATE_MS = Number(process.env.QL_LATE ?? 1500);
 const COLORS = ["#c03030", "#3050c0"];
 const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
@@ -121,6 +123,7 @@ const Out: FC<OutProps> = props => {
 const Files: FC = () => {
   const [selected, setSelected] = useState(START);
   const [isLooking, setIsLooking] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
   const [said, setSaid] = useState<string[]>([]);
   const [opened, setOpened] = useState(0);
   useState(() => handles.listeners.add(() => setOpened(handles.open)));
@@ -139,6 +142,13 @@ const Files: FC = () => {
 
   return (
     <>
+      {HAS_CANCEL ? (
+        <Row>
+          <Button isCancel testID="cancel" onPress={() => setSaid([...said, "cancel"])}>Cancel</Button>
+          <Menu testID="menu" label="Actions" entries={[{ value: "one", label: "One" }]} onAction={() => {}} trigger={<Button>Actions</Button>} />
+          <Button testID="ask" onPress={() => setIsAsking(true)}>Ask</Button>
+        </Row>
+      ) : undefined}
       <Pane>
         {IS_TABLE ? (
           <Table label="Pictures" rows={ITEMS} rowKey={rowKey} columns={COLUMNS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
@@ -163,6 +173,17 @@ const Files: FC = () => {
           onClose={() => {
             setSaid([...said, "close"]);
             setIsLooking(false);
+          }}
+        />
+      ) : undefined}
+      {isAsking ? (
+        <Dialog
+          title="Sure?"
+          testID="dialog"
+          onConfirm={() => setIsAsking(false)}
+          onCancel={() => {
+            setSaid([...said, "dialog"]);
+            setIsAsking(false);
           }}
         />
       ) : undefined}

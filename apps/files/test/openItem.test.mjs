@@ -17,6 +17,13 @@ await build({
   stdin: {
     contents: `export { useOpenItem } from "./useOpenItem.ts";
       export { useOpenSelection } from "./useOpenSelection.ts";
+      export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows } from "./windowState.ts";
+      export { FilesWindowContext, useWindowState } from "./useWindowState.ts";
+      export { useNavigation } from "./useNavigation.ts";
+      export { FolderCacheContext, useFolder } from "./useFolder.ts";
+      export { folderRows } from "./folderRows.ts";
+      export { useOpenRow } from "./useOpenRow.ts";
       export * as kitApps from "@rouge-kit/apps";`,
     resolveDir: join(app, "src"),
   },
@@ -30,7 +37,10 @@ await build({
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
-const { useOpenItem, useOpenSelection, kitApps } = await import(pathToFileURL(bundle).href);
+const {
+  useOpenItem, useOpenSelection, kitApps, LiveDb, FilesWindows, FilesWindowContext,
+  useWindowState, useNavigation, FolderCacheContext, useFolder, folderRows, useOpenRow,
+} = await import(pathToFileURL(bundle).href);
 const { MAX_FILES } = kitApps;
 
 const imageApp = Object.freeze({ id: "sample.view", name: "View" });
@@ -39,7 +49,10 @@ const imageApps = Object.freeze({ kind: "apps", apps: [imageApp], defaultId: ima
 
 async function openController(t, apps = kitApps, selection = image, path = "") {
   const result = {};
-  const useOpen = Array.isArray(selection) ? useOpenSelection : useOpenItem;
+  const useOpen = Array.isArray(selection) ? (home, path, entries) => {
+    const visit = { path, selected: entries.map(row => row.name), direction: "ascending" };
+    return useOpenSelection(home, visit, { entries }, entries);
+  } : useOpenItem;
   const Read = ({ folder, entry }) => {
     result.current = useOpen(dir + "/", folder, entry, apps);
     return undefined;
@@ -730,3 +743,451 @@ test("a broken or incomplete reply cannot be attached to the wrong document or r
   }
   assert.equal(sent.callCount(), 2);
 });
+
+const bytes = { kind: "file", name: "\0fe", label: "\\xFE" };
+const literal = { kind: "file", name: "\\xFE" };
+const child = { kind: "directory", name: "\0fd", label: "Folder" };
+const folder = "Pictures/\0ff";
+const bytePath = Buffer.concat([Buffer.from("/sample/Pictures/"), Buffer.from([255, 47, 254])]);
+const literalPath = Buffer.concat([Buffer.from("/sample/Pictures/"), Buffer.from([255, 47]), Buffer.from(literal.name)]);
+
+async function rowBrowser(t) {
+  const db = await LiveDb.open(":memory:");
+  const view = new FilesWindows(db).open();
+  view.update({ path: folder, selected: [literal.name] });
+  let snapshot = { entries: [literal, bytes, child, image] };
+  const listeners = new Set();
+  const cache = {
+    get: (path, held) => path === folder && (held || !browser.refreshing) ? snapshot : undefined,
+    subscribe(path, notify) {
+      listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
+  };
+  const sent = [];
+  const writes = [];
+  const taken = [];
+  const lookups = [];
+  globalThis.__kitHost = {
+    async appsForFiles(paths) {
+      lookups.push(paths);
+      return [{ ...imageApps, defaultFrom: "onlyApp" }];
+    },
+    takePress() {
+      taken.push(browser.press);
+      return browser.press;
+    },
+    OpenRequest: class {
+      press(value) {
+        assert.equal(this.kept, undefined);
+        this.kept = value;
+      }
+      giveUp() {
+        this.gaveUp = true;
+        return [canceled];
+      }
+    },
+    openFiles(paths, id, request) {
+      const answer = Promise.withResolvers();
+      sent.push({ paths, id, request, answer, atCall: browser.press });
+      return answer.promise;
+    },
+    saveDefaultApp(kind, id) {
+      const answer = Promise.withResolvers();
+      writes.push({ kind, id, answer });
+      return answer.promise;
+    },
+  };
+  let tree;
+  const browser = {
+    press: {}, taken, sent,
+    writes, lookups,
+    view, db,
+    replace(next) {
+      snapshot = next;
+      for (const notify of listeners) notify();
+    },
+    close() { tree?.unmount(); tree = undefined; },
+    render(window) {
+      const child = createElement(FilesWindowContext.Provider, { value: window },
+        createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read)));
+      if (tree) tree.update(child);
+      else tree = create(child);
+    },
+  };
+  function Read() {
+    const window = useWindowState();
+    const { path, direction, selected } = window.state;
+    const { go, search } = useNavigation(window);
+    const { snapshot } = useFolder(path);
+    const { byName } = folderRows(snapshot, direction, search);
+    browser.current = useOpenRow("/sample", window, snapshot, byName, go, kitApps);
+    const items = selected.map(name => byName.get(name)).filter(Boolean);
+    browser.group = useOpenSelection("/sample", window.state, snapshot, items);
+    return undefined;
+  }
+  t.after(async () => {
+    await act(browser.close);
+    view.finish("quit");
+    db.raw.close();
+    globalThis.__kitHost = {};
+  });
+  await act(() => browser.render(view));
+  return browser;
+}
+
+test("closing retires document callbacks before the browser unmounts or reads its deleted row", async t => {
+  const b = await rowBrowser(t);
+  const { invoke, opening } = b.current;
+  b.view.finish("closed");
+  invoke([literal.name]);
+  await opening.listApps();
+  await opening.open();
+  assert.deepEqual([b.taken, b.lookups, b.sent], [[], [], []]);
+});
+
+test("a failed window deletion cannot leave a live viewer choice", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.opening.listApps());
+  const choice = b.current.opening;
+  assert.equal(choice.state.kind, "apps");
+  b.db.raw.exec("CREATE TRIGGER refuse BEFORE DELETE ON open_windows BEGIN SELECT RAISE(ABORT, 'refused'); END");
+  assert.throws(() => b.view.finish("closed"), /refused/);
+  void choice.setDefaultAndOpen(imageApp.id);
+  void choice.openWith(imageApp.id);
+  assert.deepEqual(b.lookups, [[literalPath]]);
+  assert.deepEqual([b.sent, b.writes], [[], []]);
+});
+
+test("a closed browser cannot submit an already selected group", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  assert.equal(b.group.canOpen, true);
+  b.view.finish("closed");
+  void b.group.open();
+  assert.deepEqual(b.sent, []);
+});
+
+for (const group of [false, true]) {
+  test(`closing retires Cancel and late replies for ${group ? "a group" : "one file"} at the same paths`, async t => {
+    const b = await rowBrowser(t);
+    const selected = group ? [bytes.name, literal.name] : [literal.name];
+    if (group) await act(() => b.view.update({ selected }));
+    const current = () => group ? b.group : b.current.opening;
+    const paths = group ? [bytePath, literalPath] : [literalPath];
+    await act(() => { void current().open(); });
+    const old = current();
+    b.view.finish("closed");
+    old.cancel();
+    assert.equal(b.sent[0].request.gaveUp, undefined);
+    const next = new FilesWindows(b.db).open();
+    next.update({ path: folder, selected });
+    await act(() => b.render(next));
+    assert.equal(current().state, undefined);
+    await act(() => { void current().open(); });
+    await act(() => {
+      old.cancel();
+      b.sent[0].answer.resolve(paths.map(() => delivered));
+    });
+    assert.equal(current().state.kind, "opening");
+    assert.deepEqual(b.sent.map(job => job.paths), [paths, paths]);
+    assert.equal(b.sent[1].request.gaveUp, undefined);
+    await act(() => b.sent[1].answer.resolve(paths.map(() => delivered)));
+    assert.equal(current().state.kind, group ? "answers" : "delivered");
+    next.finish("quit");
+  });
+}
+
+test("Open selects and invokes an exact byte name in one turn and does not repeat a slow handoff", async t => {
+  const b = await rowBrowser(t);
+  const old = b.current;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    old.invoke([bytes.name]);
+    old.invoke([bytes.name]);
+  });
+  await act(() => b.current.invoke([bytes.name]));
+  assert.deepEqual(b.sent.map(job => job.paths), [[bytePath]]);
+  assert.equal(b.current.opening.state.kind, "opening");
+  await act(() => b.view.update({ path: "Elsewhere" }));
+  await act(() => b.sent[0].answer.resolve([{ kind: "fileMissing" }]));
+  assert.equal(b.current.opening.state, undefined);
+  assert.equal(b.sent.length, 1);
+  assert.deepEqual(b.writes, []);
+});
+
+for (const first of ["launch", "save"]) {
+  test("a new row opens once during Set Default and Open, " + first + " first", async t => {
+    const b = await rowBrowser(t);
+    await act(() => b.current.invoke([literal.name]));
+    const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+    await act(() => b.sent[0].answer.resolve([choice]));
+    const chooser = b.current.opening;
+    let result;
+    await act(() => {
+      result = chooser.setDefaultAndOpen(imageApp.id);
+      void chooser.setDefaultAndOpen(imageApp.id);
+    });
+    const launch = () => b.sent[1].answer.resolve([{ kind: "noAnswer", app: imageApp }]);
+    const saved = { kind: "saved", didOthersChange: true };
+    const save = () => b.writes[0].answer.resolve(saved);
+    await act(first === "launch" ? launch : save);
+    const old = b.current.opening;
+    assert.equal(old.state.kind, first === "launch" ? "noAnswer" : "opening");
+    assert.deepEqual(old.saveState.result, first === "save" ? saved : { kind: "saving" });
+    await act(() => {
+      b.view.update({ selected: [bytes.name] });
+      b.current.invoke([bytes.name]);
+    });
+    assert.equal(b.sent.length, 3);
+    assert.equal(b.current.opening.state.kind, "opening");
+    assert.equal(b.current.opening.saveState, undefined);
+    await act(async () => {
+      old.cancel();
+      void chooser.setDefaultAndOpen(imageApp.id);
+      b.current.invoke([bytes.name]);
+      if (first === "launch") save();
+      else launch();
+      await result;
+    });
+    assert.equal(b.current.opening.state.kind, "opening");
+    assert.equal(b.current.opening.saveState, undefined);
+    await act(() => b.current.opening.cancel());
+    await act(() => b.sent[2].answer.resolve([delivered]));
+    assert.deepEqual(b.current.opening.state, canceled);
+    assert.equal(b.current.opening.saveState, undefined);
+    assert.deepEqual(b.sent.map(job => [job.paths, job.id, !!job.request.gaveUp]), [
+      [[literalPath], undefined, false],
+      [[literalPath], imageApp.id, false],
+      [[bytePath], undefined, true],
+    ]);
+    assert.deepEqual(b.writes.map(write => [write.kind, write.id]), [[choice.fileKind, imageApp.id]]);
+  });
+}
+
+test("the previous file's answer cannot block the newly invoked row", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.invoke([literal.name]));
+  await act(() => b.sent[0].answer.resolve([{ kind: "fileMissing" }]));
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+  });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath], [bytePath]]);
+});
+
+test("an obsolete view cannot resurrect a selected row", async t => {
+  const b = await rowBrowser(t);
+  const old = b.current;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    old.invoke([bytes.name]);
+    b.replace({ entries: [literal, { ...bytes }] });
+  });
+  await act(() => old.invoke([bytes.name]));
+  assert.equal(b.sent.length, 0);
+});
+
+for (const [reason, retire] of [
+  ["navigation", b => b.view.update({ path: "Elsewhere" })],
+  ["deselection", b => b.view.update({ selected: [] })],
+  ["change and return", b => { b.view.update({ selected: [] }); b.view.update({ selected: [bytes.name] }); }],
+  ["unmount", b => b.close()],
+  ["Quit before unmount", b => b.view.finish("quit")],
+]) {
+  test(`Open before a commit drops its request on ${reason}`, async t => {
+    const b = await rowBrowser(t);
+    await act(() => {
+      b.view.update({ selected: [bytes.name] });
+      b.current.invoke([bytes.name]);
+      retire(b);
+    });
+    assert.equal(b.sent.length, 0);
+  });
+}
+
+test("only the latest invoked row survives rapid changes, and a folder goes through navigation", async t => {
+  const b = await rowBrowser(t);
+  await act(() => {
+    for (const item of [image, literal, bytes]) {
+      b.view.update({ selected: [item.name] });
+      b.current.invoke([item.name]);
+    }
+  });
+  assert.deepEqual(b.sent.map(job => job.paths), [[bytePath]]);
+  await act(() => {
+    b.view.update({ selected: [child.name] });
+    b.current.invoke([child.name]);
+  });
+  assert.equal(b.view.get().path, folder + "/" + child.name);
+  assert.equal(b.sent.length, 1);
+  assert.equal(b.taken.length, 3);
+});
+
+test("only the explicit group command submits a multiple selection in T921 order", async t => {
+  const b = await rowBrowser(t);
+  const selected = [literal.name, bytes.name];
+  await act(() => {
+    b.view.update({ selected });
+    b.current.invoke(selected);
+    b.current.invoke([bytes.name]);
+  });
+  assert.equal(b.sent.length, 0);
+  await act(() => { void b.group.open(); void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath]]);
+  assert.deepEqual(b.taken, []);
+  assert.equal(b.sent[0].request.kept, undefined);
+});
+
+test("group Open uses the refreshed listing and keeps a pending reply across an unrelated change", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [bytes.name, literal.name] }));
+  const old = b.group;
+  b.refreshing = true;
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  b.refreshing = false;
+  await act(() => b.replace({ entries: [literal, bytes] }));
+  await act(() => { void old.open(); });
+  assert.equal(b.sent.length, 0);
+  await act(() => { void b.group.open(); void b.group.open(); });
+  await act(() => b.replace({ entries: [literal, bytes, image] }));
+  assert.equal(b.group.state.kind, "opening");
+  await act(() => b.sent[0].answer.resolve([delivered, { kind: "noAnswer", app: imageApp }]));
+  assert.equal(b.group.state.kind, "answers");
+  assert.equal(b.group.canOpen, false);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[bytePath, literalPath]]);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+});
+
+test("group Open retires late answers after replacement without withdrawing the request", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+  await act(() => { void b.group.open(); });
+  await act(() => b.replace({ entries: [{ ...literal }, { ...bytes }] }));
+  await act(() => b.sent[0].answer.resolve([delivered, delivered]));
+  assert.equal(b.group.state, undefined);
+  assert.equal(b.sent[0].request.gaveUp, undefined);
+  await act(() => { void b.group.open(); });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath, bytePath], [literalPath, bytePath]]);
+});
+
+test("a fresh listing can reuse the same row object for a different file with the same name", async t => {
+  const b = await rowBrowser(t);
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+    b.replace({ entries: [literal, bytes, child, image] });
+  });
+  assert.equal(b.sent.length, 0);
+});
+
+test("an earlier delayed reply cannot launch or replace a newer chooser", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.invoke([literal.name]));
+  const old = b.current;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+  });
+  const answer = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+  assert.equal(b.sent.length, 2);
+  await act(() => b.sent[1].answer.resolve([answer]));
+  await act(() => b.sent[0].answer.resolve([{ kind: "fileMissing" }]));
+  await act(() => old.invoke([literal.name]));
+  await act(() => b.current.invoke([bytes.name]));
+  assert.equal(b.current.opening.state.kind, "needsChoice");
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath], [bytePath]]);
+  await act(() => { void b.current.opening.openWith(imageApp.id); void b.current.opening.openWith(imageApp.id); });
+  assert.deepEqual(b.sent.slice(2).map(job => [job.paths, job.id]), [[[bytePath], imageApp.id]]);
+});
+
+test("a refresh can invalidate a held listing before its replacement renders", async t => {
+  const b = await rowBrowser(t);
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+    b.refreshing = true;
+  });
+  assert.equal(b.sent.length, 0);
+});
+
+test("an invocation while busy cannot repeat the handoff if the reply reaches the same commit", async t => {
+  const b = await rowBrowser(t);
+  await act(() => b.current.invoke([literal.name]));
+  await act(async () => {
+    b.current.invoke([literal.name]);
+    b.sent[0].answer.resolve([{ kind: "delivered", app: imageApp }]);
+    await new Promise(resolve => setImmediate(resolve));
+  });
+  assert.deepEqual(b.sent.map(job => job.paths), [[literalPath]]);
+});
+
+test("Open keeps the file press across layout, then the viewer choice uses its own press", async t => {
+  const b = await rowBrowser(t);
+  const first = b.press;
+  await act(() => {
+    b.view.update({ selected: [bytes.name] });
+    b.current.invoke([bytes.name]);
+    assert.equal(b.sent.length, 0);
+    b.press = {};
+    b.current.invoke([bytes.name]);
+  });
+  assert.equal(b.taken.length, 1);
+  assert.equal(b.sent.length, 1);
+  assert.equal(b.sent[0].request.kept, first);
+  assert.equal(b.sent[0].atCall, b.press);
+  assert.deepEqual(b.sent[0].paths, [bytePath]);
+  const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+  await act(() => b.sent[0].answer.resolve([choice]));
+  b.press = {};
+  await act(() => {
+    void b.current.opening.openWith(imageApp.id);
+    assert.equal(b.sent.length, 2);
+    assert.equal(b.sent[1].id, imageApp.id);
+    assert.equal(b.sent[1].atCall, b.press);
+    assert.equal(b.sent[1].request.kept, undefined);
+  });
+  assert.equal(b.taken.length, 1);
+});
+
+for (const [change, invalidate] of [
+  ["selection", b => b.view.update({ selected: [bytes.name] })],
+  ["listing with the very same rows", b => b.replace({ entries: [literal, bytes, child, image] })],
+  ["held refresh", b => { b.refreshing = true; }],
+]) {
+  test("group Open refuses a changed " + change + " before render", async t => {
+    const b = await rowBrowser(t);
+    await act(() => b.view.update({ selected: [literal.name, bytes.name] }));
+    const old = b.group;
+    assert.equal(old.canOpen, true);
+    await act(() => {
+      invalidate(b);
+      void old.open();
+    });
+    assert.deepEqual(b.sent, []);
+    assert.equal(b.group.state, undefined);
+  });
+
+  test("an old viewer choice cannot launch or write before render after a changed " + change, async t => {
+    const b = await rowBrowser(t);
+    await act(() => {
+      void b.current.opening.open();
+      assert.equal(b.sent.length, 1);
+      assert.equal(b.sent[0].request.kept, undefined);
+    });
+    const choice = { kind: "needsChoice", fileKind: "image/png", reason: "noDefault", apps: [imageApp] };
+    await act(() => b.sent[0].answer.resolve([choice]));
+    const old = b.current.opening;
+    await act(() => {
+      invalidate(b);
+      void old.setDefaultAndOpen(imageApp.id);
+      void old.openWith(imageApp.id);
+    });
+    await act(() => { void b.current.opening.openWith(imageApp.id); });
+    assert.equal(b.sent.length, 1);
+    assert.deepEqual(b.writes, []);
+    assert.deepEqual(b.taken, []);
+  });
+}

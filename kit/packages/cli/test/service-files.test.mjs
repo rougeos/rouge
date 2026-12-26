@@ -15,27 +15,35 @@ test("the unit is named as spec 32 names an app's unit, escaped as systemd escap
   assert.equal(systemdEscape(".x/y z"), "\\x2ex-y\\x20z");
 });
 
-test("an app that runs without a window starts with none, with two pools, and comes back after a crash", () => {
+test("an app that runs without a window starts with none, and comes back after a crash", () => {
   const f = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" });
   assert.deepEqual(Object.keys(f), ["applications/com.rougeos.Files.desktop", "dbus-1/services/com.rougeos.Files.service", "systemd/user/app-com.rougeos.Files.service"]);
   const unit = f["systemd/user/app-com.rougeos.Files.service"];
   assert.match(unit, /^ExecStart=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --windowless --from-bus$/m);
-  assert.match(unit, /^Environment=MALLOC_ARENA_MAX=2$/m);
   assert.match(unit, /^Slice=app\.slice$/m);
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "After", "PartOf", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "After", "PartOf", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
   assert.match(bus, /^SystemdService=app-com\.rougeos\.Files\.service$/m);
-  assert.match(f["applications/com.rougeos.Files.desktop"], /^DBusActivatable=true$/m);
+  // Standard launchers run the Exec (T1315); ours reads our own line and calls the bus.
+  assert.match(f["applications/com.rougeos.Files.desktop"], /^X-Rouge-OnBus=true$/m);
+  assert.doesNotMatch(f["applications/com.rougeos.Files.desktop"], /DBusActivatable/);
 });
 
-test("an app without the field starts with its window, without the pools, and is not restarted", () => {
+test("an app that opens in one place only is called on the bus by everyone, so its caller hears a refusal (D504)", () => {
+  const entry = serviceFiles({ id: "com.rougeos.Files", name: "Files", opens: ["inode/directory"], opensWithin: "home" }, { installed: "/usr/lib/rouge/apps/files" })["applications/com.rougeos.Files.desktop"];
+  assert.match(entry, /^DBusActivatable=true$/m);
+  assert.match(entry, /^X-Rouge-OnBus=true$/m);
+  assert.match(entry, /^Exec=.* --files %F$/m);
+});
+
+test("an app without the field starts with its window, and is not restarted", () => {
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
-  assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
+  assert.doesNotMatch(unit, /--windowless|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
   assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "TimeoutStopSec"]);
   assert.match(unit, /^Type=dbus$/m);
@@ -108,7 +116,7 @@ test("an app that only shows files says so in its desktop entry, and changes not
   const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
   const entry = "applications/com.rougeos.Preview.desktop";
   assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
-  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.doesNotMatch(editor[entry], /X-Rouge-OpensReadOnly/);
   assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
 });
 
@@ -137,11 +145,13 @@ test("a field that is none of the declaration's is refused, as a package refuses
   }
 });
 
-test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {
+test("the links an app takes are in its desktop entry's MimeType, and its Exec takes addresses (T646, T1315)", () => {
   const entry = (more) => serviceFiles({ id: "com.rougeos.Settings", name: "Settings", links: ["rouge-settings"], ...more }, { installed: "/a" })["applications/com.rougeos.Settings.desktop"];
   assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
-  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
-  assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs --uris %U$/m);
+  const both = entry({ opens: ["inode/directory"] });
+  assert.match(both, /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.match(both, /^Exec=.* --uris %U$/m);
   assert.doesNotMatch(entry({ links: [] }), /MimeType/);
 });
 

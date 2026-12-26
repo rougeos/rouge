@@ -220,14 +220,14 @@ fn props_decode_by_meaning() {
     assert_eq!(p.drag.as_ref().unwrap().axis, Axis::X);
     let p: Props = serde_json::from_value(json!({"role":"img","drag":{"axis":"xy"}})).unwrap();
     assert_eq!(p.role, Some(Role::Image));
-    assert_eq!(p.drag.unwrap().axis, Axis::Both);
+    assert_eq!(p.drag.as_ref().unwrap().axis, Axis::Both);
     assert_eq!(Role::parse("anything"), Role::Group);
 }
 
 #[test]
 fn bindings_interpolate_and_clamp() {
     let p: Props = serde_json::from_value(json!({"bind":[{"p":"scale","src":"s","i":[0,100],"o":[1,0.5]},{"p":"y","src":"s","i":[0,100],"o":[0,-50],"extend":true}]})).unwrap();
-    let b = p.bind.unwrap();
+    let b = p.bind.as_ref().unwrap();
     assert_eq!(interpolate(&b[0], 50.0), 0.75);
     assert_eq!(interpolate(&b[0], 500.0), 0.5);
     assert_eq!(interpolate(&b[1], 200.0), -100.0);

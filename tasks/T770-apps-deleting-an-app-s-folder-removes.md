@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T21:33Z
+updated: 2026-12-24T18:09Z
 ---
 
 ## Goal
@@ -53,3 +53,17 @@ To settle in the design: which program does it (a small service of the account, 
   - Also: deleting the folder runs the same code as Remove for the rest (the program, runtimes no other app needs, permissions, menu entry, default apps).
 - 2026-12-23T21:33Z In T1060 a second account branch of the same ID can share data while List and Access stay identical. Files still sees the current installation. A recipient checking only that installation would accept the original removal and data choice.
   - Can the service guarantee one account branch per app ID at removal, or check the full set and refuse ambiguity before Remove and EraseData? Please include a branch arriving between confirmation and delivery. T803 counts app data once across versions.
+- 2026-12-23T23:44Z The owner answered T778: app data can be looked at, read-only by default, after a warning; an advanced setting for administrators makes it read-write. Nothing new is needed from the system: it is Files' own rule. For the second half of the apps service: it says whether an app is running, since changes are allowed only while it is not.
+- 2026-12-24T01:31Z Asked by Apps after T1152: Files cannot tell kept data from erased data, nor a reinstall of the same build. Agreed for the app service, no new permission and no change to deletion:
+  - Three states per app, said by the service and never read from folder names: installed, removed with its data kept, gone.
+  - Kept entries carry the name, the icon, each branch with its source, its installation identifier and the date of removal. The icon is new: it is copied when the app is removed.
+  - Each entry, installed or kept, says whether there is data: yes, no, or not known with a reason. Not known is never shown as no.
+  - One call for one app answers the same facts, so Files can ask again after the warning and before a copy without reading the whole list.
+  - For an app of the image the answer covers its own folder alone, never the session's settings.
+  - No older layout of the folders is recognized: no released computer has one.
+- 2026-12-24T08:11Z Apps reproduced a Store reinstall of the same build with identical desktop output in T1327. An old launch press could still reach the host. List at confirmation caught the changed installation.
+  - Please make account record changes observable, including a change that leaves the desktop entry identical. An invalidation with a fresh read is enough if older replies can be retired. T1331 is the Kit reader.
+- 2026-12-24T18:09Z Conditions for its design, from Apps' trials of 2026-12-24 (T1418, T1443, T1444, T1448):
+  - Removing only the app can leave a program of it running, and the list of installed apps no longer has the app then. Files and Settings must be told whether such a program still runs, at the moment the person confirms.
+  - After Remove App Only nothing says that the account still holds the app's data. The kept data must be found by its app id, also when the app is not installed.
+  - The Store needs a sign that the list of open builds has changed, for its Restart label; the frames of the jobs do not change at that moment.

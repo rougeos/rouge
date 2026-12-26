@@ -5,7 +5,7 @@
 //! know (toolkit.rs) the compositor glides: it goes on sending the finger's
 //! scroll after the lift, along the same curve as our apps', and holds the
 //! scroll's stop back until the glide is over. Every toolkit follows that,
-//! and adds no glide of its own.
+//! and adds no glide of its own (KDE's views only with what is said below).
 //!
 //! The curve, its launch and the lifts that glide are the framework's, in a
 //! crate of plain math (desktop/touchpad/glide).
@@ -22,6 +22,14 @@
 //!   `QUIET_US` after the last movement. For GTK 3 and Firefox, which the hold
 //!   event does not stop or not always, that is every ending (`rests`);
 //! - a pointer that leaves is as fingers put down, or for those two no stop.
+//!
+//! **KDE's views** glide on from any stop, at the speed of the last frames,
+//! whatever time passed since them, and ignore the hold event: a cut glide
+//! runs on 800 points. Without a stop a bare list of theirs stays moving, and
+//! takes the next click to stop. So their stop, whatever it is for, follows
+//! `SLOW_FRAMES` of one unit each, forward and back in turn so that the
+//! content ends where it was, stamped `SLOW_APART_US` apart and sent together
+//! with it.
 //!
 //! One finger that rests, or moves the pointer over the same window, ends
 //! nothing, nor does a mouse: as in our own apps.
@@ -42,6 +50,7 @@ use smithay::{
 use std::time::Duration;
 
 use crate::{
+    screens::ScreenId,
     scroll::{Kind, Step},
     state::Comp,
     toolkit::Toolkit,
@@ -50,6 +59,14 @@ use crate::{
 /// How long after the last movement a stop starts no glide in any toolkit
 /// (200 ms was too short for Chromium, 3 tries of 8).
 const QUIET_US: u64 = 300_000;
+
+/// What goes before a stop to KDE's views (measured, docs/toolkits.md): four
+/// pairs of half a point forward and back. Three pairs left a view running on
+/// 11 points; six frames one way moved a bare list 3 at every lift; with one
+/// time on all of them a view ran on 2,800. Their stamps, and the stop's, are
+/// up to 128 ms ahead: a stroke that begins 20 ms later moves as it should.
+const SLOW_FRAMES: u64 = 8;
+const SLOW_APART_US: u64 = 16_000;
 
 /// The hold that `glide_leave` says: how long it lasts, and whose it is among
 /// the touchpads' own (scroll.rs, `Holds`; no device has a name like it).
@@ -189,6 +206,13 @@ impl Glides {
 pub struct GlideOf {
     surface: Option<WlSurface>,
     axes: [bool; 2],
+    /// Which way the last movement went on each axis: 1, -1 or 0.
+    heading: [f64; 2],
+}
+
+/// The way of a movement, on each axis.
+fn heading(by: [f64; 2]) -> [f64; 2] {
+    by.map(|v| if v == 0.0 { 0.0 } else { v.signum() })
 }
 
 /// Whether an app of this toolkit ends its own glide at the hold event, if the
@@ -206,6 +230,7 @@ impl Comp {
     /// The fingers moved, `by` so many points after the feel.
     pub fn glide_moved(&mut self, time: InputTime, by: [f64; 2]) {
         self.glide_of.surface = None;
+        self.glide_of.heading = heading(by);
         self.glides.on(FingerScroll::Move { time_us: time.micros(), by }, true);
         for (axis, by) in self.glide_of.axes.iter_mut().zip(by) {
             *axis |= by != 0.0;
@@ -221,18 +246,20 @@ impl Comp {
             }
             return true;
         }
-        let moved = std::mem::take(&mut self.glide_of).axes;
-        let surface = self.seat.get_pointer().and_then(|p| p.current_focus());
+        let GlideOf { axes: moved, heading, .. } = std::mem::take(&mut self.glide_of);
+        let surface = self.seat.get_pointer().and_then(|p| p.current_focus()).map(|f| f.0);
         let toolkit = surface.as_ref().map_or(Toolkit::Unknown, crate::toolkit::of);
         if toolkit == Toolkit::Unknown {
             self.glides = Glides::default();
             return false;
         }
-        self.glide_of = GlideOf { surface, axes: [moved[0] || stopped[0], moved[1] || stopped[1]] };
+        self.glide_of = GlideOf { surface, axes: [moved[0] || stopped[0], moved[1] || stopped[1]], heading };
         let say = self.glides.on(FingerScroll::Lift { time_us: time.micros() }, rests(toolkit));
         self.glide_says(say, time.micros());
-        if self.glides.is_gliding() {
-            self.schedule_redraw();
+        if self.glides.is_gliding()
+            && let Some(screen) = self.glide_screen()
+        {
+            self.schedule_redraw_on(screen.bit());
         }
         true
     }
@@ -297,8 +324,8 @@ impl Comp {
 
     /// A frame begins: the glide's next step goes out before the frame
     /// callbacks, so that the app draws it in its next frame.
-    pub fn glide_frame(&mut self) {
-        if self.glides.is_gliding() {
+    pub fn glide_frame(&mut self, screen: ScreenId) {
+        if self.glides.is_gliding() && self.glide_screen() == Some(screen) {
             let t = self.refresh_us();
             let say = self.glides.frame(t, rests(self.glide_toolkit()));
             self.glide_says(say, t);
@@ -307,19 +334,24 @@ impl Comp {
 
     /// After a frame: the next one is wanted while a glide goes on, whether
     /// or not this one had anything to draw.
-    pub fn glide_next(&mut self, drawn: bool) {
-        if !self.glides.is_gliding() {
+    pub fn glide_next(&mut self, screen: ScreenId, drawn: bool) {
+        if !self.glides.is_gliding() || self.glide_screen() != Some(screen) {
             return;
         }
         match &self.backend {
             // The refresh that shows it draws the next.
-            crate::backend::Backend::Udev(_) if drawn => self.dirty = true,
+            crate::backend::Backend::Udev(_) if drawn => self.screens[screen].dirty = true,
             crate::backend::Backend::Udev(_) => {
-                self.dirty = true;
-                self.render_after(self.frame_duration());
+                self.screens[screen].dirty = true;
+                self.render_after(screen, self.frame_duration(screen));
             }
-            crate::backend::Backend::Headless(_) => self.schedule_redraw(),
+            crate::backend::Backend::Headless(_) => self.schedule_redraw_on(screen.bit()),
         }
+    }
+
+    /// The screen whose passes carry the glide: that of the surface that glides.
+    fn glide_screen(&self) -> Option<ScreenId> {
+        self.glide_of.surface.as_ref().map(|s| self.surface_screen(s))
     }
 
     /// The refresh this pass is drawn in, in microseconds: the screen's own
@@ -327,8 +359,9 @@ impl Comp {
     /// whenever in one the pass began; now, where the screen gave none
     /// lately.
     fn refresh_us(&self) -> u64 {
-        let (now, frame) = (self.now_us(), self.frame_duration().as_micros() as u64);
-        match self.last_refresh_us {
+        let screen = self.glide_screen().unwrap_or_else(|| self.pointer_screen());
+        let (now, frame) = (self.now_us(), self.frame_duration(screen).as_micros() as u64);
+        match self.screens[screen].last_refresh_us {
             Some(last) if last <= now && now - last < 4 * frame => last + (now - last) / frame * frame,
             _ => now,
         }
@@ -340,20 +373,41 @@ impl Comp {
             let pointer = self.seat.get_pointer().unwrap();
             // Another surface has the pointer: that app has lost it, and with
             // it the scroll.
-            if self.glide_of.surface.is_none() || pointer.current_focus() != self.glide_of.surface {
+            if self.glide_of.surface.is_none() || pointer.current_focus().map(|f| f.0) != self.glide_of.surface {
                 self.glides.leave();
                 self.glide_of = GlideOf::default();
                 return;
             }
+            let mut t = t;
+            if say == Say::Stop
+                && let Some(units) = self.glide_toolkit().wheel_units()
+            {
+                for n in 0..SLOW_FRAMES {
+                    let turn = if n % 2 == 0 { 1.0 } else { -1.0 };
+                    let mut frame = AxisFrame::new(InputTime::from_micros(t)).source(AxisSource::Finger);
+                    for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
+                        let way = self.glide_of.heading[i] * turn;
+                        if way != 0.0 {
+                            frame = frame.value(axis, way / units).v120(axis, way as i32);
+                        }
+                    }
+                    pointer.axis(self, frame);
+                    pointer.frame(self);
+                    t += SLOW_APART_US;
+                }
+            }
             let mut frame = AxisFrame::new(InputTime::from_micros(t)).source(AxisSource::Finger);
             let mut any = false;
-            let points = self.points_under();
             for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
                 match say {
                     Say::Scroll(by) => {
-                        let v = self.scroll_rest.step(i, by[i] / points);
+                        self.glide_of.heading[i] = heading(by)[i];
+                        let (v, angle) = self.finger_step(i, by[i]);
                         if v != 0.0 {
                             frame = frame.value(axis, v);
+                            if let Some(a) = angle {
+                                frame = frame.v120(axis, a as i32);
+                            }
                             any = true;
                         }
                     }

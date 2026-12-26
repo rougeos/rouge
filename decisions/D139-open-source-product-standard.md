@@ -6,7 +6,7 @@ date: 2026-12-14
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D149, D150]
 specs:
   - specs/00-vision.md
 ---
