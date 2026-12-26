@@ -35,6 +35,10 @@ class Tree:
         self.root = tempfile.mkdtemp()
         os.makedirs(self.path("/dev/dri"))
         self.minor = 0
+        self.uptime(1000)
+
+    def uptime(self, seconds):
+        self.write("/proc/uptime", f"{seconds}.25 1.00\n")
 
     def path(self, p):
         return self.root + p
@@ -380,6 +384,78 @@ def last_line():
     t.close()
 
 
+def failed_look():
+    """A look at the cards that fails is not "no cards": the run fails, to be
+    tried again, and what was written stays."""
+    t = Tree()
+    t.card("renderD128", "0000:65:00.0", NVIDIA)
+    t.driver()
+    t.nvidia("0000:65:00.0", 0)
+    t.run()
+    before = t.specs()
+    for tool in ("readlink", "sort", "sed"):
+        p = t.run(path=shim(t, tool, "exit 1\n"))
+        check(f"{tool} failing: the run fails and changes nothing", p.returncode != 0 and t.specs() == before,
+              (p.returncode, t.names()))
+        shutil.rmtree(t.path("/shim"))
+    t.close()
+
+
+def late_node():
+    """A card the driver names before its node is there: the others are
+    written, the run fails for a minute, the numbers do not move."""
+    t = Tree()
+    t.driver()
+    t.card("renderD128", "0000:17:00.0", NVIDIA)
+    t.card("renderD129", "0000:65:00.0", NVIDIA)
+    t.nvidia("0000:17:00.0", 0, node=False)
+    t.nvidia("0000:65:00.0", 1)
+    p = t.run()
+    got = t.names().get("nvidia.com/gpu")
+    want = {"1": ["/dev/nvidia1", r(129)], "all": ["/dev/nvidia1", r(129)]}
+    check("a card without its node: the run fails, the other card is written under its own number",
+          p.returncode == 1 and got == want and "0000:17:00.0" in p.stderr, (p.returncode, got, p.stderr))
+    t.uptime(1059)
+    p = t.run()
+    check("still failing within the minute", p.returncode == 1, (p.returncode, p.stderr))
+    t.uptime(1060)
+    p = t.run()
+    check("after the minute it rests", p.returncode == 0 and t.names().get("nvidia.com/gpu") == want,
+          (p.returncode, p.stderr))
+    t.node("/dev/nvidia0", 195, 0)
+    p = t.run()
+    left = sorted(os.listdir(t.path("/run/cdi")))
+    check("the node there: both cards, and nothing kept about the waiting",
+          p.returncode == 0 and sorted(t.names()["nvidia.com/gpu"]) == ["0", "1", "all"]
+          and left == ["rouge-nvidia.json", "rouge-system.json"], (p.returncode, t.names(), left))
+    os.unlink(t.path("/dev/nvidia0"))
+    t.uptime(5000)
+    p = t.run()
+    check("a later wait has a minute of its own", p.returncode == 1, (p.returncode, p.stderr))
+    os.unlink(t.path("/proc/driver/nvidia/gpus/0000:17:00.0/information"))
+    p = t.run()
+    check("a card whose information is gone still counts in the numbers",
+          p.returncode == 1 and sorted(t.names()["nvidia.com/gpu"]) == ["1", "all"], (p.returncode, t.names()))
+    t.close()
+
+
+def failed_write():
+    t = Tree()
+    t.card("renderD128", "0000:00:02.0", VIRTIO)
+    t.run()
+    t.card("renderD129", "0000:00:03.0", VIRTIO)
+    p = t.run(path=shim(t, "mv", "exit 1\n"))
+    left = os.listdir(t.path("/run/cdi"))
+    check("a write that fails: no old description, no leftover, and the run fails",
+          p.returncode == 1 and left == [] and "could not write" in p.stderr, (p.returncode, left, p.stderr))
+    os.makedirs(t.path("/run/cdi/rouge-system.json"))
+    p = t.run()
+    inside = os.listdir(t.path("/run/cdi/rouge-system.json"))
+    check("a folder under a description's name: a failure, nothing moved into it",
+          p.returncode != 0 and inside == [], (p.returncode, inside))
+    t.close()
+
+
 def no_removal():
     t = Tree()
     os.makedirs(t.path("/run/cdi/rouge-amd.json/in-the-way"))
@@ -390,7 +466,7 @@ def no_removal():
 
 
 for case in (none, virtio, virtio_sysfs, amd, mixed, both, nvidia, nvidia_without, odd, no_sysfs, last_line,
-             killed, unchanged, only_descriptions, no_removal):
+             killed, unchanged, only_descriptions, failed_look, late_node, failed_write, no_removal):
     try:
         case()
     except Exception as e:  # noqa: BLE001 - a case that cannot run has failed

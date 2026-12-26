@@ -435,6 +435,12 @@ def ct11(u1):
     ev["unit"] = sh("journalctl -b -u rouge-gpu-cdi -o cat --no-pager")[1][-600:]
     checks["its unit ran at this start and failed at no time"] = (
         "Finished" in ev["unit"] and "Failed" not in ev["unit"])
+    # A second run asked for while one is under way, inside the unit's limits.
+    again = "systemctl restart --no-block rouge-gpu-cdi; systemctl restart rouge-gpu-cdi"
+    rc, ev["again"] = sh(f"{again}; {again}; systemctl show -p Result -p NRestarts rouge-gpu-cdi; "
+                         "journalctl -b -u rouge-gpu-cdi -o cat --no-pager | grep -c Failed; ls -A /run/cdi")
+    checks["begun again while it runs: no failure, and the description alone"] = (
+        rc == 0 and lines(ev["again"]) == ["Result=success", "NRestarts=0", "0", "rouge-system.json"])
     checks["the description is there after a start, root's, 0644"] = bool(st) and st.st_uid == 0 and st.st_mode & 0o7777 == 0o644
     probe = f"ls /dev/dri; exec 3<>{node} && echo opened"
     for who, uid in (("root", 0), ("another user", 2000)):

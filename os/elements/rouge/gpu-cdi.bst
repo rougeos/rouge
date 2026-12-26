@@ -23,4 +23,6 @@ config:
   install-commands:
   - install -Dm755 rouge-gpu-cdi "%{install-root}%{libexecdir}/rouge/gpu-cdi"
   - install -Dm644 rouge-gpu-cdi.service "%{install-root}%{indep-libdir}/systemd/system/rouge-gpu-cdi.service"
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
+  - ln -s ../rouge-gpu-cdi.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-gpu-cdi.service"
   - install -Dm644 61-rouge-gpu-cdi.rules "%{install-root}%{indep-libdir}/udev/rules.d/61-rouge-gpu-cdi.rules"

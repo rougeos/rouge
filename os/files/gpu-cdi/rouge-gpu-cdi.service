@@ -1,7 +1,8 @@
 # Writes the description of the graphics cards for containers to /run/cdi
 # (spec 37; task T1562). Started over by 61-rouge-gpu-cdi.rules whenever a
 # node of a card comes or goes: a run that is under way is stopped and begins
-# again, so none is lost.
+# again, so none is lost. Also run once at each start of the machine. A run
+# that fails is tried again, after 1 s at first and then more and more seldom.
 [Unit]
 Description=Describe the graphics cards for containers
 StartLimitIntervalSec=0
@@ -10,6 +11,13 @@ StartLimitIntervalSec=0
 Type=oneshot
 ExecStart=/usr/libexec/rouge/gpu-cdi
 TimeoutStartSec=30
+TimeoutStopSec=5
+# The stop by which a run is begun again is no failure.
+SuccessExitStatus=SIGTERM
+Restart=on-failure
+RestartSec=1
+RestartSteps=8
+RestartMaxDelaySec=10min
 RuntimeDirectory=cdi
 RuntimeDirectoryPreserve=yes
 # Every person's Podman reads what it writes.
@@ -25,7 +33,7 @@ PrivateTmp=yes
 DevicePolicy=closed
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=none
 PrivateIPC=yes
 RemoveIPC=yes
 KeyringMode=private
@@ -48,3 +56,6 @@ LimitCORE=0
 MemoryMax=64M
 MemorySwapMax=0
 TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
