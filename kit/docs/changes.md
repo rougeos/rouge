@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-26
 
+- **Note: after a sign-in, apps that were open are started again with no press** (T1806, D242).
+  An app may now be started by the desktop with nobody pressing anything: it gets `restore` for the
+  windows that wait, its window comes up behind what the person does, and it must not count on a
+  press. An app that already runs, as Files does from the sign-in on, is asked once more on the bus
+  where it is still listed, and gets `restore` then. `startApp` takes two new options for such
+  callers, `isWithoutPress` and `isAlreadyRunning`.
+
 - **Act, when an app brings something of others with it. Everything whose notice the product has to show
   is on one list, `settings-notices.toml` at the repository's root** (T1595; [notices.md](notices.md)). A
   font, a picture, data or a tool that you add gets its entry in the same change. A package from npm is
