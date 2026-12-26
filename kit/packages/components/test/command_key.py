@@ -28,7 +28,7 @@ from reading import node, out, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "commandKey.mjs")
 # The kernel's numbers of the keys.
-CTRL, LOGO, A, C, V, X, Z, N, Q, B = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48
+CTRL, LOGO, A, C, V, X, Z, N, Q, B, RIGHT = 29, 125, 30, 46, 47, 45, 44, 49, 16, 48, 106
 
 
 class Person:
@@ -130,6 +130,8 @@ def judge(person, name, is_ours, held):
     check(f"command-key.{name}.a-letter-with-the-logo-key-types-nothing", got == "b", got)
     if is_ours:
         # Another text on the clipboard would show: the field holds "bb" and Control-C asks for it.
+        # Undo left the text selected: the caret goes to its end first.
+        person.key(RIGHT)
         person.key(V, held)
         got = person.says(second, "bb")
         check("command-key.ours.what-was-cut-is-pasted-again", got == "bb", got)

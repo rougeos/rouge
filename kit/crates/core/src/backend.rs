@@ -491,7 +491,9 @@ pub trait Backend: Sync {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentSize, DEFAULT_MIN_SIZE, parse_size, window_min_size, window_size_for};
+    use super::{
+        ContentSize, DEFAULT_MIN_SIZE, is_command_logo, parse_size, window_min_size, window_size_for,
+    };
 
     #[test]
     fn min_sizes() {
