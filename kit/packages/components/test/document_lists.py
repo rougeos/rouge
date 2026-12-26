@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""The lists of a document's editor (T791; crates/core/src/document.rs, crates/backend-rune/src/document.rs),
+in test/app/documentLists.tsx, with the session's own keyboard and pointer. What the app is told is
+read after each: the string with the lists' marks.
+
+- `- ` and `1. ` at a line's start begin a list, and `[] ` a task; Return goes on with it, in an
+  empty item it ends it, or goes up a level in a nested one; Tab and Shift+Tab nest;
+- the dash alone, "-5" and a mark in the title begin nothing;
+- one undo gives the typed characters back, which stay text as the person types on; Backspace at a
+  new item's start gives the plain line back;
+- a task's box is turned by a press, and the caret stays;
+- the button's edit: the selected lines, again to take it back, and from the title a line under it;
+- a list copied, cut and pasted is the same list, and the caret is told in the string's units;
+- the first line is as tall empty as with words.
+
+Linux, in the shard's session:
+
+    python3 packages/components/test/document_lists.py
+"""
+import json, os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, click, failures, key, node, out, typed, wait_for  # noqa: E402
+from kitapp import App, pointer  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "documentLists.mjs")
+
+
+def start(a, name="title", at="ctrl+End"):
+    before = out(a, "round")
+    a.inspect.act(f"do-{name}")
+    wait_for(lambda: out(a, "round") != before)
+    click(a, "editor")
+    key(at)
+
+
+def write(*parts):
+    """Types text, and presses a key where a part is `<key>`."""
+    for part in parts:
+        if part.startswith("<"):
+            key(part[1:-1])
+        else:
+            typed(part)
+
+
+def says(a, name, want):
+    """That the app has the text `want` (under "Title" unless it starts with a line of its own)."""
+    want = want if isinstance(want, list) else ["Title", want]
+    want = "\n".join(want)
+    wait_for(lambda: json.loads(out(a, "value")) == want)
+    got = json.loads(out(a, "value"))
+    check(f"document-lists.{name}", got == want, {"value": got, "wanted": want})
+
+
+def caret(a):
+    a.inspect.act("do-ask")
+    a.inspect.idle(5)
+    place, rect = out(a, "caret").split()
+    return place, [float(n) for n in rect.split(",")]
+
+
+CASES = [
+    ("dash", ["- milk", "<Return>", "bread"], "- milk\n- bread"),
+    ("star", ["* milk"], "- milk"),
+    ("number", ["1. a", "<Return>", "b", "<Return>", "c"], "1. a\n2. b\n3. c"),
+    ("number-with-a-bracket", ["1) a", "<Return>", "b"], "1. a\n2. b"),
+    ("return-ends-it", ["- a", "<Return>", "<Return>", "b"], "- a\nb"),
+    ("a-number-goes-on", ["1. a", "<Return>", "<Return>", "2. b"], "1. a\n2. b"),
+    ("task", ["[] a", "<Return>", "b"], "- [ ] a\n- [ ] b"),
+    ("task-after-a-dash", ["- [ ] a"], "- [ ] a"),
+    ("dash-alone", ["-5", "<Return>", "-", "<Return>", "--"], "-5\n-\n--"),
+    ("year", ["2024. A year"], "\\2024. A year"),
+    ("undo", ["- ", "<ctrl+z>"], "\\- "),
+    ("undo-then-type", ["- ", "<ctrl+z>", "a"], "\\- a"),
+    ("undo-and-redo", ["- ", "<ctrl+z>", "<ctrl+shift+z>", "a"], "- a"),
+    ("backspace", ["- ", "<BackSpace>", "a"], "a"),
+    ("backspace-between-items", ["- a", "<Return>", "<BackSpace>", "b"], "- a\nb"),
+    ("tab", ["- a", "<Return>", "<Tab>", "b", "<Return>", "c", "<Return>", "<shift+Tab>", "d"], "- a\n  - b\n  - c\n- d"),
+    ("return-goes-up-a-level", ["1. a", "<Return>", "<Tab>", "b", "<Return>", "<Return>", "c", "<Return>", "<Return>", "d"], "1. a\n  1. b\n2. c\nd"),
+    ("tab-is-told", ["- a", "<Return>", "b", "<Tab>"], "- a\n  - b"),
+    ("in-the-middle-of-a-list", ["- a", "<Return>", "c", "<Up>", "<End>", "<Return>", "b"], "- a\n- b\n- c"),
+]
+
+
+def main():
+    if not os.path.exists(BUNDLE):
+        check("document-lists.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
+        return len(failures)
+    a = App(bundle=BUNDLE, size="620x420", n=0, painter="cpu", cwd=KIT)
+    try:
+        a.wait_first_frame(30)
+        a.wait_sockets()
+        a.inspect.idle(5)
+        for name, keys, want in CASES:
+            start(a)
+            write(*keys)
+            says(a, name, want)
+
+        start(a, at="ctrl+Home")
+        write("- ")
+        says(a, "not-in-the-title", ["- Title", ""])
+
+        # The box is in the 20 points before the item's text, its line the second of the page.
+        start(a)
+        write("[] abc", "<Left>")
+        x, y = node(a, "editor")["bounds"][:2]
+        middle = caret(a)[1]
+        pointer("move", int(x + 24 + 7), int(middle[1] + middle[3] / 2))
+        pointer("click")
+        says(a, "a-press-on-the-box", "- [x] abc")
+        write("X")
+        says(a, "a-press-leaves-the-caret", "- [x] abXc")
+        write("<ctrl+z>", "<ctrl+z>")
+        says(a, "a-press-is-undone", "- [ ] abc")
+        write("<End>", "<Return>", "d")
+        says(a, "return-after-a-press", "- [ ] abc\n- [ ] d")
+
+        start(a, "body")
+        write("<shift+Up>")
+        click(a, "do-tasks")
+        says(a, "the-button", "- [ ] one\n- [ ] two")
+        click(a, "do-tasks")
+        says(a, "the-button-again", "one\ntwo")
+        start(a, "body", "ctrl+Home")
+        click(a, "do-tasks")
+        write("new")
+        says(a, "the-button-in-the-title", "- [ ] new\none\ntwo")
+        start(a, "empty")
+        write("Trip")
+        click(a, "do-tasks")
+        write("pack")
+        says(a, "the-button-in-a-new-document", ["Trip", "- [ ] pack"])
+
+        whole = "1. one\n  - [ ] deep\n2. two\n\nend"
+        start(a, "nested")
+        write("<ctrl+a>", "<ctrl+x>")
+        says(a, "cut", [""])
+        write("<ctrl+v>")
+        says(a, "pasted", whole)
+        write("<ctrl+z>")
+        says(a, "a-paste-undone-once", ["Title", "\\1. one", "\\  - [ ] deep", "\\2. two", "", "end"])
+
+        start(a, "nested")
+        write("<Up>", "<Up>", "<Home>", "<shift+End>")
+        place, _ = caret(a)
+        at = "Title\n1. one\n  - [ ] deep\n2. ".encode("utf-16-le")
+        want = f"{len(at) // 2}-{len(at) // 2 + 3}"
+        check("document-lists.the-caret-in-the-string", place == want, {"caret": place, "wanted": want})
+
+        start(a, "body", "ctrl+Home")
+        with_words = caret(a)[1]
+        write("<shift+End>", "<BackSpace>")
+        says(a, "no-title", ["", "one", "two"])
+        without = caret(a)[1]
+        write("<Down>")
+        under = caret(a)[1]
+        check("document-lists.an-empty-title-is-as-tall", abs(with_words[3] - without[3]) <= 0.6 and with_words[3] > 25 and abs(under[1] - without[1] - without[3]) <= 1.1,
+              {"with words": with_words, "empty": without, "the line under it": under})
+        start(a, "empty")
+        alone = caret(a)[1]
+        check("document-lists.an-empty-document-has-the-titles-caret", abs(alone[3] - with_words[3]) <= 0.6, {"with words": with_words, "empty": alone})
+    finally:
+        a.stop()
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
