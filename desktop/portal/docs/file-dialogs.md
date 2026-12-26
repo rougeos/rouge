@@ -193,7 +193,7 @@ The asking app is told the same for all that end it. The log says which one it w
 - The person can read it. For a save, the person can read the folder, which is what the front end opens then (read), and can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
 - The number of items fits the request.
 
-**A folder that is moved in this moment** is still the folder the person chose, and the file belongs in it. So the app gets the place it has now, and that is no error (accepted; asked by an outside reader).
+**A folder that is moved in this moment** is still the folder the person chose, and the file belongs in it. So the app gets the place it has now, and that is no error (accepted; asked by an outside reader). Moved while the look is at its items, the request ends with an error.
 
 If one of these fails, the whole request ends with an error. An answer is never given in part.
 
@@ -470,6 +470,7 @@ The request to Files has `access` where the choice can be kept, and only there (
 - **In a sandbox:** the app's installed entry has `X-Flatpak`, which Flatpak writes into each entry that it installs (read).
 - **What it reaches by itself:** the service asks Flatpak for `~/user`, with `flatpak info --file-access`, right after the entry and within the same 5 seconds. The front end asks the same of each chosen item, and gives an app that reaches it the plain path, whatever the answer said about writing (tried). So the dialog would promise what nothing keeps.
 - **An app that may only read there has the choice.** It is held to reading by its own right, and saves through what it is given (tried).
+- **The question names the branch and the architecture that the entry starts.** If another branch of the app is the one running, the answer is still the entry's.
 - **The answer counts only from a Flatpak that ends well,** and only its first 64 bytes. One that still runs when the 5 seconds are over is ended, so the next app's entry has its turn. Where the kernel does not let go of it, it keeps one of the four places: accepted.
 - **An entry of the person's own counts in place of the installed one,** also when it lacks Flatpak's word. The app then counts as one outside a sandbox: no choice, and it may save.
 - **What it costs** (measured in a Linux machine with Flatpak 1.18.6, under the lines of this service's unit): 5 to 10 ms, and some 10 MB for that moment.
