@@ -2224,8 +2224,8 @@ def notifications():
         a.stop()
 
 
-# How the edge's motion is judged (T553). The edge is on a spring with no bounce (CROP_MOTION's
-# `edge`, [seconds, bounce]): from rest at `start` to rest at `end`, its distance from `end` is
+# How a motion is judged (T553). The edge is on a spring with no bounce, the system's standard
+# (kit/docs/motion.md: `motion-move` out, `motion-move-out` back): from rest at `start` to rest at `end`, its distance from `end` is
 # (1 + ωτ)·e^(−ωτ) of the whole, τ after it starts, ω = 2π / seconds. The check judges each drawn
 # frame's position against that curve, at the frame's own time, and nothing else.
 #
@@ -2239,8 +2239,7 @@ def notifications():
 # motion did not have).
 #
 # So the verdict asks one question, in time and with no speed in it: is there a moment the design's
-# spring starts (CROP_MOTION's `edge`, read from desktop.tsx, the value the test app moves with)
-# such that every frame's position is the curve's at some moment within that frame's own window?
+# spring starts (its duration read from the standard's own class) such that every frame's position is the curve's at some moment within that frame's own window?
 # Each frame bounds the start between two values; the windows agree or they do not, and how far
 # they disagree is in milliseconds. The duration is not fitted: the renderer moves the edge with
 # ω = 2π / seconds exactly (its spring), so the design's value is the motion's, and what pacing
@@ -2262,11 +2261,13 @@ def notifications():
 EDGE_SLACK = 2.0
 
 
-def crop_spring():
-    """CROP_MOTION's edge spring, [seconds, bounce], as desktop/desktop.tsx declares it."""
-    src = open(os.path.join(HERE, "..", "desktop", "desktop.tsx")).read()
-    m = re.search(r"export const CROP_MOTION\b[^=]*=\s*\{\s*edge:\s*\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]", src)
-    return float(m.group(1)), float(m.group(2))
+def standard(name):
+    """A standard motion's seconds, as its class declares them (packages/style/utilities.css): each
+    is a spring with no bounce (D229), which is what `edge_verdict` judges."""
+    src = open(os.path.join(KIT, "packages", "style", "utilities.css")).read()
+    seconds, bounce = re.search(r"@utility %s \{ --ui-spring: ([0-9.]+) ([0-9.]+); \}" % re.escape(name), src).groups()
+    assert float(bounce) == 0, f"{name} has a bounce of {bounce}: this verdict judges a spring with none (T553)"
+    return float(seconds)
 
 
 def edge_verdict(widths, end, seconds):
@@ -2312,7 +2313,7 @@ def edge_verdict(widths, end, seconds):
     k = seconds * 1000 / (2 * math.pi)
     t0 = (max(a - x * k for a, b, x, _ in rows) + min(b - x * k for a, b, x, _ in rows)) / 2
     need = max(0.0, disagree(k) / 2)
-    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "slack needed (ms)": round(need, 2),
+    seen["spring"] = {"duration (s)": seconds, "starts (ms)": round(t0 - t_start, 1), "at": round(t0, 1), "slack needed (ms)": round(need, 2),
                       "step into the last point (pt)": None if step_in is None else round(step_in, 2)}
     if need > EDGE_SLACK:
         off = sorted(((max(a - (t0 + x * k), (t0 + x * k) - b), i) for a, b, x, i in rows), reverse=True)[:3]
@@ -2387,18 +2388,57 @@ def edge_verdict_checks():
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
+def fade_verdict(frames, end, seconds, blur):
+    """Whether something drawn at each frame as (time, opacity, scale, blur) comes (`end` 1) or goes
+    (`end` 0) on the standard's Appear with a blur: its opacity on a spring of `seconds` (judged as
+    the edge is, in hundredths), its size between 96% and whole with it, and its blur, at most
+    `blur` points when it is invisible, gone when it is whole. The blur is read to three quarters of
+    a point: half a point is as near as the frames come to it on every motion measured (T203)."""
+    verdict, seen = edge_verdict([(t, 100 * op) for t, op, _, _ in frames], 100 * end, seconds)
+    if verdict is None:
+        return verdict, seen
+    scale = max(abs(sc - (0.96 + 0.04 * op)) for _, op, sc, _ in frames)
+    blurred = max(abs(b - blur * (1 - op)) for _, op, _, b in frames if op > 0)
+    seen = {"scale's largest error": round(scale, 4), "blur's largest error (pt)": round(blurred, 2), "widest blur (pt)": round(max(b for *_, b in frames), 1), **seen}
+    return verdict and scale < 0.004 and blurred < 0.75, seen
+
+
 def on_black_checks(a):
-    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
-    clock opens the column with the focus inside it and Escape gives it back to the clock; the
-    column is a dialog holding the controls and a list; clearing one and all removes what it says;
-    the rounded area is cropped, not moved, so the window partly under the crop is where it was; a
-    press anywhere on the cropped desktop, a window's visible part included, closes the column and
-    reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
-    and dark, its content in the dark treatment in both; and the edge eases into rest, with the
-    content revealed behind it (CROP_MOTION)."""
+    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T203 and T225;
+    D207, D210): the clock opens the column with the focus on its first tile and Escape gives it back
+    to the clock; the column is a dialog holding the controls and a list; a notice's controls show
+    under the pointer and with the keyboard only and move nothing; clearing one and all removes what
+    it says; the rounded area is cropped, not moved, so the window partly under the crop is where it
+    was; a press anywhere on the cropped desktop, a window's visible part included, closes the column
+    and reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
+    and dark, its content in the dark treatment in both; and everything moves on the standard (the
+    owner, 2026-12-23: "Yes, let's use the standard motion."), what comes and goes with a blur
+    (2026-12-26: "I do want the blur.")."""
     edge_verdict_checks()
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
+
+    def record(act, wait=1.0):
+        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node})."""
+        a.inspect.idle(5)
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(wait)
+        a.inspect.idle(5)
+        return [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+
+    def fades(frames, id):
+        """How `id` is drawn in each frame. One that leaves is taken away when the renderer's spring
+        has settled, under a hundredth from nothing: the first frame without it is its last."""
+        seen = [(t, n[id]["opacity"], n[id]["scale"], n[id]["blur"]) for t, n in frames if n.get(id)]
+        gone = next((t for t, n in frames if seen and t > seen[-1][0] and not n.get(id)), None)
+        return seen if gone is None or not seen else seen + [(gone, 0.0, 0.96, seen[-1][3])]
+
+    def judge(name, verdict, seen):
+        if verdict is None:
+            not_judged(name, seen["why"], seen)
+        else:
+            check(name, verdict, seen)
     cover = node(a, "ob-messages-cover")
     before = list(cover.get("bounds") or [])
     a.inspect.act("ob-clock", "focus")
@@ -2408,7 +2448,7 @@ def on_black_checks(a):
     time.sleep(0.8)
     panel = node(a, "ob-panel")
     check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
-          and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
+          and "ob-cc-wifi" in focused(a), [panel.get("role"), panel.get("label"), focused(a)])
     lst = node(a, "ob-panel-list")
     items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
     named = {str(n.get("label")).split(",")[0] for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox", "button")}
@@ -2424,13 +2464,39 @@ def on_black_checks(a):
     key("space")
     wait_for(lambda: node(a, "ob-panel-list"))
     time.sleep(0.8)
+    # A notice's controls: none at rest; under the pointer, and with the keyboard, its close control
+    # and its two actions, laid over it, so that no notice moves or grows.
+    o = window_rect(a.p.pid)
+    aside = lambda: pointer("move", int(o["x"] + 300), int(o["y"] + 860))
+    controls = lambda: [bool(node(a, f"ob-panel-event-{i}")) for i in ("close", "action-snooze", "action-join")]
+    places = lambda: [n.get("bounds") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
+    aside()
+    time.sleep(0.3)
+    rest, at_rest = controls(), places()
+    pointer("move", *(int(v) for v in centre(a, "ob-panel-event-open")))
+    under = bool(wait_for(lambda: all(controls())))
+    moved = places()
+    check("onblack.notice-controls-under-the-pointer", rest == [False] * 3 and under and at_rest == moved and len(at_rest) >= 3,
+          {"at rest": rest, "under the pointer": under, "notices before": at_rest, "after": moved})
+    aside()
+    gone = wait_for(lambda: not any(controls()))
+    a.inspect.act("ob-panel-event-open", "focus")
+    held = wait_for(lambda: all(controls()))
+    check("onblack.notice-controls-with-the-keyboard", bool(gone) and bool(held) and places() == at_rest, {"gone with the pointer": bool(gone), "with the focus": bool(held)})
+
     labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
     was = labels()
-    click(a, "ob-panel-event-close")
-    time.sleep(0.3)
+    pointer("move", *(int(v) for v in centre(a, "ob-panel-event-open")))
+    wait_for(lambda: all(controls()))
+    size = node(a, "ob-panel-event").get("bounds") or [0, 0, 0, 0]
+    frames = record(lambda: click(a, "ob-panel-event-close"))
     now = labels()
     check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
           and len(now) == len(was) - 1, [was, now])
+    # It leaves where it is, on Appear with its blur, and the next one follows on Resize.
+    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, standard("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
+    tops = [(t, n["ob-panel-c-b2"]["rect"][1]) for t, n in frames if (n.get("ob-panel-c-b2") or {}).get("rect")]
+    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], standard("motion-resize")))
 
     # Cropped, not moved: the window behind keeps its place and size.
     after = list(node(a, "ob-messages-cover").get("bounds") or [])
@@ -2467,7 +2533,6 @@ def on_black_checks(a):
     a.inspect.call("appearance", dark=False)
     a.inspect.idle(5)
 
-    o = window_rect(a.p.pid)
     y = after[1] + after[3] - 40
     # Under the black, in the column's margin: the window takes nothing, the column stays.
     pointer("move", int(o["x"] + edge + 2), int(o["y"] + y))
@@ -2485,35 +2550,57 @@ def on_black_checks(a):
           and node(a, "ob-app-name").get("label") == app_was == "Files",
           {"column gone": bool(closed), "Messages' cover": bool(node(a, "ob-messages-cover")), "app": [app_was, node(a, "ob-app-name").get("label")]})
 
-    # The motion, frame by frame: the edge leaves and eases into rest (its steps shrink, the last
-    # under a point, no stop to see), and the content fades in from 96%, behind the edge. The
-    # column has just closed: its own motion is let finish first.
+    # The motion, frame by frame, both ways: the edge travels on Move, and the content comes on
+    # Appear with its blur, 40 ms behind the edge (the owner, 2026-12-23: "Let's move the delay to
+    # 40ms."), and goes with it at once. The two starts are each known to within a frame's own
+    # window, so the delay is read with 20 ms of room. The column has just closed: its own motion is
+    # let finish first.
     time.sleep(1.5)
-    a.inspect.idle(5)
-    a.inspect.call("lists", record=True)
-    click(a, "ob-clock")
-    time.sleep(1.2)
-    a.inspect.idle(5)
-    frames = [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
-    widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
-    reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
-    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
-    seconds, bounce = crop_spring()
-    verdict, seen = edge_verdict(widths, 1440 - 360, seconds) if bounce == 0 else (False, {"why": f"CROP_MOTION's edge has a bounce of {bounce}: this verdict judges a spring with none (T553)"})
-    if verdict is None:
-        not_judged("onblack.edge-eases-into-rest", seen["why"], seen)
+    width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
+    opening = record(lambda: click(a, "ob-clock"), 1.2)
+    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, standard("motion-move"))
+    judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
+    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
+    judge("onblack.content-comes-with-its-blur", content_in, content_seen)
+    # The notices come with the column, as a whole, with no entrance of their own inside its own: one
+    # that has none is recorded as faded and as blurred as the column that holds it.
+    pairs = [(n["ob-panel-c-b2"], n["ob-reveal"]) for _, n in opening if n.get("ob-panel-c-b2") and n.get("ob-reveal")]
+    apart = max((abs(c["opacity"] - v["opacity"]) for v, c in pairs), default=None)
+    softer = max((v["blur"] - c["blur"] for v, c in pairs), default=None)
+    fading = sum(0.02 < c["opacity"] < 0.98 for _, c in pairs)
+    seen = {"frames of the fade": fading, "most opacity apart from the column's": apart, "most blur beyond it (pt)": softer}
+    if fading < 3:
+        not_judged("onblack.notices-come-with-the-column", "under three frames of the fade were drawn", seen)
     else:
-        check("onblack.edge-eases-into-rest", verdict, seen)
-    first_move = moves[0][0] if moves else None
-    first_seen = next((t for t, op, _ in reveal if (op or 0) > 0.02), None)
-    scales = [sc for _, _, sc in reveal if sc is not None]
-    check("onblack.content-zooms-and-fades-in", bool(reveal) and first_move is not None and first_seen is not None and first_seen >= first_move + 20
-          and (reveal[-1][1] or 0) > 0.99 and scales and min(scales) < 0.975 and abs(scales[-1] - 1) < 0.002,
-          {"edge starts": first_move, "content first seen": first_seen, "opacity": [round(op or 0, 2) for _, op, _ in reveal][:12],
-           "scale": [round(sc, 3) for sc in scales][:12]})
+        check("onblack.notices-come-with-the-column", apart <= 0.01 and softer <= 0.1, seen)
+    if edge_in is None or content_in is None or not edge_seen.get("spring") or not content_seen.get("spring"):
+        not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
+    else:
+        delay = content_seen["spring"]["at"] - edge_seen["spring"]["at"]
+        check("onblack.content-starts-40-ms-behind", 20 <= delay <= 60, {"delay (ms)": round(delay, 1)})
+    closing = record(lambda: click(a, "ob-clock"), 1.2)
+    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, standard("motion-move-out")))
+    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, standard("motion-appear-out"), 12))
 
+    # A banner comes and goes in its place, on Appear with its blur: it grows from its top end
+    # corner by 4% of its 360 pt, and never travels in from the screen's edge.
+    aside()
+    coming = record(lambda: a.inspect.act("ob-post", "press"))
+    banner = node(a, "banner-ob")
+    going = record(lambda: a.inspect.act("banner-ob-open", "press"))
+    at = banner.get("bounds") or [0, 0, 0, 0]
+    blur = max(2, min(12, min(at[2:]) / 8))
+    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, standard("motion-appear"), blur))
+    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, standard("motion-appear-out"), blur))
+    starts = [n["banner-ob"]["rect"][0] for _, n in coming + going if (n.get("banner-ob") or {}).get("rect")]
+    check("onblack.banner-stays-in-its-place", at[0] + at[2] == 1440 - 8 and len(starts) > 1 and at[0] - 0.5 <= min(starts) and max(starts) <= at[0] + 0.04 * at[2] + 0.5
+          and not node(a, "banner-ob"), {"its place": at, "its start edge": [round(min(starts), 1), round(max(starts), 1)] if starts else None})
+
+    click(a, "ob-clock")
+    wait_for(lambda: node(a, "ob-panel-clear-all"))
+    time.sleep(0.8)
     click(a, "ob-panel-clear-all")
-    time.sleep(0.3)
+    wait_for(lambda: not node(a, "ob-panel-list"))
     said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
     check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
     # A press on the desktop's background, clear of both windows: the column closes.
@@ -2521,16 +2608,33 @@ def on_black_checks(a):
     pointer("click")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
     check("onblack.background-closes", bool(closed), None)
+    # Opened empty, and a notice arrives: "No Notifications" leaves as anything does.
+    time.sleep(0.5)
+    click(a, "ob-clock")
+    wait_for(lambda: node(a, "ob-panel-empty"))
+    time.sleep(0.8)
+    arriving = record(lambda: a.inspect.act("ob-post", "press"))
+    empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
+    between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
+    if between("banner-ob") >= 3 and not between("ob-panel-empty"):
+        # The banner posted with it was drawn coming in, so there were frames to show it leaving.
+        check("onblack.empty-goes-with-its-blur", False, {"why": "gone at once", "frames of the banner's fade": between("banner-ob"), "its place": empty})
+    else:
+        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+    a.inspect.act("banner-ob-open", "press")
+    key("Escape")
+    wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    time.sleep(0.5)
     control_center_checks(a)
 
 
 def control_center_checks(a):
-    """The Control Center (desktop/quickControls.tsx, T203 stage two) in the column: its item
-    before the clock opens the same column with the focus on the first tile, and reports itself
-    expanded (not the clock); a tile toggles in one press and says so; turning Wi-Fi on passes
-    through a busy state; a chevron opens the detail in the column, the focus on its way back,
-    and Escape returns to the tiles with the focus on that chevron, the column still open; a bar
-    moves by 5% with an arrow; Escape on the tiles closes the column, the focus back on the item."""
+    """The Control Center (desktop/quickControls.tsx, T203 stage two; D210) at the column's top: a
+    tile toggles in one press and says so; turning Wi-Fi on passes through a busy state that moves
+    nothing (the owner, 2026-12-22); a chevron opens its setting's menu, with what is chosen checked
+    and the page in Settings, Escape closes the menu alone and returns to the chevron, and a choice
+    reaches the tile; a bar moves by 5% with an arrow; Escape on the tiles closes the column, the
+    focus back on the clock."""
     def states(i):
         return node(a, i).get("states") or []
 
@@ -2539,38 +2643,45 @@ def control_center_checks(a):
             return float(node(a, i).get("value"))
         except (TypeError, ValueError):
             return None
-    a.inspect.act("ob-control-center", "focus")
+    a.inspect.act("ob-clock", "focus")
     time.sleep(0.2)
     key("space")
     wait_for(lambda: node(a, "ob-cc-tiles"), tries=20)
     time.sleep(0.8)
-    on = focused(a)
-    check("cc.item-opens-on-the-controls", any(str(i) == "ob-cc-wifi" for i in on) and bool(node(a, "ob-panel")), on)
-    check("cc.item-expanded", "expanded" in states("ob-control-center") and "expanded" not in states("ob-clock"),
-          {"item": states("ob-control-center"), "clock": states("ob-clock")})
     was = states("ob-cc-focus")
     a.inspect.act("ob-cc-focus", "press")
     now = wait_for(lambda: "checked" in states("ob-cc-focus"))
     check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
           [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
     a.inspect.act("ob-cc-focus", "press")
+    box = node(a, "ob-cc-wifi").get("bounds")
     a.inspect.act("ob-cc-wifi", "press")
     off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
     a.inspect.act("ob-cc-wifi", "press")
     busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
+    busy_box = node(a, "ob-cc-wifi").get("bounds")
     on_again = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Home", tries=20)
-    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again), node(a, "ob-cc-wifi").get("label"))
+    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again) and bool(box) and busy_box == box, [node(a, "ob-cc-wifi").get("label"), box, busy_box])
+    menu = lambda: next((n for n in walk(a.tree()) if n.get("role") == "menu" and n.get("label") == "Bluetooth Options"), {})
     a.inspect.act("ob-cc-bluetooth-detail", "focus")
     time.sleep(0.2)
     key("space")
-    opened = wait_for(lambda: node(a, "ob-cc-detail") and not node(a, "ob-cc-tiles"))
+    wait_for(menu)
     time.sleep(0.3)
-    check("cc.detail-in-the-column", bool(opened) and bool(node(a, "ob-panel")) and "ob-cc-detail-back" in focused(a)
-          and node(a, "ob-cc-detail").get("label") == "Bluetooth", [focused(a), node(a, "ob-cc-detail").get("label")])
+    items = {n.get("label"): n.get("states") or [] for n in walk(menu()) if str(n.get("role")).startswith("menuitem")}
+    check("cc.chevron-opens-its-menu", {"Turn Bluetooth Off", "Ana's Headphones", "Trackpad", "Bluetooth Settings…"} <= set(items)
+          and "checked" in items["Ana's Headphones"] and "checked" not in items["Trackpad"] and bool(node(a, "ob-panel")), items)
     key("Escape")
-    back = wait_for(lambda: node(a, "ob-cc-tiles") and not node(a, "ob-cc-detail"))
+    left = wait_for(lambda: not menu())
     time.sleep(0.3)
-    check("cc.detail-escape-returns", bool(back) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    check("cc.menu-escape-returns", bool(left) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    key("space")
+    wait_for(menu)
+    time.sleep(0.3)
+    key("Home")
+    key("Return")
+    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth, Off")
+    check("cc.menu-choice-reaches-the-tile", bool(chosen) and not menu(), node(a, "ob-cc-bluetooth").get("label"))
     a.inspect.act("ob-cc-volume", "focus")
     time.sleep(0.2)
     v0 = value("ob-cc-volume")
@@ -2581,12 +2692,12 @@ def control_center_checks(a):
           {"before": node(a, "ob-cc-volume").get("value") if v0 is None else v0, "after": v1})
     key("Escape")
     closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
-    check("cc.escape-closes-to-the-item", bool(closed) and "ob-control-center" in focused(a), focused(a))
+    check("cc.escape-closes-to-the-clock", bool(closed) and "ob-clock" in focused(a), focused(a))
 
 
 def on_black():
     a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900",
-            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal"})
+            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal,ob-panel-event,ob-panel-c-b2,ob-panel-empty,banner-ob"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
