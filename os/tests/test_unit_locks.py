@@ -173,7 +173,9 @@ class NotYet(unittest.TestCase):
         self.assertEqual(locks.judge({key: "a", other: "b"}, looked, {"rouge-x.service"}), ({other: "b"}, []))
         self.assertEqual(locks.judge({}, looked, {"rouge-x.service"}), ({}, [("user", "rouge-x.service")]))
         self.assertEqual(locks.judge({key: "a"}, looked, set()), ({key: "a"}, []))
-        self.assertTrue(locks.read_names(os.path.join(HERE, "..", "tools", "run-not-yet")))
+        # Empty today: the file is there, and no comment of it is taken for a unit.
+        self.assertEqual({n for n in locks.read_names(os.path.join(HERE, "..", "tools", "run-not-yet"))
+                          if not n.endswith(".service")}, set())
 
 
 class Verdict(unittest.TestCase):

@@ -384,6 +384,7 @@ pub fn events() -> Vec<Event> {
     all.extend(
         [
             Launch::Activate,
+            Launch::Restore { windows: vec!["a".into()] },
             Launch::Open { paths: vec!["/a".into()] },
             Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
             Launch::Link { uri: "one:a".into() },
@@ -413,6 +414,6 @@ fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
         FailKind::NotFound | FailKind::Unreadable | FailKind::Unsupported | FailKind::Corrupt | FailKind::TooLarge => {}
     }
     match l {
-        Launch::Activate | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
+        Launch::Activate | Launch::Restore { .. } | Launch::Open { .. } | Launch::Link { .. } | Launch::Action { .. } => {}
     }
 }
