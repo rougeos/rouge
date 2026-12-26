@@ -68,13 +68,17 @@ export const ShortcutsList: FC<ShortcutsListProps> = props => {
   const selectedRow = useRef<HostNode>(null);
   const sheet = useMemo(() => sheetOf(commands, desktopCommands), [commands, desktopCommands]);
 
+  // The first row of a column has its titles over it: with it selected, the list shows its start.
+  const tops = isSheet ? sheet.app.map(([group]) => group?.commands[0]?.id) : [(commands[0] ?? desktopCommands[0])?.id];
+  const isAtStart = selectedId === undefined || tops.includes(selectedId);
+
   useLayoutEffect(() => {
-    if (selectedId === undefined && scroller.current) {
+    if (isAtStart && scroller.current) {
       native.show(scroller.current, "start");
     } else if (selectedRow.current) {
       native.reveal(selectedRow.current);
     }
-  }, [selectedId]);
+  }, [selectedId, isAtStart]);
 
   const row = (command: AppCommand) => (
     <CommandRow
