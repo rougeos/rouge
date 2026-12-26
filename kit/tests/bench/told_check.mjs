@@ -155,7 +155,7 @@ try {
     rmSync(WHOLE);
     const isSame = a.equals(b);
     const isChanged = !b.equals(before);
-    console.log(`${isSame ? "ok  " : "FAIL"} ${what}: ${isSame ? "as told whole" : "NOT as told whole"}; the screen ${isChanged ? "changed" : "DID NOT CHANGE"}; ${told.toFixed(0)} % of the screen drawn a frame`);
+    console.log(`${isSame && isChanged ? "ok  " : "FAIL"} ${what}: ${isSame ? "as told whole" : "NOT as told whole"}; the screen ${isChanged ? "changed" : "DID NOT CHANGE"}; ${told.toFixed(0)} % of the screen drawn a frame`);
     if (!isSame) writeFileSync(join(OUT, `${ran}-told.png`), a), writeFileSync(join(OUT, `${ran}-whole.png`), b);
     if (!isSame || !isChanged) failed++;
     if (told < 60) partly++;
