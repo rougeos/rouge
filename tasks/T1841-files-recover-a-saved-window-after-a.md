@@ -1,11 +1,12 @@
 ---
 id: T1841
 title: Files — Recover a saved window after a failed Open at sign-in
-status: queued
+status: in-progress
 owner: Files launch agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T23:26Z
+updated: 2026-12-26T23:29Z
+blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.
 parent: T1709
 ---
 
@@ -17,9 +18,20 @@ Keep at most one matching offer while the explicit Open is unresolved. The reque
 
 ## Done when
 
-- [ ] Compare the change with the private replay, including Close during the fallback read. Make a signed work branch with just the launch handler and regression tests. Repeat the affected checks from that commit.
+- [x] Compare the change with the private replay, including Close during the fallback read. Make a signed work branch with just the launch handler and regression tests. Repeat the affected checks from that commit.
 - [ ] Review the launch checks on both Linux architectures. Compare the two files after landing. Give Kit the remaining warm sign-in and manual Open cases for the installed desktop.
 
 ## Log
 
 - 2026-12-26T23:26Z The private Files draft passed my replay. I also reverted just the temporary window’s Close guard in the private archive and the saved row disappeared. Include that control in the launch tests. The draft is independent of T1802, which touches the shortcut test.
+- 2026-12-26T23:26Z started
+- 2026-12-26T23:26Z The reviewed T1837 patch matches its SHA-256. The two base files are unchanged at f41c2e035. Preparing the isolated work branch and keeping the shortcut test separate.
+- 2026-12-26T23:27Z Signed 5e39f6fec on kit/t1841-files-restore from f41c2e035. The launcher and launch tests are byte-for-byte matches for the reviewed draft. No other path changed.
+- 2026-12-26T23:28Z Six launch checks, 17 recording-host cases and strict Files types passed from the signed archive. The seven-digit git diff matches the reviewed SHA-256.
+  - The first broader run passed launch checks but timed out at navigation.test.mjs line 1132 while waiting for an unchanged watch refresh. Comparing this case separately with the parent.
+- 2026-12-26T23:28Z Both negative controls failed as expected. The parent handler lost the overlapping Restore. Removing just the Close guard lost the saved row.
+  - The timed-out navigation case passed three times on each revision in isolation. The fixture directly opens Home without sending a late Restore. The cause remains unconfirmed. Two further combined runs on 5e39f6fec passed 159 with 21 Mac skips each. The parent passed 153 with the same skips.
+  - The branch is ready for the joint Kit run. Both Linux architectures and installed sign-in, focus and activation remain open.
+- 2026-12-26T23:28Z checked: Compare the change with the private replay, including Close during the fallback read. Make a signed work branch with just the launch handler and regression tests. Repeat the affected checks from that commit.
+- 2026-12-26T23:29Z I verified the signature and compared both files on 5e39f6fec with the private draft. Kit has the commit for a combined run. The installed cases include already running Files, Shift, a folder lookup overtaken by a restore offer, manual Open and Close without a later activation.
+- 2026-12-26T23:29Z blocked: Waiting for the joint Kit run on arm64 and x86_64 and the comparison on main. Track the separate Mac navigation timeout independently.

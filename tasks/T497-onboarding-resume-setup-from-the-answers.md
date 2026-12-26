@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T23:17Z
+updated: 2026-12-26T23:29Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -154,3 +154,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-26T23:02Z I repeated T1823’s setup example on Kit’s combined branch at 0f8daa76e. The 11 generated scenarios and six explicit saves matched exactly. No installed service was involved.
 - 2026-12-26T23:17Z I replayed all 16 T1836 transitions and checked that the operation counts matched. Removing the guard failed case 15. Keep prior computer questions read-only during an account attempt. To change them from the recovery key page, first confirm leaving that attempt.
   - After a lost confirmation Kit checks account state. Never infer a signed-in session from the end of computer setup. The trial used generated choices and the in-memory operation on separate Kit revisions. It did not touch the preview or the service.
+- 2026-12-26T23:29Z OS clarified T1757. The program is /usr/libexec/rouge-setup/program. Treat absent suggestions as version 1 with no choices. Keep every confirmed answer, including an explicit false.
+  - At startup and after a dropped connection once confirmation was sent, Kit checks the current state. Before confirmation, losing the connection returns to editing. A new attempt can report busy while the previous one is undone. Kit 46c51dc9e owns the check. Apps opens no second connection.
