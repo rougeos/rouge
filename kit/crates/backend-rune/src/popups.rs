@@ -109,8 +109,9 @@ struct Wanted {
     /// Its element has an exit: the compositor shows it leaving (popup_exit.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     leaves: bool,
-    /// A menu or a select's list: the screen may shorten it on either axis.
-    is_list: bool,
+    /// A menu or a select's list, which the screen may shorten on either axis, and the heights it
+    /// may then take (`overlay::step_down`).
+    list: Option<[f32; 2]>,
     /// The corners its blur is told with, if its element is a material (material.rs).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     corner: Option<i32>,
@@ -478,7 +479,7 @@ fn still_wanted(h: &Host, id: NodeId) -> bool {
 /// the overlay would be drawn: `watch`, a zero-size element placed against the anchor as the
 /// overlay would be, drawn nothing of and taking no input, whose layout says where the anchor is.
 /// For one inside another popup's overlay, the watch is laid out in that popup.
-pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El, is_list: bool) -> El {
+pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El, list: Option<[f32; 2]>) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
     let parent = building_in().map(|(p, _)| p);
     let popups = now();
@@ -488,7 +489,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, is_list, corner: None });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false, list, corner: None });
     }
     let (at, key) = (popups.at, anchor);
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
@@ -802,7 +803,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                 if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                     eprintln!("kit: overlay-step id={id} opening ms={:.2} parent={parent:?} after-layout={opening_only}", t.elapsed().as_secs_f64() * 1e3);
                 }
-                let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room, w.is_list), parent);
+                let spec = spec(&w.overlay, placement(&w.overlay, side, anchor, [1.0, 1.0], room, w.list.is_some()), parent);
                 let (outcome, fitted) = host.open_fitted(&spec, FITTED_MAX, w.content.clone());
                 if let PopupOutcome::Native(handle) = outcome {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
@@ -826,7 +827,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
                     }
                     host.set_content(handle.id(), root(popups.at, id, w.content.clone(), margin, None, w.corner, true));
                     popups.ask(host, handle.id(), true);
-                    let asked = placement(&w.overlay, side, anchor, size, room, w.is_list);
+                    let asked = placement(&w.overlay, side, anchor, size, room, w.list.is_some());
                     s.shown.insert(id, Shown { popup: handle.id(), asked, size, margin, held: None });
                     woken = true;
                 } else if let PopupOutcome::FallbackInWindow(reason) = outcome {
@@ -835,7 +836,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
             }
             continue;
         };
-        let asked = placement(&w.overlay, side, anchor, size, room, w.is_list);
+        let asked = placement(&w.overlay, side, anchor, size, room, w.list.is_some());
         if let Some(sh) = s.shown.get_mut(&id) {
             if sh.asked != asked {
                 let _ = host.reposition(sh.popup, asked);
@@ -1041,7 +1042,8 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         frames().entry(popups.at).or_default().frames.insert(node, ([rx, ry], sh.margin));
                         // Shorter than asked (the screen's usable area): the content is held
                         // to it and scrolls; as tall as asked again, it is let go.
-                        let held = (h + 0.5 < sh.size[1]).then_some(h);
+                        let step = s.wanted.get(&node).and_then(|w| w.list).unwrap_or_default();
+                        let held = (h + 0.5 < sh.size[1]).then(|| crate::overlay::step_down(h, step));
                         if held != sh.held {
                             sh.held = held;
                             reheld.push(node);

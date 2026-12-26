@@ -1,0 +1,126 @@
+diff --git a/changelog/unreleased/popup-anchored-fit-step.md b/changelog/unreleased/popup-anchored-fit-step.md
+new file mode 100644
+index 00000000..ab4c15f9
+--- /dev/null
++++ b/changelog/unreleased/popup-anchored-fit-step.md
+@@ -0,0 +1 @@
++- Added `El::anchored_fit_step`: the heights an `anchored_fit` overlay may be shortened to, a fixed part and a number of whole steps.
+diff --git a/crates/rune-el/src/el/anchor.rs b/crates/rune-el/src/el/anchor.rs
+index d876d1a3..190d8119 100644
+--- a/crates/rune-el/src/el/anchor.rs
++++ b/crates/rune-el/src/el/anchor.rs
+@@ -25,6 +25,9 @@ pub struct Anchor {
+     pub margin: f32,
+     /// [`El::anchored_fit`]: at most as long as the room on the side it goes to.
+     pub fit: bool,
++    /// [`El::anchored_fit_step`]: the heights a shortened box may take, `[fixed, step]`. A step
++    /// of zero takes any height.
++    pub step: [f32; 2],
+     /// [`El::anchored_unscaled`]: at window scale, not its anchor's zoom.
+     pub unscaled: bool,
+     /// [`El::anchored_round`]: at whole points.
+@@ -115,6 +118,7 @@ impl El {
+             gap,
+             margin: Anchor::DEFAULT_MARGIN,
+             fit: false,
++            step: [0.0; 2],
+             unscaled: false,
+             round: false,
+             backdrop: false,
+@@ -140,6 +144,19 @@ impl El {
+         }
+         e
+     }
++    /// The heights [`El::anchored_fit`] may shorten this overlay to: `fixed + n * step` points
++    /// for a whole `n`, the largest that its room takes (a list of rows of one height, and what is
++    /// around them). An overlay that is not shortened keeps its own height, whatever it is.
++    /// Call it after `anchored_fit` or `anchored_rect_fit`.
++    pub fn anchored_fit_step(mut self, fixed: f32, step: f32) -> Self {
++        if let Some(a) = self.cold.rare_get_mut_if_some().and_then(|r| r.above.as_mut()) {
++            let is_length = |v: f32| v.is_finite() && v >= 0.0;
++            if is_length(fixed) && is_length(step) {
++                a.step = [fixed, step];
++            }
++        }
++        self
++    }
+     /// Position an out-of-flow overlay on `side` of an explicit window-point rectangle
+     /// `rect = [x, y, w, h]` (such as a text caret from [`crate::Cx::caret`] or a canvas point),
+     /// aligned along that side, `gap` points away. It flips to the opposite side and alignment
+@@ -160,6 +177,7 @@ impl El {
+             gap,
+             margin: Anchor::DEFAULT_MARGIN,
+             fit: false,
++            step: [0.0; 2],
+             unscaled: true,
+             round: false,
+             backdrop: false,
+@@ -214,6 +232,7 @@ impl El {
+             gap: 0.0,
+             margin: Anchor::DEFAULT_MARGIN,
+             fit: false,
++            step: [0.0; 2],
+             unscaled: true,
+             round: false,
+             backdrop: true,
+@@ -336,6 +355,7 @@ pub fn anchor_rect_in(trigger: [f32; 4], size: (f32, f32), side: Side, align: Al
+         gap,
+         margin: Anchor::DEFAULT_MARGIN,
+         fit: false,
++        step: [0.0; 2],
+         unscaled: false,
+         round: false,
+         backdrop: false,
+@@ -469,6 +489,7 @@ mod tests {
+             gap,
+             margin,
+             fit: false,
++            step: [0.0; 2],
+             unscaled: false,
+             round,
+             backdrop,
+diff --git a/crates/rune-runtime/src/runtime/anchor/fit.rs b/crates/rune-runtime/src/runtime/anchor/fit.rs
+index 76202ad5..fe90ea05 100644
+--- a/crates/rune-runtime/src/runtime/anchor/fit.rs
++++ b/crates/rune-runtime/src/runtime/anchor/fit.rs
+@@ -32,6 +32,15 @@ use super::{
+     (bound.is_finite() && len > bound).then_some(bound)
+ }
+ 
++/// `bound` rounded down to the heights `step` allows (`El::anchored_fit_step`). A room too small
++/// for `fixed` alone keeps `bound`.
++#[doc(hidden)] pub fn step_down(bound: f32, [fixed, step]: [f32; 2]) -> f32 {
++    if step <= 0.0 || bound < fixed {
++        return bound;
++    }
++    fixed + ((bound - fixed) / step).floor() * step
++}
++
+ /// The longest an `anchored_fit` overlay `cross_len` long may be along the cross axis inside
+ /// `bounds`, or `None` when it already fits with the anchor's margin on both ends.
+ #[doc(hidden)] pub fn cross_fit_bound(a: &Anchor, cross_len: f32, bounds: [f32; 4]) -> Option<f32> {
+@@ -141,6 +150,12 @@ impl Measurement<'_> {
+             let cross_bound = cross_fit_bound(a, cross_len * k, bounds)
+                 .and_then(|bound| unzoom_fit_bound(bound, k));
+             if main_bound.is_none() && cross_bound.is_none() { continue; }
++            // The height is the main axis above or below the anchor, the cross axis beside it.
++            let (main_bound, cross_bound) = if vertical {
++                (main_bound.map(|h| step_down(h, a.step)), cross_bound)
++            } else {
++                (main_bound, cross_bound.map(|h| step_down(h, a.step)))
++            };
+             let orig = taffy.style(n.taffy);
+             let mut style = orig.clone();
+             if let Some(bound) = main_bound {
+diff --git a/crates/rune-runtime/src/runtime/commit/prune/flags.rs b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
+index 50202509..95ceecf7 100644
+--- a/crates/rune-runtime/src/runtime/commit/prune/flags.rs
++++ b/crates/rune-runtime/src/runtime/commit/prune/flags.rs
+@@ -641,6 +641,7 @@ mod tests {
+             unscaled: false,
+             round: false,
+             backdrop: true,
++            step: [0.0; 2],
+             flip: true,
+             flip_align: true,
+             shift: true,

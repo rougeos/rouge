@@ -9,6 +9,7 @@ use kit_core::protocol::{Event, Kind, PressMods, listen};
 use kit_core::role::Role;
 use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
+use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::icons;
@@ -909,13 +910,25 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
             let place = h.program.overlays.borrow().place(c);
             // A menu or a select's list is never longer than the window leaves it; what is in it
             // then scrolls. In a surface of its own the screen is its room instead (popups.rs).
-            let room = node
+            let list = node
                 .filter(|n| matches!(n.props.role, Some(Role::Menu | Role::ListBox)))
-                .map(|_| env.height - 2.0 * o.margin);
-            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)), room)
+                .map(|n| (env.height - 2.0 * o.margin, list_step(&tree, n)));
+            overlay::attach(parent, built, o, c, h.field_under(c), place, node.is_some_and(|n| n.props.listens(listen::DISMISS)), list)
         }
         None => parent.child(built),
     }
+}
+
+/// What a menu or a select's list keeps above and below its rows (`py-1`, menuList.tsx).
+const LIST_EDGE: f32 = 4.0;
+
+/// The heights the menu `menu` may be shortened to, `[fixed, step]`: its padding and its border
+/// (a point at most at each end), and whole rows. Its scroll area, a child's child, says the
+/// height of a row by the strip it keeps at an end, which is a row less the padding.
+fn list_step(tree: &Tree, menu: &Node) -> [f32; 2] {
+    let frames = menu.children.iter().filter_map(|c| tree.nodes.get(c));
+    let strip = frames.flat_map(|frame| &frame.children).find_map(|c| tree.nodes.get(c)?.props.end_strips);
+    strip.map_or([0.0; 2], |strip| [LIST_EDGE + 2.0, strip + LIST_EDGE])
 }
 
 /// Adds to `parent` what the root this state draws holds (`Tree::drawn_in`).
