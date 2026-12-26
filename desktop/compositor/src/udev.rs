@@ -312,6 +312,14 @@ pub struct Monitor {
     pub screen: crate::places::Screen,
 }
 
+/// Whether the screens are made to match the connectors now: only with screens of
+/// our own; not behind another session, when the card is not ours (they are read
+/// at the return); and not before the main screen's first frame (`is_waiting`),
+/// which waits for no other screen.
+fn follows_screens(own: bool, active: bool, is_waiting: bool) -> bool {
+    own && active && !is_waiting
+}
+
 /// What the monitor on a connector says of itself, and the connector.
 fn said_by(drm: &DrmDevice, info: &connector::Info) -> crate::places::Screen {
     let said = crate::display_props::edid_of(drm, info.handle()).map(|b| crate::display_props::screen(&b)).unwrap_or_default();
@@ -1151,9 +1159,7 @@ impl Comp {
     /// again with its answer. A connector with no mode is not a screen.
     pub fn sync_screens(&mut self, ask: bool) {
         let Backend::Udev(u) = &mut self.backend else { return };
-        // Behind another session the card is not ours: read at the return. And
-        // before the main screen's first frame no other is set up (`is_waiting`).
-        if !u.own || !u.active || u.is_waiting {
+        if !follows_screens(u.own, u.active, u.is_waiting) {
             return;
         }
         if let Some(again) = &mut u.asking {
@@ -2104,6 +2110,15 @@ mod tests {
     /// The output set up in the return: its first commit is the first frame
     /// (T1324). The line waits for the input devices, which come after it,
     /// and says so when they cannot be opened.
+    #[test]
+    fn no_other_screen_is_set_up_before_the_main_ones_first_frame() {
+        // A session started behind another, come to the front: the first frame is still to show.
+        assert!(!super::follows_screens(true, true, true));
+        assert!(super::follows_screens(true, true, false));
+        assert!(!super::follows_screens(true, false, false), "behind, the card is not ours");
+        assert!(!super::follows_screens(false, true, false), "the manager's one screen");
+    }
+
     #[test]
     fn the_first_setup_is_the_first_frame() {
         let t = Instant::now();
