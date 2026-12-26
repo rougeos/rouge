@@ -50,6 +50,7 @@ use smithay::{
     backend::{
         allocator::{
             Allocator, Fourcc, Modifier,
+            dmabuf::AsDmabuf,
             dumb::DumbAllocator,
             format::FormatSet,
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
@@ -67,7 +68,7 @@ use smithay::{
             PointerAxisEvent, PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
-        renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
+        renderer::{Bind, Color32F, Frame, ImportDma, Renderer, gles::GlesRenderer, pixman::PixmanRenderer},
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
     },
@@ -85,7 +86,7 @@ use smithay::{
         rustix::fs::OFlags,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{DeviceFd, Physical, SERIAL_COUNTER, Size},
+    utils::{DeviceFd, Physical, Rectangle, SERIAL_COUNTER, Size, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -301,18 +302,26 @@ impl Card {
     /// A black picture for a new screen of our own, in the format and layout its frames
     /// will have, so that the first of them changes neither; and what `light` is to do
     /// with it.
-    fn black(&mut self, screen: &Screen, found: &Found) -> Result<(crate::light::Light, Box<dyn std::any::Any>), String> {
+    fn black(&mut self, screen: &Screen, renderer: &mut ScreenRenderer, found: &Found) -> Result<(crate::light::Light, Box<dyn std::any::Any>), String> {
         let failed = |e: String| format!("a first picture: {e}");
         let (w, h) = found.mode.size();
         let (w, h) = (u32::from(w), u32::from(h));
         let (format, modifiers, plane) = on_output!(screen, |o| o.with_compositor(|c| (c.format(), c.modifiers().to_vec(), c.plane())))
             .ok_or_else(|| failed("no output".into()))?;
+        // Zeroing 4K by the processor is several milliseconds: the renderer is asked to.
+        let mut drawn = None;
         let (picture, kept): (_, Box<dyn std::any::Any>) = match self {
             Card::Gbm { manager, gbm, node, .. } => {
                 let mut buffer = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT)
                     .create_buffer(w, h, format, &modifiers)
                     .map_err(|e| failed(e.to_string()))?;
-                buffer.map_mut(0, 0, w, h, |m| m.buffer_mut().fill(0)).map_err(|e| failed(e.to_string()))?;
+                let ScreenRenderer::Gles(r) = renderer else { return Err(failed("no renderer for it".into())) };
+                let mut dmabuf = buffer.export().map_err(|e| failed(e.to_string()))?;
+                let size: Size<i32, Physical> = (i32::from(found.mode.size().0), i32::from(found.mode.size().1)).into();
+                let mut target = r.bind(&mut dmabuf).map_err(|e| failed(e.to_string()))?;
+                let mut frame = r.render(&mut target, size, Transform::Normal).map_err(|e| failed(e.to_string()))?;
+                frame.clear(Color32F::BLACK, &[Rectangle::from_size(size)]).map_err(|e| failed(e.to_string()))?;
+                drawn = Some(frame.finish().map_err(|e| failed(e.to_string()))?);
                 let exporter = GbmFramebufferExporter::new(gbm.clone(), (*node).into());
                 let fb = exporter
                     .add_framebuffer(manager.device().device_fd(), ExportBuffer::Allocator(&buffer), true)
@@ -330,7 +339,7 @@ impl Card {
                 (*fb.as_ref(), Box::new((fb, buffer)))
             }
         };
-        let light = crate::light::Light { connector: found.connector, crtc: found.crtc, plane, mode: found.mode, picture };
+        let light = crate::light::Light { connector: found.connector, crtc: found.crtc, plane, mode: found.mode, picture, drawn };
         Ok((light, kept))
     }
 
@@ -352,6 +361,23 @@ pub struct Monitor {
     pub panel: crate::scale::Panel,
     /// Which screen it is, by what it says of itself (its EDID).
     pub screen: crate::places::Screen,
+}
+
+/// What becomes of a screen that cannot be set up as the session comes to the front.
+#[derive(Debug, PartialEq)]
+enum Unmade {
+    /// The one screen there is: tried again, and at last the end of us.
+    Fails,
+    Dark,
+    MainDark,
+}
+
+fn unmade(is_main: bool, own: bool) -> Unmade {
+    match (is_main, own) {
+        (false, _) => Unmade::Dark,
+        (true, false) => Unmade::Fails,
+        (true, true) => Unmade::MainDark,
+    }
 }
 
 /// Whether the screens are made to match the connectors now: only with screens of
@@ -1504,7 +1530,15 @@ impl Comp {
         };
         let Backend::Udev(u) = &mut self.backend else { return };
         let mut screen = u.card.no_screen();
-        let made = u.card.set_up_own(&mut screen, &monitor.found, &output).and_then(|()| u.card.black(&screen, &monitor.found));
+        // (Both on this thread: how long they take is said, to be read on a real card.)
+        let from = Instant::now();
+        let made = u.card.set_up_own(&mut screen, &monitor.found, &output).and_then(|()| {
+            let set_up = from.elapsed();
+            let black = u.card.black(&screen, &mut u.renderer, &monitor.found);
+            let (set_up, picture) = (set_up.as_secs_f64() * 1e3, (from.elapsed() - set_up).as_secs_f64() * 1e3);
+            tracing::info!("the screen on {}: set up in {set_up:.1} ms, its first picture in {picture:.1} ms", monitor.connector_name);
+            black
+        });
         match made {
             Ok((light, black)) => {
                 let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -1595,7 +1629,9 @@ impl Comp {
         let crtc = head.found.crtc;
         head.flip = Flip::default();
         head.shrink = ShrinkCache::default();
+        let from = Instant::now();
         head.screen = u.card.no_screen();
+        tracing::info!("the screen on {} is let go in {:.1} ms", head.connector_name, from.elapsed().as_secs_f64() * 1e3);
         if !is_last {
             u.heads.remove(at);
         }
@@ -2157,10 +2193,20 @@ impl Comp {
                 u.heads[head].found = found;
                 u.card.set_up_own(&mut u.heads[head].screen, &found, &output)
             });
-            match made {
-                Ok(()) => u.say_plain_layout(&u.heads[head]),
-                Err(e) if main => return Err(e),
-                Err(e) => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
+            match (made, main, u.own) {
+                (Ok(()), ..) => u.say_plain_layout(&u.heads[head]),
+                (Err(e), is_main, own) => match unmade(is_main, own) {
+                    Unmade::Fails => return Err(e),
+                    Unmade::Dark => tracing::warn!("the screen on {} stays dark: {e}", u.heads[head].connector_name),
+                    // The main monitor is gone and another may be there: its
+                    // screen is dark until then, and the others wait for no
+                    // first frame of it.
+                    Unmade::MainDark => {
+                        tracing::warn!("the main screen's monitor is gone: {e}");
+                        u.is_waiting = false;
+                        self.darken_screen(*id);
+                    }
+                },
             }
         }
         let Backend::Udev(u) = &mut self.backend else { return Ok(()) };
@@ -2432,6 +2478,14 @@ mod tests {
         f.queued(at(t, 26));
         f.completed(at(t, 33));
         assert!(f.line().is_none(), "once");
+    }
+
+    #[test]
+    fn a_main_monitor_gone_while_behind_leaves_its_screen_dark_and_us_running() {
+        use super::{Unmade, unmade};
+        assert_eq!(unmade(true, true), Unmade::MainDark);
+        assert_eq!(unmade(true, false), Unmade::Fails, "the manager's one screen: as before");
+        assert_eq!(unmade(false, true), Unmade::Dark);
     }
 
     #[test]
