@@ -29,6 +29,7 @@ mod grips_show;
 mod idle;
 mod launched;
 mod launcher;
+mod light;
 mod mode;
 mod grabs;
 mod painter;
@@ -44,6 +45,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod schedule;
+mod speed;
 mod screens;
 mod scroll;
 mod session;
@@ -69,12 +71,11 @@ mod wallpaper;
 use std::{path::PathBuf, time::Instant};
 
 use smithay::{
-    output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
+    output::Mode,
     reexports::{
         calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
         wayland_server::{Display, ListeningSocket},
     },
-    utils::Transform,
 };
 
 use crate::{
@@ -287,10 +288,17 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         Ok(()) => tracing::info!("the thread that draws asks for short turns"),
         Err(e) => tracing::info!("the kernel takes no request for a thread's turns: {e}"),
     }
-    match session::ask_for_speed() {
-        Ok(()) => tracing::info!("the thread that draws asks for a fast core while it runs"),
-        Err(e) => tracing::info!("the kernel takes no request for a core's speed: {e}"),
-    }
+    // The whole speed is asked for only where this is taken (speed.rs).
+    let is_speed_taken = match session::ask_for_speed(session::SPEED_MIN) {
+        Ok(()) => {
+            tracing::info!("the thread that draws asks for a fast core while it runs");
+            true
+        }
+        Err(e) => {
+            tracing::info!("the kernel takes no request for a core's speed: {e}");
+            false
+        }
+    };
     // Before anything opens a descriptor that stays.
     let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
@@ -330,8 +338,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
             tracing::info!("ordered to end while waiting for a graphics card: leaving");
             return Ok(());
         };
-        let (mode, name, screen) = (open.mode, open.connector_name.clone(), open.screen());
-        let mut panel = open.panel;
+        let (mode, name, screen) = (open.main.mode(), open.main.connector_name.clone(), open.main.screen.clone());
+        let mut panel = open.main.panel;
         if args.physical.is_some() {
             panel.mm = args.physical;
             panel.internal = args.internal;
@@ -353,20 +361,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         None => "taken".into(),
     });
     let screen = places::Screen { connector: name.clone(), ..screen };
-    let output = Output::new(
-        name,
-        PhysicalProperties {
-            size: panel.mm.map_or((0, 0), |(w, h)| (w.min(i32::MAX as u32) as i32, h.min(i32::MAX as u32) as i32)).into(),
-            subpixel: Subpixel::Unknown,
-            make: "Unknown".into(),
-            model: "Unknown".into(),
-            serial_number: "Unknown".into(),
-        },
-    );
-    output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(start_scale)), Some((0, 0).into()));
-    output.user_data().insert_if_missing(|| scale::Defaults { panel, default, why: why.clone() });
-    output.user_data().insert_if_missing(scale::WayCell::default);
-    output.set_preferred(mode);
+    // What the monitor says of itself is told to apps with several screens (`udev::SCREENS`).
+    let named = if backend_open.as_ref().is_some_and(udev::UdevOpen::is_every_screen) { screen.clone() } else { Default::default() };
+    let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named);
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle)?),
         None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
@@ -421,6 +418,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.speed.is_taken = is_speed_taken;
     state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in

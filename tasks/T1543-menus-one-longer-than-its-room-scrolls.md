@@ -5,7 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T12:38Z
+updated: 2026-12-26T13:57Z
+waiting: the owner
 parent: T535
 preview: canvas kit/t1543-long-menus: Menu: long; Select: long
 ---
@@ -51,6 +52,13 @@ Lean: 1
   - the arrow gets one item's height, centered, and the menu shows whole items only
   - one limit to show you: separators and headings are shorter than an item, so in a menu that has them the two ends cannot both be exact at every position
   - it needs a rebuild of the preview; I will post here when there is something to look at
+- 2026-12-26T13:48Z agent, iteration 1: Both of your remarks are in. Close the preview if it is open, then open it again (Menu: long).
+  - Rows are always whole at both ends.
+  - The arrow has one row's height and sits in the middle of it.
+  - While scrolling past a separator or a heading, the arrow's area is a little taller.
+  - A row appears whole and does not slide in.
+  - Context menus and selects with separators can still open with a taller arrow area.
+- 2026-12-26T13:57Z agent: One correction to my note above. In a menu with separators or headings, the arrow area is taller not only while scrolling: it also stays taller at the top when the menu rests at its very end. Menus open with exactly one row.
 
 ## Done when
 
@@ -222,3 +230,14 @@ Lean: 1
   - Submenu and select end on whole rows; a menu with a separator still cuts the row by its bottom arrow at rest.
   - Scrolling behaviour not checked yet. Waiting for kit-coordinator on how to handle the separator case.
 - 2026-12-26T12:38Z Coordinator chose B (#11069): the renderer's end clip stops at the last whole row. Written as ScrollFade::whole and ScrollPos::past, a second patch against the same pin; arrow moved to the middle of what is clear. Building on the Mac now.
+- 2026-12-26T12:55Z Built and pictured: Arrange shows only whole rows as it opens, the arrow in the middle of what is clear.
+  - Pushed kit/t1543-long-menus befb1aa8f (both renderer patches in kit/patches/rune/proposed).
+  - Live checks (wheel, fling, keys, resting, headings, scale 1.5) running as hosted job gh-51950692690.
+- 2026-12-26T13:03Z Hosted job gh-51950692690: rows stay whole after wheel, fling, End, Home, arrows and typing.
+  - Found: after a resting pointer scrolled the menu, leaving it jumped back to the top (window, scales 1 and 1.5). Repaired in ca55fa8ea; job gh-51951580219 checks it and shows group headings.
+- 2026-12-26T13:26Z Both of the owner's remarks are built on kit/t1543-long-menus 259223c60 and pictured; sent to kit-coordinator before iteration 2.
+  - Rows stay whole after wheel, fling, keys, type-ahead and resting (hosted job gh-51952861592 and gh-51950692690).
+  - Repaired: leaving after a resting scroll jumped back to the top.
+  - Open: a menu with a separator opens with a taller bottom area; resting scroll speed not measured; checks not yet updated.
+- 2026-12-26T13:48Z Iteration posted in the thread: kit/t1543-long-menus 36f6cfbf4, Arrange and Font open with an arrow area one row high. Waiting for the owner's look; checks not yet updated to the new geometry.
+- 2026-12-26T13:57Z Job gh-51956641096 passed. Menus with separators open at one row, but rest with a taller top area at the very end; said in the thread and to kit-coordinator.

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Guest side of the container tests CT1 to CT8 (task T215): rootless Podman
+"""Guest side of the container tests CT1 to CT11 (task T215): rootless Podman
 as a signed-in account, with the account's subordinate user and group IDs.
 Runs as root inside the booted TEST image, standard library only; driven by
 os/tests/accounts.py, part CT. The machine has no network to the outside:
 the image is made here, from the image's own programs, and every container
 runs with --network=none.
 
-    cg.py before U1 PW1 U2 PW2 U3 PW3   CT1, CT2, CT3, CT5, CT6, CT7
+    cg.py before U1 PW1 U2 PW2 U3 PW3   CT1, CT2, CT3, CT5, CT6, CT7, CT9, CT10, CT11
     cg.py after U1 PW1 U3 CARRY.json    CT4, CT8 (after a restart)
 
 Prints one JSON object on its last line: {"results": [[id, passed,
@@ -14,6 +14,7 @@ evidence], ...], "carry": {...}}. Every result passes only if all of its
 checks ran and held. Every command run as an account goes through that
 account's systemd manager (systemd-run --user), as a sign-in gives it.
 """
+import glob
 import json
 import os
 import pwd
@@ -235,6 +236,7 @@ def before(u1, pw1, u2, pw2, u3, pw3):
     guard("CT3", lambda: ct3(u1, u2, ids))
     guard("CT5", lambda: ct5(u1, ids[u1], roots_before[u1], built))
     guard("CT10", lambda: ct10(u1))
+    guard("CT11", lambda: ct11(u1))
     guard("CT6", lambda: ct6(u1, ids[u1]))
     guard("CT7", lambda: ct7(u2, ids[u2], u3, pw3))
     guard("CT9", ct9)
@@ -415,6 +417,46 @@ def ct10(u1):
     checks["asking for nbd loads nothing"] = not os.path.isdir("/sys/module/nbd")
     checks["root on the machine reads the log"] = sh("dmesg | head -1")[1] != ""
     result("CT10", checks, {"container": out})
+
+
+def ct11(u1):
+    """The graphics card (spec 37, task T1562), here the machine's virtio
+    card: a container that asks opens its render node, one that does not has
+    none. The description is the one the image's own udev rule and unit wrote at this
+    start. It opens the node and does not draw: the image made here holds no
+    graphics libraries."""
+    run = "podman run --rm --network=none --pull=never"
+    ev, checks = {}, {}
+    nodes = sorted(glob.glob("/dev/dri/renderD*"))
+    checks["the machine has a render node"] = bool(nodes)
+    node = nodes[0] if nodes else "/dev/dri/renderD128"
+    ev["host"] = sh("ls -ln /dev/dri /run/cdi; cat /run/cdi/*.json")[1][-1500:]
+    st = os.stat("/run/cdi/rouge-system.json") if os.path.exists("/run/cdi/rouge-system.json") else None
+    ev["unit"] = sh("journalctl -b -u rouge-gpu-cdi -o cat --no-pager")[1][-600:]
+    checks["its unit ran at this start and failed at no time"] = (
+        "Finished" in ev["unit"] and "Failed" not in ev["unit"])
+    # A second run asked for while one is under way, inside the unit's limits.
+    again = "systemctl restart --no-block rouge-gpu-cdi; systemctl restart rouge-gpu-cdi"
+    rc, ev["again"] = sh(f"{again}; {again}; systemctl show -p Result -p NRestarts rouge-gpu-cdi; "
+                         "journalctl -b -u rouge-gpu-cdi -o cat --no-pager | grep -c Failed; ls -A /run/cdi")
+    checks["begun again while it runs: no failure, and the description alone"] = (
+        rc == 0 and lines(ev["again"]) == ["Result=success", "NRestarts=0", "0", "rouge-system.json"])
+    checks["the description is there after a start, root's, 0644"] = bool(st) and st.st_uid == 0 and st.st_mode & 0o7777 == 0o644
+    probe = f"ls /dev/dri; exec 3<>{node} && echo opened"
+    for who, uid in (("root", 0), ("another user", 2000)):
+        rc, ev[who] = as_user(u1, f"{run} --user {uid} --device system/gpu=all localhost/ct-multi sh -c '{probe}'")
+        checks[f"asked for, as the container's {who}: the render node alone, opened"] = (
+            rc == 0 and lines(ev[who]) == [os.path.basename(node), "opened"])
+    rc, ev["not asked"] = as_user(u1, f"{run} --user 0 localhost/ct-multi sh -c 'ls -d /dev/dri /dev/kfd /dev/nvidia*; true'")
+    checks["not asked: no graphics device"] = rc == 0 and not [l for l in lines(ev["not asked"]) if l.startswith("/dev/")]
+    rc, ev["nvidia"] = as_user(u1, f"{run} --device nvidia.com/gpu=all localhost/ct-multi true 2>&1")
+    checks["no Nvidia card: asking for one is refused"] = rc != 0 and "unresolvable" in ev["nvidia"]
+    rc, ev["info"] = as_user(u1, "podman info --format json")
+    checks["podman info lists the name"] = '"system/gpu=all"' in ev["info"]
+    ev["info"] = ev["info"][-300:]
+    rc, ev["write"] = as_user(u1, "touch /run/cdi/mine.json 2>&1")
+    checks["the account cannot write a description"] = rc != 0 and not os.path.exists("/run/cdi/mine.json")
+    result("CT11", checks, ev)
 
 
 def ct6(u1, uid_gid):
@@ -666,8 +708,19 @@ def ct8(u1, pw1, carry):
     result("CT8", checks, ev)
 
 
+def spc7(user, pw):
+    """The account's file of the disk's space is not in a container (T803)."""
+    ok, reply = signin(user, pw)
+    print(json.dumps({"signin": [ok, reply.get("error")], "host": sh(["ls", "/run/rouge/space"])[1],
+                      "file": f"{uid_of(user)}.json",
+                      "container": as_user(user, "podman run --rm --network=none --pull=never localhost/ct-multi "
+                                                 "sh -c 'echo ran; [ -e /run/rouge ] && echo SEEN; true'")}))
+
+
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "spc7":
+        return spc7(*args)
     if cmd == "before":
         before(*args)
     elif cmd == "after":

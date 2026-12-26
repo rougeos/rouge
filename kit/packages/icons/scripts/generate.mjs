@@ -261,7 +261,7 @@ export interface FilledIcon extends Icon {
   }
   ts += `\n// Lucide's older names for the icons above.\n`;
   for (const [id, to] of aliasOut) ts += `export { ${to} as ${id} };\n`;
-  ts += `\n// Drawn to a value, by hand-written code beside this file.\nexport { batteryLevel } from "./batteryLevel.ts";\n`;
+  ts += `\n// Drawn to a value, by hand-written code beside this file.\nexport { batteryLevel } from "./batteryLevel.ts";\nexport { volumeLevel } from "./volumeLevel.ts";\n`;
   writeFileSync(join(PKG, "src", "index.ts"), ts);
   writeFileSync(join(PKG, "manifest.json"), JSON.stringify(manifest, null, 1) + "\n");
   console.log(`icons: ${out.length} icons (${filledCount} filled, ${Object.values(manifest.icons).filter((m) => m.outline?.from === "override").length} outline overrides, ${Object.values(manifest.icons).filter((m) => !m.outline).length} solid) written`);

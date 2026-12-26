@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-26T12:13Z
+updated: 2026-12-26T14:35Z
 ---
 
 ## Goal
@@ -93,3 +93,12 @@ Lean: 1
   - Not tried: a graphics card, x86_64, a packaged X11 app and its right to open the path, toolkits other than GTK 3 and Qt 6.
 - 2026-12-26T12:13Z OS takes change 534 as a patch in its xwayland-satellite element (T919), on the release it pins, and builds and runs it there first.
   - T919 also looks at whether a packaged X11 app may open the path it is given.
+- 2026-12-26T13:53Z blocked: Waits for OS's T919: the xwayland-satellite element with change 534, its socket and its service. The check of two X11 apps apart from each other, and the two outside readings, come on top of it.
+- 2026-12-26T13:56Z unblocked
+- 2026-12-26T13:56Z The coordinator's word: the check of two X11 apps apart from each other is written now, in a hosted job against the bridge started by hand. T919's service comes under it later, and the two outside readings after that.
+- 2026-12-26T14:35Z The check of two X11 apps apart from each other is written: desktop/compositor/test/x11/apart.py, on kit/t346-x11-apart (af87c50dd).
+  - Each app tries to list, picture and read the other's windows and to send them keys, and copies and pastes both ways. It speaks X11 itself, so it needs no toolkit and no new package.
+  - Seen here, arm64, with the bridge started by hand and no graphics card: 39 PASS, 0 FAIL at scale 1 (three times), 1.5 and 2.
+  - Each line was seen red: the 18 that say "cannot" with both apps on one server (three times), the two of copy and paste with a copy key that does nothing, since on one server pasting works anyway.
+  - A hosted job runs the same against main's compositor.
+  - Not covered: that an app reaches no server but its own. That is the sandbox's part, with T919.

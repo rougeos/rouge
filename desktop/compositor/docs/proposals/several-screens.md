@@ -225,7 +225,8 @@ do badly with no screen at all (K). The compositor keeps its place and size, dra
 them to the next screen that comes.
 
 **The lid.** With a monitor connected, a closed lid takes the laptop's panel away like any screen,
-and the monitor becomes the main one. Whether the machine then stays awake is question 3.
+and the monitor becomes the main one. The machine then stays awake while the charger is connected
+too, as on a Mac (D427).
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
 the return in this section waits for question 2 (section 11). The first half does not: without it a
@@ -383,6 +384,60 @@ most of its 8.3 ms. What would cure it, none of them built:
 - The launcher and the shell's layer surfaces that name no output are on the main screen, until
   step 6.
 
+**Step 3, part A** is built, behind `ROUGE_COMPOSITOR_SCREENS=all`, off: every connector with a
+monitor at the start is a screen, the built-in panel first, then the others after its first frame.
+With the switch on, every screen has a `DrmCompositor` of its own in place of the output
+manager's output, whose making ends with a commit that waits for the screen's next refresh. On a
+virtual card, taking up a screen that a thread had lit held our thread 1.3 to 1.5 ms that way and
+19.7 ms with the manager. Apps are told the monitor's maker and model. No app's own picture is
+shown on a plane with two screens.
+
+**Part B** is built behind the same switch: at each of the kernel's notices the connectors are read
+again and the screens made to match, so only the latest state counts, however many notices there
+were. A screen whose monitor is gone lets its planes and CRTC go; a CRTC with a frame still in
+flight is given to no other until that frame's end has been heard, or given up. The last screen
+stays for apps, dark, until a monitor comes. A new screen is set up on our own thread, which holds
+it for as long as that takes.
+
+**Part C1:** after a notice a thread of its own asks the monitors, and our loop only reads what the
+kernel then holds. Whether that is enough turns on the kernel's locks (read in its source, the
+`drivers/gpu/drm` folder of its main line, 2026-12-26):
+
+- A probe holds the card's `mode_config.mutex` (`drm_mode_getconnector`, `drm_connector.c`) and,
+  for as long as it asks the monitor, `connection_mutex`
+  (`drm_helper_probe_single_connector_modes`, `drm_probe_helper.c`).
+- Our ordinary page flip names planes and the CRTC's `ACTIVE` and `VRR_ENABLED` (the library's
+  `page_flip`, `src/backend/drm/surface/atomic.rs`), no connector and no mode. The kernel takes
+  `connection_mutex` for a commit that adds a connector (`drm_atomic_get_connector_state`,
+  `drm_atomic_add_affected_connectors`, `drm_atomic.c`), and adds them on its own only where a
+  CRTC needs a mode set (`drm_atomic_helper_check_modeset`, `drm_atomic_helper.c`). So a flip
+  does not wait for a probe in the kernel's common code. A driver's own check may take that lock;
+  none was read.
+- Reading any object's properties takes every modeset lock (`drm_mode_obj_get_properties_ioctl`,
+  `drm_mode_object.c`), and reading a connector without asking it takes `mode_config.mutex`. So
+  while the thread lives, our loop reads neither.
+- A virtual card answers a probe at once: that our flips run on beside a slow one is to be seen
+  on real monitors.
+
+**Part C2:** the same thread lights each new screen, one at a time. Our thread makes the screen's
+compositor first (test commits only) and a black picture in the format and layout its frames will
+have; the worker sets the mode with it (an atomic commit that names that screen's connector, CRTC
+and primary plane alone); our thread then takes it up, and its first frame is a page flip. A screen
+that is then not as it was set up stays dark with a warning until the next notice: a mode is never
+set on the drawing thread. A page flip refused while a mode is being set counts as no failure and is
+asked for again. A screen lit while the session went behind is dropped, and set up anew at the
+return.
+
+**Part C3:** a screen the card refuses, at the library's test commits or at the thread's commit, is
+tried again once every screen has shown a frame with no plane but its first, then in each smaller
+size of its own, the largest first; the other screens keep their planes off until it is in. If
+nothing is taken it stays dark, with one line, until the next notice. A thread that has not ended in
+ten seconds is given up: what it was lighting stays dark, it is never joined, and no other starts
+while it lives; one that died with no word is found so then, and the screens are followed again.
+
+Not built: sleep and other sessions with several screens in a check. Seen on virtual cards only,
+which set a mode at once and never refuse a flip or a screen (the refusals are planted).
+
 Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
 screen's state moved into its struct; then the readers in the files nobody else is changing; then the
 rest.
@@ -393,9 +448,8 @@ the wait of section 5 on HDMI (E).
 
 ## 11. Questions for the owner
 
-**All three are held** (the coordinator, 2026-12-23). Questions 1 and 2 are asked when step 2 works and
-there is something to see. Question 3 is about sleep, which is the base system's: its coordinator is
-asked first. None of them blocks steps 1 to 4.
+**Questions 1 and 2 are held** (the coordinator, 2026-12-23): they are asked when there is something to
+see. Neither blocks steps 1 to 4. Question 3 is answered.
 
 1. **Is the menu bar on every screen, or only on the main one?** My pick: on every screen, in step 6.
    On macOS it is, unless changed (K). Until then only on the main one. The dock stays on one screen.
@@ -405,9 +459,8 @@ asked first. None of them blocks steps 1 to 4.
 2. **When a monitor is unplugged, its windows move to the screen that is left. When it is back, do
    they return by themselves?** My pick: yes, each to its old place, but not one that you have moved
    meanwhile. This is a first principle of D172.
-3. **A laptop with a monitor connected: does closing the lid put it to sleep?** You said "Always
-   sleep" (D135), and the case of a monitor was not named. My pick: it goes on, on the monitor, and
-   sleeps when the monitor is unplugged. macOS goes on too (K).
+3. **A laptop with a monitor connected: does closing the lid put it to sleep?** Answered on 2026-12-26
+   (D427): "As on a Mac: it stays on while both the monitor and the charger are connected."
 
 Left to later tasks: several desktops, and whether each screen has its own (T629); the same picture on
 two screens; a variable refresh rate; color for each screen.

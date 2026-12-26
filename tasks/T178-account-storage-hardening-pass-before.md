@@ -5,7 +5,7 @@ status: in-progress
 owner: t178-room
 area: os
 created: 2026-12-18
-updated: 2026-12-26T13:49Z
+updated: 2026-12-26T13:52Z
 ---
 
 ## Goal
@@ -109,3 +109,4 @@ This task is that list, taken in one pass and reviewed by an outside harness bef
 - 2026-12-26T13:35Z Metadata room: still queued for the shared build lock, over an hour now.
 - 2026-12-26T13:46Z Metadata room: still queued for one of the two open build slots (over two and a half hours in all).
 - 2026-12-26T13:49Z The coordinator has read the repairs of the second outside reading whole, before their commit, and accepts them. They are merged into the joint branch when the tests now queued have passed.
+- 2026-12-26T13:52Z Metadata room: still waiting for a build slot (two open, many builds waiting by polling; over three hours in all). Nothing else is left to do but the checks.

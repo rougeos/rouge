@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-26T12:08Z
+updated: 2026-12-26T14:19Z
+blocked: OS T1632 is measuring the account and disk limits, including the first database write after a snapshot. Keep the saved window model pending those results.
 parent: T856
 ---
 
@@ -50,3 +51,4 @@ Lean: 1
   - An unreadable database and exhaustion of the physical disk remain untested. No fallback ships yet.
 - 2026-12-26T11:23Z answered: Not sure this will be possible if we drive open windows through reactive UI on the db. Are there other ways we could ensure that we always have a little bit of buffer space for the DB so that small writes never fail?
 - 2026-12-26T12:01Z A small reserve could help with a full account. It cannot guarantee the next write succeeds. SQLite may need space for several pages or wait for another writer. I asked OS what space can stay available for this case. Keep the saved window model while we check.
+- 2026-12-26T14:19Z blocked: OS T1632 is measuring the account and disk limits, including the first database write after a snapshot. Keep the saved window model pending those results.

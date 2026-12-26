@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-26T13:30Z
+updated: 2026-12-26T14:08Z
 ---
 
 ## Goal
@@ -208,3 +208,8 @@ A firmware update being written always holds a restart, whatever you choose here
   - Open on this commit: LV2's script, whole, in a container. It is queued for a heavy slot.
 - 2026-12-26T13:30Z Pushed to base/leave: 38167bea8, read and accepted by the coordinator, and 333e5243a, which asks for LV2 alone. Run 51954580847.
   - Nothing of this task runs on the build machine any more. After a green LV2 the branch rests until base/joint-1 is on main; then main comes in and the full run goes.
+- 2026-12-26T14:07Z LV2 on 333e5243a (run 51954580847) is red on one point; all 39 answers are as wanted.
+  - The last restart happened, but the service did not note it as taken: it can be stopped before the login service's answer reaches it, when no program delays the restart. The caller then hears nothing instead of "begun". Older than today's repairs; the earlier run had the luck of the order.
+  - Repaired on top: the service's stop waits 0.2 s. LV2 now shows which of the two came first. Pushed with LV2 alone.
+- 2026-12-26T14:08Z Correction: LV2 judges 42 lines of the calls, not 39, and all of them were as wanted. The repair is 7cfaa9905, its run 51958828285.
+- 2026-12-26T14:08Z The coordinator accepts the repair of 7cfaa9905 (the service waits 0.2 s when it is stopped, so that an answer on its way still arrives). What it covers is small: the restart happens either way, only the word "begun" could be lost.

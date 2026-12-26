@@ -62,6 +62,7 @@ Asked on task T935 whether an app may read and save everything in a folder that 
 - **The dialog begins with what the app asked for.** The standard dialog request of the Linux desktop has no way to ask for reading only (read in its source, not tried). So it begins with what the app's entry says, else with reading and saving.
 - **An app that says it only shows files** still gets reading only, and its dialog has no choice: it never saves.
 - **An app outside a sandbox** gets no choice either. Nothing could hold it to one.
+- **An app that may already read and save in the person's folder** gets no choice either: it could save to the file without the dialog, and a choice that nothing keeps is not shown. Many apps are given that folder as they are installed, so few of them have the choice until a person can refuse it to an app ([D190](D190-app-permissions-first-rulings.md)).
 
 A dialog's answer has one right for all that was chosen. If the person cannot save one of the chosen files themselves, the app may read them all and save none.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T12:40Z
+updated: 2026-12-26T14:34Z
 blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
 ---
 
@@ -261,3 +261,4 @@ Lean: 1
   - the coordinator has accepted the service's half for the two outside readers, who start after 22:24Z today
   - until their findings come the branch does not move
 - 2026-12-26T12:40Z blocked: waiting for the two outside readers of the service's half, whom the coordinator starts after 22:24Z on 2026-12-26
+- 2026-12-26T14:34Z Both outside readers have the service's half (f2623194b) now. Their points come to the agent through the coordinator, after each is checked in the source.

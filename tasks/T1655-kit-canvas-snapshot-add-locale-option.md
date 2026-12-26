@@ -2,10 +2,11 @@
 id: T1655
 title: kit-canvas snapshot: add --locale option for localized screenshots
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T13:07Z
+updated: 2026-12-26T13:09Z
+blocked: stage 4 of localization (T165): there are no translations yet
 parent: T165
 ---
 
@@ -22,3 +23,8 @@ Once stage 4 translation catalogs land under T165, this option lets T1653 regene
 - [ ] kit-canvas snapshot accepts a locale option and renders @rouge-kit/intl strings and entry data in that locale
 - [ ] Works with kit/apps/canvas/dev/snapshot-mac and emits locale metadata in the snapshot JSON summary
 - [ ] Checked and landed on main
+
+## Log
+
+- 2026-12-26T13:09Z assigned: kit-coordinator
+- 2026-12-26T13:09Z blocked: stage 4 of localization (T165): there are no translations yet

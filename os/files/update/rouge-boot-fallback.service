@@ -1,0 +1,20 @@
+[Unit]
+Description=Go back for good from a version that did not start (rouge-update boot fallback)
+# Spec 08. At every start; it does something only when the boot loader has
+# given the newer version up.
+After=local-fs.target rouge-machine-area.service
+# Wanted, not required: without the machine's storage the rollback is still done.
+WantsMountsFor=/var/lib/rouge/machine
+# Before whatever else reads or changes which version starts next; a unit an
+# image does not have is ignored.
+Before=rouge-update.service rouge-esp-pieces.service rouge-esp-pieces-confirm.service bootc-fetch-apply-updates.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rouge-update boot fallback
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

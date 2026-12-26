@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T12:28Z
+updated: 2026-12-26T14:20Z
 parent: T1597
 ---
 
@@ -17,10 +17,14 @@ New in it for the image: the app in front asks for the fast processor cores for 
 
 ## Done when
 
-- [ ] The full run is green on both architectures, with the tests G3, G7 and G8 read
-- [ ] It is on main, and the desktop's and the apps' coordinators know
+- [x] The full run is green on both architectures, with the tests G3, G7 and G8 read
+- [x] It is on main, and the desktop's and the apps' coordinators know
 - [ ] Seen on the test PC: the desktop starts, and Files has its icon
 
 ## Log
 
 - 2026-12-26T12:28Z On base/desktop-26 with the icon's files. The local checks pass; the full run goes.
+- 2026-12-26T14:18Z checked: The full run is green on both architectures, with the tests G3, G7 and G8 read
+- 2026-12-26T14:18Z The full run 51947674118 is green on 4bc9cef45, 43 jobs: 261 tests pass, 6 are recorded, none fails. G3, G7 and G8 pass.
+  - Its first attempt had two red parts. In one the Tasks window was missing again (T1666, the desktop's). In the other a hosted machine about four times slower than usual took 20 s for an account (T1679). Both passed when run again on the same commit.
+- 2026-12-26T14:20Z checked: It is on main, and the desktop's and the apps' coordinators know

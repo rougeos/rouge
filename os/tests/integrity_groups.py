@@ -159,10 +159,15 @@ GROUPS = {
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
         # repository (G21, T611).
         "G7",
+        # The sign-in screen and its helper (T1306): two boots.
+        "G20",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
+        # The memory guard as shipped and with pausing on (T1308): one boot of
+        # a 4 GiB machine.
+        "MG1",
         # The development door (also records D2): two starts of the dev image.
         "D1",
         # The dev image with no TPM (T260): four starts.
@@ -188,6 +193,10 @@ GROUPS = {
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
 NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
+
+# The results a test must give, where one that is missing would otherwise go
+# unseen: the verdict fails without it (T1308).
+RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and
@@ -287,6 +296,8 @@ def merge(out, only, dirs, half="all"):
         n = len(runs.get(t, []))
         if n != 1:
             problems.append(f"{t} was run by {n} jobs (must be exactly one)")
+    got = {r["id"] for r in results}
+    problems += [f"{i} gave no result" for t in want for i in RECORDS.get(t, ()) if i not in got]
     for t in runs:
         if t not in want:
             problems.append(f"{t} was run but not asked for")

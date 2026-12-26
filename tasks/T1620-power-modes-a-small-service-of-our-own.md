@@ -5,7 +5,8 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T13:37Z
+updated: 2026-12-26T14:05Z
+blocked: The coordinator reads the branch; then both outside readings
 parent: T1186
 ---
 
@@ -39,3 +40,8 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T12:46Z Code, unit, rules, docs, G15 and the sleep script written on base/power-modes. Waiting for a slot of the shared build lock to compile.
 - 2026-12-26T12:55Z Waiting 37 minutes so far for one of the three slots of the shared build lock (the crate's tests).
 - 2026-12-26T13:37Z Waiting again for a slot of the shared build lock (release build, lint, pinning the crates): about 30 minutes so far.
+- 2026-12-26T13:50Z Crate: 17 tests and clippy clean. The real unit in a Linux machine passed the image test's parts that need no screen; found and fixed there: as PID 1 the service did not end when asked. Now waiting for a lock slot to pin the crates.
+- 2026-12-26T14:05Z Committed on base/power-modes (signed, local, not pushed). Not done: the Apple variant's drop-in (the device's path differs per chip and is not in any document), an image build, the parts of G15 that need a session at a screen.
+  - The coordinator reads it next.
+- 2026-12-26T14:05Z blocked: The coordinator reads the branch; then both outside readings
+- 2026-12-26T14:05Z A platform profile the unit does not open is no longer offered (else a Mac without its drop-in would list modes that cannot be set). Testing again, behind the shared lock.

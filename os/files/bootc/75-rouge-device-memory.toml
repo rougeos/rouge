@@ -1,0 +1,7 @@
+# Every device reaches only the memory that its driver gave it (the IOMMU),
+# also one that sits inside the computer (task T1673). Intel's needs the word;
+# AMD's and the ones of ARM computers are on without it. Measured on the test
+# PC: the desktop as smooth, starting as fast; only the smallest disk reads
+# take a little longer.
+kargs = ["intel_iommu=on"]
+match-architectures = ["x86_64"]

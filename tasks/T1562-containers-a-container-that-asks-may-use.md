@@ -1,12 +1,11 @@
 ---
 id: T1562
 title: Containers: a container that asks may use the graphics card
-status: in-progress
+status: done
 owner: t-gpu-container
 area: os
 created: 2026-12-25
-updated: 2026-12-26T13:49Z
-blocked: Finished and tried on a real card. It lands after the second outside reading, which waits for the owner's answer in T1487 or for 26 December.
+updated: 2026-12-26T14:20Z
 parent: T215
 ---
 
@@ -77,3 +76,11 @@ What it opens: programs in a dev environment that compute or draw on the card.
 - 2026-12-26T12:02Z Both second readings taken: committed on the branch, not pushed. Unit tests red on the old program, green on the new; the unit's retries, stop and restart tried in a VM
 - 2026-12-26T12:20Z Main merged (2b39e6f08), local checks pass, pushed with a full run: 51946780052
 - 2026-12-26T13:49Z Full run 51946780052 on the branch's head is green, the test of a service begun again included. It lands after the joint branch.
+- 2026-12-26T14:18Z Full run 51946780052 green, CT11 ten of ten. A real start of its aarch64 image: the unit is wanted by multi-user.target through its link and ran once, before the target was reached
+- 2026-12-26T14:20Z The coordinator has read the final form whole. It lands on main now, together with the desktop's twenty-sixth build, so that main builds once.
+- 2026-12-26T14:20Z done
+
+## Result
+
+On main. A container that asks for the graphics card gets it, one that does not has none (podman run --device system/gpu=all; spec 37 says the names).
+Tried on the test PC with a real Nvidia card: computing, drawing and video. Tested in every build with a virtual card (CT11). Both outside readers have read it.

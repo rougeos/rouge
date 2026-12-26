@@ -437,6 +437,10 @@ fn still_wanted(h: &Host, id: NodeId) -> bool {
 pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: El) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
     let parent = building_in().map(|(p, _)| p);
+    // A popup of the window takes the keyboard as it opens (`spec`), modal or not: a menu is not
+    // modal while the press that opened it is held (menu-hold.ts), and with nothing in its popup
+    // focused until it was, a key pressed just after it showed was lost (T1584).
+    let content = if parent.is_none() && !o.modal { content.autofocus() } else { content };
     let popups = now();
     {
         let mut s = popups.state.borrow_mut();
@@ -646,12 +650,23 @@ fn placement(o: &Overlay, side: Side, anchor: [f32; 4], size: [f32; 2], window: 
         .parent_size(window.0, window.1)
 }
 
+/// A press on one of our windows closes a popup through the catcher there (`after_build`), in the
+/// order the press came, as inside the window. The popup host's own outside click closes it as
+/// the press arrives, ahead of presses held for the app's answer: the catcher is then gone when
+/// this one is let through, and it reaches what was under it. So an app that is stuck keeps its
+/// menu (presses are dropped while the window is drawn busy) until it answers, or until a press
+/// on another app's window. Wayland only: elsewhere the press may reach the popup's host alone.
+fn closes_in_order() -> bool {
+    cfg!(target_os = "linux") && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|v| std::env::var_os(v).is_some())
+}
+
 /// How an overlay's popup is asked for, at `asked`: of the window, with a grab, or of its
 /// parent's popup, without one (its parent keeps the keys).
 fn spec(o: &Overlay, asked: PopupPlacement, parent: Option<PopupId>) -> PopupSpec {
     let spec = match parent {
         Some(p) => PopupSpec::new(asked).parent(PopupParent::Popup(p)).grab(PopupGrabPolicy::None),
-        None => PopupSpec::new(asked).grab(PopupGrabPolicy::PreferGrab),
+        // Not by `o.modal`: a menu held open from its trigger becomes modal on the release.
+        None => PopupSpec::new(asked).grab(PopupGrabPolicy::PreferGrab).dismiss_on_outside_click(o.passive || !closes_in_order()),
     };
     spec.dismiss_on_escape(false)
         .native_shadow(false)
@@ -820,10 +835,29 @@ fn open_elsewhere(at: Slot) -> Option<NodeId> {
     ALL.with(|all| all.borrow().values().filter(|p| p.at != at).find_map(|p| p.open.get()))
 }
 
+/// Over the window while a modal overlay is open in a popup: a press closes the overlay and
+/// reaches nothing under it, as an in-window modal overlay's outside press does.
+fn catcher(id: NodeId) -> El {
+    let close = move |tx: &mut Tx| {
+        emit(Event::Dismiss { id });
+        tx.live_only();
+    };
+    let catcher = el().key("kit-popup-catcher").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+    if !closes_in_order() {
+        return catcher.on_press(move |_h: &mut Host, tx: &mut Tx| close(tx));
+    }
+    // As the button goes down, whichever it is; the handlers that do nothing keep the press from
+    // what is under.
+    catcher
+        .on_any_press(move |_h: &mut Host, _button, _at, tx: &mut Tx| close(tx))
+        .on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
+        .on_secondary_press(|_h: &mut Host, _at, tx: &mut Tx| tx.live_only())
+        .on_middle_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
+}
+
 /// After the view built the tree: popups opened for new overlays, changed for changed ones,
-/// closed for those gone. Also lays a catcher over the window while a modal one is open, so that
-/// a press on the window closes it and reaches nothing under it, as an in-window modal overlay's
-/// outside press does.
+/// closed for those gone. Also lays a catcher over the window while a modal one is open
+/// (`catcher`).
 pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
     if !enabled() {
         return root_el;
@@ -901,14 +935,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         (s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id), above)
     };
     let root_el = match modal.or_else(|| open_elsewhere(popups.at)) {
-        Some(id) => root_el.child(
-            el().key("kit-popup-catcher")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .on_press(move |_h: &mut Host, tx: &mut Tx| {
-                    emit(Event::Dismiss { id });
-                    tx.live_only();
-                }),
-        ),
+        Some(id) => root_el.child(catcher(id)),
         None => root_el,
     };
     if above.is_empty() {
@@ -1049,7 +1076,7 @@ pub(crate) fn parent_focus(h: &mut Host, focused: bool) {
     let Some(mut host) = popups.state.borrow_mut().host.take() else { return };
     // Losing the keyboard, the host first hands each popup the input that was already read for it
     // (a key pressed just after a menu's grab). Its handlers are the window's, as at a poll, so the
-    // window's state is lent here too: without it the key was lost, or the app aborted.
+    // window's state is lent here too: without it the app aborted.
     rune::popup::lend_parent_state(h, || {
         host.handle_parent_focus_changed(focused);
         let _ = host.drain_actions();

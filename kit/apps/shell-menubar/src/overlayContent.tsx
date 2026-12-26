@@ -9,7 +9,7 @@
 //
 // The icons are filled (the owner, 2026-12-22: "Let's try using filled icons for the
 // speaker/brightness/keyboard/mic/screen."): the icon set's filled twin where it has one (the
-// speaker with two waves, the sun); for the others, until the set has their twins, a stand-in in
+// speaker, by its level, and the sun); for the others, until the set has their twins, a stand-in in
 // layers, the inside under the set's outline, so that the outline's edge is the filled shape's
 // (kit/design/icons/lucide-filled), with the details inside a shape cut out of it in the pill's
 // black. Caps Lock on is the arrow with its dash, filled; off is the
@@ -17,9 +17,9 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
-import { arrowBigUp, arrowBigUpDash, keyboard, sun, volume1, volume2, volumeX, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
+import { arrowBigUp, arrowBigUpDash, keyboard, sun, volumeLevel, type FilledIcon, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, Row } from "@rouge-kit/components";
-import { VOLUME_STEPS, type SystemChange } from "./overlay.ts";
+import type { SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -39,12 +39,7 @@ interface Glyph {
 // Constants.
 //
 
-const SPEAKER_BODY = "M11 4.702a0.705 0.705 0 0 0 -1.203 -0.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 0.997 0.413l3.383 3.384A0.705 0.705 0 0 0 11 19.298z";
-
 const GLYPHS = {
-  volumeX: { fill: SPEAKER_BODY, outline: volumeX },
-  volume1: { fill: SPEAKER_BODY, outline: volume1 },
-  volume2: { twin: volume2 },
   sun: { twin: sun },
   keyboard: {
     fill: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z",
@@ -65,9 +60,6 @@ const AROUND = 14 + 18 + 12 + 18;
 
 /** A cut's width, on the 24 unit grid (the twins' gap). */
 const CUT = 2;
-
-/** The steps up to which the speaker shows one wave (the prototype's). */
-const ONE_WAVE_STEPS = 6;
 
 //
 // Props.
@@ -161,8 +153,7 @@ export const OverlayContent: FC<OverlayContentProps> = props => {
   let glyph: Glyph;
   let label: Text;
   if (change.kind === "volume") {
-    const steps = Math.round(level * VOLUME_STEPS);
-    glyph = change.isMuted || steps === 0 ? GLYPHS.volumeX : steps <= ONE_WAVE_STEPS ? GLYPHS.volume1 : GLYPHS.volume2;
+    glyph = { twin: volumeLevel(level, change.isMuted) };
     label = change.isMuted ? t`Volume, muted` : t`Volume, ${percent}%`;
   } else if (change.kind === "brightness") {
     glyph = GLYPHS.sun;

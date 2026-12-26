@@ -11,9 +11,13 @@
 use crate::check::{self, Answer};
 use crate::folder::{self, Disk};
 use crate::form::{self, Formed};
+use crate::greet;
+use crate::memory_guard;
 use crate::mounts;
 use crate::procs;
+use crate::signin;
 use crate::slow;
+use crate::answer;
 use crate::space;
 use crate::record::Record;
 use crate::subid;
@@ -21,7 +25,7 @@ use crate::sys;
 use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Ctx, Images, NewAccount, Res};
-use crate::store::Area;
+use crate::store::{Area, Note};
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
@@ -189,6 +193,29 @@ fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
 fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
     let _u = slow::lock(USERS_LOCK, &ul);
+    with_user_locked(name, despite_repair, f)
+}
+
+/// The same for a request that derives a key from a password (sign-in,
+/// password change, repair): behind a sign-out or a wipe of the account
+/// that waits for its lock (`turns::behind_hurry`).
+fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> R) -> R {
+    let ul = user_lock(name);
+    // Never given up here, as the lock itself is not, but for the sign-in
+    // screen (`caller`), which waits as a check does.
+    let end = Instant::now() + CHECK_WAIT;
+    let given_up = || caller.is_some_and(|c| turns::hung_up(c.as_raw_fd()) || Instant::now() >= end);
+    let _u = slow::timed(USERS_LOCK, || {
+        turns::behind_hurry(name, &given_up, || match caller {
+            Some(c) => lock_by(&ul, end, Some(c)),
+            None => Some(ul.lock().unwrap_or_else(|e| e.into_inner())),
+        })
+    })
+    .ok_or_else(|| turns::BUSY.to_string())?;
+    with_user_locked(name, despite_repair, f)
+}
+
+fn with_user_locked(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     // Recovery, then, for a password or record change, a refusal while the
     // account is in need of repair, read from its slots (final review, L3).
     match steps::begin_request(&ctx(), name, despite_repair) {
@@ -224,7 +251,8 @@ fn parse_size(t: &str) -> Result<u64, String> {
         _ => (t, 1),
     };
     let n: u64 = num.parse().map_err(|_| format!("not a size: {t:?}"))?;
-    n.checked_mul(mul).ok_or_else(|| format!("{t}: too large"))
+    // Whole blocks of the folder's loop device (`sys::loop_from`).
+    n.checked_mul(mul).map(|bytes| bytes & !4095).ok_or_else(|| format!("{t}: too large"))
 }
 
 /// The size of the partition holding /home: by default a folder may grow to
@@ -286,7 +314,9 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
     slow::taken();
     turns::checking(caller, t0 + CHECK_WAIT);
     let ul = user_lock(name);
-    let r = match slow::timed(USERS_LOCK, || lock_by(&ul, t0 + CHECK_WAIT, caller)) {
+    let end = t0 + CHECK_WAIT;
+    let given_up = || turns::hung_up(caller.as_raw_fd()) || Instant::now() >= end;
+    let r = match slow::timed(USERS_LOCK, || turns::behind_hurry(name, &given_up, || lock_by(&ul, end, Some(caller)))) {
         Some(_u) => HOOK.at("check", name, 1).and_then(|()| steps::check(&ctx(), name, secret)),
         None => Err(turns::BUSY.to_string()),
     };
@@ -307,10 +337,10 @@ fn check_password(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
     answer
 }
 
-/// `m`, waited for until `end`, and not once the caller has gone.
-fn lock_by<'a>(m: &'a Mutex<()>, end: Instant, caller: &UnixStream) -> Option<std::sync::MutexGuard<'a, ()>> {
+/// `m`, waited for until `end`, and not once a caller has gone.
+fn lock_by<'a>(m: &'a Mutex<()>, end: Instant, caller: Option<&UnixStream>) -> Option<std::sync::MutexGuard<'a, ()>> {
     loop {
-        if turns::hung_up(caller.as_raw_fd()) {
+        if caller.is_some_and(|c| turns::hung_up(c.as_raw_fd())) {
             return None;
         }
         match m.try_lock() {
@@ -420,7 +450,30 @@ fn op_create(req: &Value) -> R {
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = password(req, "password")?;
-    with_user_as(name, true, || {
+    signin_with(name, pw, true, None)
+}
+
+/// A password in its one form, let go as soon as it has opened the folder.
+trait Secret {
+    fn secret(&mut self) -> &[u8];
+}
+
+impl Secret for Formed {
+    fn secret(&mut self) -> &[u8] {
+        self.bytes()
+    }
+}
+
+impl Secret for signin::Password {
+    fn secret(&mut self) -> &[u8] {
+        self.bytes()
+    }
+}
+
+/// The sign-in itself. `noted`: whether it is this person's sign-in from now
+/// on; the sign-in screen notes its own when the session has been shown.
+fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&UnixStream>) -> R {
+    with_password_user(name, true, caller, move || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -428,13 +481,18 @@ fn op_signin(req: &Value) -> R {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            drop(steps::authenticate(&rec, &*keys, pw.bytes())?);
+            drop(steps::authenticate(&rec, &*keys, pw.secret())?);
+            drop(pw);
             folder::ensure_locked(&home, Some((rec.uid, rec.gid)))?;
             // Left open and unwatched (a sign-out that failed after its
             // shrink): every block allocated and watched again, or
             // it is not handed over (review 2, finding 2).
             let adopted = if space::is_registered(name) { None } else { Some(adopt(name)?) };
-            return Ok(json!({"already": true, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
+            if noted {
+                note_signin(name);
+            }
+            let signins = svc().area.read_note(name).signin;
+            return Ok(json!({"already": true, "signins": signins, "adopted_bytes": adopted, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
@@ -444,7 +502,8 @@ fn op_signin(req: &Value) -> R {
         // its share of the free space (spec 26 section 6.5).
         let dev = svc().disk.device(name)?;
         let slot = {
-            let (slot, vk) = steps::authenticate(&rec, &dev, pw.bytes())?;
+            let (slot, vk) = steps::authenticate(&rec, &dev, pw.secret())?;
+            drop(pw);
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
@@ -495,11 +554,132 @@ fn op_signin(req: &Value) -> R {
         drop(held);
         let space_v = space::report()["open"][name].clone();
         let session = crate::session::at_signin(&home, rec.uid, rec.gid);
-        Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
+        if noted {
+            note_signin(name);
+        }
+        let signins = svc().area.read_note(name).signin;
+        Ok(json!({"already": false, "signins": signins, "slot": slot, "activate_seconds": activated, "cleared": cleared,
                   "folder_copy": note, "session": session, "seconds": t0.elapsed().as_secs_f64(),
                   "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
                   "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })
+}
+
+// --- what the sign-in screen's requests (greet.rs) ask of the service -------
+
+/// A request made in the service itself, in the logs as one from the socket is.
+fn logged(op: &str, user: &str, f: impl FnOnce() -> R) -> R {
+    let (t0, started) = (Instant::now(), util::now_ns());
+    log_start(op, user, started);
+    let r = f();
+    let resp = match &r {
+        Ok(v) => json!({"ok": true, "shrink": v["shrink"]}),
+        Err(e) => json!({"ok": false, "error": e}),
+    };
+    if changes_answers(op, resp["ok"] == true) {
+        slow::timed("telling the space", publish);
+    }
+    log_end(op, user, t0, started, &resp);
+    r
+}
+
+/// The folder of `name` opened with the sign-in screen's password, as
+/// signin.rs answers it. `caller`: a wait is given up once it has gone.
+pub(crate) fn screen_signin(caller: Option<&UnixStream>, name: &str, pw: signin::Password) -> Value {
+    if space::leaving(name) {
+        return signin::refused("closing", "the account is being signed out");
+    }
+    if let Some(caller) = caller {
+        turns::serving(caller);
+    }
+    let r = logged("signin", name, || signin_with(name, pw, false, caller));
+    let mut kind = answer_of(&r.as_ref().map(|_| ()).map_err(Clone::clone));
+    // As the lock screen's check: where the password's slot is damaged, no
+    // password is "wrong".
+    if matches!(kind, Answer::Wrong(_)) {
+        screen_locked(name, || {
+            if steps::needs_repair(&ctx(), name) == Ok(true) {
+                kind = Answer::Unavailable("repair");
+            }
+        });
+    }
+    signin::answered(r, kind)
+}
+
+/// `f` with the account's lock held, waited for as long as a check waits.
+pub(crate) fn screen_locked(name: &str, f: impl FnOnce()) -> bool {
+    let ul = user_lock(name);
+    let end = Instant::now() + CHECK_WAIT;
+    let given_up = || Instant::now() >= end;
+    let held = slow::timed(USERS_LOCK, || turns::behind_hurry(name, &given_up, || lock_by(&ul, end, None)));
+    held.map(|_held| f()).is_some()
+}
+
+/// Open and not closing. The caller holds the account's lock.
+pub(crate) fn screen_stands(name: &str) -> bool {
+    mounts::is_mounted(&folder::home_of(name)) && folder::is_closing(name) == Ok(false)
+}
+
+/// The count that this account's last sign-in was given.
+pub(crate) fn screen_signins(name: &str) -> Option<u64> {
+    svc().area.read_note(name).signin
+}
+
+/// A folder that a try opened and that did not end at a shown session: closed
+/// again, the sign-in screen left where it is. Without giving space back: the
+/// next try waits for this one, and the next sign-out does it. False where it
+/// stays open. The caller holds the account's lock.
+pub(crate) fn screen_signout(name: &str) -> bool {
+    let r = logged("signout", name, || with_user_locked(name, true, || signout_locked(name, Duration::ZERO, false, false)));
+    if let Err(e) = &r {
+        eprintln!("greet: the sign-out of {name} after a sign-in that did not end: {e}");
+    }
+    r.is_ok()
+}
+
+/// The session of `name` was shown: the last sign-in is theirs, and what a
+/// sign-out could not save has been said. The caller holds the account's lock.
+pub(crate) fn screen_shown(name: &str) {
+    let _ = with_user_locked(name, true, || {
+        note_signin(name);
+        Ok(Value::Null)
+    });
+}
+
+pub(crate) fn screen_list() -> Value {
+    dispatch(&json!({"op": "list"})).unwrap_or_else(|e| {
+        eprintln!("greet: list: {e}");
+        Value::Null
+    })
+}
+
+/// The notes are changed under the account's lock, then this one: no sign-out
+/// or wipe comes between a sign-in and its note. They are changed one at a time: the count of sign-ins is the greatest
+/// of all of them and one.
+fn notes_lock() -> &'static Mutex<()> {
+    static L: Mutex<()> = Mutex::new(());
+    &L
+}
+
+fn note_signin(name: &str) {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let area = &svc().area;
+    let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
+    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false };
+    if let Err(e) = area.write_note(name, &note) {
+        eprintln!("{name}: the note of the sign-in: {e}");
+    }
+}
+
+/// A sign-out could not save everything: said until this person's next
+/// sign-in.
+fn note_unsaved(name: &str) {
+    let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let area = &svc().area;
+    let note = Note { unsaved: true, ..area.read_note(name) };
+    if let Err(e) = area.write_note(name, &note) {
+        eprintln!("{name}: the note of what was not saved: {e}");
+    }
 }
 
 /// The in-folder copy at sign-in (spec 26 section 3): a provisional record
@@ -586,8 +766,60 @@ fn stop_session(name: &str) {
     }
 }
 
+/// Where a session's unit finds its permission to open (greet.rs), and
+/// rouge-screen who is being signed out.
+pub(crate) const SESSION_RUN: &str = "/run/rouge-session";
+
+/// The word that `name` is being signed out, as long as it is held: its
+/// session, still running, is then no reason to keep the sign-in screen back.
+/// Held only while the account reads "closing", in which it can have no new one.
+struct Leaving(String);
+
+impl Leaving {
+    fn say(name: &str) -> Leaving {
+        let path = format!("{SESSION_RUN}/{name}.leaving");
+        if let Err(e) = std::fs::create_dir_all(SESSION_RUN).and_then(|()| std::fs::write(&path, "")) {
+            eprintln!("{name}: {path}: {e}");
+        }
+        Leaving(path)
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// What a run of the service that ended under a sign-out left said.
+fn forget_leaving() {
+    for f in std::fs::read_dir(SESSION_RUN).into_iter().flatten().flatten() {
+        if f.path().extension().is_some_and(|e| e == "leaving") {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+/// All a sign-out waits for the sign-in screen to be in front (task T1306).
+const SCREEN_WAIT: Duration = Duration::from_secs(2);
+
+/// The sign-in screen forward, before the person's session starts to go. The
+/// rules are rouge-screen's, not ours: we start it and wait a little. It goes
+/// on by itself past that, and the sign-out goes on whatever comes.
+fn show_screen(name: &str) {
+    let unit = format!("rouge-screen@{name}.service");
+    match util::run("systemctl", &["start", &unit], &[], SCREEN_WAIT) {
+        // 5: there is no such unit (an image without the sign-in screen).
+        Ok(o) if o.code == 0 || o.code == 5 => {}
+        Ok(o) => eprintln!("{name}: the sign-in screen was not brought forward: {}", o.text()),
+        Err(e) => eprintln!("{name}: the sign-in screen was not waited for: {e}"),
+    }
+}
+
 /// `budget`: the time for what the folder gives back (`space::sign_out`).
-fn signout_locked(name: &str, budget: std::time::Duration) -> R {
+/// `asked`: somebody asked for this sign-out and will look at the screen (not
+/// every account at once, and not on the way to a wipe).
+fn signout_locked(name: &str, budget: std::time::Duration, asked: bool, then_rebalance: bool) -> R {
     let t0 = Instant::now();
     if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
@@ -604,6 +836,15 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
             std::fs::symlink_metadata(format!("{}/user", folder::home_of(name))).map_err(|m| format!("{e}; and the folder's owner: {m}"))?.uid()
         }
     };
+    // Before anything is asked of their programs: what the memory guard
+    // paused of them goes on.
+    memory_guard::release(uid);
+    // The sign-in screen in front before the session starts to go: no bare
+    // terminal between it and the next one.
+    let said = asked.then(|| Leaving::say(name));
+    if asked {
+        show_screen(name);
+    }
     let tt = Instant::now();
     tell_compositor(uid);
     let told = tt.elapsed().as_secs_f64();
@@ -631,6 +872,12 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
         Ok(c) => c,
         Err(e) => return Err(readopt_after(name, e)),
     };
+    // Noted while the account still reads "closing": who sees it closed sees
+    // the note too.
+    if c.data_may_be_lost {
+        note_unsaved(name);
+    }
+    drop(said);
     drop(leaving);
     let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
     // What it gave back goes to the folders still open: now if the space
@@ -638,7 +885,8 @@ fn signout_locked(name: &str, budget: std::time::Duration) -> R {
     // (the reply does not wait without limit on another user's resize; the
     // key has left already).
     let t2 = Instant::now();
-    let given = space::rebalance_within(std::time::Duration::from_secs(15));
+    // A try taken back leaves that to the tick: the next one waits for it.
+    let given = then_rebalance.then(|| space::rebalance_within(std::time::Duration::from_secs(15))).flatten();
     let rebalanced_in = t2.elapsed().as_secs_f64();
     // The close's own time: the close without the shrink inside it (until
     // T188 this field was the time after the close, which is the rebalance
@@ -733,17 +981,17 @@ fn adopt(name: &str) -> Res<u64> {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
-    signout_hurried(name, space::settings().shrink_budget)
+    signout_hurried(name, space::settings().shrink_budget, true)
 }
 
 /// A sign-out under the account's lock. Here and in a wipe: the account's
 /// password checks that wait for their turn go first, since its lock is
 /// waited for.
-fn signout_hurried(name: &str, budget: std::time::Duration) -> R {
+fn signout_hurried(name: &str, budget: std::time::Duration, asked: bool) -> R {
     let _hurry = turns::hurry(name);
     // Despite NeedsRepair: such a user may be signed in with the recovery key
     // (crash re-check, finding 4).
-    with_user_as(name, true, || signout_locked(name, budget))
+    with_user_as(name, true, || signout_locked(name, budget, asked, true))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -769,7 +1017,7 @@ fn op_signout_all(_req: &Value) -> R {
             .map(|u| {
                 let job = move || {
                     let t0 = Instant::now();
-                    let r = signout_hurried(u, budget);
+                    let r = signout_hurried(u, budget, false);
                     (r, (t0.elapsed(), slow::taken()))
                 };
                 (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
@@ -780,7 +1028,7 @@ fn op_signout_all(_req: &Value) -> R {
                 let (r, took) = match h {
                     Ok(h) => h.join().unwrap_or_else(|_| (Err("the sign-out panicked".into()), Default::default())),
                     // No thread: done here, in turn.
-                    Err(_) => (signout_hurried(&u, budget), Default::default()),
+                    Err(_) => (signout_hurried(&u, budget, false), Default::default()),
                 };
                 ((u, r), took)
             })
@@ -811,7 +1059,7 @@ fn op_passwd(req: &Value) -> R {
     let name = user_of(req)?;
     let old = password(req, "password")?;
     let new = new_password(req, "new_password")?;
-    with_user(name, || {
+    with_password_user(name, false, None, || {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
@@ -824,7 +1072,7 @@ fn op_repair(req: &Value) -> R {
     let name = user_of(req)?;
     let rk = password(req, "recovery_key")?;
     let new = new_password(req, "new_password")?;
-    with_user_as(name, true, || {
+    with_password_user(name, true, None, || {
         let t0 = Instant::now();
         steps::repair(&ctx(), name, rk.bytes(), new.bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
@@ -893,9 +1141,13 @@ fn op_wipe(req: &Value) -> R {
         let mut shrink = Value::Null;
         if folder::is_open(name)? {
             // No time to give anything back: the image goes next.
-            shrink = signout_locked(name, std::time::Duration::ZERO)?["shrink"].take();
+            shrink = signout_locked(name, std::time::Duration::ZERO, false, true)?["shrink"].take();
         }
         let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
+        // Not of the account's existence: a name made again starts without it.
+        if let Err(e) = svc().area.remove_note(name) {
+            eprintln!("{name}: the note: {e}");
+        }
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
         // Asked of the kernel, not of /dev/mapper (udev's links can lag a
         // retired mapping's rename).
@@ -969,8 +1221,12 @@ fn op_list(_req: &Value) -> R {
         .area
         .records()?
         .iter()
-        .map(|r| json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
-                        "real_name": r.real_name, "provisional": r.provisional}))
+        .map(|r| {
+            let note = svc().area.read_note(&r.user_name);
+            json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
+                   "real_name": r.real_name, "provisional": r.provisional,
+                   "last_signin": note.signin, "unsaved": note.unsaved})
+        })
         .collect();
     Ok(json!({"users": v}))
 }
@@ -987,6 +1243,92 @@ fn others_in_cgroup() -> Res<Vec<u32>> {
         .filter_map(|l| l.trim().parse().ok())
         .filter(|p| *p != me)
         .collect())
+}
+
+/// The files that tell each signed-in account where the disk's space is
+/// (answer.rs). Under one lock, so that an older reading never replaces a
+/// newer one.
+static ANSWERS: Mutex<Option<answer::Files>> = Mutex::new(None);
+
+/// Milliseconds since the computer started, sleep included.
+fn boot_ms() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the kernel fills the struct.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+}
+
+/// The space loop's writing, which commits first: a commit takes as long as
+/// the disk does, so it is made before the files' lock is taken, and only here.
+/// A request never waits for one.
+fn commit_and_publish() {
+    space::commit_changes();
+    publish();
+}
+
+/// Read the disk's space and write what changed. The caller holds no lock of a
+/// folder. It does not commit: where the partition lacks a change, "system" and
+/// "shared" say "busy" until the loop's next pass.
+fn publish() {
+    let mut files = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(files) = files.as_mut() else { return };
+    // Read from the area each time: a role or an account just changed is in it.
+    let (names, known) = match svc().area.record_names() {
+        Ok(names) => {
+            let (names, known) = listed(names, |n| svc().area.read_record(n).ok().flatten());
+            (Some(names), known)
+        }
+        Err(_) => (None, svc().snap.read().unwrap_or_else(|e| e.into_inner()).clone()),
+    };
+    let readers: Vec<answer::Reader> = known
+        .iter()
+        .filter(|r| state(&r.user_name) == "active")
+        .map(|r| answer::Reader { uid: r.uid, gid: r.gid, name: r.user_name.clone(), admin: r.admin })
+        .collect();
+    // Before the reading: a file says no later than its figures.
+    let taken = boot_ms() / 1000;
+    let (((lacking, partition), images), moved) = answer::steady(&space::changes, || {
+        let images = names.as_ref().and_then(|names| {
+            answer::images(Path::new(folder::IMAGES), names, &mut folder_now)
+                .map_err(|e| eprintln!("space: the folder files: {e}"))
+                .ok()
+        });
+        (space::partition_as_is(), images)
+    });
+    let partition = partition.ok();
+    let kept = partition.map_or(0, |p| space::Floor::now(p.0).kept());
+    files.write(&answer::Reading { partition, kept, images, moved: moved || lacking }, &readers, taken);
+}
+
+/// The accounts' names and the records that could be read. A folder is its
+/// account's by the name: one record that cannot be read does not make its
+/// folder nobody's. That account reads no file; the record is logged where
+/// records are served.
+fn listed<R>(names: Vec<String>, read: impl FnMut(&String) -> Option<R>) -> (Vec<String>, Vec<R>) {
+    let known = names.iter().filter_map(read).collect();
+    (names, known)
+}
+
+/// The folder of `name`, waited for until `until` at most: a step that holds it
+/// says "busy".
+fn folder_now(name: &str, until: Instant) -> answer::Now {
+    if !space::leaving(name) {
+        match space::inside(name, until.saturating_duration_since(Instant::now())) {
+            Some(space::Inside::Read { holds, free }) => return answer::Now::Open { holds, free },
+            Some(space::Inside::Busy) => return answer::Now::Busy,
+            Some(space::Inside::Unread) => return answer::Now::Unread,
+            None => {}
+        }
+    }
+    if state(name) == "inactive" { answer::Now::Closed } else { answer::Now::Busy }
+}
+
+/// Whether the files are written anew before this request is answered: who is
+/// signed in, an account or a role may have changed. A sign-in or creation that
+/// failed has changed nothing; a sign-out or a wipe that failed may have, and
+/// so may a change of role, which the next look at the account finishes.
+fn changes_answers(op: &str, ok: bool) -> bool {
+    matches!(op, "signout" | "signout-all" | "wipe" | "admin" | "reconcile") || (ok && matches!(op, "signin" | "create"))
 }
 
 /// Spec 26 section 6.7: bring the machine to a known state.
@@ -1189,6 +1531,25 @@ fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
     ok
 }
 
+fn log_start(op: &str, user: &str, started: u128) {
+    util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+}
+
+/// A request's end in the logs, by its reply: `ok`, `error` and `shrink`.
+fn log_end(op: &str, user: &str, t0: Instant, started: u128, resp: &Value) {
+    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(op, moved(&resp["shrink"])));
+    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
+                         "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
+                         "steps": slow::logged(&steps)});
+    if let Some(e) = resp.get("error") {
+        log["error"] = e.clone();
+        // Quoted: a name typed at a sign-in prompt cannot forge a line.
+        eprintln!("{op:?} {user:?}: {e}");
+    }
+    slow::report(op, user, took, &steps, limit);
+    util::log_line("ops.log", &log.to_string());
+}
+
 fn serve_one(mut stream: UnixStream) {
     let mut line = Vec::with_capacity(REQUEST_MAX);
     if !read_request(&mut stream, &mut line) {
@@ -1208,7 +1569,7 @@ fn serve_one(mut stream: UnixStream) {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
-            util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+            log_start(&op, &user, started);
             let r = if op == "room" && trailing {
                 // A protocol error, however the reads were grouped: nothing
                 // is held (H4).
@@ -1237,17 +1598,10 @@ fn serve_one(mut stream: UnixStream) {
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
     };
-    let (took, steps, limit) = (t0.elapsed(), slow::taken(), slow::limit(&op, moved(&resp["shrink"])));
-    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
-                         "user": user, "ok": resp["ok"], "seconds": took.as_secs_f64(), "limit": limit,
-                         "steps": slow::logged(&steps)});
-    if let Some(e) = resp.get("error") {
-        log["error"] = e.clone();
-        // Quoted: a name typed at a sign-in prompt cannot forge a line.
-        eprintln!("{op:?} {user:?}: {e}");
+    if changes_answers(&op, resp["ok"] == true) {
+        slow::timed("telling the space", publish);
     }
-    slow::report(&op, &user, took, &steps, limit);
-    util::log_line("ops.log", &log.to_string());
+    log_end(&op, &user, t0, started, &resp);
     let mut w = stream;
     let mut text = format!("{resp}\n");
     if hold.is_some() {
@@ -1278,6 +1632,7 @@ pub fn run() {
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
     let _ = std::fs::remove_file(SOCKET);
+    forget_leaving();
     #[cfg(feature = "test-hook")]
     let _ = std::fs::remove_file(PAUSED);
     let area = Area::open(&PathBuf::from(AREA)).expect("the machine area's accounts folder");
@@ -1288,6 +1643,9 @@ pub fn run() {
         eprintln!("images directory: {e}");
     }
     let _ = SVC.set(Svc { area, disk, key, snap: snap.clone() });
+    // Before recovery: what an earlier run wrote is not left to stand while it
+    // runs.
+    *ANSWERS.lock().unwrap_or_else(|e| e.into_inner()) = Some(answer::Files::new(Path::new(answer::DIR), boot_ms()));
     // Recover and reconcile before answering anything, so no request (and
     // no name lookup) sees a half-made change.
     match reconcile() {
@@ -1297,7 +1655,11 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
-    space::start_loop(rewatch_again);
+    // The sign-in screen's tries that were left under way are taken back
+    // before anything is answered too.
+    greet::recover();
+    commit_and_publish();
+    space::start_loop(rewatch_again, commit_and_publish);
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }
@@ -1308,6 +1670,9 @@ pub fn run() {
     if let Err(e) = check::start(account, check_password) {
         // Sign-in and the rest go on without it.
         eprintln!("password check: {e}");
+    }
+    if let Err(e) = greet::start() {
+        eprintln!("greet: {e}");
     }
     for stream in listener.incoming() {
         match stream {
@@ -1325,6 +1690,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folders_size_is_whole_blocks() {
+        assert_eq!(parse_size("1000000001"), Ok(999_997_440));
+        assert_eq!(parse_size("300M"), Ok(300 << 20));
+        assert!(parse_size("20000000T").is_err());
+    }
 
     #[test]
     fn a_sign_out_that_moves_the_folder_is_told_from_one_that_does_not() {
@@ -1383,7 +1755,7 @@ mod tests {
         let held = m.lock().unwrap();
         let (caller, far) = UnixStream::pair().unwrap();
         let t = Instant::now();
-        assert!(lock_by(&m, t + Duration::from_millis(100), &caller).is_none());
+        assert!(lock_by(&m, t + Duration::from_millis(100), Some(&caller)).is_none());
         assert!(t.elapsed() >= Duration::from_millis(100));
         std::thread::scope(|s| {
             s.spawn(|| {
@@ -1391,12 +1763,35 @@ mod tests {
                 far.shutdown(std::net::Shutdown::Both).unwrap();
             });
             let t = Instant::now();
-            assert!(lock_by(&m, t + Duration::from_secs(30), &caller).is_none());
+            assert!(lock_by(&m, t + Duration::from_secs(30), Some(&caller)).is_none());
             assert!(t.elapsed() >= Duration::from_millis(100) && t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
         });
         drop(held);
         let (caller, _far) = UnixStream::pair().unwrap();
-        assert!(lock_by(&m, Instant::now(), &caller).is_some());
+        assert!(lock_by(&m, Instant::now(), Some(&caller)).is_some());
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_leaves_its_folder_its_accounts() {
+        let dir = std::env::temp_dir().join(format!("rouge-space-listed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("bad.home"), "x").unwrap();
+        let (names, known) = listed(vec!["ann".to_string(), "bad".into()], |n| (n != "bad").then(|| n.clone()));
+        assert_eq!(known, ["ann"]);
+        let l = answer::images(&dir, &names, &mut |_, _| answer::Now::Closed).unwrap();
+        assert!(l.iter().any(|i| i.file == "bad.home" && i.user.as_deref() == Some("bad")), "{l:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_request_that_changed_nothing_writes_nothing() {
+        for op in ["signin", "create"] {
+            assert!(changes_answers(op, true) && !changes_answers(op, false), "{op}");
+        }
+        for op in ["signout", "signout-all", "wipe", "admin", "reconcile"] {
+            assert!(changes_answers(op, true) && changes_answers(op, false), "{op}");
+        }
+        assert!(!changes_answers("status", true) && !changes_answers("passwd", true));
     }
 
     #[test]

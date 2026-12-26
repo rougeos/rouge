@@ -654,7 +654,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
+        sudo -E os/tools/bst-fetch-retry $BST --builders 2 build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst rouge/esp-pieces.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -1781,6 +1781,9 @@ jobs:
         python3 -I os/tests/test_computer.py
         # Where a variant's keeper may be (os/tools/variant-check, rule 4).
         python3 -I os/tests/test_variant_check.py
+        # A variant's boot bundle on the EFI partition (T261): the manifest,
+        # the paths, the choice of the next entry, the bundles' folder.
+        python3 -I os/tests/test_esp_pieces.py
         # What the list of wake devices takes and does not (D166).
         python3 -I os/tests/test_wake_holders.py
         # The node_modules the desktop's elements lay out in the build sandbox
@@ -1874,7 +1877,7 @@ jobs:
             sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes /usr/share/rouge/gpu/nvidia.mounts 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -1950,10 +1953,15 @@ jobs:
           echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
         done
         grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+    # A step of its own, as the ones after it: "Lint and measure" is at the
+    # length GitHub allows for one step's script (21,000 characters).
+    - name: The initramfs of each image
+      run: |
+        arch=${{ matrix.arch }}
         # The initramfs, by part, and the guard of spec 24 section 12.12:
         # every driver for a disk or its controller in the list, and every
         # module's dependencies, are in it. The file list is kept for a diff.
-        for v in $products rouge-test; do
+        for v in $PRODUCTS rouge-test; do
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
           sudo podman run --rm localhost/$v:$arch sh -c 'cat /usr/lib/modules/*/modules.builtin' > /tmp/modules.builtin
@@ -1971,6 +1979,31 @@ jobs:
             1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
             *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
           esac
+        done
+    - name: The graphics card in containers
+      run: |
+        # The description of the graphics cards for containers (task T1562):
+        # in every image, the udev rule and its program, and the program's
+        # logic run in the image itself against made-up trees (no card needed).
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} udevadm verify --resolve-names=never /usr/lib/udev/rules.d/61-rouge-gpu-cdi.rules | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} python3 -I /t/gpu-cdi.py /usr/libexec/rouge/gpu-cdi | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Every file a container that asks for Nvidia's card is given is in
+        # the image: Podman starts no container over one that is missing
+        # (nvidia/userspace.bst writes the list).
+        [ -n "${NVIDIA_IMAGE:-}" ] || exit 0
+        for v in rouge-nvidia rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'n=0; while read -r host inside; do
+              test -f "$host" || { echo "nvidia.mounts names $host, which is not in the image"; exit 1; }; n=$((n+1))
+            done < /usr/share/rouge/gpu/nvidia.mounts; test $n -gt 0 && echo "nvidia.mounts: all $n files are there"' | tee -a out/image-${{ matrix.arch }}.txt
+          # And the computing and video libraries load there.
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'for l in libcuda.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4 \
+              libnvidia-nvvm70.so.4 libnvcuvid.so.1 libnvidia-encode.so.1 libnvidia-opticalflow.so.1; do
+              /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+              if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+              echo "$l: all needed libraries found"
+            done' | tee -a out/image-${{ matrix.arch }}.txt
         done
     # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
     # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
@@ -2379,6 +2412,15 @@ jobs:
           [ "$got" = "$a" ]
         done
         { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    # Task T1489: before `latest` moves. A list that names a version that is
+    # not published, or drops one that `latest` has, stops the job here.
+    - name: The versions no computer may skip
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        os/tools/dev-publish steps $REG/rouge-dev $SHA ghcr.io/rougeos/rouge-dev | tee out/steps.txt
+        { echo '### Versions not to be skipped'; echo '```'; cat out/steps.txt; echo '```'; } >> out/summary.md
     - name: Move the tag latest, or say why not
       env:
         GH_TOKEN: ${{ github.token }}

@@ -372,6 +372,7 @@ pub struct ListAnswer {
     pub image_apps: &'static str,
     pub shared_disk: Or<u64>,
     pub sources: Vec<SourceState>,
+    pub open_mark: Or<String>,
 }
 
 impl Serialize for ListAnswer {
@@ -382,6 +383,7 @@ impl Serialize for ListAnswer {
         m.serialize_entry("image_apps", &self.image_apps)?;
         or_missing!(m, "shared_disk" => self.shared_disk);
         m.serialize_entry("sources", &self.sources)?;
+        or_missing!(m, "open_mark" => self.open_mark);
         m.end()
     }
 }
@@ -647,6 +649,7 @@ pub struct WatchAnswer {
     /// The newest first.
     pub jobs: Vec<Job>,
     pub updates: Setting,
+    pub open_mark: Or<String>,
 }
 
 impl Serialize for WatchAnswer {
@@ -654,7 +657,7 @@ impl Serialize for WatchAnswer {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("jobs", &self.jobs)?;
-        or_missing!(m, "updates" => self.updates.0);
+        or_missing!(m, "updates" => self.updates.0, "open_mark" => self.open_mark);
         m.end()
     }
 }
@@ -846,13 +849,13 @@ mod tests {
         };
         let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
         assert_eq!(
-            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source] }, false).unwrap()),
+            text(answer(&ListAnswer { apps: vec![app], image_apps: "known", shared_disk: Ok(7), sources: vec![source], open_mark: Ok("0a".into()) }, false).unwrap()),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked","date":9,"installation":"1f-2","installed":8,"#,
                 r#""others":[{"branch":"beta","source":"flathub","installation":"1f-3"}],"open":[{"commit":"b","version_missing":"not-known","date":7,"count":2}],"#,
                 r#""restart":true}],"image_apps":"known","shared_disk":7,"#,
-                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
+                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}],"open_mark":"0a"}}"#
             )
         );
         let look = LookAnswer {
@@ -903,11 +906,11 @@ mod tests {
         let shared = Job { kind: JobKind::UpdateAll, id: Err("many"), source: None, by: By::Itself, ..job(JobStep::Done { changed: true, restart: false }) };
         let jobs = vec![job(JobStep::Downloading { percent: 41 }), job(JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::App) }), shared];
         assert_eq!(
-            text(answer(&WatchAnswer { jobs, updates: Setting(Ok(Updates::On)) }, true).unwrap()),
+            text(answer(&WatchAnswer { jobs, updates: Setting(Ok(Updates::On)), open_mark: Err("not-known") }, true).unwrap()),
             concat!(
                 r#"{"parameters":{"jobs":[{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"downloading","percent":41},"#,
                 r#"{"job":"17","kind":"install","id":"a.b.C","source":"s","by":"person","step":"failed","error":"NoFramework","too_old":"app"},"#,
-                r#"{"job":"17","kind":"update_all","id_missing":"many","by":"itself","step":"done","changed":true,"restart":false}],"updates":"on"},"continues":true}"#
+                r#"{"job":"17","kind":"update_all","id_missing":"many","by":"itself","step":"done","changed":true,"restart":false}],"updates":"on","open_mark_missing":"not-known"},"continues":true}"#
             )
         );
         assert_eq!(text(answer(&Setting(Err("not-readable")), false).unwrap()), r#"{"parameters":{"updates_missing":"not-readable"}}"#);
@@ -1027,7 +1030,8 @@ mod tests {
             job(Err("many"), None, JobStep::Failed { error: Reason::NoFramework, too_old: Some(TooOld::Framework) }),
         ];
         let setting = |is_given: bool| Setting(if is_given { Ok(Updates::On) } else { Err("not-readable") });
-        let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given) };
+        let mark = |is_given: bool| if is_given { Ok("0a".to_string()) } else { Err("not-known") };
+        let watch = |is_given: bool| WatchAnswer { jobs: vec![], updates: setting(is_given), open_mark: mark(is_given) };
         let catalogue = || Catalogue { path: "/p".into(), asked: 1 };
         let source = |is_given: bool| SourceState {
             name: "s".into(),
@@ -1038,7 +1042,7 @@ mod tests {
             catalogue: if is_given { Ok(catalogue()) } else { Err("never-fetched") },
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
-        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
+        let list = |is_given: bool| ListAnswer { apps: vec![], image_apps: "known", shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![], open_mark: mark(is_given) };
         let permission = |is_full: bool| Permission {
             kind: PermissionKind::Folder,
             name: "~/x".into(),

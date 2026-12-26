@@ -177,6 +177,7 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
+        tree.start_batch();
         for op in ops {
             if let Op::Create { id, .. } = &op {
                 created.push(*id);
@@ -581,7 +582,9 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        if !moves_focus && tx.focused().is_none() && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
+        // The focus on an element this batch removed is on nothing: what takes its place may ask.
+        let is_free = tx.focused().is_none_or(|key| self.tree().has_lost(key));
+        if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
             tx.focus_when_shown(key, false);

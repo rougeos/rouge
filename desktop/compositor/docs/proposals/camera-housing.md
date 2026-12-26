@@ -64,7 +64,7 @@ top. So the first step already asks for `hidden` by name.
 | --- | --- | --- |
 | The screen's size | the shorter one; nothing else in the desktop differs | the whole panel's |
 | The strip | black, unused | the bar's |
-| Room for windows | the bar takes its height from it | the bar takes none, if it is no taller than the strip |
+| Room for windows | the bar takes its height from it | all of it below the bar, which is as tall as the housing |
 | When | step 1, and whenever something is not known or not believed | from step 3, once the bar is laid out for it |
 
 The scale does not depend on the choice: the kernel gives the matching physical height with each (D).
@@ -72,9 +72,10 @@ The scale does not depend on the choice: the kernel gives the matching physical 
 ## 4. With the whole panel shown
 
 - **The screen's size** as apps are told it is the whole panel's. The strip is taken off only where windows are placed.
-- **The usable area starts below the strip,** or below the bar if that reaches farther: the larger of the two, not
-  their sum. The compositor holds this itself, so it stands with no bar, or while the bar starts again. Zoomed windows,
-  moves and menus follow the usable area already (R).
+- **The usable area starts below the housing,** or below the bar if that reaches farther: the larger of the two, not
+  their sum. If the strip goes on below the housing, those rows are the desktop's. The compositor holds this itself, so
+  it stands with no bar, or while the bar starts again. Zoomed windows, moves and menus follow the usable area already
+  (R).
 - **Full screen is below the strip.** The window is told that size, and the strip above it is black. An app that draws
   larger than told is cut at the right and the bottom, and a smaller picture is centered (as today, R). The four places
   in `mode.rs` that use the whole screen for this (size, place, centering, cut) take it from one function.
@@ -104,7 +105,7 @@ property, and is as today.
 One new key on the shell's feed (`feed.rs`), in the first state a piece reads, so that the bar's first picture is
 right. It lists only the screens that have something to say:
 
-`"screens":[{"name":"…","strip":37,"housing":{"x":650,"width":212},"ends":{"start":18,"end":18},"mark":{"shows":"mic","x":870,"y":8,"width":10,"height":10}}]`
+`"screens":[{"name":"…","strip":37,"housing":{"x":650,"width":212,"height":35},"ends":{"start":18,"end":18},"mark":{"shows":"mic","x":870,"y":8,"width":10,"height":10}}]`
 
 - **The numbers above are made up.** They are in points, at the screen's scale, rounded outward to whole points. Sent again when the scale changes.
 - **`name`** is the connector's, which a shell surface can already ask for (`display`, R).
@@ -115,8 +116,10 @@ right. It lists only the screens that have something to say:
 - **A machine with none of it gets no key,** so its lines are today's, byte for byte. A reader ignores a key it does not
   know (R).
 
-**The bar** is as tall as the strip, or its 28 points if that is more. It lays its start and its end out in the two
-parts beside the housing. **The rounded desktop** is told nothing: it follows the reserved space.
+**The bar** is exactly as tall as the housing, with no pixel under it (the owner, 2026-12-26: "Let's align the height of
+the menu bar exactly to the notch height."). It lays its start and its end out in the two parts beside the housing.
+Where a housing is shorter than the bar's usual 28 points, the bar keeps its 28; the owner is asked only if a real panel
+has it. **The rounded desktop** is told nothing: it follows the reserved space.
 
 ## 7. The capture indicator
 
@@ -147,8 +150,9 @@ which is how ours starts today (told by the Mac coordinator).
 
 **How does the bar sit with the housing?**
 
-1. **Beside it (my pick).** The bar fills the strip, black as it is now, so the housing hardly shows. Windows get all of
-   the panel below. The owner has already tried the now playing item around a housing this way (T313).
+1. **Beside it (my pick).** The bar is black as it is now and as tall as the housing, so the housing hardly shows.
+   Windows get all of the panel below. The owner has already tried the now playing item around a housing this way
+   (T313).
 2. **Below it.** The strip stays black and the bar comes under it. Nothing has to go around anything, and windows lose
    the bar's height. This is `hidden`, and what step 1 gives.
 
@@ -157,7 +161,7 @@ If beside it, these are looked at in the same round:
 - **Menus too long for the start.** My pick: they go on after the housing, and the status items give way first.
 - **The volume and Caps Lock pill,** which grows out of the bar's middle today. My pick: out from under the housing, as
   T313's does.
-- **The bar's height,** when the strip is taller than 28 points. My pick: the strip's, with the same text size.
+- **The bar's height:** answered, exactly the housing's (section 6), with the same text size.
 
 ## 9. The steps, and how each is checked
 

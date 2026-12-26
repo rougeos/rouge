@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T12:48Z
+updated: 2026-12-26T13:54Z
 parent: T346
 ---
 
@@ -38,3 +38,4 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T11:32Z Items 1 and 2 (element, units, contract, test) started on base/x11-satellite; item 3 waits.
 - 2026-12-26T12:15Z Items 1 and 2 written and tried in a VM (aarch64): X1 to X3 pass in 20 s. The coordinator added one patch (project's change 534, drops into X11 apps): applies on 0.8.3, now being built and tested.
 - 2026-12-26T12:48Z Local builds and VM stopped (Mac out of memory). Pushed base/x11-satellite dc0529710 with [image] [aarch64]; the element now runs the project's tests.
+- 2026-12-26T13:54Z Run 51953769831 on 6e5423c55 is green: both images, lints, the project's 30 tests in the element, X1 to X3 in G7 (x86_64). Now the drop trial in a VM.
