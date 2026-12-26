@@ -32,7 +32,7 @@
 # force, window not moving) has valid=no and why=, and the exit status is 1.
 # Frames alone, with nothing changed: lab/smooth.sh --levers none [--loads none].
 #
-# lab/smooth.sh --longest [--sleep] [--restart-session] is the other
+# lab/smooth.sh --longest [--sleep] [--cold] [--restart-session] is the other
 # measurement: the drawing thread alone through a session's start (the dev
 # account's session is ended and started again; another's only with
 # --restart-session), a scale change, a switch away to terminal 1 and back, a
@@ -42,6 +42,10 @@
 # the most processor time it had without sleeping (stretch_ms) and the largest
 # part of any second it ran (share_1s_pct). Then a silent stream is played and
 # the audio services' data threads are read: real time or not. About 2 minutes.
+# --cold ends the session first and moves the graphics card's compiled programs
+# (config/cache/nvidia, mesa_shader_cache*) aside, so that the start is a first
+# one; they are put back at the end. Each row has realtime=, what the
+# compositor's `info` says of its drawing thread ("unknown" until it says it).
 #
 # Needs: the machine running our TEST image, reachable with lab/ssh.sh (from a
 # git worktree, link build/lab to the main checkout's). Takes about six

@@ -10,7 +10,7 @@ lever of the base system at a time. Runs as root on the TEST image.
 Every change a run makes is first written to the undo journal (UNDO), so
 that `restore` puts it back after any end of the run.
 """
-import argparse, bisect, contextlib, ctypes, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
+import argparse, bisect, contextlib, ctypes, glob, fcntl, json, math, mmap, os, pwd, random, re, resource, shutil, signal, socket, struct
 import subprocess, sys, threading, time
 
 HERE = "/run/smooth"
@@ -108,6 +108,18 @@ def undo_one(e):
             os.rmdir(TRACE)
     elif kind == "session":
         sh("rouge-session", "stop", e["user"], check=False)
+    elif kind == "aside":
+        # Only where the copy that was moved aside is there is anything removed. With
+        # the session down, so that nothing writes into the folder that goes away.
+        if os.path.lexists(e["to"]):
+            unit = f"rouge-session@{e['user']}.service"
+            running = sh("systemctl", "is-active", unit, check=False) == "active"
+            if running:
+                sh("rouge-session", "stop", e["user"], timeout=90)
+            as_user(e["user"], "rm", "-rf", "--", e["path"])
+            as_user(e["user"], "mv", "-T", "--", e["to"], e["path"])
+            if running:
+                sh("rouge-session", "start", e["user"], timeout=90)
     elif kind == "session-again":
         if sh("systemctl", "is-active", f"rouge-session@{e['user']}.service", check=False) != "active":
             sh("rouge-session", "start", e["user"], timeout=90)
@@ -702,7 +714,8 @@ def run_longest(args):
                 raise Failed("the compositor was restarted")
             r = {"step": name, "stretch_ms": round(longest_stretch(runs) * 1000, 2),
                  "share_1s_pct": round(100 * highest_share(runs), 1),
-                 "busy_ms": round(1000 * sum(b - a for a, b, _ in runs)), "seconds": round(took, 1)}
+                 "busy_ms": round(1000 * sum(b - a for a, b, _ in runs)), "seconds": round(took, 1),
+                 "realtime": real_time(desk)}
             results.append(r)
             say("longest " + " ".join(f"{k}={v}" for k, v in r.items()) + note)
         except (Failed, OSError, subprocess.TimeoutExpired) as err:
@@ -720,11 +733,15 @@ def run_longest(args):
         # A session's start: only the test account's running session is ended for it.
         if had and user != "dev" and not args.restart_session:
             skip("session-start", f"{user}'s session is running; --restart-session ends and starts it")
+            if args.cold:
+                raise Failed("--cold needs the session ended")
         else:
             journal(kind="session-again" if had else "session", user=user)
             if had:
                 sh("rouge-session", "stop", user, timeout=90)
                 time.sleep(3)
+            if args.cold:
+                say(f"cold: moved aside: {', '.join(card_caches(user)) or 'nothing was there'}")
 
             def start():
                 sh("rouge-session", "start", user, timeout=90)
@@ -837,6 +854,27 @@ def run_longest(args):
         say(f"longest of-all stretch_ms={max(r['stretch_ms'] for r in valid)} share_1s_pct={max(r['share_1s_pct'] for r in valid)}")
     json.dump({"results": results, "audio": sound}, open(HERE + "/results.json", "w"), indent=1)
     return 1 if bad or len(valid) != len(results) or not results else 0
+
+
+def card_caches(user):
+    """Moves the folders of the graphics card's compiled programs aside, to be put back."""
+    cache = pwd.getpwnam(user).pw_dir + "/config/cache"
+    found = [p for n in ("nvidia", "mesa_shader_cache*") for p in sorted(glob.glob(f"{cache}/{n}"))
+             if not p.endswith(".smooth-aside")]
+    for path in found:
+        to = path + ".smooth-aside"
+        if os.path.lexists(to):
+            raise Failed(f"{to} is there from before: look at it first")
+        journal(kind="aside", user=user, path=path, to=to)
+        as_user(user, "mv", "-T", "--", path, to)
+    return [os.path.basename(p) for p in found]
+
+
+def real_time(desk):
+    """What the compositor says of its drawing thread; "unknown" until it says anything."""
+    with contextlib.suppress(Failed, OSError, ValueError):
+        return str(desk.ask("info").get("realtime", "unknown")).replace(" ", "_")
+    return "unknown"
 
 
 def stalls(cgroup):
@@ -1154,7 +1192,7 @@ def measure(desk, pointer, trace, loads, args, proof):
     if opened["openings"] != args.openings or opened["shown"] != args.openings:
         bad.append(f"the launcher opened {opened['shown']} of {args.openings} times")
     after_p = stalls(scope)
-    return {"in_force": in_force, "frames": frames, "launcher": opened, "thread": waits,
+    return {"in_force": in_force, "realtime": real_time(desk), "frames": frames, "launcher": opened, "thread": waits,
             "scope_stalled_ms": {k: round((after_p[k] - pressure[k]) / 1000) for k in pressure},
             "load_did": did, "invalid": bad}
 
@@ -1163,7 +1201,8 @@ def row(r):
     """One line a load and lever, for a person and a program: `row` then key=value, no spaces in a
     value but in the quoted `why`, which comes last."""
     f, t, l = r.get("frames"), r.get("thread"), r.get("launcher")
-    v = {"load": r["load"], "lever": r["lever"], "valid": "no" if r["invalid"] else "yes"}
+    v = {"load": r["load"], "lever": r["lever"], "valid": "no" if r["invalid"] else "yes",
+         "realtime": r.get("realtime", "unknown")}
     if f:
         v.update(fps=f["per_s"], frames=f["drawn"], missed=f["missed"], gap_max_ms=f["longest_gap_ms"],
                  draw_p99_ms=f["draw_ms_p99"],
@@ -1197,6 +1236,8 @@ def run(args):
     os.sched_setscheduler(0, os.SCHED_RR | os.SCHED_RESET_ON_FORK, os.sched_param(2))
     if not os.path.isdir("/sys/kernel/tracing/events"):
         raise Failed("no tracefs")
+    if args.cold and not args.longest:
+        raise Failed("--cold goes with --longest")
     if args.longest:
         return run_longest(args)
 
@@ -1330,6 +1371,7 @@ def main():
     p.add_argument("--keep-cpus")
     p.add_argument("--longest", action="store_true")
     p.add_argument("--sleep", action="store_true")
+    p.add_argument("--cold", action="store_true")
     p.add_argument("--restart-session", action="store_true")
     p.add_argument("--seconds", type=float, default=8)
     p.add_argument("--settle", type=float, default=2)
