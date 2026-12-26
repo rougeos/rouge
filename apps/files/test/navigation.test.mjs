@@ -224,7 +224,7 @@ test("a callback from a previous selection cannot change history or clear the ne
 });
 
 test("only the matching row Open may follow its own selection before the next render", async t => {
-  await fixture(t);
+  await staticFixture(t);
   const before = host.browser;
   await act(() => {
     before.select(["Work"]);
