@@ -1,7 +1,7 @@
 //! The waits after wrong passwords (task T1307): one count for each account,
 //! for the sign-in screen (greet.rs) and the lock screen (check.rs) together,
-//! and no other request adds to it or reads it. Kept in the machine's area and
-//! written before "wrong" is answered.
+//! and no other request adds to it or reads it; a new password and a wipe set
+//! it back. Kept in the machine's area and written before "wrong" is answered.
 //!
 //! Text in the form of a recovery key is tried against the key's slot only
 //! (steps::authenticate) and no password may have that form. Such text is
@@ -129,8 +129,9 @@ impl Tries {
         self.dir.join(format!("{user}.json"))
     }
 
-    /// The account's count. A file that is there and cannot be read counts as
-    /// the last step's wait, from now, and is written anew.
+    /// The account's count. A file that is there and cannot be read, or that
+    /// tells of a moment of this boot still to come, counts as the last step's
+    /// wait, from now, and is written anew.
     fn count(&self, counts: &mut HashMap<String, Count>, user: &str) -> Option<Count> {
         if let Some(c) = counts.get(user) {
             return Some(c.clone());
@@ -142,10 +143,10 @@ impl Tries {
                 Some(Count { wrong: u32::try_from(v["wrong"].as_u64()?).ok()?, boot: v["boot"].as_str()?.to_string(), at: v["at"].as_u64()? })
             }),
         };
-        let count = read.unwrap_or_else(|| {
+        let (boot, now) = (self.clock)();
+        let count = read.filter(|c| c.boot != boot || c.at <= now).unwrap_or_else(|| {
             eprintln!("{user}: the count of wrong passwords cannot be read; taken as the longest wait");
-            let (boot, at) = (self.clock)();
-            let c = Count { wrong: LAST, boot, at };
+            let c = Count { wrong: LAST, boot, at: now };
             self.write(user, &c);
             c
         });
@@ -399,6 +400,11 @@ mod tests {
         // And it can be read from then on.
         assert_eq!(tried(&pc.service(&d), "v", b"pw", Said::Wrong), Err(Refused::Early(28800)));
         assert_eq!(tried(&t, "v", KEY, Said::Right), Ok(0));
+        // A moment of this boot still to come: the same.
+        std::fs::write(d.join("w.json"), "{\"wrong\":3,\"boot\":\"boot0\",\"at\":999999}").unwrap();
+        assert_eq!(tried(&t, "w", b"pw", Said::Wrong), Err(Refused::Early(28800)));
+        pc.after(100);
+        assert_eq!(tried(&pc.service(&d), "w", b"pw", Said::Wrong), Err(Refused::Early(28700)));
     }
 
     #[test]

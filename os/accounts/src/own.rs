@@ -1073,6 +1073,8 @@ fn op_passwd(req: &Value) -> R {
     with_password_user(name, false, None, || {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.bytes(), new.bytes())?;
+        // The wrong tries were at a password that is gone (tries.rs).
+        tries::shared().forget(name);
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
@@ -1086,6 +1088,7 @@ fn op_repair(req: &Value) -> R {
     with_password_user(name, true, None, || {
         let t0 = Instant::now();
         steps::repair(&ctx(), name, rk.bytes(), new.bytes())?;
+        tries::shared().forget(name);
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }

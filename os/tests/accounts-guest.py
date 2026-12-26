@@ -4390,10 +4390,25 @@ def wt3(say):
         lead.stop()
         ok, reply, _ = fe("wipe", "wt3")
         say("a wipe", reply, ok and "wt3.json" not in os.listdir(f"{AREA}/tries"))
-        lock_account("wt3", pw)
+        rk = lock_account("wt3", pw)
         lead = Leader("wt3")
         new = lead.do("check", pw + "x")
         say("a new account of the name starts with no count", new, waits(new, "wrong"))
+
+        def new_password_sets_back(op, env, what, broken=False):
+            # One wrong try is counted already: two more reach the wait.
+            got = [lead.do("check", "not-it") for _ in range(2)]
+            say(f"{what}: wrong until a wait", got, waits(got[-1], "wrong", 58, 60))
+            if broken:  # a repair is for a damaged password slot
+                slot = next(k["slot"] for k in fe("status", "wt3")[1]["keys"] if k["kind"] == "password")
+                rc, out = sh(["cryptsetup", "luksKillSlot", "-q", f"{IMAGES}/wt3.home", str(slot)])
+                say("the password slot gone", [rc, out], rc == 0)
+            ok, reply, _ = fe(op, "wt3", env=env)
+            after = lead.do("check", "not-it")
+            say(f"{what} sets the count back", [reply, after], ok and waits(after, "wrong"))
+
+        new_password_sets_back("passwd", {"PASSWORD": pw, "NEWPASSWORD": "wt3-second"}, "a change of password")
+        new_password_sets_back("repair", {"RECOVERYKEY": rk, "NEWPASSWORD": "wt3-third"}, "a repair", broken=True)
         ok, reply, _ = fe("create", "wt3k", "--size", "512M", env={"NEWPASSWORD": NO_KEY})
         say("a password in a recovery key's form is refused", reply, not ok and "recovery key" in json.dumps(reply))
     finally:

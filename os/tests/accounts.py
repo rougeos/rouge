@@ -1494,8 +1494,8 @@ LK = {
             "during the wait, a wrong one is not counted; a right answer sets the count back (task T1307)"),
     "WT2": ("A wrong password is counted before it is answered", "the service killed right after the answer, and between "
             "the count and the answer: the count is there"),
-    "WT3": ("A count goes with its account", "a wipe removes it, a new account of the name starts at none, and no "
-            "password may have a recovery key's form"),
+    "WT3": ("A count goes with its account and its password", "a wipe removes it, a new account of the name starts "
+            "at none, a change of password and a repair set it back, and no password may have a recovery key's form"),
 }
 
 

@@ -736,12 +736,12 @@ Today only root reaches the service, so "a user wipes only their own account unl
 **Waits after wrong passwords (task T1307).** The waits and "never for good" are the owner's; the rest of this list is **Proposed**.
 
 - **One count for each account,** of wrong tries in a row, for the sign-in screen and the lock screen together. After the third it is 1 minute to the next try, then 5 and 15 minutes, 1, 3 and 8 hours, and 8 hours from then on.
-- **Only the two screens** count and are held by the count, for the callers they admit. No other request adds to it or reads it; root's sign-in neither waits nor sets it back.
+- **Only the two screens** count and are held by the count, for the callers they admit. No other request adds to it or reads it; root's sign-in neither waits nor sets it back. The exception: a change of password or a repair that succeeded sets it back, the tries of before having been at a password that is gone.
 - **On disk before "wrong" is answered:** `accounts/tries/USER.json` in the machine area, root's alone, with the boot's id and the moment on the boot clock. No clock that can be set is used. A restart of the service goes on with a wait; a restart of the computer runs the wait again from its start, since nothing then says how much of it had passed, even one that was long over.
 - **Too early** is answered at once, with no check made: `{"answer":"early","seconds":N}`. "wrong" carries the seconds until the next try.
 - **A right password or recovery key** sets the count back before the answer. A wipe removes it.
 - **A recovery key is told apart by its form** (eight groups of eight of the letters `cbdefghijklnrtuv`, joined by `-`), before any check. Text of that form is tried against the key's slot only, never as a password, and no password may be set to have that form. It is looked at during a wait too, and a wrong one is not counted: it is 256 random bits. One such check at a time for the whole computer.
-- **A count that cannot be written** stands in memory until the service ends, with one line in the journal. **One that cannot be read** counts as the last step, from then.
+- **A count that cannot be written** stands in memory until the service ends, with one line in the journal. **One that cannot be read,** or that tells of a moment of this boot still to come, counts as the last step, from then, and is written anew.
 - **No administrator request clears a count.** The recovery key does, at either screen.
 
 ## 19. The reviews of 2026-12-15
