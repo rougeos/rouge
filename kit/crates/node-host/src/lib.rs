@@ -229,8 +229,11 @@ pub fn request(json: String) -> Result<String> {
 /// The app's JavaScript makes what the next frame shows, so its thread is scheduled as the
 /// drawing thread is: on macOS at the interactive quality of service, ahead of background work
 /// (a worker thread starts at the default class, which shares the cores with every build and
-/// indexer on the machine; the drawing thread is raised by the backend).
+/// indexer on the machine; the drawing thread is raised by the backend). On Linux it asks for short
+/// turns, as the drawing thread does (kit_core::turns).
 fn interactive_thread() {
+    #[cfg(target_os = "linux")]
+    kit_core::turns::ask_for_short_turns();
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {

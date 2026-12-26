@@ -1,7 +1,8 @@
 # Several screens
 
-Design for task T985, accepted by the coordinator on 2026-12-23. Nothing here is built. It is the
-base that T121 (screens do not flash) and T122 (layouts remembered for each monitor) stand on.
+Design for task T985, accepted by the coordinator on 2026-12-23. Step 1 of section 10 is built;
+nothing else here is. It is the base that T121 (screens do not flash) and T122 (layouts remembered for
+each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
 macOS, where the connected monitors don't flash when plugging in a new one."
@@ -25,29 +26,45 @@ from use and not read or measured, **(E)** a judgement or an estimate.
 
 ## 2. What of today's code says "the output"
 
-Counted in `src/` at the base of this branch, tests left out: reads of the one output, of its area,
-its scale or its refresh interval.
+Counted on 2026-12-25 in `src/` of main at `1111db40b`, before step 1. Counted: `self.`, `state.`,
+`comp.`, `c.` and the scene macro's `$c.`, each followed by `output`, `scale()`, `draw_scale()`,
+`scale_way()`, `scale_way_note()` or `frame_duration()`; and every call of `output_rect()` or
+`usable_rect()`. Left out: comments, the definitions, and each file's test module.
 
 | File | Reads | Functions | What they need |
 | --- | --- | --- | --- |
-| `render.rs` | 26 | 17 | the screen being drawn |
-| `state.rs` | 25 | 21 | a window's or a layer surface's screen; the pointer's |
-| `scale.rs` | 25 | 15 | one screen's scale, and its windows only |
-| `control.rs` | 21 | 2 | a list of screens, and a name in each command |
-| `udev.rs` | 16 | 8 | the screen a page flip is for; the pointer's bounds |
-| `mode.rs` | 15 | 9 | the window's screen |
-| `backend.rs` | 8 | 4 | the screen being drawn |
-| twelve others | 31 | 19 | mostly the window's screen |
-| **all: 19 files** | **167** | **95** | |
+| `scale.rs` | 28 | 15 | one screen's scale, and its windows only |
+| `state.rs` | 24 | 19 | a window's or a layer surface's screen; the pointer's |
+| `control.rs` | 23 | 2 | a list of screens, and a name in each command |
+| `render.rs` | 16 | 11 | the screen being drawn |
+| `mode.rs` | 13 | 10 | the window's screen |
+| `backend.rs` | 4 | 4 | the screen being drawn |
+| `udev.rs` | 3 | 2 | the screen a page flip is for; the pointer's bounds |
+| fifteen others | 39 | 27 | mostly the window's screen |
+| **all: 22 files** | **150** | **90** | |
 
-Besides these, state that belongs to one screen is kept once (R):
+(The count of 2026-12-23 said 167 reads in 95 functions of 19 files. It was made another way, so the
+two do not compare.)
 
-- 14 fields of `Comp`: whether a frame is wanted and queued, failed frames, the last empty pass, the
-  start of the pass, the overdue callbacks' timer, the last refresh, the frame log, the apps' share
-  of the damage, the space kept for the shell (two), the last usable area, the rounded corners, the
-  arrow's picture.
-- 5 of `Udev`: the flip in flight, its watchdog, the connector, the mode's size, and the blur's and
-  the shrunk picture's cache. The headless backend has the same.
+Besides these, state that belongs to one screen was kept once (R). Since part 1 of step 1 these 18
+fields of `Comp` are in `screens::ScreenState`: whether a frame is wanted and queued, failed frames, the
+last empty pass, the start of the pass, the overdue callbacks' timer, when a pass draws and its timer,
+the blur's timer, the last refresh, the frame log, the space kept for the shell (two), the last usable
+area, the rounded corners, the arrow's picture, the apps' share of the damage and the grips' tints.
+
+- **The backend's own** stay in the backend, together in one struct, each backend's `Head`: in
+  `Udev` the output of the card, the connector, the mode's size, the flip in flight, its watchdog, and
+  the blur's and the shrunk picture's cache. The headless backend has the same kind of thing. There is
+  one `head` today.
+- **Three hold what the last frame showed,** and a second screen drawn in turn must not overwrite
+  them. Since part A of step 2 how each window's corners were cut (`round_shown`) and the pieces
+  wanted of the painter are kept for each screen. The popups shown (leaving.rs) each kept their screen
+  already.
+- **The rounded corners' setting** moved with their pictures. It is the desktop's, so step 2 gives it
+  to every screen.
+- **`schedule_redraw()`** asks every screen for a frame. A caller that knows its screen is to say so
+  in step 2: at 120 frames a second a pass on a second screen that finds nothing to draw still takes
+  time from the first one's, on the same thread.
 
 What already takes several (R): the library's `Space` holds any number of outputs at places in one
 plane of points, and sends each surface its enter and leave. Layer surfaces are kept by output.
@@ -277,12 +294,67 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | 5 | The return, the lid. After the answers of section 11. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
 
-The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
-is chosen in one function.
+**Part 2** told every reader of the screen, its scale, its room and its refresh which screen it is
+asked of. Where a function knows what it means, it asks by that name: `main_screen`, `window_screen`,
+`surface_screen`, `pointer_screen`, all of them the one screen today.
 
-Step 1 is large and dull, and it touches files that others work in. It is done in one go right after
-tree E has landed, at an hour the coordinator gives, with the other compositor branches held. Until
-then nothing of it is written.
+**Measured after part 1** (2026-12-25, one hosted runner, five runs of each build by turns): frame
+times are those of before it, but for one. Rounded windows on the card's painter took 5.76 ms where
+they took 5.72, slower in all five runs, so a real difference on that runner.
+
+**Looked at in part 3** (2026-12-25): the code before part 1 and four of part 1's builds, the last with
+all of its code, ten runs of each by turns on one runner, that picture alone. The median was 5.89 ms
+before part 1 and 5.84 to 5.85 ms with its commits. So no commit of part 1 makes it slower there, and
+nothing was changed for it.
+
+**Measured after part 3** (2026-12-25, five runs of each by turns, the code before it and after):
+every picture's median is within 0.04 ms of what it was on both painters, and rounded windows on the
+card's painter took 5.74 ms both times.
+
+**Part 3** finished step 1. `Comp::output` is gone, and a screen's frames are told which screen from
+the event that starts them to the last callback. `ScreenId::ONLY` is left where a screen is made or
+asked for by name (screens.rs), and where the card's backend makes its one head.
+
+**Step 2 is built in four parts:** (A) what was right only with one screen; (B) screens come; (C)
+screens go; (D) the pacing of two screens and what the second one costs.
+
+**Part A** is built. Each surface and client is told its own screen's scale, a change of scale closes
+the popups and moves the windows of that screen alone, and a popup whose screen is gone leaves no
+picture. A client has one factor for its points (app_scale.rs): one with windows on two screens takes
+that of one of them, which is step 4's question.
+
+**Part B** is built: headless screens are added by the control socket, each right of the last
+(`test_screen_add`), and their size, rate and scale are changed with windows open (`test_screen_set`,
+`set_scale`): those to the right move with their windows. Each screen keeps its own of the lock's
+cover, and locked is said once every screen has it. A commit asks for a frame of the screens that show
+its surface, and of no other. The check's `screens` and `screens_own` steps hold it.
+
+**Part C** is built: screens go (`test_screen_remove`). The windows of one that goes are on the main
+screen, at the same place in proportion and in the same order, and the pointer is on the nearest point
+left. A layer surface that named the screen is closed; one that named none moves with its room to the
+next main screen. A move, a resize or a menu there ends, a drag of something goes on, and nothing is
+left counted as the gone screen's: the lock's bits, what a surface was shown through, and the output
+it was told of frames by. Apps are told the output is withdrawn and can still ask about it for 5 s.
+The last screen is not withdrawn: it stays dark, windows hear at the slow pace that they may draw, a
+locked session counts as covered, and the next screen takes over its name with its own size and
+scale. Each window that moved keeps the name of its screen and its place on it, for step 5. The
+check's `screens_go` step holds it.
+
+**Not yet, with several screens:**
+
+- Every screen's pass still goes through every window (`windows_shown`), so a second screen costs
+  what all the windows cost: part D.
+- A window that changes screen is told the new scale at its next commit; the order of section 4 is
+  step 4's.
+- A client has one scale factor for its points (app_scale.rs): step 4.
+- Full screen does not use the screen an app names, and a new window does not look for the screen of
+  the press that started it (section 3).
+- The launcher and the shell's layer surfaces that name no output are on the main screen, until
+  step 6.
+
+Step 1 is large and dull, and it touches files that others work in. It lands in three parts: the
+screen's state moved into its struct; then the readers in the files nobody else is changing; then the
+rest.
 
 **On real hardware** the test machine has one screen (D171's record). A second needs a monitor or a
 dummy plug. The kernel can also be told that a connector is in use, which may be enough to measure

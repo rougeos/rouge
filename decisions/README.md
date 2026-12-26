@@ -220,6 +220,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D419](D419-a-woken-thread-runs-at-once.md) | A thread that wakes runs at once, so the desktop needs no real-time priority | decided | 2026-12-25 |
 
 ### App state and integrations
 

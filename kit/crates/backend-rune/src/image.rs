@@ -291,7 +291,12 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
     if told {
         wake();
     }
-    e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| laid_out(id, [r[2], r[3]], tx.scale()));
+    // The box is heard of to decode for it, or to place a picture at its own size in it: pixels given
+    // whole need neither when they are fitted. And to ask costs a frame: the renderer draws one more
+    // to deliver a layout report, with the same pixels (T1506).
+    if decoded.is_none() || spec.fit == Fit::None {
+        e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| laid_out(id, [r[2], r[3]], tx.scale()));
+    }
     let Some(((pixels, intrinsic), laid)) = drawn else { return e };
     let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
     if spec.fit == Fit::None {

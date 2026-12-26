@@ -38,6 +38,9 @@ not answered in time, and a bus slow to say whose a connection is.
 """
 import json, math, os, queue, select, signal, socket, subprocess, sys, tempfile, threading, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+from threads import threads_of  # noqa: E402
+
 target = sys.argv[1]
 SHIPPED = os.path.join(target, "kit-system")
 HELPER = os.path.join(target, "kit-system-fake-helper")
@@ -94,19 +97,6 @@ def processor(pid):
     with open(f"/proc/{pid}/stat") as f:
         fields = f.read().rsplit(")", 1)[1].split()
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
-
-
-def threads_of(pid):
-    """Each thread's name and its voluntary and other switches, by thread id."""
-    out = {}
-    for tid in os.listdir(f"/proc/{pid}/task"):
-        try:
-            with open(f"/proc/{pid}/task/{tid}/status") as f:
-                fields = dict(l.split(":", 1) for l in f if ":" in l)
-            out[tid] = (fields["Name"].strip(), int(fields["voluntary_ctxt_switches"]), int(fields["nonvoluntary_ctxt_switches"]))
-        except FileNotFoundError:
-            pass
-    return out
 
 
 state = tempfile.mkdtemp(prefix="t610-player-")

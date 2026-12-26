@@ -51,6 +51,17 @@
 //! a panel that jumps). That needs to know where the material will be drawn: where it is laid out,
 //! unless it moves there on a curve. Then it is told after each drawn frame, one frame late.
 //!
+//! A popup of a window (popups.rs: a menu that leaves its window) is a surface of its own, with an
+//! object of its own, kept by its window's slot and its overlay's node. Our compositor draws the blur
+//! behind the popups of a window, not behind those of a layer surface: only a window's are told
+//! ([`popups_blurred`]). The menu is the whole content, inset in the surface by the margin of its
+//! shadow, told as soon as the popup is there, before its first buffer, and again from the layout of
+//! each new size, so that it goes with the frame of that size. It paints no background here: the menu
+//! paints its own tint over the blur, or the opaque form where there is none (paint.rs). Our object
+//! is destroyed before we close a popup: what was told is double-buffered, so the last frame's blur
+//! stays in the picture the compositor fades out. A popup the compositor dismisses has lost its
+//! surface by the time we hear of it, and its object, inert then, may still be destroyed.
+//!
 //! Nothing of ours lies under the material. The background the backend paints behind every
 //! window's content (view.rs) would hide the blur: the tint would be mixed with it. While the
 //! window is translucent, or its material the compositor's to paint, it is painted beside the
@@ -147,6 +158,68 @@ fn is_offered_here() -> bool {
     crate::shape::active() || crate::shell::active()
 }
 
+/// Whether our compositor draws the blur behind the popups of the window `slot`, by its last answer.
+/// False for a shell surface (the compositor keeps a layer surface's popup request and does not draw
+/// it), on another compositor and on macOS. A change of the answer runs the view again (`answered`).
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn popups_blurred(slot: Slot) -> bool {
+    #[cfg(target_os = "linux")]
+    return !crate::shell::active() && wl::popups_blurred(slot);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = slot;
+        false
+    }
+}
+
+/// The corners a popup's content is told with, if it is a material: it asks for a blur of what is
+/// behind it, with corners the compositor draws ([`corner_of`]).
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn popup_corner(st: &Style) -> Option<i32> {
+    st.bblur?;
+    corner_of(st)
+}
+
+/// A popup's content as it is told: `size` points, `margin` in from its surface's corner, with
+/// corners of `corner`; none without them.
+#[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+fn popup_rects(margin: f32, size: [f32; 2], corner: Option<i32>) -> Vec<[i32; 5]> {
+    rounded(corner.map(|c| ([margin, margin, size[0], size[1]], c)).into_iter())
+}
+
+/// Popup `id` of the window `slot` was opened, and its surface (the renderer's `wl_display` and
+/// `wl_surface`) has no buffer yet: told now, the first frame has its blur.
+#[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+pub(crate) fn popup_opened(slot: Slot, id: NodeId, wayland: (*mut std::ffi::c_void, *mut std::ffi::c_void), margin: f32, size: [f32; 2], corner: Option<i32>) {
+    if !crate::shell::active() && corner.is_some() {
+        wl::popup_opened(slot, id, wayland, popup_rects(margin, size, corner));
+    }
+}
+
+/// The content of popup `id` was laid out, in its popup's own frame: told before that is committed.
+#[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+pub(crate) fn popup_laid(slot: Slot, id: NodeId, margin: f32, size: [f32; 2], corner: Option<i32>) {
+    wl::popup_laid(slot, id, popup_rects(margin, size, corner));
+}
+
+/// Popup `id` of the window `slot` goes: our object for it first.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn popup_gone(slot: Slot, id: NodeId) {
+    #[cfg(target_os = "linux")]
+    wl::popups_gone(|at| at == (slot, id));
+    #[cfg(not(target_os = "linux"))]
+    let _ = (slot, id);
+}
+
+/// Every popup of the window `slot` goes: our objects for them first.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn popups_gone(slot: Slot) {
+    #[cfg(target_os = "linux")]
+    wl::popups_gone(|(at, _)| at == slot);
+    #[cfg(not(target_os = "linux"))]
+    let _ = slot;
+}
+
 /// A further window's goes with it, and a shell surface's as it is closed, while its surface is there.
 pub(crate) fn forget(slot: Slot) {
     released(slot);
@@ -156,6 +229,8 @@ pub(crate) fn forget(slot: Slot) {
 /// The surface of `slot` is about to be destroyed: our object for it goes first (a window's:
 /// `windows::released`).
 pub(crate) fn released(slot: Slot) {
+    #[cfg(feature = "overlay-surfaces")]
+    popups_gone(slot);
     #[cfg(target_os = "linux")]
     drop(of(slot).marked.borrow_mut().take());
     #[cfg(not(target_os = "linux"))]
@@ -540,6 +615,14 @@ fn answered() {
     h.app.update_if(|_: &mut Host, _: &mut rune::Tx| {
         let all = MADE.with(PerWindow::all);
         all.iter().filter(|(_, made)| made.marked.borrow().is_some()).for_each(|(slot, _)| crate::drawers::draw_anyway(*slot));
+        // The form a menu paints in its popup is the view's: a window with an open one runs it again.
+        #[cfg(feature = "overlay-surfaces")]
+        for d in wl::popup_slots().into_iter().filter_map(crate::drawers::of_slot) {
+            d.update_if(|_: &mut Host, tx: &mut rune::Tx| {
+                tx.instant();
+                true
+            });
+        }
         false
     });
 }
@@ -564,6 +647,8 @@ pub(crate) fn report(slot: Slot) -> serde_json::Value {
 #[cfg(target_os = "linux")]
 mod wl {
     use std::cell::Cell;
+    #[cfg(feature = "overlay-surfaces")]
+    use std::collections::HashMap;
     use std::ffi::c_void;
     use std::ptr::NonNull;
     use std::rc::Rc;
@@ -579,6 +664,8 @@ mod wl {
     use rune_window::platform::wayland::WindowExtWayland;
 
     use super::Made;
+    #[cfg(feature = "overlay-surfaces")]
+    use kit_core::NodeId;
     use crate::host::{Host, Slot};
     use crate::shape::Held;
     use crate::{shell, windows};
@@ -751,12 +838,8 @@ mod wl {
         /// `surface`: live, as the renderer has just said.
         fn new(display: NonNull<c_void>, surface: NonNull<c_void>, at: impl FnOnce(WlSurface) -> At) -> Option<Marked> {
             let link = Link::get(display)?;
-            // SAFETY: the renderer's live `wl_surface` ([`Marked::open`]), used on the thread that
-            // draws it, while it is there: a window's until it is released, a shell surface's only here
-            // (what is told of it later is told of our own object, once [`Marked::is_there`] has said
-            // that it is there).
-            let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.as_ptr().cast()) }.ok()?;
-            let surface = WlSurface::from_id(&link.conn, id).ok()?;
+            // What is told of it later is told once [`Marked::is_there`] has said that it is there.
+            let surface = surface_of(&link, surface)?;
             let material = link.manager.get_material(&surface, &link.qh, ());
             // At once: nothing was declared opaque on this surface yet.
             let drawn = link.draws();
@@ -777,8 +860,7 @@ mod wl {
             if self.rects.as_ref() == Some(&rects) {
                 return false;
             }
-            let bytes: Vec<u8> = rects.iter().flatten().flat_map(|v| v.to_ne_bytes()).collect();
-            self.material.set_rects(bytes);
+            set_rects(&self.material, &rects);
             self.rects = Some(rects);
             true
         }
@@ -878,6 +960,102 @@ mod wl {
             self.material.destroy();
             self.flush();
         }
+    }
+
+    /// Our object for an open popup, and what was told of it.
+    #[cfg(feature = "overlay-surfaces")]
+    struct Popup {
+        link: Rc<Link>,
+        material: RougeMaterialV1,
+        rects: Vec<[i32; 5]>,
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    impl Popup {
+        fn tell(&mut self, rects: Vec<[i32; 5]>) {
+            if self.rects != rects {
+                set_rects(&self.material, &rects);
+                self.rects = rects;
+                let _ = self.link.conn.flush();
+            }
+        }
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    impl Drop for Popup {
+        fn drop(&mut self) {
+            self.material.destroy();
+            let _ = self.link.conn.flush();
+        }
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    thread_local! {
+        /// By their window's slot and their overlay's node; kept as the windows' are.
+        static POPUPS: Held<HashMap<(Slot, NodeId), Popup>> = Held::default();
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    pub(super) fn popups_blurred(slot: Slot) -> bool {
+        if GAVE_UP.get() {
+            return false;
+        }
+        let Some(display) = windows::native(slot).and_then(|w| w.wayland_display_ptr()) else { return false };
+        let link = Link::get(display);
+        // Without the protocol: not asked again.
+        GAVE_UP.set(link.is_none());
+        link.is_some_and(|l| l.draws())
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    pub(super) fn popup_opened(slot: Slot, id: NodeId, (display, surface): (*mut c_void, *mut c_void), rects: Vec<[i32; 5]>) {
+        // The last one of this node goes before the new object is made.
+        popups_gone(|at| at == (slot, id));
+        let (Some(display), Some(surface)) = (NonNull::new(display), NonNull::new(surface)) else { return };
+        let Some(link) = Link::get(display) else { return };
+        let Some(surface) = surface_of(&link, surface) else { return };
+        let material = link.manager.get_material(&surface, &link.qh, ());
+        let mut popup = Popup { link, material, rects: Vec::new() };
+        popup.tell(rects);
+        POPUPS.with(|all| all.borrow_mut().get_or_insert_default().insert((slot, id), popup));
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    pub(super) fn popup_laid(slot: Slot, id: NodeId, rects: Vec<[i32; 5]>) {
+        POPUPS.with(|all| {
+            // In the popup's own frame, so its surface is there.
+            if let Some(popup) = all.borrow_mut().as_mut().and_then(|all| all.get_mut(&(slot, id))) {
+                popup.tell(rects);
+            }
+        });
+    }
+
+    #[cfg(feature = "overlay-surfaces")]
+    pub(super) fn popups_gone(is_gone: impl Fn((Slot, NodeId)) -> bool) {
+        POPUPS.with(|all| {
+            if let Some(all) = all.borrow_mut().as_mut() {
+                all.retain(|at, _| !is_gone(*at));
+            }
+        });
+    }
+
+    /// The windows with an open popup we have an object for.
+    #[cfg(feature = "overlay-surfaces")]
+    pub(super) fn popup_slots() -> std::collections::BTreeSet<Slot> {
+        POPUPS.with(|all| all.borrow().as_ref().map(|all| all.keys().map(|(slot, _)| *slot).collect()).unwrap_or_default())
+    }
+
+    /// The renderer's live `wl_surface`, as ours to name in a request.
+    fn surface_of(link: &Link, surface: NonNull<c_void>) -> Option<WlSurface> {
+        // SAFETY: the renderer has just said that the surface is there, and it is used on the thread
+        // that draws it: a window's until it is released, a popup's or a shell surface's only here
+        // (what is told of it later is told of our own object).
+        let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.as_ptr().cast()) }.ok()?;
+        WlSurface::from_id(&link.conn, id).ok()
+    }
+
+    fn set_rects(material: &RougeMaterialV1, rects: &[[i32; 5]]) {
+        material.set_rects(rects.iter().flatten().flat_map(|v| v.to_ne_bytes()).collect());
     }
 
     impl Window {

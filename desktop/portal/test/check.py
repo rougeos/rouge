@@ -70,7 +70,7 @@ class Bus:
             self.service(name, command)
         if front_end:
             self.service(FRONT, f"XDG_DESKTOP_PORTAL_DIR={work}/portals exec {front_end}")
-            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={';'.join(interfaces)};\n")
+            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nUseIn=rouge\nInterfaces={';'.join(interfaces)};\n")
             (work / "portals/rouge-portals.conf").write_text("[preferred]\ndefault=none\n" + "".join(f"{interface}=rouge\n" for interface in interfaces))
         # The limits of a real session's bus: far above the daemon's own for a message's size. Unlike
         # one, it also carries an answer that nobody asked for.

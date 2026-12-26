@@ -5,7 +5,7 @@ status: done
 owner: t1305-check
 area: os
 created: 2026-12-24
-updated: 2026-12-24T21:32Z
+updated: 2026-12-25T05:28Z
 parent: T1276
 ---
 
@@ -77,6 +77,7 @@ Design: desktop/compositor/docs/proposals/lock-and-sign-in.md, sections 5 and 6.
 - 2026-12-24T21:32Z checked: With less than a check's memory free, the answer says so and no program is ended
 - 2026-12-24T21:32Z checked: Spec 26 section 18.4 says what is built; both outside harnesses have read it
 - 2026-12-24T21:32Z done
+- 2026-12-25T05:28Z Added for the desktop: an admitted connection is told {"answer":"ready"} (check and sign-in screen), committed on base/joint-1, not pushed.
 
 ## Result
 

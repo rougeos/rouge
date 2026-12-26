@@ -52,6 +52,12 @@ with its next piece of work, and reads the result when it is ready. The workflow
 A red result is fixed forward on the branch, or the change is taken back. The coordinator lands a
 branch when its run is green.
 
+Several branches that go to `main` as one build are put together on a branch of their own. That tree
+is compiled first, on a hosted runner (`remote start --hosted`, [remote.md](remote.md)), with
+clippy, the unit tests and the steps the branches touch, and only then gets its whole runs: branches
+that merge without a conflict can still not fit. (On 2026-12-26 one read a field where another had
+moved it, and both whole runs were spent on a tree that did not compile.)
+
 ## What the jobs run
 
 On `main`, twenty-five jobs per run: on each architecture the build, nine test jobs (unit,

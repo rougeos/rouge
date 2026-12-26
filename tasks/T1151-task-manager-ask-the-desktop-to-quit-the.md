@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-24T09:45Z
+updated: 2026-12-25T10:25Z
 blocked: T1148 asks how a Task Manager row should target multiple launches. T662 covers the common desktop behavior.
 parent: T506
 ---
@@ -29,3 +29,4 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-24T01:25Z assigned: kit-coordinator
 - 2026-12-24T09:45Z T1369 generated 64 and 36 MiB for two starts. One ended and a new 12 MiB start appeared before the next usage poll. Task Manager still had 100 MiB beside the new launch list until the following 76 MiB reading. A same-size replacement did not even cause a usage notification.
   - Capture the original start IDs with the choice. On a later press, recheck those exact launches, never substitute the new one or wait for a changed total. Scope in T1148 stays open.
+- 2026-12-25T10:25Z From the OS side, tried three times on the test PC with Chromium: an app is ended by stopping its unit or scope through the person's service manager, not with `flatpak kill`. After `flatpak kill` a helper process and its scope stay (about 25 MB, no window, not listed by `flatpak ps`), which would look like an app that still runs. An app can have more than one scope.

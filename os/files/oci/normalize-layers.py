@@ -19,13 +19,13 @@ those changes alone was tested and is not needed for the fix). Ownership,
 modes, mtimes, links and extended attributes (file capabilities included)
 are kept. The manifest, config and index are updated to the new digests.
 
---folder-dates ROOT PATH is not about that bug and outlives it: build-oci
-writes SOURCE_DATE_EPOCH on every entry, and with this option the folders at
-and under PATH get the date they have in ROOT (the font folders, whose date
-follows from their content: font-dates.py, task T1147).
+--dates ROOT LIST is not about that bug and outlives it: build-oci writes
+SOURCE_DATE_EPOCH on every entry, and with this option the folders and files
+named in LIST, as content-dates.py prints it for the tree at ROOT, get their
+dates (font folders and GStreamer plugins: tasks T1147, T1157).
 
 Usage: normalize-layers.py LAYOUT_DIR [--keep-checksum] [--keep-dot-names]
-                           [--folder-dates ROOT PATH]
+                           [--dates ROOT LIST]
 Layers must be uncompressed (build-oci with gzip: disabled).
 """
 import hashlib
@@ -55,10 +55,11 @@ def strip_dot(name):
     return name
 
 
-def folder_dates(root, path):
-    """{name in the layer: date} of the folders at and under root/path."""
-    return {os.path.relpath(d, root): int(os.stat(d).st_mtime)
-            for d, _, _ in os.walk(os.path.join(root, path.lstrip("/")))}
+def read_dates(root, listing):
+    """{name in the layer: date} of the "date path" lines in listing."""
+    with open(listing) as f:
+        return {os.path.relpath(path, root): int(date)
+                for date, path in (line.rstrip("\n").split(" ", 1) for line in f)}
 
 
 def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
@@ -77,7 +78,7 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot, dates):
                     k: v for k, v in member.pax_headers.items()
                     if not k.startswith(CUSTOM_PAX_PREFIX)
                 }
-            if member.isdir():
+            if member.isdir() or member.isreg():
                 member.mtime = dates.pop(strip_dot(member.name), member.mtime)
             if member.isreg():
                 tout.addfile(member, tin.extractfile(member))
@@ -97,9 +98,9 @@ def main():
     keep_checksum = "--keep-checksum" in sys.argv
     keep_dot = "--keep-dot-names" in sys.argv
     dates = {}
-    if "--folder-dates" in sys.argv:
-        at = sys.argv.index("--folder-dates")
-        dates = folder_dates(*sys.argv[at + 1:at + 3])
+    if "--dates" in sys.argv:
+        at = sys.argv.index("--dates")
+        dates = read_dates(*sys.argv[at + 1:at + 3])
     index_file = os.path.join(layout, "index.json")
     with open(index_file) as f:
         index = json.load(f)
@@ -111,7 +112,7 @@ def main():
             config = json.load(f)
         old_blobs.update([mdesc["digest"], manifest["config"]["digest"]])
         if dates and len(manifest["layers"]) != 1:
-            raise SystemExit("--folder-dates takes an image of one layer")
+            raise SystemExit("--dates takes an image of one layer")
         for i, ldesc in enumerate(manifest["layers"]):
             if ldesc["mediaType"] != "application/vnd.oci.image.layer.v1.tar":
                 raise SystemExit(f"unsupported layer media type {ldesc['mediaType']}")
@@ -131,7 +132,7 @@ def main():
         old_blobs.difference_update([cdigest, mdigest])
         print(f"manifest: {mdigest}")
     if dates:
-        raise SystemExit(f"folders with a date, and in no layer: {sorted(dates)}")
+        raise SystemExit(f"paths with a date, and in no layer: {sorted(dates)}")
     with open(index_file, "w") as f:
         json.dump(index, f)
     for digest in old_blobs:

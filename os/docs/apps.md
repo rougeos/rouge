@@ -76,9 +76,30 @@ An app that copies, exports or uploads tells the login service so, for as long a
 
 It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and is ended by force 5 s later (30 s at the very most, for a unit that states a longer limit of its own), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
 
+## Ending an app from outside
+
+A program of the system that ends an app (a task manager, the dialog for a full memory) stops the app's units in the person's service manager: `app-<id>….service` for an app of ours, every `app-flatpak-<id>-*.scope` for a Flatpak. An app can have more than one scope.
+
+Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
+
 ## Where its windows were
 
 Our compositor offers every app, sandboxed or not, `xdg_session_manager_v1` version 1 (`xdg-session-management`; T426, step 1). An app that names its windows through it gets each one back at the size, place and mode it had. It learns nothing of another app's. What is kept is ids, names and numbers, never a title or a path, in the compositor's own folder in the person's state folder (`~/config/xdg/state/rouge-compositor/windows.json`, part `G19`). The protocol, the limits and the file are in [the compositor's README](../../desktop/compositor/README.md). Our framework does not name its windows yet (T426, step 2).
+
+## What the compositor offers an app in a sandbox
+
+Flatpak gives each start a socket of its own through the compositor's security context (`wp_security_context_manager_v1`), so the compositor knows which app is asking and offers it only its part of what it has (the desktop's [design](../../desktop/compositor/docs/proposals/security-context.md); the table is `desktop/compositor/src/globals.rs`). The portal's sub-sandboxes get the same. A compositor without the protocol would get the ordinary socket from Flatpak, and nothing would say so.
+
+The list is [`os/tests/offered-globals`](../tests/offered-globals): each Wayland global, who is offered it (every program, every program but a sandboxed app, or the shell's own pieces), who ruled that ([D240](../../decisions/D240-what-every-app-may-do-on-the-desktop.md) for most of an app's), and the highest version looked at. Some names say "not ruled" or "open": they are offered as the table has them, and nobody has decided it.
+
+Two checks hold it:
+
+- `os/tools/offered-globals-check`, in the first minute of every run, with no image: names and who is offered each, against the table at the commit `os/elements/rouge/compositor.bst` pins. So a move of the pin that brings a new global changes the list in the same commit. It does not see versions.
+- Integrity G21 (`os/tests/offered-guest.py`), in the running image: what a program, a Flatpak app and a portal's sub-sandbox each find, by name both ways and by version, and that the compositor knows the two sandboxed ones by the app's id.
+
+A new global, or a new version of one, is not added to the list to make a check pass: a new version can bring new requests. It is looked at, and who may have it is ruled first.
+
+The socket `inherit-wayland-socket`, which hands an app a connection its starter already had, is never given: no ceiling may list it (`os/tools/flatpak-ceiling-lint`), and G21 sees that an override and `flatpak run --socket=` do not give it.
 
 ## The folders of an app
 
@@ -170,4 +191,4 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 
 ## Moving the pin
 
-Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch kit/node-host.bst` after moving the refs prints the new digest of the native module's vendored crates if the workspace's lock changed ([cargo-source.md](cargo-source.md)). A fetch that finds the vendored crates already in the cache does not compute the digest again, so a stale one can pass: `os/tools/bst source track` of the four elements with Cargo sources (`kit/node-host.bst`, `kit/system.bst`, `rouge/compositor.bst`, `services/portal/portal.bst`) vendors again and writes the digest, and moves their `git_repo` refs to the remote's head, which are then set back to the pin. A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the seven elements (point 1 above), the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.

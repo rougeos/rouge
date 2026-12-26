@@ -429,6 +429,12 @@ impl Record {
         self.0.set(|s| s.guard = Some(guard));
     }
 
+    /// Whether something given is not on the disk yet, for the check.
+    pub fn is_writing(&self) -> bool {
+        let slot = self.0.slot();
+        slot.next.is_some() || slot.is_writing
+    }
+
     /// Whether the last write failed: what was given is to be given again.
     pub fn has_failed(&self) -> bool {
         self.0.slot().has_failed
