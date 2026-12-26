@@ -531,8 +531,8 @@ class Portal:
         self.p.stdin.write(json.dumps(line) + "\n")
         self.p.stdin.flush()
 
-    def choose(self, n, title, handle):
-        self.tell({"n": n, "member": "Choose", "args": f"('{n}', 'open', {{'title': <'{title}'>, 'parent': <'{handle}'>, 'modal': <true>}})"})
+    def choose(self, n, title, handle, more=""):
+        self.tell({"n": n, "member": "Choose", "args": f"('{n}', 'open', {{'title': <'{title}'>, 'parent': <'{handle}'>, 'modal': <true>{more}}})"})
 
     def answer(self, n, timeout=5):
         return wait_for(lambda: next((a for a in self.answers if a.get("n") == n), None), timeout, 0.05)
@@ -570,7 +570,10 @@ def as_an_app_writes_it(files, session, asker, portal):
         tree = json.dumps(a.tree())
         return "fd-look" in tree and (name is None or tree.count(name) > 1)
 
-    with dialog(files, session, bundle=EXAMPLE, args=("--windowless",), KIT_NEW_INSTANCE=None) as a:
+    account = os.path.join(files, "account")
+    for name in ("Drafts", "Photos"):
+        os.makedirs(os.path.join(account, "user", name))
+    with dialog(files, session, bundle=EXAMPLE, args=("--windowless",), KIT_NEW_INSTANCE=None, HOME=account) as a:
         portal.tell({"n": 200, "member": "Alive", "args": "()"})
         portal.answer(200, 20)
         portal.choose(1, "Attach a picture", one["handle"])
@@ -609,7 +612,66 @@ def as_an_app_writes_it(files, session, asker, portal):
         closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(2)
         check("window-parent.example.again", free["focused"] and again[0] and has_keyboard and closed[0] and bool(said_so),
               {"the_window_that_asked_has_the_keyboard": free["focused"], "again": again[1], "has_the_keyboard": has_keyboard, "after_return": closed[1], "answered": said_so})
+        a_folder(a, session, portal, one, saved, os.path.join(account, "user"))
     asker.close_window(one)
+
+
+def a_folder(a, session, portal, one, saved, home):
+    """The same example picks a folder, and the person chooses between saving and reading only (T1718)."""
+    def asked(n, access):
+        """Whether the dialog opened with the keyboard and its folders. Two keys within a second are typing to the
+        compositor, and a dialog that opens then does not take the keyboard."""
+        time.sleep(1.1)
+        portal.choose(n, "Choose a folder", one["handle"], f", 'picks': <'folders'>, 'folder': <b'{home}'>" + (f", 'access': <'{access}'>" if access else ""))
+        opened = becomes(session, "one", (True, True, True))
+        listed = wait_for(lambda: "Photos" in json.dumps(a.tree()), 5)
+        a.inspect.idle()
+        return opened[0] and bool(listed) and bool(next(iter(dialogs(session)), {}).get("focused"))
+
+    def answered(n):
+        """The outcome, the items' names and what the app may do."""
+        said_so = portal.answer(n) or {}
+        outcome, table = (said_so.get("body") or [said_so.get("error"), []])
+        table = dict(table)
+        return outcome, [bytes(item[1]).decode() for item in table.get("items", [])], table.get("access")
+
+    down, results = lambda: ask(session.ctl, {"cmd": "test_key", "code": DOWN}), {}
+    # The folder that is shown is Home: the dialog says so, stays, and goes on to one that can be given.
+    results["opened"] = asked(3, "save")
+    press(a, "fd-open")
+    results["home_refused"] = bool(wait_for(lambda: "fd-refusal" in json.dumps(a.tree()), 5)) and not portal.answer(3, 0.1)
+
+    def pictures(name):
+        for dark in (False, True):
+            a.inspect.call("appearance", dark=dark)
+            a.inspect.idle()
+            a.inspect.snapshot(os.path.join(saved, f"{name}-{'dark' if dark else 'light'}.png"))
+        a.inspect.call("appearance", dark=None)
+
+    pictures("folder-dialog-refused")
+    press(a, "fd-read")
+    down()
+    results["refusal_goes"] = bool(wait_for(lambda: "fd-refusal" not in json.dumps(a.tree()), 5))
+    a.inspect.idle()
+    pictures("folder-dialog")
+    press(a, "fd-open")
+    results["read_only"] = answered(3)
+    becomes(session, "one", (False, False, False))
+    results["opened_again"] = asked(4, "save")
+    down()
+    a.inspect.idle()
+    press(a, "fd-open")
+    results["left_as_it_was"] = answered(4)
+    becomes(session, "one", (False, False, False))
+    results["opened_without"] = asked(5, None) and "fd-read" not in json.dumps(a.tree())
+    down()
+    a.inspect.idle()
+    press(a, "fd-open")
+    results["no_choice"] = answered(5)
+    becomes(session, "one", (False, False, False))
+    check("window-parent.example.folder", results == {
+        "opened": True, "home_refused": True, "refusal_goes": True, "read_only": ("chosen", ["Drafts"], "read"), "opened_again": True, "left_as_it_was": ("chosen", ["Drafts"], "save"),
+        "opened_without": True, "no_choice": ("chosen", ["Drafts"], None)}, {**results, "stderr": said(a)[-5:]})
 
 
 def main():
