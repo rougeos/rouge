@@ -587,7 +587,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let of = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
         state.restore.speed = of("ROUGE_COMPOSITOR_TEST_RESTORE_SPEED");
         let ms = |name| std::time::Duration::from_millis(of(name).unwrap_or(0).into());
-        slow = record::Slow { read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"), write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS") };
+        slow = record::Slow {
+            read: ms("ROUGE_COMPOSITOR_TEST_RECORD_MS"),
+            guard: ms("ROUGE_COMPOSITOR_TEST_GUARD_MS"),
+            write: ms("ROUGE_COMPOSITOR_TEST_RECORD_WRITE_MS"),
+        };
         state.restore.test_shift = of("ROUGE_COMPOSITOR_TEST_SHIFT").is_some();
         state.restore.test_behind = of("ROUGE_COMPOSITOR_TEST_BEHIND").is_some();
         // The time between two signs of life (away.rs).
@@ -601,7 +605,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.handle.insert_source(told, |_, _, state| state.record_told()).map_err(|e| format!("the record's ping: {e}"))?;
     let date = restore::date();
     let record = folder.and_then(|dir| record::start(dir, date, slow, move || tells.ping()));
-    state.sessions.start(screen);
+    state.sessions.start(screen, record.is_some());
     state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();

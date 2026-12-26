@@ -9,6 +9,11 @@
 //!   sandbox gave no id nothing is kept.
 //! - **A session's id** is one that nobody can guess (foreign.rs, `new_handle`),
 //!   and is in no log.
+//! - **Before the record is read** nobody can say whether an id is known. An app that
+//!   names one then keeps it, and is answered once that is known, or after `LATE`
+//!   (restore.rs) as if it was not; a window that it restores has its first configure
+//!   with that. What it does meanwhile counts, but for what it has forgotten: that may
+//!   be in the record still.
 //! - **One window by a name.** A name that an open window has is refused
 //!   (`name_in_use`), and so is adding one that is known: an app restores by
 //!   name, and adds what is new. A window can be restored until its first
@@ -59,9 +64,10 @@ use smithay::{
 use crate::{
     awake,
     entries::Name,
-    foreign::new_handle,
+    foreign::{is_handle, new_handle},
     mode::{Ask, Mode, mode_of},
     places::{self, Known, Owner, Place, Places, Screen},
+    restore::LATE,
     state::{ClientState, Comp, WinData},
 };
 
@@ -97,6 +103,23 @@ struct Live {
     client: ClientId,
     object: XdgSessionV1,
     windows: HashMap<String, ToplevelSurface>,
+    waits: Option<Waits>,
+}
+
+/// An app that was not told yet whether its session is known.
+#[derive(Default)]
+struct Waits {
+    is_known: bool,
+}
+
+/// Whether the places of the last sessions are here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Awaited,
+    /// They are awaited no more, and may come yet.
+    Late,
+    /// They are, or there are none.
+    Over,
 }
 
 pub struct Sessions {
@@ -109,6 +132,10 @@ pub struct Sessions {
     is_changed: bool,
     /// A write is due: its timer runs.
     is_due: bool,
+    reading: Reading,
+    are_waiting: bool,
+    /// Windows whose first configure waits for the places.
+    held: Vec<ToplevelSurface>,
     _manager: GlobalId,
 }
 
@@ -146,6 +173,8 @@ struct Named {
     name: String,
     /// It has opened, and its place was not kept since.
     is_new: bool,
+    /// The name that it is to be restored by, until that is known.
+    asked: Option<String>,
     object: XdgToplevelSessionV1,
 }
 
@@ -194,16 +223,29 @@ impl Sessions {
             every: EVERY,
             is_changed: false,
             is_due: false,
+            reading: Reading::Over,
+            are_waiting: false,
+            held: Vec::new(),
             _manager: dh.create_global::<Comp, XdgSessionManagerV1, _>(1, Manager),
         }
     }
 
-    pub fn start(&mut self, screen: Screen) {
+    /// `has_record`: places will be read (`places_read`).
+    pub fn start(&mut self, screen: Screen, has_record: bool) {
         self.screen = screen;
+        if has_record {
+            self.reading = Reading::Awaited;
+        }
     }
 
     /// The places that the record had. Those of now are newer.
     pub fn places_read(&mut self, places: Places) {
+        self.reading = Reading::Over;
+        for (id, l) in &mut self.live {
+            if let Some(waits) = &mut l.waits {
+                waits.is_known = places.knows(&l.app, id);
+            }
+        }
         let now = std::mem::replace(&mut self.places, places);
         for k in now.all() {
             self.places.put(k.clone(), true, |_| false);
@@ -241,6 +283,7 @@ impl Sessions {
             "sessions": self.live.len(),
             "windows": self.live.values().map(|l| l.windows.len()).sum::<usize>(),
             "due": self.is_due || self.is_changed,
+            "held": self.held.len(),
         })
     }
 }
@@ -296,8 +339,71 @@ impl Comp {
         self.places_kept(open.iter(), is_last);
     }
 
+    /// Whether the window's first configure waits for its session's answer.
+    pub fn session_holds(&mut self, w: &Window) -> bool {
+        let session = with(w, |s| s.named.as_ref().filter(|n| n.asked.is_some()).map(|n| n.session.clone())).flatten();
+        let waits = session.is_some_and(|id| self.sessions.live.get(&id).is_some_and(|l| l.waits.is_some()));
+        if waits && let Some(tl) = w.toplevel().filter(|t| !self.sessions.held.contains(t)) {
+            self.sessions.held.push(tl.clone());
+        }
+        waits
+    }
+
+    /// An app waits for its answer: for `LATE` at the most, from the first one that does.
+    fn answers_wait(&mut self) {
+        if std::mem::replace(&mut self.sessions.are_waiting, true) {
+            return;
+        }
+        let late = |state: &mut Comp| {
+            if state.sessions.reading == Reading::Awaited {
+                tracing::warn!("where the windows were is not read yet: an app that asks is told that it is not known");
+                state.sessions.reading = Reading::Late;
+            }
+        };
+        let timer = self.handle.insert_source(Timer::from_duration(LATE / self.restore.speed.unwrap_or(1)), move |_, _, state| {
+            late(state);
+            TimeoutAction::Drop
+        });
+        if let Err(e) = timer {
+            tracing::warn!("windows' places: no timer for the apps that wait: {e}");
+            late(self);
+        }
+    }
+
+    /// Whoever waited for its session is answered, and the windows that waited for that
+    /// get their first configure.
+    fn sessions_answered(&mut self) {
+        let is_over = self.sessions.reading != Reading::Awaited && std::mem::take(&mut self.sessions.are_waiting);
+        let waited: Vec<String> = if is_over { self.sessions.live.iter().filter(|(_, l)| l.waits.is_some()).map(|(id, _)| id.clone()).collect() } else { Vec::new() };
+        for id in waited {
+            let Some(l) = self.sessions.live.get_mut(&id) else { continue };
+            if l.waits.take().is_some_and(|w| w.is_known) {
+                l.object.restored();
+            } else {
+                l.object.created(id.clone());
+            }
+            let (app, its) = (l.app.clone(), l.windows.clone());
+            for (name, tl) in &its {
+                let Some(w) = self.window_for_surface(tl.wl_surface()) else { continue };
+                let Some((asked, object)) = with(&w, |s| s.named.as_mut().and_then(|n| Some((n.asked.take()?, n.object.clone())))).flatten() else { continue };
+                let places = &mut self.sessions.places;
+                // (It may have another name by now.)
+                if places.get(&app, &id, name).is_none() {
+                    places.rename(&app, &id, &asked, name);
+                }
+                let place = places.get(&app, &id, name).cloned();
+                with(&w, |s| s.returning = place.map(|place| (place, Some(object))));
+            }
+        }
+        // (Also those whose session has gone. One that is to wait on is held again.)
+        for tl in std::mem::take(&mut self.sessions.held).iter().filter(|t| t.alive()) {
+            crate::state::ensure_initial_configure(self, tl.wl_surface());
+        }
+    }
+
     /// After each turn of the loop: a write is due once something changed.
     pub fn sessions_follow(&mut self) {
+        self.sessions_answered();
         // (Both are asked, always.)
         let is_changed = self.space.take_changed() | std::mem::take(&mut self.sessions.is_changed);
         let s = &mut self.sessions;
@@ -413,14 +519,19 @@ impl Comp {
         // when it asks for one that is known, which nobody could use then.
         let others = |a: &Owner| self.sessions.live.iter().filter(|(id, l)| l.app == *a && Some(*id) != asked.as_ref()).count();
         let app = owner_of(client).filter(|a| others(a) < places::SESSIONS);
-        let known = asked.filter(|id| app.as_ref().is_some_and(|a| self.sessions.knows(a, id)));
+        // (Before the places are read it stays the id that it names, unless another app has
+        // that in use.)
+        let Sessions { live, reading, .. } = &self.sessions;
+        let is_unread = |id: &String| *reading != Reading::Over && is_handle(id) && !live.contains_key(id);
+        let known = asked.filter(|id| app.as_ref().is_some_and(|a| self.sessions.knows(a, id) || is_unread(id)));
         if let Some(id) = &known
             && self.sessions.live.get(id).is_some_and(|l| l.client == client.id())
         {
             init.init(new, Session(None));
             return Err("the session is in use on this connection");
         }
-        let is_known = known.is_some();
+        let is_known = known.as_ref().zip(app.as_ref()).is_some_and(|(id, a)| self.sessions.knows(a, id));
+        let waits = *reading == Reading::Awaited && known.as_ref().is_some_and(|id| live.get(id).is_none_or(|l| l.waits.is_some()));
         let Some(id) = known.or_else(new_handle) else {
             init.init(new, Session(None));
             return Ok(());
@@ -430,13 +541,16 @@ impl Comp {
         if let Some(old) = replaced {
             old.replaced();
         }
-        if is_known {
+        if waits {
+            self.answers_wait();
+        } else if is_known {
             object.restored();
         } else {
             object.created(id.clone());
         }
         if let Some(app) = app {
-            self.sessions.live.insert(id, Live { app, client: client.id(), object, windows: HashMap::new() });
+            let waits = waits.then(Waits::default);
+            self.sessions.live.insert(id, Live { app, client: client.id(), object, windows: HashMap::new(), waits });
         }
         Ok(())
     }
@@ -457,6 +571,7 @@ impl Comp {
             return Err((ses::Error::AlreadyMapped, "the toplevel has been committed already"));
         }
         let (app, session) = (live.app.clone(), id.cloned().unwrap_or_default());
+        let asked = (restores && live.waits.is_some()).then(|| name.clone());
         let known = self.sessions.places.get(&app, &session, &name).cloned();
         if live.windows.contains_key(&name) || (!restores && known.is_some()) {
             return Err((ses::Error::NameInUse, "the session has a toplevel of that name"));
@@ -470,7 +585,7 @@ impl Comp {
         self.name_had_no_more(&session, Some(&name));
         with(&w, |s| {
             s.returning = known.map(|place| (place, Some(object.clone())));
-            s.named = Some(Named { session, name, is_new: true, object });
+            s.named = Some(Named { session, name, is_new: true, asked, object });
         });
         self.sessions.is_changed = true;
         Ok(())
