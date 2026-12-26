@@ -27,6 +27,12 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-26
+
+- **Note.** On Linux, an app whose window is in front now asks for a fast core for its drawing and
+  JavaScript threads, and gives it back when it is not ([threads.md](threads.md), "A fast core";
+  T1586). Nothing to change in an app.
+
 ## 2026-12-25
 
 - **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
