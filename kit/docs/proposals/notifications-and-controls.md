@@ -127,11 +127,13 @@ app shows nothing. The desktop's own notices do not come by the bus at all (sect
 **The person's yes** (D190, group 11):
 
 - It is asked in the first-launch dialog, and once more alone if it was refused there. Before it, no notice at all.
-- It is kept in the app's grant file, which only root writes. Flatpak reads it when the app starts (R). The receiver
-  reads the same rules at each notice, so a yes taken back in Settings counts at once.
-- **The dialog and the service behind it are not built, and I found no task of their own.** The design is Q141, the
-  nearest task T277. Until then the TEST image gives the portal to every app (R). So steps 3 to 5 are for the TEST and
-  dev images, and a product image waits for the dialog.
+- It is each person's own, and a small service of the base keeps it (T1733, designed on 2026-12-26). The receiver asks
+  that service at each notice, so a yes taken back in Settings counts at once. No answer from it means no notice.
+- **The question about notifications alone is a notice of ours with two buttons, not a dialog:** the app asks while the
+  person does something else, so it never takes the keyboard (T1734). While it stands, the app's newest few notices
+  are held and the older ones go. A no is the last word until Settings changes it.
+- That question comes with step 3, so step 3 needs the service and not the whole first-launch dialog. Until both are
+  there the TEST image gives the portal to every app (R).
 
 ## 5. What an app hears back
 
@@ -241,9 +243,8 @@ kind of notice: no row, message or app can set it. There is one notice of a kind
 
 1. A user unit for the receiver, a second bus name, its private socket and its `.portal` file. `rouge-portals.conf`
    takes only the desktop's and the secrets' backends today (R), so it needs the new one's name.
-2. The first-launch dialog's service, which writes the grant files (D143, Q141), and a way for Settings to take a yes
-   back. Whether a yes is each person's or the whole machine's is still open there (R).
-3. That the receiver may read the grant files and the image's list, by the same rules as Flatpak.
+2. The service that keeps each person's answers (T1733): the receiver reads it, the question and Settings write it.
+3. That an app's answers go when the app does, and that an app installed again starts without any.
 4. A reading of "an update failed" for the desktop.
 5. For step 5: `org.freedesktop.Notifications` in the permission list, behind the same yes.
 6. For later tiles: the power modes' own service (T1620), the network (Q400), a location for Night Light.
