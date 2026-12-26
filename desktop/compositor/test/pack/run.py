@@ -170,12 +170,13 @@ class Desktop:
             raise
 
     def blurred(self, count):
-        """`count` translucent blurred strips over the first window, four to a row, none within a
-        blur's reach (90 points) of another."""
+        """`count` translucent blurred strips over the first window, four to a row. None reads
+        another: a blur reads 180 pixels past its strip, out to a grid of 64, and they are 260
+        apart."""
         window = asked(self.ctl, cmd="windows")["windows"][0]
         points = (hc.SIZE[0] // 2, hc.SIZE[1] // 2)
         width, height = points[0] * 25 // 32, points[1] * 7 // 8
-        w, h, gap = (width - 300) // 4, (height - 100) // 2, 100
+        w, h, gap = (width - 400) // 4, (height - 140) // 2, 130
         for i in range(count):
             left, top = window["x"] + i % 4 * (w + gap), window["y"] + i // 4 * (h + gap)
             # The margin is counted from under the bar (28 points).
@@ -378,6 +379,9 @@ def sharing(scene, kind, seconds, clocks):
         card = run["card"]
         card = "  ".join(f"{card[k]:6.2f}" for k in ("median", "p95", "p99", "max")) if card else f"not told ({times['why']})"
         passes = run["passes"]
+        # Else the turns do not compare what they say they do. (One blur has no one to share with.)
+        if run["shared"] != (0 if alone or count == 1 else count):
+            say(f"  THE BLURS ARE NOT AS MEANT IN THE RUN BELOW: {run['shared']} in shared steps of {count}")
         say(f"  run {n}, {'each on its own' if alone else 'steps shared   '} (blurs in shared steps: {run['shared']}), {len(passes)} passes")
         say(f"    the pass, the compositor's own  {four(p['ms'] for p in passes)}   CPU ms a pass {run['cpu_ms'] / len(passes):.2f}")
         say(f"    to the card's fence             {four(p['whole'] for p in passes)}")
