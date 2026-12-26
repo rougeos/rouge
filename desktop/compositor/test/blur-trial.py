@@ -195,7 +195,7 @@ def slow_table(title, rows, most):
 
 # The windows of `--sizes`, by the sizes of what their blurs read: (name, widths). A width is in
 # units of 64 pixels of what a blur reads; `one` has half the pixels of each other scene.
-SCENES = (("one", (20,)), ("two same", (20, 20)), ("same, thrown away", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
+SCENES = (("one", (20,)), ("two same", (20, 20)), ("two different", (16, 24)), ("three different", (10, 13, 17)))
 # A unit of height, the same in every scene.
 HEIGHT_UNITS = 14
 
@@ -271,12 +271,12 @@ class Sizes(Trial):
             one.wait()
         hc.wait_for(lambda: not self.windows(), 10) or sys.exit("a window of the trial stayed")
 
-    def read(self, widths, seconds, drop):
+    def read(self, widths, seconds):
         """The steps' readings of one scene, one query round the pass, and the frames, blurs and
         pictures made while the steps were read."""
         close, want = self.scene(widths)
         try:
-            self.ask(cmd="set_material", on=True, reblur=True, drop_sets=drop)
+            self.ask(cmd="set_material", on=True, reblur=True)
             time.sleep(1.0)
             stats = self.ask(cmd="material")["stats"]
             if sorted(stats["regions"]) != want or stats["admitted"] != len(widths):
@@ -291,12 +291,12 @@ class Sizes(Trial):
             return {"times": times, "one": one, "frames": f1 - f0, "regions": want, **counts}
         finally:
             self.ask(cmd="card_times", mode="off")
-            self.ask(cmd="set_material", on=True, reblur=False, drop_sets=False)
+            self.ask(cmd="set_material", on=True, reblur=False)
             close()
 
     def sizes(self, seconds):
         for way, scenes in (("forwards", SCENES), ("backwards", SCENES[::-1])):
-            rows = [(name, self.read(widths, seconds, name.endswith("thrown away"))) for name, widths in scenes]
+            rows = [(name, self.read(widths, seconds)) for name, widths in scenes]
             sizes_table(way, rows)
 
 

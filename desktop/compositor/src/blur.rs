@@ -118,10 +118,6 @@ use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, REST, Stirre
 
 type Rect = Rectangle<i32, Physical>;
 
-/// A test word for one reading (T1587), not for main: every blur's working pictures thrown away
-/// before it, so that two blurs of one size pay what two of two sizes do.
-pub static DROP_SETS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// The blur's size, in points: a Gaussian's standard deviation, as the
 /// renderer reads `backdrop-material`'s 30 (D226).
 pub const SIGMA_PT: f64 = 30.0;
@@ -2397,9 +2393,6 @@ fn blur_gles(
     let (n, o) = levels(sigma_px(scale));
     let size = region.size;
     let buffer = |s: Size<i32, Physical>| -> Size<i32, BufferCoords> { (s.w, s.h).into() };
-    if DROP_SETS.load(std::sync::atomic::Ordering::Relaxed) {
-        *chain = None;
-    }
     let is_chain_new = chain.as_ref().is_none_or(|(s, v)| *s != size || v.len() != n as usize + 1);
     if is_chain_new {
         *chain = None;
@@ -2551,9 +2544,6 @@ fn blur_pixman(
     }
     let (region, at) = (job.region, job.at);
     let size = region.size;
-    if DROP_SETS.load(std::sync::atomic::Ordering::Relaxed) {
-        *scratch = None;
-    }
     if scratch.as_ref().is_none_or(|(s, _)| *s != size) {
         *scratch = None;
         let img = Offscreen::<smithay::reexports::pixman::Image<'static, 'static>>::create_buffer(r, Fourcc::Abgr8888, (size.w, size.h).into())
