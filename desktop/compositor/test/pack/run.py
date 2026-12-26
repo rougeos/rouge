@@ -19,7 +19,7 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PACK = os.path.dirname(os.path.dirname(HERE))
+PACK = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 _spec = importlib.util.spec_from_file_location("headless_check", os.path.join(HERE, "..", "headless-check.py"))
 hc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hc)
