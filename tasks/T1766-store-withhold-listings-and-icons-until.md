@@ -5,7 +5,7 @@ status: in-progress
 owner: Store integration agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:55Z
+updated: 2026-12-26T20:11Z
 blocked: Ready for integration once OS T1765 and the T1760 Store changes land. Check the version on main and both Linux architectures before landing. Verify the installed service separately.
 parent: T1727
 ---
@@ -40,3 +40,5 @@ Use that answer before reading a folder or publishing a saved result. Preserve a
 - 2026-12-26T19:46Z blocked: Ready for integration once OS T1765 and the T1760 Store changes land. Check the version on main and both Linux architectures before landing. Verify the installed service separately.
 - 2026-12-26T19:55Z Include the T1767 shared refresh when integrating both readers. Check a failed refresh, a change of address and a fresh login with an older catalog on the installed service. Its daily update check does not fetch a catalog.
   - In the separate T1767 experiment, a verified source stayed visible during a local confirmation only when an unchanged refresh of a hidden source and matching Watch and List marks allowed it.
+- 2026-12-26T20:11Z Carry the source mark with catalog selections on the open page and on return visits (T1768). The two windows have to share refresh state. Either window can read a replacement before Watch reports it. Suppress unverified labels on older offers and recheck both paths with the installed service.
+  - T1773 asks OS what Install guarantees for a change after the last observation.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-26T20:09Z
+updated: 2026-12-26T20:11Z
 blocked: Waiting for the owner to review the fixed Onboarding panel and sign-in handoff in iteration 3.
 waiting: the owner
 parent: T118
@@ -127,3 +127,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - Ask for the computer name on the installed system until OS defines how to carry free text. A network remains optional there.
 - 2026-12-26T20:09Z T1769 compared 32 restarts using generated choices. The next question follows the confirmed answers. A missing list calls for another read. Keep the full locale and keyboard variant when returning to a step.
   - OS T1757 needs a way to recover an explicit offline choice, reviewed accessibility changes and pending edits before account creation. The preview and its review stay as they are.
+- 2026-12-26T20:11Z OS proposed a private progress folder cleared at account creation and validated suggestions available before the first picture (T1757). Sent the three checkbox labels to Kit and OS. A generated example with page, explicit offline choice, reviewed accessibility settings and original plus unfinished keyboard pair took 237 bytes.
+  - The draft fits. How setup observes a later change to an already confirmed value is still open. The network page also depends on Q400.
