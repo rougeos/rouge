@@ -124,8 +124,9 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
 - **Keys while a menu is opening** (T1606). Until its popup has had the keyboard, the window takes
   the keys and hands those the menu claims to it, in order. It swallows the rest, the window's
   main-modifier shortcuts included, as with the menu open, when the popup has the keyboard (that
-  second half is read from the code, not checked). A popover with a field claims no keys: what is
-  typed while it opens is lost, and none of it is typed under it.
+  second half is read from the code, not checked). The window takes
+  none for a popover, which claims no keys: what is typed while it opens goes to what has the
+  window's focus, as before T1606, usually the button that opened it.
 - **Escape.** Handled by the content as today (`modal` sends `dismiss`); the popup host's own
   Escape is turned off, so an overlay still never closes itself.
 - **A press outside.** On another app's window, the compositor ends the grab (`popup_done`); the

@@ -867,8 +867,8 @@ fn catcher(id: NodeId) -> El {
 /// The menu a key at the window is for: on its way to a popup of this window, which has not had
 /// the keyboard yet, so the display server still gives the window what is typed for it (T1606).
 /// A key that was held for the app's answer (`is_late`) was typed before that, and is the menu's
-/// though its popup has the keyboard by now. With the menu's keys (`keys`); a popover with a field
-/// has none of its own: what is typed for it then is lost, and none of it reaches what is under.
+/// though its popup has the keyboard by now. With the menu's keys (`keys`). A popover with a field
+/// claims none, so nothing is taken for it: what is typed then goes to the window's focus.
 fn opening(h: &Host, is_late: bool) -> Option<(NodeId, Vec<String>)> {
     let popups = of(h.slot);
     let s = popups.state.try_borrow().ok()?;
