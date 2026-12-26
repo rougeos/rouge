@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable, Row } from "@rouge-kit/components";
-import { BarFillet, BAR_FILLET } from "./barFillet.tsx";
+import { BarFillet, BAR_FILLET, type NotchTitlePace } from "./barFillet.tsx";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
 import { nowPlayingFades, nowPlayingGrown } from "./nowPlayingGrowth.tsx";
@@ -86,6 +86,8 @@ interface NowPlayingNotchProps {
   readonly rate: number;
   /** How the panel grows out of the notch: its time and its curve. */
   readonly grow: NowPlayingGrow;
+  /** How fast the black grows around a new song's title (T614's round); 0.15 s when absent. */
+  readonly titlePace?: NotchTitlePace;
   /** A picture: the title shown under the notch, a moment of the change, a moment of the panel. */
   readonly still?: {
     readonly isShowingTitle: boolean;
@@ -128,7 +130,16 @@ const Center = tiwi(Row)`
 // The pill and the inside curves that join it to the bar, which travel with its sides.
 const Shape = tiwi(Row)`
   items-start
-  transition
+
+  ${{
+    // T614's round: the three speeds to choose from. The one chosen stays, and this goes.
+    pace: {
+      quick: `transition`,
+      standard: `motion-resize`,
+      slow: `spring-smooth`,
+    },
+    $defaultVariants: { pace: "quick" },
+  }}
 `;
 
 const Corner = tiwi.view`
@@ -144,7 +155,16 @@ const Pill = tiwi.view`
   bg-black
   rounded-b-[16px]
   corner-continuous
-  transition
+
+  ${{
+    // T614's round: the three speeds to choose from. The one chosen stays, and this goes.
+    pace: {
+      quick: `transition`,
+      standard: `motion-resize`,
+      slow: `spring-smooth`,
+    },
+    $defaultVariants: { pace: "quick" },
+  }}
 `;
 
 const Content = tiwi(Row)`
@@ -184,7 +204,7 @@ const Place = tiwi.view`
 //
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
-  const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, grow, still, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, grow, titlePace, still, center, testID, onPrevious, onPlayPause, onNext } = props;
   const isBlocked = center?.isPanelBlocked ?? false;
   const { isHovered, isGrown, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
@@ -262,11 +282,11 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
         />
       ) : null}
       <Center role="none" style={{ abs: [mid - BOX_W / 2, 0], w: BOX_W }}>
-        <Shape role="none">
+        <Shape role="none" $pace={titlePace}>
           <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} />
+            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} pace={titlePace} />
           </Corner>
-          <Pill role="none" style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
+          <Pill role="none" $pace={titlePace} testID={`${testID}-title`} style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
             {isShowingTitle ? (
               <Content role="none" style={{ h: DROP, off: [0, BAR] }}>
                 <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
@@ -276,7 +296,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
             ) : null}
           </Pill>
           <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} />
+            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} pace={titlePace} />
           </Corner>
         </Shape>
       </Center>

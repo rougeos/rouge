@@ -14,6 +14,13 @@ import { tiwi } from "@rouge-kit/style";
 export const BAR_FILLET = 10;
 
 //
+// Types.
+//
+
+/** How fast the title's shape grows, for T614's round: 0.15 s as today, 0.3 s, or 0.5 s. */
+export type NotchTitlePace = "quick" | "standard" | "slow";
+
+//
 // Props.
 //
 
@@ -25,6 +32,8 @@ interface BarFilletProps {
   readonly y: number;
   /** Shown while the shape hangs below the bar; it fades out as the shape goes back into it. */
   readonly isShown: boolean;
+  /** How fast it fades, with its shape (T614's round); 0.15 s when absent. */
+  readonly pace?: NotchTitlePace;
 }
 
 //
@@ -35,7 +44,16 @@ interface BarFilletProps {
 const Box = tiwi.view`
   absolute
   overflow-hidden
-  transition
+
+  ${{
+    // T614's round: the three speeds to choose from. The one chosen stays, and this goes.
+    pace: {
+      quick: `transition`,
+      standard: `motion-resize`,
+      slow: `spring-smooth`,
+    },
+    $defaultVariants: { pace: "quick" },
+  }}
 `;
 
 const Ring = tiwi.view`
@@ -50,13 +68,13 @@ const Ring = tiwi.view`
 //
 
 export const BarFillet: FC<BarFilletProps> = props => {
-  const { side, x, y, isShown } = props;
+  const { side, x, y, isShown, pace } = props;
   const r = BAR_FILLET;
   // The hole's middle at the box's bottom corner away from the shape.
   const cx = side === "start" ? 0 : r;
 
   return (
-    <Box role="none" style={{ abs: [x, y], w: r, h: r, opacity: isShown ? 1 : 0 }}>
+    <Box role="none" $pace={pace} style={{ abs: [x, y], w: r, h: r, opacity: isShown ? 1 : 0 }}>
       <Ring role="none" style={{ abs: [cx - 2 * r, r - 2 * r], w: 4 * r, h: 4 * r }} />
     </Box>
   );

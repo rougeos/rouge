@@ -1,0 +1,154 @@
+// How fast the black under the notch grows around a new song's title (T614): the three speeds to
+// choose from, one above the other, the same change of song on all three at once. The owner,
+// 2026-12-26: "Show me what you're talking about in a preview." The songs are made up.
+import { useEffect, useState, type FC } from "react";
+import { entry, isSnapshot, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import type { NotchTitlePace } from "./barFillet.tsx";
+import { NowPlayingNotch } from "./nowPlayingNotch.tsx";
+import { NOW_PLAYING_NOTCH_GROW, NOW_PLAYING_RATE, NOW_PLAYING_TRACKS } from "./nowPlaying.ts";
+
+//
+// Constants.
+//
+
+const CELL_W = 520;
+const BAR = 28;
+const NOTCH_W = 200;
+/** Where the song is, in seconds. */
+const ELAPSED = 72;
+
+/** From one change of song to the next: the title shows for 3 s, then the bar rests. */
+const EVERY_MS = 5000;
+
+const PACES: { pace: NotchTitlePace; name: string; note: string }[] = [
+  { pace: "quick", name: "0.15 s", note: "as it is today" },
+  { pace: "standard", name: "0.3 s", note: "our standard for a change of size; recommended" },
+  { pace: "slow", name: "0.5 s", note: "as it was first written" },
+];
+
+const PLAYS = [
+  { value: "on", label: "By itself" },
+  { value: "off", label: "When I press" },
+];
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  w-[520px]
+  gap-5
+`;
+
+const Intro = tiwi.text`
+  text-sm
+  text-secondary
+  whitespace-normal
+`;
+
+const Controls = tiwi(Row)`
+  items-center
+  gap-3
+`;
+
+const Option = tiwi(Column)`
+  gap-1.5
+`;
+
+const Heading = tiwi(Row)`
+  items-baseline
+  gap-2
+`;
+
+const Name = tiwi.text`
+  text-sm
+  font-semibold
+`;
+
+const Remark = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+// The top of a screen: the black bar, which the notch is part of, and the wallpaper under it.
+const Cell = tiwi.view`
+  relative
+  w-full
+  h-[84px]
+  overflow-hidden
+  bg-black
+`;
+
+const Wallpaper = tiwi.view`
+  absolute
+  bg-linear-to-br
+  from-[#3d4a5c]
+  via-[#5b4a6b]
+  to-[#8a6a52]
+`;
+
+//
+// Component.
+//
+
+const noop = () => {};
+
+const NotchSpeed: FC = () => {
+  const k = useKnobs({ plays: knob<string>("on", ["on", "off"]) });
+  const [index, setIndex] = useState(0);
+  const track = NOW_PLAYING_TRACKS[index % NOW_PLAYING_TRACKS.length];
+  const isLive = !isSnapshot();
+  const isByItself = isLive && k.plays === "on";
+  const next = () => setIndex(i => i + 1);
+
+  // Counted from the last change, so that a press does not run into the next one.
+  useEffect(() => {
+    if (!isByItself) return;
+    const t = setTimeout(next, EVERY_MS);
+    return () => clearTimeout(t);
+  }, [isByItself, index]);
+
+  return (
+    <Layout>
+      <Intro>When the song changes, the black under a laptop's notch grows to show the new title, then goes back up. How fast should it grow? The thin outline only shows where the notch is.</Intro>
+      <Controls role="none">
+        <SegmentedControl label="The song changes" options={PLAYS} value={k.plays} size="small" testID="notch-speed-plays" onChange={v => setKnobs({ plays: v })} />
+        <Button size="small" testID="notch-speed-next" onPress={next}>Next Song</Button>
+      </Controls>
+      {PACES.map(p => (
+        <Option key={p.pace} role="group" aria-label={p.name}>
+          <Heading role="none">
+            <Name>{p.name}</Name>
+            <Remark>{p.note}</Remark>
+          </Heading>
+          <Cell role="none">
+            <Wallpaper role="none" style={{ abs: [0, BAR], w: CELL_W, h: 84 - BAR }} />
+            <NowPlayingNotch
+              state="playing"
+              track={track}
+              elapsed={ELAPSED}
+              screenWidth={CELL_W}
+              notchWidth={NOTCH_W}
+              hasOutline
+              isAnimated={isLive}
+              rate={NOW_PLAYING_RATE}
+              grow={NOW_PLAYING_NOTCH_GROW}
+              titlePace={p.pace}
+              still={isLive ? undefined : { isShowingTitle: true }}
+              testID={`notch-speed-${p.pace}`}
+              onPrevious={noop}
+              onPlayPause={noop}
+              onNext={next}
+            />
+          </Cell>
+        </Option>
+      ))}
+    </Layout>
+  );
+};
+
+// It plays by itself, so the first-frame check leaves it out.
+export const NowPlayingNotchSpeed = entry("Desktop: a new song's title under the notch, three speeds", () => <NotchSpeed />,
+  { group: "Prototypes/Desktop", size: [568, 520], padding: 24, background: "sunken", moving: true });
