@@ -84,6 +84,7 @@ export interface PressableHost {
   readonly onBlur: (() => void) | undefined;
   readonly forceState: ("press" | "focus")[] | undefined;
   readonly testID: string | undefined;
+  readonly spring: [number, number] | undefined;
 }
 
 //
@@ -98,6 +99,10 @@ export const PressableContext = createContext<PressableInjection | undefined>(un
  *  holds controls that come and go while the person works in it (a table's `emptyContent`). It
  *  reaches every control below. Without it the focus would be nowhere in the window. */
 export const FocusReturnContext = createContext<(() => void) | undefined>(undefined);
+
+/** Trial for T1592's design round, inert without a provider (pressFeedback.canvas.tsx): while
+ *  true, the control's change of look fades over 0.15 s instead of landing at once. */
+export const PressFadeContext = createContext(false);
 
 //
 // Hooks.
@@ -119,6 +124,7 @@ export const FocusReturnContext = createContext<(() => void) | undefined>(undefi
 export function usePressable(p: PressableInput): PressableHost {
   const given = useContext(PressableContext);
   const forced = useForced(p.forceState);
+  const isFading = useContext(PressFadeContext);
   const isDisabled = !!p.isDisabled || !!given?.isDisabled;
   const isOpen = !!p.isOpen || !!given?.isOpen || forced.open;
   const popup = given?.popup ?? p.popup;
@@ -149,6 +155,7 @@ export function usePressable(p: PressableInput): PressableHost {
     onBlur: returnFocus && (() => { hasFocus.current = false; }),
     forceState: forced.forceState,
     testID: given?.testID ?? p.testID,
+    spring: isFading ? [0.15, 0] : undefined,
   };
 }
 

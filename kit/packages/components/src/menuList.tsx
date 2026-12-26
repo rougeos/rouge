@@ -65,7 +65,7 @@ import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
 import { native, SurfaceContext, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
 import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, type MenuEntry, type MenuItem } from "./menu-entry.ts";
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
@@ -83,6 +83,20 @@ const TYPEAHEAD_MS = 1000;
 const ICON_STROKE = 1.75;
 /** The system's menu is no narrower than ours (Surface's min-w-40). */
 const MIN_WIDTH = 160;
+
+/** Trial for T1592's design round, inert without a provider (pressFeedback.canvas.tsx): the chosen
+ *  row flashes before the menu leaves. */
+export interface PickFlash {
+  /** Absent: the menu leaves at once, as today. */
+  readonly look?: "blink" | "tone";
+  readonly ms: number;
+  /** Shared by a menu and its submenus: a flash is running, and nothing more is taken. */
+  readonly isBusy: { current: boolean };
+  /** At the choice, before the flash. */
+  readonly onChoose: (value: string) => void;
+}
+
+export const PickFlashContext = createContext<PickFlash | undefined>(undefined);
 
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
@@ -203,6 +217,7 @@ const Row = tiwi.view`
       normal: "",
       danger: "text-danger",
     },
+    struck: "bg-fill-4",
   }}
 `;
 
@@ -319,6 +334,31 @@ export const MenuList: FC<MenuListProps> = props => {
     return native.openSystemMenu(menu, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)), surface);
   }, []);
 
+  const flash = useContext(PickFlashContext);
+  const [struck, setStruck] = useState<{ value: string; phase: "plain" | "lit" | "tone" }>();
+  const flashTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => {
+    if (flashTimers.current.length) {
+      flashTimers.current.forEach(clearTimeout);
+      if (flash) flash.isBusy.current = false;
+    }
+  }, []);
+  const isBusy = () => !!flash?.isBusy.current;
+  const close = () => { if (!isBusy()) onClose(); };
+  const pick = (v: string) => {
+    if (!flash) return onPick(v);
+    if (isBusy()) return;
+    flash.onChoose(v);
+    if (!flash.look) return onPick(v);
+    flash.isBusy.current = true;
+    clearOpen();
+    clearGrace();
+    setHi(v);
+    setStruck({ value: v, phase: flash.look === "tone" ? "tone" : "plain" });
+    if (flash.look === "blink") flashTimers.current.push(setTimeout(() => setStruck({ value: v, phase: "lit" }), flash.ms / 2));
+    flashTimers.current.push(setTimeout(() => { flashTimers.current = []; flash.isBusy.current = false; onPick(v); }, flash.ms));
+  };
+
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
   const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
@@ -353,6 +393,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const hasMoved = useRef(false);
   const resting = useRef<string | null>(null);
   const onRowHover = (v: string, isOver: boolean) => {
+    if (isBusy()) return;
     if (!hasMoved.current) {
       resting.current = isOver ? v : resting.current === v ? null : resting.current;
       return;
@@ -360,6 +401,7 @@ export const MenuList: FC<MenuListProps> = props => {
     hoverRow(v, isOver);
   };
   const onMove = (at: { x: number; y: number }) => {
+    if (isBusy()) return;
     if (!hasMoved.current) {
       hasMoved.current = true;
       if (resting.current) hoverRow(resting.current, true);
@@ -397,7 +439,7 @@ export const MenuList: FC<MenuListProps> = props => {
     enterRow(v);
   };
   const onDisabledHover = (v: string, isOver: boolean) => {
-    if (!hasMoved.current) return;
+    if (!hasMoved.current || isBusy()) return;
     if (isOver) enterRow(null);
     else if (openSubNow.current && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
   };
@@ -430,6 +472,7 @@ export const MenuList: FC<MenuListProps> = props => {
     highlight(enabled[next].value);
   };
   const onKey = (e: KeyDownEvent) => {
+    if (isBusy()) return;
     if (openSubNow.current && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);
     switch (e.key) {
@@ -447,12 +490,12 @@ export const MenuList: FC<MenuListProps> = props => {
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.isDisabled) return openSub(hi, true);
-        if (hi && enabled.some((i) => i.value === hi)) onPick(hi);
-        else onClose();
+        if (hi && enabled.some((i) => i.value === hi)) pick(hi);
+        else close();
         return;
       case "Escape":
       case "Tab":
-        return onClose();
+        return close();
     }
     // Typing selects: the next enabled item whose label starts with what was typed within a second.
     const now = Date.now();
@@ -495,7 +538,7 @@ export const MenuList: FC<MenuListProps> = props => {
         if (r !== "none") return r;
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
         const e = rowAt(p);
-        if (e && !e.isDisabled && !e.submenu) { onPick(e.value); return "chose"; }
+        if (e && !e.isDisabled && !e.submenu) { pick(e.value); return "chose"; }
         return "inside";
       },
       isSystem,
@@ -510,7 +553,7 @@ export const MenuList: FC<MenuListProps> = props => {
       ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
       measure
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
-      onDismiss={overlay.modal ? onClose : undefined}
+      onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
       role={role}
       aria-label={label}
@@ -540,12 +583,13 @@ export const MenuList: FC<MenuListProps> = props => {
                 aria-checked={role === "menu" && e.isChecked !== undefined ? isOn : undefined}
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
-                highlighted={hi === e.value && !e.isDisabled}
+                highlighted={hi === e.value && !e.isDisabled && (struck?.value !== e.value || struck.phase === "lit")}
+                $struck={struck?.value === e.value && struck.phase === "tone"}
                 readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
-                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
+                onPress={e.isDisabled ? undefined : () => (e.submenu ? openSub(e.value, false) : pick(e.value))}
                 testID={`${lk}-${e.value}`}
                 ref={(n: any) => { rows.current[e.value] = n; }}
                 measure
