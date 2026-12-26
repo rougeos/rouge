@@ -837,6 +837,11 @@ impl Comp {
         self.front_fullscreen().is_some()
     }
 
+    /// Whether `w` is on the screen and over the whole of it, wherever in the stack (scanout.rs).
+    pub fn still_fullscreen(&self, w: &Window) -> bool {
+        matches!(mode_of(w), Mode::Fullscreen { .. }) && self.space.elements().any(|e| e == w)
+    }
+
     /// The fullscreen window that is in front, or under the dialog in front.
     pub fn front_fullscreen(&self) -> Option<Window> {
         let is_full = |w: &Window| matches!(mode_of(w), Mode::Fullscreen { .. });

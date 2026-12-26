@@ -639,6 +639,8 @@ pub fn open(choice: RendererChoice, device: Option<&Path>) -> Result<Option<Udev
         let name = gl_name(&mut renderer);
         // A software EGL device (llvmpipe) is allowed on purpose: a VM has
         // no other. It has no render node, so dmabuf is not offered.
+        #[cfg(feature = "scanout-check")]
+        let software = software && !crate::scanout_check::is_set("CARD_NODE");
         let node = if software {
             None
         } else {
@@ -887,7 +889,9 @@ impl Comp {
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer();
-        let flags = self.scanout.refusal.flags(self.scanout.is_on);
+        let flags = self.scanout_flags();
+        #[cfg(feature = "scanout-check")]
+        self.scanout_check_pass();
         let input = scene_input!(self, pointer);
         crate::cost::step(input.cost, "scene input", t);
         let Backend::Udev(u) = &mut self.backend else { return };
@@ -907,6 +911,8 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
+                #[cfg(feature = "scanout-check")]
+                self.scanout.check.fault(&mut c.elems);
                 if let Some(t) = &times {
                     t.begin_on(r, card_times::Step::Frame);
                 }
@@ -1005,6 +1011,9 @@ impl Comp {
             let from = Instant::now();
             let Backend::Udev(u) = &mut self.backend else { return };
             let queued = on_output!(&u.screen, |o| o.with_compositor(|c| c.queue_frame(Some(feedback))).map_err(|e| format!("{e:?}")));
+            // The check's build alone: the card's "no" at the commit, on demand.
+            #[cfg(feature = "scanout-check")]
+            let queued = if self.scanout.check.queued(direct) { Some(Err("refused by the check".to_string())) } else { queued };
             self.cost_step("hand-over (queue_frame)", from);
             let Backend::Udev(u) = &mut self.backend else { return };
             match queued.unwrap_or_else(|| Err("no output".into())) {
@@ -1098,6 +1107,8 @@ impl Comp {
             self.handle.remove(t);
         }
         self.screens[ScreenId::ONLY].frames.flips += 1;
+        #[cfg(feature = "scanout-check")]
+        self.scanout.check.shown(time.into());
         if self.screens[ScreenId::ONLY].frames.first_flip_ms.is_none() {
             self.screens[ScreenId::ONLY].frames.first_flip_ms = Some(self.ms_since_start());
         }

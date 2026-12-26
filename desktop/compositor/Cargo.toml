@@ -32,6 +32,11 @@ wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
 
 # The check's small client only (examples/test-client.rs): not in the
 # compositor's binary.
+[features]
+# For the check of an app's picture shown as it is (test/scanout-check.py) and nothing else: a
+# build with it takes orders from the environment that no session's build reads.
+scanout-check = []
+
 [dev-dependencies]
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }

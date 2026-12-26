@@ -3255,9 +3255,13 @@ impl DmabufHandler for Comp {
         if self.backend.import_dmabuf(&dmabuf) {
             // The library shows an app's picture only when it knows the device it is of, and an
             // app does not say: our renderer has just taken it on ours.
-            if self.scanout.is_on
-                && let Some(node) = self.backend.render_node()
-            {
+            // Not for a picture that would not look as ours: unknown, it is never shown as is.
+            #[cfg(feature = "scanout-check")]
+            let tell = !crate::scanout_check::is_set("UNTOLD");
+            #[cfg(not(feature = "scanout-check"))]
+            let tell = true;
+            if self.scanout.is_on && tell {
+                let node = self.backend.render_node().filter(|_| crate::scanout::shown_alike(dmabuf.format().code));
                 dmabuf.set_node(node);
             }
             let _ = notifier.successful::<Comp>();

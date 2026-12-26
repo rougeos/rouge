@@ -9,15 +9,20 @@
 //! composed, and the app is told nothing new.
 
 use smithay::{
-    backend::{allocator::format::FormatSet, drm::compositor::FrameFlags},
+    backend::{
+        allocator::{Buffer as _, Format, Fourcc, dmabuf::Dmabuf, format::FormatSet},
+        drm::compositor::FrameFlags,
+        renderer::utils::RendererSurfaceStateUserData,
+    },
     desktop::Window,
+    utils::{Buffer as BufferCoords, Size},
     reexports::{
         wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags,
         wayland_server::protocol::wl_surface::WlSurface,
     },
     wayland::{
         compositor::{TraversalAction, get_parent, with_surface_tree_downward},
-        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, SurfaceDmabufFeedbackState},
+        dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, SurfaceDmabufFeedbackState, get_dmabuf},
     },
 };
 
@@ -25,6 +30,21 @@ use crate::state::Comp;
 
 /// The environment's switch; anything but empty or "0" is on.
 pub const SWITCH: &str = "ROUGE_COMPOSITOR_SCANOUT";
+
+/// Whether a picture of this format, shown as it is, looks as our own drawing of it would: 8 bits
+/// a color, as our buffers have. A float, a wide-color or a 10-bit picture is always composed
+/// (colors are not handled yet, T531).
+pub fn shown_alike(code: Fourcc) -> bool {
+    matches!(code, Fourcc::Argb8888 | Fourcc::Xrgb8888 | Fourcc::Abgr8888 | Fourcc::Xbgr8888)
+}
+
+/// What the library's comparing of two pictures leaves out (it has format, layout modifier, crop,
+/// place, turn and opacity): the buffer's size and where its rows lie.
+type Layout = (Size<i32, BufferCoords>, Format, Vec<u32>, Vec<u32>);
+
+fn layout(d: &Dmabuf) -> Layout {
+    (d.size(), d.format(), d.strides().collect(), d.offsets().collect())
+}
 
 /// What is done after the card took a picture at its test and then refused it at the commit:
 /// no app's picture is tried again until the advice changes.
@@ -53,12 +73,14 @@ impl Refusal {
 
     /// What the library may put on planes. Off, what it always might. On, a picture on the
     /// screen's own plane may differ from our buffers in format and layout: an app cannot be
-    /// expected to hit ours, and the card is asked about each.
+    /// expected to hit ours, and the card is asked about each. No other plane takes an app's
+    /// picture: with its device told, a window's could go to one, which is not this step.
     pub fn flags(&self, is_on: bool) -> FrameFlags {
+        let ours = FrameFlags::DEFAULT - FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT;
         match (is_on, self.refused) {
             (false, _) => FrameFlags::DEFAULT,
-            (true, false) => FrameFlags::DEFAULT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY,
-            (true, true) => FrameFlags::DEFAULT - FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
+            (true, false) => ours | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY,
+            (true, true) => ours - FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT,
         }
     }
 }
@@ -72,6 +94,10 @@ pub struct Scanout {
     /// Whose surfaces have the screen's advice.
     told: Option<Window>,
     pub refusal: Refusal,
+    /// The advised window's pictures at the last pass.
+    layouts: Vec<Layout>,
+    #[cfg(feature = "scanout-check")]
+    pub check: crate::scanout_check::Check,
 }
 
 impl Scanout {
@@ -96,12 +122,51 @@ fn tell(w: &Window, feedback: &DmabufFeedback) {
 }
 
 impl Comp {
-    /// Looked at after each pass: the window in front, if fullscreen, has the screen's advice.
+    /// The window that has the screen's advice.
+    #[cfg(feature = "scanout-check")]
+    pub fn scanout_told(&self) -> Option<Window> {
+        self.scanout.told.clone()
+    }
+
+    /// What this pass may put on planes. A pass whose app's pictures are not laid out as the
+    /// last pass's is composed: the library would show such a one without asking the card again.
+    pub fn scanout_flags(&mut self) -> FrameFlags {
+        let mut flags = self.scanout.refusal.flags(self.scanout.is_on);
+        if !self.scanout.is_on {
+            return flags;
+        }
+        let mut now = Vec::new();
+        if let Some(tl) = self.scanout.told.as_ref().and_then(Window::toplevel) {
+            with_surface_tree_downward(
+                tl.wl_surface(),
+                (),
+                |_, _, _| TraversalAction::DoChildren(()),
+                |_, states, _| {
+                    if let Some(s) = states.data_map.get::<RendererSurfaceStateUserData>()
+                        && let Some(buffer) = s.lock().unwrap().buffer()
+                        && let Ok(d) = get_dmabuf(buffer)
+                    {
+                        now.push(layout(d));
+                    }
+                },
+                |_, _, _| true,
+            );
+        }
+        if now != self.scanout.layouts {
+            flags.remove(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
+            self.scanout.layouts = now;
+        }
+        flags
+    }
+
+    /// Looked at after each pass: the window in front, if fullscreen, has the screen's advice. It
+    /// keeps it while another app's window is in front of it: what comes over a window without the
+    /// person asking tells its app nothing.
     pub fn scanout_advise(&mut self) {
         if !self.scanout.is_on {
             return;
         }
-        let now = self.front_fullscreen();
+        let now = self.front_fullscreen().or_else(|| self.scanout.told.clone().filter(|w| self.still_fullscreen(w)));
         if now == self.scanout.told {
             return;
         }
@@ -121,7 +186,7 @@ impl Comp {
         if self.scanout.feedbacks.is_none() {
             let (node, formats) = self.backend.dmabuf_offer()?;
             let device = node.dev_id();
-            let screen: FormatSet = self.backend.scanout_formats(&formats)?;
+            let screen: FormatSet = self.backend.scanout_formats(&formats)?.iter().filter(|f| shown_alike(f.code)).copied().collect();
             let builder = || DmabufFeedbackBuilder::new(device, formats.clone());
             let advice = builder().add_preference_tranche(device, TrancheFlags::Scanout, screen, 4..=6).build();
             match (advice, builder().build()) {
@@ -155,6 +220,8 @@ mod tests {
         let mut r = Refusal::default();
         assert_eq!(r.flags(false), FrameFlags::DEFAULT);
         assert!(r.flags(true).contains(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
+        assert!(!r.flags(true).contains(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT));
+        assert!(shown_alike(Fourcc::Xrgb8888) && !shown_alike(Fourcc::Xrgb2101010) && !shown_alike(Fourcc::Abgr16161616f));
         assert!(!r.commit_failed(false), "a composed frame's failure is not of this kind");
         assert!(r.commit_failed(true));
         assert!(!r.flags(true).intersects(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT | FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY));
