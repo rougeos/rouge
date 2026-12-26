@@ -27,7 +27,20 @@ FORMS = ["tap", "held"]
 EXACT = os.environ.get("TRIAL_SCENE", "exact") == "exact"
 NAME = os.environ.get("TRIAL_NAME", "t")
 MINUTES = float(os.environ.get("TRIAL_MINUTES", "10"))
+# The menu in a surface of its own, or (TRIAL_SURFACES=0) drawn in its window: there is no line to
+# read then, and a gap is the time since the click (-1 and 0: the key goes with the click).
+SURFACES = os.environ.get("TRIAL_SURFACES", "1") == "1"
 PER_SCENE = 100
+
+
+class InWindow:
+    """An in-window menu is open while the app's tree holds it."""
+
+    def __init__(self, a):
+        self.a, self.tail = a, []
+
+    def is_open(self):
+        return menus.is_open(self.a)
 
 
 class Trace:
@@ -84,10 +97,10 @@ def one(sc, trace, line, gap, key, form):
     """One opening and key: None if the menu got it, else what happened."""
     name, code, expected = key
     wait_for(lambda: not ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"], 3, 0.02)
-    if sc.wait_state(line, "bare")[0] != "bare":
+    if SURFACES and sc.wait_state(line, "bare")[0] != "bare":
         return {"setup": "not bare before", "open": trace.is_open(), "reads": sc.read(line), "leaving": ask(sc.ctl, {"cmd": "leaving"})["leaving"]["leaving"]}
     before = menus.readout(sc.a, "out-picked")
-    if EXACT:
+    if EXACT and SURFACES:
         sc.material(False)
         blur.open_menu(sc)
         sc.wait_state(line, "opaque")
@@ -96,7 +109,9 @@ def one(sc, trace, line, gap, key, form):
         sc.wait_state(line, "bare")
         before = menus.readout(sc.a, "out-picked")
     blur.open_menu(sc)
-    if gap >= 0:
+    if not SURFACES:
+        time.sleep(max(gap, 0) / 1000)
+    elif gap >= 0:
         if not wait_for(lambda: sc.read(line)[0] != "bare", 3, 0.001):
             return {"setup": "no picture", "open": trace.is_open()}
         time.sleep(gap / 1000)
@@ -141,16 +156,18 @@ def main():
         while time.time() < end:
             scenes += 1
             try:
-                sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True, menu_env={"WAYLAND_DEBUG": "client", "KIT_HOLD_TRACE": "1"} if DEBUG else None)
+                sc = blur.Scene(work, f"{NAME}-{scenes}", 1, True, True, surfaces=SURFACES, menu_env={"WAYLAND_DEBUG": "client", "KIT_HOLD_TRACE": "1"} if DEBUG else None)
             except Exception:
                 for f in glob.glob(os.path.join(own, "app-*.err"))[:4]:
                     print("    APP", f, open(f, errors="replace").read()[-1500:], flush=True)
                 raise
             try:
-                trace = Trace(sc.a.err_path)
-                rect = blur.learn(sc, lambda: blur.open_menu(sc))
-                line = rect and sc.line_of(rect)
-                if not line:
+                trace = Trace(sc.a.err_path) if SURFACES else InWindow(sc.a)
+                line = None
+                if SURFACES:
+                    rect = blur.learn(sc, lambda: blur.open_menu(sc))
+                    line = rect and sc.line_of(rect)
+                if SURFACES and not line:
                     setup["no line"] += 1
                     continue
                 for _ in range(PER_SCENE):
@@ -191,7 +208,7 @@ def main():
             a[0] += lost[cell]
             a[1] += n
         print(f"BY {what}: " + ", ".join(f"{k}: {v[0]}/{v[1]}" for k, v in sorted(by.items(), key=str)), flush=True)
-    print(f"RESULT {NAME} scene={'exact' if EXACT else 'plain'} rounds={sum(tries.values())} lost={sum(lost.values())} setup={dict(setup)}", flush=True)
+    print(f"RESULT {NAME} scene={'exact' if EXACT else 'plain'} surfaces={SURFACES} rounds={sum(tries.values())} lost={sum(lost.values())} setup={dict(setup)}", flush=True)
 
 
 if __name__ == "__main__":
