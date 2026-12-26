@@ -44,6 +44,32 @@ pub enum Kind {
     SaveSeveral,
 }
 
+/// What the asking app may do with the files or folders it is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Access {
+    /// Reading and saving.
+    Save,
+    Read,
+}
+
+impl Access {
+    pub fn from_word(word: &str) -> Option<Access> {
+        match word {
+            "save" => Some(Access::Save),
+            "read" => Some(Access::Read),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Access::Save => "save",
+            Access::Read => "read",
+        }
+    }
+}
+
 /// One request, as the app's code is given it (packages/apps/src/serveFileRequests.ts). Paths and the names to
 /// save are bytes: a Linux name need not be text.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -61,11 +87,16 @@ pub struct FileRequest {
     pub folder: Option<Vec<u8>>,
     pub picks_folders: bool,
     pub allows_several: bool,
+    /// The person has the choice, which begins with this.
+    pub access: Option<Access>,
     pub filters: Vec<Filter>,
     pub filter: Option<u32>,
     pub name: Option<String>,
     pub file: Option<Vec<u8>>,
     pub names: Vec<Vec<u8>>,
+    /// The keys of its message that this side does not know, for the log.
+    #[serde(skip)]
+    pub passed_over: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -92,7 +123,7 @@ pub enum Field {
 /// Why a request is not taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotTaken {
-    /// A kind, a key or a wish that this side does not know, or the app does not serve.
+    /// A kind or a wish that this side does not know, or the app does not serve.
     NotSupported,
     /// It breaks a rule: which one, for the log.
     Broken(&'static str),
@@ -100,6 +131,9 @@ pub enum NotTaken {
 
 /// The request in a message of the service's. What is only a hint is left out when it is wrong. What the
 /// dialog cannot do without is not.
+///
+/// A key that is not known, or not with this kind, is passed over: whoever adds one sees to it that an answer is
+/// right without it. What an answer is wrong without comes as a kind or a value of `picks`, and those are refused.
 pub fn read(id: String, kind: &str, fields: Vec<(String, Field)>) -> Result<FileRequest, NotTaken> {
     use NotTaken::{Broken, NotSupported};
     if id.is_empty() || id.len() > MAX_ID {
@@ -123,11 +157,13 @@ pub fn read(id: String, kind: &str, fields: Vec<(String, Field)>) -> Result<File
         folder: None,
         picks_folders: false,
         allows_several: false,
+        access: None,
         filters: Vec::new(),
         filter: None,
         name: None,
         file: None,
         names: Vec::new(),
+        passed_over: Vec::new(),
     };
     let text = |text: String, most: usize| (!text.is_empty() && text.len() <= most).then_some(text);
     for (key, field) in fields {
@@ -144,15 +180,22 @@ pub fn read(id: String, kind: &str, fields: Vec<(String, Field)>) -> Result<File
                 _ => return Err(NotSupported),
             },
             ("several", Field::Flag(is), Kind::Open) => request.allows_several = is,
+            // Without a word that is known, the answer says nothing of it, which is reading only.
+            ("access", Field::Text(word), Kind::Open) => match Access::from_word(&word) {
+                Some(access) => request.access = Some(access),
+                None => request.passed_over.push(key.clone()),
+            },
             ("filters", Field::Filters(filters), Kind::Open | Kind::Save) => request.filters = read_filters(filters)?,
             ("filter", Field::Number(at), Kind::Open | Kind::Save) => request.filter = Some(at),
             ("name", Field::Text(name), Kind::Save) => request.name = Some(name).filter(|name| is_name(name.as_bytes())),
             ("file", Field::Bytes(path), Kind::Save) => request.file = hint(path),
             ("names", Field::Names(names), Kind::SaveSeveral) => request.names = names.into_iter().map(without_end).collect(),
-            ("app" | "parent" | "modal" | "title" | "accept" | "folder" | "picks" | "several" | "filters" | "filter" | "name" | "file" | "names", _, _) => {
-                return Err(Broken("a value of another type, or that does not go with its kind"));
-            }
-            _ => return Err(NotSupported),
+            ("app" | "parent" | "modal" | "title" | "accept", ..)
+            | ("folder" | "filters" | "filter", _, Kind::Open | Kind::Save)
+            | ("picks" | "several" | "access", _, Kind::Open)
+            | ("name" | "file", _, Kind::Save)
+            | ("names", _, Kind::SaveSeveral) => return Err(Broken("a value of another type")),
+            _ => request.passed_over.push(key.clone()),
         }
     }
     let filters = request.filters.len();
@@ -216,6 +259,7 @@ pub struct Serves {
     save: bool,
     save_several: bool,
     filters: bool,
+    access: bool,
 }
 
 impl Serves {
@@ -231,6 +275,7 @@ impl Serves {
                 "save" => &mut serves.save,
                 "saveSeveral" => &mut serves.save_several,
                 "filters" => &mut serves.filters,
+                "access" => &mut serves.access,
                 _ => return Err(word.clone()),
             } = true;
         }
@@ -253,13 +298,26 @@ impl Serves {
     fn several(self, request: &FileRequest) -> bool {
         request.allows_several && if request.picks_folders { self.open_several_folders } else { self.open_several_files }
     }
+
+    /// What goes to the service for `request` when the app's code `said` this of the choice. Code that does not
+    /// draw it left it as it was, and can only make it less. An error says what is wrong with what it said.
+    fn access(self, request: &FileRequest, said: Option<Access>) -> (Option<Access>, Result<(), &'static str>) {
+        match (request.access, said) {
+            (None, None) => (None, Ok(())),
+            (None, Some(_)) => (None, Err("the request had no choice between reading only and saving: what was said of it was left out")),
+            (Some(_), Some(Access::Read)) => (Some(Access::Read), Ok(())),
+            (Some(own), _) if !self.access => (Some(own), Ok(())),
+            (Some(_), Some(said)) => (Some(said), Ok(())),
+            (Some(_), None) => (Some(Access::Read), Err("it does not say whether the app may save: the app can only read")),
+        }
+    }
 }
 
 /// How a request ended, for its caller.
 #[derive(Debug)]
 pub enum Answer {
-    /// With the place of the filter in use.
-    Chosen(Choice, Option<u32>),
+    /// With the place of the filter in use, and what the app may do.
+    Chosen(Choice, Option<u32>, Option<Access>),
     Canceled,
     NotSupported,
     /// The app is quitting and its code never had the request: the next process gets it.
@@ -297,8 +355,8 @@ pub enum There {
 /// What the app's code says of a request that it is done with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settled {
-    /// With the choice of that attempt, and the filter in use.
-    Chosen { attempt: u32, filter: Option<u32> },
+    /// With the choice of that attempt, the filter in use, and what the person left the choice of access at.
+    Chosen { attempt: u32, filter: Option<u32>, access: Option<Access> },
     Canceled,
     Failed,
 }
@@ -523,7 +581,9 @@ impl FileRequests {
         let serves = asked.offered_to.as_ref().filter(|to| to.number == server)?.serves;
         asked.is_taken = true;
         asked.request.allows_several = serves.several(&asked.request);
-        Some(serde_json::to_string(&asked.request).expect("a request has no key that is not text"))
+        // The request keeps its own word, for an answer of code that does not know there is one.
+        let given = FileRequest { access: asked.request.access.filter(|_| serves.access), ..asked.request.clone() };
+        Some(serde_json::to_string(&given).expect("a request has no key that is not text"))
     }
 
     /// The code `server` answers the question `number`: the requests it has, and whether the person has each
@@ -556,13 +616,15 @@ impl FileRequests {
             let (answer, said) = match settled {
                 Settled::Canceled => (Answer::Canceled, Ok(())),
                 Settled::Failed => (Answer::Failed, Ok(())),
-                Settled::Chosen { attempt, filter } => match asked.held.take_if(|_| asked.attempt == attempt) {
+                Settled::Chosen { attempt, filter, access } => match asked.held.take_if(|_| asked.attempt == attempt) {
                     None => (Answer::Failed, Err("its choice is not the one that is held for it: the request failed")),
                     Some(choice) => {
                         let filters = asked.request.filters.len();
                         let known = filter.filter(|at| (*at as usize) < filters);
                         let said = if known == filter { Ok(()) } else { Err("the filter in use is not one of the request's: it was left out") };
-                        (Answer::Chosen(choice, known), said)
+                        let serves = asked.offered_to.as_ref().map_or_else(Serves::default, |server| server.serves);
+                        let (access, said_of_access) = serves.access(&asked.request, access);
+                        (Answer::Chosen(choice, known, access), said.and(said_of_access))
                     }
                 },
             };
@@ -806,15 +868,28 @@ mod tests {
         for names in [vec![], vec![b"a".to_vec(), b"a\0".to_vec()], vec![b"a/b".to_vec()], (0..1001).map(|n| n.to_string().into_bytes()).collect()] {
             assert!(is_broken("saveSeveral", &[("names", Field::Names(names))]));
         }
-        assert!(is_broken("saveSeveral", &[]) && is_broken("open", &[("name", text("a"))]) && is_broken("open", &[("several", text("yes"))]));
+        assert!(is_broken("saveSeveral", &[]) && is_broken("open", &[("several", text("yes"))]) && is_broken("open", &[("access", Field::Flag(true))]));
         assert!(matches!(read(String::new(), "open", Vec::new()), Err(NotTaken::Broken(_))));
     }
 
     #[test]
     fn what_is_not_known_is_not_supported() {
-        for (kind, with) in [("print", vec![]), ("open", vec![("choices", Field::Other)]), ("open", vec![("picks", text("devices"))]), ("open", vec![("filters", Field::Filters(vec![("a".into(), vec![(2, "a".into())])]))])] {
+        for (kind, with) in [("print", vec![]), ("open", vec![("picks", text("devices"))]), ("open", vec![("filters", Field::Filters(vec![("a".into(), vec![(2, "a".into())])]))])] {
             assert_eq!(asked(kind, &with), Err(NotTaken::NotSupported), "{kind}");
         }
+    }
+
+    #[test]
+    fn a_key_that_is_not_known_is_passed_over() {
+        let request = asked("open", &[("choices", Field::Other), ("title", text("Attach")), ("name", text("a")), ("access", text("all"))]).expect("a request");
+        assert_eq!(request.passed_over, ["choices", "name", "access"]);
+        assert_eq!((request.title.as_deref(), request.name, request.access), (Some("Attach"), None, None));
+        // Of any type, where it does not go with the kind.
+        for (kind, key) in [("save", "access"), ("save", "picks"), ("saveSeveral", "folder")] {
+            let request = asked(kind, &[(key, Field::Other), ("names", Field::Names(vec![b"a".to_vec()]))]).expect("a request");
+            assert!(request.passed_over.contains(&key.to_string()), "{kind} {key}");
+        }
+        assert!(asked("open", &[("access", text("save"))]).expect("a request").passed_over.is_empty());
     }
 
     /// The requests of a test, with what the app's code and the callers were told.
@@ -894,7 +969,7 @@ mod tests {
         }
     }
 
-    const ALL: [&str; 7] = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters"];
+    const ALL: [&str; 8] = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters", "access"];
 
     fn choice() -> Choice {
         Choice { folder: std::fs::File::open("/").expect("the root").into(), items: Vec::new() }
@@ -955,6 +1030,47 @@ mod tests {
             let _answer = scene.begin("1", "open", &[("several", Field::Flag(true))]);
             scene.requests.named("1", None);
             assert_eq!(scene.take("1").expect("a request")["allowsSeveral"], is_several, "{words:?}");
+        }
+    }
+
+    /// What the code is given of the choice, what the service is told once the code `said` this, and whether that was
+    /// a fault.
+    fn access(words: &[&str], begins: Option<&str>, said: Option<Access>) -> (serde_json::Value, Option<Access>, bool) {
+        let scene = Scene::new();
+        scene.serve(words);
+        let with: Vec<_> = begins.map(|word| ("access", text(word))).into_iter().collect();
+        let answer = scene.begin("1", "open", &with);
+        scene.requests.named("1", None);
+        let given = scene.take("1").expect("a request")["access"].clone();
+        let attempt = scene.requests.attempt("1").expect("an attempt");
+        assert!(scene.requests.hold("1", attempt, choice()));
+        let is_fault = scene.requests.settle("1", Settled::Chosen { attempt, filter: None, access: said }).is_err();
+        let Ok(Answer::Chosen(_, None, access)) = answer.try_recv() else { panic!("no choice") };
+        (given, access, is_fault)
+    }
+
+    #[test]
+    fn the_app_may_do_what_the_person_left_the_choice_at() {
+        use Access::{Read, Save};
+        for (begins, said) in [("save", Save), ("save", Read), ("read", Save), ("read", Read)] {
+            assert_eq!(access(&ALL, Some(begins), Some(said)), (begins.into(), Some(said), false));
+        }
+        // Code that draws the choice and says nothing of it gives no more than reading.
+        assert_eq!(access(&ALL, Some("save"), None), ("save".into(), Some(Read), true));
+        // There was none.
+        assert_eq!(access(&ALL, None, None), (serde_json::Value::Null, None, false));
+        assert_eq!(access(&ALL, None, Some(Save)), (serde_json::Value::Null, None, true));
+        assert_eq!(access(&ALL, Some("all"), Some(Save)), (serde_json::Value::Null, None, true), "a word that is not known");
+    }
+
+    #[test]
+    fn code_that_does_not_know_the_choice_answers_as_the_request_asked() {
+        for (begins, own) in [("save", Access::Save), ("read", Access::Read)] {
+            assert_eq!(access(&["openFiles"], Some(begins), None), (serde_json::Value::Null, Some(own), false));
+        }
+        // What it says all the same can make it less, and never more.
+        for (begins, said) in [("read", Access::Save), ("save", Access::Read)] {
+            assert_eq!(access(&["openFiles"], Some(begins), Some(said)), (serde_json::Value::Null, Some(Access::Read), false));
         }
     }
 
@@ -1030,21 +1146,21 @@ mod tests {
         assert!(!scene.requests.is_wanted("1", first) && !scene.requests.hold("1", first, choice()));
         assert!(scene.requests.hold("1", second, choice()));
         // Another request's, a filter past the end, then one that nothing is held for.
-        assert!(scene.requests.settle("2", Settled::Chosen { attempt: second, filter: None }).is_err());
+        assert!(scene.requests.settle("2", Settled::Chosen { attempt: second, filter: None, access: None }).is_err());
         assert!(matches!(other.try_recv(), Ok(Answer::Failed)));
-        assert!(scene.requests.settle("1", Settled::Chosen { attempt: second, filter: Some(2) }).is_err());
-        assert!(matches!(one.try_recv(), Ok(Answer::Chosen(_, None))));
+        assert!(scene.requests.settle("1", Settled::Chosen { attempt: second, filter: Some(2), access: None }).is_err());
+        assert!(matches!(one.try_recv(), Ok(Answer::Chosen(_, None, None))));
         let third = scene.given("3");
         let attempt = scene.requests.attempt("3").expect("an attempt");
         assert!(scene.requests.hold("3", attempt, choice()));
         scene.requests.attempt("3");
-        assert!(scene.requests.settle("3", Settled::Chosen { attempt, filter: None }).is_err());
+        assert!(scene.requests.settle("3", Settled::Chosen { attempt, filter: None, access: None }).is_err());
         assert!(matches!(third.try_recv(), Ok(Answer::Failed)));
         let fourth = scene.given("4");
         let attempt = scene.requests.attempt("4").expect("an attempt");
         assert!(scene.requests.hold("4", attempt, choice()));
-        assert_eq!(scene.requests.settle("4", Settled::Chosen { attempt, filter: Some(1) }), Ok(()));
-        assert!(matches!(fourth.try_recv(), Ok(Answer::Chosen(_, Some(1)))));
+        assert_eq!(scene.requests.settle("4", Settled::Chosen { attempt, filter: Some(1), access: None }), Ok(()));
+        assert!(matches!(fourth.try_recv(), Ok(Answer::Chosen(_, Some(1), None))));
     }
 
     /// A choice, and whether this process has closed the descriptor of its folder. An end of a pipe stands for
@@ -1083,7 +1199,7 @@ mod tests {
                 0 => _ = scene.requests.attempt(id),
                 1 => scene.requests.close(id),
                 2 => scene.requests.settle(id, Settled::Canceled).expect("a right answer"),
-                3 => assert!(scene.requests.settle(id, Settled::Chosen { attempt: attempt + 1, filter: None }).is_err()),
+                3 => assert!(scene.requests.settle(id, Settled::Chosen { attempt: attempt + 1, filter: None, access: None }).is_err()),
                 _ => scene.requests.service_gone(),
             }
             assert!(is_closed(), "{end}");
