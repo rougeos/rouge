@@ -23447,7 +23447,11 @@ def blur_look(renderer, target, work):
     2 and 0.5. The bare blur is allowed 3 probably because its first level is kept in 8 bits
     and the saturation then stretches the steps of that 2.4 times (not shown). As the content
     moves a pixel a frame, a frame differs from the last by at most 1 more than the old way's
-    does (0.1 more in the middle)."""
+    does (0.1 more in the middle).
+
+    At the screen's own edges, bare, at scale 1, 1.5 and 2: a strip along the top and one along
+    the bottom, and a box in two corners, have at each edge they touch what the approved blur of
+    the whole screen has there, by the same bound."""
     if renderer != "gles":
         return
     looks = (("bare", "03000000", 3, 0.6), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
@@ -23549,19 +23553,65 @@ def blur_look(renderer, target, work):
                 check(changes[False][0] <= changes[True][0] + 1 and changes[False][1] <= changes[True][1] + 0.1,
                       f"{name}: {kind} moving a pixel a frame: the picture changes by {changes[False][0]} of 255 at most, {changes[False][1]:.3f} in the middle; "
                       f"the old way {changes[True][0]} and {changes[True][1]:.3f}")
-            # A material at the screen's own edges: the enlarged picture ends there.
-            if bare and scale != 2:
-                front.close()
-                probes.remove(front)
-                front, at = opened("toplevel 800 420 03000000")
-                x0, y0, x1, y1 = (round(v * scale) for v in (at["x"], at["y"] + 101, at["x"] + at["width"], at["y"] + 125))
-                front(f"material win rects 0 101 {at['width']} 24 0")
-                settled(lambda: front("material win commit"))
-                settled(lambda: behind("paint halves 1"))
-                old, new = shown(True, f"halves-s{scale}-edge-old"), shown(False, f"halves-s{scale}-edge-new")
-                most = apart(old, new)[0]
-                check(at["x"] == 0 and x1 == len(old[0]) // 4 and most <= 3,
-                      f"{name}: a strip over the screen's whole width has at its ends what is behind them: {most} of 255 from the old way at most (want 3), {at['width']} points at {at['x']}")
+            # Materials at the screen's own edges, where the pictures the blur is drawn from end:
+            # each against the approved way's, and both against the approved blur of a material
+            # over the whole screen at the same place.
+            if not bare:
+                continue
+            for pr in (front, behind):
+                pr.close()
+                probes.remove(pr)
+            behind, _ = opened("toplevel 800 600 202020 fullscreen")
+            shell = Probe(target, cenv)
+            probes.append(shell)
+            x0, y0, x1, y1 = 0, 0, round(800 * scale), round(600 * scale)
+
+            def put(anchor, w, h):
+                """A surface over everything, a material over all of it."""
+                r = shell(f"layer edge overlay {w} {h} 03000000 anchor={anchor}")
+                assert r.startswith("configured"), r
+                shell(f"material layer:edge rects 0 0 {w} {h} 0")
+                settled(lambda: shell("material layer:edge commit"))
+
+            def gone():
+                shell("material layer:edge destroy")
+                settled(lambda: shell("layer-destroy edge"))
+
+            def part(rows, x, y, w, h):
+                return [r[x * 4 : (x + w) * 4] for r in rows[y : y + h]]
+
+            kinds = ("stripes", "halves", "bands")
+            whole = {}
+            put("tblr", 800, 600)
+            for kind in kinds:
+                settled(lambda: behind(f"paint {kind} 1"))
+                whole[kind] = shown(True, f"{kind}-s{scale}-whole")
+            gone()
+            # The most over its bound at each edge: (over, most, bound, what).
+            worst = {}
+            for what, anchor, (rx, ry, rw, rh) in (("a strip along the top", "tlr", (0, 0, 800, 24)), ("a strip along the bottom", "blr", (0, 576, 800, 24)),
+                                                   ("a box in the top left corner", "tl", (0, 0, 60, 40)), ("a box in the bottom right corner", "br", (740, 560, 60, 40))):
+                put(anchor, rw, rh)
+                at = [round(v * scale) for v in (rx, ry, rw, rh)]
+                for kind in kinds:
+                    settled(lambda: behind(f"paint {kind} 1"))
+                    old, new = (part(shown(way, f"{kind}-s{scale}-{anchor}-{'old' if way else 'new'}"), *at) for way in (True, False))
+                    there = part(whole[kind], *at)
+                    bound = most_apart
+                    edges = [("whole", (0, 0, at[2], at[3]))]
+                    edges += [("left", (0, 0, 2, at[3]))] if rx == 0 else []
+                    edges += [("right", (at[2] - 2, 0, 2, at[3]))] if rx + rw == 800 else []
+                    edges += [("top", (0, 0, at[2], 2))] if ry == 0 else []
+                    edges += [("bottom", (0, at[3] - 2, at[2], 2))] if ry + rh == 600 else []
+                    for edge, box in edges:
+                        most = max(apart(part(a, *box), part(b, *box))[0] for a, b in ((new, old), (new, there), (old, there)))
+                        worst[edge] = max(worst.get(edge, (-256,)), (most - bound, most, bound, f"{what}, {kind}"))
+                    lit = max(max(max(r[c::4]) for r in there) for c in (0, 1, 2))
+                    assert lit > 20, f"{what}, {kind}: nothing to see: {lit}"
+                gone()
+            for edge, (over, most, bound, what) in sorted(worst.items()):
+                where = "in all of it" if edge == "whole" else f"at the screen's {edge} edge"
+                check(over <= 0, f"{name}: a material at the screen's edges has {where} the blur of what is behind it there: {most} of 255 apart at most (want {bound}), {what}")
         finally:
             for pr in probes:
                 pr.close()
