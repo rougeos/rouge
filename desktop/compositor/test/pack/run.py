@@ -122,7 +122,7 @@ def layer(shell, name, w, h, color, place, material):
 class Desktop:
     """One compositor with a scene's bar, dock and windows. The first `still` windows drew once."""
 
-    def __init__(self, scene, kind, fences=True, glass=0):
+    def __init__(self, scene, kind, fences=True, glass=0, alpha=False):
         _, self.drawing, still, blur, size = scene[:5]
         self.kind = kind
         self.window = (size[0] // 2 * 25 // 32, size[1] // 2 * 7 // 8)
@@ -152,7 +152,9 @@ class Desktop:
                 app = hc.Probe(TARGET, cenv)
                 self.apps.append(app)
                 self.logs.append(os.path.join(rt, f"app{k}.log"))
-                said(app(f"toplevel {w} {h} {COLORS[k]}"), "a window")
+                # `alpha`: buffers with an alpha channel, as the card's are, so that nothing is taken
+                # as covering unless the window says it is opaque.
+                said(app(f"toplevel {w} {h} {'ff' if alpha else ''}{COLORS[k]}"), "a window")
                 app("shape radius 18")
                 app("shape commit")
                 if glass:
@@ -424,7 +426,7 @@ def ours(scene, kind, seconds, clocks):
     runs = []
     for n, is_ours in enumerate((False, True, True, False), 1):
         name = "as ours" if is_ours else "plain  "
-        d = Desktop(scene, kind, glass=SIDEBAR if is_ours else 0)
+        d = Desktop(scene, kind, glass=SIDEBAR if is_ours else 0, alpha=True)
         try:
             run = watch(d, seconds)
             run["commits"] = d.commits(run["offset"])
