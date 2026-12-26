@@ -8,9 +8,10 @@
 # cargo-vendor source (docs/cargo-source.md). Moving the pin:
 # `os/tools/bst source track rouge/xwayland-satellite.bst`.
 #
-# One patch, not ours: the project's proposed change 534, drops from a
-# Wayland client into an X11 window (os/patches/xwayland-satellite/, with its
-# NOTICE, D423; the row in os/docs/upstream.md). At each move of the pin, see
+# Patches, neither ours (os/patches/xwayland-satellite/, with its NOTICE, D423;
+# the rows in os/docs/upstream.md): the project's proposed change 534, drops
+# from a Wayland client into an X11 window, and a later commit of its tests'
+# harness, which the test of that change needs. At each move of the pin, see
 # whether it was merged.
 #
 # Licences: its own; every vendored crate's licence files with an index, as in
