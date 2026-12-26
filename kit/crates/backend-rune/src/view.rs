@@ -158,6 +158,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
 
 /// `row_root`: the element is the root of a list's row (rows::row_root).
 fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    let _cost = crate::row_cost::time(crate::row_cost::Part::Later);
     h.built.set(h.built.get() + 1);
     let tree = h.tree();
     let n = &tree.nodes[&id];
@@ -214,9 +216,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .virtual_rows(
                     count,
                     est,
-                    move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
+                    move |h: &Host, i| -> Cow<'_, str> {
+                        let key = || crate::rows::key(h, id, i);
+                        #[cfg(all(unix, feature = "frame-profile"))]
+                        let key = || crate::row_cost::key(key);
+                        Cow::Owned(key())
+                    },
                     // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
                     move |h: &Host, i| {
+                        #[cfg(all(unix, feature = "frame-profile"))]
+                        let _cost = crate::row_cost::time(crate::row_cost::Part::Row);
                         #[cfg(all(unix, feature = "frame-profile"))]
                         crate::row_cost::row(id, i);
                         let row = h.tree().row(id, i);
@@ -238,6 +247,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .scroll(ScrollSpec::default())
                 .min_h(0.0)
                 .on_scroll_offset(move |pos| {
+                    #[cfg(all(unix, feature = "frame-profile"))]
+                    let _cost = crate::row_cost::time(crate::row_cost::Part::Scroll);
                     shared().scrolls.insert(id, pos.offset);
                     crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
                     crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
@@ -896,6 +907,8 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 }
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
+    #[cfg(all(unix, feature = "frame-profile"))]
+    let _cost = crate::row_cost::time(crate::row_cost::Part::View);
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(h, cx.env().scale);
     let t0 = Instant::now();

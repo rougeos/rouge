@@ -32,7 +32,7 @@ const TOO_LATE_MS = 1000;
 /** How often the sidebar opens or closes: its motion and a short rest. */
 const SIDEBAR_MS = 500;
 const LINGER_MS = 1000;
-const ROWS: RowData[] = Array.from({ length: 10_000 }, (_, i) => ({ id: i, name: `Row ${i} of a long list` }));
+const ROWS: RowData[] = Array.from({ length: Number(process.env.ROWS ?? 10_000) }, (_, i) => ({ id: i, name: `Row ${i} of a long list` }));
 const LINES = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of what a window shows`);
 const BOXES = Array.from({ length: 40 }, (_, i) => i);
 /** A video's two frames, by turns: what a player gives is a new picture each time. */

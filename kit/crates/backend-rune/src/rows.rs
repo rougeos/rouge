@@ -179,8 +179,6 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
 /// rebuilt when its batch lands), or an empty slot's.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    #[cfg(all(unix, feature = "frame-profile"))]
-    crate::row_cost::key();
     match h.tree().row(list, i).or_else(|| late_row(list, i)) {
         Some(c) => format!("r{c}"),
         None => format!("p{list}-{i}"),
@@ -250,6 +248,8 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
         n.set(n.get() + 1);
         n.get()
     });
+    #[cfg(all(unix, feature = "frame-profile"))]
+    let waiting = crate::row_cost::within(crate::row_cost::Part::Wait);
     let t0 = Instant::now();
     let asked = now_ms();
     emit(Event::Rows { id: list, first, last, req });
@@ -275,6 +275,8 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
             break;
         }
     }
+    #[cfg(all(unix, feature = "frame-profile"))]
+    drop(waiting);
     let waited = t0.elapsed().as_secs_f64() * 1000.0;
     {
         let mut p = PROBE.lock().unwrap();

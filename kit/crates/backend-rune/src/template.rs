@@ -170,9 +170,16 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
         .virtual_rows(
             count,
             est,
-            move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(slot_key(h, id, i)) },
+            move |h: &Host, i| -> Cow<'_, str> {
+                let key = || slot_key(h, id, i);
+                #[cfg(all(unix, feature = "frame-profile"))]
+                let key = || crate::row_cost::key(key);
+                Cow::Owned(key())
+            },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
+                #[cfg(all(unix, feature = "frame-profile"))]
+                let _cost = crate::row_cost::time(crate::row_cost::Part::Row);
                 #[cfg(all(unix, feature = "frame-profile"))]
                 crate::row_cost::row(id, i);
                 let given = h.tree().row(id, i);
@@ -202,6 +209,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
     let view = col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
+        #[cfg(all(unix, feature = "frame-profile"))]
+        let _cost = crate::row_cost::time(crate::row_cost::Part::Scroll);
         shared().scrolls.insert(id, pos.offset);
         // Whether the list is at its end, for one that follows it (`follow_end`).
         shared().at_end.insert(id, pos.offset[1] >= pos.max[1] - 1.0);
@@ -218,8 +227,6 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
 
 /// The key of row `i`'s element in list `list`.
 pub(crate) fn slot_key(h: &Host, list: NodeId, i: usize) -> String {
-    #[cfg(all(unix, feature = "frame-profile"))]
-    crate::row_cost::key();
     let tree = h.tree();
     match tree.row(list, i) {
         Some(c) => format!("r{c}"),
@@ -246,6 +253,8 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
                 *root
             }
             _ => {
+                #[cfg(all(unix, feature = "frame-profile"))]
+                let _cost = crate::row_cost::within(crate::row_cost::Part::Made);
                 sc.evict(t.size());
                 let mut place = 0;
                 let now = now_ms();
