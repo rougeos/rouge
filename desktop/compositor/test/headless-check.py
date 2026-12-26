@@ -25163,7 +25163,7 @@ STEP_SECONDS = {
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "held_menu": (9, 9), "menu_drag": (10, 10), "popup_grabs": (2, 2), "key_release": (7, 0), "popup_parents": (1, 1), "control_file": (1, 2), "speed": (1, 1), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15), "frame_cost": (2, 2), "screens": (8, 8), "screens_own": (8, 8),
-    "held_pictures": (6, 6),
+    "held_pictures": (6, 6), "screens_go": (20, 20),
     # T1360: on a hosted arm64 runner (gh-51562051273, gh-51564951745).
     "lock_table": (14, 0), "lock_input": (25, 0), "lock_cover": (13, 13), "lock_starts": (5, 0),
     # T1505: with its three cases of a piece that shows nothing (gh-51667812416).
@@ -26014,6 +26014,8 @@ def screens_go(renderer, target, work):
         c("states")
         b("output-told")
         entered = b("output-told 1")
+        offered = lambda: shell("globals").split().count("wl_output")
+        had = offered()
         # Over the top of the screen that goes, past the right of the one left: the nearest
         # point of that one is on the bar, whose surface says where the pointer is on it.
         motion(800 + 790, 10)
@@ -26028,9 +26030,9 @@ def screens_go(renderer, target, work):
         say(states == "states max 1 full 0 size 800 570" and (at["x"], at["y"]) == (0, 30), f"a maximized one is maximized there: '{states}' at {at['x']},{at['y']}")
         say(b1["was_on"][0] == "HEADLESS-2" and b1["was_on"][1:] == [b0["x"] - 800, b0["y"]] and sized(200)["was_on"] is None,
             f"where it was is kept: {b1['was_on']}, and of one that did not move {sized(200)['was_on']}")
-        told = shell("layers-closed"), [o[0] for o in outputs()], entered, b("output-told")
-        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and told[2].endswith("leave 0") and told[3].endswith("leave 1"),
-            f"a layer surface that named it is closed, and its windows are told they left it: {told}")
+        told = shell("layers-closed"), [o[0] for o in outputs()], entered, b("output-told"), had, offered()
+        say(told[0] == "closed 1" and told[1] == ["HEADLESS-1"] and told[2].endswith("leave 0") and told[3].endswith("leave 1") and told[4:] == (2, 1),
+            f"a layer surface that named it is closed, its windows are told they left it, and apps that it is withdrawn: {told}")
         pointer = shell("pointer")
         say(pointer.endswith("at 799 10"), f"the pointer on it is on the nearest point of the screen left: '{pointer}'")
 
@@ -26041,6 +26043,15 @@ def screens_go(renderer, target, work):
         say(added == "HEADLESS-3" and [o[0] for o in left] == ["HEADLESS-3"] and left[0][1] == [0, 30, 800, 570] and close(red, (255, 0, 0))
             and shell("layers-closed") == "closed 1" and all(inside(w, 0, 800) for w in windows()) and sized(200)["was_on"][0] == "HEADLESS-1",
             f"the main screen goes: {added} takes over, with the bar that named none ({left}, {red}), and the windows")
+
+        # The main one goes while a shell process is away: the room held for its bar goes along.
+        done("test_screen_add", width=800, height=600)
+        shell("exit 1 away")
+        shell.close()
+        shell = ShellProbe(listener)
+        done("test_screen_remove", output=outputs()[0][0])
+        held = outputs()
+        say(len(held) == 1 and held[0][1] == [0, 30, 800, 570], f"the room held for a shell that is away goes to the next main screen: {held}")
 
         # A resize under way on a screen that goes.
         added = done("test_screen_add", width=800, height=600)["output"]

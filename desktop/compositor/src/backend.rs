@@ -652,9 +652,9 @@ impl Comp {
             (self.cost, self.cost_screen) = (None, to);
         }
         // The layer surfaces that named no output were on the main one: with it gone they are on
-        // the next, and so is the room they hold. One that named this output is closed.
+        // the next, and so is the room held for a shell process that is away. One that named this
+        // output is closed.
         if was_main {
-            self.screens[to].layer_zones.extend(gone.layer_zones.drain());
             self.screens[to].held_zones.append(&mut gone.held_zones);
         }
         let main_output = self.screens[to].output.clone();
