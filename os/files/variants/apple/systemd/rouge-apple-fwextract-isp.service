@@ -28,6 +28,7 @@ NoNewPrivileges=yes
 # to a temporary sibling, fsynced, and atomically replaced without touching
 # files staged by rouge-apple-fwextract.service.
 ProtectSystem=strict
+ReadOnlyPaths=/run
 ReadWritePaths=/run/rouge-apple-firmware
 RuntimeDirectory=rouge-apple-firmware
 RuntimeDirectoryMode=0755
