@@ -87,6 +87,8 @@ impl Default for Kept {
 pub struct Opened {
     /// None: it is not to be written over.
     pub kept: Option<Kept>,
+    /// There was one, and it is put aside: nobody knows what it had.
+    pub is_lost: bool,
     pub start: Started,
 }
 
@@ -287,22 +289,23 @@ fn write_kept(dir: &Path, Kept { places, entries, is_on }: &Kept) -> Result<(), 
     write(dir, NAME, &Written { version: VERSION, is_on: *is_on, entries, places: places.all() })
 }
 
-/// What the folder has; None: it is not to be written over.
-fn open(dir: &Path) -> Option<Kept> {
+/// What the folder has, None: it is not to be written over; and whether it had one that is
+/// put aside now.
+fn open(dir: &Path) -> (Option<Kept>, bool) {
     match read_kept(dir) {
-        Ok(kept) => Some(kept.unwrap_or_default()),
+        Ok(kept) => (Some(kept.unwrap_or_default()), false),
         Err(Unread::Refused(e)) => {
             tracing::warn!("windows' places: {NAME} cannot be read ({e}): it is left alone, and nothing is kept on the disk this time");
-            None
+            (None, false)
         }
         Err(Unread::NotUnderstood(why)) => match put_aside(dir) {
             Ok(name) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}): it is put aside as {name}");
-                Some(Kept::default())
+                (Some(Kept::default()), true)
             }
             Err(e) => {
                 tracing::warn!("windows' places: {NAME} is not understood ({why}), and cannot be put aside ({e}): nothing is kept on the disk this time");
-                None
+                (None, false)
             }
         },
     }
@@ -326,12 +329,12 @@ pub fn start(dir: PathBuf, date: u64, slow: Slow, tells: impl Fn() + Send + 'sta
     let works = move || {
         thread::sleep(slow.read);
         let found = guard::find(&dir, date);
-        let kept = open(&dir);
+        let (kept, is_lost) = open(&dir);
         its.set(|s| s.places = Some(kept.as_ref().map(|k| k.places.clone()).unwrap_or_default()));
         tells();
         thread::sleep(slow.guard);
         let start = found.written(&dir);
-        its.set(|s| s.opened = Some(Opened { kept, start }));
+        its.set(|s| s.opened = Some(Opened { kept, is_lost, start }));
         tells();
         writes(&dir, &its, slow, &tells);
     };
@@ -488,7 +491,7 @@ pub mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = Folder::new("again");
         let (first, record) = starts(&dir);
-        assert!(first.kept == Some(Kept::default()) && first.start.is_written && record.opened(SOON / 1000).is_none());
+        assert!(first.kept == Some(Kept::default()) && !first.is_lost && first.start.is_written && record.opened(SOON / 1000).is_none());
         // Left by an end in the middle of a write.
         fs::write(dir.0.join(format!("{NAME}{NEW}")), "half").unwrap();
         let names = ["one", "two \"\\ \u{1f5d4}", "three"];
@@ -547,7 +550,7 @@ pub mod tests {
         let aside = |n: usize| dir.0.join(if n == 0 { ASIDE.into() } else { format!("{ASIDE}-{}", n + 1) });
         for (n, text) in texts.iter().enumerate() {
             fs::write(dir.0.join(NAME), text).unwrap();
-            assert!(open(&dir.0) == Some(Kept::default()) && !dir.0.join(NAME).exists(), "{n}");
+            assert!(open(&dir.0) == (Some(Kept::default()), true) && !dir.0.join(NAME).exists(), "{n}");
             assert!(texts[..=n].iter().enumerate().all(|(n, text)| fs::read_to_string(aside(n)).unwrap() == *text), "{n}");
         }
         // With no name left for it, it stays where it is, and nothing is written there.
@@ -562,11 +565,11 @@ pub mod tests {
         let elsewhere = dir.0.join("elsewhere");
         fs::write(&elsewhere, "not ours").unwrap();
         std::os::unix::fs::symlink(&elsewhere, dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), None);
+        assert_eq!(open(&dir.0), (None, false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
         fs::remove_file(dir.0.join(NAME)).unwrap();
         fs::create_dir(dir.0.join(NAME)).unwrap();
-        assert_eq!(open(&dir.0), None);
+        assert_eq!(open(&dir.0), (None, false));
         assert_eq!(dir.names(), ["elsewhere", NAME]);
     }
 
