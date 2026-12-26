@@ -4530,14 +4530,20 @@ class LoginBus:
     asks and says there (login.rs), and the words that the machine stops and that
     it sleeps. (No bus of the system's is needed, nor may be there.)"""
 
-    def __init__(self, path):
+    US = ":1.7"
+
+    def __init__(self, path, owner=":1.2"):
         self.lines, self.asked, self.conn, self.serial, self.refuses = [], [], None, 100, False
+        # The connection that has the login service's name, or "", and whether the machine stops already as it is asked.
+        self.owner, self.is_stopping = owner, False
+        # So many words of another one come before each answer, and so many calls get none.
+        self.before = self.unanswered = 0
         # When it was told whether nobody is there, and what.
         self.hints = []
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(1)
-        threading.Thread(target=self.serve, daemon=True).start()
+        threading.Thread(target=self.serves, daemon=True).start()
 
     def message(self, kind, fields, signature="", body=b"", fds=()):
         pad = lambda b, n: b + bytes(-len(b) % n)
@@ -4554,8 +4560,12 @@ class LoginBus:
         whole = pad(struct.pack("<cBBBIII", b"l", kind, 0, 1, len(body), self.serial, len(head)) + head, 8) + body
         socket.send_fds(self.conn, [whole], list(fds))
 
+    def serves(self):
+        while True:
+            self.conn, _ = self.listener.accept()
+            self.serve()
+
     def serve(self):
-        self.conn, _ = self.listener.accept()
         f = self.conn.makefile("rb")
         # The greeting, line by line, until it begins.
         f.read(1)
@@ -4571,10 +4581,19 @@ class LoginBus:
             member = member and member.group(1).decode()
             back = [(5, "u", serial), (7, "s", "org.freedesktop.DBus")]
             string = lambda s: struct.pack("<I", len(s)) + s.encode() + b"\0"
+            for _ in range(self.before):
+                self.sleeps(False, sender=":1.66")
+            if self.unanswered:
+                self.unanswered -= 1
+                continue
             if member == "Hello":
-                self.message(2, back, "s", string(":1.7"))
+                self.message(2, back, "s", string(self.US))
+            elif member == "GetNameOwner" and not self.owner:
+                self.message(3, [*back, (4, "s", "org.freedesktop.DBus.Error.NameHasNoOwner")])
             elif member == "GetNameOwner":
-                self.message(2, back, "s", string(":1.2"))
+                self.message(2, back, "s", string(self.owner))
+            elif member == "Get" and b"PreparingForShutdown" in rest:
+                self.message(2, back, "v", b"\x01b\0\0" + struct.pack("<I", self.is_stopping))
             elif member == "Inhibit" and self.refuses:
                 self.message(3, [(5, "u", serial), (7, "s", ":1.2"), (4, "s", "org.freedesktop.DBus.Error.AccessDenied")])
             elif member == "Inhibit":
@@ -4589,15 +4608,30 @@ class LoginBus:
             else:
                 self.message(2, back)
 
-    def says(self, member, is_so, sender):
-        self.message(4, [(1, "o", "/org/freedesktop/login1"), (2, "s", "org.freedesktop.login1.Manager"), (3, "s", member), (7, "s", sender)],
-                     "b", struct.pack("<I", is_so))
+    def signals(self, name, member, sender, signature, body):
+        """To whoever asked for it, or if it is not from who it should be, to the compositor alone."""
+        path = "/" + name.removesuffix(".Manager").replace(".", "/")
+        to = [] if sender in (self.owner, "org.freedesktop.DBus") else [(6, "s", self.US)]
+        self.message(4, [(1, "o", path), (2, "s", name), (3, "s", member), *to, (7, "s", sender)], signature, body)
 
-    def stops(self, is_so, sender=":1.2"):
-        self.says("PrepareForShutdown", is_so, sender)
+    def stops(self, is_so, sender=None):
+        self.signals("org.freedesktop.login1.Manager", "PrepareForShutdown", sender or self.owner, "b", struct.pack("<I", is_so))
 
-    def sleeps(self, is_so, sender=":1.2"):
-        self.says("PrepareForSleep", is_so, sender)
+    def sleeps(self, is_so, sender=None):
+        self.signals("org.freedesktop.login1.Manager", "PrepareForSleep", sender or self.owner, "b", struct.pack("<I", is_so))
+
+    def says_owner(self, old, new, sender="org.freedesktop.DBus"):
+        body = b""
+        for w in ("org.freedesktop.login1", old, new):
+            body += bytes(-len(body) % 4) + struct.pack("<I", len(w)) + w.encode() + b"\0"
+        self.signals("org.freedesktop.DBus", "NameOwnerChanged", sender, "sss", body)
+
+    def starts_again(self, new):
+        """The login service ends, and another start of it has its name."""
+        old, self.owner = self.owner, new
+        if old:
+            self.says_owner(old, "")
+        self.says_owner("", new)
 
     def goes(self):
         self.conn.shutdown(socket.SHUT_RDWR)
@@ -4650,7 +4684,8 @@ def machine_sleeps(renderer, target, work):
     piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {os.path.join(rt, 'probe.sock')}"
     ON, OFF = "WATCHDOG=1\nWATCHDOG_USEC=300000000", "WATCHDOG_USEC=0"
     put("1\n")
-    bus = LoginBus(os.path.join(rt, "bus"))
+    # (The login service is there after the compositor.)
+    bus = LoginBus(os.path.join(rt, "bus"), owner="")
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ALIVE_MS": "300", "NOTIFY_SOCKET": note.getsockname(), "ROUGE_IDLE_AFTER_FILE": file,
            "PATH": tools + ":" + os.environ.get("PATH", ""), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus"}
     comp, ctl, _, log = start(renderer, target, rt, "wayland-sleeps", env, ("--shell", piece))
@@ -4670,7 +4705,7 @@ def machine_sleeps(renderer, target, work):
     def someone():
         return ask(ctl, {"cmd": "test_motion", "x": 300 + len(bus.hints), "y": 300})["ok"]
 
-    def sleep(ms=5000, first=lambda: None, sender=":1.2"):
+    def sleep(ms=5000, first=lambda: None, sender=None):
         """The machine sleeps so long and wakes. `first`: before its word comes."""
         bus.sleeps(True)
         ask(ctl, {"cmd": "test_idle", "slept_ms": ms})
@@ -4720,6 +4755,10 @@ def machine_sleeps(renderer, target, work):
         says(len(r) == 2 and '"soon' in r[0], f"each is a line in the log: {r}")
 
         # A wake.
+        lines = len(bus.lines)
+        bus.starts_again(":1.2")
+        r = wait_for(lambda: len(bus.lines) > lines, 3)
+        says(r, f"the login service that starts after the compositor is asked for a line: {lines}, {len(bus.lines)}")
         put("never\n")
         time.sleep(0.2)
         someone()
@@ -4739,7 +4778,21 @@ def machine_sleeps(renderer, target, work):
                           ("a word that is not the login service's", {"sender": ":1.66"})):
             sleep(**how)
             says(stays([], 0.5), f"{what}: nothing is said: {hints()}")
+        bus.before = 100
+        sleep()
+        r = comes([True])
         someone()
+        r = comes([True, False])
+        says(r == [True, False], f"among many words of another one it says and hears as before: {r}")
+        bus.before, bus.unanswered, lines = 0, 1, len(bus.lines)
+        sleep()
+        gone = stays([True, False], 1) and not bus.unanswered
+        r = comes([True, False, True], 15)
+        someone()
+        r = comes([True, False, True, False])
+        r2 = len(bus.lines) - lines, bus.is_let_go(lines - 1), bus.is_let_go(lines, 0.1)
+        says(gone and r == [True, False, True, False] and r2 == (1, True, False),
+             f"with no answer it asks again on a new connection, says there what it said last, and has a new line: {r}, {r2}")
 
         # A film.
         put("1\n")
@@ -5601,21 +5654,41 @@ def windows_come_back(renderer, target, work):
         says(bus.asked == [["shutdown", "Rouge", "The open windows are kept", "delay"]] and not bus.is_let_go(0, 0.1), f"it holds a line at the login service: {bus.asked}")
         many, term, film = fill()
         drag("f1", -9, 7)
+        # (These two change nothing without login.rs's own rule either: the bus library drops them.)
         bus.stops(True, sender=":1.66")
         r = bus.is_let_go(0, 0.4), places()["restore"]["ends"]
         says(r == (False, False), f"the word of another is none: {r}")
+        bus.says_owner(":1.2", ":1.66", sender=":1.66")
+        bus.stops(True, sender=":1.66")
+        r = bus.is_let_go(0, 0.4), places()["restore"]["ends"]
+        says(r == (False, False), f"nor is it after its own word that it is the login service: {r}")
+        bus.starts_again(":1.9")
+        wait_for(lambda: len(bus.lines) > 1, 3)
+        bus.stops(True, sender=":1.2")
+        r = len(bus.lines), bus.is_let_go(1, 0.4), places()["restore"]["ends"]
+        says(r == (2, False, False), f"the login service started again: a new line is held, and the word of the one before is none: {r}")
         bus.stops(True)
-        r = bus.is_let_go(0), on_rect("one") == at("f1"), places()["restore"]["ends"]
+        r = bus.is_let_go(1), on_rect("one") == at("f1"), places()["restore"]["ends"]
         says(r == (True, True, True), f"as the machine stops, the line is let go with all on the disk: {r}")
         bus.stops(False)
-        wait_for(lambda: len(bus.lines) > 1 and not places()["restore"]["ends"], 3)
+        wait_for(lambda: len(bus.lines) > 2 and not places()["restore"]["ends"], 3)
         term.close()
         wait_for(lambda: at("t1") is None, 3)
         settled()
-        r = len(bus.lines), bus.is_let_go(1, 0.1), [e[0] for e in on_disk()]
-        says(r == (2, False, ["Film", "Film", "Many", "Many"]), f"taken back, it holds a new one, and writes as before: {r}")
+        r = len(bus.lines), bus.is_let_go(2, 0.1), [e[0] for e in on_disk()]
+        says(r == (3, False, ["Film", "Film", "Many", "Many"]), f"taken back, it holds a new one, and writes as before: {r}")
+        bus.is_stopping = True
+        bus.starts_again(":1.12")
+        r = bus.is_let_go(2), places()["restore"]["ends"], len(bus.lines)
+        says(r == (True, True, 3), f"one that starts again as the machine stops is asked, and that is the word: {r}")
+        bus.is_stopping = False
+        bus.starts_again(":1.13")
+        r = bool(wait_for(lambda: len(bus.lines) > 3, 1)), places()["restore"]["ends"]
+        says(r == (False, True), f"and once more: the end that was told stands, and no line is taken: {r}")
+        bus.stops(False)
+        wait_for(lambda: len(bus.lines) > 3 and not places()["restore"]["ends"], 3)
         bus.stops(True)
-        r = bus.is_let_go(1)
+        r = bus.is_let_go(3)
         film.close()
         many.close()
         end()
