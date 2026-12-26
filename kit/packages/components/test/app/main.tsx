@@ -152,6 +152,8 @@ const App: FC = () => {
   const [area, setArea] = useState("");
   const [cancels, setCancels] = useState(0);
   const [closes, setCloses] = useState(0);
+  const [refused, setRefused] = useState(0);
+  const [zooms, setZooms] = useState(0);
   const [search2, setSearch2] = useState("");
   const [menu, setMenu] = useState("");
   const [sel, setSel] = useState("medium");
@@ -165,7 +167,20 @@ const App: FC = () => {
   const [arr, setArr] = useState("");
   return (
     <Page>
-      <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
+      <Row>
+        <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
+        <WindowFrame
+          testID="stays"
+          title="Stays"
+          isClosable={false}
+          isMinimizable={false}
+          width={300}
+          height={52}
+          onClose={() => setRefused((n) => n + 1)}
+          onMinimize={() => setRefused((n) => n + 1)}
+          onZoom={() => setZooms((n) => n + 1)}
+        />
+      </Row>
       <Buttons>
         <Button testID="btn" onPress={() => setPresses((n) => n + 1)}>Press Me</Button>
         <Button testID="btn-default" variant="primary" isDefault onPress={() => setDefaults((n) => n + 1)}>Default</Button>
@@ -222,7 +237,10 @@ const App: FC = () => {
         <Out id="out-cancelled" v={cancelled} />
         <Out id="out-area" v={area.length} />
         <Out id="out-cancels" v={cancels} />
-        <Out id="out-closes" v={closes} />
+        <Row>
+          <Out id="out-closes" v={closes} />
+          <Out id="out-refused" v={`${refused}+${zooms}`} />
+        </Row>
         <Out id="out-search" v={search2} />
         <Out id="out-menu" v={menu} />
         <Out id="out-sel" v={sel} />

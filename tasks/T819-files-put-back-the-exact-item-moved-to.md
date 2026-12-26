@@ -1,12 +1,11 @@
 ---
 id: T819
 title: Files — Put back the exact item moved to Home Trash
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Waiting on the matching T784 module and the shared Linux checks on both architectures.
+updated: 2026-12-23T15:07Z
 parent: T721
 ---
 
@@ -19,7 +18,7 @@ Start with the published Kit types and controlled results in an isolated worktre
 ## Done when
 
 - [x] Check exact byte names and repeated names, missing metadata, changed identities, conflicts, late results, close and reopen. Preserve the original on a refusal. Exercise the ordinary Files cache updates without relying on a watcher.
-- [ ] Exercise the real Kit call in a disposable generated Home on Linux once available. Check both architectures and leave image access and isolation to T783.
+- [x] Exercise the real Kit call in a disposable generated Home on Linux once available. Check both architectures and leave image access and isolation to T783.
 
 ## Log
 
@@ -52,3 +51,11 @@ Start with the published Kit types and controlled results in an isolated worktre
 - 2026-12-23T13:24Z Kit is checking 6105c48f8 separately first. The planned joint check includes the sort fix at 6a20e117e with this Trash change.
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T15:07Z Read the native disposable Home checks in both Files logs of 51351437019. Each passed on its Files volume, including move and restore. Both Files suites passed 229 with one unrelated skip. The separate T625 test failed on x86_64. Its code stays out.
+- 2026-12-23T15:07Z checked: Exercise the real Kit call in a disposable generated Home on Linux once available. Check both architectures and leave image access and isolation to T783.
+- 2026-12-23T15:07Z unblocked: Kit eee2747e3 and Files ebdbe88b8 are on main.
+- 2026-12-23T15:07Z done
+
+## Result
+
+Landed in ebdbe88b8. Move to Trash and Put Back verify the item and its parent. Both Linux targets exercised the native operation. The installed image still needs T783.

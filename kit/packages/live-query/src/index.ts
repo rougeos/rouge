@@ -8,20 +8,21 @@
 //   inside another is a savepoint: one that throws leaves nothing of its own (T435).
 // - Rows with an `id` keep their identity while unchanged, so `memo` rows skip re-rendering and
 //   only the changed row's component runs.
-// - Writes from other processes: a watch on the database's folder wakes a check of
-//   `PRAGMA data_version`; when it moved, every live query re-runs (identity still kept).
+// - Writes by another connection, of another process or of this one (`watchExternal`): while a
+//   query has a reader, a watch on the database's log wakes a few checks of
+//   `PRAGMA data_version`; when it moved, every live query re-runs, identity still kept (T806).
 // - A render makes an entry before it subscribes. An entry nobody subscribed to is dropped in a
 //   microtask; a subscription that comes after that takes the entry now under its key, or puts
 //   its own back, re-run if a write to its tables came after its run (T396).
 // - A query that fails when it re-runs after a write keeps its last result and gives its error
 //   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
-//   not affected (T394).
+//   not affected (T394). The same for a reader that throws when it is told: it is reported on
+//   standard error (T514).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchPath, type Param, type SyncDb } from "@rouge-kit/react/platform";
-import { dirname, basename } from "node:path";
+import { openSqlite, watchFile, type Param, type SyncDb } from "@rouge-kit/react/platform";
 
 interface Entry {
   readonly key: string;
@@ -68,6 +69,9 @@ export class LiveDb {
   private revision = 0;
   private written = new Map<string, number>();
   private everything = 0;
+  /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
+  private follow: (() => () => void) | undefined;
+  private stopFollowing: (() => void) | undefined;
   stats = { publishes: 0, queryRuns: 0, rowsKept: 0, rowsReplaced: 0, external: 0 };
 
   constructor(readonly raw: SyncDb) {
@@ -163,6 +167,7 @@ export class LiveDb {
   }
 
   subscribe(e: Entry, cb: () => void) {
+    this.startFollowing();
     const live = this.attach(e);
     live.listeners.add(cb);
     return () => {
@@ -194,10 +199,15 @@ export class LiveDb {
       if (e.listeners.size === 0 && this.entries.get(e.key) === e) {
         this.entries.delete(e.key);
       }
+      if (this.entries.size === 0) {
+        this.stopFollowing?.();
+        this.stopFollowing = undefined;
+      }
     });
   }
 
-  /** The one write path. `tables` are those the statement changes. */
+  /** The one write path. `tables` are those the statement changes. What it throws outside a
+   *  transaction, and the one error that comes after the write was saved: see `transaction`. */
   run(sql: string, params: Param[], tables: string[]) {
     const r = this.raw.run(sql, params);
     if (r.changes > 0) {
@@ -217,9 +227,13 @@ export class LiveDb {
 
   /** Runs `fn` in one write transaction, published once after its commit. A failure before or
    *  at the commit rolls back, publishes nothing and throws; after the commit, `fn`'s value is
-   *  returned whatever the queries do when they re-run. A transaction inside another is a
-   *  savepoint of it: if it throws, its own writes are undone and the error goes on to the
-   *  outer one, which may catch it and commit the rest. */
+   *  returned whatever the queries do when they re-run and the readers when they are told. A
+   *  transaction inside another is a savepoint of it: if it throws, its own writes are undone
+   *  and the error goes on to the outer one, which may catch it and commit the rest.
+   *
+   *  One error comes after the write was saved: the one that ends writes that go round without
+   *  end, as an effect that writes each time its component is drawn (React's "Maximum update
+   *  depth exceeded", or the stack's overflow). Correct the effect; do not write again. */
   transaction<T>(fn: () => T): T {
     if (this.depth > 0) {
       return this.savepoint(fn);
@@ -246,7 +260,7 @@ export class LiveDb {
         for (const e of this.reread(1)) {
           notify.add(e);
         }
-        this.tell(notify, true);
+        this.tell(notify);
       } catch (late) {
         report(late);
       } finally {
@@ -348,22 +362,9 @@ export class LiveDb {
     return notify;
   }
 
-  /** Calls the readers of `entries`. A reader that throws stops the rest and throws to the
-   *  writer, as after a commit; or, after a rollback (`isUndo`), the rest are still told and
-   *  its exception is reported, so that the writer gets its own error. */
-  private tell(entries: Iterable<Entry>, isUndo = false) {
+  private tell(entries: Iterable<Entry>) {
     for (const e of entries) {
-      for (const l of e.listeners) {
-        if (!isUndo) {
-          l();
-          continue;
-        }
-        try {
-          l();
-        } catch (late) {
-          report(late);
-        }
-      }
+      tellReaders(e.listeners);
     }
   }
 
@@ -385,7 +386,9 @@ export class LiveDb {
       this.written.set(t, this.revision);
     }
     const notify = new Set<Entry>();
-    // One read transaction: a commit by another process cannot land between two queries.
+    // One read transaction: a commit by another process cannot land between two queries. It is not
+    // guarded, so if it could not begin or end, a saved write would throw: with a rollback journal
+    // another connection's lock does that, but every database the framework opens is in WAL.
     this.raw.exec("BEGIN");
     try {
       // Read first: a commit by another process after it moves it again, and is published then.
@@ -404,37 +407,132 @@ export class LiveDb {
     this.tell(notify);
   }
 
-  /** Watches for writes by other processes. `path` is the database file. */
+  /** Follows the commits of other connections to the database file `path`, another process's or this
+   *  one's, while a query has a reader: every live query runs again after one. Returns the function
+   *  that stops it, to be called before the database is closed. */
   watchExternal(path: string) {
-    const name = basename(path);
-    let isScheduled = false;
-    const isDebug = !!process.env.KIT_DEBUG_DB;
-    const check = () => {
-      const v = this.version();
-      if (isDebug) {
-        console.error("[live-query] check", v, this.dataVersion);
-      }
-      if (v !== this.dataVersion) {
-        this.stats.external++;
-        this.publish(true);
+    this.stopFollowing?.();
+    this.stopFollowing = undefined;
+    const follow = () => followCommits(`${path}-wal`, () => this.checkExternal());
+    this.follow = follow;
+    if ([...this.entries.values()].some((e) => e.listeners.size > 0)) {
+      this.startFollowing();
+    }
+    return () => {
+      if (this.follow === follow) {
+        this.follow = undefined;
+        this.stopFollowing?.();
+        this.stopFollowing = undefined;
       }
     };
-    // A writer's first file event comes when it opens the database, before it commits, and the
-    // commit's own event can be coalesced with it; so check a few times after an event. Each
-    // check is one `PRAGMA data_version`, which moves only when another connection committed.
-    return watchPath(dirname(path), (f) => {
-      if (!f.startsWith(name) || isScheduled) {
-        return;
-      }
-      isScheduled = true;
-      setTimeout(check, 5);
-      setTimeout(check, 50);
-      setTimeout(() => {
-        isScheduled = false;
-        check();
-      }, 250);
-    });
   }
+
+  /** From the first reader on. What was committed while there was none is taken in at once, but
+   *  inside a write transaction, where the first of the checks after it does. */
+  private startFollowing() {
+    if (!this.follow || this.stopFollowing) {
+      return;
+    }
+    this.stopFollowing = this.follow();
+    if (this.depth === 0) {
+      this.checkExternal();
+    }
+  }
+
+  /** One `PRAGMA data_version`, which moves only when another connection has committed. */
+  private checkExternal() {
+    const v = this.version();
+    if (process.env.KIT_DEBUG_DB) {
+      console.error("[live-query] check", v, this.dataVersion);
+    }
+    if (v !== this.dataVersion) {
+      this.stats.external++;
+      this.publish(true);
+    }
+  }
+}
+
+/** When to check after a write to the log: 5, 50 and 250 ms, 1 and 4 s after it, each as the time from
+ *  the check before. A commit can be read only some time after its last write to the log: at once as a
+ *  rule, after the disk's sync for a writer that asks for one (`synchronous = FULL`). */
+const CHECKS_AFTER = [5, 45, 200, 750, 3000];
+/** The checks up to here are never put off, so that a writer that does not stop is still followed,
+ *  a few checks in each quarter of a second. */
+const LAST_SOON = 2;
+/** How often to check where the log cannot be watched (the system's limit of watches, say). */
+const CHECK_EVERY = 1000;
+
+/** Calls `check` after each write to the log of a database, the file `wal`: the commits of any
+ *  connection, seen while it stays open. Nothing runs while nothing is written. The log is there while
+ *  a connection to the database is open, ours: the last one to close deletes it. */
+function followCommits(wal: string, check: () => void): () => void {
+  let step = 0;
+  let hasNewWrite = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopWatch: (() => void) | undefined;
+  const checkAt = (next: number) => {
+    step = next;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (step === LAST_SOON && hasNewWrite) {
+        checkAt(0);
+      } else if (step + 1 < CHECKS_AFTER.length) {
+        checkAt(step + 1);
+      }
+      hasNewWrite = false;
+      check();
+    }, CHECKS_AFTER[next]);
+  };
+  const onWrite = () => {
+    hasNewWrite = true;
+    if (timer === undefined || step > LAST_SOON) {
+      clearTimeout(timer);
+      checkAt(0);
+    }
+  };
+  const poll = (error: unknown) => {
+    console.error(`[live-query] ${wal} cannot be watched: checked every ${CHECK_EVERY / 1000} s instead:`, error);
+    clearTimeout(timer);
+    stopWatch?.();
+    const every = setInterval(check, CHECK_EVERY);
+    stopWatch = () => clearInterval(every);
+  };
+  try {
+    stopWatch = watchFile(wal, onWrite, poll);
+    // A write before the watch has begun.
+    onWrite();
+  } catch (error) {
+    poll(error);
+  }
+  return () => {
+    clearTimeout(timer);
+    stopWatch?.();
+  };
+}
+
+/** Tells `readers` of a change, as `LiveDb` tells those of a query: each is called, and one that throws is
+ *  written to standard error once and does not reach the caller, whose change stands whatever its readers
+ *  do. For an app that keeps readers of its own, of a change that no query shows. One error does go to the
+ *  caller, and the readers after it are not told: the one that ends a round without end (`transaction`). */
+export function tellReaders(readers: Iterable<() => void>) {
+  for (const reader of readers) {
+    try {
+      reader();
+    } catch (error) {
+      if (isEndless(error)) {
+        throw error;
+      }
+      console.error("[live-query] a reader threw when told of a change:", error);
+    }
+  }
+}
+
+/** Whether an exception ends a round of writes that has no other end: a component that writes each time
+ *  it is drawn (React's error, and the same in its production build), or readers that write when they
+ *  are told. It is the writer's own mistake and goes to the writer: kept from it, the round would go on
+ *  and the app would hang. */
+function isEndless(error: unknown) {
+  return error instanceof Error && /^Maximum (update depth|call stack size) exceeded|^Minified React error #185;/.test(error.message);
 }
 
 /** An exception that came after a rollback, where the transaction's own error is the one thrown. */

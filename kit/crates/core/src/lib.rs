@@ -9,17 +9,31 @@
 //! The wire format of the protocol is documented in `docs/protocol.md`; what a backend must
 //! provide is in `docs/backend.md`.
 
+/// A line goes to the log in one write (lines.rs).
+macro_rules! eprintln {
+    ($($part:tt)*) => { crate::lines::say(::std::format_args!($($part)*)) };
+}
+
+pub mod app_data;
+pub mod app_folders;
+pub mod apps;
 pub mod backend;
 pub mod bindings;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;
 pub mod drag;
+pub mod entries;
+pub mod file_requests;
+pub mod filters;
 #[cfg(unix)]
 pub mod fs;
+pub mod globs;
+pub mod icon_fit;
 pub mod image;
 pub mod inspect;
 pub mod launch;
+pub mod lines;
 pub mod liquid;
 pub mod motion;
 pub mod opens;
@@ -30,6 +44,7 @@ pub mod paragraph;
 pub mod picture;
 pub mod props;
 pub mod protocol;
+pub mod record;
 pub mod review;
 pub mod role;
 pub mod scroll_fade;
@@ -39,9 +54,13 @@ pub mod stuck;
 pub mod style;
 pub mod styles;
 pub mod surface;
+pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;
+#[cfg(target_os = "linux")]
+pub mod turns;
+pub mod unread;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.
 pub type NodeId = u32;
@@ -49,3 +68,5 @@ pub type NodeId = u32;
 /// The root of the tree: the window's content. It is not a node; children inserted into it are
 /// the window's top-level elements.
 pub const ROOT: NodeId = 0;
+/// What a window draws that is not there now: no node ([`tree::Tree::drawn_in`]).
+pub const NOWHERE: NodeId = NodeId::MAX;

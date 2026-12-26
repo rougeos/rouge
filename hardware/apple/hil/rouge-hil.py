@@ -1968,15 +1968,18 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
     has_iio = bool(iio_names)
 
     active_svc: str | None = None
-    for cmd, label in (
-        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
-        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
-        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
-    ):
-        rc, out, _ = env.run_cmd(cmd)
-        if rc == 0 and out.strip() == "active":
-            active_svc = label
-            break
+    if env.glob("/run/user/*/rouge-power/power"):
+        active_svc = "rouge-power"
+    if active_svc is None:
+        for cmd, label in (
+            (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+            (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+            (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+        ):
+            rc, out, _ = env.run_cmd(cmd)
+            if rc == 0 and out.strip() == "active":
+                active_svc = label
+                break
 
     if active_svc and als_reading is not None and has_kbd_bl:
         dev_name, ch_name, val = als_reading
@@ -2010,7 +2013,20 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
         + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
     )
     for prof in dsp_profiles:
-        text = (_read_path_text(prof) or "").lower()
+        raw = _read_path_text(prof) or ""
+        if prof.suffix == ".json":
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                dsp_block = parsed.get("dsp")
+                if isinstance(dsp_block, dict) and any(
+                    dsp_block.get(k) for k in ("excursion_hp_hz", "eq", "envelope")
+                ):
+                    tuning_evidence = f"profile={prof.name}"
+                    break
+        text = raw.lower()
         if any(tok in text for tok in tuning_tokens):
             tuning_evidence = f"profile={prof.name}"
             break

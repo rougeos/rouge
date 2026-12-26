@@ -1,0 +1,161 @@
+---
+id: T878
+title: Session: one call to sign out, restart and shut down
+status: in-progress
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-24T07:11Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+The desktop can sign a person out, restart the computer and shut it down, with one call to the base.
+
+Today it can do none of the three. Only root can sign a person out, and a restart asked from the login service can be held up by any program of any account.
+
+Asked by the desktop for the question before a session ends (T858, T859), and needed by any menu with Sign Out in it.
+
+What it must hold to:
+- The choice of the person at the screen counts. No line of an app, theirs or another account's, holds it.
+- What the system itself must finish holds it: firmware being written, for one. The answer says what it is.
+- The screen changes at once and the closing goes on behind it (D404).
+- Every person's folder is closed whole before the power goes.
+- Only the desktop's own programs may ask, never a sandboxed app.
+
+It runs with privilege and any program can reach it, so both outside harnesses read it before it merges.
+
+## Choice
+
+What should a restart or a shutdown do while someone else is signed in too?
+
+Their programs end with it, and anything they had not saved is lost.
+
+- **Say who, and let the person at the screen decide.** For example: "Marie is signed in and is copying 214 photos. Restart anyway?" Someone who is not an administrator can still restart a shared computer. They could hold the power button in any case.
+- **Ask for an administrator's password.** Safer for the person who is away. It stops a child, or a guest, from restarting the family computer the proper way.
+- **Refuse until the other person signs out.** Nothing is lost, but if they are away only the power button is left.
+
+A firmware update being written always holds a restart, whatever you choose here.
+
+1. Say who, and let the person at the screen decide (Recommended)
+2. Ask for an administrator's password
+3. Refuse until they sign out
+
+## Done when
+
+- [x] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- [ ] The owner has said what a restart does while another person is signed in
+- [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+
+## Log
+
+- 2026-12-23T15:02Z started
+- 2026-12-23T15:05Z The design page is written, ready for the coordinator and then the desktop to read.
+  - A small service without privilege checks who asks and what the system must finish, then hands a restart to the login service and a sign-out to the account service.
+  - For a restart nobody is signed out until the login service has accepted it.
+  - For the owner: what a restart does while someone else is signed in. The page recommends saying who it is and letting the person at the screen decide.
+- 2026-12-23T15:06Z The page is shortened to one page and sent to the coordinator.
+- 2026-12-23T15:06Z asked: What should a restart or a shutdown do while someone else is signed in too? Their programs end with it, and anything they had not saved is lost. - **Say who, and let the person at the screen decide.** For example: "Marie is signed in and is copying 214 photos. Restart anyway?" Someone who is not an administrator can still restart a shared computer. They could hold the power button in any case. - **Ask for an administrator's password.** Safer for the person who is away. It stops a child, or a guest, from restarting the family computer the proper way. - **Refuse until the other person signs out.** Nothing is lost, but if they are away only the power button is left. A firmware update being written always holds a restart, whatever you choose here. (1: Say who, and let the person at the screen decide (Recommended); 2: Ask for an administrator's password; 3: Refuse until they sign out)
+- 2026-12-23T15:06Z OS coordinator: the design page is read and accepted.
+  - A small service without privilege checks who asks and what must finish first. It never closes a folder or restarts by itself.
+  - For a restart, the login service accepts first and the folders close as part of the shutdown. Nobody is signed out for a restart that is then refused.
+  - It answers every program of the person at the screen, never a sandboxed app. The task said 'only the desktop'; the system cannot tell the desktop from the person's other programs, and nothing is gained by pretending.
+  - The question on a second person signed in is in the owner's inbox. Everything else can be built before the answer. Both outside readings before it merges.
+- 2026-12-23T15:07Z Accepted by the coordinator. Next for T878: the two trials on an image (the rule for this one user, and a folder closing in time with a program that ignores the end), after T863's first stage.
+  - Follow-up written on the page: a folder that would not close before a restart is told at the next sign-in.
+- 2026-12-23T15:09Z OS coordinator: the desktop's coordinator read the page and the answers fit their dialog. One addition: the call stays open after 'begun' and answers a second time if the sign-out or the restart fails, so that nobody is ever stuck behind the covered screen.
+- 2026-12-23T15:10Z Two additions from the desktop's coordinator, both accepted.
+  - The call stays open after Begun and answers Failed if the sign-out or the restart does not go on, so nobody stays behind the cover. The page will give the longest time for each call; tests: a sign-out and a restart that are made to fail.
+  - The lines of the person's own apps are not in the answers: the desktop reads them and asks first. On the page now.
+- 2026-12-23T15:42Z The page now says how long a cover can stay after Begun: 45 s for a sign-out, 30 s for a restart or a shutdown.
+  - The call stays open, and a last reply says Failed when it did not go on. The two cases where nobody can tell are named, with their time.
+  - Read in the source, not run yet.
+- 2026-12-23T15:48Z The polkit rule holds, tried against the image's own login service in a container.
+  - One user without privilege can restart and shut down past a full block, with someone else signed in, and with both at once. It can start the sign-out's unit, and no other. Everyone else is refused.
+  - A restart that is taken back is signalled after 5.3 s. If the login service dies meanwhile no signal comes, so the service needs its own limit of 10 s.
+  - Still to try, on an image: that a restart closes a folder in time when a program ignores the order to end.
+- 2026-12-23T15:51Z Pushed to base/leave: the test LV1 alone, before any code of the service.
+  - A restart is asked while a person is signed in, with a program that ignores the order to end, one that takes 3 s to save, and 150 MB just written. The folder must close within 30 s with nothing lost.
+- 2026-12-23T16:30Z First run of the restart test red (51373882009): the test, and a finding about today's image.
+  - The image: nothing was lost and the folder closed cleanly, but 90 s after the request. The program that ignores the order to end got systemd's full 90 s, and the account service only begins to close the folder once all the person's programs are gone. Its own rule of 5 s and then by force does not apply at a restart.
+  - The test: the 150 MB were never written (the image has no runuser), and the check said whole when it compared nothing with nothing. The 30 s limit was my guess and contradicts the page.
+  - Next: the test repaired, with a timeline. No repair of the image before that is read.
+- 2026-12-23T16:49Z Pushed the repaired restart test, with main merged; the run names LV1 only.
+  - It now writes the 150 MB for real, checks that they are there, and prints a timeline: who was told to end and when, when the folder closed, when the machine went down.
+  - Its limit is what the units allow today, 120 s for the person's programs and 10 s to close. Whether 90 s is acceptable is a question of its own, after the timeline.
+- 2026-12-23T16:51Z Direction from the coordinator: a restart follows the same rule as a sign-out. The limit goes into the person's service manager and user@.service, not into the account service, and the number is proposed from the new timeline.
+  - Read meanwhile: nothing in the image sets that limit today, so systemd's 90 s and 120 s hold. The compositor has 10 s of its own, the test session's unit 20 s.
+- 2026-12-23T17:27Z The restart test passes on the image, now with the 150 MB (run 51386220567): nothing lost, folder closed 92.3 s after the request, login again after 109 s.
+  - The program that ignores the order to end wrote until 92.0 s, without a gap.
+  - The test's own timeline came out empty: awk rounded its zero by an hour. Repaired in the test, not pushed. So when each program was told to end is not known from this run.
+  - Now: a trial in a container of the stop limits I will propose, with today's limits as the control. Nothing in the image changes before the coordinator has read it.
+- 2026-12-23T17:41Z Proposal for the stop limits, tried in a container with the real login service. A draft only; nothing in the image has changed.
+  - Each program gets 5 s, as at a sign-out. A program in the login session itself gets 5 s too. All of a person's programs together get 30 s.
+  - With them, a program that ignores the order is gone after 5.0 to 5.2 s, and one that needs 3 s to save is not cut. The folder can be closed after 15.3 s even if the compositor also ignores the order.
+  - With today's limits the same trial takes 90.2 s, and 100.5 s with the compositor.
+  - A unit that states 70 s of its own is ended at 30.2 s.
+  - Waiting for the coordinator to read it.
+- 2026-12-23T23:27Z The coordinator read the draft and accepts the three limits: 5 s, 5 s and 30 s.
+  - Now: commit on today's main, one push for LV1, then the timeline.
+  - Then: what the 5 s means for a container of a dev environment (written, not built), and the service itself.
+- 2026-12-23T23:52Z The three limits are on the branch; the run for the restart test is going.
+  - A check would have gone blind: it failed a user manager's stop over 15 s, which only the old 90 s could reach. Its mark is now 4.5 s, tried with a planted fault (5.4 s, caught) and with a unit held to 3 s (3.5 s, passes).
+  - Containers of a dev environment, tried with Podman 6.2.1: they keep their own stop time, 10 s by default, and at most 30 s.
+  - Their monitor has only our 5 s, and with it goes what the container prints. A longer limit for the monitor goes with the environments' own work; the page says so.
+- 2026-12-24T00:32Z The limits work on the image (run 51464985326, LV1 passes): after a restart is asked for, the folder is closed at 6.3 s. It was 92.3 s before.
+  - 0.9 s: both programs are told to end. 3.9 s: the one that saves has saved, not cut. 6.0 s: the one that ignores the order writes its last line and is ended by force.
+  - 6.1 s: the account service begins to close. 6.3 s: folder closed, nothing lost, the 150 MB whole. 14.9 s: the next start's kernel. 25 s: login.
+  - The run took long: 45 min for the image, 13.5 of them for the framework's native module, which main's merge had made new.
+- 2026-12-24T00:34Z For the performance review: what the build after main's merge made again (run 51464985326 against 51386220567, from their logs).
+  - 34 elements built, 1,749 s of building in all; the run before built 5, all of them the image itself, 328 s.
+  - The longest: the framework's native module 751 s, the compositor 198 s, the system helper 92 s, the portal 91 s, the App Store's service 68 s, the initramfs 61 s, the skeleton 43 s, the speaker service 32 s. The image itself is 246 s in both.
+  - All of these come from main, so a run of main had made them or was making them. Why the branch did not get them from the cache is not looked into.
+- 2026-12-24T00:51Z The service rouge-leave is written: afb3a4944 on base/leave, pushed with main merged. A run is going for its image test (LV2), the limits and their guard.
+  - 15 tests of its own pass. In a container with the real login service every call answers as designed: a restart that is taken back is said after 5 s, a sign-out that hangs after 45 s.
+  - That trial found one fault that the tests had missed: the login service answers with nothing where its description promises an error, and every restart would have been called failed. Repaired, and the tests now answer as it does.
+  - The script of LV2 ran in the container too, with a stand-in for the account service.
+- 2026-12-24T01:32Z The service has been read, and the round of changes is made on the branch. It is not pushed: the first run is still going.
+  - The name is com.rougeos.Leave. The contract is on T933, for the desktop's menu.
+  - Everyone else with unfinished work is named, also when only their programs are left.
+  - Connections that say nothing no longer keep the person at the screen out (tried with four other accounts, 16 connections).
+  - 21 tests of its own pass. The image test's script passes in a container with the real login service and a stand-in for the account service.
+  - That script had two faults, both repaired: it could call a missing file whole, and its sign-in could come before the sign-out had begun.
+- 2026-12-24T01:32Z For the plan of the dev environments: the units that run one have to state their own TimeoutStopSec, because 5 s is short for a database.
+  - At most 30 s, and those are shared by all units that stop one after another.
+  - The comment in 50-rouge-user-stop.conf says so now.
+- 2026-12-24T01:46Z The service's first run on the image (51476908076, at 21f217ac1): everything is green but LV2, the service's own test.
+  - LV1 passes again: the folder is closed 6.3 s after a restart is asked for. The guard on a user manager's stop holds: 3.2 s at the slowest, its mark is 4.5 s.
+  - In LV2 the service answered as designed to every caller, and a restart with two people signed in stopped it after 0.4 s and the account service after 0.7 s.
+  - What was not as wanted, and why:
+  - An account service that stands still altogether: the answer came after 25 s as "failed", not after 45 s as "not yet". It is true: polkit asks that service about groups, so the sign-out is never started. The test and the document now say so, and a sign-out that only takes long is a case of its own.
+  - The sandboxed app did not start: a session at the screen has a capability that bwrap refuses. The test takes it away first.
+  - Ann's folder was already closed at the restart. The likely cause is the test's own race, repaired in this push; the next run has to show it.
+  - Two counts were wrong in the test: root's own session, and the restart that was taken back.
+  - Pushed: 47b88ec9b, with the round of changes from the readings. A run is going for [accounts] and [integrity].
+- 2026-12-24T01:49Z The stop limits land first, on a branch of their own: base/stop-limits at 1b536485a, from today's main.
+  - Why: the service rouge-leave waits for the owner's answer, and the limits do not. T1136 (limits for start, sign-in, restart, shutdown) waits for exactly these.
+  - In it: 5 s for each program, 5 s for a program in the login session itself, 30 s for all of a person's programs; the restart test LV1; and the guard on a user manager's stop. Nothing of the service.
+  - A full run is going: 51485791812.
+  - The coordinator has read the service's round (47b88ec9b) and accepts it. Its second run is still going (51485400818). After the limits have landed, base/leave merges main and holds the service alone.
+- 2026-12-24T01:50Z The three stop limits, LV1 and the guard on a user manager's stop go first, on a branch of their own (base/stop-limits), since only the service waits for the owner's answer. The difference is read by the coordinator and accepted; it lands when its full run is green.
+- 2026-12-24T02:42Z Both runs are green.
+  - The service (51485400818, base/leave at 47b88ec9b): LV2 passes, every line as wanted.
+  - The sandboxed app is refused on the image too, and the restart closes both people's folders with nothing lost: rouge-leave stops after 0.5 s, both folders are closed after 0.9 s.
+  - An account service that stands still: "failed" after 25.1 s, and nothing happens later. A sign-out that takes 50 s: "not yet" after 45.1 s, and it happens.
+  - base/leave rests now until the owner's answer; no further run before that.
+  - The limits (51485791812, base/stop-limits at 1b536485a, the full run): everything passes.
+  - LV1: the folder is closed 5.9 s after a restart is asked for. The slowest stop of a user manager in the guard's part was 3.2 s, its mark is 4.5 s.
+  - On aarch64 the image is built and linted; the timing tests run on x86_64 only.
+  - It merges into today's main without a conflict. Waiting for the coordinator to land it.
+- 2026-12-24T02:44Z checked: One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
+- 2026-12-24T02:48Z The three limits, LV1 and the guard are on main (0dec41368).
+  - base/leave has merged main (ec2e7d056, not pushed) and holds the service alone: the service, its rights, its user number and LV2.
+  - Checked after the merge: the service builds, its 21 tests pass, and LV2's script gives every line as wanted in a container with a stand-in for the account service.
+  - Not run on an image since the merge: that is the full run, after the owner's answer.
+  - At the service's landing, base.yml's branch line goes back to main alone.
+- 2026-12-24T05:03Z For the merge: its units need the line SystemCallFilter=~@aio (T1228), or the checker refuses them.
+- 2026-12-24T07:11Z main's run 51519454364 was red on LV1 alone, by the test's own mistake; nothing was lost.
+  - The program's 182 lines were all there and in order. One had no time beside its number: the order to end goes to every process of the unit, and it ended the `date` that was writing it.
+  - Tried apart, 40 programs told to end 30 times each: 35 lines of 2,864 without a time, none missing. With bash's own clock none of 3,719. The script uses that now.

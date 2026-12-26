@@ -1,0 +1,131 @@
+// Visible Store icons and the open app's larger picture (T1036).
+import { useLayoutEffect, useRef, useState } from "react";
+import { controller, type DecodedImage } from "@rouge-kit/react";
+import type { Listing, prepareListings } from "./listings.ts";
+import type { StoreInventoryController } from "./useStoreInventory.ts";
+
+/** A missing file returns undefined. Each image transfers one release to the controller. */
+type ReadIcon = (
+  listing: Listing, variant: Listing["artwork"][number], target: 64 | 128, signal: AbortSignal,
+) => Promise<DecodedImage | undefined>;
+
+export interface StoreIconsController {
+  /** Borrowed until the row leaves view. */
+  readonly results: ReadonlyMap<Listing, DecodedImage>;
+  readonly page: DecodedImage | undefined;
+}
+
+type Key = Listing | "page";
+interface Job {
+  readonly listing: Listing;
+  readonly offer: NonNullable<StoreInventoryController["page"]>["offered"];
+  readonly read: ReadIcon;
+  readonly request: AbortController;
+  started: boolean;
+  image?: DecodedImage;
+}
+
+function retire(job: Job) {
+  job.request.abort();
+  job.image?.release();
+}
+
+/** Pass the prepared visible rows, the selected catalog and a stable reader. */
+export const useStoreIcons = controller(function useStoreIcons(
+  store: StoreInventoryController,
+  visible: readonly Listing[],
+  catalog: ReturnType<typeof prepareListings> | undefined,
+  read: ReadIcon,
+): StoreIconsController {
+  const queue = useRef({ jobs: new Map<Key, Job>(), active: 0 });
+  const [shown, setShown] = useState(() => new Map<Key, Job>());
+  const page = catalog?.offeredFor(store);
+  const wanted = new Map<Key, Listing>();
+  if (page?.artwork.length) wanted.set("page", page);
+  if (!store.isStale) {
+    for (const row of visible) {
+      if (row.artwork.length && store.inventory?.sources.includes(row.origin)) wanted.set(row, row);
+    }
+  }
+  const matches = (job: Job, key: Key) => !job.request.signal.aborted && job.listing === wanted.get(key) && job.read === read &&
+    (key !== "page" || job.offer === store.page?.offered);
+
+  useLayoutEffect(() => {
+    const work = queue.current;
+    return () => {
+      work.jobs.forEach(retire);
+      work.jobs.clear();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const work = queue.current;
+    const next = new Map<Key, Job>();
+    for (const [key, listing] of wanted) {
+      const old = work.jobs.get(key);
+      next.set(key, old && matches(old, key) ? old : {
+        listing, read, offer: key === "page" ? store.page?.offered : undefined,
+        request: new AbortController(), started: false,
+      });
+    }
+    let removed = false;
+    for (const [key, job] of work.jobs) {
+      if (next.get(key) === job) continue;
+      retire(job);
+      if (job.image) removed = true;
+    }
+    work.jobs = next;
+    function publish() {
+      setShown(new Map([...work.jobs].filter(([, job]) => job.image)));
+    }
+    if (removed) publish();
+
+    // Canceled reads occupy their slots until they actually settle. Always
+    // take the next job from the latest view, with the open app first.
+    function fill() {
+      for (const [key, job] of work.jobs) {
+        if (work.active >= 2) return;
+        if (job.started) continue;
+        job.started = true;
+        work.active++;
+        void load(job, key === "page").finally(() => {
+          work.active--;
+          fill();
+        });
+      }
+    }
+    async function load(job: Job, isPage: boolean) {
+      const { listing } = job;
+      const { signal } = job.request;
+      const variants = isPage ? listing.artwork.toReversed() : listing.artwork;
+      for (const variant of variants) {
+        if (signal.aborted) return;
+        let image: DecodedImage | undefined;
+        try {
+          image = await job.read(listing, variant, isPage ? 128 : 64, signal);
+        } catch {
+          return;
+        }
+        if (!image) continue;
+        if (signal.aborted) image.release();
+        else {
+          job.image = image;
+          publish();
+        }
+        return;
+      }
+    }
+    // A strict mount can withdraw all the work before the first read.
+    queueMicrotask(fill);
+  });
+
+  // A new selection must hide the old answer before effects run.
+  const results = new Map<Listing, DecodedImage>();
+  let image: DecodedImage | undefined;
+  for (const [key, job] of shown) {
+    if (!job.image || !matches(job, key)) continue;
+    if (key === "page") image = job.image;
+    else results.set(key, job.image);
+  }
+  return { results, page: image };
+});

@@ -1,11 +1,11 @@
 ---
 id: T310
 title: Lock screen: a design round with the owner, in the focused canvas
-status: in-progress
+status: done
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T14:22Z
+updated: 2026-12-23T18:31Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -322,10 +322,10 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 
 ## Done when
 
-- [ ] The focused canvas opens from this task with the lock screen's entry, and the first iteration is in the owner's inbox
-- [ ] The owner's remarks are answered one by one in the thread, each settled remark copied into the log in the owner's words
-- [ ] The owner has said the design is right; the entry, the commit and the values chosen are in the log
-- [ ] Only then: checks, a workflow run, and the work reported for landing
+- [x] The focused canvas opens from this task with the lock screen's entry, and the first iteration is in the owner's inbox
+- [x] The owner's remarks are answered one by one in the thread, each settled remark copied into the log in the owner's words
+- [x] The owner has said the design is right; the entry, the commit and the values chosen are in the log
+- [x] Only then: checks, a workflow run, and the work reported for landing
 
 ## Log
 
@@ -501,3 +501,81 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T14:22Z The native build is done (431 s) and the merged entry is drawn from it, scale 2, light and dark.
   - Against the approved picture, every pixel that differs is inside the bar at the top right: main's material, and main's new Wi-Fi icon (T676). The owner has a note in the thread, no question.
   - The hosted run and the build machine's job with five faults put in on purpose are still going.
+- 2026-12-23T14:35Z The two moves on the merged head, off screen on the native module built from it, the machine at load 40 to 50. The merge also moved the renderer's pin.
+  - Drawn once still works there. Medians, two rounds in turn with the older way: signing in 34 ms a frame against 47, GPU 16 against 27; locking 37 against 48, GPU 21 against 25. Before the merge, on other rounds: 30 and 32 to 33.
+  - The password field has the focus 0.26 to 0.31 s after Lock again. The interface leaves 80 to 230 ms after sign-in is accepted (eight times), which is the one long frame that builds the desktop.
+  - Pictures of both moves slowed twelve times: locking read at four moments, clean at both ends. The middle of signing in was not caught, only its start and its end.
+  - The new renderer's off-screen host no longer reports encoded frames, so the recorder reads 0 frames there; the scene's own counter was used.
+  - The first-run flow's agent (T497) has a guide for using the gold.
+- 2026-12-23T14:50Z On it again after the stop. The hosted run of 473e135a8 is red: signing in never reaches the desktop in the new check, and about a hundred lines of the pictures job. Reading both.
+- 2026-12-23T14:56Z The hosted run 51353115212 was red in two places; both are read, and neither is the design.
+  - Signing in works: the check waited for the desktop's own box, which has no role and so is never in the tree. The desktop was there and had the keyboard. It now waits for the desktop's dock, and two lines that passed without testing anything (starts locked, desktop gone) test it too.
+  - The pictures: 50 lines, in three entries. Twenty were labels and rings in whole screens drawn at 30%: that entry's measurements are listed as not held, with why; no bound changed.
+  - The other thirty were real, and are fixed in the entries: the live entry's panel ran past its stage (its Background switch is now a menu, and the notes nobody could see are gone, their content being in kit/design/lock-screen.md), four crops are declared as crops, and the made-up wallpaper's blocks are no longer told to assistive technology.
+  - The settled screen is the same, pixel for pixel, in light and dark at scale 2.
+  - Faults put in on purpose, on the build machine (20261223-141436-564f): the field focused only after the glide, a digit's box too small, and a press that chooses nobody were each seen. Two more are run again with the repaired check.
+- 2026-12-23T14:59Z The repair is pushed at 4b6fcd2ae, with main merged in (45 commits, nothing native in them), and its one hosted run is going: 51362698803, arm64 only.
+  - The macOS job was green on the last head, and nothing it builds has changed since.
+  - Before starting it, each step of the repaired check was driven off screen: the background menu, signing in, the desktop there, locking, the field focused.
+  - The middle of signing in is caught now, slowed forty times: the desktop nearly at its size and blurred, the gold fading over it, clean at the end.
+- 2026-12-23T15:07Z The coordinator looked at both moves (they read well) and asked two things. Both are read in the code.
+  - After a lock the field is empty in the entry: the dots in the pictures came from my film, which puts the password in as the field appears. "Signed in" is the line the owner settled: this person has a session open.
+  - "Checking…" over an empty field is real: Return emptied the field at once. Being mended: the dots stay until the answer.
+  - The build machine's second job found one more, a real fault: "Lock again" pressed within about a second of signing in, before the move has ended, jumped to the locked screen and the password field never took the keyboard. Reproduced off screen. Being mended too, both with checks.
+  - So the run 51362698803 will be red on that check; it is read for the pictures, and the mended head needs its own run.
+- 2026-12-23T15:17Z For the owner to know, and to object to if they want: one thing changes from what they saw and approved.
+  - For the 0.7 s of "Checking…", the field now keeps its dots. Before, it emptied the moment Return was pressed and said "Password" again.
+  - Refused, it empties as before. Accepted, the password is dropped at once and as many dots stand in for it while the screen leaves. Asked for by the coordinator, who saw it in the pictures of the moves.
+  - Also mended: "Lock again" pressed while the sign-in still moves plays the locking move, with the field empty and focused, instead of jumping to the locked screen without the keyboard. "Signed in" under the field stays: it is the owner's settled line.
+- 2026-12-23T15:28Z Run 51362698803 on 4b6fcd2ae is read: everything green, macOS too, but five lines of the pictures job, which I caused. The made-up wallpaper's empty title had become a neighbor of the dock and of a window. An empty title is no longer drawn; every prototype that uses it was drawn again off screen, and none of the measured ones has a line left.
+  - Signing in and locking passed there: the runner is slower, so its lock came after the move had ended. The fault with a lock during the move is mended all the same.
+  - Main is merged again (52 commits, the React package among them). On the build machine now: the new checks as they are, and against four faults put in on purpose. Then one run with x86_64.
+- 2026-12-23T15:29Z Head 42e51cd57 has its run with x86_64: 51369085283. The build machine has room again: the job with four faults against the new checks is queued there (20261223-152947-cb74).
+- 2026-12-23T15:55Z The build machine's job 20261223-152947-cb74 on 42e51cd57 has passed: the lock screen's checks as they are, 35 PASS and no FAIL, in 27 s.
+  - Four faults put in on purpose were each seen by the check meant for it: the dots gone as Return is pressed, a refused password left in the field, a password kept after a lock, and a lock during the sign-in that jumps.
+  - Read there too: over the gold the field has the keyboard 0.2 s after Lock again; over a person's own wallpaper 1.2 to 1.4 s, when the screen's own move is done. The design file said the first for both; it says each now.
+  - The hosted run 51369085283 is still going.
+- 2026-12-23T16:15Z Run 51369085283 on 42e51cd57: every arm64 job and macOS are green, the pictures included; the x86_64 jobs are going. The lock screen's part: 35 PASS, no FAIL, 35 s.
+  - The scene's own unit tests, which no workflow job runs, passed on the build machine at the same head (20261223-160957-ffbc): 10 of 10, among them the move's curve and corners, and the gold's numbers.
+  - Committed and not pushed until the run ends: the part's time in kit/docs/ci.md, and a correction in the design file. Markdown only.
+- 2026-12-23T16:18Z Main is merged again, locally (22176886a, not pushed while the run goes). It brings T291's check that no one-off curve is left, which names three files of the lock screen. Their motions were settled in this round, so they stay, each listed there with its reason. That check alone passes, and the type check is clean.
+  - This merge changes native code and the React package, so the green run on 42e51cd57 does not cover it: the joint run does.
+- 2026-12-23T16:20Z Run 51369085283 on 42e51cd57 has passed, all of it: arm64, macOS and x86_64.
+  - Pushed on top: 22176886a, with main merged in, two corrections in Markdown and the lock screen's three settled motions listed for T291's check. The run does not cover that merge; the coordinator's joint run does.
+  - Ready for the coordinator to land.
+  - Not verified: the moves in a real window and their feel, a digit cut in the middle of its roll in the time the scene draws, and pictures of the lock screen on the newest merge.
+- 2026-12-23T16:20Z Four remarks of the owner on locking, 2026-12-22, that had not been copied here from the thread, in their words:
+  - 16:08Z: "During the lock out animation, the end is too brutal." Asked which end, 16:19Z: "End of locking." The flakes near the lens fade in slowly since.
+  - 16:34Z: "The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending." Settled as the long glide, (0.2, 0, 0, 1).
+  - 16:45Z, on the password's focus: "Doesn't work, still waits for the full end of the animation." Mended after it, and checked now: the field has the keyboard while the flakes still glide.
+- 2026-12-23T16:20Z checked: The focused canvas opens from this task with the lock screen's entry, and the first iteration is in the owner's inbox
+- 2026-12-23T16:20Z checked: The owner's remarks are answered one by one in the thread, each settled remark copied into the log in the owner's words
+- 2026-12-23T16:20Z checked: The owner has said the design is right; the entry, the commit and the values chosen are in the log
+- 2026-12-23T16:20Z checked: Only then: checks, a workflow run, and the work reported for landing
+- 2026-12-23T16:21Z The coordinator accepted the work as described. 22176886a is in the next joint landing (branch kit/joint-j3), whose run covers the merge with main that the lock screen's own run did not. The two changes the owner has not seen go into the coordinator's report to them. Nothing more is pushed to this branch meanwhile.
+- 2026-12-23T16:53Z Landed: all of the lock screen's work is on main as 938708601. In the four files that others changed as well, every line of it is there.
+  - The branch needs nothing more and is left as it is.
+- 2026-12-23T16:56Z Asked by the coordinator: is the field empty after every way of locking, since one picture showed dots? It is.
+  - That picture was older than the mend, and its dots came from the film, which typed the password again by itself.
+  - Driven again off screen on the files main has: locking at rest and during the sign-in move, over the gold and over a wallpaper. The field holds no text at any moment after the lock.
+  - The automatic check covers the lock at rest; after a lock during the move it checks the keyboard only. Offered to the coordinator as one more line.
+- 2026-12-23T17:05Z The coordinator asked for the empty field to be checked after a lock during the sign-in as well. It is on a branch from main, kit/t310-lock-empty, 4c37de92e: the test file only.
+  - The same commit makes that lock come early enough. On a slow runner the old wait ended after the sign-in's move, so the lock was one at rest and the check passed without testing it.
+  - A hosted job runs it three times as it is and three times against its fault, a lock that keeps the old lock screen: gh-51389676972.
+- 2026-12-23T17:12Z The first form of the new check was no good: with its fault put in it passed three times out of three on a hosted runner (gh-51389676972).
+  - The fault is real, and off screen on the Mac it leaves the dots. On the runner the desktop's first frame outlasts the sign-in's 1 s, so the lock always came after the move, however early the button was pressed. The keyboard check for that lock, which is on main, had the same hole there.
+  - Now the test holds the sign-in half way until the desktop is drawn, lets it go, and locks. It also checks that the lock came within the move, so it cannot pass without having tested it.
+  - 75bc4b92a, tests only. A hosted job runs it three times as it is and three times against each of two faults: gh-51391286417.
+- 2026-12-23T18:19Z Written late: this entry and its result were refused by the tool at 17:25Z and 17:34Z, and that went unnoticed until now.
+  - The second form (75bc4b92a) does not hold on a hosted runner and is not to be taken (gh-51391286417). As it is, 2 of 3 runs failed on its own timing check: the lock came 3.4 to 5.8 s after the sign-in was let go, which ends after 1.15 s. The third did not sign in within 8 s, for a reason not found. Both faults were seen 0 of 6 times.
+  - The third form holds: f2ec0bf2c on kit/t310-lock-empty, tests only. The test app holds the entry's own end of the sign-in, once, and the check reads that it did before it locks (gh-51393818188, arm64, no GPU).
+  - As it is: 6 of 6 runs passed, 22 checks each, 36 to 37 s a run.
+  - A lock screen kept from one lock to the next: seen in 3 of 3 runs, over the gold only. With that fault the next sign-in fails, so the wallpaper is not reached.
+  - Locking during the move that jumps to the locked screen: seen in 3 of 3 runs, over both backgrounds. The keyboard check on main did not see it on such a machine before.
+  - The job reads red only because its script asked for each fault over both backgrounds. Not run: x86_64, and the part's other two checks, which this does not touch.
+  - The coordinator took f2ec0bf2c for tree B at 17:34Z.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (93870860 and be25a8e58): the lock screen in the form the owner approved; the field is empty after a lock during the sign-in, on a slow machine too. Read in run 51398035679 on arm64 and macOS.

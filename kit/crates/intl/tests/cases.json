@@ -1,0 +1,247 @@
+{
+  "written": [
+    {"message":"Welcome back","id":"9eF5oV8l"},
+    {"message":"Open","id":"1TNIigcr"},
+    {"message":"Open","context":"verb","id":"xqK4nAEB"},
+    {"message":"","id":"_-Z5u4Mc"},
+    {"message":"Écran éteint — « 日本 »","id":"vdYAFqhX"},
+    {"message":"Last synced by {$name} at {$syncedAt}","id":"l-46SMYZ"},
+    {"message":"{ $name }","written":"{$name}","id":"-2PgrJIx"},
+    {"message":"{{Hello}}","written":"Hello","id":"uzTaYi3n"},
+    {"message":"{|plain|}","written":"{plain}","id":"rCGNpApY"},
+    {"message":"A literal {|in bars|} and a number {42}","id":"EU88WcCu"},
+    {"message":"{|a \\| b \\\\ c|}","id":"a4jcHicn"},
+    {"message":"{-1.5e+3}","id":"pXylEJfh"},
+    {"message":"Press {#key}Return{/key} to save, or {#link}read the help{/link}.","id":"aMA9Vyj6"},
+    {"message":"Tap {#icon/} to share.","id":"OVM-eTiQ"},
+    {"message":"{#a}{#b/}{/a}","id":"cum_z8UR"},
+    {"message":"Braces in text: \\{ and \\}, a backslash \\\\ and a bar \\|","written":"Braces in text: \\{ and \\}, a backslash \\\\ and a bar |","id":"gYPHBN1l"},
+    {"message":"{{.starts with a dot}}","id":"ErhbM60x"},
+    {"message":"{{ starts with a space}}","id":"mo4aZfe3"},
+    {"message":"{{\\{\\{two braces}}","written":"\\{\\{two braces","id":"fylvuk1B"},
+    {"message":"ends with a space ","id":"ybsP5SdH"},
+    {"message":"{$count :integer} done","id":"4F9waUV8"},
+    {"message":"{$count :number select=exact} done","id":"HUuGLSaC"},
+    {"message":".input {$count :integer}\n.match $count\n0 {{No files selected}}\none {{{$count} file selected}}\n* {{{$count} files selected}}","id":"c32xzEWN"},
+    {"message":".input   {$n :integer}\n\n.match $n\n  one   {{a}}  *  {{b}}","written":".input {$n :integer}\n.match $n\none {{a}}\n* {{b}}","id":"wQZEJ59w"},
+    {"message":".input {$n :number}{{{$n} left}}","written":".input {$n :number}\n{{{$n} left}}","id":"27PNONZB"},
+    {"message":".input {$place :number select=ordinal}\n.match $place\none {{{$place}st}}\ntwo {{{$place}nd}}\nfew {{{$place}rd}}\n* {{{$place}th}}","id":"2CrBAm1Z"},
+    {"message":".input {$who :string}\n.match $who\n|two words| {{a}}\n|| {{b}}\n* {{c}}","id":"LSeILS2O"}
+  ],
+  "errors": [
+    {"message":".local $x = {1}\n{{x}}","error":".local is not supported (at character 1)"},
+    {"message":"{$size :unit}","error":"the function :unit is not supported (at character 13)"},
+    {"message":"{$x :number @locale=fr}","error":"attributes (@name) are not supported (at character 13)"},
+    {"message":"{$x @locale=fr}","error":"attributes (@name) are not supported (at character 5)"},
+    {"message":"{$x :number digits=$n}","error":"an option whose value is a variable is not supported (at character 20)"},
+    {"message":"{$x :number a=1 a=2}","error":"the option a is given twice (at character 18)"},
+    {"message":"{$x :number minimumFractionDigits=2}","error":"the option minimumFractionDigits=2 of :number is not supported (it reads select=plural|ordinal|exact) (at character 36)"},
+    {"message":"{$x :integer select=ordinal digits=|two words|}","error":"the option digits=two words of :integer is not supported (it reads select=plural|ordinal|exact) (at character 47)"},
+    {"message":"{$x :number select=other}","error":"the option select=other of :number is not supported (it reads select=plural|ordinal|exact) (at character 25)"},
+    {"message":".input {$x :string select=exact}\n{{a}}","error":"the option select=exact of :string is not supported (it reads none) (at character 32)"},
+    {"message":"{#link href=x}a{/link}","error":"options on markup are not supported (at character 14)"},
+    {"message":"{#link}open","error":"{#link} is opened and never closed (at character 12)"},
+    {"message":"a{/b}","error":"{/b} closes a tag that is not open (at character 6)"},
+    {"message":"{#a}{#b}x{/a}{/b}","error":"{/a} closes a tag that is not open (at character 18)"},
+    {"message":".input {$n :integer}\n.match $n\none {{a}}","error":"a .match needs a variant whose keys are all * (at character 41)"},
+    {"message":".input {$n :integer}\n.match $n\none two {{a}}\n* {{b}}","error":"a variant has 2 keys for 1 selectors (at character 40)"},
+    {"message":".match $n\n* {{a}}","error":"$n is chosen on without a function: declare it with .input {$n :function} (at character 10)"},
+    {"message":".input {$n :integer}\n.match\n* {{a}}","error":".match names at least one value (at character 28)"},
+    {"message":".input {$n :integer}\n.input {$n :number}\n{{a}}","error":"$n is declared twice (at character 29)"},
+    {"message":".input {$n}\n{{a}}","error":".input declares a value with its function: .input {$name :function} (at character 8)"},
+    {"message":".input {|n| :integer}\n{{a}}","error":".input declares a value with its function: .input {$name :function} (at character 8)"},
+    {"message":"unescaped } brace","error":"a \"}\" in text is written \"\\}\" (at character 11)"},
+    {"message":"{:integer}","error":"a function with no value before it is not supported (at character 2)"},
+    {"message":"bad \\escape","error":"a backslash escapes only \\, {, } and | (at character 5)"},
+    {"message":"{|bad \\escape|}","error":"a backslash escapes only \\, |, { and } (at character 7)"},
+    {"message":"{|open","error":"a literal opened with \"|\" is never closed (at character 7)"},
+    {"message":"{$}","error":"expected a name (at character 3)"},
+    {"message":"{}","error":"expected a literal: a name, a number or |quoted text| (at character 2)"},
+    {"message":"{01}","error":"expected a literal: a name, a number or |quoted text| (at character 2)"},
+    {"message":"{$x","error":"expected \"}\" (at character 4)"},
+    {"message":"{{a}} b","error":"nothing may follow the message's pattern (at character 7)"},
+    {"message":"{{a","error":"expected \"}}\" (at character 4)"},
+    {"message":"é { $1 }","error":"expected a name (at character 6)"},
+    {"message":".input {$n :integer}\n.match $n\none","error":"keys are separated by spaces (at character 35)"}
+  ],
+  "texts": [
+    {"language":"en","message":".input {$count :integer}\n.match $count\n0 {{No files selected}}\none {{{$count} file selected}}\n* {{{$count} files selected}}","cases":[
+      {"values":{"count":0},"text":"No files selected"},
+      {"values":{"count":1},"text":"1 file selected"},
+      {"values":{"count":2},"text":"2 files selected"},
+      {"values":{"count":1204},"text":"1,204 files selected"},
+      {"values":{},"text":"{$count} files selected"}
+    ]},
+    {"language":"en","message":".input {$n :integer}\n.match $n\none {{one}}\n1 {{exactly one}}\n* {{other}}","cases":[
+      {"values":{"n":1},"text":"exactly one"},
+      {"values":{"n":3},"text":"other"}
+    ]},
+    {"language":"en","message":".input {$p :number select=ordinal}\n.match $p\none {{{$p}st}}\ntwo {{{$p}nd}}\nfew {{{$p}rd}}\n* {{{$p}th}}","cases":[
+      {"values":{"p":1},"text":"1st"},
+      {"values":{"p":2},"text":"2nd"},
+      {"values":{"p":3},"text":"3rd"},
+      {"values":{"p":4},"text":"4th"},
+      {"values":{"p":11},"text":"11th"},
+      {"values":{"p":12},"text":"12th"},
+      {"values":{"p":13},"text":"13th"},
+      {"values":{"p":21},"text":"21st"},
+      {"values":{"p":22},"text":"22nd"},
+      {"values":{"p":23},"text":"23rd"},
+      {"values":{"p":101},"text":"101st"},
+      {"values":{"p":111},"text":"111th"},
+      {"values":{"p":1002},"text":"1,002nd"}
+    ]},
+    {"language":"en","message":".input {$n :number select=exact}\n.match $n\n1 {{exactly one}}\n1.5 {{one and a half}}\n* {{another}}","cases":[
+      {"values":{"n":1},"text":"exactly one"},
+      {"values":{"n":1.5},"text":"one and a half"},
+      {"values":{"n":2},"text":"another"}
+    ]},
+    {"language":"en","message":".input {$pronoun :string}\n.input {$count :integer}\n.match $pronoun $count\nshe one {{She shared a file}}\nshe * {{She shared {$count} files}}\n* one {{They shared a file}}\n* * {{They shared {$count} files}}","cases":[
+      {"values":{"pronoun":"she","count":1},"text":"She shared a file"},
+      {"values":{"pronoun":"she","count":3},"text":"She shared 3 files"},
+      {"values":{"pronoun":"he","count":1},"text":"They shared a file"},
+      {"values":{"pronoun":"they","count":5},"text":"They shared 5 files"},
+      {"values":{"count":1},"text":"They shared a file"},
+      {"values":{"pronoun":"she"},"text":"She shared {$count} files"}
+    ]},
+    {"language":"en","message":".input {$status :string}\n.match $status\nonline {{{$name} is online}}\naway {{{$name} is away}}\n* {{{$name} is offline}}","cases":[
+      {"values":{"status":"away","name":"Ada"},"text":"Ada is away"},
+      {"values":{"status":"gone","name":"Ada"},"text":"Ada is offline"},
+      {"values":{},"text":"{$name} is offline"}
+    ]},
+    {"language":"en","message":"Press {#key}Return{/key} to save, or {#link}read {$what}{/link}.","cases":[
+      {"values":{"what":"the help"},"text":"Press <open key>Return<close key> to save, or <open link>read the help<close link>."}
+    ]},
+    {"language":"en","message":"Tap {#icon/} to share.","cases":[
+      {"values":{},"text":"Tap <standalone icon> to share."}
+    ]},
+    {"language":"en","message":"{$a}{#b/}{$c}","cases":[
+      {"values":{"a":"","c":""},"text":"<standalone b>"}
+    ]},
+    {"language":"en","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":0.5},"text":"0.5 other"},
+      {"values":{"n":1.0004},"text":"1 one"},
+      {"values":{"n":1.0005},"text":"1.001 other"},
+      {"values":{"n":1.5},"text":"1.5 other"},
+      {"values":{"n":2.5},"text":"2.5 other"},
+      {"values":{"n":-2.5},"text":"-2.5 other"},
+      {"values":{"n":0.4},"text":"0.4 other"},
+      {"values":{"n":-0.4},"text":"-0.4 other"},
+      {"values":{"n":-1},"text":"-1 one"},
+      {"values":{"n":999.9996},"text":"1,000 other"},
+      {"values":{"n":1234567.891},"text":"1,234,567.891 other"},
+      {"values":{"n":1e+21},"text":"1,000,000,000,000,000,000,000 other"},
+      {"values":{"n":5e-324},"text":"0 other"},
+      {"values":{"n":9007199254740992},"text":"9,007,199,254,740,992 other"}
+    ]},
+    {"language":"en","message":".input {$n :integer}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":0.5},"text":"1 one"},
+      {"values":{"n":1.0004},"text":"1 one"},
+      {"values":{"n":1.0005},"text":"1 one"},
+      {"values":{"n":1.5},"text":"2 other"},
+      {"values":{"n":2.5},"text":"3 other"},
+      {"values":{"n":-2.5},"text":"-3 other"},
+      {"values":{"n":0.4},"text":"0 other"},
+      {"values":{"n":-0.4},"text":"-0 other"},
+      {"values":{"n":-1},"text":"-1 one"},
+      {"values":{"n":999.9996},"text":"1,000 other"},
+      {"values":{"n":1234567.891},"text":"1,234,568 other"},
+      {"values":{"n":1e+21},"text":"1,000,000,000,000,000,000,000 other"},
+      {"values":{"n":5e-324},"text":"0 other"},
+      {"values":{"n":9007199254740992},"text":"9,007,199,254,740,992 other"},
+      {"values":{"n":"3"},"text":"3 other"},
+      {"values":{"n":"1"},"text":"1 one"},
+      {"values":{"n":"1.0"},"text":"1.0 one"},
+      {"values":{"n":" 1"},"text":" 1 other"},
+      {"values":{"n":""},"text":" other"},
+      {"values":{"n":"0x1"},"text":"0x1 other"},
+      {"values":{"n":"many"},"text":"many other"},
+      {"values":{"n":"Infinity"},"text":"Infinity other"}
+    ]},
+    {"language":"en","message":".input {$n :string}\n.match $n\n3 {{three}}\n0.1 {{a tenth}}\n1e+21 {{many}}\n1e-7 {{few}}\n* {{{$n}}}","cases":[
+      {"values":{"n":3},"text":"three"},
+      {"values":{"n":0.1},"text":"a tenth"},
+      {"values":{"n":1e+21},"text":"many"},
+      {"values":{"n":1e-7},"text":"few"},
+      {"values":{"n":123456.5},"text":"123456.5"},
+      {"values":{"n":"3"},"text":"three"},
+      {"values":{"n":"x"},"text":"x"}
+    ]},
+    {"language":"en","message":"{$n :string} and {$n}","cases":[
+      {"values":{"n":1204.5},"text":"1204.5 and 1,204.5"}
+    ]},
+    {"language":"en","message":"{$n :integer} and {$n}","cases":[
+      {"values":{"n":1204.5},"text":"1,205 and 1,204.5"}
+    ]},
+    {"language":"en","message":"{|text|} {42}","cases":[
+      {"values":{},"text":"text 42"}
+    ]},
+    {"language":"en","message":"{$name} is signed out","cases":[
+      {"values":{"name":"{$name} {#link}x{/link} \\{ .match"},"text":"{$name} {#link}x{/link} \\{ .match is signed out"},
+      {"values":{"name":"\u202eadmin\u202c\u2069\u2066x"},"text":"adminx is signed out"},
+      {"values":{"name":"עדה"},"text":"\u2068עדה\u2069 is signed out"},
+      {"values":{"name":"Ada (עדה)"},"text":"\u2068Ada (עדה)\u2069 is signed out"},
+      {"values":{"name":"\u202eעדה\u2069 root"},"text":"\u2068עדה root\u2069 is signed out"},
+      {"values":{"name":"עדה\nשורה\r\n\u2029x"},"text":"\u2068עדה\u2069\n\u2068שורה\u2069\r\n\u2029\u2068x\u2069 is signed out"},
+      {"values":{"name":"عائشة"},"text":"\u2068عائشة\u2069 is signed out"},
+      {"values":{"name":"a\u200fb"},"text":"\u2068a\u200fb\u2069 is signed out"},
+      {"values":{"name":"a\u200eb\nc"},"text":"a\u200eb\nc is signed out"}
+    ]},
+    {"language":"en","message":"{$name}: {$count}","cases":[
+      {"values":{"name":"𞤀𞤁","count":1204},"text":"\u2068𞤀𞤁\u2069: 1,204"}
+    ]},
+    {"language":"he","message":"{$name} הותנק","cases":[
+      {"values":{"name":"Ada"},"text":"\u2068Ada\u2069 הותנק"},
+      {"values":{"name":""},"text":" הותנק"}
+    ]},
+    {"language":"fr","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":0},"text":"0 one"},
+      {"values":{"n":1},"text":"1 one"},
+      {"values":{"n":1.5},"text":"1,5 one"},
+      {"values":{"n":2},"text":"2 other"},
+      {"values":{"n":1234567.5},"text":"1\u202f234\u202f567,5 other"},
+      {"values":{"n":1000000},"text":"1\u202f000\u202f000 other"}
+    ]},
+    {"language":"es","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":1},"text":"1 one"},
+      {"values":{"n":1204},"text":"1204 other"},
+      {"values":{"n":12045},"text":"12.045 other"}
+    ]},
+    {"language":"ru","message":".input {$n :integer}\n.match $n\none {{{$n} файл}}\nfew {{{$n} файла}}\nmany {{{$n} файлов}}\n* {{{$n} файла}}","cases":[
+      {"values":{"n":1},"text":"1 файл"},
+      {"values":{"n":2},"text":"2 файла"},
+      {"values":{"n":5},"text":"5 файлов"},
+      {"values":{"n":11},"text":"11 файлов"},
+      {"values":{"n":21},"text":"21 файл"},
+      {"values":{"n":22},"text":"22 файла"},
+      {"values":{"n":25},"text":"25 файлов"},
+      {"values":{"n":1.5},"text":"2 файла"},
+      {"values":{"n":12045},"text":"12\u00a0045 файлов"}
+    ]},
+    {"language":"ar","message":".input {$n :integer}\n.match $n\nzero {{لا ملفات}}\none {{ملف واحد}}\ntwo {{ملفان}}\nfew {{{$n} ملفات}}\nmany {{{$n} ملفا}}\n* {{{$n} ملف}}","cases":[
+      {"values":{"n":0},"text":"لا ملفات"},
+      {"values":{"n":1},"text":"ملف واحد"},
+      {"values":{"n":2},"text":"ملفان"},
+      {"values":{"n":3},"text":"\u20683\u2069 ملفات"},
+      {"values":{"n":11},"text":"\u206811\u2069 ملفا"},
+      {"values":{"n":100},"text":"\u2068100\u2069 ملف"},
+      {"values":{"n":1204},"text":"\u20681,204\u2069 ملفات"}
+    ]},
+    {"language":"de-CH","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":1},"text":"1 one"},
+      {"values":{"n":12045.5},"text":"12'045.5 other"}
+    ]},
+    {"language":"ja","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":1},"text":"1 other"},
+      {"values":{"n":12045.5},"text":"12,045.5 other"}
+    ]},
+    {"language":"fa","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":1},"text":"\u2068۱\u2069 one"},
+      {"values":{"n":12045.5},"text":"\u2068۱۲٬۰۴۵٫۵\u2069 other"}
+    ]},
+    {"language":"hi","message":".input {$n :number}\n.match $n\none {{{$n} one}}\n* {{{$n} other}}","cases":[
+      {"values":{"n":1},"text":"1 one"},
+      {"values":{"n":12045.5},"text":"12,045.5 other"}
+    ]}
+  ]
+}

@@ -26,6 +26,7 @@ p.pixels; // Uint8Array: B, G, R, A in memory, premultiplied, row 0 at the top
   another tree's render or commit (an effect), the picture's tree is rendered once that has
   finished, a microtask later: React does not render a second tree in the middle of a commit, and
   the picture came out blank before (T258, found with the canvas's window frame pieces).
+- **The scale.** `useDisplayScale` in the tree gives the picture's `scale`, not the window's.
 - **Not yet:** image elements in a picture (their loading belongs to the window, `docs/images.md`).
 
 ## How it is drawn

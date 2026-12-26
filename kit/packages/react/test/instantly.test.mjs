@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h, useState } from "react";
+import { settled, useSettled } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -35,7 +36,6 @@ globalThis.__kitHost = {
 };
 const { render, instantly } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
 const last = () => batches.at(-1);
 
 // A box whose place is state, and a counter that changes nothing drawn (as a page that steps a
@@ -46,29 +46,25 @@ function Page() {
   const [, st] = useState(0);
   setX = sx;
   setTick = st;
+  useSettled();
   return h("view", { style: { abs: [x, 0], w: 10, h: 10 } });
 }
 
 test("an ordinary commit after an instantly() commit that changed nothing is animated", async () => {
-  render(h(Page));
-  await settle();
+  await settled(() => render(h(Page)));
   assert.equal(last()?.animate, false, "the first batch lands at once");
 
-  setX(10);
-  await settle();
+  await settled(() => setX(10));
   assert.equal(last().animate, true, "an ordinary change is animated");
 
-  instantly(() => setX(20));
-  await settle();
+  await settled(() => instantly(() => setX(20)));
   assert.equal(last().animate, false, "an instantly() change lands at once");
 
   const count = batches.length;
-  instantly(() => setTick((n) => n + 1));
-  await settle();
+  await settled(() => instantly(() => setTick((n) => n + 1)));
   assert.equal(batches.length, count, "a commit that changes nothing sends no batch");
 
-  setX(30);
-  await settle();
+  await settled(() => setX(30));
   assert.ok(batches.length > count, "the move is sent");
   assert.equal(last().animate, true, "the move after the empty instantly() commit is animated");
 });

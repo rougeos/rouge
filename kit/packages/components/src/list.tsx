@@ -9,10 +9,18 @@
 // 52 pt rows, and a count (unread messages) in an accent capsule at the end of the subtitle's
 // line; with `accessoryPlacement="title"` the accessory (a time) sits at the end of the title's
 // line, as in Mail and Messages. All ours.
+//
+// A row's icon may be its filled twin (`isIconFilled`) and have a tone of its own (`iconTone`), by the
+// rule of a table's icons (table.tsx), but that a row that asks for neither keeps the outline in its
+// text's ink. Selected: on the accent (with the focus) and on the tint the icon takes the row's ink,
+// as the text; on a gray fill (the fill look, the accent without the focus, any look in an inactive
+// window) it keeps its own tone (test/row-icon-ink.mjs holds them). A disabled row's icon is dimmed
+// with its text, whatever its tone.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -31,6 +39,13 @@ export interface ListItem {
   readonly title: Text;
   readonly subtitle?: Text;
   readonly icon?: IconData;
+  /** The icon is drawn as its filled twin, in the same place, size and ink as the outline; a glyph
+   *  that has no filled twin keeps its outline. Default: the outline. */
+  readonly isIconFilled?: boolean;
+  /** The icon's ink at rest: `primary` (the default: the title's), `secondary`, or `accent` (a
+   *  folder beside documents). Selected: the title's ink on the accent and on the tint, its own tone
+   *  on a gray fill (no focus, or the fill look). Disabled: dimmed with the title. */
+  readonly iconTone?: "primary" | "secondary" | "accent";
   /** Short text at the row's end, in secondary ink with digits of equal width. */
   readonly accessory?: string | number;
   /** A person's initials, drawn in a disc before the texts (instead of an icon). */
@@ -45,6 +60,10 @@ export interface ListItem {
 
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
+// An icon's ink: the row's (its text's), its own tone, or the row's on a selection that has an ink,
+// where its tone comes back in an inactive window.
+const ICON_INKS = ["row", "secondary", "accent", "row-secondary", "row-accent"] as const;
+type IconInk = (typeof ICON_INKS)[number];
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
 // fields all go to the core, which reads a missing one as unset.
@@ -57,6 +76,8 @@ interface Rec {
   hasSubtitle: boolean;
   glyph: IconData | null;
   hasIcon: boolean;
+  isIconFilled: boolean;
+  iconInk: IconInk;
   accessory: string;
   hasAccessory: boolean;
   avatar: string;
@@ -80,6 +101,13 @@ const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large
 const TWO_LINE_HEIGHT = 40;
 const AVATAR_ROW_HEIGHT = 52;
 
+function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): IconInk {
+  if (isDisabled || iconTone === "primary") {
+    return "row";
+  }
+  return ink === "none" ? iconTone : `row-${iconTone}`;
+}
+
 //
 // Props.
 //
@@ -100,6 +128,9 @@ export interface ListProps {
   /** Where a two-line row's accessory sits: centred at the row's end (default), or at the end of
    *  the title's line (a time over a count, as in Mail and Messages). */
   readonly accessoryPlacement?: "center" | "title";
+  /** Where a title too long for its row is cut: at its `end` (default), or in its `middle`, for a
+   *  file's name, whose end tells two revisions apart. */
+  readonly titleCut?: "end" | "middle";
   /** The row to show: the list is built showing it, and moved to it in the frame that draws a
    *  change of it (centred unless already in view). */
   readonly reveal?: string;
@@ -177,6 +208,13 @@ const EmptyLayout = tiwi.view`
 
 const Empty = tiwi.text`
   text-tertiary
+`;
+
+// Around the rows, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
 `;
 
 // The rows start 3 pt in from the list's ends (a content inset, py-[3px]), and the scroll bar's
@@ -329,6 +367,16 @@ const IconCell = tiwi.view`
   shrink-0
   items-center
   justify-center
+
+  ${{
+    ink: {
+      row: "",
+      secondary: "text-secondary",
+      accent: "text-accent",
+      "row-secondary": "inactive:text-secondary",
+      "row-accent": "inactive:text-accent",
+    },
+  }}
 `;
 
 const Glyph = tiwi.icon`
@@ -351,6 +399,10 @@ const Title = tiwi.text`
   w-full
   min-w-0
   truncate
+`;
+
+const TitleWithEnds = tiwi(Title)`
+  truncate-middle
 `;
 
 const Subtitle = tiwi.text`
@@ -466,6 +518,10 @@ const LineTitle = tiwi.text`
   truncate
 `;
 
+const LineTitleWithEnds = tiwi(LineTitle)`
+  truncate-middle
+`;
+
 const LineSubtitle = tiwi.text`
   grow
   w-0
@@ -539,7 +595,7 @@ const BadgeText = tiwi.text`
 export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
-    isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
+    isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "fill",
     emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
     testID = "list", onSelectionChange,
   } = props;
@@ -549,6 +605,8 @@ export const List: FC<ListProps> = props => {
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = accessoryPlacement === "title" && isTwoLine;
+  const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
+  const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -576,13 +634,18 @@ export const List: FC<ListProps> = props => {
         next.set(it.id, old);
         return old.rec;
       }
+      const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
-      const rec: Rec = {
+      const made: Rec = {
         key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
+        isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        isSelected: isOn, sel, band, isCursor, ink: isOn ? rowInk(family) : "none",
+        isSelected: isOn, sel, band, isCursor, ink,
       };
+      // An app may make its items anew at each render, and a localized title is always a new object.
+      // The record holds the finished text: an equal one is the one the core has, and is not sent.
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(it.id, { item: it, sig, rec });
       return rec;
     });
@@ -634,62 +697,66 @@ export const List: FC<ListProps> = props => {
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <Scroller
-            items={records}
-            keyField="key"
-            rowHeight={rowHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: shown } : undefined}
-            $bounce={shouldBounce}
-            $fade={isInSidebar}
-            style={isInSidebar ? ends : undefined}
-            testID={`${testID}-list`}
-            row={(r) => (
-              <RowFrame role="none" style={{ h: rowHeight }}>
-                <Outer role="none">
-                  <Band role="none" $band={r.band.is("even", "odd")}>
-                    <Line
-                      $sel={r.sel.is(...SELS)}
-                      role="option"
-                      testID={`${testID}-${r.key}`}
-                      aria-label={r.name}
-                      aria-selected={r.isSelected}
-                      focusable={false}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
-                    >
-                      <Cursor role="none" $cur={r.isCursor} />
-                      {when(r.hasIcon, <IconCell role="none"><Glyph glyph={r.glyph} stroke={1.75} /></IconCell>)}
-                      {when(r.hasAvatar, (
-                        <AvatarCell role="none">
-                          <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
-                        </AvatarCell>
-                      ))}
-                      {isOnTitle ? (
-                        <Texts role="none">
-                          <TextLine role="none">
-                            <LineTitle style={titleText}>{r.title}</LineTitle>
-                            {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
-                          </TextLine>
-                          <TextLine role="none">
-                            <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                            {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                          </TextLine>
-                        </Texts>
-                      ) : (
-                        <Texts role="none">
-                          <Title style={{ ...titleText, ...lower }}>{r.title}</Title>
-                          {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
-                        </Texts>
-                      )}
-                      {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                      {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
-                    </Line>
-                  </Band>
-                </Outer>
-              </RowFrame>
-            )}
-          />
+          <CutNames isEnabled={titleCut === "middle"} testID={testID}>
+            <Scroller
+              items={records}
+              keyField="key"
+              rowHeight={rowHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
+              $bounce={shouldBounce}
+              $fade={isInSidebar}
+              style={isInSidebar ? ends : undefined}
+              testID={`${testID}-list`}
+              row={(r) => (
+                <RowFrame role="none" style={{ h: rowHeight }}>
+                  <Outer role="none">
+                    <Band role="none" $band={r.band.is("even", "odd")}>
+                      <Line
+                        $sel={r.sel.is(...SELS)}
+                        role="option"
+                        testID={`${testID}-${r.key}`}
+                        aria-label={r.name}
+                        aria-selected={r.isSelected}
+                        aria-disabled={r.sel.eq("off")}
+                        pressSelects
+                        focusable={false}
+                        onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
+                          s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
+                      >
+                        <Cursor role="none" $cur={r.isCursor} />
+                        {when(r.hasIcon, <IconCell role="none" $ink={r.iconInk.is(...ICON_INKS)}><Glyph glyph={r.glyph} filled={r.isIconFilled} stroke={1.75} /></IconCell>)}
+                        {when(r.hasAvatar, (
+                          <AvatarCell role="none">
+                            <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
+                          </AvatarCell>
+                        ))}
+                        {isOnTitle ? (
+                          <Texts role="none">
+                            <TextLine role="none">
+                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
+                            </TextLine>
+                            <TextLine role="none">
+                              <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                            </TextLine>
+                          </Texts>
+                        ) : (
+                          <Texts role="none">
+                            <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
+                            {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
+                          </Texts>
+                        )}
+                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                        {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+                      </Line>
+                    </Band>
+                  </Outer>
+                </RowFrame>
+              )}
+            />
+          </CutNames>
         )}
       </Body>
     </Rows>

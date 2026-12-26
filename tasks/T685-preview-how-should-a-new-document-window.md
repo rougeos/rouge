@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:05Z
+updated: 2026-12-23T16:18Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T643
@@ -55,3 +55,4 @@ Lean: 1
   - [Apple’s default](https://support.apple.com/guide/preview/if-images-or-pdfs-arent-the-correct-size-prvw15556/mac) and [image settings](https://support.apple.com/guide/preview/change-preview-settings-prvw5518ecc0/mac) distinguish image scale from PDF print size. The test VM has only a 1× display. The 2× example is simulated.
   - The decisions still open are (2) where to open another document and (3) the initial PDF window.
 - 2026-12-23T14:05Z reworded: Your preferred image scale matches macOS Preview. We’ll use one point per image pixel at 100%. Two window choices remain. For a different document, I suggest opening a new window so both stay visible. We could instead reuse the current window and its size. For a new PDF, I suggest the 920 × 620 point window shown in T643 with the first page fitted inside. We could instead size the window around the page. Restored windows keep their saved size where it fits. Do those two defaults work for you? (1: Open a new window and fit the PDF page inside 920 × 620 points; 2: Change one or both as described in my reply)
+- 2026-12-23T16:18Z Kit T668 landed on main at 46d500b7d. Its initialContentSize takes the image dimensions in points before the window appears and adds the title bar itself. A load longer than 150 ms falls back to the configured size. The other two opening defaults remain open.

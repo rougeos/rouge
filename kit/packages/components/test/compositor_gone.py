@@ -4,32 +4,36 @@ the renderer's line in its log that says why, no signal and no core.
 Our compositor, headless; in it the components' app window (test/app/appWindow.tsx), opened with
 `--title-bar hidden` (the window's shape and its material told on the window's own connection,
 shape.rs and material.rs: our objects on the renderer's display, which each round checks are
-there) and with the compositor's title bar (none of our objects).
+there), with the compositor's title bar (none of our objects), and `named`: two shaped windows, the
+app's own and a further one, of an app with an id and a data folder, so that the desktop knows each by
+a name (window_names.rs; app/windowNames.tsx; each round checks that the session was answered and both
+names told).
 Once its first frame is drawn, the compositor is ended, by SIGTERM and by SIGKILL, ROUNDS times
 each, on each painter (gpu, cpu). Each round counts how the app ended: its exit status, or the
 signal that ended it, or still running after END_BOUND_S.
 
     python3 packages/components/test/compositor_gone.py     # after building test/app/appWindow.tsx
+                                                             # and test/app/windowNames.tsx
 
 COMPOSITOR_GONE_ROUNDS sets the rounds (20); COMPOSITOR_GONE_VARIANTS the windows
-(shaped,plain); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
+(shaped,plain,named); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
 the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/rouge-compositor; without
 one an UNJUDGED line, except on arm64 in the workflow, where a missing one is a FAIL.
 
 Each case prints PASS or FAIL with its counts; the exit status is the number of failures."""
-import collections, os, shutil, signal, subprocess, sys, tempfile, time
+import collections, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
-from painter import COMPOSITOR, wait_for  # noqa: E402
+from compositor import COMPOSITOR, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 ROUNDS = int(os.environ.get("COMPOSITOR_GONE_ROUNDS", "20"))
-VARIANTS = os.environ.get("COMPOSITOR_GONE_VARIANTS", "shaped,plain").split(",")
+VARIANTS = os.environ.get("COMPOSITOR_GONE_VARIANTS", "shaped,plain,named").split(",")
 PAINTERS = os.environ.get("COMPOSITOR_GONE_PAINTERS", "gpu,cpu").split(",")
 SIGNALS = {"term": signal.SIGTERM, "kill": signal.SIGKILL}
 # How long an app has to end once its compositor is gone.
@@ -37,6 +41,10 @@ END_BOUND_S = 5.0
 # What the app says as it ends for that: the renderer's line as its loop ends on the lost
 # connection ("run: OS windowing error: Wayland display read error: ..."), before it exits 1.
 SAID = "OS windowing error"
+NAMED_BUNDLE = os.path.join(HERE, "app", "dist", "windowNames.mjs")
+# The `named` app's id, and the start of a line of the protocol (WAYLAND_DEBUG) in its log.
+APP = "com.rougeos.test.CompositorGone"
+PROTOCOL_LINE = re.compile(r"\[ *\d+[.:]\d+")
 
 
 def start_compositor(rt, name):
@@ -61,9 +69,27 @@ def has_objects(a):
     return bool(r.get("shape")) and bool(r.get("material"))
 
 
+def named_app(rt):
+    """The folder a `named` app is started in, its data folder, and what its environment adds."""
+    where, data = os.path.join(rt, "app"), os.path.join(rt, "apps", APP, "data")
+    os.mkdir(where)
+    os.makedirs(data)
+    with open(os.path.join(where, "package.json"), "w") as f:
+        json.dump({"name": "compositor-gone", "private": True, "kit": {"id": APP, "titleBar": "hidden", "size": [420, 300]}}, f)
+    windows = [{"key": "a", "id": "doc-a"}, {"key": "b", "id": "doc-b"}]
+    return where, data, {"XDG_DATA_HOME": data, "WAYLAND_DEBUG": "client", "NAMES_SOCK": os.path.join(rt, "names.sock"),
+                         "NAMES_START": json.dumps(windows)}
+
+
+def has_name(a, data):
+    """Whether the desktop has answered the app's session (its id is kept) and been told both windows' names."""
+    kept = os.path.join(data, ".window-session")
+    return os.path.exists(kept) and open(a.err_path, errors="replace").read().count("restore_toplevel(") >= 2
+
+
 def one_round(n, variant, painter, sig):
     """How the app ended: ("status", N), ("signal", NAME) or ("running", None), or ("no objects",
-    None) when a shaped window had none to end with; with its log's last lines and the seconds it
+    None) or ("no name", None) when a shaped or a named window had none to end with; with its log's last lines and the seconds it
     took."""
     rt = tempfile.mkdtemp(prefix="kit-gone-", dir="/tmp")
     os.chmod(rt, 0o700)
@@ -72,13 +98,19 @@ def one_round(n, variant, painter, sig):
     a = None
     try:
         args = ("--title-bar", "hidden") if variant == "shaped" else ()
-        a = App(bundle=BUNDLE, size="640x400", n=900 + n % 50, painter=painter, cwd=KIT, args=args,
-                env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name))
+        # A named window has no `--size`: that start's window would be a new one, with no name.
+        bundle, cwd, size, data, more = BUNDLE, KIT, "640x400", None, {}
+        if variant == "named":
+            bundle, (cwd, data, more), size = NAMED_BUNDLE, named_app(rt), None
+        a = App(bundle=bundle, size=size, n=900 + n % 50, painter=painter, cwd=cwd, args=args,
+                env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name, **more))
         a.wait_first_frame(30)
-        if variant == "shaped":
+        if variant != "plain":
             a.wait_sockets()
             if not wait_for(lambda: has_objects(a), 10):
                 return ("no objects", None), [str(a.inspect.call("window"))], 0.0
+        if variant == "named" and not wait_for(lambda: has_name(a, data), 10):
+            return ("no name", None), [f"session kept: {os.path.exists(os.path.join(data, '.window-session'))}"], 0.0
         time.sleep(0.2)
         t = time.monotonic()
         comp.send_signal(sig)
@@ -92,7 +124,8 @@ def one_round(n, variant, painter, sig):
             a.p.kill()
             a.p.wait()
         a.err.close()
-        tail = [l.strip() for l in open(a.err_path, errors="replace").read().splitlines() if l.strip()][-3:]
+        tail = [l.strip() for l in open(a.err_path, errors="replace").read().splitlines()
+                if l.strip() and not PROTOCOL_LINE.match(l)][-3:]
         return how, tail, took
     finally:
         if comp.poll() is None:

@@ -10,8 +10,8 @@
 //! tree of their own ([`Late`]), which is dropped once the real tree has caught up. The wait has
 //! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and the
 //! window is drawn busy (busy.rs) until the interface answers again. With the app's JavaScript
-//! on this thread (the default) `rows` is answered inside the call that emits it, and there is
-//! nothing to wait for.
+//! on this thread (an option; a worker is the default, `docs/threads.md`) `rows` is answered inside
+//! the call that emits it, and there is nothing to wait for.
 //!
 //! **Probe.** For each list the drawing thread knows its offset and viewport (from the scroll
 //! callback, called in every frame that scrolls, before the frame draws) and which rows were last
@@ -30,6 +30,7 @@ use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
 use serde_json::{Value, json};
 
+use crate::host::Slot;
 use crate::view::{Host, build};
 use crate::{emit, now_ms};
 
@@ -118,7 +119,7 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
 
 /// The rows' tables, for the inspect interface's `memory` (T541).
 pub(crate) fn counts() -> serde_json::Value {
-    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree.nodes.len(), l.rows.len())));
+    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree().nodes.len(), l.rows.len())));
     serde_json::json!({
         "lists": LISTS.with(|l| l.borrow().len()),
         "busy": BUSY.with(|b| b.borrow().len()),
@@ -145,7 +146,7 @@ fn catch_up(real: &Host) {
             for op in &b.ops {
                 match op {
                     Op::Insert { parent, child, .. } if is_list(real, &late.host, *parent) => {
-                        if let Some(ix) = late.host.tree.nodes.get(child).and_then(|n| n.props.index) {
+                        if let Some(ix) = late.host.tree().nodes.get(child).and_then(|n| n.props.index) {
                             late.rows.insert((*parent, ix), *child);
                         }
                     }
@@ -153,19 +154,21 @@ fn catch_up(real: &Host) {
                         late.rows.retain(|_, c| c != child);
                     }
                     op => {
-                        let _ = late.host.tree.apply(op.clone());
+                        let _ = late.host.tree_mut().apply(op.clone());
                     }
                 }
             }
-            let _ = late.host.tree.take_effects();
-            let _ = late.host.tree.take_warnings();
+            let mut tree = late.host.tree_mut();
+            tree.take_effects();
+            tree.take_warnings();
+            drop(tree);
             late.upto = b.seq;
         }
     });
 }
 
 fn is_list(real: &Host, late: &Host, id: NodeId) -> bool {
-    let k = |h: &Host| h.tree.nodes.get(&id).map(|n| matches!(n.kind, Kind::VList | Kind::TList));
+    let k = |h: &Host| h.tree().nodes.get(&id).map(|n| matches!(n.kind, Kind::VList | Kind::TList));
     k(real).or_else(|| k(late)).unwrap_or(false)
 }
 
@@ -176,10 +179,24 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
 /// rebuilt when its batch lands), or an empty slot's.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    match h.tree.row(list, i).or_else(|| late_row(list, i)) {
+    match h.tree().row(list, i).or_else(|| late_row(list, i)) {
         Some(c) => format!("r{c}"),
         None => format!("p{list}-{i}"),
     }
+}
+
+/// The inspect key of row `i` of `list`: the real row's, or a row built ahead's (first_rows.rs).
+pub(crate) fn inspect_key(h: &Host, list: NodeId, i: usize) -> Option<String> {
+    if let Some(c) = h.tree().row(list, i) {
+        return h.tree().nodes.get(&c).map(|n| n.key.clone());
+    }
+    let c = late_row(list, i)?;
+    LATE.with(|l| l.borrow().as_ref().and_then(|l| l.host.tree().nodes.get(&c).map(|n| n.key.clone())))
+}
+
+/// Whether row `i` of `list` was last built as an empty slot.
+pub(crate) fn is_empty(list: NodeId, i: usize) -> bool {
+    LISTS.with(|l| l.borrow().get(&list).is_some_and(|s| s.empty.contains(&i)))
 }
 
 /// The app's JavaScript runs on this thread (node-host's `here.rs`): `rows` is answered inside
@@ -382,10 +399,32 @@ struct Probe {
     watched: Value,
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
-    /// The view counters as of the last recorded frame, so each frame says what its own update
-    /// spent building the view and how many elements it built (the rest of `update` is the
-    /// renderer's: events, layout, text and paint).
-    views: (u64, f64, u64),
+    /// The frames drawn so far that show a watched element leaving (`stand_still`).
+    #[cfg(feature = "test-hooks")]
+    leaving_frames: u32,
+    /// For each root of the tree, what its view ran since its last recorded frame, so each frame
+    /// says what its own update spent building the view and how many elements it built (the rest
+    /// of `update` is the renderer's: events, layout, text and paint).
+    views: HashMap<Slot, Views>,
+}
+
+/// How often a view ran, how long that took and how many elements it built.
+#[derive(Default)]
+struct Views {
+    runs: u64,
+    us: f64,
+    built: u64,
+}
+
+/// The view of `root` ran.
+pub fn note_view(slot: Slot, us: f64, built: u64) {
+    let mut p = PROBE.lock().unwrap();
+    if p.recording {
+        let v = p.views.entry(slot).or_default();
+        v.runs += 1;
+        v.us += us;
+        v.built += built;
+    }
 }
 
 /// Nodes whose props each recorded frame lists (`KIT_WATCH_NODES`, keys separated by commas):
@@ -419,10 +458,11 @@ pub fn watch(h: &Host, seq: u64) {
         return;
     }
     let mut m = serde_json::Map::new();
-    for n in h.tree.nodes.values() {
-        if WATCH.iter().any(|k| *k == n.key) {
+    for n in h.tree().nodes.values() {
+        if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
+            raw.extend(n.sent_classes().map(|tw| ("tw".to_string(), tw.clone())));
             m.insert(n.key.clone(), Value::Object(raw));
         }
     }
@@ -474,23 +514,23 @@ fn lists_json() -> Vec<Value> {
         .collect()
 }
 
-/// Called after each frame the window drew, once it is encoded: what the lists hold now is what
+/// Called after each frame the window `slot` drew, once it is encoded: what the lists hold now is what
 /// that frame shows. Records the frame while recording: when it started, how long the update
 /// (input, the view, layout with any wait for rows, paint) and the encoding took, and the empty
 /// slots of each list's visible rows. The renderer's hook changes nothing about when frames run.
-pub fn frame_encoded(f: &rune::FrameEncoded) {
+pub fn frame_encoded(slot: Slot, f: &rune::FrameEncoded) {
     if f.outcome() != rune::FrameOutcome::Drawn || !PROBE.lock().unwrap().recording {
         return;
     }
     let wall = |at: Instant| now_ms() - Instant::now().saturating_duration_since(at).as_secs_f64() * 1000.0;
     let lists = lists_json();
+    // The surfaces' frames come to the app's own state, each with its overlay's name.
+    let slot = f.window().and_then(crate::shell::slot_of).unwrap_or(slot);
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        let st = *crate::STATS.lock().unwrap();
-        let (views, view_us, built) = p.views;
-        p.views = (st.views, st.view_us, st.built);
-        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
-            "view": (st.view_us - view_us) / 1000.0, "views": st.views - views, "built": st.built - built,
+        let v = p.views.remove(&slot).unwrap_or_default();
+        let mut fr = json!({"window": f.window(), "at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
+            "view": v.us / 1000.0, "views": v.runs, "built": v.built,
             "assistive": crate::ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)});
         if !WATCH.is_empty() {
             fr["watched"] = p.watched.clone();
@@ -558,7 +598,32 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
+        #[cfg(feature = "test-hooks")]
+        if m.values().any(|n| n["exiting"] == true) {
+            p.leaving_frames += 1;
+            stand_still(p.leaving_frames);
+        }
         p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_STAND_STILL=N,MS the drawing thread is held for
+/// MS milliseconds, once a recording, after the N-th frame that shows a watched element leaving, as
+/// on a machine too busy to draw (T442).
+#[cfg(feature = "test-hooks")]
+fn stand_still(leaving_frames: u32) {
+    static ASKED: std::sync::LazyLock<Option<(u32, u64)>> = std::sync::LazyLock::new(|| {
+        let v = std::env::var("KIT_TEST_STAND_STILL").ok()?;
+        let (after, ms) = v.split_once(',')?;
+        Some((after.parse().ok()?, ms.parse().ok()?))
+    });
+    if let Some((_, ms)) = ASKED.filter(|(after, _)| *after == leaving_frames)
+        && let Some(h) = crate::HANDLE.get()
+    {
+        h.update_if(move |_, _| {
+            std::thread::sleep(Duration::from_millis(ms));
+            false
+        });
     }
 }
 
@@ -576,9 +641,7 @@ pub fn note_button(ev: &rune::WindowEvent) {
 pub fn report(record: Option<bool>) -> Value {
     match record {
         Some(true) => {
-            let mut p = PROBE.lock().unwrap();
-            let st = *crate::STATS.lock().unwrap();
-            *p = Probe { recording: true, started: now_ms(), views: (st.views, st.view_us, st.built), ..Probe::default() };
+            *PROBE.lock().unwrap() = Probe { recording: true, started: now_ms(), ..Probe::default() };
             json!(true)
         }
         Some(false) => {

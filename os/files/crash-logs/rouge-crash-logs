@@ -82,10 +82,13 @@ reason=$(grep -m1 -h 'Kernel panic - not syncing' "${tmp}/log.txt" 2>/dev/null |
          grep -m1 -hE 'BUG:|Oops:' "${tmp}/log.txt" 2>/dev/null || true)
 watchdog=$(grep -h 'DPM device timeout' "${tmp}/log.txt" 2>/dev/null | tail -n1 || true)
 image=$(. /usr/lib/os-release && echo "${PRETTY_NAME:-unknown}")
+# The files of the image name no version (T568). The boot image that started
+# this system does, and systemd-stub leaves its os-release here.
+version=$(sed -n 's/^VERSION_ID=//p' /run/systemd/stub/os-release 2>/dev/null || true)
 {
     echo "collected=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "collected_boot_id=$(cat /proc/sys/kernel/random/boot_id)"
-    echo "collected_by_image=${image}"
+    echo "collected_by_image=${image}${version:+ ${version}}"
     echo "collected_by_kernel=$(uname -r)"
     echo "records=${n}"
     echo "reason=${reason}"

@@ -159,6 +159,18 @@ export const Checkboxes = entry("Checkbox", () => (
   </Preview>
 ), { group: "Components/Checkbox", size: "content" });
 
+export const CheckboxesLong = entry("Checkbox: long labels", () => (
+  <Preview>
+    <List>
+      <Checkbox size="large" isInitiallyChecked>I’ve saved the sample recovery key and kept it somewhere safe.</Checkbox>
+      <Checkbox size="large">Ich habe den Wiederherstellungsschlüssel gespeichert und bewahre ihn an einem sicheren Ort auf.</Checkbox>
+      <Checkbox forceState={["focus"]}>Send a report each time an app ends by itself, with the name of the app and what it was doing</Checkbox>
+      <Checkbox size="large">Remember</Checkbox>
+    </List>
+    <Note520>A label that does not fit wraps and its row grows: what a person agrees to is never cut. The box stays on the first line, and every line is the target.</Note520>
+  </Preview>
+), { group: "Components/Checkbox", size: "content" });
+
 export const Radios = entry("Radio group", () => (
   <Preview>
     <RadioRow>

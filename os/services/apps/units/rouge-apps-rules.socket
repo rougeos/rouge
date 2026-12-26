@@ -1,0 +1,24 @@
+# The question of what an app gets on this computer, which rouge-apps asks
+# (rouge-apps-rules@.service). In the folder of the service's own socket.
+[Unit]
+Description=What apps may do on this computer (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/rules
+SocketMode=0600
+DirectoryMode=0700
+# A process for each question, gone with its answer. rouge-apps asks eight
+# at a time at the most; twice that, for those that are on their way out.
+Accept=yes
+MaxConnections=16
+# A burst makes the socket wait, a second at most, and never breaks it.
+# systemd's other limit, 200 starts in two seconds, would close it until the
+# next sign-in. Refused connections count in both.
+PollLimitIntervalSec=1s
+PollLimitBurst=100
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target
