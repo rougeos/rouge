@@ -5,7 +5,7 @@ status: in-progress
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:19Z
+updated: 2026-12-26T20:43Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Found on 2026-12-26, while the base system's draft for the setup was read (T1757
   - The person's own is to come as a file of the base that the compositor watches, for the start and for a change alike. Proposed to the base today (T1776 there).
 - 2026-12-26T20:19Z Built: src/layout.rs, the probe's typed command, the keyboard_layout step (with LocaleBus), README. Commit f9f16f906 pushed; hosted job gh-52003209944 running.
 - 2026-12-26T20:19Z The base agreed to the file for a person's own layout: /run/rouge/keyboard/<uid>.json with layout and variant, replaced by a rename, removed when there is none. Their part is T1776 and comes later; until then the computer's layout holds.
+- 2026-12-26T20:43Z First commit verified on hosted arm64 (gh-52003209944: 180 PASS, 0 FAIL, unit and clippy clean). Faults put back (gh-52004393697): 8 of 9 turned their line red; the 'start waits' fault was too blunt and is run again. Second commit (the person's own file, D421) pushed.

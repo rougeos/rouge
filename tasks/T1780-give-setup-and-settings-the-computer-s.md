@@ -2,10 +2,10 @@
 id: T1780
 title: Give setup and Settings the computer’s current and saved keyboard choices
 status: queued
-owner: unassigned
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:32Z
+updated: 2026-12-26T20:44Z
 parent: T1778
 ---
 
@@ -21,3 +21,28 @@ Please agree the smallest shared interface with Apps and OS under D228. Keep the
 
 - [ ] An app can request a layout and variant, then observe the live and saved choices separately. Cover an empty variant, a missing reading, a refused write and a second edit while a reply is late.
 - [ ] Document what the setup role can use before an account exists. Give both apps a repeatable example using the public types and a stand-in, and name any missing support on the image.
+
+## Log
+
+- 2026-12-26T20:32Z assigned: kit-coordinator
+- 2026-12-26T20:32Z Taken by the coordinator of the framework. First form, sent to the base and the apps for correction:
+  - One family for what the computer remembers (keyboard, language, time zone), each read as what is in force and what is kept on the disk. A missing reading means "not known".
+  - A write ends as done, refused, failed, not sent or unknown. Only the kept value, read after the answer, says that it is saved.
+  - One write at a time; a newer choice replaces the one that waits.
+  - A person's own keyboard is not part of it (T1776).
+  - It is built after T1774.
+- 2026-12-26T20:33Z The apps' coordinator agrees, with three points that go into the form:
+  - Three cases stay apart: a list that can be read and has no keyboard yet (ask the first question), a list that is not there (wait and read again), and an answer whose value is missing (this change cannot be confirmed).
+  - The next change waits until the one before it has settled on the disk, not only until it was answered. Otherwise an old value could be taken for the new one.
+  - After an unknown end nothing is tried again by itself. The setup keeps the draft while it waits.
+- 2026-12-26T20:34Z The form is agreed by all three, with the base's file (T1775):
+  - The file also says when it was last read back from the disk. So saved means: the kept value is the one asked for, and it was read back after the change was sent.
+  - Not so within three seconds after the answer: not kept. No answer: unknown, until a later reading settles it or the service has gone.
+  - The next change waits for that. The framework compares the times; an app sees only the end.
+- 2026-12-26T20:35Z One more point of the apps' coordinator, agreed: after three seconds without proof there are two different ends. Not kept: a fresh reading of the disk still says something else. Unknown: there is no fresh reading, or none that can be read. Only the first may be told to a person as not saved.
+- 2026-12-26T20:37Z Reproduced by the apps' coordinator with made-up inputs: after a change that was not kept, the disk has the old value while the service still says the new one. Choosing the old one again then has to be sent once more, or the keyboard goes on typing the new one.
+  - So a change is left out only when what is in force and what is kept both have the wanted value, and none is under way.
+- 2026-12-26T20:44Z From the base's coordinator, found while the file of kept answers was tried with the real services:
+  - The language in force can be missing: nobody has chosen yet. Choosing English is then written like any other.
+  - The time zone named UTC is never written on a new computer, as the service calls a computer without a choice that. The list of zones offers Etc/UTC in its place.
+  - Now and then a change shows in the file only half a minute later. The end "unknown" covers it, and a later reading settles it.

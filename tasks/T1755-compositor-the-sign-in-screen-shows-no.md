@@ -1,11 +1,11 @@
 ---
 id: T1755
 title: Compositor: the sign-in screen shows no password field while nobody can sign in there
-status: in-progress
+status: done
 owner: t1755-padlock
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T19:37Z
+updated: 2026-12-26T21:05Z
 parent: T1276
 ---
 
@@ -19,9 +19,9 @@ Seen by the base's coordinator in the check of the desktop's twenty-eighth build
 
 ## Done when
 
-- [ ] The sign-in screen shows the padlock alone, with no field, until its sign-in can take a password
-- [ ] The lock of a person's own session is as it was
-- [ ] The base's coordinator is told, for their check of the image
+- [x] The sign-in screen shows the padlock alone, with no field, until its sign-in can take a password
+- [x] The lock of a person's own session is as it was
+- [x] The base's coordinator is told, for their check of the image
 
 ## Log
 
@@ -35,3 +35,12 @@ Seen by the base's coordinator in the check of the desktop's twenty-eighth build
   - Steps run: typed_log, lock_password, lock_check, lock_table, lock_input, lock_cover, lock_starts; no whole run, no image. Not landed; the base's coordinator not yet told.
 - 2026-12-26T19:37Z The coordinator read the change and its trials and accepted it: 238 lines on arm64 and 237 on x86_64, none red; six faults were put back and each was red at its own lines, on both painters.
   - It goes into the build after the thirty-first. Left after that: a look at the real sign-in screen on an image.
+- 2026-12-26T21:05Z checked: The sign-in screen shows the padlock alone, with no field, until its sign-in can take a password
+- 2026-12-26T21:05Z checked: The lock of a person's own session is as it was
+- 2026-12-26T21:05Z checked: The base's coordinator is told, for their check of the image
+- 2026-12-26T21:05Z done
+
+## Result
+
+The sign-in screen shows its padlock alone until somebody can sign in there, and the field comes with the first check that is ready. A person's own locked screen is as it was. On main (29a9b5617).
+  - The base's coordinator is told, for the check of the image that brings it.

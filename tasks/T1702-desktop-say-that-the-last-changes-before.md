@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T17:17Z
+updated: 2026-12-26T20:41Z
 parent: T1621
 ---
 
@@ -25,3 +25,4 @@ What is true, for the words: the computer stopped without shutting down, everyth
 ## Log
 
 - 2026-12-26T17:17Z Waits for the second step of T1599: the desktop has no notifications yet, and its own notices (this one, an app that quit unexpectedly) are the first to use them.
+- 2026-12-26T20:41Z The base's file is on main (T1621). The notice itself is built with the desktop's other notices, in T1781; this closes with it.

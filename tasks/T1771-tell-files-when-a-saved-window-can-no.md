@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T20:14Z
+updated: 2026-12-26T21:04Z
 parent: T1678
 ---
 
@@ -45,3 +45,11 @@ T1678 gives an example. Accept the offer just before day seven and end the sessi
   - The page also says what "forgotten" is not: whether the app itself wants the window again after a quit or a crash.
   - Most of the work goes into the unit test over made-up orders. One case each is enough for the others.
   - The branch starts when the coordinator writes that the build before it is on main.
+- 2026-12-26T20:40Z The desktop's side is written and its checks are green in trials: 461 unit tests with the 8 faults put in, each red, and windows_come_back with 119 passed.
+  - The ten faults of that check run now on the build machine; the framework's side, its tests, the page and the example with 15 faults run on a hosted runner (gh-52005660941).
+- 2026-12-26T20:59Z The ten faults of windows_come_back are red, each at its own case, and the check itself is green with 119 cases (build machine). The compositor's part is committed.
+  - The walk over made-up orders is 318,865 states up to nine events, 9 seconds.
+  - The framework's trial is still on the hosted runner.
+- 2026-12-26T21:04Z The framework's first trial (gh-52005660941, arm64): 606 tests of the core with the interface list, clippy, typecheck, and 362 tests of the React, live query and CLI packages are green; the first five faults are red.
+  - The check with a real app and compositor stopped at a fault of its own (a name in the stand-in for an older desktop), and one test waited without end where its fault was in; both are repaired.
+  - The rest runs as gh-52008452857.
