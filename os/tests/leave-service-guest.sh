@@ -196,6 +196,8 @@ after)
     j() { journalctl -b -1 -o cat --no-pager "$@"; }
     echo "taken $(j -u rouge-leave.service | grep -c 'Restart is taken, past the lines')"
     echo "closed $(j -u rouge-accounts.service | grep -o '{.*"signed_out".*}' | tail -1)"
+    # With their times: whether it was told to stop before it heard "taken".
+    journalctl -b -1 -o short-unix --no-pager -u rouge-leave.service | tail -6 | sed 's/^/end /'
     asked=$(j -t lv2 | awk '/^asked/{t=$2} END{print t}')
     echo "leave-stopped-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-leave.service | awk -v a="$asked" '/Stopping |Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
     echo "folder-closed-ms $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk -v a="$asked" '/Stopped /{t=$1} END{printf "%d", t * 1000 - a}')"
