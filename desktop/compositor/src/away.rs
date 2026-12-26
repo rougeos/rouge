@@ -92,14 +92,23 @@ fn time_in(text: &str) -> Result<Option<Duration>, String> {
     }
 }
 
-/// The file, and which one it was when we last looked.
+/// What a look at the file found.
+#[derive(PartialEq)]
+enum Found {
+    /// Which one it was.
+    This(u64, i64, i64),
+    /// None that can be read, and why.
+    Not(String),
+}
+
 struct Times {
     file: PathBuf,
-    seen: Option<(u64, i64, i64)>,
+    /// None: we have not looked yet.
+    seen: Option<Found>,
 }
 
 impl Times {
-    /// None: it is the one we have read.
+    /// None: nothing else than the last time.
     fn look(&mut self) -> Option<Option<Duration>> {
         let read = || -> io::Result<_> {
             let file = File::open(&self.file)?;
@@ -108,16 +117,16 @@ impl Times {
             file.take(64).read_to_string(&mut text)?;
             // Not when it was last changed: being put in its place may count as that, a moment
             // after it can be read.
-            Ok(((m.ino(), m.mtime(), m.mtime_nsec()), text))
+            Ok((Found::This(m.ino(), m.mtime(), m.mtime_nsec()), text))
         };
-        let (is, time) = match read() {
-            Ok((is, text)) => (Some(is), time_in(&text)),
-            Err(e) => (None, Err(e.to_string())),
+        let (found, time) = match read() {
+            Ok((this, text)) => (this, time_in(&text)),
+            Err(e) => (Found::Not(e.to_string()), Err(e.to_string())),
         };
-        if is.is_some() && is == self.seen {
+        if self.seen.as_ref() == Some(&found) {
             return None;
         }
-        self.seen = is;
+        self.seen = Some(found);
         Some(time.unwrap_or_else(|e| {
             tracing::warn!("{}: {e}: the machine does not sleep by itself, but after a wake that nobody follows", self.file.display());
             None
@@ -234,6 +243,7 @@ mod tests {
             std::fs::rename(folder.join("new"), folder.join("idle-after")).unwrap();
         };
         assert_eq!(times.look(), Some(None), "none there: never");
+        assert_eq!(times.look(), None, "it is told once");
         put("480\n");
         assert_eq!(times.look(), Some(Some(Duration::from_secs(480))));
         assert_eq!(times.look(), None);
@@ -241,6 +251,16 @@ mod tests {
         assert_eq!(times.look(), Some(Some(Duration::from_secs(480))));
         put("soon\n");
         assert_eq!(times.look(), Some(None));
+        assert_eq!(times.look(), None);
+        // It goes, and then something stands there that cannot be read: each is told once.
+        std::fs::remove_file(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "missing");
+        std::fs::create_dir(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "a folder");
+        std::fs::remove_dir(folder.join("idle-after")).unwrap();
+        assert_eq!((times.look(), times.look()), (Some(None), None), "missing again");
+        put("480\n");
+        assert_eq!((times.look(), times.look()), (Some(Some(Duration::from_secs(480))), None));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }
