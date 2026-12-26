@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-24
-updated: 2026-12-24T10:27Z
-blocked: T803 is agreed in principle. Kit T1379 will provide the typed report. The design in T802, Linux verification and live image check remain separate.
+updated: 2026-12-26T16:53Z
+blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.
 parent: T802
 ---
 
@@ -59,3 +59,18 @@ Use generated answers and keep the service contract with OS T803. Keep the exist
 - 2026-12-24T10:13Z Kit now proposes storage.report, with whole, partial or missing per figure. The shared helper will manage the renewed timestamp. Account keys are strings. An ordinary reading omits account rows, and an administrator can also lack a list.
   - T1380 provided examples for the initial nonvisual implementation.
 - 2026-12-24T10:27Z T1384 preserves independent readings and T1386 withdrew administrator rows through the real hook with a generated helper. T1392 checks the application breakdown against a disk figure measured at a different time.
+- 2026-12-26T16:43Z unblocked: T1379 landed the typed report. Reviewing the T803 joint branch against the existing Settings calculations.
+- 2026-12-26T16:43Z T1384 and T1388 checked the nonvisual calculation in 0b08482bb against Kit 9136a6f2e. Both targets passed all 60 Settings cases in 51946648963. T1386 checked the live hook with a generated helper. T803 has passed its OS check in 51968231346 and awaits the joint landing.
+- 2026-12-26T16:44Z started: Checking whether the current OS producer, Kit storage reader and Settings can run together offline. Using only generated readings, separately from the live-service and design checks.
+- 2026-12-26T16:46Z Located the boundary for an offline comparison. OS d92c61d2f builds a per-reader answer from a Reading. Kit’s storage helper separates its parser from its Linux file watcher.
+  - Reusing the controlled T1386 child to carry those parser outputs to two Settings subscribers. The file owner, real clock and service will remain outside this trial.
+- 2026-12-26T16:49Z A rustc version query reached rustup, which fetched its default toolchain in the isolated build folder. Removed that temporary copy. The bounded replay uses the existing project compiler directly with auto-install disabled.
+  - Both OS and Kit’s helper pin serde_json 1.0.157. A cached project copy makes the comparison possible offline.
+- 2026-12-26T16:49Z Kit’s published Rust parser accepted all nine first readings from the real OS answer builder. A generated busy folder beside a known empty one gave partial zero, while closing the empty folder gave whole zero.
+  - Two changes during the service’s two reading attempts left Shared and System missing with reason busy. Both became whole on a stable retry. Now checking committed subscriber values.
+- 2026-12-26T16:50Z The same nine answers reached diskUsage through useSystemValue(storage.report) in two mounted readers. Both saw exactly one commit per answer from one controlled child. Both dropped account names on the next ordinary reading for equal whole and partial totals.
+  - An incomplete partition can have zero unmeasured bytes. With busy Shared and System the model kept 80 bytes writable, withheld the ceiling and left 560 unmeasured out of 1,000. A steady retry restored the 390 ceiling. Closing both readers returned the source to unknown.
+- 2026-12-26T16:52Z Two full offline replays passed. Reproduce with bash build/t1129-joint/replay. The README names the inputs, outputs and remaining installed check. The joint TEST helper pin 5d3396bb5 uses the same storage parser and JS source as main 0618c9326.
+  - Keep the installed check open. Use a generated active session in an OS-managed TEST fixture for the SPC2, SPC3, SPC5 and SPC6 transitions with the installed helper. No live file watch, renewal timing, Linux image or Settings screen was tested. The sandbox extension omits this helper.
+- 2026-12-26T16:53Z Reviewed and independently replayed the nine readings through the OS builder, Kit parser and two Settings subscribers. Role changes dropped the rows in both readers, and a measured subtotal of zero stayed incomplete. Shared and System recovered on the stable retry. No changes to installed services or Settings.
+- 2026-12-26T16:53Z blocked: The remaining check needs a TEST session with the T803 service and installed Kit helper. Connecting the production Settings screen follows the T802 review.

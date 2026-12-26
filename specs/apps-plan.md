@@ -77,7 +77,7 @@ The owner chose [five parallel starts](../decisions/D515-first-apps-in-parallel.
 
 - **Browse.** Keep large icons on a sorted grid with no free placement, alongside List and Columns (T775, T776, T1126). Load details on demand. Check an edit during a full sort (T1133, T1403). Keep the view per window (D530). Sort order remains open (T637). Use the shared thumbnail source (T524, Kit T642). T939 covers retention.
   - T1466 confirmed the current size and date when one of two readers returns. T1403 covers the separate trial of sorting every row.
-  - T1479 measures how much work it takes to catch up after a burst of edits during a shared full reading.
+  - In 12,000 files a burst left eight sizes stale. Listening for changed names corrected all eight in 200 ms (T1479). T1726 prepares that shared reading for List, including edits during the last lookup.
   - T1424 follows the selected row, its details and pending actions when a second browser replaces the current folder.
   - T1427 keeps Open on the displayed folder until a replacement listing arrives.
   - T1428 and T1052 keep a matching name and kind in an open window. D517 governs reopening.

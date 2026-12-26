@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T16:37Z
+updated: 2026-12-26T17:01Z
 waiting: the owner
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -62,3 +62,7 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-26T16:37Z preview: canvas kit/t1709-new-window: Apps/Files/New Window
 - 2026-12-26T16:37Z Reviewed the local design in d4bba787f with its File menu beside Search. Files types pass. Checked both menu states, Downloads and Home in offscreen drawings on the previous available Kit and navigation hook. The current native module, keyboard delivery and transition have not been checked.
   - The canvas can show only one browser at once. It keeps the first visit mounted and hides it while the Home example is open. This limits the example to two visits.
+- 2026-12-26T16:47Z No cached module matches the design branch. Started a low-priority native canvas build for the exact revision to check its drawings offscreen. The one-browser preview and the installed launcher remain separate.
+- 2026-12-26T16:53Z Inspected the current d4bba787f offscreen at 1× in light and dark. Downloads shows City guide.pdf selected with New Window enabled. The Home example has Close Window enabled. Each menu fits at the preview size.
+  - The first scratch bundle resolved the main checkout’s older React package. Ran again with the worktree’s own dependencies and its freshly built module. These are separate stills with the menu or second visit preset. No native sibling window, shortcut delivery, focus or transition was tested.
+- 2026-12-26T17:01Z Kit’s launch fix is on main at be8a62d11. The current Files launcher rejects pending and queued Open requests when its window closes. Keep that test on each individual window in the multiwindow launcher.

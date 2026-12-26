@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T16:40Z
+updated: 2026-12-26T16:47Z
+blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.
 parent: T775
 ---
 
@@ -44,3 +45,4 @@ Lean: 1
 - 2026-12-26T14:19Z D530 records one view per window, inherited from the most recently used window on creation. T775 covers the three views. Check two windows after a restart before closing.
 - 2026-12-26T16:40Z As in T161, the private app’s name in the owner’s words appears here as “[the reference app]”.
 - 2026-12-26T16:40Z The v7 candidate on 51b1cafe4 kept each saved window’s view and sidebar width through restart. A fresh window inherited the active browser’s choices even after the two windows closed in the opposite order. Checking the combined Linux runs in T1720. The three live views and installed two-window restore remain with T775 and T1709.
+- 2026-12-26T16:47Z blocked: The storage candidate is covered by T1720. The live switch between three views needs the T775 review. Installed two-window restoration depends on T1709.
