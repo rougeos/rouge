@@ -170,7 +170,7 @@ index 9aab6481..05c368c1 100644
 +/// instances with no change to their bytes. What else it does to their pixels is folded into one, so
 +/// that a fade is a change too. A node moves and clips, and never turns or scales.
 +#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-+fn place(instances: &[crate::render::Instance], nodes: &[crate::render::SpatialNode], out: &mut Vec<crate::render::Instance>) {
++fn place(instances: &[crate::render::Instance], nodes: &[rune_paint::SpatialNode], out: &mut Vec<crate::render::Instance>) {
 +    out.clear();
 +    out.extend_from_slice(instances);
 +    for i in out {
