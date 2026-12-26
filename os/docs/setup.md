@@ -14,7 +14,7 @@ On a computer with no account, in the sign-in screen's place, on terminal 1, whe
 | Variable | What |
 | --- | --- |
 | `ROUGE_SETUP` | `computer` on the installed computer, `stick` on the installer's stick (whose screens are not built yet) |
-| `STATE_DIRECTORY` | the progress folder |
+| `ROUGE_SETUP_PROGRESS` | the progress folder; there is no `STATE_DIRECTORY` |
 | `HOME`, `XDG_RUNTIME_DIR` | a folder in memory, and the session's |
 | `WAYLAND_DISPLAY`, `WAYLAND_SOCKET` | the compositor |
 
@@ -46,7 +46,7 @@ The program asks `state` when it starts, and after a connection that closes once
 
 ## The progress folder
 
-`$STATE_DIRECTORY`, the program's own, 1 MiB at most, kept over a restart and a power cut. **No password, no recovery key, no network secret goes there.** It is emptied once the account is there.
+`$ROUGE_SETUP_PROGRESS`, the program's own, 1 MiB at most, kept over a restart and a power cut. **No password, no recovery key, no network secret goes there.** It is emptied once the account is there.
 
 ## The end
 

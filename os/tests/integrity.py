@@ -2328,7 +2328,7 @@ def t_setup():
         checks["in the sign-in screen's place"] = says(v, f"systemctl is-active {unit} rouge-greeter.service").split() == ["active", "inactive"]
         told = says(v, journal)
         checks["it is told where it runs and where its progress goes"] = \
-            "ROUGE_SETUP=computer" in told and f"STATE_DIRECTORY={progress}" in told
+            "ROUGE_SETUP=computer" in told and f"ROUGE_SETUP_PROGRESS={progress}" in told
         checks["a hostile file suggests nothing"] = says(v, "cat /run/rouge/setup/suggestions.json") == '{"version":1}'
         checks["the suggestions are the setup's to read"] = says(
             v, "stat -c %a:%U:%G /run/rouge/setup /run/rouge/setup/suggestions.json").split() == \
@@ -2382,6 +2382,7 @@ def t_setup():
         checks["no core dump and no KIT_ variable for the program"] = limits.split()[4:6] == ["0", "0"] and \
             "ROUGE_SETUP" in env and not any(name.startswith("KIT_") for name in env.split())
         ev.append(f"--- {limits}")
+        checks["the program has no STATE_DIRECTORY"] = "STATE_DIRECTORY" not in env.split()
         keys = f"$({journal} | grep -cF 'the recovery key is on the screen')"
         news = f"$({journal} | grep -cF \"state: {{'answer': 'new'}}\")"
         for what, death in (("the program dies", f"kill -SEGV {program}"),
@@ -2391,6 +2392,12 @@ def t_setup():
             v.run(death, check=True)
             checks[f"{what} at the key: the computer is new again and the setup goes on"] = \
                 wait(v, f"[ {keys} -gt {before[0]} ] && [ {news} -gt {before[1]} ]", 120)
+        # After the restarts: nothing of the compositor's is in the program's folder.
+        checks["the progress folder holds the program's file alone"] = says(v, f"ls -A {progress}") == "progress.json"
+        record_folder = "/run/rouge-setup/.local/state/rouge-compositor"
+        checks["the compositor keeps its record in memory"] = v.run(f"test -e {record_folder}/guard.json")[0] == 0
+        said_of_it = says(v, f"{journal} | grep -F \"windows' places\" | tail -5")
+        ev.append(f"--- the compositor's record: {says(v, f'ls -A {record_folder}')}; its lines: {said_of_it!r}")
         # A recovery key is eight groups of eight of these letters.
         key = "([bcdefghijklnrtuv]{8}-){7}[bcdefghijklnrtuv]{8}"
         found = says(v, f"{{ journalctl -b -o cat --no-pager; cat {progress}/*; }} | grep -cE '{said['password']}|{key}'; "
