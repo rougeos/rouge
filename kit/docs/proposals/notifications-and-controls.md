@@ -41,7 +41,8 @@ A tile without a service is left out, not drawn dead.
 **The appearance family is small enough for step 1** (G): one file of four keys. Two families that only read, `power`
 and `storage`, are about 300 lines each (R). It writes a new file and renames it over the old one, and keeps keys it
 does not know (R: the file's own rules). Settings writes through it too, and two writers take turns by a lock. In step
-1 only the battery and Accessibility have a chevron: the others have no menu in the bar yet.
+1 only Accessibility has a chevron: the others have no menu in the bar yet. The battery is plain text there, its charge
+and the time left, and becomes a tile to press with the power modes.
 
 ## 2. Who receives a notification
 
