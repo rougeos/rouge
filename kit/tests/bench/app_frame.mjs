@@ -401,9 +401,9 @@ function threeTable(cases) {
   }
   lines.push("", "== the kind of core (capacity or highest speed) each thread was last on, looked at every 100 ms, and what the kernel held");
   for (const [key, runs] of cases) {
-    const cores = list => (list.length ? commonest(list) : "not told");
+    const cores = list => (list.length ? commonest(list).replace(/([^,]+) (\d+)(?=,|$)/g, "$1 ($2 looks)") : "not told");
     lines.push(`   ${key.padEnd(33)} drawing: ${cores(runs.flatMap(r => r.cores))}; javascript: ${cores(runs.flatMap(r => r.jsCores))}`);
-    lines.push(`   ${"".padEnd(33)} ${commonest(runs.flatMap(r => r.said))}; frames a second in the runs: ${runs.map(r => r.hz.toFixed(0)).join(" ")}`);
+    lines.push(`   ${"".padEnd(33)} ${commonest(runs.flatMap(r => r.said)).replace(/ (\d+)(?=,|$)/g, " in $1 runs")}; frames a second in the runs: ${runs.map(r => r.hz.toFixed(0)).join(" ")}`);
   }
   return lines;
 }
@@ -415,7 +415,10 @@ let failed = 0;
 for (let round = 1; round <= ROUNDS; round++) {
   for (const size of SIZES) {
     const d = await desktop(size);
-    if (round === 1) say([`${size}: the compositor: ${d.info.backend}`]);
+    const hz = d.info.output.refresh_mhz / 1000;
+    // A compositor older than ROUGE_COMPOSITOR_TEST_REFRESH stays at 60.
+    if (hz !== HZ) throw new Error(`the headless screen is at ${hz} Hz, not ${HZ}`);
+    if (round === 1) say([`${size}: the compositor: ${d.info.backend}; its screen says ${hz} Hz`]);
     for (const scene of SCENES) {
       // The second of two rounds goes backwards, so that a machine that warms up favors none.
       for (const mode of round % 2 ? MODES : [...MODES].reverse()) {
