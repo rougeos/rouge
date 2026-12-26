@@ -2,6 +2,7 @@
 # os/docs/hardware-variant.md, "Boot pieces on the EFI partition"): the
 # program, its two units and a drop-in for bootc's finalize unit. In no generic image: the variant that declares a
 # bundle lists this element.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

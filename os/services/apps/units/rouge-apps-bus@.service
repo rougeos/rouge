@@ -1,7 +1,8 @@
-# What rouge-apps needs of the two buses: one errand on its standard input,
-# one answer. It is apart so that nothing that reads what a source sends has
-# the session's bus, which is a way out of any unit. There are four errands
-# (src/bus.rs), and nothing of a source's in them but an app's id.
+# What rouge-apps needs of the two buses and of rouge-answers: one errand on
+# its standard input, one answer. It is apart so that nothing that reads what a
+# source sends has the session's bus, which is a way out of any unit, or can
+# answer for the person. There are five errands (src/bus.rs), and nothing of a
+# source's in them but apps' ids.
 [Unit]
 Description=What the apps service needs of the buses
 Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md

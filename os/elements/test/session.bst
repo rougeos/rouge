@@ -4,6 +4,7 @@
 # compositor in it, ours (rouge/compositor.bst) by default, or anvil
 # (test/anvil.bst) when asked; rouge-session starts and ends it from a root
 # shell. The unit and its two hooks are meant for the product image (T074).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

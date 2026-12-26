@@ -1008,7 +1008,8 @@ def t_esp_check():
 
 CA_FOLDER = "/var/lib/rouge/area/shared/computer"
 CA_LIST = "/run/rouge-computer/answered.json"
-CA_ALL = '{"answered": ["language", "keyboard", "timeZone", "name"]}'
+# The list's beginning once all four are answered; the values follow.
+CA_ALL = '{"answered": ["language", "keyboard", "timeZone", "name"], "kept": {'
 CA_GET = "busctl --timeout=20 get-property org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
 CA_CALL = "busctl --timeout=20 call org.freedesktop.{0} /org/freedesktop/{0} org.freedesktop.{0} {1} 2>&1"
 # What the services answer, what is applied, and what is kept.
@@ -1038,44 +1039,96 @@ def ca_set(language, layout, variant, zone, name):
 
 
 def t_computer():
-    """CA1, CA2, CA3: the computer's language, keyboard, time zone and name
-    are kept over a restart, hold through power cuts while they are written,
-    and are neither made up nor taken when the machine area does not open
+    """CA1 to CA4: the computer's language, keyboard, time zone and name are
+    kept over a restart, hold through power cuts while they are written, are
+    neither made up nor taken when the machine area does not open, and are
+    applied also when they change while the program that applies them ends
     (task T863, os/docs/computer-answers.md)."""
     A1 = ("fr_FR.UTF-8", "fr", "oss", "Europe/Paris", "marie-laptop")
     B1 = ("ja_JP.UTF-8", "us", "", "Asia/Tokyo", "study")
-    wait_all = f"for i in $(seq 100); do [ \"$(cat {CA_LIST} 2>/dev/null)\" = '{CA_ALL}' ] && break; sleep 0.1; done; sleep 1; "
+
+    def wait_for(text):
+        return f"for i in $(seq 100); do grep -qF '{text}' {CA_LIST} 2>/dev/null && break; sleep 0.1; done; "
+
+    def keyboard(layout, variant):
+        """As the list has it."""
+        return json.dumps({"keyboard": {"layout": layout, "variant": variant}})[1:-1]
+
+    def has_all(f):
+        return f.get("list", "").startswith(CA_ALL)
 
     def answers(st, a):
+        """Which of the four are `a`'s, said by the services, applied, and in the list."""
         f = esp_fields(st)
-        return {"language": f.get("language") == f'as 1 "LANG={a[0]}"',
-                "keyboard": f.get("layout") == f's "{a[1]}"' and f.get("variant") == f's "{a[2]}"',
-                "zone": f.get("zone") == f's "{a[3]}"' and f.get("localtime", "").split()[:1] == [f"/usr/share/zoneinfo/{a[3]}"],
-                "name": f.get("static-name") == f's "{a[4]}"' and f.get("running-name") == a[4]}
+        try:
+            kept = json.loads(f.get("list", ""))["kept"]
+        except (ValueError, KeyError):
+            kept = {}
+        return {"language": f.get("language") == f'as 1 "LANG={a[0]}"' and kept.get("language") == a[0],
+                "keyboard": f.get("layout") == f's "{a[1]}"' and f.get("variant") == f's "{a[2]}"'
+                and kept.get("keyboard") == {"layout": a[1], "variant": a[2]},
+                "zone": f.get("zone") == f's "{a[3]}"' and f.get("localtime", "").split()[:1] == [f"/usr/share/zoneinfo/{a[3]}"]
+                and kept.get("timeZone") == a[3],
+                "name": f.get("static-name") == f's "{a[4]}"' and f.get("running-name") == a[4] and kept.get("name") == a[4]}
 
     d = overlay("CA1")
     with vm(d, "CA1") as v:
         v.login(300)
         _, new = v.run(CA_STATE)
+        # What a new computer runs with, chosen all the same: kept like any other.
+        own = '"kept": {"language": "en_US.UTF-8", "timeZone": "Etc/UTC"}'
+        _, default = v.run(f"{CA_CALL.format('locale1', 'SetLocale asb 1 LANG=en_US.UTF-8 false')}; "
+                           f"{CA_CALL.format('timedate1', 'SetTimezone sb Etc/UTC false')}; {wait_for(own)}echo \"list $(cat {CA_LIST})\"", timeout=120)
         _, calls = v.run(ca_set(*A1), timeout=120)
-        _, then = v.run(wait_all + CA_STATE)
+        _, then = v.run(wait_for(CA_ALL) + "sleep 1; " + CA_STATE)
+        # A second answer to the same question, and the first one again.
+        layout = CA_CALL.format("locale1", "SetX11Keyboard ssssbb {} '' '{}' '' true false")
+        _, second = v.run("; ".join(f"{layout.format(*k)}; {wait_for(keyboard(*k))}echo \"list $(cat {CA_LIST})\""
+                                    for k in (("ch", ""), A1[1:3])), timeout=120)
+        follows = [keyboard(*k) in line for k, line in zip((("ch", ""), A1[1:3]), second.splitlines())]
         mark = v.mark()
         v.send("\nsystemctl reboot\n")
         up = relogin(v, mark)
         _, back = v.run(CA_STATE) if up else (None, f"no login after the restart\n{tail(v)}")
         fn, ft, fb = esp_fields(new), esp_fields(then), esp_fields(back)
-        ok = (fn.get("list") == '{"answered": []}' and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
-              and not calls.strip() and ft.get("list") == CA_ALL and ft.get("list-mode") == "644:root"
-              and all(answers(then, A1).values()) and up and fb.get("list") == CA_ALL and all(answers(back, A1).values())
+        ok = (fn.get("list", "").startswith('{"answered": [], "kept": {}, "looked": ') and fn.get("area") == "open" and fn.get("folder-mode") == "700:root"
+              and fn.get("language") == "as 0" and own in default
+              and not calls.strip() and has_all(ft) and ft.get("list-mode") == "644:root"
+              and all(answers(then, A1).values()) and follows == [True, True]
+              and up and has_all(fb) and all(answers(back, A1).values())
               and fb.get("folder-mode") == "700:root" and fb.get("unit") == "success active")
         record("CA1", "The computer's language, keyboard, time zone and name are kept over a restart",
-               "On a new disk the list of answered questions is empty and the folder is root's alone. The four are set "
-               "through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
-               "has all four, and the zone and the name are applied at once. After a restart the three services answer "
+               "On a new disk the list of answered questions is empty, localed names no language and the folder is root's "
+               "alone. en_US.UTF-8 and Etc/UTC, which the computer runs with already, are in the list once they are chosen. "
+               "The four are set through localed, timedated and hostnamed, one right after the other: each call succeeds, the list then "
+               "has all four with their values, and the zone and the name are applied at once. Another keyboard with no "
+               "variant is then in the list, and the first one again after it. After a restart the three services answer "
                "the same, /etc/localtime and the running name are the kept ones, and the list has all four",
-               ok, f"new:\n{new}\ncalls: {calls or '(no error)'}\nset:\n{then}\nafter the restart:\n{back}")
+               ok, f"new:\n{new}\nits own language and zone chosen:\n{default}\ncalls: {calls or '(no error)'}\nset:\n{then}\nanother keyboard and back:\n{second}\n"
+               f"after the restart:\n{back}")
         if not up:
             return
+
+        # CA4: the program held at its end, on purpose, by a drop-in of this
+        # start only. Without it the moment is a few hundredths of a second.
+        zone = CA_CALL.format("timedate1", "SetTimezone sb {} false")
+        state = "$(systemctl show -P SubState rouge-computer.service)"
+        _, held = v.run(
+            "d=/run/systemd/system/rouge-computer.service.d; mkdir -p $d; "
+            "printf '[Service]\\nExecStopPost=/bin/sleep 5\\n' > $d/50-test-slow-end.conf; systemctl daemon-reload; "
+            f"{zone.format('Asia/Tokyo')}; for i in $(seq 200); do [ {state} = stop-post ] && break; sleep 0.05; done; "
+            f"echo \"first $(readlink /etc/localtime)\"; {zone.format('America/New_York')}; echo \"end {state}\"; "
+            "for i in $(seq 150); do [ $(readlink /etc/localtime) = /usr/share/zoneinfo/America/New_York ] && break; sleep 0.1; done; "
+            f"echo \"second $(readlink /etc/localtime)\"; rm -r $d; systemctl daemon-reload; {zone.format(A1[3])}; "
+            f"for i in $(seq 150); do [ $(readlink /etc/localtime) = /usr/share/zoneinfo/{A1[3]} ] && break; sleep 0.1; done; sleep 1; {CA_STATE}",
+            timeout=120)
+        fh = esp_fields(held)
+        record("CA4", "A change of the computer's answers that comes while the last one is still being finished is applied",
+               "The program that applies the answers is held at its end for 5 s, and the time zone is changed in that time: "
+               "/etc/localtime follows all the same, within 15 s, and nothing has failed. The list still has all four",
+               fh.get("first") == "/usr/share/zoneinfo/Asia/Tokyo" and fh.get("end") == "stop-post"
+               and fh.get("second") == "/usr/share/zoneinfo/America/New_York" and has_all(fh)
+               and all(answers(held, A1).values()) and fh.get("unit") == "success active" and not fh.get("failed"), held)
 
         # CA2: cut while the four are being written, over and over. This is the
         # only proof on the image's own mount: the 80 cuts tried by hand while
@@ -1097,7 +1150,7 @@ def t_computer():
             _, st = v.run(CA_STATE)
             f, a, b = esp_fields(st), answers(st, A1), answers(st, B1)
             held = {k: ("first" if a[k] else "second" if b[k] else "NEITHER") for k in a}
-            good = good and f.get("list") == CA_ALL and "NEITHER" not in held.values() and ".#" not in f.get("files", "")
+            good = good and has_all(f) and "NEITHER" not in held.values() and ".#" not in f.get("files", "")
             ev.append(f"cut {n}, {secs} s into the writes: {held}\n{st}")
         record("CA2", "The computer's four answers hold through a power cut while they are written",
                "Three times, an immediate reset (as a power cut) while the four are written over and over with two sets "
@@ -1119,7 +1172,8 @@ def t_computer():
           and g.get("running-name") == f.get("running-name") and len(refused) == 3)
     record("CA3", "With a machine area that does not open, the computer's answers are not known and none is taken",
            "The same disk started with another TPM: the login comes, the machine area is closed, there is no list (not "
-           "known, and not \"nothing answered\"), the three services answer as the image does, and a new language, time "
+           "known, and not \"nothing answered\"), the three services answer as the image does (localed names no language), "
+           "and a new language, time "
            "zone and name are each refused with an error and change nothing (localed gives no error for a keyboard it "
            "could not keep: the list, still absent, is what says so)", ok,
            f"at the start:\n{st}\nthe four calls:\n{calls}\nafter them:\n{after}")
@@ -2768,6 +2822,51 @@ def t_sleep_record():
         v.stop()
     record("SR1", "The record of each sleep, and what may wake the computer", crit,
            len(checks) == 9 and all(checks.values()), "\n".join(ev) + f"\nchecks: {checks}")
+
+
+def t_idle_sleep():
+    """G23: idle sleep's system half (D166, D430), in idle-sleep-guest.sh. The
+    suspend there is a stand-in, so nothing has to wake the machine; a real
+    suspend is SL1's and SR1's."""
+    checks = ["image_says_never", "logind_restart_noticed", "same_guard", "the_file", "in_use_stays", "idle_sleeps",
+              "why_idle", "nobody_sleeps_again", "why_nobody", "hand_sleeps", "hand_has_no_why", "inhibitor_holds",
+              "inhibitor_gone_waits", "brief_inhibitor_starts_again", "console_hint_true", "console_stays",
+              "console_gone_waits", "killed_stays", "killed_no_file", "restarted_waits", "person_reads",
+              "person_may_not_set", "admin_may", "sandbox_reads", "sandbox_may_not_set", "never_said", "never_stays",
+              "never_wake_sleeps", "never_wake_why", "failed_sleep_is_no_wake", "never_after_a_console",
+              "one_time_is_set", "the_other_stays", "watcher_is_told", "infinity_says_never", "infinity_stays",
+              "finished"]
+    crit = ("The TEST image's file says never, its logind wait being infinity. With logind's two minutes 8 s, times of "
+            "14 s and every sign-in ended, the guard notices a restarted logind by itself; with a graphical sign-in it "
+            "orders a sleep only once that one says idle, the record saying why=idle, again with why=nobody at a wake "
+            "that nobody follows; a sleep by hand has an empty why; an idle inhibitor, a text console that says idle "
+            "too and a killed guard keep it awake, and after an inhibitor, a console or a restart of the guard the two "
+            "minutes pass before a sleep, also after an inhibitor held for under a second; never, chosen with the hint "
+            "true, orders nothing but after a wake that nobody follows: not after a sleep that failed, and not once "
+            "somebody has been at a console; with a wait of infinity nothing sleeps and the file says never; a person "
+            "reads the times and may not set them, nor may an administrator in a sandbox; an administrator sets one "
+            "time, the other stays, and the file and a watcher follow")
+    d = overlay("G23")
+    v = vm(d, "G23")
+    v.start()
+    try:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-sleep-guest.sh"), "/run/g23.sh")
+        v.run("systemctl is-system-running --wait >/dev/null; true", timeout=120)
+        # The script ends every sign-in, this console's too, and starts the
+        # console again when it is done.
+        mark = v.mark()
+        v.send("systemd-run --collect --unit=g23 sh /run/g23.sh\n")
+        v.wait([r"g23: done"], 400, since=mark)
+        v.login(200)
+        _, result = v.run("systemctl is-active g23.service; cat /run/g23/result", timeout=60)
+        _, log = v.run("tail -n 80 /run/g23/log", timeout=60)
+        v.poweroff()
+    finally:
+        v.stop()
+    got = dict(l.split("=", 1) for l in result.splitlines() if re.match(r"^[a-z_]+=(ok|fail)\s*$", l))
+    record("G23", "Idle sleep: who is asked, and when", crit,
+           all(got.get(c, "").strip() == "ok" for c in checks), f"{result}\n{log}")
 
 
 def kv(out):
@@ -8749,6 +8848,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut,
          "SR1": t_sleep_record,
+         "G23": t_idle_sleep,
          "M1": t_memory, "MG1": t_memory_guard}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
@@ -8771,7 +8871,7 @@ TESTS["N1"] = t_node  # Node from source in the TEST image (task T231); records 
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL5
 TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
-TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1, CA2 and CA3
+TESTS["CA1"] = t_computer  # the computer's language, keyboard, time zone and name (task T863); records CA1 to CA4
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 TESTS["BH1"] = t_battery_history  # UPower's history is kept in the machine area (task T1537)
 TESTS["TT1"] = t_tpm_tries  # a power cut is not a failed try on the TPM (task T1548)

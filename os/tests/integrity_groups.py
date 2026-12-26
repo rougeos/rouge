@@ -65,10 +65,13 @@ GROUPS = {
         # records S2, S3 and S4: three starts and a reset, 114 s in run 50810699013.
         "S2",
         # The computer's own language, keyboard, time zone and name, over a
-        # restart and through power cuts (T863); records CA1, CA2 and CA3: six
-        # starts, 130 s in run 51371718409. Here and not in boot, which took
+        # restart and through power cuts (T863); records CA1 to CA4: six
+        # starts, 130 s in run 51371718409, before CA4. Here and not in boot, which took
         # 12.2 minutes against this group's 10.5 in run 51909624100.
         "CA1",
+        # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
+        # three and a half of them waiting.
+        "G23",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [

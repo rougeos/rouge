@@ -28,6 +28,7 @@
 # the bundles talk to the native module through its protocol. The GTK
 # dialog of the set is zenity's, from freedesktop-sdk, framed by the
 # compositor (GTK_CSD=0).
+# License texts: none. Our apps; the framework's npm packages their bundles hold have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:

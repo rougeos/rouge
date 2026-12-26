@@ -2,6 +2,7 @@
 # what the update needs free, that room asked of the account service, then
 # bootc. People, Settings and the timer use it; see files/update/rouge-update.
 # In the product image and so in the TEST image; listed by rouge/system.bst.
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

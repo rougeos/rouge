@@ -3,6 +3,7 @@
 # whose rouge-stick.target wants it); the installer's own service runs as
 # root and is not part of this. In the TEST/dev image only
 # (os/files/product-absent).
+# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

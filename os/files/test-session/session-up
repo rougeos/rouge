@@ -10,6 +10,8 @@ uid=$(id -u "$user") && gid=$(id -g "$user") || exit 1
 # The login session PAM opened for this start: a new one at every start.
 sid=$(sed -n "s#^0::/user\.slice/user-$uid\.slice/session-\([0-9a-z]*\)\.scope\$#\1#p" "/proc/${MAINPID:?}/cgroup")
 [ -n "$sid" ] || { echo "session-up: the compositor is in no session's scope"; exit 1; }
+# For session-down, which clears this session's idle hint.
+echo "$sid" >"/run/rouge-session-id.$user"
 
 # TimeoutStartSec= (20 s) holds for this command: the three below are bounded
 # to 2, 2 and 7 s, and each is killed 1 s after that if it has not left.

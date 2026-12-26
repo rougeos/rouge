@@ -1,5 +1,6 @@
 # The product image: a bootc OCI layout, cut into layers by file owner
 # (spec 29). No login of any kind.
+# License texts: none. It packs what the other elements installed, with their texts.
 kind: script
 
 (@):

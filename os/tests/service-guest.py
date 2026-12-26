@@ -1144,7 +1144,12 @@ def sv11(V, control):
         if m:
             stop_user(int(m.group(1)))
     note_stops(V, "SV11")
-    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
+    # Whatever goes with the area when its service is stopped is stopped first,
+    # as systemd does it: a unit still running while the area is unmounted by
+    # hand would make its state folder on the in-memory /var as it ends.
+    _, goes, _ = sh("systemctl show -p RequiredBy -p ConsistsOf --value rouge-machine-area.service")
+    rc, _, err = sh(f"systemctl stop rouge-example.socket {UNIT} {' '.join(sorted(set(goes.split())))} "
+                    "rouge-accounts.service systemd-homed.service 'user@*.service'", 120)
     um = []
     for m in ("/var/lib/systemd/home", "/var/cache/systemd/home", AREA):
         if os.path.ismount(m):

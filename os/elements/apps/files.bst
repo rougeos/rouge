@@ -31,6 +31,7 @@
 # writes is the framework's to fix, not this element's. Files adds no
 # outside package: its bundle holds React, the reconciler and the scheduler,
 # and kit's icons, whose licences kit/launcher.bst installs.
+# License texts: none. Our app; the framework's npm packages its bundle holds have their texts from kit/launcher.bst, which it needs.
 kind: manual
 
 sources:
