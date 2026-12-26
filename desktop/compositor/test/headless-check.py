@@ -6303,11 +6303,12 @@ def painter_front(renderer, target, work):
             x, y = w["x"], w["y"]
             return {"bar": pixel(rows, x + 66, y - 14), "close": pixel(rows, x + 15, y - 14), "title": pixel(rows, x + 182, y - 14),
                     "pointer": pixel(rows, px + 5, py + 5)}
-        want = {"bar": (0x33, 0x66, 0xcc), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
-        ok = wait_for(lambda: all(close(c, want[k]) for k, c in seen().items()), 5)
+        # (The bar: its ground over the windows behind, their contents and their bars blurred.)
+        want = {"bar": bar_ground((0x33, 0x55, 0xaa)), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
+        ok = wait_for(lambda: all(close(c, want[k], 16) for k, c in seen().items()), 5)
         got = seen()
         check(ok and w["focused"], f"{renderer}: with 42 titled windows, the front one and the pointer are painted: "
-              + ", ".join(f"{k} {got[k]}" + ("" if close(got[k], want[k]) else f" not {want[k]}") for k in want) + " (T867)")
+              + ", ".join(f"{k} {got[k]}" + ("" if close(got[k], want[k], 16) else f" not {want[k]}") for k in want) + " (T867)")
     finally:
         for pr in probes:
             pr.close()
@@ -24401,22 +24402,21 @@ def bar_grounds(renderer, target, work):
 
             # What is behind the window is what shows: a window under it, and its own content not.
             q, under = new("toplevel 700 400 2060c0", framed)
-            ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
-            u = byid(under)
-            inside = u["x"] + 60 < x and u["x"] + u["width"] - 60 > x + wd and u["y"] + 60 < y - BAR and u["y"] + u["height"] - 60 > y
+            f, front = new(f"toplevel 200 100 {CONTENT}", framed)
+            u, v = byid(under), byid(front)
             over_window = bar_ground((0x20, 0x60, 0xc0))
-            if not byid(wid)["focused"] or not inside:
-                check(False, f"{name}: the first window is in front, over the middle of the second: {byid(wid)} over {u} (behind)")
-            ok, got = becomes(*mid, over_window)
-            check(ok, f"{name}: over another window, the blur of that one: {got}, want {over_window} (behind)")
+            inside = u["x"] + 60 < v["x"] and u["x"] + u["width"] - 60 > v["x"] + v["width"] and u["y"] + 60 < v["y"] - BAR and u["y"] + u["height"] - 60 > v["y"]
+            ok, got = becomes(v["x"] + 100, v["y"] - BAR // 2, over_window)
+            check(ok and inside, f"{name}: over another window, the blur of that one: {got}, want {over_window}; well inside it {inside} (behind)")
             s0 = stats()
-            check(s0["materials"] == 2 and s0["admitted"] == 2, f"{name}: two bars, two blurs: {s0['materials']}, {s0['admitted']} (behind)")
+            check(s0["materials"] == 3 and s0["admitted"] == s0["kept"] == 2, f"{name}: three bars, one of them covered, two blurs: {s0['materials']}, {s0['admitted']} (behind)")
+            gone(f)
             gone(q)
             becomes(*mid, light)
 
             # Failing: never the material's color over a sharp desktop, in any frame.
             seen = set()
-            material(fail=True, retry_ms=60000)
+            material(fail=True, retry_ms=300)
             ask(ctl, {"cmd": "bench", "frames": 1, "reblur": True}, timeout=60)
             for _ in range(4):
                 seen.add(at(rows(), *mid))
@@ -24424,26 +24424,36 @@ def bar_grounds(renderer, target, work):
             bad = [c for c in seen if not (close(c, BAR_OPAQUE) or close(c, light, 3))]
             ok, got = becomes(*mid, BAR_OPAQUE)
             check(ok and not bad, f"{name}: every blur failing, the opaque tone: {got}, seen {sorted(seen)} (failing)")
-            material(fail=False, retry_ms=100)
+            material(fail=False)
             ok, got = becomes(*mid, light, timeout=8)
             check(ok, f"{name}: and the material's when it comes back: {got} (failing)")
 
             # Past the caps: 32 apps' own materials, with this window in front of them all and with
             # the keyboard. They have their blur, and the bar the opaque tone, frame after frame.
+            # (It is moved to the top left first: they open from the middle on, out from under it.)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": x + 150, "y": y + 100, "to_x": 170, "to_y": 150})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            w = byid(wid)
+            x, y = w["x"], w["y"]
+            mid = (x + 200, y - BAR // 2)
+            ok, got = becomes(*mid, light)
+            check(ok and x + wd < 370, f"{name}: moved to {x}, {y}, the same: {got} (caps)")
             for k in range(32):
                 new("toplevel 40 30 03000000", "material win rects 0 0 40 30 0", "material win fill ffffffcc", "material win commit")
                 if k == 30:
                     # One place is left: the bar has it.
                     ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
-                    ok, got = becomes(*mid, light, tol=60)
+                    ok, got = becomes(*mid, light)
                     st = stats()
-                    check(st["materials"] == 32 and st["admitted"] == 32, f"{name}: 31 apps' materials and a bar: {st['admitted']} blurs of {st['materials']} (caps)")
+                    check(ok and st["materials"] == 32 and st["admitted"] == 32,
+                          f"{name}: 31 apps' materials and a bar: {st['admitted']} blurs of {st['materials']}, the bar's too: {got} (caps)")
             ask(ctl, {"cmd": "test_click", "x": x + 150, "y": y + 100})
             wait_for(lambda: stats()["materials"] == 33, 5)
             ok, got = becomes(*mid, BAR_OPAQUE)
             s0, f0 = stats(), frames(ctl)
-            r = rows()
-            sharp = [w["id"] for w in windows() if w["width"] == 40 and not close(at(r, w["x"] + 20, w["y"] + 15), bar_ground(BG), 40)]
             for i in range(4):
                 ask(ctl, {"cmd": "test_motion", "x": 1 + 3 * i, "y": 1})
                 p("frame 500")
