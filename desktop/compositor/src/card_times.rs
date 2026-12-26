@@ -200,6 +200,10 @@ pub fn frame_begin(r: &mut GlesRenderer) -> Option<CardTimes> {
 pub fn frame_end(r: &mut GlesRenderer, t: &CardTimes, drawn: bool) {
     t.end_on(r, Step::Frame);
     t.end_on(r, Step::One);
+    // The queries' ends come after the pass's own flush: left there, they reach the card with
+    // the next frame, and the wait between two frames is counted as this one's work.
+    // SAFETY: the renderer's own context, current; no argument.
+    let _ = r.with_context(|gl| unsafe { gl.Flush() });
     let mut s = t.0.borrow_mut();
     let cpu = thread_cpu_ms() - s.cpu_began;
     let now = s.now.take();

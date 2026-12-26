@@ -58,7 +58,10 @@ impl Backend {
     /// linux-dmabuf is offered only with a hardware render node.
     pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
         match self {
-            Backend::Headless(_) => None,
+            Backend::Headless(h) => {
+                let HeadlessGfx::Gles { renderer, node, .. } = &h.gfx else { return None };
+                Some(((*node)?, renderer.dmabuf_formats()))
+            }
             Backend::Udev(u) => {
                 let node = u.render_node?;
                 let ScreenRenderer::Gles(r) = &u.renderer else { return None };
@@ -370,7 +373,8 @@ fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<
 // One value for the life of the process: boxing a variant buys nothing.
 #[allow(clippy::large_enum_variant)]
 pub enum HeadlessGfx {
-    Gles { renderer: GlesRenderer, fb: GlesRenderbuffer },
+    /// `node`: the card's render node, None where the EGL device is a software one.
+    Gles { renderer: GlesRenderer, fb: GlesRenderbuffer, node: Option<DrmNode> },
     Pixman { renderer: PixmanRenderer, fb: pixman::Image<'static, 'static> },
 }
 
@@ -442,9 +446,10 @@ fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
     // Any EGL device (a GPU's render node, or Mesa's software device);
     // else the surfaceless platform, which picks llvmpipe with no GPU.
     let devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| format!("EGL devices: {e}"))?.collect();
-    let display = match devices.into_iter().find(|d| !d.is_software()).or_else(|| {
-        EGLDevice::enumerate().ok().and_then(|mut it| it.find(|d| d.is_software()))
-    }) {
+    let card = devices.into_iter().find(|d| !d.is_software());
+    // A client's window on a real card needs it: with shared memory alone it draws in software.
+    let node = card.as_ref().and_then(|d| d.try_get_render_node().ok().flatten());
+    let display = match card.or_else(|| EGLDevice::enumerate().ok().and_then(|mut it| it.find(|d| d.is_software()))) {
         Some(dev) => unsafe { EGLDisplay::new(dev) }.map_err(|e| format!("EGL display: {e}"))?,
         None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
     };
@@ -452,7 +457,7 @@ fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
     let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
     let fb = Offscreen::<GlesRenderbuffer>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
         .map_err(|e| format!("offscreen buffer: {e}"))?;
-    Ok(HeadlessGfx::Gles { renderer, fb })
+    Ok(HeadlessGfx::Gles { renderer, fb, node })
 }
 
 fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
@@ -500,7 +505,7 @@ impl Comp {
         h.fail_renders = h.fail_renders.saturating_sub(1);
         let (mut failed, mut spared, mut fence, mut is_measured) = (None, None, None, false);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
-            HeadlessGfx::Gles { renderer, fb } => {
+            HeadlessGfx::Gles { renderer, fb, .. } => {
                 let times = card_times::frame_begin(renderer);
                 is_measured = times.is_some();
                 let from = Instant::now();
@@ -672,7 +677,7 @@ impl Comp {
                 let t = Instant::now();
                 let mut measured = None;
                 match &mut h.gfx {
-                    HeadlessGfx::Gles { renderer, fb } => {
+                    HeadlessGfx::Gles { renderer, fb, .. } => {
                         measured = card_times::frame_begin(renderer);
                         let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
@@ -756,7 +761,7 @@ impl Comp {
             Backend::Headless(h) => {
                 let size = h.size;
                 let data = match &mut h.gfx {
-                    HeadlessGfx::Gles { renderer, fb } => {
+                    HeadlessGfx::Gles { renderer, fb, .. } => {
                         let target = renderer.bind(fb).map_err(|e| e.to_string())?;
                         read_back(renderer, &target, size)?
                     }
