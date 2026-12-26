@@ -16,7 +16,9 @@
 //!   sleep under somebody's hands. So while it says that nobody is there, and only
 //!   then, its unit is watched (`WATCHED`): the service manager ends it and starts it
 //!   anew, and the first thing that is said is that someone is there. One that hangs
-//!   at another time keeps the machine awake.
+//!   at another time keeps the machine awake. (Our unit has no watch of its own. One for
+//!   the whole time, D173, would take this one's place: we switch it off when somebody
+//!   comes.)
 //! - **Only in a session** (login.rs).
 
 use std::{

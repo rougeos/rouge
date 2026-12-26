@@ -4732,10 +4732,11 @@ def machine_sleeps(renderer, target, work):
         r = comes([True, False, True, False])
         says(r[-1] is False and stays(r, 0.5), f"until somebody comes: {r}")
         bus.hints.clear()
-        sleep(0)
-        sleep(first=someone)
-        sleep(sender=":1.66")
-        says(stays([], 1), f"a sleep that was called off, one with an input before the word, and a word that is not the login service's say nothing: {hints()}")
+        # One at a time: the word of one is read before the next one's hours count.
+        for what, how in (("a sleep that was called off", {"ms": 0}), ("an input before the word that the machine woke", {"first": someone}),
+                          ("a word that is not the login service's", {"sender": ":1.66"})):
+            sleep(**how)
+            says(stays([], 0.5), f"{what}: nothing is said: {hints()}")
         someone()
 
         # A film.
@@ -28195,7 +28196,7 @@ STEP_SECONDS = {
     "windows_return": (10, 12),
     # T426: 36 s on a hosted arm64 runner (gh-51643615200); nothing with gles.
     "windows_come_back": (53, 0),
-    "machine_sleeps": (14, 0),
+    "machine_sleeps": (16, 0),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
