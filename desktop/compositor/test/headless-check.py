@@ -23452,8 +23452,9 @@ def blur_look(renderer, target, work):
     does (0.1 more in the middle).
 
     At the screen's own edges, bare, at scale 1, 1.5 and 2: a strip along the top and one along
-    the bottom, and a box in two corners, have at each edge they touch what the approved blur of
-    the whole screen has there, by the same bound."""
+    the bottom, and a box in two corners. Each is the old way's by the same bound, inside and at
+    the edges, and at each edge it touches both are the approved blur of the whole screen there.
+    Inside, the new way is at most 1 further from the whole screen's than the old way is."""
     if renderer != "gles":
         return
     looks = (("bare", "03000000", 3, 0.6), ("light", "ccffffff", 2, 0.5), ("dark", "c21e1e1e", 2, 0.5))
@@ -23594,7 +23595,8 @@ def blur_look(renderer, target, work):
                 settled(lambda: behind(f"paint {kind} 1"))
                 whole[kind] = shown(True, f"{kind}-s{scale}-whole")
             gone()
-            # The most over its bound at each edge: (over, most, bound, what).
+            # The most over its bound at each edge, of each of the two comparisons: (over, most,
+            # bound, what).
             worst = {}
             for what, anchor, (rx, ry, rw, rh) in (("a strip along the top", "tlr", (0, 0, 800, 24)), ("a strip along the bottom", "blr", (0, 576, 800, 24)),
                                                    ("a box in the top left corner", "tl", (0, 0, 60, 40)), ("a box in the bottom right corner", "br", (740, 560, 60, 40))):
@@ -23611,14 +23613,23 @@ def blur_look(renderer, target, work):
                     edges += [("top", (0, 0, at[2], 2))] if ry == 0 else []
                     edges += [("bottom", (0, at[3] - 2, at[2], 2))] if ry + rh == 600 else []
                     for edge, box in edges:
-                        most = max(apart(part(a, *box), part(b, *box))[0] for a, b in ((new, old), (new, there), (old, there)))
-                        worst[edge] = max(worst.get(edge, (-256,)), (most - bound, most, bound, f"{what}, {kind}"))
+                        o, n, t = (part(rows, *box) for rows in (old, new, there))
+                        # The new way against the old, on the same surface: the same bound everywhere.
+                        most = apart(n, o)[0]
+                        worst[edge, "old"] = max(worst.get((edge, "old"), (-256,)), (most - bound, most, bound, f"{what}, {kind}"))
+                        # Both against the whole screen's: at an edge the same bound. Inside, a small
+                        # surface differs from the whole screen's in the old way too: the new way may
+                        # be 1 further from it than the old is.
+                        was, now = apart(o, t)[0], apart(n, t)[0]
+                        most, allowed = (now, was + 1) if edge == "whole" else (max(was, now), bound)
+                        worst[edge, "screen"] = max(worst.get((edge, "screen"), (-256,)), (most - allowed, most, allowed, f"{what}, {kind}"))
                     lit = max(max(max(r[c::4]) for r in there) for c in (0, 1, 2))
                     assert lit > 20, f"{what}, {kind}: nothing to see: {lit}"
                 gone()
-            for edge, (over, most, bound, what) in sorted(worst.items()):
+            for (edge, against), (over, most, allowed, what) in sorted(worst.items()):
                 where = "in all of it" if edge == "whole" else f"at the screen's {edge} edge"
-                check(over <= 0, f"{name}: a material at the screen's edges has {where} the blur of what is behind it there: {most} of 255 apart at most (want {bound}), {what}")
+                than = "the old way's picture" if against == "old" else "the whole screen's blur there"
+                check(over <= 0, f"{name}: a material at the screen's edges, {where}, against {than}: {most} of 255 apart at most (want {allowed}), {what}")
         finally:
             for pr in probes:
                 pr.close()
