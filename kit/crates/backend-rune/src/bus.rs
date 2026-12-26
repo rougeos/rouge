@@ -997,9 +997,9 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     // callers' roots together (kit_core::stuck).
     let stuck = Stuck::default();
     let judge = Judge::new(opens, stuck.clone());
-    let callers = Arc::new(Callers::new(stuck.clone(), sandbox.clone(), bus, credentials));
+    let callers = Arc::new(Callers::new(stuck, sandbox.clone(), bus, credentials));
     if shared.shows {
-        conn.serve_at(&path, show::Show::new(Arc::clone(&callers), Arc::clone(&shared), stuck));
+        conn.serve_at(&path, show::Show::new(Arc::clone(&callers), Arc::clone(&shared)));
     }
     if let Some(service) = &shared.dialogs {
         conn.serve_at(&path, dialogs::Dialogs::new(Arc::clone(service), Arc::clone(&callers), Arc::clone(&shared)));
@@ -1146,7 +1146,7 @@ impl Drop for Ended {
     fn drop(&mut self) {
         // First: its answer goes over this connection, and none is taken in after it.
         if self.shared.shows {
-            show_requests::requests().quit();
+            show_requests::requests().quit(false);
         }
         settle(&self.shared, if self.is_serving { Moment::Lost } else { Moment::Unserved });
         if !self.is_serving {
@@ -1477,7 +1477,7 @@ pub(crate) fn release(is_stopped: bool) {
         file_requests::requests().quit();
     }
     if shared.shows {
-        show_requests::requests().quit();
+        show_requests::requests().quit(!is_stopped);
     }
     settle(&shared, if is_stopped { Moment::Stopped } else { Moment::Closed });
     let (done, cv) = &shared.released;
@@ -1720,7 +1720,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
     }
     let since = monotonic_us();
-    if let Err(e) = start_unit(conn, unit) {
+    if let Err(e) = start_unit(conn, unit, SETUP_WITHIN) {
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let mut deadline = Instant::now() + unit_within();
@@ -1744,7 +1744,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                 // closing lets the name go first), and that start did nothing. Asked again, less
                 // and less often; the manager queues a start behind a stop under way.
                 if asked_at.elapsed() >= launch::unit_again_after(asked) {
-                    let _ = start_unit(conn, unit);
+                    let _ = start_unit(conn, unit, SETUP_WITHIN);
                     (asked, asked_at) = (asked + 1, Instant::now());
                 }
                 std::thread::sleep(Duration::from_millis(20));
@@ -1754,8 +1754,8 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
 }
 
 /// Asks the user manager to start `unit`: answered as the start is queued, not once it has run.
-fn start_unit(conn: &Connection, unit: &str) -> Result<ObjectPath, rune_dbus::Error> {
-    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), SETUP_WITHIN)
+fn start_unit(conn: &Connection, unit: &str, within: Duration) -> Result<ObjectPath, rune_dbus::Error> {
+    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), within)
 }
 
 /// The machine's monotonic clock in microseconds, as the user manager stamps a unit's times.
@@ -1861,6 +1861,10 @@ pub(crate) fn did_not_start(id: &str) -> Result<(), String> {
 struct Times {
     name: Duration,
     all: Duration,
+    /// The deadline of a request that carries its own (one to show an item): nothing here goes past
+    /// it, and the name is waited for, never longer for an app that was ending, only while the app
+    /// would still have all its time with the request.
+    until: Option<Instant>,
 }
 
 /// Why [`reach_owner`] has nothing to give back.
@@ -1882,7 +1886,9 @@ enum Unreached {
 /// says None when the call is known not to have reached the app, which was ending.
 fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut send: impl FnMut(&Connection, &str, bool, Duration, &VarDict) -> Option<T>) -> Result<T, Unreached> {
     use Unreached::{Failed, GivenUp, Unseen};
-    let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
+    // What is left of the request's own time, for one call: never more than `bound`.
+    let within = |bound: Duration| times.until.map_or(bound, |until| bound.min(until.saturating_duration_since(Instant::now())));
+    let conn = match BusAt::for_request(handing).connect(within(SETUP_WITHIN)) {
         Ok(c) => c,
         Err(e) => return Err(Failed(format!("no session bus ({})", launch::printable(&e.to_string())))),
     };
@@ -1891,11 +1897,14 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
         return Err(Failed("its entry is the system's, which has no unit for it".into()));
     }
     let platform_data = platform_data(handing.press_token());
-    let mut deadline = Instant::now() + times.name;
+    let began = Instant::now();
+    let name_by = times.until.and_then(|until| until.checked_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN));
+    let capped = |at: Instant| name_by.map_or(at, |by| at.min(by));
+    let mut deadline = capped(began + times.name);
     // Of an app too whose processes each end as they are asked, however long each takes to say so.
-    let last = Instant::now() + times.all;
+    let last = times.until.map_or(began + times.all, |until| until.min(began + times.all));
     let start = |deadline: Instant| match &unit {
-        Some(unit) => start_unit(&conn, unit).map(drop),
+        Some(unit) => start_unit(&conn, unit, within(SETUP_WITHIN)).map(drop),
         // Answered once the app holds the name, or cannot be started.
         None => {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -1914,7 +1923,7 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
                     return Ok(answer);
                 }
                 // Not time spent waiting for the name.
-                deadline = (deadline + sent.elapsed()).min(last);
+                deadline = capped((deadline + sent.elapsed()).min(last));
             }
             Err(NoOwner::Gone) => {}
             Err(NoOwner::Dying) => is_dying = true,
@@ -1933,7 +1942,7 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
         }
         // As in `through_unit`: a run that ended after it was asked for, never seen to start.
         if let (Some(unit), Some((_, _, since))) = (&unit, asked)
-            && unit_run(&conn, unit, Instant::now() + UNIT_READ_WITHIN).is_some_and(|run| run.failed_to_start_since(since))
+            && unit_run(&conn, unit, Instant::now() + within(UNIT_READ_WITHIN)).is_some_and(|run| run.failed_to_start_since(since))
         {
             return Err(Failed("it ended while it was starting".into()));
         }
@@ -1983,7 +1992,7 @@ impl Deliver for Apps {
             Handed::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
-        let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN };
+        let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN, until: None };
         let reached = reach_owner(id, is_image, handing, times, |conn, owner, was_started, left, platform_data| {
             let within = if was_started { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
             match open_in(conn, owner, &path, uris, platform_data, within.min(left), handing) {
@@ -2005,9 +2014,8 @@ impl Deliver for Apps {
             Shown::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_shown("its id is not a bus name") };
-        let left = until.saturating_duration_since(Instant::now());
-        // What Files may take once it has its name is not spent on waiting for that.
-        let times = Times { name: left.saturating_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN), all: left };
+        let name = show_requests::ASK_WITHIN - show_requests::START_WITHIN - show_requests::ANSWER_WITHIN;
+        let times = Times { name, all: show_requests::ASK_WITHIN, until: Some(until) };
         match reach_owner(id, is_image, handing, times, |conn, owner, _, _, platform_data| show::ask(conn, owner, &path, item, platform_data, until, handing)) {
             Ok(answer) => answer,
             Err(Unreached::GivenUp) => Shown::NoAnswer,
@@ -2314,6 +2322,12 @@ impl Callers {
             *held = (None, Instant::now());
         }
         read
+    }
+
+    /// Whether the connection `unique` is still on the bus. With no answer it is taken to be.
+    fn is_there(&self, unique: &str) -> bool {
+        let conn = self.credentials.lock().unwrap().0.clone();
+        conn.is_none_or(|conn| conn.name_has_owner(unique, CREDENTIALS_WITHIN).unwrap_or(true))
     }
 
     /// The caller checked by the rules, from what is known of its unique name when it is known

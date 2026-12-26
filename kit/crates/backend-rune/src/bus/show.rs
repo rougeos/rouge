@@ -37,18 +37,21 @@ impl Show {
         id == FILES && matches!(sandbox, Sandbox::None)
     }
 
-    pub(super) fn new(callers: Arc<Callers>, shared: Arc<Shared>, stuck: Stuck) -> Show {
+    pub(super) fn new(callers: Arc<Callers>, shared: Arc<Shared>) -> Show {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let home = Within::parse("home", home.as_deref()).expect("a place there is");
-        Show { callers, shared, home, stuck, rate: Mutex::default(), said: Mutex::default() }
+        // Its own count of looks stuck in the kernel: ones that hang keep nothing else from being read.
+        Show { callers, shared, home, stuck: Stuck::default(), rate: Mutex::default(), said: Mutex::default() }
     }
 
     /// Whether the caller may be heard at all, by the rules of a launch: asked before anything of
     /// its call is read. A call that is not read can only be answered with an error (the bus library
     /// refuses a reply that leaves arguments behind), so these two refusals are errors on the bus.
-    fn may_ask(&self, unique: &str) -> Result<(), MethodError> {
+    /// Who it is, as the rate knows it.
+    fn may_ask(&self, unique: &str) -> Result<String, MethodError> {
         let checked = self.callers.check(unique).and_then(|(cgroup, now)| {
-            self.rate.lock().unwrap().allow(launch::rate_key(&cgroup, unique), now).map_err(|why| NotTaken(why, cgroup.clone()))
+            let key = launch::rate_key(&cgroup, unique).to_string();
+            self.rate.lock().unwrap().allow(&key, now).map_err(|why| NotTaken(why, cgroup.clone())).map(|()| key)
         });
         checked.map_err(|NotTaken(why, cgroup)| {
             let (name, message) = if why == Refusal::TooFast { (BUSY, "too many requests") } else { (DENIED, "this caller may not ask") };
@@ -59,6 +62,10 @@ impl Show {
     }
 
     fn show(&self, ctx: &CallContext<'_>, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+        // Not an `Ending`, which would start it again.
+        if requests().is_quit_by_person() {
+            return Err(refusal("Closed", "the app was closed"));
+        }
         // As a launch is refused: before anything of the call is read.
         let closed = self.shared.closed(&held(&self.shared.gate), ctx);
         if let Some(closed) = closed {
@@ -67,17 +74,22 @@ impl Show {
                 _ => refusal("DidNotStart", "the app did not start"),
             });
         }
-        self.may_ask(ctx.sender().unwrap_or(""))?;
+        let unique = ctx.sender().unwrap_or("").to_string();
+        let caller = self.may_ask(&unique)?;
         if args.remaining() > MAX_BODY_BYTES {
             return Err(refusal("Failed", "the request is too long"));
         }
         let [folder, name, folder_identity, item_identity] =
             [Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?, Vec::<u8>::decode(args)?];
         launch::check_platform_data(args.remaining()).map_err(|_| refusal("Failed", "the platform data is too long"))?;
-        // The press, and nothing else of it.
-        let token = token(&VarDict::decode(args)?);
+        // The press and the asker's deadline, and nothing else of it.
+        let platform_data = VarDict::decode(args)?;
+        let (token, by) = (token(&platform_data), deadline(&platform_data));
         let request = show_requests::read(folder, name, folder_identity, item_identity).map_err(|rule| {
-            eprintln!("kit: a request to show an item is not taken: {rule}");
+            // Once a second at most, however often it is sent.
+            if self.said.lock().unwrap().allow(&Refusal::BadInput, Instant::now()).is_some() {
+                eprintln!("kit: a request to show an item is not taken: {rule}");
+            }
             refusal("Failed", rule)
         })?;
         // Only a request that is well formed keeps a start with no window running.
@@ -91,17 +103,17 @@ impl Show {
             };
             send(&promised.0, reply, body);
         });
-        let Some(id) = requests().begin(request.clone(), token, answered) else { return Ok(EncodedBody::empty()) };
+        let Some(id) = requests().begin(request.clone(), token, caller, by, answered) else { return Ok(EncodedBody::empty()) };
         // Off this thread: the folder is on a disk, and the request's times are waited for.
-        let (home, stuck) = (self.home.clone(), self.stuck.clone());
+        let (home, stuck, callers) = (self.home.clone(), self.stuck.clone(), Arc::clone(&self.callers));
         let look = move || {
             requests().checked(id, show_requests::check_home(&home, &request, &stuck));
-            requests().wait(id);
+            requests().wait(id, || callers.is_there(&unique));
         };
         if std::thread::Builder::new().name("kit-show".into()).spawn(look).is_err() {
             requests().checked(id, Err(Answer::NoAnswer));
             // Returns at once, or ends one whose time went by.
-            requests().wait(id);
+            requests().wait(id, || true);
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
@@ -144,6 +156,16 @@ impl Interface for DidNotShow {
     }
 }
 
+/// The asker's deadline, on the clock that both processes read (CLOCK_MONOTONIC): it can only
+/// shorten what there is here.
+const DEADLINE: &str = "kit-deadline-us";
+
+fn deadline(platform_data: &VarDict) -> Option<Instant> {
+    let Some(Value::U64(at)) = platform_data.get(DEADLINE).cloned().map(Value::into_unwrapped) else { return None };
+    let left = Duration::from_micros(at.saturating_sub(monotonic_us()));
+    Some(Instant::now() + left.min(show_requests::ASK_WITHIN))
+}
+
 fn refusal(name: &str, message: &str) -> MethodError {
     MethodError::custom(format!("{INTERFACE}.Error.{name}"), message)
 }
@@ -151,12 +173,18 @@ fn refusal(name: &str, message: &str) -> MethodError {
 /// Sends `item` to `owner`, Files, and reads its answer, waited for until `until`. None when it is
 /// known not to have reached the app, which was ending: another process may take its name.
 pub(super) fn ask(conn: &Connection, owner: &str, path: &str, item: &ShowRequest, platform_data: &VarDict, until: Instant, handing: &Handing) -> Option<Answer> {
-    let left = until.saturating_duration_since(Instant::now());
-    // Files may take as long as this: sent with less left, it could act after the caller has given up.
-    if left < show_requests::START_WITHIN + show_requests::ANSWER_WITHIN || !handing.may_go() {
+    if !handing.may_go() {
         return Some(Answer::NoAnswer);
     }
-    let body = (item.folder.clone(), item.name.clone(), item.folder_identity.clone(), item.item_identity.clone(), platform_data.clone());
+    // Read once all else is done: the call waits for what is left and no longer.
+    let left = until.saturating_duration_since(Instant::now());
+    // Files may take as long as this: with less left it is not asked.
+    if left < show_requests::START_WITHIN + show_requests::ANSWER_WITHIN {
+        return Some(Answer::NoAnswer);
+    }
+    let mut platform_data = platform_data.clone();
+    platform_data.insert(DEADLINE.into(), Value::U64(monotonic_us() + left.as_micros() as u64));
+    let body = (item.folder.clone(), item.name.clone(), item.folder_identity.clone(), item.item_identity.clone(), platform_data);
     let answer: Result<(String, String), _> = conn.call(Some(owner), path, Some(INTERFACE), "Show", &body, left);
     let e = match answer {
         Ok((kind, reason)) => return Some(Answer::from_words(&kind, &reason)),

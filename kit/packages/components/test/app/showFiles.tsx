@@ -8,7 +8,8 @@
 //
 // Each request and each change of its place is a JSON line in SHOW_OUT. SHOW_MODE makes it
 // misbehave: `silent` comes forward and answers only after its time, `throw` fails with a path in its
-// words, `unproven` says that nothing proves the item, `hold` waits for the file SHOW_GO.
+// words, `unproven` says that nothing proves the item, `superseded` that its visit was not seen,
+// `hold` waits for the file SHOW_GO, `later` asks for a window that opens only after its answer.
 import { appendFileSync, closeSync, existsSync, openSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { useSyncExternalStore, type FC } from "react";
@@ -28,6 +29,8 @@ interface Place {
   readonly filter: string;
   readonly selected: string;
   readonly history: readonly string[];
+  /** A second window, called `later`. */
+  readonly hasLater: boolean;
 }
 
 //
@@ -51,6 +54,7 @@ const store = {
     filter: "a filter that hides every row",
     selected: hex("before"),
     history: [hex("before")],
+    hasLater: false,
   } as Place,
   listeners: new Set<() => void>(),
 };
@@ -92,10 +96,15 @@ async function show(request: ShownItem, turn: ShowTurn): Promise<ShowAnswer> {
   turn.signal.addEventListener("abort", () => note({ event: "aborted" }));
   if (MODE === "throw") throw Object.assign(new Error(`cannot read ${join(HOME, String(request.folder), String(request.name))}`), { code: "EIO" });
   if (MODE === "unproven") return { kind: "unconfirmed", reason: "noProof" };
+  if (MODE === "superseded") return { kind: "unconfirmed", reason: "noAnswer" };
+  if (MODE === "later") {
+    turn.comeForward("later");
+    setTimeout(() => change({ hasLater: true }), 100);
+    return { kind: "changed" };
+  }
   if (MODE === "silent") {
     await wait(LATE_MS);
-    turn.comeForward();
-    note({ event: "came-late" });
+    note({ event: "came-late", isWaitedFor: turn.comeForward() });
     return { kind: "shown" };
   }
   while (MODE === "hold" && !existsSync(process.env.SHOW_GO ?? "")) await wait(5);
@@ -132,18 +141,26 @@ const Item = tiwi.text`
 
 const App: FC = () => {
   const place = useSyncExternalStore(subscribe, () => store.place);
-  if (!place.isOpen) return null;
   const folder = Buffer.concat([Buffer.from(`${HOME}/`), Buffer.from(place.folder, "hex")]);
-  const names = existsSync(folder) ? readdirSync(folder) : [];
+  const names = place.isOpen && existsSync(folder) ? readdirSync(folder) : [];
 
   return (
-    <Window onClose={() => change({ isOpen: false })}>
-      <Page id="page">
-        {names.filter(name => name.includes(place.filter)).map(name => (
-          <Item key={hex(name)}>{hex(name) === place.selected ? `> ${name}` : name}</Item>
-        ))}
-      </Page>
-    </Window>
+    <>
+      {place.isOpen && (
+        <Window onClose={() => change({ isOpen: false })}>
+          <Page id="page">
+            {names.filter(name => name.includes(place.filter)).map(name => (
+              <Item key={hex(name)}>{hex(name) === place.selected ? `> ${name}` : name}</Item>
+            ))}
+          </Page>
+        </Window>
+      )}
+      {place.hasLater && (
+        <Window id="later" onClose={() => change({ hasLater: false })}>
+          <Page />
+        </Window>
+      )}
+    </>
   );
 };
 

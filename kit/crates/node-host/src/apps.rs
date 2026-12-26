@@ -6,7 +6,7 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
 use kit_core::apps::save::{self, Saved};
@@ -194,12 +194,29 @@ pub(crate) fn disks() -> &'static Disks {
 /// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,
 /// on the JavaScript thread, the one that may change them.
 pub(crate) fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
-    let (deferred, promise) = env.create_deferred::<T, _>()?;
+    on_a_thread_or(env, None, ask)
+}
+
+/// The same, resolved with `unmade`, where there is one, when the thread cannot be started.
+pub(crate) fn on_a_thread_or<T: ToNapiValue + Send + 'static>(env: &Env, unmade: Option<T>, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    type Resolve<T> = Box<dyn FnOnce(Env) -> Result<T> + Send>;
+    let (deferred, promise) = env.create_deferred::<T, Resolve<T>>()?;
+    // Held here too, so that it can still be resolved when there is no thread to take it.
+    let deferred = Arc::new(Mutex::new(Some(deferred)));
+    let theirs = Arc::clone(&deferred);
     let places = Places::from_env();
-    std::thread::Builder::new().name("kit-open".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("kit-open".into()).spawn(move || {
         let answer = ask(&places);
-        deferred.resolve(move |_env| Ok(answer));
-    })?;
+        if let Some(deferred) = theirs.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(answer)));
+        }
+    });
+    if let Err(e) = spawned {
+        let Some(unmade) = unmade else { return Err(e.into()) };
+        if let Some(deferred) = deferred.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            deferred.resolve(Box::new(move |_env| Ok(unmade)));
+        }
+    }
     Ok(promise)
 }
 

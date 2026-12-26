@@ -305,6 +305,8 @@ const result = await showInFiles({ folder, name, was: { folder: folderIdentity, 
 | `unconfirmed` | `noProof`, `noAnswer` | Not known. Never ask again by itself |
 
 **Files' side** is `serveShowRequests`, called once before the first render; no other app is ever asked.
+`turn.comeForward()` raises a window only with that request's own press, while the request lives, and returns
+`false` once nobody waits: move nothing then.
 
 ```ts
 serveShowRequests(async (request, turn) => {

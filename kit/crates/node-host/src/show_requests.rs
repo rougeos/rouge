@@ -11,7 +11,7 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi_derive::napi;
 
-use crate::apps::{OpenRequest, disks, for_press, on_a_thread};
+use crate::apps::{OpenRequest, disks, for_press, on_a_thread_or};
 
 /// What Files answered, in the package's words: a kind, and its reason or "".
 #[napi(object)]
@@ -45,7 +45,8 @@ pub fn show_in_files<'a>(
     for_press(&request.0, Some(apps::FILES));
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     let under_way = UnderWay::begin();
-    on_a_thread(env, move |places| {
+    // A thread that cannot be started says nothing of the item: no rejection.
+    on_a_thread_or(env, Some(ShowAnswer::from(show_requests::Answer::NoAnswer)), move |places| {
         let _under_way = under_way;
         ShowAnswer::from(apps::show_item(&item, places, disks(), deliver, &request))
     })
@@ -92,8 +93,10 @@ pub fn take_show_request(server: u32, id: u32) -> Option<ShowAsked> {
 /// and nothing is done, once the request has ended or its time is over.
 #[napi]
 pub fn come_forward_to_show(id: u32, window: Option<String>) -> bool {
-    let Some(token) = requests().come_forward(id) else { return false };
-    crate::backend().come_forward(window, token);
+    if !requests().is_waited_for(id) {
+        return false;
+    }
+    crate::backend().come_forward(window, Box::new(move || requests().press(id)));
     true
 }
 

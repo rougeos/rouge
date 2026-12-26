@@ -44,7 +44,10 @@ serveShowRequests(async (request, turn) => {
 
 **The order is the point.** The window comes forward when Files calls `turn.comeForward()`, not when the
 request arrives: `comeForward(id)` brings the window of that `id`, at once or as it opens, and `comeForward()`
-the one used last, or else the next that opens. If Files is not running, it starts with no window, as it does for a dialog. A refusal
+the one used last, or else the next that opens. **A window comes forward for a request only with that request's own
+token, while it lives**: with no press, or once the request has ended, `comeForward()` raises none, and it returns
+`false` when nobody waits for the answer any more. (A window that Files newly maps follows the compositor's own
+rule.) If Files is not running, it starts with no window, as it does for a dialog. A refusal
 therefore leaves an open window as it was, and opens none
 ([D504](../../../decisions/D504-files-refused-folder-requests.md)).
 
@@ -55,12 +58,13 @@ therefore leaves an open window as it was, and opens none
 | `shown` | A frame with the item selected and in view was presented | The visit | Nothing |
 | `refused` | It carries a `reason`, below | Nothing | "Files can’t show this item here.", but for `busy` |
 | `changed` | The folder or the item is gone, or is another one now | Nothing | "This file is no longer at that location. Refresh Storage to see the latest files." |
-| `unconfirmed`, `noProof` | The file system cannot prove an item, or the folder could not be read | Nothing | "Files didn’t confirm whether it showed this item." |
+| `unconfirmed`, `noProof` | The file system cannot prove an item, or the folder or Home could not be read | Nothing | "Files didn’t confirm whether it showed this item." |
 | `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or no frame of that visit was presented (another visit came first) | Not known: it may still show it | The same. Settings never asks again by itself |
 
 - **The `reason` of a refusal:** `notInHome` (the folder leads out of Home), `notAllowed` (the caller is in a
   sandbox), `busy` (another request is under way) or `notSupported` (this Files does not know the request).
-- **Nobody should meet `busy`:** Settings disables the button while a request is under way. If it comes all the
+- **Nobody should meet `busy`:** Settings disables the button while a request is under way, and a caller whose
+  request ended with no answer from Files hears it for 5 s, unless another had the place since. If it comes all the
   same, the sentence about the item would be wrong: Settings says nothing, and the first request goes on.
 - The words are proposed by the apps coordinator.
 - No answer, error or log line holds a path, a name or an identity.
@@ -68,7 +72,11 @@ therefore leaves an open window as it was, and opens none
   caller, as with `openFile` today.
 - **Time:** 10 s for Files' code to have the request and 5 s for its answer, counted by Files' own process. Then
   `turn.signal` is aborted, and a late `comeForward()` does nothing. The caller waits 20 s at most: it sends the request
-  only while 15 s are left, so a Files that takes over 5 s to have its name is not asked (`noAnswer`).
+  only while 15 s are left, so a Files that takes over 5 s to have its name is not asked (`noAnswer`). Its deadline
+  goes with the request, and Files' times end at it too, never later.
+- **A caller that leaves** ends its request. A person who closes or quits Files while one waits ends it too
+  (`noAnswer`), and Files is not started again for it.
+- **At most two calls of Files' handler** are unsettled at once; past that a request is answered `noAnswer`.
 - **The press counts for 10 s** (the compositor's rule), and start and answer may take 15. Past 10 s Files opens
   behind the caller; `shown` is still true then.
 - **A Files that is stopped** and runs again after the caller gave up does nothing: the caller has left the bus,

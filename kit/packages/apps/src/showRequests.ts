@@ -22,18 +22,17 @@ export type ShowAnswer =
   | { readonly kind: "shown" }
   /** The folder or the item is gone, or is another one now. */
   | { readonly kind: "changed" }
-  /** Nothing proves which item is there, or the folder could not be read. */
-  | { readonly kind: "unconfirmed"; readonly reason: "noProof" };
+  /** Nothing proves which item is there, or the folder could not be read (`noProof`). The visit was not
+   *  seen to happen: another one took its place before its frame (`noAnswer`). */
+  | { readonly kind: "unconfirmed"; readonly reason: "noProof" | "noAnswer" };
 
-/** What the one who asked hears. */
+/** What the one who asked hears. `unconfirmed` with `noAnswer` is also said when Files did not start or
+ *  answer in time, or quit: it may still show the item. */
 export type ShowResult =
   | ShowAnswer
   /** Nothing was done. `notInHome`: the folder leads out of Home. `notAllowed`: this app is in a sandbox, or cannot be told.
    *  `busy`: another request is under way. `notSupported`: this Files does not know the request. */
-  | { readonly kind: "refused"; readonly reason: "notInHome" | "notAllowed" | "busy" | "notSupported" }
-  /** Not known: Files may still show it. It did not start or answer in time, quit, or presented no frame
-   *  of that visit. */
-  | { readonly kind: "unconfirmed"; readonly reason: "noAnswer" };
+  | { readonly kind: "refused"; readonly reason: "notInHome" | "notAllowed" | "busy" | "notSupported" };
 
 /** What belongs to one request, from the call of the handler until it settles. */
 export interface ShowTurn {
@@ -41,7 +40,8 @@ export interface ShowTurn {
   readonly signal: AbortSignal;
   /** Brings a window forward, with the press of the one who asked: the one with this `id`, at once or
    *  as it opens, or with none the one used last, else the next that opens. Only once the folder and the
-   *  item are the measured ones: until this is called, nothing of the app's windows has moved. It does
-   *  nothing once the request has ended or its time is over. */
-  readonly comeForward: (window?: string) => void;
+   *  item are the measured ones: until this is called, nothing of the app's windows has moved. A window
+   *  comes forward for a request only with that request's own token, while it lives: without a press,
+   *  none does. False: nobody waits for the answer any more, so move nothing. */
+  readonly comeForward: (window?: string) => boolean;
 }

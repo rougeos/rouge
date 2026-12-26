@@ -696,10 +696,13 @@ impl Backend for RuneBackend {
         closing::done();
     }
 
-    fn come_forward(&self, window: Option<String>, token: Option<kit_core::launch::WaitingToken>) {
+    fn come_forward(&self, window: Option<String>, press: kit_core::show_requests::Press) {
         let Some(h) = HANDLE.get() else { return };
+        let mut asked = Some((window, press));
         h.app.update_if(move |_, _| {
-            launches::come_forward(window, token);
+            if let Some((window, press)) = asked.take() {
+                launches::come_forward(window, press);
+            }
             false
         });
     }

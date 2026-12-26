@@ -27,6 +27,7 @@ use kit_core::NodeId;
 use kit_core::apps::PressAsk;
 use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::{Event, LaunchAnswer};
+use kit_core::show_requests::Press;
 
 use crate::host::{Host, Slot};
 use crate::windows;
@@ -159,37 +160,22 @@ pub(crate) fn deliver(launch: Launch, token: Option<String>) {
     crate::emit(Event::Launch { launch, ask });
 }
 
-/// The number of the next to wait for a window.
-fn next_number() -> u64 {
+/// The app is asked which window a launch is answered with: the number of the question.
+fn ask(token: Option<String>, is_start: bool) -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_add(1, Ordering::Relaxed)
-}
-
-/// Once [`ANSWERED_WITHIN`] is over, `then` is given what still waits under `number`.
-fn end_later(number: u64, then: impl FnOnce(Asked) + Send + 'static) {
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
+    asked().push(Asked { number, token, went_to: None, named: None, is_start });
     let _ = std::thread::Builder::new().name("kit-launch-asked".into()).spawn(move || {
         std::thread::sleep(ANSWERED_WITHIN);
         let Some(h) = crate::HANDLE.get() else { return };
-        let mut then = Some(then);
         h.app.update_if(move |_, _| {
-            if let Some(late) = take_asked(|a| a.number == number)
-                && let Some(then) = then.take()
-            {
-                then(late);
+            if let Some(late) = take_asked(|a| a.number == number) {
+                crate::trace_window("launch-late", &format!(r#""ask":{number}"#));
+                forward(late, None);
             }
             false
         });
-    });
-}
-
-/// The app is asked which window a launch is answered with: the number of the question.
-fn ask(token: Option<String>, is_start: bool) -> u64 {
-    let number = next_number();
-    let token = token.map(|t| WaitingToken::new(t, Instant::now()));
-    asked().push(Asked { number, token, went_to: None, named: None, is_start });
-    end_later(number, move |late| {
-        crate::trace_window("launch-late", &format!(r#""ask":{number}"#));
-        forward(late, None);
     });
     number
 }
@@ -241,24 +227,31 @@ fn forward(asked: Asked, named: Option<Slot>) {
     }
 }
 
-/// The app's code has the window come forward, for a request it is answering (show requests): the
-/// one called `named`, at once or as it opens, or with no name the one used last, or else the next
-/// that opens. `token`: the press of the one who asked, while it still counts.
-pub(crate) fn come_forward(named: Option<String>, token: Option<WaitingToken>) {
+/// A window that is to come forward for a request to show an item, and is not open: its name (None:
+/// the next that opens), and the request's press. Apart from the launches above: no other window is
+/// given it.
+static COMING: Mutex<Option<(Option<String>, Press)>> = Mutex::new(None);
+
+/// The app's code has a window come forward, for a request it is answering: the one called `named`,
+/// at once or as it opens, or with no name the one used last, or else the next that opens.
+pub(crate) fn come_forward(named: Option<String>, press: Press) {
+    let open = match &named {
+        Some(name) => windows::named().into_iter().find(|(_, called)| called.as_ref() == Some(name)).map(|(slot, _)| slot),
+        None => windows::for_a_launch().map(|(slot, _)| slot),
+    };
+    match open {
+        Some(slot) => raise(slot, press),
+        None => *COMING.lock().unwrap() = Some((named, press)),
+    }
+}
+
+/// A window comes forward for a request only with that request's own token, while it lives: with
+/// none, nothing is done, by no other token and not by the app's own right.
+fn raise(slot: Slot, press: Press) {
+    let token = press();
     crate::trace_window("come-forward", &format!(r#""press":{}"#, token.is_some()));
-    let mut asked_for = Asked { number: 0, token, went_to: None, named: None, is_start: false };
-    let Some(name) = named else { return forward(asked_for, None) };
-    match windows::named().into_iter().find(|(_, called)| called.as_ref() == Some(&name)) {
-        Some((slot, _)) => forward(asked_for, Some(slot)),
-        None => {
-            // Waits for its window as long as a launch waits for its answer, and then is nobody's:
-            // no other window comes forward in its place.
-            asked_for.number = next_number();
-            asked_for.named = Some(name);
-            let number = asked_for.number;
-            asked().push(asked_for);
-            end_later(number, |_| {});
-        }
+    if let (Some(token), Some(app)) = (token, windows::of_slot(slot)) {
+        app.activate(token);
     }
 }
 
@@ -279,6 +272,10 @@ pub(crate) fn opens(slot: Slot) {
 pub(crate) fn opened(slot: Slot) {
     while let Some(a) = take_asked(|a| a.named.as_deref().is_some_and(|id| windows::is_called(slot, id))) {
         forward(a, Some(slot));
+    }
+    let coming = COMING.lock().unwrap().take_if(|(named, _)| named.as_deref().is_none_or(|id| windows::is_called(slot, id)));
+    if let Some((_, press)) = coming {
+        raise(slot, press);
     }
 }
 
@@ -409,6 +406,7 @@ pub(crate) fn made(app: &rune::AppHandle<Host>) {
 /// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
 /// good only if the person's last press was in this app.
 pub(crate) fn show(app: &rune::AppHandle<Host>) {
+    crate::trace_window("show-window", "");
     match take_token() {
         Some(t) => app.activate(t),
         None => app.open(),

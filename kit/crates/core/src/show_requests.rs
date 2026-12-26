@@ -109,11 +109,23 @@ impl Answer {
 pub fn check_home(home: &Within, request: &ShowRequest, stuck: &Stuck) -> Result<(), Answer> {
     let (home, folder) = (home.clone(), request.folder.clone());
     match stuck.run("kit-show-home", HOME_WITHIN, move || home.holds(&folder)) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(Answer::NotInHome),
-        Err(_) => Err(Answer::NoProof),
+        Ok(Some(true)) => Ok(()),
+        Ok(Some(false)) => Err(Answer::NotInHome),
+        // Home itself cannot be read, or not in time.
+        Ok(None) | Err(_) => Err(Answer::NoProof),
     }
 }
+
+/// The press of a request, asked for at the moment a window is brought forward with it: its token,
+/// and none once the request has ended or the token no longer counts. A window comes forward for a
+/// request only with that request's own token, while it lives.
+pub type Press = Box<dyn FnOnce() -> Option<String> + Send>;
+
+/// How often a request that waits looks whether its caller is still there.
+const LOOK_FOR_CALLER_EVERY: Duration = Duration::from_millis(250);
+/// How long a caller whose request ended with no answer from the app is refused (`busy`) the place,
+/// unless another caller had it since.
+const BUSY_AFTER_NO_ANSWER: Duration = Duration::from_secs(5);
 
 /// What a caller is answered with. `None`: the app quits, and its code never had the request, so
 /// that the next process may.
@@ -137,6 +149,12 @@ struct Pending {
     request: ShowRequest,
     /// The press of the one who asked, as long as the compositor counts it.
     token: Option<WaitingToken>,
+    /// Who asked, as the rate knows it (the caller's control group).
+    caller: String,
+    /// The asker's own deadline, when it said one: no time of ours goes past it.
+    by: Option<Instant>,
+    /// Where the events of the server that took it go.
+    tell: Option<Tell>,
     reply: Reply,
     /// The folder is in Home: the app's code may have it.
     is_checked: bool,
@@ -149,7 +167,10 @@ struct Book {
     /// The app's code that serves requests: its number, and where its events go.
     server: Option<(u32, Tell)>,
     now: Option<Pending>,
-    is_quitting: bool,
+    /// Set once the app ends: whether the person closed or quit it.
+    quit_by_person: Option<bool>,
+    /// The last caller whose request ended with no answer from the app, and when.
+    unanswered: Option<(String, Instant)>,
     /// The last number given to a server or a request.
     last: u32,
 }
@@ -175,14 +196,19 @@ impl Book {
         }
     }
 
-    /// Takes the request out, its code told of the end if it had it.
+    /// Takes the request out, the server that took it told of the end.
     fn end(&mut self) -> Option<Pending> {
         let ended = self.now.take()?;
-        if let Some((_, tell)) = &self.server
-            && ended.is_taken
-        {
+        if let Some(tell) = &ended.tell {
             say(tell, &Event::Ended { id: ended.id });
         }
+        Some(ended)
+    }
+
+    /// Ends the request with nothing from the app: its caller waits before it has the place again.
+    fn give_up(&mut self) -> Option<Pending> {
+        let ended = self.end()?;
+        self.unanswered = Some((ended.caller.clone(), Instant::now()));
         Some(ended)
     }
 }
@@ -211,23 +237,44 @@ impl ShowRequests {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Notes a request as it comes. The app's code hears of it only after [`Self::checked`], and
-    /// [`Self::wait`] must be called for it. None: it was answered at once, and nothing changed.
-    pub fn begin(&self, request: ShowRequest, token: Option<String>, reply: Reply) -> Option<u32> {
+    /// Notes a request as it comes, from `caller`, which waits no longer than until `by`. The app's
+    /// code hears of it only after [`Self::checked`], and [`Self::wait`] must be called for it.
+    /// None: it was answered at once, and nothing changed.
+    pub fn begin(&self, request: ShowRequest, token: Option<String>, caller: String, by: Option<Instant>, reply: Reply) -> Option<u32> {
         let mut book = self.book();
-        let refusal = if book.is_quitting {
-            None
-        } else if book.now.is_some() {
-            Some(Answer::Busy)
-        } else {
-            let (id, now) = (book.number(), Instant::now());
-            let token = token.map(|t| WaitingToken::new(t, now));
-            book.now = Some(Pending { id, request, token, reply, is_checked: false, is_taken: false, until: now + self.start_within });
-            return Some(id);
+        let now = Instant::now();
+        // One whose time is over holds no place, whatever thread is late.
+        let expired = if book.now.as_ref().is_some_and(|old| now >= old.until) { book.give_up() } else { None };
+        let is_held_off = book.unanswered.as_ref().is_some_and(|(last, at)| *last == caller && now < *at + BUSY_AFTER_NO_ANSWER);
+        let refusal = match book.quit_by_person {
+            Some(is_by_person) => Some(is_by_person.then_some(Answer::NoAnswer)),
+            None if book.now.is_some() || is_held_off => Some(Some(Answer::Busy)),
+            None if by.is_some_and(|by| by <= now) => Some(Some(Answer::NoAnswer)),
+            None => None,
+        };
+        let taken = match refusal {
+            Some(refusal) => Err((refusal, reply)),
+            None => {
+                let id = book.number();
+                let token = token.map(|t| WaitingToken::new(t, now));
+                let until = not_past(now + self.start_within, by);
+                book.unanswered = None;
+                book.now = Some(Pending { id, request, token, caller, by, tell: None, reply, is_checked: false, is_taken: false, until });
+                Ok(id)
+            }
         };
         drop(book);
-        reply(refusal);
-        None
+        if let Some(expired) = expired {
+            self.changed.notify_all();
+            (expired.reply)(Some(Answer::NoAnswer));
+        }
+        match taken {
+            Ok(id) => Some(id),
+            Err((refusal, reply)) => {
+                reply(refusal);
+                None
+            }
+        }
     }
 
     /// The folder was looked at: the request goes on to the app's code, or ends with why not.
@@ -240,24 +287,37 @@ impl ShowRequests {
                     book.offer();
                 }
             }
-            Err(answer) => self.finish(id, answer),
+            Err(answer) => {
+                if answer == Answer::NoProof {
+                    let mut book = self.book();
+                    if let Some(caller) = book.live(id).map(|now| now.caller.clone()) {
+                        book.unanswered = Some((caller, Instant::now()));
+                    }
+                }
+                self.finish(id, answer);
+            }
         }
     }
 
-    /// Returns once the request `id` is over, ending it when its time is.
-    pub fn wait(&self, id: u32) {
+    /// Returns once the request `id` is over, ending it when its time is, or when `is_there` says
+    /// that its caller has gone.
+    pub fn wait(&self, id: u32, is_there: impl Fn() -> bool) {
+        let mut is_gone = false;
         let mut book = self.book();
         while let Some(until) = book.now.as_ref().filter(|now| now.id == id).map(|now| now.until) {
             let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                let ended = book.end();
+            if left.is_zero() || is_gone {
+                let ended = book.give_up();
                 drop(book);
                 if let Some(ended) = ended {
                     (ended.reply)(Some(Answer::NoAnswer));
                 }
                 return;
             }
-            book = self.changed.wait_timeout(book, left).unwrap_or_else(PoisonError::into_inner).0;
+            drop(self.changed.wait_timeout(book, left.min(LOOK_FOR_CALLER_EVERY)).unwrap_or_else(PoisonError::into_inner));
+            // Asked with the book free: the bus may take a moment.
+            is_gone = !is_there();
+            book = self.book();
         }
     }
 
@@ -282,20 +342,27 @@ impl ShowRequests {
     /// The server `number` begins with the request `id`. None when it ended meanwhile.
     pub fn take(&self, number: u32, id: u32) -> Option<ShowRequest> {
         let mut book = self.book();
-        book.server.as_ref().filter(|(own, _)| *own == number)?;
+        let tell = book.server.as_ref().filter(|(own, _)| *own == number)?.1.clone();
         let now = book.live(id).filter(|now| now.is_checked && !now.is_taken)?;
         now.is_taken = true;
-        now.until = Instant::now() + self.answer_within;
+        now.tell = Some(tell);
+        now.until = not_past(Instant::now() + self.answer_within, now.by);
         let request = now.request.clone();
         self.changed.notify_all();
         Some(request)
     }
 
-    /// The press to come forward with, if the request `id` is still the app's to act on: none once
-    /// it has ended or its time is over. `Some(None)`: it may come forward, with no press left.
-    pub fn come_forward(&self, id: u32) -> Option<Option<WaitingToken>> {
+    /// Whether the request `id` is still the app's to act on: not once it has ended, or its time is
+    /// over.
+    pub fn is_waited_for(&self, id: u32) -> bool {
+        self.book().live(id).is_some_and(|now| now.is_taken)
+    }
+
+    /// The press of the request `id`, once, while it is the app's to act on.
+    pub fn press(&self, id: u32) -> Option<String> {
         let mut book = self.book();
-        book.live(id).filter(|now| now.is_taken).map(|now| now.token.take())
+        let token = book.live(id).filter(|now| now.is_taken)?.token.take()?;
+        token.take(Instant::now())
     }
 
     /// The app's code is done with the request `id`. One that has ended is left as it ended.
@@ -318,18 +385,29 @@ impl ShowRequests {
         }
     }
 
-    /// The app ends, or its name's connection did.
-    pub fn quit(&self) {
+    /// The app ends, or its name's connection did. `is_by_person`: the person closed or quit it,
+    /// and nothing is to start it again for a request that waits.
+    pub fn quit(&self, is_by_person: bool) {
         let mut book = self.book();
-        book.is_quitting = true;
+        book.quit_by_person = Some(is_by_person);
         let ended = book.end();
         drop(book);
         self.changed.notify_all();
         if let Some(ended) = ended {
             // What its code has had is not to be done again by the next process.
-            (ended.reply)(ended.is_taken.then_some(Answer::NoAnswer));
+            (ended.reply)((ended.is_taken || is_by_person).then_some(Answer::NoAnswer));
         }
     }
+
+    /// Whether the person has closed or quit the app.
+    pub fn is_quit_by_person(&self) -> bool {
+        self.book().quit_by_person == Some(true)
+    }
+}
+
+/// `until`, or the asker's own deadline when that comes first.
+fn not_past(until: Instant, by: Option<Instant>) -> Instant {
+    by.map_or(until, |by| until.min(by))
 }
 
 #[cfg(test)]
@@ -385,9 +463,9 @@ mod tests {
     fn one_at_a_time_and_each_answered_once() {
         let book = long();
         let (first, answered) = reply();
-        let id = book.begin(request(), Some("t".into()), first).unwrap();
+        let id = book.begin(request(), Some("t".into()), "a".into(), None, first).unwrap();
         let (second, refused) = reply();
-        assert_eq!(book.begin(request(), None, second), None);
+        assert_eq!(book.begin(request(), None, "a".into(), None, second), None);
         assert_eq!(refused.try_recv(), Ok(Some(Answer::Busy)));
         let (tell, events) = tell();
         let server = book.serve(tell).unwrap();
@@ -395,14 +473,14 @@ mod tests {
         assert!(events.try_recv().is_err() && book.take(server, id).is_none());
         book.checked(id, Ok(()));
         assert_eq!(events.try_recv().unwrap(), format!(r#"{{"event":"request","id":{id}}}"#));
-        assert!(book.come_forward(id).is_none(), "not before the code has it");
+        assert!(!book.is_waited_for(id) && book.press(id).is_none(), "not before the code has it");
         assert!(book.take(server, id) == Some(request()));
-        assert_eq!(book.come_forward(id).unwrap().and_then(|t| t.take(Instant::now())), Some("t".into()));
-        assert!(book.come_forward(id).unwrap().is_none(), "the press serves once");
+        assert_eq!(book.press(id), Some("t".into()));
+        assert!(book.press(id).is_none() && book.is_waited_for(id), "the press serves once");
         book.answer(id, Answer::Shown);
         book.answer(id, Answer::Changed);
         assert_eq!(answered.try_recv(), Ok(Some(Answer::Shown)));
-        assert!(answered.try_recv().is_err() && book.come_forward(id).is_none());
+        assert!(answered.try_recv().is_err() && !book.is_waited_for(id));
     }
 
     #[test]
@@ -411,7 +489,7 @@ mod tests {
         let (tell, events) = tell();
         book.serve(tell).unwrap();
         let (first, answered) = reply();
-        let id = book.begin(request(), None, first).unwrap();
+        let id = book.begin(request(), None, "a".into(), None, first).unwrap();
         book.checked(id, Err(Answer::NotInHome));
         assert_eq!(answered.try_recv(), Ok(Some(Answer::NotInHome)));
         assert!(events.try_recv().is_err());
@@ -423,23 +501,23 @@ mod tests {
         // No code takes it.
         let book = ShowRequests::new(short, short);
         let (first, answered) = reply();
-        let id = book.begin(request(), None, first).unwrap();
+        let id = book.begin(request(), None, "a".into(), None, first).unwrap();
         book.checked(id, Ok(()));
-        book.wait(id);
+        book.wait(id, || true);
         assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
         // Code takes it and says nothing: the clock decides, even before anything waits.
         let book = ShowRequests::new(Duration::from_secs(60), short);
         let (tell, events) = tell();
         let server = book.serve(tell).unwrap();
         let (second, answered) = reply();
-        let id = book.begin(request(), Some("t".into()), second).unwrap();
+        let id = book.begin(request(), Some("t".into()), "b".into(), None, second).unwrap();
         book.checked(id, Ok(()));
         book.take(server, id).unwrap();
         std::thread::sleep(short * 2);
-        assert!(book.come_forward(id).is_none(), "late");
+        assert!(!book.is_waited_for(id) && book.press(id).is_none(), "late");
         book.answer(id, Answer::Shown);
         assert!(answered.try_recv().is_err());
-        book.wait(id);
+        book.wait(id, || true);
         assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
         assert_eq!(events.try_iter().last().unwrap(), format!(r#"{{"event":"ended","id":{id}}}"#));
     }
@@ -451,17 +529,81 @@ mod tests {
             let (tell, _events) = tell();
             let server = book.serve(tell).unwrap();
             let (first, answered) = reply();
-            let id = book.begin(request(), None, first).unwrap();
+            let id = book.begin(request(), None, "a".into(), None, first).unwrap();
             book.checked(id, Ok(()));
             if is_taken {
                 book.take(server, id).unwrap();
             }
-            book.quit();
+            book.quit(false);
             assert_eq!(answered.try_recv(), Ok(expected));
             let (second, answered) = reply();
-            assert_eq!(book.begin(request(), None, second), None);
+            assert_eq!(book.begin(request(), None, "a".into(), None, second), None);
             assert_eq!(answered.try_recv(), Ok(None));
         }
+    }
+
+    #[test]
+    fn the_askers_deadline_only_shortens_and_an_expired_request_holds_no_place() {
+        let book = long();
+        let (first, answered) = reply();
+        assert_eq!(book.begin(request(), None, "a".into(), Some(Instant::now()), first), None);
+        assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
+        // Its own time is 60 s: the asker's is what counts, and nothing has waited for it.
+        let (second, ended) = reply();
+        let by = Instant::now() + Duration::from_millis(30);
+        book.begin(request(), None, "a".into(), Some(by), second).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        let (third, _) = reply();
+        assert!(book.begin(request(), None, "b".into(), None, third).is_some());
+        assert_eq!(ended.try_recv(), Ok(Some(Answer::NoAnswer)));
+    }
+
+    #[test]
+    fn a_caller_that_is_gone_ends_its_request_and_waits_for_the_next() {
+        let book = long();
+        let (first, answered) = reply();
+        let id = book.begin(request(), None, "a".into(), None, first).unwrap();
+        book.wait(id, || false);
+        assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
+        let (again, refused) = reply();
+        assert_eq!(book.begin(request(), None, "a".into(), None, again), None);
+        assert_eq!(refused.try_recv(), Ok(Some(Answer::Busy)));
+        // Another has the place, and answers: the first may ask again.
+        let (other, _kept) = reply();
+        let id = book.begin(request(), None, "b".into(), None, other).unwrap();
+        book.checked(id, Err(Answer::NotInHome));
+        let (again, _) = reply();
+        assert!(book.begin(request(), None, "a".into(), None, again).is_some());
+    }
+
+    #[test]
+    fn the_server_that_took_a_request_is_told_of_its_end() {
+        let book = ShowRequests::new(Duration::from_secs(60), Duration::from_millis(30));
+        let (first_tell, first_events) = tell();
+        let server = book.serve(first_tell).unwrap();
+        let (first, _answered) = reply();
+        let id = book.begin(request(), None, "a".into(), None, first).unwrap();
+        book.checked(id, Ok(()));
+        book.take(server, id).unwrap();
+        book.stop(server);
+        let (second_tell, second_events) = tell();
+        book.serve(second_tell).unwrap();
+        book.wait(id, || true);
+        assert_eq!(first_events.try_iter().last().unwrap(), format!(r#"{{"event":"ended","id":{id}}}"#));
+        assert!(second_events.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_person_who_quits_is_answered_with_no_start_again() {
+        let book = long();
+        let (first, answered) = reply();
+        book.begin(request(), None, "a".into(), None, first).unwrap();
+        book.quit(true);
+        assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
+        let (second, answered) = reply();
+        assert_eq!(book.begin(request(), None, "a".into(), None, second), None);
+        assert_eq!(answered.try_recv(), Ok(Some(Answer::NoAnswer)));
+        assert!(book.is_quit_by_person());
     }
 
     #[cfg(unix)]
@@ -476,6 +618,8 @@ mod tests {
         let of = |folder: &str| check_home(&home, &read(folder.into(), b"a".to_vec(), vec![1], vec![1]).unwrap(), &Stuck::default());
         assert_eq!((of(""), of("in"), of("gone")), (Ok(()), Ok(()), Ok(())));
         assert_eq!(of("out"), Err(Answer::NotInHome));
+        let nowhere = Within::parse("home", Some(&root.join("none"))).unwrap();
+        assert_eq!(check_home(&nowhere, &read(b"in".to_vec(), b"a".to_vec(), vec![1], vec![1]).unwrap(), &Stuck::default()), Err(Answer::NoProof));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -2,6 +2,9 @@ import { loadHost, log, type NativeHost } from "@rouge-kit/react/platform";
 import { toFilePath } from "./filePath.ts";
 import type { ShowAnswer, ShownItem, ShowTurn } from "./showRequests.ts";
 
+/** The one that runs, and one whose request has ended under it. */
+const MAX_UNSETTLED = 2;
+
 /**
  * Answers other apps' "Show in Files" in this one, from now on: Files' side of `showInFiles`. Called
  * once, before the app's first render: a request that came earlier waits for it, and no longer than 10
@@ -11,23 +14,30 @@ import type { ShowAnswer, ShownItem, ShowTurn } from "./showRequests.ts";
 export function serveShowRequests(handler: (request: ShownItem, turn: ShowTurn) => Promise<ShowAnswer>): () => void {
   const host = showHost();
   const turns = new Map<number, AbortController>();
+  /** How many calls of `handler` have not settled, those of ended requests among them. */
+  let unsettled = 0;
 
   const show = async (id: number, request: ShownItem) => {
+    // Handlers that hang do not pile up.
+    if (unsettled >= MAX_UNSETTLED) {
+      host.answerShowRequest(id, "", "");
+      return;
+    }
+    unsettled++;
     const ended = new AbortController();
     turns.set(id, ended);
     let answer: ShowAnswer | undefined;
     try {
       answer = await handler(request, {
         signal: ended.signal,
-        comeForward: window => {
-          host.comeForwardToShow(id, window);
-        },
+        comeForward: window => host.comeForwardToShow(id, window),
       });
     } catch (error) {
       // Its message may hold a path, which no log of this has: its name and code only.
       const { name, code } = (error ?? {}) as NodeJS.ErrnoException;
       log(`[apps] a request to show an item failed: ${String(name)}${typeof code === "string" ? ` ${code}` : ""}`);
     }
+    unsettled--;
     turns.delete(id);
     host.answerShowRequest(id, answer?.kind ?? "", answer?.kind === "unconfirmed" ? answer.reason : "");
   };

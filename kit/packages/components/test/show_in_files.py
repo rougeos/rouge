@@ -14,6 +14,8 @@ session bus: the real asker (show_asker.mjs, `showInFiles`) and a stand-in for F
   meanwhile (`busy`), the first still answered; a caller in a sandbox.
 - **unconfirmed**: no proof; a handler that fails, or settles late, whose `comeForward` moves
   nothing; no handler; Files stopped (which does nothing once it runs again), or gone.
+- **no-press**, **later**: a window comes forward only with its request's own press, while it lives.
+- **left**, **hung**, **stuck**: a caller that leaves, handlers that never settle, looks that never return.
 - **unserved**: the serving thread ends under a request the app's code has: still answered.
 - **unowned**, **did-not-start**: a start without the name yet takes nothing; a Files that fails to start
   is `DidNotStart`, not a Files without the request.
@@ -319,6 +321,14 @@ def main():
         check("show-in-files.shown", answers == [SHOWN] * 4 and places == [[m[0].hex(), m[1].hex(), ""] for m in (one, other, at_home, edited)]
               and files.forwards() == [True] * 4, {"answers": answers, "places": places, "forwards": files.forwards()})
 
+        # A call with no press: the place is visited, and no window comes forward, by no other token and
+        # not by the app's own right.
+        shown_before = files.log().count('"what":"show-window"')
+        out = call(world, wire(other))
+        time.sleep(0.5)
+        check("show-in-files.no-press", "'shown', ''" in out and files.forwards()[4:] == [False] and files.log().count('"what":"show-window"') == shown_before,
+              {"out": out, "forwards": files.forwards()})
+
         # Past a second, so that none of these is refused for the rate (10 calls a second).
         time.sleep(1.1)
         bad = [[b"/etc", *wire(one)[1:]], [folder, b"a/b", *wire(one)[2:]], [folder, odd, b"", wire(one)[3]],
@@ -327,7 +337,10 @@ def main():
         # A body over its bound: a folder of 70,000 bytes, three empty arrays and an empty table.
         long = struct.pack("<I", 70_000) + b"a" * 70_000 + b"\0" * 20
         said.append(call_as(lambda: None, "Show", "ayayayaya{sv}", long, to=(ID, PATH, INTERFACE)).get("said", ""))
-        check("show-in-files.bounds", all(f"{INTERFACE}.Error.Failed" in s for s in said) and "too long" in said[-1], [s[-160:] for s in said])
+        # However many are not taken, the log has one line a second.
+        lines = files.log().count("is not taken")
+        check("show-in-files.bounds", all(f"{INTERFACE}.Error.Failed" in s for s in said) and "too long" in said[-1] and 1 <= lines <= 2,
+              {"said": [s[-160:] for s in said], "lines": lines})
         # Past 10 calls in a second from one caller: busy, and nothing is read.
         time.sleep(1.1)
         with bus_connection() as s:
@@ -364,7 +377,7 @@ def main():
               {"sandbox": boxed, "events": files.events()})
         files.stop()
 
-        for mode, expected in (("unproven", unconfirmed("noProof")), ("throw", unconfirmed("noAnswer"))):
+        for mode, expected in (("unproven", unconfirmed("noProof")), ("throw", unconfirmed("noAnswer")), ("superseded", unconfirmed("noAnswer"))):
             files = Files(world, mode, mode).start()
             apps.append(files)
             answer = world.ask(one)
@@ -379,7 +392,7 @@ def main():
         took = time.monotonic() - started
         came = wait_for(lambda: files.events("came-late"), 10, 0.02)
         time.sleep(0.3)
-        check("show-in-files.late", answer == unconfirmed("noAnswer") and 4.5 < took < 12 and bool(came)
+        check("show-in-files.late", answer == unconfirmed("noAnswer") and 4.5 < took < 12 and bool(came) and came[0]["isWaitedFor"] is False
               and bool(files.events("aborted")) and files.forwards() == [],
               {"answer": answer, "took": round(took, 1), "events": files.events(), "forwards": files.forwards()})
         files.stop()
@@ -403,6 +416,52 @@ def main():
         os.kill(owner_pid(ID), signal.SIGKILL)
         answer = world.heard(asking)
         check("show-in-files.gone", answer == unconfirmed("noAnswer"), {"answer": answer})
+        files.stop()
+
+        # A window asked for by its name that opens once the request is over: it does not come forward.
+        files = Files(world, "later", "later").start()
+        apps.append(files)
+        answer = world.ask(one)
+        came = wait_for(lambda: files.forwards(), 10, 0.02)
+        time.sleep(0.3)
+        check("show-in-files.later", answer == CHANGED and bool(came) and files.forwards() == [False], {"answer": answer, "forwards": files.forwards()})
+        files.stop()
+
+        # A caller that leaves ends its request at once.
+        files = Files(world, "left", "hold").start()
+        apps.append(files)
+        caller = Wire()
+        send_show(caller, ID, one)
+        wait_for(lambda: files.events("request"), 10, 0.02)
+        caller.s.close()
+        aborted = wait_for(lambda: files.events("aborted"), 2, 0.02)
+        check("show-in-files.left", bool(aborted), {"events": files.events()})
+        files.stop()
+
+        # Handlers that never settle: two at most. A caller whose request got no answer waits.
+        files = Files(world, "hung", "hold").start()
+        apps.append(files)
+        answers = [world.ask(one), world.ask(one)]
+        for _ in range(2):
+            time.sleep(5.2)
+            answers.append(world.ask(one))
+        check("show-in-files.hung", answers == [unconfirmed("noAnswer"), refused("busy"), unconfirmed("noAnswer"), unconfirmed("noAnswer")]
+              and len(files.events("request")) == 2, {"answers": answers, "requests": len(files.events("request"))})
+        files.stop()
+
+        # Looks that hang, on a folder that never answers, keep no launch from being judged.
+        slow = os.path.join(world.home, "user", "kit-slow-kitshow")
+        os.makedirs(slow)
+        files = Files(world, "stuck", extra={"KIT_TEST_SLOW_STAT_MS": "60000"}).start()
+        apps.append(files)
+        answers = []
+        for n in range(4):
+            time.sleep(5.2 if n else 0)
+            answers.append(call(world, [b"kit-slow-kitshow", *wire(one)[1:]]))
+        opened = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", ID, "--object-path", PATH, "--method",
+                                 "org.freedesktop.Application.Open", f"['file://{world.home}/user/kitshow-folder']", "{}"], capture_output=True, text=True, timeout=20)
+        check("show-in-files.stuck", all("'unconfirmed', 'noProof'" in a for a in answers) and opened.returncode == 0,
+              {"answers": [a[-80:] for a in answers], "open": opened.returncode, "said": opened.stderr[-200:]})
         files.stop()
 
         # The serving thread ends under a request that the app's code has: it is still answered.
