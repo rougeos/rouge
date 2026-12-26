@@ -3365,6 +3365,10 @@ except (ValueError, KeyError, TypeError):
         # requests the third start of the servers ran without real time
         # (T1717; 8 requests a start). reset-failed: systemd allows a unit 5
         # starts in 10 s, which is not what is tested here.
+        # WirePlumber's own log of its two module-rt, one for each context:
+        # each says that the portal is off (T1810). A WirePlumber that no
+        # longer reads our line shows here, not by a thread now and then.
+        v.run(f"{mgr} systemctl --user set-environment WIREPLUMBER_DEBUG=2,mod.rt:5", timeout=60)
         rounds = []
         for _ in range(4):
             v.run(f"{mgr} sh -c 'systemctl --user stop pipewire.service pipewire-pulse.service wireplumber.service; "
@@ -3376,6 +3380,11 @@ except (ValueError, KeyError, TypeError):
                 ev.append(f"--- round {len(rounds)} (rc {rc})\n{o}\n{o2}")
                 break
         checks["the sound servers restarted again and again, real time each time"] = all(rounds)
+        _, o = v.run(f"sleep 1; journalctl _PID=$({mgr} systemctl --user show -P MainPID wireplumber.service) "
+                     "-o cat --no-pager | grep -c 'Portal Realtime disabled'", timeout=60)
+        v.run(f"{mgr} systemctl --user unset-environment WIREPLUMBER_DEBUG", timeout=60)
+        checks["WirePlumber's two modules ask the priority service themselves"] = "2" in o.split()
+        ev.append(f"--- WirePlumber's modules with the portal off\n{o}")
         # rtkit under its own RLIMIT_RTTIME is killed after some thousands of
         # requests, and the requests then waiting are lost without a word
         # (T1717): too many for a test to make, so the limit itself is judged.
