@@ -27,6 +27,16 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-26
+
+- **Note. An app of the image has its icon there** (T869). `kit-react service-files` writes `Icon=<id>` in the
+  app's desktop entry and the drawing that `kit.icon` names at `icons/hicolor/scalable/apps/<id>.svg`, as
+  `kit-react package` does for a Flatpak: a fourth file, which the app's element installs. A `kit.icon` that
+  is not there, or no square SVG, is now refused there too, with the file's name. An app with no `kit.icon`
+  gets three files, as before.
+  - **For one of our own apps** the drawing is a copy of `kit/design/app-icons/<id>.svg`, where it is changed; a
+    test fails while the two differ. Files has its own now, in place of the template's placeholder.
+
 ## 2026-12-25
 
 - **Note. A `<VirtualList>` row renders again only when its item, its place or `renderRow` changes**
