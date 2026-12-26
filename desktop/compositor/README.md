@@ -2079,8 +2079,12 @@ What a client can and cannot do today:
   - It is of a popup that was on the screen, where it was, in its window's place in the order, for
     a quarter of a second. It takes no input, and it goes with the window.
   - In any quarter of a second at most 16 are made, together of at most one output's pixels, and
-    none is held longer than that. A popup past either goes at once, and so does one that the last
-    frame did not show. What was made counts for that time whatever becomes of the window.
+    none is held longer than that, whatever becomes of the window. A popup past either goes at
+    once, and so does one that the last frame did not show. What was made counts for that time,
+    and a material larger than its popup's last content counts whole.
+  - Three quarters of both are the window's with the keyboard. All the others share the last, so
+    an app behind cannot take the front one's fades, nor learn from its own whether one ran.
+  - An app drawn smaller (`src/app_scale.rs`) gets none.
   - The client names no time, size or place. The middle it shrinks about is that of the popup's
     window geometry, kept inside the picture.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
@@ -2515,8 +2519,10 @@ batch, are both still seen in their places; meanwhile a press and a key there ar
 picture moves with the window, and is gone with its client. A menu that a press on another app
 dismisses is seen leaving before its client destroys it, and has one picture, not two. A popup that
 is asked for again on the same surface and never shown has none. A popup that never asked, or took it
-back, is gone in the next frame. Twenty in one batch leave sixteen pictures; three of 700x500 leave
-one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
+back, is gone in the next frame. Twenty in one batch leave twelve pictures, and four from a window
+behind; three of 700x500 leave one. A popup made small as it goes counts for its material as it
+was shown. A window unmapped under its fade leaves no picture held, with no frame to come. One over
+the edge of two screens has one picture. An app drawn smaller has none. A client killed with its menu open leaves none, and one that cut the menu's pool before it
 destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol
 has not is a protocol error.
 
