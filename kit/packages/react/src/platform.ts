@@ -176,6 +176,25 @@ export interface NativeHost {
   /** A text says what was wrong with the answer. */
   settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
   releaseChoice?(id: string): void;
+  /** "Show in Files" (`@rouge-kit/apps`; absent from older modules): asking Files, with its answer in
+   *  the package's words. The folder is from Home; the request is made for one. */
+  showInFiles?(
+    folder: Uint8Array, name: Uint8Array, folderIdentity: Uint8Array, itemIdentity: Uint8Array, request: NativeOpenRequest,
+  ): Promise<{ readonly kind: string; readonly reason: string }>;
+  /** Files' side of it. Each event is JSON. The number is to stop with; null when this process serves
+   *  them already. */
+  serveShowRequests?(onEvent: (event: string) => void): number | null;
+  stopShowRequests?(number: number): void;
+  /** Answers the event `request`, or null when it ended meanwhile. */
+  takeShowRequest?(number: number, id: number): {
+    readonly folder: Uint8Array;
+    readonly name: Uint8Array;
+    readonly folderIdentity: Uint8Array;
+    readonly itemIdentity: Uint8Array;
+  } | null;
+  /** False, and nothing comes forward, once the request has ended. */
+  comeForwardToShow?(id: number, window: string | undefined): boolean;
+  answerShowRequest?(id: number, kind: string, reason: string): void;
   /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
   pinChoice?(id: string, picked: {
     readonly folder: Uint8Array;
