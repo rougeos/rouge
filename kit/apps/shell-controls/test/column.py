@@ -82,8 +82,14 @@ class Column:
     def states(self, id):
         return (self.d.node(id) or {}).get("states") or []
 
+    def says(self, words):
+        """Whether the column shows a text of these words."""
+        def walk(node):
+            return node.get("label") == words or any(walk(child) for child in node.get("children") or [])
+        return walk(self.d.node("control-center") or {})
+
     def press_clock(self):
-        x, y, w, h = self.d.node("menu-bar-clock")["bounds"]
+        x, y, w, h = (self.d.node("menu-bar-clock") or {}).get("bounds", (0, 0, 0, 0))
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
     def is_in(self):
@@ -108,6 +114,9 @@ class Column:
             return {}
 
     def press(self, id):
+        """A press in the middle of the column's element, where it is there."""
+        if self.d.node(id) is None:
+            return
         x, y, w, h = self.d.node(id)["bounds"]
         # The column's surface is at the screen's end, under the bar; its bounds are its own.
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(SCREEN_WIDTH - WIDTH + x + w / 2), "y": round(BAR_HEIGHT + y + h / 2)})
@@ -170,7 +179,8 @@ def with_services():
         c.press("control-center-dark")
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
         check("column.dark-mode-is-written", bool(dark), {"file": c.appearance()})
-        check("column.no-battery-tile-without-upower", c.d.node("control-center-battery") is None, {"node": c.d.node("control-center-battery")})
+        # The tile is no control: it is there as its two texts (Dark Mode's says that texts are found).
+        check("column.no-battery-tile-without-upower", c.says("Dark Mode, On") and not c.says("Battery"), {"says_battery": c.says("Battery")})
 
         c.d.key(ESC)
         is_back = c.is_back()
@@ -200,7 +210,7 @@ def without_services():
             c.press_clock()
         is_in = ready and c.is_in()
         time.sleep(1)
-        there = [id for id in (*TILES, "control-center-brightness", "control-center-volume", "control-center-battery") if c.d.node(id)]
+        there = [id for id in (*TILES, "control-center-brightness", "control-center-volume") if c.d.node(id)] + (["battery"] if c.says("Battery") else [])
         check("column.what-has-no-service-is-not-there", is_in and there == TILES, {"in": is_in, "there": there})
     finally:
         if failures:
