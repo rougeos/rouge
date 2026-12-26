@@ -9,6 +9,7 @@
 //!
 //! Needs the engine's environment (KIT_CEF_DIR, KIT_WEB_HELPER: crates/web-cef). KIT_INSPECT
 //! serves the inspect interface; snapshots go to KIT_PROBE_OUT (default ./probe-out).
+//! KIT_PROBE_COMPOSITOR names our compositor's control socket, for pictures of the screen too.
 
 mod pages;
 mod sys;
@@ -158,6 +159,12 @@ impl Probe {
     }
 
     fn snapshot(&self, name: &str) {
+        if let Ok(sock) = std::env::var("KIT_PROBE_COMPOSITOR") {
+            match sys::compositor_picture(&sock, &self.out.join(format!("{name}-screen.png"))) {
+                Ok(()) => println!("screen {name}: saved"),
+                Err(e) => println!("screen {name}: {e}"),
+            }
+        }
         let Ok(sock) = std::env::var("KIT_INSPECT") else { return };
         let path = self.out.join(format!("{name}.png"));
         match sys::inspect(&sock, &json!({"op": "snapshot", "path": path.to_string_lossy()})) {
@@ -233,8 +240,8 @@ fn measure(p: &mut Probe) {
     let v = p.open("page", &url(p, "chart"), true);
     let cold = p.first_frame_ms(v, Duration::from_secs(30));
     println!("cold first frame: {cold:?} ms (view created {:.1} ms after the window was ready)", ms(t0 - p.started));
-    let side = p.open("page2", "https://en.wikipedia.org/wiki/Web_browser", false);
-    println!("warm first frame (second view, network page): {:?} ms", p.first_frame_ms(side, Duration::from_secs(30)));
+    let side = p.open("page2", &url(p, "heavy"), false);
+    println!("warm first frame (second view, the heavy page): {:?} ms", p.first_frame_ms(side, Duration::from_secs(30)));
     std::thread::sleep(Duration::from_millis(1500));
     p.snapshot("chart");
     for (t, e) in p.log(v).0.lock().unwrap().events.iter().take(8) {
