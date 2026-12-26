@@ -1,6 +1,6 @@
 # 35. A full-resolution picture early in start-up
 
-**Status: investigation (task T217), 2026-12-18; tried on the lab desktop on 2026-12-26 ([What the lab desktop showed](#what-the-lab-desktop-showed)). Nothing here is decided and nothing is built. It is not on the critical path of [os-plan.md](os-plan.md).**
+**Status: decided on 2026-12-26 by the owner ([D424](../decisions/D424-a-picture-of-ours-from-before-the-kernel.md)): option 1 below is built, with a plain placeholder until the owner gives the picture; it is in work (task T217). Investigated 2026-12-18; tried on the lab desktop on 2026-12-26 ([What the lab desktop showed](#what-the-lab-desktop-showed)). It is not on the critical path of [os-plan.md](os-plan.md).**
 
 The owner, 2026-12-18: "it would be nice to have full resolution video earlier on than most PCs do. macOS on macs is able to display a full resolution Apple Logo very early in the boot process. Let's investigate what we can do."
 

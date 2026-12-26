@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T11:13Z
+updated: 2026-12-26T11:18Z
 ---
 
 ## Goal
@@ -33,3 +33,12 @@ What comes first is the part an app's author writes, because every app written b
 ## Log
 
 - 2026-12-26T11:13Z started
+- 2026-12-26T11:16Z Read what exists: the commands (D220), how the launcher is to ask an app, the marks of sandboxed apps, the services' guide, the agent runtime spec, how an app is launched and lives without a window. Read the current text of the protocol agents use (MCP, 2026-07-28). Next: an outline of one page with the main choices, for the coordinator, before anything is built.
+- 2026-12-26T11:17Z The outline is with the coordinator: what an app declares, the way to the agent, apps of other makers, the tools an agent sees.
+  - Read for it: the current pages on Android's AppFunctions, Windows' agent registry, the web's WebMCP, a talk on Apple's App Intents, and MCP 2026-07-28.
+  - Counted on a stored accessibility tree of ours, a window with tables: 312 objects are 26.9 KB as listed, and about 2.9 KB with only what has a name or can be acted on. A quick count, not the trial's measure.
+  - Nothing is built or tried yet.
+- 2026-12-26T11:17Z blocked: the coordinator's answer to the outline
+- 2026-12-26T11:18Z unblocked
+- 2026-12-26T11:18Z The coordinator accepted the outline, with points to work in.
+  - Next: the trial of the main path with a stand-in app, the toolkits tried in a virtual machine of our image, then the page.

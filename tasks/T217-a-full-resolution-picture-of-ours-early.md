@@ -2,12 +2,10 @@
 id: T217
 title: A full-resolution picture of ours early in start-up, kept until the desktop draws
 status: in-progress
-owner: coordinator
+owner: t217-early-picture
 area: os
 created: 2026-12-18
-updated: 2026-12-26T06:17Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:19Z
 ---
 
 ## Goal
@@ -49,11 +47,15 @@ Our part is small: one picture in the signed start file, one kernel option and t
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:17Z option 1: Yes, build it now with a plain placeholder; I give the picture when I have one
+
 ## Done when
 
 - [x] A report in specs: what decides early resolution, measured on the lab desktop and in a VM; the options ranked with what each costs; what cannot be had on a PC and why
 - [x] The first experiment named and, if small, done: our own picture at the screen's resolution within the first second on the lab desktop
-- [ ] The owner has seen the report and said what to build
+- [x] The owner has seen the report and said what to build
 
 ## Log
 
@@ -100,3 +102,10 @@ Lean: 1
   - The pictures: build/t217/start-today-and-with-picture.png (local, not in the repository).
 - 2026-12-26T06:17Z checked: The first experiment named and, if small, done: our own picture at the screen's resolution within the first second on the lab desktop
 - 2026-12-26T06:17Z asked: The early picture works on the test PC. Shall we build it? Not urgent. The pictures of both starts are in build/t217/start-today-and-with-picture.png: today's start above, the start with a picture below. The white star is only a placeholder. What you would see: the maker's logo, then our picture before the kernel starts, at the screen's full resolution, until the desktop appears. There is no text, unless something goes wrong. It went better than the study said: the Nvidia driver leaves the picture alone. What remains is a short black moment as the desktop takes the screen. Kit can close it, by making the desktop's first frame the same picture. Our part is small: one picture in the signed start file, one kernel option and three start options. It adds no start-up time and under 1 MB. (1: Yes, build it now with a plain placeholder; I give the picture when I have one; 2: Yes, but only once there is a picture; 3: Not now)
+- 2026-12-26T11:17Z answered: option 1 (Yes, build it now with a plain placeholder; I give the picture when I have one)
+- 2026-12-26T11:19Z checked: The owner has seen the report and said what to build
+- 2026-12-26T11:19Z assigned: t217-early-picture
+- 2026-12-26T11:19Z The owner said yes: build it now with a plain placeholder. It is built in two steps by one agent.
+  - First the kernel's option, alone, as every change of the kernel lands.
+  - Then the picture in the signed start file, and the three start options in the product images.
+  - The short black moment when the desktop takes the screen is the desktop's part.

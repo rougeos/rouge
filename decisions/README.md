@@ -225,6 +225,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D421](D421-the-computer-keeps-its-language-keyboard-and-time-zone.md) | The computer remembers its own language, keyboard and time zone | decided | 2026-12-26 |
 | [D422](D422-a-restart-with-someone-else-signed-in.md) | A restart or a shutdown while someone else is signed in needs an administrator | decided | 2026-12-26 |
 | [D423](D423-patches-to-lgpl-and-mpl-projects-stay-here.md) | Our patches to projects under the LGPL or the MPL stay in this repository, each folder with a notice | decided | 2026-12-26 |
+| [D424](D424-a-picture-of-ours-from-before-the-kernel.md) | A picture of ours is on the screen from before the kernel starts until the desktop draws | decided | 2026-12-26 |
 
 ### App state and integrations
 
