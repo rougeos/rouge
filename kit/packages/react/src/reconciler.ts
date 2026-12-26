@@ -8,6 +8,7 @@ import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/in
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
+import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { handling, type Input } from "./mayConfirm.ts";
@@ -436,6 +437,7 @@ function wireWindow(w: Props): Props {
   const first = goodSize("initialSize", w.initialSize, "it is not used");
   const content = goodSize("initialContentSize", w.initialContentSize, "the window opens at the size in the package file");
   const min = goodSize("minSize", w.minSize, "it is not used");
+  if (w.id != null) knowWindow(w.id);
   return {
     ...(w.id != null && { id: w.id }),
     ...(w.title != null && { title: String(w.title) }),
@@ -1168,6 +1170,7 @@ function handle(m: any, traced = false) {
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
+  if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "edits") {

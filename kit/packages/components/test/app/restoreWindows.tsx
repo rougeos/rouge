@@ -5,11 +5,12 @@
 //
 // Each launch is written to RESTORE_OUT, a JSON line each, with the time it came. RESTORE_ANSWER: what
 // the handler of `restore` answers with, a promise that resolves after that many milliseconds, or
-// `never`.
+// `never`. RESTORE_ASKS: the `id`s that it asks about as it starts, whether the desktop has forgotten
+// them; what it is told is written beside RESTORE_OUT.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
 import { WindowFrame } from "@rouge-kit/components";
-import { onLaunch, render, Window } from "@rouge-kit/react";
+import { forgottenWindows, onLaunch, render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -21,6 +22,7 @@ const ROWS: readonly string[] = JSON.parse(process.env.RESTORE_ROWS ?? "[]");
 const OPEN: readonly string[] = JSON.parse(process.env.RESTORE_OPEN ?? "[]");
 const IS_ONE = process.env.RESTORE_ONE === "1";
 const ANSWER = process.env.RESTORE_ANSWER;
+const ASKS = process.env.RESTORE_ASKS;
 const SIZE = { width: 320, height: 220 };
 const MIN = { width: 200, height: 150 };
 
@@ -66,6 +68,13 @@ const App: FC = () => {
       setOpen(now => (now.length ? now : OPEN));
     }
   }), []);
+
+  useEffect(() => {
+    if (!ASKS) return;
+    void forgottenWindows(JSON.parse(ASKS)).then(ids => {
+      appendFileSync(`${OUT}.forgotten`, JSON.stringify({ ids: ids ?? "nobody knows", at: Date.now() }) + "\n");
+    });
+  }, []);
 
   if (IS_ONE) return <Document onClose={() => {}} />;
 
