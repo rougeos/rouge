@@ -42,7 +42,7 @@ def read(name, stream):
 
 
 def windows():
-    return {w["app_id"]: w for w in ask(cmd="windows")["windows"] if w["mapped"]}
+    return {w["title"]: w for w in ask(cmd="windows")["windows"] if w["mapped"]}
 
 
 apps = []
