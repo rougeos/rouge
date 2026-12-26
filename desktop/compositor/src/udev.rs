@@ -107,6 +107,11 @@ type DumbManager = DrmOutputManager<DumbAllocator, DrmDeviceFd, Feedback, DrmDev
 /// The environment's switch: `all` is a screen for every connected connector.
 pub const SCREENS: &str = "ROUGE_COMPOSITOR_SCREENS";
 
+/// How long a thread that asks or lights has before it is given up.
+const WORK_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often it is looked whether every screen has shown its frame.
+const PLANES_ASKED: Duration = Duration::from_millis(20);
+
 /// Opaque first: nothing is behind the primary plane.
 const COLOR_FORMATS: [Fourcc; 4] = [Fourcc::Xrgb8888, Fourcc::Xbgr8888, Fourcc::Argb8888, Fourcc::Abgr8888];
 
@@ -443,6 +448,31 @@ struct Work {
     is_old: bool,
     /// None: asking the monitors.
     lighting: Option<Box<Lighting>>,
+    /// Never joined: only asked whether it has ended.
+    thread: std::thread::JoinHandle<()>,
+    /// The timer that gives it up.
+    give_up: Option<RegistrationToken>,
+}
+
+/// A new screen the card would not take, being tried with less. Step 1: the
+/// screens' planes given up; from 2 on: the next smaller mode of the new one.
+struct Retry {
+    connector: connector::Handle,
+    step: usize,
+    /// Why the card would not take it, for the one line if nothing helps.
+    why: String,
+    /// The screens have yet to show a frame with no plane but their first.
+    is_waiting: bool,
+}
+
+/// The modes smaller than `preferred`, the largest first, one of each size; `of` says a mode's
+/// size and rate.
+fn smaller_modes<M: Copy>(modes: &[M], preferred: (u16, u16), of: fn(&M) -> ((u16, u16), u32)) -> Vec<M> {
+    let area = |(w, h): (u16, u16)| u32::from(w) * u32::from(h);
+    let mut smaller: Vec<M> = modes.iter().copied().filter(|m| area(of(m).0) < area(preferred)).collect();
+    smaller.sort_by_key(|m| std::cmp::Reverse((area(of(m).0), of(m))));
+    smaller.dedup_by_key(|m| of(m).0);
+    smaller
 }
 
 /// A screen made, waiting to be lit and then taken up.
@@ -503,6 +533,11 @@ pub struct Udev {
     /// Connectors whose screen could not be set up or lit: left dark until a
     /// notice.
     dark: Vec<connector::Handle>,
+    retry: Option<Retry>,
+    /// For the checks, what a virtual card never does: how many times the card
+    /// is still to refuse a new screen, and whether the next thread is to die.
+    planted_refusals: u32,
+    planted_panic: bool,
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
@@ -539,12 +574,19 @@ impl Udev {
 
     /// A thread does `work` and ends; `done` says how. Never waited for, and
     /// nothing is shared with it but the card's file. False: there is none.
-    fn work(&mut self, lighting: Option<Box<Lighting>>, work: impl FnOnce(DrmDeviceFd) -> Result<(), String> + Send + 'static) -> bool {
+    fn work(
+        &mut self,
+        handle: &LoopHandle<'static, Comp>,
+        lighting: Option<Box<Lighting>>,
+        work: impl FnOnce(DrmDeviceFd) -> Result<(), String> + Send + 'static,
+    ) -> bool {
         let card = on_manager!(&self.card, |m| m.device().device_fd().clone());
         let done = self.done.clone();
         // For the checks: a slow monitor, which a virtual card does not have.
         let delay = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS").ok().and_then(|ms| ms.parse().ok());
+        let is_to_die = std::mem::take(&mut self.planted_panic);
         let thread = std::thread::Builder::new().name("screens".into()).spawn(move || {
+            assert!(!is_to_die, "planted by the check");
             let result = work(card);
             // (After it, so that what comes meanwhile is news to what was asked.)
             if let Some(ms) = delay {
@@ -554,7 +596,16 @@ impl Udev {
             let _ = done.send(result);
         });
         match thread {
-            Ok(_) => self.worker = Some(Work { is_old: false, lighting }),
+            Ok(thread) => {
+                let timer = Timer::from_duration(WORK_TIMEOUT);
+                let give_up = handle
+                    .insert_source(timer, |_, _, state| {
+                        state.work_overdue();
+                        TimeoutAction::Drop
+                    })
+                    .ok();
+                self.worker = Some(Work { is_old: false, lighting, thread, give_up });
+            }
             Err(e) => tracing::warn!("no thread for the screens: {e}"),
         }
         self.worker.is_some()
@@ -562,9 +613,11 @@ impl Udev {
 
     /// The thread asks every connector's monitor. What it is told stays in the
     /// kernel, to be read at once from then on.
-    fn ask_screens(&mut self) -> bool {
+    fn ask_screens(&mut self, handle: &LoopHandle<'static, Comp>) -> bool {
+        // News: what was refused or left dark is tried anew.
         self.dark.clear();
-        self.work(None, |card| {
+        self.retry = None;
+        self.work(handle, None, |card| {
             let res = card.resource_handles().map_err(|e| format!("the screens cannot be read: {e}"))?;
             for &connector in res.connectors() {
                 if let Err(e) = card.get_connector(connector, true) {
@@ -1210,6 +1263,9 @@ impl UdevOpen {
             worker: None,
             done,
             dark: Vec::new(),
+            retry: None,
+            planted_refusals: std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE").ok().and_then(|n| n.parse().ok()).unwrap_or(0),
+            planted_panic: std::env::var_os("ROUGE_COMPOSITOR_SCREENS_TEST_PANIC").is_some(),
             own,
             renderer,
             libinput,
@@ -1258,7 +1314,7 @@ impl Comp {
             work.is_old |= ask;
             return;
         }
-        if ask && u.ask_screens() {
+        if ask && u.ask_screens(&self.handle) {
             return;
         }
         let connected = on_manager!(&u.card, |m| {
@@ -1300,11 +1356,32 @@ impl Comp {
             if u.dark.contains(&info.handle()) || u.heads.iter().any(|h| h.screen.is_set_up() && h.found.connector == info.handle()) {
                 continue;
             }
+            if u.retry.as_ref().is_some_and(|r| r.connector == info.handle() && r.is_waiting) {
+                break;
+            }
             let taken = u.taken_crtcs(None);
             let monitor = on_manager!(&u.card, |m| {
                 let drm = m.device();
                 drm.resource_handles().ok().and_then(|res| crtc_for(drm, &res, info, &taken)).map(|crtc| Monitor::of(drm, info, crtc))
             });
+            // Refused before: in a smaller mode, or no more.
+            let monitor = monitor.and_then(|mut monitor| {
+                let Some(retry) = u.retry.as_ref().filter(|r| r.connector == info.handle() && r.step >= 2) else { return Some(monitor) };
+                let preferred = monitor.found.mode.size();
+                let Some(&mode) = smaller_modes(info.modes(), preferred, |m| (m.size(), m.vrefresh())).get(retry.step - 2) else {
+                    tracing::warn!("the screen on {} stays dark: {}", monitor.connector_name, retry.why);
+                    u.dark.push(info.handle());
+                    u.retry = None;
+                    return None;
+                };
+                let (w, h) = mode.size();
+                monitor.found.mode = mode;
+                monitor.panel.px = (w.into(), h.into());
+                Some(monitor)
+            });
+            if u.dark.contains(&info.handle()) {
+                continue;
+            }
             match monitor {
                 Some(monitor) => self.light_monitor(monitor),
                 None => tracing::warn!("no CRTC is free for the screen on {}-{}: it stays dark", info.interface().as_str(), info.interface_id()),
@@ -1320,6 +1397,9 @@ impl Comp {
     fn work_done(&mut self, result: Result<(), String>) {
         let Backend::Udev(u) = &mut self.backend else { return };
         let Some(work) = u.worker.take() else { return };
+        if let Some(timer) = work.give_up {
+            self.handle.remove(timer);
+        }
         match work.lighting {
             None => {
                 if let Err(e) = result {
@@ -1329,16 +1409,74 @@ impl Comp {
             Some(lit) => match verdict(lit.is_over, result) {
                 Lit::TakeUp => self.take_up(*lit),
                 Lit::Drop => {}
-                Lit::StaysDark(e) => {
-                    tracing::warn!("the screen on {} stays dark: {e}", lit.monitor.connector_name);
-                    u.dark.push(lit.monitor.found.connector);
-                }
+                Lit::StaysDark(e) => self.refused(&lit.monitor, e),
             },
         }
         self.sync_screens(false);
         if work.is_old {
             self.sync_screens(true);
         }
+    }
+
+    /// The thread has had its time. One that died says nothing, and the screens
+    /// are followed again. One that is stuck in the kernel is left: it is never
+    /// joined and shares nothing; what it was lighting stays dark, and no other
+    /// thread is started while it lives.
+    fn work_overdue(&mut self) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let Some(work) = &mut u.worker else { return };
+        work.give_up = None;
+        let lighting = work.lighting.as_mut().map(|lit| {
+            lit.is_over = true;
+            (lit.monitor.connector_name.clone(), lit.monitor.found.connector)
+        });
+        if let Some((name, connector)) = &lighting {
+            tracing::warn!("the screen on {name} stays dark");
+            u.dark.push(*connector);
+        }
+        if !work.thread.is_finished() {
+            tracing::warn!("the screens' thread has not ended in {} s: given up", WORK_TIMEOUT.as_secs());
+            return;
+        }
+        tracing::warn!("the screens' thread ended with no word");
+        let is_old = work.is_old;
+        u.worker = None;
+        self.sync_screens(false);
+        if is_old {
+            self.sync_screens(true);
+        }
+    }
+
+    /// The card would not take a new screen, beside those that run: tried again
+    /// with their planes given up, then in each smaller mode of its own.
+    fn refused(&mut self, monitor: &Monitor, why: String) {
+        let Backend::Udev(u) = &mut self.backend else { return };
+        let connector = monitor.found.connector;
+        let step = u.retry.as_ref().filter(|r| r.connector == connector).map_or(1, |r| r.step + 1);
+        tracing::debug!("the screen on {} is refused at step {step}: {why}", monitor.connector_name);
+        u.retry = Some(Retry { connector, step, why, is_waiting: step == 1 });
+        if step == 1 {
+            // Their next frames are on their first planes alone (`render_udev`).
+            self.backend.redraw_all();
+            self.schedule_redraw();
+            let timer = Timer::from_duration(PLANES_ASKED);
+            if let Err(e) = self.handle.insert_source(timer, |_, _, state| state.planes_given()) {
+                tracing::warn!("a new screen cannot be tried again: {e}");
+            }
+        }
+    }
+
+    /// Whether every screen has shown what it was handed since its planes were to be given up.
+    fn planes_given(&mut self) -> TimeoutAction {
+        let Backend::Udev(u) = &mut self.backend else { return TimeoutAction::Drop };
+        if u.heads.iter().any(|h| h.flip.pending) {
+            return TimeoutAction::ToDuration(PLANES_ASKED);
+        }
+        if let Some(retry) = &mut u.retry {
+            retry.is_waiting = false;
+        }
+        self.sync_screens(false);
+        TimeoutAction::Drop
     }
 
     /// A screen for a monitor that has none: made here, which commits nothing, and
@@ -1370,15 +1508,19 @@ impl Comp {
         match made {
             Ok((light, black)) => {
                 let planted_busy = std::env::var("ROUGE_COMPOSITOR_SCREENS_TEST_BUSY").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let is_refused = u.planted_refusals > 0;
+                u.planted_refusals = u.planted_refusals.saturating_sub(1);
                 let lit = Lighting { monitor, screen, output, id, is_same: same.is_some(), black, is_over: false, planted_busy, has_said_busy: false };
                 let connector = lit.monitor.found.connector;
-                if !u.work(Some(Box::new(lit)), move |card| crate::light::light(&card, &light)) {
+                let work = move |card| if is_refused { Err("refused by the check".to_string()) } else { crate::light::light(&card, &light) };
+                if !u.work(&self.handle, Some(Box::new(lit)), work) {
                     u.dark.push(connector);
                 }
             }
+            // (The library's test commits are refused here, beside the running screens.)
             Err(e) => {
-                tracing::warn!("the screen on {} stays dark: {e}", monitor.connector_name);
-                u.dark.push(monitor.found.connector);
+                self.refused(&monitor, e);
+                self.sync_screens(false);
             }
         }
     }
@@ -1416,6 +1558,8 @@ impl Comp {
         if let Some(head) = u.head(id) {
             u.say_plain_layout(head);
         }
+        // It is in: the other screens may have their planes again.
+        u.retry = None;
         self.scanout.screen_changed();
         tracing::info!("a screen is added: {}, mode {}", monitor.connector_name, mode_name(&monitor.found.mode));
         if is_same {
@@ -1508,7 +1652,9 @@ impl Comp {
         let flags = self.scanout_flags(screen);
         let is_first = matches!(&self.backend, Backend::Udev(u) if u.own && u.head(screen).is_some_and(|h| h.is_unshown));
         // A screen's first frame is all on its primary plane (`is_unshown`).
-        let flags = if is_first { FrameFlags::empty() } else { flags };
+        // And no screen has another plane while a new one is being fitted in.
+        let is_spared = is_first || matches!(&self.backend, Backend::Udev(u) if u.retry.is_some());
+        let flags = if is_spared { FrameFlags::empty() } else { flags };
         #[cfg(feature = "scanout-check")]
         self.scanout_check_pass();
         let input = scene_input!(self, screen, pointer);
@@ -1656,7 +1802,7 @@ impl Comp {
             let Backend::Udev(u) = &mut self.backend else { return };
             // Some while a screen is lit: whether a refusal is the first of it.
             let lighting = match (&queued, &mut u.worker) {
-                (Some(Err(_)), Some(Work { lighting: Some(lit), .. })) => Some(!std::mem::replace(&mut lit.has_said_busy, true)),
+                (Some(Err(_)), Some(Work { lighting: Some(lit), .. })) if !lit.is_over => Some(!std::mem::replace(&mut lit.has_said_busy, true)),
                 _ => None,
             };
             let Some(head) = u.head_mut(screen) else { return };
@@ -2286,6 +2432,13 @@ mod tests {
         f.queued(at(t, 26));
         f.completed(at(t, 33));
         assert!(f.line().is_none(), "once");
+    }
+
+    #[test]
+    fn a_screen_is_tried_in_each_smaller_size_once_the_largest_first() {
+        let modes = [((800, 600), 60), ((1920, 1080), 60), ((1024, 768), 60), ((2560, 1440), 60), ((1024, 768), 75)];
+        let smaller = super::smaller_modes(&modes, (1920, 1080), |m| *m);
+        assert_eq!(smaller, [((1024, 768), 75), ((800, 600), 60)]);
     }
 
     #[test]

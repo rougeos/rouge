@@ -342,6 +342,48 @@ def busy_while_lighting(target, renderer):
         shows_new_scale(comp, name, 0, "a new scale after")
 
 
+def short_of_bandwidth(target, renderer):
+    """A card that refuses a new screen beside those that run (a virtual card never does, so the
+    refusals are planted): asked again with their planes given up, then in smaller modes, and at
+    last left dark, with one line, while the first screen runs on."""
+    for refusals, what in ((1, "with the planes given up"), (3, "in a smaller mode"), (1000, "dark")):
+        name = f"{renderer}, refused {refusals} times"
+        card = Card(2)
+        card.plug(1, False)
+        with Compositor(target, renderer, card, True, ROUGE_COMPOSITOR_SCREENS_TEST_REFUSE=str(refusals)) as comp:
+            comp.started()
+            card.plug(1, True)
+            if refusals < 1000:
+                came = hc.wait_for(lambda: len(comp.names()) == 2 and card.lit() == 2, 10)
+                sizes = [o["size"] for o in comp.outputs()]
+                is_smaller = came and sizes[1][0] * sizes[1][1] < sizes[0][0] * sizes[0][1]
+                check(came and is_smaller == (refusals > 1), f"{name}: the second comes {what} ({sizes})")
+            else:
+                said = hc.wait_for(lambda: "stays dark: refused by the check" in comp.log(), 30)
+                time.sleep(0.5)
+                lines = comp.log().count("stays dark")
+                check(said and lines == 1 and len(comp.names()) == 1 and card.lit() == 1, f"{name}: it stays dark, said in one line ({lines})")
+            shows_new_scale(comp, name, 0, "a new scale on the first")
+
+
+def never_ends(target, renderer):
+    """A thread that never ends, or dies with no word: given up after ten seconds, and the screen
+    that is there runs on."""
+    for env, said, after in ((dict(ROUGE_COMPOSITOR_SCREENS_TEST_DELAY_MS="600000"), "has not ended in 10 s", 1),
+                             (dict(ROUGE_COMPOSITOR_SCREENS_TEST_PANIC="1"), "ended with no word", 2)):
+        name = f"{renderer}, a thread that {'hangs' if after == 1 else 'dies'}"
+        card = Card(2)
+        card.plug(1, False)
+        with Compositor(target, renderer, card, True, **env) as comp:
+            comp.started()
+            # The first thread is the one asked for at the first frame.
+            check(hc.wait_for(lambda: said in comp.log(), 15), f"{name}: it is given up ({said!r} in the log)")
+            card.plug(1, True)
+            time.sleep(1)
+            check(len(comp.names()) == after and card.lit() == after, f"{name}: a monitor put in then is {'a screen' if after == 2 else 'left'} ({comp.names()})")
+            shows_new_scale(comp, name, 0, "a new scale on the first")
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
@@ -355,6 +397,8 @@ def main():
         comes_and_goes(target, renderer)
         asks_off_the_loop(target, renderer)
         busy_while_lighting(target, renderer)
+        short_of_bandwidth(target, renderer)
+        never_ends(target, renderer)
     ok = counts["FAIL"] == 0 and counts["PASS"] > 0
     print(f"{'PASS' if ok else 'FAIL'} screens: {counts['PASS']} PASS, {counts['FAIL']} FAIL")
     return 0 if ok else 1
