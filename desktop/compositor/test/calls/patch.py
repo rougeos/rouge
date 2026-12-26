@@ -45,6 +45,12 @@ change(backend, "card_times::frame_end(renderer, t, wrote.is_some());\n         
        "card_times::frame_end(renderer, t, wrote.is_some());\n                }\n"
        "                let _ = renderer.with_context(smithay::probe::boundary);\n")
 
+# The other way of drawing that is counted: a renderer made without the capability.
+change(os.path.join(copy, "src", "backend", "renderer", "gles", "mod.rs"),
+       "Self::with_capabilities(context, supported_capabilities)\n",
+       "Self::with_capabilities(context, supported_capabilities.into_iter()\n"
+       "            .filter(|c| !(matches!(c, Capability::Fencing) && std::env::var_os(\"ROUGE_PROBE_NO_FENCING\").is_some())))\n")
+
 with open(os.path.join(copy, "Cargo.toml")) as f:
     text = f.read()
 with open(os.path.join(copy, "Cargo.toml"), "w") as f:

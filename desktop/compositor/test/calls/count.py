@@ -124,6 +124,53 @@ def run(a, work, tag, kind, windows, blurs, changing, extra=None):
     return r
 
 
+def picture(a, work, tag, color, extra):
+    """A scene that has moved and stands still: shared and card pictures, three blurs."""
+    rt = os.path.join(work, tag)
+    os.mkdir(rt, 0o700)
+    hc.SIZE = SIZE
+    path = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    probe = os.path.join(a.target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_DMABUF_NODE": a.node,
+           "ROUGE_PROBE_OUT": os.path.join(rt, "counted"), **extra}
+    comp, ctl, cenv, log = hc.start("gles", a.target, rt, "wayland-picture", env,
+                                    ("--no-shell-folders", "--scale", "2", "--shell", f"{probe} --connect {path}"), plain=False)
+    apps = []
+    try:
+        shell = hc.ShellProbe(listener)
+        layer(shell, "bar", "top", POINTS[0], 28, "cc222222", "anchor=tlr exclusive=28", True)
+        layer(shell, "dock", "top", POINTS[0] // 2, 64, "cc333333", "anchor=b margin=8", True)
+        layer(shell, "panel", "overlay", 240, 560, "cc444444", "anchor=r margin=8", True)
+        w, h = WINDOW
+        first = hc.Held(a.target, cenv, a.node)
+        apps.append(first)
+        said(first(f"open {w} {h} {color}"), "a window of the card's pictures")
+        for own in ("2e5a88", "cc88502e"):
+            app = hc.Probe(a.target, cenv)
+            apps.append(app)
+            said(app(f"toplevel {w} {h} {own}"), "a window")
+            app("shape radius 18")
+            app("shape commit")
+        said(app(f"material win rects 0 0 {w} {h} 18"), "a window's material")
+        said(app("material win commit"), "a window's material")
+        time.sleep(1.0)
+        # Drawn again a few times, the same picture each time, one window after the other.
+        for app in apps[1:]:
+            said(app("damages 1 8192 32 5", 30), "drawn again")
+        said(first("spin 1000 700 2e5a88 1", 30), "drawn again")
+        time.sleep(2.0)
+        return hc.ask(ctl, {"cmd": "picture"}, timeout=30)["png"]
+    finally:
+        for app in apps:
+            app.p.kill()
+            app.close()
+        hc.stop(comp, log)
+        listener.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", required=True)
@@ -138,8 +185,18 @@ def main():
     # The control (one fence more must show), and the painter's own fences left to chance.
     scenes += [("planted-shm-w3-b1-all", "shm", 3, 1, "all", {"ROUGE_PROBE_PLANT": "1"}),
                ("natural-shm-w3-b1-all", "shm", 3, 1, "all", {"ROUGE_PROBE_NATURAL": "1"})]
+    # Every scene a second time, drawn by a renderer without fencing.
+    scenes += [("nofence-" + tag, kind, w, b, c, {**(extra or {}), "ROUGE_PROBE_NO_FENCING": "1"}) for tag, kind, w, b, c, extra in scenes]
     results, failed = [], []
     with tempfile.TemporaryDirectory(prefix="rouge-count-") as work:
+        with_fences = picture(a, work, "picture-1", "2e5a88", {})
+        again = picture(a, work, "picture-2", "2e5a88", {})
+        without = picture(a, work, "picture-3", "2e5a88", {"ROUGE_PROBE_NO_FENCING": "1"})
+        other = picture(a, work, "picture-4", "2f5a88", {})
+        print(f"PICTURES same twice: {with_fences == again}; without fencing the same to the byte: {with_fences == without}; "
+              f"another color seen as another picture: {with_fences != other}; {len(with_fences)} bytes of png", flush=True)
+        if not (with_fences == again == without != other):
+            failed.append("pictures")
         for scene in scenes:
             try:
                 results.append(run(a, work, *scene))
