@@ -6277,7 +6277,8 @@ def painter(renderer, target, work):
 def painter_front(renderer, target, work):
     """T867: more pieces than are painted (WANTED_MAX, 48): the pointer and
     the windows in front keep theirs, those furthest behind go without. 42
-    windows with our bar, each with a title of its own (55 pieces)."""
+    windows with our bar, each with a title of its own (51 pieces: the titles, five buttons, two
+    shadows, the light line and the pointer)."""
     rt = os.path.join(work, renderer + "-painter-front")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -25678,9 +25679,9 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the check prints each step's time to refresh these.
 STEP_SECONDS = {
     # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
-    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (63, 63), "scale_follow": (31, 31),
+    "modes": (138, 138), "painter": (49, 53), "stuck": (63, 63), "scale_follow": (31, 31),
     "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
-    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
+    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
@@ -25720,6 +25721,9 @@ STEP_SECONDS = {
     "surface_parents": (1, 1),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
+    # T828: on a hosted arm64 runner (gh-51935203079, gh-51933376212). 42 windows open in painter_front:
+    # with OpenGL ES in software, the blurs of their bars are 5 s of it.
+    "bar_grounds": (23, 25), "painter_front": (12, 18), "server_frames": (15, 17),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
     "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
