@@ -41,6 +41,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # The run folder is read-only but for what the unit names.
 ReadOnlyPaths=/run
+# Nothing in /run/rouge is used here.
+TemporaryFileSystem=/run/rouge:ro
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

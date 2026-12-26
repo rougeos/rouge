@@ -5086,7 +5086,8 @@ def t_play():
     crit22 = ("os/tests/unit-locks-guest.py, as root in the signed-in user's second session, over our running services "
               "(rouge-*), the system's and the person's: what `systemctl show` says the unit asks for (mounts, namespaces, "
               "no-new-privileges, capabilities, that there is a system call filter) is what the main process has. A "
-              "difference fails, and so does a look at fewer than nine in ten of those that have a process")
+              "difference fails, but for the units of os/tools/run-not-yet, and so does a line of that list that is no "
+              "longer needed, and a look at fewer than nine in ten of those that have a process. Names units and locks only")
     checks22, ev22 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
@@ -6721,15 +6722,16 @@ def t_play():
         t22 = time.time()
         here = os.path.dirname(os.path.abspath(__file__))
         push_file(v, os.path.join(here, "unit-locks-guest.py"), "/run/g7/unit-locks-guest.py")
-        _, o = v.run(f"python3 -I /run/g7/unit-locks-guest.py --user {u} "
+        push_file(v, os.path.join(here, "..", "tools", "run-not-yet"), "/run/g7/run-not-yet")
+        _, o = v.run(f"python3 -I /run/g7/unit-locks-guest.py --not-yet /run/g7/run-not-yet --user {u} "
                      "> /run/g7/locks 2>&1; tail -1 /run/g7/locks", timeout=120)
         try:
             r = json.loads(o.strip().splitlines()[-1])
             checks22 = {str(k): x is True for k, x in r["checks"].items()}
             ev22.append(json.dumps(r["seen"], indent=1)[:20000])
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-            _, o = v.run("tail -c 3000 /run/g7/locks")
-            ev22.append(f"no result from the guest:\n{o}")
+            # Only the last line: this log is public.
+            ev22.append("no result from the guest (its output is in /run/g7/locks)")
         ev22.append(f"--- G22 took {round(time.time() - t22)} s")
         # The sign-out with the session running, as a person does it (T1136).
         rc2 = person_times.until_screen_changes(v, qsock, f"rouge-accounts signout {u} > /run/g7/so 2>&1",

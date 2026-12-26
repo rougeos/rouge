@@ -126,6 +126,56 @@ class Locks(unittest.TestCase):
         self.assertEqual(compare(unit), (0, {}))
 
 
+class Barred(unittest.TestCase):
+    def folder(self, mode, uid=0, gid=0):
+        return os.stat_result((0o040000 | mode, 0, 0, 2, uid, gid, 0, 0, 0, 0))
+
+    def barred(self, mode, caps="0", uid=1000, entries=("x",), first=True, uid_map="0 0 4294967295", **folder):
+        status = {"Uid": f"{uid} {uid} {uid} {uid}", "Gid": f"{uid} {uid} {uid} {uid}", "CapEff": caps, "CapPrm": caps}
+        return locks.barred(status, self.folder(mode, **folder), list(entries), False, first, uid_map)
+
+    def test_no_way_in(self):
+        self.assertTrue(self.barred(0o700))
+        self.assertFalse(self.barred(0o755))
+        self.assertFalse(self.barred(0o1777, entries=()))
+
+    def test_an_empty_folder_that_it_cannot_write(self):
+        self.assertTrue(self.barred(0o755, entries=()))
+
+    def test_the_owner_and_capabilities(self):
+        self.assertFalse(self.barred(0o700, uid=0))
+        self.assertFalse(self.barred(0o500, uid=0, entries=()))
+        self.assertFalse(self.barred(0o700, caps="2"))
+        self.assertTrue(self.barred(0o700, caps="2", first=False, uid_map="1000 1000 1"))
+        self.assertFalse(self.barred(0o700, caps="2", first=False, uid_map="0 0 1"))
+
+    def test_a_writable_mount_that_it_cannot_enter_is_no_difference(self):
+        unit = {"ReadOnlyPaths": "/run"}
+        lines = ("1 0 0:1 / / rw btrfs", "4 1 0:4 / /run ro tmpfs", "8 4 0:4 /s /run/s rw tmpfs")
+        for barred, expected in ((True, {}), (False, {"ReadOnlyPaths:/run": "/run/s is writable"})):
+            p = process(lines, absent=ABSENT)
+            p.barred = lambda path, barred=barred: barred
+            self.assertEqual(locks.compare(unit, p, process(absent=ABSENT), True)[1], expected)
+
+    def test_its_own_memory_pressure_by_the_exact_path(self):
+        unit = {"ProtectControlGroups": "yes", "BindReadOnlyPaths": "/sys", "ControlGroup": "/a.service"}
+        lines = ("1 0 0:1 / / rw btrfs", "2 1 0:2 / /sys ro sysfs", "5 2 0:5 / /sys/fs/cgroup ro cgroup2",
+                 "6 5 0:5 /a /sys/fs/cgroup/a.service/memory.pressure rw cgroup2")
+        self.assertEqual(compare(unit, lines)[1], {})
+        other = lines + ("7 5 0:5 /b /sys/fs/cgroup/b.service/memory.pressure rw cgroup2",)
+        self.assertIn("b.service", compare(unit, other)[1]["BindReadOnlyPaths:/sys"])
+
+
+class NotYet(unittest.TestCase):
+    def test_the_list(self):
+        key, other = ("user", "rouge-x.service", "ProtectSystem:/run"), ("user", "rouge-x.service", "PrivateTmp")
+        looked = {("user", "rouge-x.service")}
+        self.assertEqual(locks.judge({key: "a", other: "b"}, looked, {"rouge-x.service"}), ({other: "b"}, []))
+        self.assertEqual(locks.judge({}, looked, {"rouge-x.service"}), ({}, [("user", "rouge-x.service")]))
+        self.assertEqual(locks.judge({key: "a"}, looked, set()), ({key: "a"}, []))
+        self.assertTrue(locks.read_names(os.path.join(HERE, "..", "tools", "run-not-yet")))
+
+
 class Verdict(unittest.TestCase):
     def test_which_services(self):
         names = ["rouge-a.service", "other.service", "rouge-b@1.service"]

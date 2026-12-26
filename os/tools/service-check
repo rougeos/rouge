@@ -519,15 +519,20 @@ def refuses_uring(lines):
     return refused == URING
 
 
-# Not held to check_run_folder yet: units whose owner is another coordinator.
-RUN_NOT_YET = {"rouge-portal.service", "rouge-portal-gtk-style.service"}
+def run_not_yet():
+    """The units not held to check_run_folder yet (os/tools/run-not-yet)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-not-yet")
+    if not os.path.exists(path):
+        return set()  # the self-test's copy of this file has no list
+    with open(path) as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
 
 
 def check_run_folder(p, lines, bad):
     """A unit with ProtectSystem=strict names what it writes: the run folder
     is read-only but for that (ReadOnlyPaths=/run), or is an empty read-only
     one of the unit's own (TemporaryFileSystem=/run:ro)."""
-    if not p.endswith(".service") or os.path.basename(p) in RUN_NOT_YET:
+    if not p.endswith(".service") or os.path.basename(p) in run_not_yet():
         return
     system, lists = "", {"ReadOnlyPaths": set(), "ReadWritePaths": set()}
     own_run = False  # the last TemporaryFileSystem= word for /run has ro
