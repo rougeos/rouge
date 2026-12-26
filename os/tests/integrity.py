@@ -3724,23 +3724,28 @@ print(json.dumps({"ok": ok, "error": error, "windows": ws} if checked else ws))
 
 # G8 (task T519, os/docs/apps.md): what apps/files.bst and apps/system-apps.bst
 # install, read as root before the session starts. The three session files
-# are compared, byte for byte, with what the image's own copy of the
+# and the icon are compared, byte for byte, with what the image's own copy of the
 # framework's command (kit-react.mjs service-files, the launcher's bundle of
-# the same commit) writes for the installed app now; then their modes and
+# the same commit) writes for the installed app now, from its declaration
+# and its installed icon (the app's folder has no drawing in it); then their modes and
 # owners, the drop-in and the link that start Files at sign-in, the list of
 # system apps, and the desktop entry's validation. key=value lines.
 G8_FILES_STATIC = r"""a=/usr/lib/rouge/apps/files; u=/usr/lib/systemd/user; id=com.rougeos.Files; unit=app-$id.service
-out=/run/g7/service-files; rm -rf "$out"; mkdir -p "$out"
-( cd "$a" && env -i PATH=/usr/bin:/bin /usr/bin/node /usr/lib/rouge/kit/kit-react.mjs service-files \
+icon=/usr/share/icons/hicolor/scalable/apps/$id.svg
+out=/run/g7/service-files; src=/run/g7/files-app; rm -rf "$out" "$src"; mkdir -p "$out" "$src"
+cp "$a/package.json" "$src/"; cp "$icon" "$src/icon.svg"
+( cd "$src" && env -i PATH=/usr/bin:/bin /usr/bin/node /usr/lib/rouge/kit/kit-react.mjs service-files \
     --installed "$a" --out "$out" ) > /run/g7/service-files.log 2>&1; echo "generated=$?"
 echo "generated_files=$(cd "$out" && find . -type f | sort | tr '\n' ' ')"
 same() { cmp -s "$out/$1" "$2" && echo yes || echo no; }
 echo "same_desktop=$(same applications/$id.desktop /usr/share/applications/$id.desktop)"
 echo "same_bus=$(same dbus-1/services/$id.service /usr/share/dbus-1/services/$id.service)"
 echo "same_unit=$(same systemd/user/$unit $u/$unit)"
+echo "same_icon=$(same icons/hicolor/scalable/apps/$id.svg "$icon")"
 echo "mode_desktop=$(stat -c '%a %U:%G' /usr/share/applications/$id.desktop 2>&1)"
 echo "mode_bus=$(stat -c '%a %U:%G' /usr/share/dbus-1/services/$id.service 2>&1)"
 echo "mode_unit=$(stat -c '%a %U:%G' $u/$unit 2>&1)"
+echo "mode_icon=$(stat -c '%a %U:%G' "$icon" 2>&1)"
 echo "dropins=$(ls $u/$unit.d 2>/dev/null | tr '\n' ' ')"
 echo "follows=$(grep -c -x -e After=graphical-session.target -e PartOf=graphical-session.target $u/$unit)"
 echo "wants=$(readlink $u/graphical-session.target.wants/$unit 2>&1)"
@@ -4537,9 +4542,11 @@ def t_play():
     # os/docs/apps.md): Files, the first app of ours in the image.
     title8 = "Files, an app of the image: its generated files, its start at sign-in with no window, and launches that reach it"
     crit8 = ("Before the session, as root: the image's own framework command (node /usr/lib/rouge/kit/kit-react.mjs "
-             "service-files --installed /usr/lib/rouge/apps/files, run in that folder) exits 0 and writes exactly the "
-             "three files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
-             "/usr/share/dbus-1/services/com.rougeos.Files.service and /usr/lib/systemd/user/app-com.rougeos.Files.service, "
+             "service-files --installed /usr/lib/rouge/apps/files, run in a folder with that app's package.json and its "
+             "installed icon) exits 0 and writes exactly four "
+             "files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
+             "/usr/share/dbus-1/services/com.rougeos.Files.service, /usr/lib/systemd/user/app-com.rougeos.Files.service "
+             "and /usr/share/icons/hicolor/scalable/apps/com.rougeos.Files.svg, "
              "each root's and 644; the unit itself says After= and PartOf= graphical-session.target (T574), with no "
              "drop-in of the image's for it; "
              "graphical-session.target.wants/app-com.rougeos.Files.service links to ../app-com.rougeos.Files.service; "
@@ -4924,9 +4931,10 @@ def t_play():
             fs.get("generated") == "0"
             and fs.get("generated_files", "").split() == sorted([f"./applications/{id8}.desktop",
                                                                  f"./dbus-1/services/{id8}.service",
+                                                                 f"./icons/hicolor/scalable/apps/{id8}.svg",
                                                                  f"./systemd/user/{unit8}"])
-            and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit"))
-            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit")))
+            and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit", "icon"))
+            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit", "icon")))
         checks8["the unit follows the session by its own lines, with no drop-in"] = (
             fs.get("follows") == "2" and fs.get("dropins", "?").strip() == "")
         checks8["started at sign-in by the session's target"] = fs.get("wants") == f"../{unit8}"
