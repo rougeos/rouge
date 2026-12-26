@@ -55,7 +55,7 @@ await accountsService.setAdministrator({ password: own, account, revision, isAdm
 | The renderer's key events | One letter each | Wiped as each is dropped |
 | The renderer's field | The text, and one more for each frame drawn | Wiped at each edit, each frame and the end (measured); no step to undo |
 | Layout, drawing, the screen reader | None: a dot for each letter, and the field's name | Avoided, but the dots tell the length |
-| `inspect`, and a debug picture | None. The tree has the field's name, not even whether it is empty. The picture has the dots | Avoided; the picture tells the length (piece 1) |
+| `inspect`, and a debug picture | None. The tree has the field's name, not even whether it is empty. The picture has the dots | Avoided. The picture tells the length, as the screen does |
 | **Our own part: the core's state, the event at each key, JavaScript** | **Today: the whole text again at every key** | **Avoided: the field tells "something" or "nothing"** (measured) |
 | The message | The text in base64, in one block locked in memory | Wiped once sent (measured), and when sending fails (not tried) |
 | The socket | The message, until the service reads it | Freed by the kernel, not wiped. Only root reads it |
@@ -143,7 +143,7 @@ prints and saves as nothing, and only `<RecoveryKeyText of={key}>` opens it.
 ## 8. The order, each piece landing alone
 
 1. The field, the handle, the wiping and the guard of the keys, with the memory search as a check. `inspect` says empty
-   or not, and its picture no longer how many letters. Both outside readers.
+   or not. Both outside readers.
 2. The list and the sending, with a stand-in service that only a build for checks can name. Its test reads the
    service's interface file, so that a new parameter with a password is not missed. Both outside readers.
 3. Settings' password page, then adding a person and the administrator's switch, as T1813's stages come.
