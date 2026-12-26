@@ -2534,9 +2534,10 @@ def t_install_cut():
     for tid, title, crit in (
             ("I4", "An installation cut at each place is whole or says it did not finish, and runs again",
              "Power cut after the answer and before the first write: the disk's hash unchanged. Cut after the new "
-             "table, during `bootc install`, after the check and before the rename: the root partition is named "
+             "table, during `bootc install`, after the check and before the last write: the root partition is named "
              "rouge-incomplete and the next run says an installation did not finish, then installs. Cut after the "
-             "rename: it is named root"),
+             "last write: it is named root. Of the disk of each cut, started: none of the unfinished ones reaches a "
+             "sign-in, the finished one does"),
             ("I5", "The smallest disk, a too small one, and swap",
              "24 GiB less 1 MiB, and 24 GiB with 2 GiB of swap, are refused with no byte changed; with --swap on a "
              "26 GiB disk the swap is the third and last partition, of our own type (the 24 GiB disk is I4's)"),
