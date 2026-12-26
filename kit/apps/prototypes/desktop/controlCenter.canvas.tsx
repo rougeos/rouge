@@ -6,7 +6,7 @@ import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { wifi } from "@rouge-kit/icons";
-import { Column, Row, type MenuEntry } from "@rouge-kit/components";
+import { Column, Preview, Row, type MenuEntry } from "@rouge-kit/components";
 import { QuickControls, type QuickDetailKind } from "./quickControls.tsx";
 import { QuickTile, type QuickTileState } from "./quickTile.tsx";
 
@@ -153,17 +153,20 @@ const States: FC = () => (
   </StateGrid>
 );
 
+// Shown open in a preview: neither modal nor the system's own menu, so the canvas keeps its controls.
 const Details: FC = () => (
-  <Panes>
-    {DETAILS.map(d => (
-      <Pane key={d.detail}>
-        <Black appearance="dark">
-          <QuickControls isDoNotDisturb={false} initialMenu={d.detail} testID={`cc-detail-${d.detail}`} onDoNotDisturb={noop} />
-        </Black>
-        <Caption>{d.caption}</Caption>
-      </Pane>
-    ))}
-  </Panes>
+  <Preview>
+    <Panes>
+      {DETAILS.map(d => (
+        <Pane key={d.detail}>
+          <Black appearance="dark">
+            <QuickControls isDoNotDisturb={false} initialMenu={d.detail} testID={`cc-detail-${d.detail}`} onDoNotDisturb={noop} />
+          </Black>
+          <Caption>{d.caption}</Caption>
+        </Pane>
+      ))}
+    </Panes>
+  </Preview>
 );
 
 const OPTIONS = { group: GROUP, padding: 24, background: "sunken" as const };
