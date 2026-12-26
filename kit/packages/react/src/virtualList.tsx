@@ -151,7 +151,8 @@ const VirtualRow = memo(VirtualRowBody) as typeof VirtualRowBody;
 function VirtualListBody<T>(props: VirtualListProps<T>) {
   const { items, rowHeight, renderRow, getKey, className, testID, hasScrollBar } = props;
   const [win, setWin] = useState<Win>(INITIAL);
-  const motion = useRef({ t: 0, first: 0, v: 0 });
+  // No event yet: the first one tells no speed, however soon after the app's start it comes.
+  const motion = useRef({ t: -Infinity, first: 0, v: 0 });
   const seen = useRef<Win | null>(null);
   const count = items.length;
 
