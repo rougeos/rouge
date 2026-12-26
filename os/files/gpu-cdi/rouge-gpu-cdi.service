@@ -1,0 +1,50 @@
+# Writes the description of the graphics cards for containers to /run/cdi
+# (spec 37; task T1562). Started over by 61-rouge-gpu-cdi.rules whenever a
+# node of a card comes or goes: a run that is under way is stopped and begins
+# again, so none is lost.
+[Unit]
+Description=Describe the graphics cards for containers
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/gpu-cdi
+TimeoutStartSec=30
+RuntimeDirectory=cdi
+RuntimeDirectoryPreserve=yes
+# Every person's Podman reads what it writes.
+UMask=0022
+# It looks at the nodes of /dev and at /proc and /sys, opens no device, and
+# writes in /run/cdi alone.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16

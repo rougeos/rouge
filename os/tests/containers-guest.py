@@ -422,7 +422,7 @@ def ct10(u1):
 def ct11(u1):
     """The graphics card (spec 37, task T1562), here the machine's virtio
     card: a container that asks opens its render node, one that does not has
-    none. The description is the one the image's own udev rule wrote at this
+    none. The description is the one the image's own udev rule and unit wrote at this
     start. It opens the node and does not draw: the image made here holds no
     graphics libraries."""
     run = "podman run --rm --network=none --pull=never"
@@ -432,6 +432,9 @@ def ct11(u1):
     node = nodes[0] if nodes else "/dev/dri/renderD128"
     ev["host"] = sh("ls -ln /dev/dri /run/cdi; cat /run/cdi/*.json")[1][-1500:]
     st = os.stat("/run/cdi/rouge-system.json") if os.path.exists("/run/cdi/rouge-system.json") else None
+    ev["unit"] = sh("journalctl -b -u rouge-gpu-cdi -o cat --no-pager")[1][-600:]
+    checks["its unit ran at this start and failed at no time"] = (
+        "Finished" in ev["unit"] and "Failed" not in ev["unit"])
     checks["the description is there after a start, root's, 0644"] = bool(st) and st.st_uid == 0 and st.st_mode & 0o7777 == 0o644
     probe = f"ls /dev/dri; exec 3<>{node} && echo opened"
     for who, uid in (("root", 0), ("another user", 2000)):

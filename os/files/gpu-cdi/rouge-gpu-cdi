@@ -20,18 +20,16 @@
 # A file of that list that is not there is left out, since Podman refuses to
 # start a container at all over one missing path.
 #
-# Run by udev (61-rouge-gpu-cdi.rules) each time a node of a card comes or
-# goes; safe to run any number of times, at once too. It never waits: a run
-# that finds another one at work leaves a mark and ends, and the one at work
-# scans again. A file is replaced whole, by rename, under a temporary name
-# that CDI does not read.
+# Run by rouge-gpu-cdi.service, one run at a time, which
+# 61-rouge-gpu-cdi.rules starts over each time a node of a card comes or
+# goes. A file is replaced whole, by rename, under a temporary name that CDI
+# does not read.
 #
 #   rouge-gpu-cdi [--root DIR]
-#     --root DIR  read DIR/dev, DIR/sys, DIR/proc and DIR/usr, write
-#                 DIR/run/cdi, and report on stderr (os/tests/gpu-cdi.py)
+#     --root DIR  read DIR/dev, DIR/sys, DIR/proc and DIR/usr and write
+#                 DIR/run/cdi (os/tests/gpu-cdi.py)
 set -u
 export LC_ALL=C
-umask 022
 root=
 if [ "${1:-}" = --root ]; then
   root=${2:?--root needs a folder}
@@ -41,17 +39,11 @@ sys=$root/sys
 nv=$root/proc/driver/nvidia
 list=$root/usr/share/rouge/gpu/nvidia.mounts
 out=$root/run/cdi
-again=$out/.rouge-gpu.again
 tmp=$out/.rouge-gpu.tmp
-name=rouge-gpu-cdi
+failed=0
 
-say() {
-  if [ -z "$root" ] && command -v systemd-cat >/dev/null; then
-    echo "$*" | systemd-cat -t "$name" -p warning
-  else
-    echo "$name: $*" >&2
-  fi
-}
+say() { echo "rouge-gpu-cdi: $*" >&2; }
+fail() { say "$*"; failed=1; }
 
 # add LIST ITEM: the comma-separated LIST with ITEM at its end.
 add() { printf '%s%s%s' "$1" "${1:+,}" "$2"; }
@@ -61,32 +53,34 @@ is_node() { [ -c "$1" ] && [ ! -L "$1" ]; }
 digits() { case $1 in ''|*[!0-9]*) return 1 ;; esac; }
 
 # spec KIND FILE DEVICES EDITS: write FILE, or remove it when KIND has no
-# device left.
+# device left. Succeeds when it wrote something new.
 spec() {
+  f=$out/$2
   if [ -z "$3" ]; then
-    rm -f "$out/$2"
-    return
+    [ ! -e "$f" ] || rm -f "$f" || fail "could not remove $f"
+    return 1
   fi
-  if printf '{"cdiVersion":"0.6.0","kind":"%s","devices":[%s],"containerEdits":{%s}}\n' "$1" "$3" "$4" > "$tmp" &&
-     mv -f "$tmp" "$out/$2"; then
-    return
-  fi
+  new=$(printf '{"cdiVersion":"0.6.0","kind":"%s","devices":[%s],"containerEdits":{%s}}' "$1" "$3" "$4")
+  [ "$new" != "$(cat "$f" 2>/dev/null)" ] || return 1
+  printf '%s\n' "$new" > "$tmp" && mv -f "$tmp" "$f" && return 0
   # What is there may name a card that is gone: better none.
-  rm -f "$tmp" "$out/$2"
-  say "could not write $out/$2"
-  failed=1
+  rm -f "$tmp" "$f"
+  fail "could not write $f"
+  return 1
 }
 
-# The files of the list that are there, as CDI mounts, into $mounts.
+# The files of the list that are there, as CDI mounts, into $mounts; the
+# others into $missing.
 mounts_of_list() {
-  mounts=
-  missing=
-  while read -r host inside rest; do
+  while read -r host inside rest || [ -n "$host" ]; do
     case "$host" in ''|'#'*) continue ;; esac
     case "$host$inside$rest" in
       *[!A-Za-z0-9._/+-]*) say "$list: a line that is not two plain paths is left out"; continue ;;
     esac
-    case "$host:$inside" in /*:/*) ;; *) continue ;; esac
+    case "$rest:$host:$inside" in
+      :/*:/*) ;;
+      *) say "$list: a line that is not two plain paths is left out"; continue ;;
+    esac
     if [ -e "$root$host" ]; then
       # Not through add: a process a file is too slow for a hundred files.
       mounts="$mounts${mounts:+,}{\"hostPath\":\"$host\",\"containerPath\":\"$inside\",\"options\":[\"ro\",\"nosuid\",\"nodev\",\"bind\"]}"
@@ -94,98 +88,89 @@ mounts_of_list() {
       missing="$missing $host"
     fi
   done < "$list"
-  # Said once: again only when what is missing changes.
-  if [ "$missing" != "$(cat "$out/.rouge-gpu.missing" 2>/dev/null)" ]; then
-    [ -z "$missing" ] || say "listed in $list, not there, left out of the description:$missing"
-    printf '%s' "$missing" > "$out/.rouge-gpu.missing"
-  fi
 }
 
-scan() {
-  # The render nodes, as "BUS NODE VENDOR" in the order of the bus.
-  renders=$(for n in "$dev"/dri/renderD*; do
-      r=${n##*/}
-      digits "${r#renderD}" && is_node "$n" || continue
-      d=$sys/class/drm/$r/device
-      bus=$(readlink -f "$d")
-      vendor=$(cat "$d/vendor" 2>/dev/null)
-      echo "${bus##*/} $r ${vendor:-none}"
-    done | sort)
+mkdir -p "$out" || exit 1
+# Left by a run that was stopped before its rename.
+rm -f "$tmp"
 
-  all= amd= amd_all= amd_i=0 intel= intel_all= intel_i=0
-  while read -r bus r vendor; do
-    [ -n "$r" ] || continue
-    one=$(node "/dev/dri/$r")
-    all=$(add "$all" "$one")
-    case $vendor in
-      0x1002) amd=$(add "$amd" "$(device "$amd_i" "$one")"); amd_all=$(add "$amd_all" "$one"); amd_i=$((amd_i + 1)) ;;
-      0x8086) intel=$(add "$intel" "$(device "$intel_i" "$one")"); intel_all=$(add "$intel_all" "$one"); intel_i=$((intel_i + 1)) ;;
-    esac
-  done <<LIST
+# The render nodes, as "BUS NODE VENDOR" in the order of the bus. Each field
+# is one word, also for a card that is going away.
+renders=$(for n in "$dev"/dri/renderD*; do
+    r=${n##*/}
+    digits "${r#renderD}" && is_node "$n" || continue
+    d=$sys/class/drm/$r/device
+    bus=$(readlink -f "$d" 2>/dev/null)
+    bus=${bus##*/}
+    case $bus in ''|*[!A-Za-z0-9.:_-]*) bus=none ;; esac
+    vendor=
+    { read -r vendor < "$d/vendor"; } 2>/dev/null
+    case $vendor in 0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) vendor=none ;; esac
+    echo "$bus $r $vendor"
+  done | sort)
+
+all= amd= amd_all= amd_i=0 intel= intel_all= intel_i=0
+while read -r bus r vendor; do
+  digits "${r#renderD}" || continue
+  one=$(node "/dev/dri/$r")
+  all=$(add "$all" "$one")
+  case $vendor in
+    0x1002) amd=$(add "$amd" "$(device "$amd_i" "$one")"); amd_all=$(add "$amd_all" "$one"); amd_i=$((amd_i + 1)) ;;
+    0x8086) intel=$(add "$intel" "$(device "$intel_i" "$one")"); intel_all=$(add "$intel_all" "$one"); intel_i=$((intel_i + 1)) ;;
+  esac
+done <<LIST
 $renders
 LIST
 
-  amd_edits=
-  if is_node "$dev/kfd"; then
-    all=$(add "$all" "$(node /dev/kfd)")
-    amd_edits="\"deviceNodes\":[$(node /dev/kfd)]"
-  fi
+amd_edits=
+if is_node "$dev/kfd"; then
+  all=$(add "$all" "$(node /dev/kfd)")
+  amd_edits="\"deviceNodes\":[$(node /dev/kfd)]"
+fi
 
-  # Nvidia's own driver, and the image that carries its files.
-  nvidia= nvidia_all= control= mounts=
-  if [ -d "$nv/gpus" ] && [ -r "$list" ]; then
-    i=0
-    for g in "$nv"/gpus/*/; do
-      g=${g%/}
-      [ -r "$g/information" ] || continue
-      minor=$(sed -n 's/^Device Minor:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$g/information")
-      if digits "$minor" && is_node "$dev/nvidia$minor"; then
-        nodes=$(node "/dev/nvidia$minor")
-        while read -r bus r vendor; do
-          [ "$bus" != "${g##*/}" ] || nodes=$(add "$nodes" "$(node "/dev/dri/$r")")
-        done <<LIST
+# Nvidia's own driver, and the image that carries its files. The cards are
+# the driver's list of them: a node can outlast its card.
+nvidia= nvidia_all= control= mounts= missing=
+if [ -d "$nv/gpus" ] && [ -r "$list" ]; then
+  i=0
+  for g in "$nv"/gpus/*/; do
+    g=${g%/}
+    [ -r "$g/information" ] || continue
+    minor=$(sed -n 's/^Device Minor:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$g/information")
+    if digits "$minor" && is_node "$dev/nvidia$minor"; then
+      nodes=$(node "/dev/nvidia$minor")
+      while read -r bus r vendor; do
+        [ "$bus" != "${g##*/}" ] || nodes=$(add "$nodes" "$(node "/dev/dri/$r")")
+      done <<LIST
 $renders
 LIST
-        nvidia=$(add "$nvidia" "$(device "$i" "$nodes")")
-        nvidia_all=$(add "$nvidia_all" "$nodes")
-        all=$(add "$all" "$(node "/dev/nvidia$minor")")
-      fi
-      i=$((i + 1))
-    done
-  fi
-  if [ -n "$nvidia" ]; then
-    for c in nvidiactl nvidia-modeset nvidia-uvm nvidia-uvm-tools; do
-      is_node "$dev/$c" || continue
-      control=$(add "$control" "$(node "/dev/$c")")
-      all=$(add "$all" "$(node "/dev/$c")")
-    done
-    mounts_of_list
-  fi
-
-  nvidia_edits="\"deviceNodes\":[$control],\"mounts\":[$mounts]"
-  [ -z "$nvidia" ] || nvidia=$(add "$nvidia" "$(device all "$nvidia_all")")
-  [ -z "$amd" ] || amd=$(add "$amd" "$(device all "$amd_all")")
-  [ -z "$intel" ] || intel=$(add "$intel" "$(device all "$intel_all")")
-  system=
-  [ -z "$all" ] || system=$(device all "$all")
-
-  spec nvidia.com/gpu rouge-nvidia.json "$nvidia" "$nvidia_edits"
-  spec amd.com/gpu rouge-amd.json "$amd" "$amd_edits"
-  spec intel.com/gpu rouge-intel.json "$intel" ""
-  spec system/gpu rouge-system.json "$system" "\"mounts\":[$mounts]"
-}
-
-failed=0
-mkdir -p "$out" && : > "$again" || { say "cannot write in $out"; exit 1; }
-exec 9>"$out/.rouge-gpu.lock"
-# The mark is looked at again after the lock is let go: an event that left
-# one between the last look and then is not lost.
-while [ -e "$again" ]; do
-  flock -n 9 || exit 0
-  while [ -e "$again" ]; do
-    rm -f "$again" "$tmp"
-    scan
+      nvidia=$(add "$nvidia" "$(device "$i" "$nodes")")
+      nvidia_all=$(add "$nvidia_all" "$nodes")
+      all=$(add "$all" "$(node "/dev/nvidia$minor")")
+    fi
+    i=$((i + 1))
   done
-  flock -u 9
-done
+fi
+if [ -n "$nvidia" ]; then
+  # Not nvidia-uvm-tools, which is for profilers.
+  for c in nvidiactl nvidia-modeset nvidia-uvm; do
+    is_node "$dev/$c" || continue
+    control=$(add "$control" "$(node "/dev/$c")")
+    all=$(add "$all" "$(node "/dev/$c")")
+  done
+  mounts_of_list
+fi
+
+[ -z "$nvidia" ] || nvidia=$(add "$nvidia" "$(device all "$nvidia_all")")
+[ -z "$amd" ] || amd=$(add "$amd" "$(device all "$amd_all")")
+[ -z "$intel" ] || intel=$(add "$intel" "$(device all "$intel_all")")
+system=
+[ -z "$all" ] || system=$(device all "$all")
+
+# A missing file is said when the description changes, not at every event.
+spec nvidia.com/gpu rouge-nvidia.json "$nvidia" "\"deviceNodes\":[$control],\"mounts\":[$mounts]" &&
+  [ -n "$missing" ] && say "listed in $list, not there, left out of the description:$missing"
+spec amd.com/gpu rouge-amd.json "$amd" "$amd_edits"
+spec intel.com/gpu rouge-intel.json "$intel" ""
+spec system/gpu rouge-system.json "$system" "\"mounts\":[$mounts]"
 exit "$failed"

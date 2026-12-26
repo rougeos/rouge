@@ -18,7 +18,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 
 PROGRAM = os.path.abspath(sys.argv[1])
 FAILED = []
@@ -76,9 +75,7 @@ class Tree:
         env = dict(os.environ)
         if path:
             env["PATH"] = path + ":" + env["PATH"]
-        t = time.monotonic()
         r = subprocess.run(["sh", PROGRAM, "--root", self.root], capture_output=True, text=True, env=env, timeout=60)
-        r.seconds = time.monotonic() - t
         return r
 
     def specs(self):
@@ -87,7 +84,7 @@ class Tree:
         out = {}
         d = self.path("/run/cdi")
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-            if not f.endswith((".json", ".yaml")):
+            if not f.endswith((".json", ".yaml")) or os.path.isdir(os.path.join(d, f)):
                 continue
             s = json.load(open(os.path.join(d, f)))
             e = s.get("containerEdits", {})
@@ -185,8 +182,8 @@ def nvidia():
     check("Nvidia: card 0 is the first on the bus, with its render node under the host's name",
           nv.get("devices") == {"0": ["/dev/nvidia1", r(129)], "1": ["/dev/nvidia0", r(128)],
                                 "all": ["/dev/nvidia1", r(129), "/dev/nvidia0", r(128)]}, nv.get("devices"))
-    ctl = ["/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools"]
-    check("Nvidia: the control nodes go with any card", nv.get("nodes") == ctl, nv.get("nodes"))
+    ctl = ["/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm"]
+    check("Nvidia: the control nodes go with any card, the profiler's not", nv.get("nodes") == ctl, nv.get("nodes"))
     opts = ["ro", "nosuid", "nodev", "bind"]
     want = [("/usr/lib/x/libone.so.1.2", "/usr/lib64/libone.so.1.2", opts), ("/usr/bin/smi", "/usr/lib64/smi", opts)]
     check("Nvidia: the listed files, read-only; a missing file and a bad line left out",
@@ -259,57 +256,137 @@ def killed():
     t.close()
 
 
-def busy():
+def only_descriptions():
+    """What the program leaves in run/cdi, where everyone reads: descriptions
+    alone, and a run that does not mind who has them open."""
     t = Tree()
-    t.card("renderD128", "0000:00:02.0", VIRTIO)
-    os.makedirs(t.path("/run/cdi"))
-    with open(t.path("/run/cdi/.rouge-gpu.lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        p = t.run()
-        check("another run at work: this one ends at once, and leaves its mark",
-              p.returncode == 0 and p.seconds < 1 and os.path.exists(t.path("/run/cdi/.rouge-gpu.again")),
-              (p.returncode, p.seconds, p.stderr))
+    t.card("renderD128", "0000:65:00.0", NVIDIA)
+    t.driver()
+    t.nvidia("0000:65:00.0", 0)
+    with open(t.path("/usr/share/rouge/gpu/nvidia.mounts"), "a") as f:
+        f.write("/usr/lib/x/gone.so /usr/lib64/gone.so\n")
+    t.run()
+    left = sorted(os.listdir(t.path("/run/cdi")))
+    check("only descriptions stay in run/cdi", left == ["rouge-nvidia.json", "rouge-system.json"], left)
+    held = []
+    for name in [""] + left:
+        fd = os.open(t.path("/run/cdi/" + name), os.O_RDONLY)
+        fcntl.flock(fd, fcntl.LOCK_SH)
+        held.append(fd)
+    for name in os.listdir(t.path("/run/cdi")):
+        if name not in left:
+            fd = os.open(t.path("/run/cdi/" + name), os.O_RDONLY)
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            held.append(fd)
+    t.card("renderD129", "0000:00:02.0", INTEL)
+    p = t.run()
+    check("a run goes through with everything there open", p.returncode == 0 and "intel.com/gpu" in t.names(),
+          (p.returncode, p.stderr, list(t.names())))
+    for fd in held:
+        os.close(fd)
     t.close()
 
 
-def meanwhile():
-    """An event that arrives while a run is at work: a card appears after the
-    scan, and its own run finds the lock taken."""
+def unchanged():
     t = Tree()
     t.card("renderD128", "0000:00:02.0", VIRTIO)
-    once = t.path("/once")
-    d = "/sys/devices/pci0000:00/0000:00:03.0"
-    script = f"""if ! [ -e {once} ]; then
-  : > {once}
-  mkdir -p {t.path(d)} {t.path('/sys/class/drm/renderD129')}
-  echo 0x1af4 > {t.path(d)}/vendor
-  ln -s {t.path(d)} {t.path('/sys/class/drm/renderD129/device')}
-  mknod {t.path('/dev/dri/renderD129')} c 226 129
-  sh {PROGRAM} --root {t.root}
-fi
-exec /usr/bin/mv "$@"
-"""
-    t.run(path=shim(t, "mv", script))
-    check("an event during a run is in the description when it ends",
-          t.names() == {"system/gpu": {"all": [r(128), r(129)]}}, t.names())
+    t.run()
+    before = os.stat(t.path("/run/cdi/rouge-system.json")).st_ino
+    t.run()
+    check("a description that says the same is not written again",
+          os.stat(t.path("/run/cdi/rouge-system.json")).st_ino == before)
     t.close()
 
 
-def at_once():
+def no_sysfs():
+    """A render node that sysfs no longer knows (a card going), and vendor
+    files that are not a vendor."""
     t = Tree()
-    t.card("renderD128", "0000:00:02.0", VIRTIO)
-    procs = []
-    for i in range(129, 139):
-        t.card(f"renderD{i}", f"0000:{i - 100:02x}:00.0", VIRTIO)
-        procs.append(subprocess.Popen(["sh", PROGRAM, "--root", t.root]))
-    codes = [p.wait(timeout=60) for p in procs]
-    check("ten events at once: every card in one whole description",
-          codes == [0] * 10 and sorted(t.names().get("system/gpu", {}).get("all", [])) == [r(i) for i in range(128, 139)],
-          (codes, t.names()))
+    t.node("/dev/dri/renderD128", 226, 128)
+    p = t.run()
+    check("a node with no place in sysfs is handed out under its own name",
+          p.returncode == 0 and t.names() == {"system/gpu": {"all": [r(128)]}}, (p.stderr, t.names()))
+    for i, vendor in enumerate(("", '0x10"2', "0x1002\nsecond line", "two words"), 129):
+        t.card(f"renderD{i}", f"0000:{i - 100:02x}:00.0", vendor)
+    p = t.run()
+    got = t.names()
+    check("an empty or odd vendor shifts nothing",
+          p.returncode == 0 and sorted(got.get("system/gpu", {}).get("all", [])) == [r(i) for i in range(128, 133)]
+          and got.get("amd.com/gpu", {}).get("all") == [r(131)], (p.stderr, got))
     t.close()
 
 
-for case in (none, virtio, amd, mixed, nvidia, nvidia_without, odd, killed, busy, meanwhile, at_once):
+def virtio_sysfs():
+    """A virtio card as sysfs has it: under its PCI place, the vendor in the
+    virtio device."""
+    t = Tree()
+    d = "/sys/devices/pci0000:00/0000:00:02.0/virtio0"
+    t.write(d + "/vendor", "0x1af4\n")
+    t.write("/sys/devices/pci0000:00/0000:00:02.0/vendor", "0x1af4\n")
+    os.makedirs(t.path("/sys/class/drm/renderD128"))
+    os.symlink(t.path(d), t.path("/sys/class/drm/renderD128/device"))
+    t.node("/dev/dri/renderD128", 226, 128)
+    p = t.run()
+    check("a virtio card's layout: system/gpu alone",
+          p.returncode == 0 and t.names() == {"system/gpu": {"all": [r(128)]}}, (p.stderr, t.names()))
+    t.close()
+
+
+def both():
+    t = Tree()
+    t.card("renderD128", "0000:00:02.0", AMD)
+    t.card("renderD129", "0000:65:00.0", NVIDIA)
+    t.node("/dev/kfd", 235, 0)
+    t.driver()
+    t.nvidia("0000:65:00.0", 0)
+    t.run()
+    s = t.specs()
+    n = t.names()
+    check("an AMD and an Nvidia card: each kind has its own card",
+          n.get("amd.com/gpu", {}).get("all") == [r(128)]
+          and n.get("nvidia.com/gpu", {}).get("all") == ["/dev/nvidia0", r(129)], n)
+    check("system/gpu has both, kfd, Nvidia's nodes and its files",
+          sorted(n.get("system/gpu", {}).get("all", [])) == sorted([r(128), r(129), "/dev/kfd", "/dev/nvidia0",
+                  "/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm"])
+          and s["system/gpu"]["mounts"] == s["nvidia.com/gpu"]["mounts"] and s["amd.com/gpu"]["mounts"] == [], n)
+
+    # Nvidia's card unbound from its driver: the node stays, the card is not
+    # the driver's any more.
+    shutil.rmtree(t.path("/proc/driver/nvidia/gpus/0000:65:00.0"))
+    t.run()
+    n = t.names()
+    check("a node left after an unbind describes no card",
+          "nvidia.com/gpu" not in n and "/dev/nvidia0" not in n.get("system/gpu", {}).get("all", [])
+          and t.specs()["system/gpu"]["mounts"] == [], n)
+    t.close()
+
+
+def last_line():
+    t = Tree()
+    t.card("renderD128", "0000:65:00.0", NVIDIA)
+    t.driver()
+    t.nvidia("0000:65:00.0", 0)
+    t.write("/usr/bin/smi", "x")
+    with open(t.path("/usr/share/rouge/gpu/nvidia.mounts"), "a") as f:
+        f.write("/usr/bin/smi /usr/bin/a /usr/bin/b\n/usr/bin/smi /usr/bin/smi")
+    p = t.run()
+    inside = [m[1] for m in t.specs()["nvidia.com/gpu"]["mounts"]]
+    check("the list's last line counts without a newline; three paths are no line",
+          inside == ["/usr/lib64/libone.so.1.2", "/usr/bin/smi"] and "left out" in p.stderr, (inside, p.stderr))
+    t.close()
+
+
+def no_removal():
+    t = Tree()
+    os.makedirs(t.path("/run/cdi/rouge-amd.json/in-the-way"))
+    p = t.run()
+    check("a description that cannot be removed is said, and the run fails",
+          p.returncode != 0 and "could not remove" in p.stderr, (p.returncode, p.stderr))
+    t.close()
+
+
+for case in (none, virtio, virtio_sysfs, amd, mixed, both, nvidia, nvidia_without, odd, no_sysfs, last_line,
+             killed, unchanged, only_descriptions, no_removal):
     try:
         case()
     except Exception as e:  # noqa: BLE001 - a case that cannot run has failed

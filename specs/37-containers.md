@@ -31,7 +31,7 @@ Root's API socket (`/run/podman/podman.sock`) is not turned on: the first list o
 
 ### The graphics card (C4, T1562)
 
-A container gets the card only when it asks: `podman run --device system/gpu=all …`. `/usr/libexec/rouge/gpu-cdi`, run by udev whenever a node of a card comes or goes, writes the descriptions (CDI) to `/run/cdi` from the cards there are.
+A container gets the card only when it asks: `podman run --device system/gpu=all …`. `rouge-gpu-cdi.service`, which udev starts over whenever a node of a card comes or goes, writes the descriptions (CDI) to `/run/cdi` from the cards there are.
 
 | Name | What it hands over |
 | --- | --- |
@@ -40,8 +40,8 @@ A container gets the card only when it asks: `podman run --device system/gpu=all
 | `amd.com/gpu=all`, `=0` … | AMD's cards and `/dev/kfd`. |
 | `intel.com/gpu=all`, `=0` … | Intel's cards. |
 
-- **Open drivers** (AMD, Intel, a virtual machine's card, `nouveau`): the render node, and `/dev/kfd` for AMD. The container brings Mesa or ROCm. No `card*` node, which can set the screen.
-- **Nvidia:** the nodes, the libraries for computing (CUDA), drawing (EGL, OpenGL ES, Vulkan) and video (NVDEC, NVENC), and `nvidia-smi`. Not OpenCL, OptiX, DLSS or the CUDA debugger. The container brings the loaders (`libvulkan1`, `libegl1`), and Vulkan also needs `libx11-6` and `libxext6` in it.
+- **Open drivers** (AMD, Intel, a virtual machine's card, `nouveau`): the render node, and `/dev/kfd` for AMD. The container brings Mesa or ROCm. No `card*` node, which can set the screen. `/dev/kfd` is one node for every AMD card, so `amd.com/gpu=0` also computes on the others. On a computer with Nvidia's card and another, `system/gpu=all` brings both, and the other card needs the container's own Mesa.
+- **Nvidia:** the nodes, the libraries for computing (CUDA), drawing (EGL, OpenGL ES, Vulkan) and video (NVDEC, NVENC), and `nvidia-smi`. `libcuda.so` is there without its number too, since programs load it by that name. Not `nvidia-uvm-tools` (profilers), OpenCL, OptiX, DLSS or the CUDA debugger. The container brings the loaders (`libvulkan1`, `libegl1`), and Vulkan also needs `libx11-6` and `libxext6` in it.
 - **No hook runs and no `ldconfig`:** each library is mounted under the name programs load, in Debian's folder and in Fedora's. So `ldconfig -p` in the container does not list them, and a container with a newer CUDA than the driver does not switch to its forward-compatibility libraries by itself. Alpine gets the devices, but Nvidia's libraries need glibc.
 - **Numbers** follow the PCI bus, as `nvidia-smi` numbers cards. CUDA's own default order is fastest first: set `CUDA_DEVICE_ORDER=PCI_BUS_ID` where a program's numbers must match. A container given `=1` alone calls that card 0.
 - **What it grants:** nothing that the account could not open already. Render nodes, `kfd` and Nvidia's nodes are 0666 on the machine; the description only brings them into the container.

@@ -37,6 +37,9 @@ check "podman lists the names" sh -c "podman info --format json | grep -oE '\"(s
 
 if [ "$mode" = card ]; then
   dev="--device nvidia.com/gpu=all"
+  if [ "${2:-}" = -without-modeset ]; then
+    check "the container has no /dev/nvidia-modeset" podman run -q --rm $dev $debian sh -c '! test -e /dev/nvidia-modeset'
+  fi
   for i in $debian $fedora; do
     check "nvidia-smi sees the card ($i)" podman run -q --rm $dev "$i" nvidia-smi -L
   done
