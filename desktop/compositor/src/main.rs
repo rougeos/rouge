@@ -565,6 +565,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     {
         state.lock.typed_life = std::time::Duration::from_millis(ms);
     }
+    // Read once: whose screen this is.
+    state.lock.is_greeter = std::env::var_os("XDG_SESSION_CLASS").is_some_and(|c| c == "greeter");
     state.password = password;
     // Headless there is nobody to ask, but for the check's own stand-in.
     let service = match args.headless {

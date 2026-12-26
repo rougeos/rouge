@@ -24018,6 +24018,32 @@ def lock_password(renderer, target, work):
         text = c.logged()
         say("the password check: Right" in text and " TRACE " in text and right[:6] not in text and right[6:] not in text, "the log at its loudest has the answer, and nothing that was typed")
 
+    # T1755: the sign-in screen (a session of class greeter) has no field while
+    # there is nobody to ask; a person's lock has it then too, with its sign.
+    greeter = lambda ok, what: check(ok, f"{renderer}: {what} (T1755)")
+    picture = lambda c: png_rgba(ask(c.ctl, {"cmd": "picture"})["png"])[2]
+    with lock_with(renderer, target, rt, "wayland-lock-greeter", right, {"XDG_SESSION_CLASS": "greeter"}, permit=None, service=False) as c:
+        first = picture(c)
+        below = first[len(first) // 2 + FIELD_DOWN - 1:]
+        bare = all(bytes(r) == bytes(first[0][:4]) * (len(r) // 4) for r in below)
+        greeter(bare and padlock_seen(first) and beside_cover(first) is None, f"a sign-in screen with nobody to ask: the padlock alone, no field: {field_seen(first)}")
+        c.type("vexq")
+        press(c.ctl, BACKSPACE, ENTER)
+        c.type("vex")
+        # (Drawn at the next frame.)
+        time.sleep(0.3)
+        greeter(picture(c) == first, f"nor after keys and Return: {field_seen(picture(c))}")
+        accounts = Accounts(os.path.join(rt, "wayland-lock-greeter.accounts"), right)
+        try:
+            greeter(c.shows((0, None), 15), f"the service comes: the field is there, and of what was typed not even a count: {c.seen()}")
+            c.type(right)
+            press(c.ctl, ENTER)
+            greeter(stage_is(c.ctl, "open") and accounts.asked == [right.encode()], f"and it opens as any lock: {c.stage()}, asked {len(accounts.asked)} times")
+        finally:
+            accounts.stop()
+    with lock_with(renderer, target, rt, "wayland-lock-person", right, {"XDG_SESSION_CLASS": "user"}, permit=None, service=False) as c:
+        greeter(c.shows((0, "cannot")), f"a person's own lock with nobody to ask: the field with its sign: {c.seen()}")
+
     if renderer == "gles":
         return
     # The machine's own table; and what a person can put before it, a file and a
