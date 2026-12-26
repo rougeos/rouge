@@ -511,6 +511,29 @@ manager it means the unit of whoever asks, the app's own.
 An app that no longer reads its pipe and does not close it holds its helper in the middle of a line, as in every
 family: what it asked for then waits too.
 
+### `computer`
+
+Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
+`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+[package's README](../packages/system/README.md#what-the-computer-remembers).
+
+- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
+  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
+  are not started again for that: the base looks at its files after each use of them, so asking at each look
+  would start them for ever. Signals are hints: one
+  question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
+  was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
+  first, and if that fails too the write ends `unavailable`.
+- **Kept** is from the base's list, `/run/rouge-computer/answered.json`
+  ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
+  folder watched.
+- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+  password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
+  has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
+  answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
+  shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
+
 ### What a family costs at rest
 
 Measured on the remote build machine (aarch64), `apps` in the workflow's arm64 unit job, and `units`

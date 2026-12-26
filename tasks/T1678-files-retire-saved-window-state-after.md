@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restore review
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:23Z
+updated: 2026-12-26T22:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1490
@@ -82,3 +82,4 @@ Lean: 1
   - Keep the saved windows pending the recovery choice and a real Kit client check. No expiry rule or automatic cleanup was added.
 - 2026-12-26T21:23Z T1794 exercised the Kit client from 45f999dea with a generated host. Keep every offered placement and local opening through the reply, including failed opens. Recheck the session and the original key and placement immediately before any change.
   - This establishes how to protect a pending restore. It cannot say which windows Files should offer on manual launch after a crash. No records were retired.
+- 2026-12-26T22:14Z T1771 is on main in Kit 33. In the T1807 private replay the desktop could confirm forgotten placements but could not tell whether Files still needed a window. Without a local release all 47 records stayed intact. Q540 still determines whether someone gets another chance to reopen folders after a crash.

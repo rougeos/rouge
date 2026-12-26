@@ -1,11 +1,11 @@
 ---
 id: T1795
 title: Compositor: the light of Caps Lock on the keyboard
-status: in-progress
+status: done
 owner: t1774-keyboard-layout
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:36Z
+updated: 2026-12-26T22:06Z
 ---
 
 ## Goal
@@ -28,3 +28,8 @@ The menu bar shows Caps Lock already. The key itself should say it too, as on ev
   - Both faults seen red: without the change of lights 7 cases fail; without the lights set as a keyboard is connected, the later keyboard stays dark (1 case).
 - 2026-12-26T21:36Z checked: Caps Lock lights its key on every connected keyboard, also on one connected later and after the layout changes; so does Num Lock where a keyboard has it
 - 2026-12-26T21:36Z checked: A check with a made-up keyboard device reads the light, seen red without the change
+- 2026-12-26T22:06Z done
+
+## Result
+
+On main since 2026-12-26 (eed399c41). Caps Lock and Num Lock light their keys on every keyboard, also on one that is connected later. Checked with keyboards made in software; a real keyboard follows with the image.

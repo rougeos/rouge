@@ -31,6 +31,7 @@ rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
 rouge-leave              854     services/leave/leave.bst
 # 855 is rouge-setup's, the setup screen of a new computer: its line comes
 # with its element, services/setup/setup.bst (T1561).
+rouge-answers            856     services/answers/answers.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-portal             person   services/portal/portal.bst
 rouge-power              person   services/power/power.bst
@@ -59,6 +60,7 @@ reserved rouge-graphical
 reserved rouge-greeter
 reserved rouge-hostname-load
 reserved rouge-hostname-save
+reserved rouge-idle
 reserved rouge-machine
 reserved rouge-marker
 reserved rouge-memory

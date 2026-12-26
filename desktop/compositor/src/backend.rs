@@ -504,7 +504,10 @@ pub struct Headless {
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
     /// Test only (ROUGE_COMPOSITOR_TEST_DMABUF_NODE, with test input): a node whose pictures
-    /// are offered to clients, where the screen has no card of its own that would be.
+    /// are offered to clients, where the screen has no card of its own that would be. For buffers
+    /// that the check itself fills in this node's memory, not for a client that draws with
+    /// OpenGL: the software driver cannot be relied on to draw from another device's buffer,
+    /// and linux-dmabuf is offered on a real card only (state.rs).
     test_node: Option<DrmNode>,
     /// Test only (ROUGE_COMPOSITOR_TEST_FENCES=1, with test input): each pass's fence is told to
     /// the pacing as on a real screen, so that the frame log's `whole` says when the card was done

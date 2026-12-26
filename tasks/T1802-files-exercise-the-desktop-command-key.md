@@ -5,8 +5,8 @@ status: in-progress
 owner: Files shortcut test agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T21:48Z
-blocked: Waiting for the build with T1796. Read both Linux results for the Files table and compare the test on main with 9776386de.
+updated: 2026-12-26T22:51Z
+blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.
 parent: T1801
 ---
 
@@ -34,3 +34,6 @@ Use the existing recording host to exercise Command in the actual focused browse
 - 2026-12-26T21:48Z I verified the signature and compared the one-file patch byte for byte with 9776386de. On a clean offline install I reran the seven tests on the Mac and with both sets of generated Linux shortcuts. All passed. Removing the host flag sent two unexpected close requests.
   - Sent the commit to Kit for the build that includes T1796. These checks exercised the recording host. Native key events remain for Kit and the installed check in T1770.
 - 2026-12-26T21:48Z blocked: Waiting for the build with T1796. Read both Linux results for the Files table and compare the test on main with 9776386de.
+- 2026-12-26T22:51Z Read the two hosted Files results. Both the x86_64 run 52013647570 on ba092bb33 and arm64 run 52015627097 on ab7352279 passed all seven, including the Command and Control cases, without skips. The Files test in each matches 9776386de.
+  - The later arm64 trial 52017498795 ran the fetched f66dcba96 sources. Its Files section also passed all seven. The whole trial exited 3. It cannot establish a passing integrated build.
+- 2026-12-26T22:51Z blocked: Kit T1796 still needs to land. Verify the integrated results and compare the landed Files test to 9776386de.

@@ -47,6 +47,9 @@ export type WritableSource<T, W> = WritableHelperSource<T, W> | WritableOwnSourc
 export interface WritableHelperSource<T, W> extends HelperSource<T> {
   /** The write as the helper's JSON. */
   readonly write: (value: W) => unknown;
+  /** The helper may have handed a write on before it went: such a write ends `unknown`, not
+   *  `unavailable`, which says that nothing was sent. */
+  readonly isLostWriteUnknown?: boolean;
 }
 
 export interface WritableOwnSource<T, W> extends OwnSource<T> {
@@ -518,6 +521,67 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
 /** The appearance family: Dark Mode, the accent, contrast and motion. A change reaches every app by
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
+
+/** What is kept on the disk of one question. `unknown`: there is no list to read, so wait.
+ *  `unanswered`: the list has no such question yet, so ask it. `answered` with no `value`: it was
+ *  answered and the list does not say with what, so no change can be confirmed. */
+export type Kept<T> =
+  | { readonly kind: "unknown" }
+  | { readonly kind: "unanswered" }
+  | { readonly kind: "answered"; readonly value: T | undefined };
+
+/** One thing the computer remembers: what is in force, and what is kept. They can differ. */
+export interface Remembered<T> {
+  /** What the computer goes by now; undefined where its service does not say (no service, or a
+   *  language nobody has chosen). It proves nothing about the disk. */
+  readonly inForce: T | undefined;
+  readonly kept: Kept<T>;
+}
+
+/** The computer's own keyboard, as the X keyboard database names it. Several layouts are one list
+ *  with commas (`us,ch`), and so are their variants (`,fr`). `variant` is `""` for none. A person's
+ *  own keyboard is not this. */
+export interface ComputerKeyboard {
+  readonly layout: string;
+  readonly variant: string;
+}
+
+function readKeyboard(json: unknown): ComputerKeyboard | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return typeof o.layout === "string" && typeof o.variant === "string" ? { layout: o.layout, variant: o.variant } : undefined;
+}
+
+function readName(json: unknown): string | undefined {
+  return typeof json === "string" && json !== "" ? json : undefined;
+}
+
+function remembered<T>(name: string, read: (json: unknown) => T | undefined): WritableSource<Remembered<T>, T> {
+  return {
+    family: "computer",
+    name,
+    read: (json) => {
+      const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+      const kept = (typeof o.kept === "object" && o.kept !== null ? o.kept : {}) as Record<string, unknown>;
+      return {
+        inForce: read(o.inForce),
+        kept: kept.kind === "answered" ? { kind: "answered", value: read(kept.value) }
+          : { kind: kept.kind === "unanswered" ? "unanswered" : "unknown" },
+      };
+    },
+    write: (value) => value,
+    isLostWriteUnknown: true,
+    isAbsentWithoutHelper: true,
+  };
+}
+
+/** The computer family: the computer's keyboard, language (a locale name, `fr_CH.UTF-8`) and time
+ *  zone (`Europe/Zurich`; offer and send `Etc/UTC`, never `UTC`). A write is `done` once the choice
+ *  is on the disk, else `refused`, `unavailable` (not sent), `invalid`, `notKept` or `unknown`. */
+export const computer = {
+  keyboard: remembered("computer.keyboard", readKeyboard),
+  language: remembered("computer.language", readName),
+  timeZone: remembered("computer.timeZone", readName),
+} as const;
 
 /** What the account service says to a session at its start (T1621). */
 export interface SessionNotices {

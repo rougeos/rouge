@@ -104,6 +104,7 @@ depends:
 - rouge/upower-config.bst
 # What may wake the computer, and a record of each sleep (D166).
 - rouge/sleep.bst
+- rouge/idle-guard.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 # The memory guard (T1308): watches, and pauses nothing as shipped.
@@ -149,11 +150,15 @@ depends:
     depends:
       (>):
       - kernel/linux.bst
+      # The kernel's license texts (T1730), an element of their own.
+      - rouge/kernel-licenses.bst
 - variant == "pages16k":
     depends:
       (>):
       - variants/pages16k/kernel.bst
+      - rouge/kernel-licenses.bst
 - variant == "apple":
     depends:
       (>):
       - variants/apple/kernel.bst
+      - variants/apple/kernel-licenses.bst

@@ -5,7 +5,7 @@ status: in-progress
 owner: t985-real-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T21:05Z
+updated: 2026-12-26T22:45Z
 ---
 
 ## Goal
@@ -185,3 +185,4 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T20:37Z In the tree of the next build, whose whole desktop run has started. On f54c0ee34 the screens gave 208 lines and the direct way 40 on each processor type, none red (52003903327, 52003911627); both jobs then stopped at a mistake in their script, before the edge and the lock, which the whole run has.
   - The workflow runs the screens on arm64 alone, so the x86_64 count is from this trial.
 - 2026-12-26T21:05Z The lock's check on screens that come and go is on main (29a9b5617), and nothing waits for a slow monitor any more. Several screens stay switched off until the trial with two real ones, for which the pack is ready.
+- 2026-12-26T22:45Z Step 3: nothing of mine running; what is left is the trial with two real screens, which needs someone to move cables.

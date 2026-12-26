@@ -11,6 +11,8 @@ fn main() -> ExitCode {
     // that is not there, and the service's user.
     let space = std::env::var_os("KIT_FAKE_SPACE").map_or_else(|| "/nonexistent".into(), Into::into);
     let space_owner = std::env::var("KIT_FAKE_SPACE_OWNER").map_or(0, |uid| uid.parse().expect("KIT_FAKE_SPACE_OWNER"));
+    let computer = std::env::var_os("KIT_FAKE_COMPUTER").map_or_else(|| "/nonexistent".into(), Into::into);
+    let computer_owner = std::env::var("KIT_FAKE_COMPUTER_OWNER").map_or(0, |uid| uid.parse().expect("KIT_FAKE_COMPUTER_OWNER"));
     let notices = std::env::var_os("KIT_FAKE_NOTICES").map_or_else(|| "/nonexistent".into(), Into::into);
-    kit_system::run(kit_system::Outside { group_of: kit_system_fake_artwork::group_of, units, space, space_owner, notices })
+    kit_system::run(kit_system::Outside { group_of: kit_system_fake_artwork::group_of, units, space, space_owner, computer, computer_owner, notices })
 }

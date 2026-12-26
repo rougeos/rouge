@@ -3,6 +3,7 @@
 # No login of any kind, like the product image. x86_64 with our kernel
 # only. Sealed and signed on its own (os/tools/seal-image), released only
 # together with the product image of the same run.
+# License texts: none. It packs what the other elements installed, with their texts.
 kind: script
 
 (@):

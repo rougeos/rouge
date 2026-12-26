@@ -28063,8 +28063,11 @@ def material_move(renderer, target, work):
             check(there and max(worst) <= BOUND and wide == [int(gles)] * 3,
                   f"{name}: three places reached by a drag, and by a window put there: {worst} levels apart at most (want {BOUND}); drawn from a wide "
                   f"picture {wide} (same place)")
-            # At rest: its own picture again, the memory given back, no frame more.
+            # At rest: its own picture again, the memory given back, no frame more. (The working
+            # pictures of the drag's sizes go once no blur was made for `REST`, in a pass that finds
+            # nothing to draw, which `settled` does not see: it is waited for.)
             rests = wait_for(lambda: stats()["wide"] == 0, 6 * REST, 0.05)
+            time.sleep(REST)
             settled()
             f0 = passes()
             time.sleep(2 * REST)

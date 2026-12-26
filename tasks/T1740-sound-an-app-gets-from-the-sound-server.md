@@ -5,7 +5,7 @@ status: in-progress
 owner: t1717-sound
 area: os
 created: 2026-12-26
-updated: 2026-12-26T20:38Z
+updated: 2026-12-26T22:18Z
 parent: T277
 ---
 
@@ -35,3 +35,4 @@ A small piece, before the microphone's own switch (T1733).
 - 2026-12-26T20:38Z checked: The setting is in the image, and a test shows that playing and recording work as before
 - 2026-12-26T20:38Z checked: A test holds the image to it
 - 2026-12-26T20:38Z On main; a test holds the image to it. Left: three apps from Flathub on the test PC.
+- 2026-12-26T22:18Z On main and in the test PC's image. What is left is the trial with three apps from Flathub there; it follows the update trial that runs now.

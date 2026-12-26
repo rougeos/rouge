@@ -1,12 +1,11 @@
 ---
 id: T1791
 title: Motion: a check holds the repair of small blurs
-status: in-progress
+status: done
 owner: t291-motion-round
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T21:15Z
-blocked: Finished; waits for the coordinator's build
+updated: 2026-12-26T22:06Z
 parent: T1714
 ---
 
@@ -39,3 +38,8 @@ When the renderer moves to a newer version in January, the patch could get lost 
 - 2026-12-26T21:15Z checked: With the software painter, a panel blurred by 0.1, 0.25 and 0.5 points is sharper than one blurred by 1 point and no sharper than one without a blur, read from pixels
 - 2026-12-26T21:15Z checked: Seen red on the renderer's version before the repair, and named in the table of patches in kit/patches/rune/README.md
 - 2026-12-26T21:15Z Read by the coordinator (a34895e5e, job gh-52008903553): 16 lines pass at scale 1 and 2, light and dark. On the renderer's version before the repair the six lines of the small blurs fail at each scale, and the two that only say that there is text pass. It goes into the next build.
+- 2026-12-26T22:06Z done
+
+## Result
+
+On main since 2026-12-26 (d03b844eb and a7c4ce4f7). Sixteen new lines in the picture suite hold it, on both processor types.

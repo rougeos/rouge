@@ -36,6 +36,12 @@ Each entry says what changed, and one of:
   where it is still listed, and gets `restore` then. `startApp` takes two new options for such
   callers, `isWithoutPress` and `isAlreadyRunning`.
 
+- **New. Setup and Settings can read and change what the computer remembers: `computer.keyboard`,
+  `computer.language` and `computer.timeZone` in `@rouge-kit/system`** (T1780;
+  [README](../packages/system/README.md#what-the-computer-remembers), with the controller and a stand-in for
+  tests). Each is what is in force and what is kept on the disk. A write is done only once it is on the disk.
+  `useSystemWrite`'s `refusal` has two more kinds for these, `notKept` and `unknown`: a `switch` over every
+  kind needs them.
 - **New. `power.battery` says how low the battery is by the power service's own word: `warning`**
   (`none`, `low`, `critical`, `action`; T1781). Code that makes a whole `Battery` by hand (a canvas
   entry's fake) gives it too: `warning: "none"`.

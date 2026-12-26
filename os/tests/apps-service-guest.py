@@ -568,7 +568,10 @@ def run(user):
             path = os.path.dirname(path)
         return "rw" in mounts[path]
     own = [f"{home}/config/flatpak", f"{home}/config/xdg/state/rouge-apps"]
-    can = {p: writable(p) for p in (*own, home, f"/run/user/{s.uid}/.flatpak", f"/run/user/{s.uid}/rouge-apps", "/etc", "/usr")}
+    # Of Flatpak's folder, not the apps, what the session starts of them, or the
+    # person's own rules.
+    reads = [f"{own[0]}/{x}" for x in ("app", "exports", "overrides")]
+    can = {p: writable(p) for p in (*own, *reads, home, f"/run/user/{s.uid}/.flatpak", f"/run/user/{s.uid}/rouge-apps", "/etc", "/usr")}
     sees = {p: os.listdir(f"/proc/{pid}/root{p}") for p in ("/home", home, f"{home}/config", f"{home}/config/xdg", f"{home}/config/xdg/state", f"/run/user/{s.uid}")}
     note("it runs hardened, and can write in Flatpak's folder and its own only",
          status.get("NoNewPrivs") == "1" and status.get("Seccomp") == "2" and [p for p in can if can[p]] == own,
