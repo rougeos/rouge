@@ -5,7 +5,8 @@ status: in-progress
 owner: t863-first-account
 area: os
 created: 2026-12-23
-updated: 2026-12-26T16:06Z
+updated: 2026-12-26T16:43Z
+blocked: The first account (base/first-account, c782b6df4) waits for the OS coordinator's review and three rulings, which are in the agent's report.
 ---
 
 ## Goal
@@ -164,3 +165,14 @@ The building starts the same way for both answers.
   - Unit tests: 239 pass (230 before). The two searches also run a creation that waits for its person: 1704 and 7241 states, no violation. Seven broken variants of the steps are each caught.
   - End to end (FA1 to FA4): all pass, with real encrypted folders.
   - Next: one more run after small changes, then the commit.
+- 2026-12-26T16:17Z Stages 3 and 4 are built and committed on base/first-account (c782b6df4), not pushed.
+  - Unit tests: 239 pass. End to end, FA1 to FA4: pass four times out of four on a private stand of the real service in the build machine. An earlier run failed there because that machine makes no device nodes for mappings; the stand now has the kernel's own.
+  - Not verified: an image, a real power cut, the 30 minutes at their full length, x86_64.
+  - The registry line of rouge-setup fails service-check until the installer's element is merged with it.
+  - Three points for the coordinator are in the report.
+- 2026-12-26T16:17Z blocked: The first account (base/first-account, c782b6df4) waits for the OS coordinator's review and three rulings, which are in the agent's report.
+- 2026-12-26T16:29Z started
+- 2026-12-26T16:33Z The first account's code is read by the OS coordinator and by both outside readers. The design stays; one list of review points is with its author.
+- 2026-12-26T16:43Z Review points repaired in the worktree, not committed yet.
+  - 243 unit tests pass (239 before); the two searches now run three ways of making the account, 21,897 states, none wrong.
+  - Next: deliberate breaks, the end-to-end test, the 65 root tests.

@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T16:07Z
+updated: 2026-12-26T17:07Z
+blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
 ---
 
 ## Goal
@@ -26,3 +27,17 @@ The details are with the coordinators of OS and Kit.
 - 2026-12-26T15:34Z Worktree and branch base/portal-front made; reading the element and the source.
 - 2026-12-26T15:41Z Patch and element written on base/portal-front; looking at what BuildStream would build.
 - 2026-12-26T16:07Z Patch built with meson and as the element. Kit's check: today's front end 4 pass, 6 fail; patched 10 of 10. Artifact compared with today's: unit files unchanged.
+- 2026-12-26T16:19Z Committed on base/portal-front (local, signed). The coordinator has the report.
+- 2026-12-26T16:19Z blocked: Waiting for the coordinator to read the report and private notes.
+- 2026-12-26T16:20Z started
+- 2026-12-26T16:20Z Resumed: a second patch before sandboxed apps use the file dialogs.
+- 2026-12-26T16:39Z Second patch committed on base/portal-front (local, signed). Both stands pass on the element's build. The coordinator has the report.
+- 2026-12-26T16:39Z blocked: Waiting for the coordinator to read the second report.
+- 2026-12-26T16:40Z The second patch (7f0d68bc6) is read and accepted by the OS coordinator. A small addition to it and a third patch follow; the third is for an ordinary fault, by which an app that cuts a file by its path makes the files from the dialogs disappear for a moment.
+- 2026-12-26T17:06Z started
+- 2026-12-26T17:06Z Second round done, on the local branch only (not pushed).
+  - The second patch is updated and a third is added: an app that cuts a file by its path no longer ends the portal that serves the dialogs' files.
+  - Built and checked on this Mac, aarch64. No CI run, no image build.
+  - The branch waits for the owner's answer on telling the project.
+- 2026-12-26T17:06Z blocked: Waiting for the coordinator to read the third report, and for the owner's answer on telling the project.
+- 2026-12-26T17:07Z Its author has finished both pieces: the addition to the second patch, and the third patch (cutting a file by its path no longer ends the document portal). The OS coordinator reads them next.

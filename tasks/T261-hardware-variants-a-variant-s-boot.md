@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-26T15:28Z
+updated: 2026-12-26T17:03Z
 blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 ---
 
@@ -209,3 +209,5 @@ Lean: 1
 - 2026-12-26T13:31Z blocked: Its review points are repaired and merged into base/joint-1. It lands with that branch, once the last repairs of its other parts are in and its full run is green.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
 - 2026-12-26T15:28Z OS coordinator: the joint branch's images did not build. One check in the start-up pieces' element used a program that the build's sandbox does not have, and two tests of the apps service needed a session folder there. Both are repaired and pushed (c83cb85af); the full run has started again.
+- 2026-12-26T17:03Z Step E11 failed again, for a reason of the test: its images lacked the one file that puts the check before the update's last step, so nothing was held back there.
+  - The images now have all that the element installs, and a unit test keeps the two lists equal. The update tests run again.

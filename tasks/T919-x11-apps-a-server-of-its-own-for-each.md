@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T15:14Z
+updated: 2026-12-26T16:31Z
 parent: T346
 ---
 
@@ -45,3 +45,4 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T15:13Z Review points repaired on base/x11-satellite (local, joint-1 merged in, not pushed). X1 to X3, extended, pass in a VM (aarch64). Waits for the joint branch to land and a full run.
 - 2026-12-26T15:14Z OS coordinator: the repairs of both outside readings are read and accepted (074e2ff11, not pushed). New with them: an app's server used to end as failed at every ordinary stop, which the test had hidden; it ends cleanly now.
   - X1 to X3 pass in a virtual machine on the Mac with these parts laid over an older image. Next is the full run, after the joint branch has landed.
+- 2026-12-26T16:31Z The satellite's tests are out of the image build (os/tests/satellite-upstream.sh runs them). They show a fault of the program: an X event can stay unhandled until something else wakes it, so a paste from a Wayland app can stall. Not fixed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t246-signers
 area: os
 created: 2026-12-25
-updated: 2026-12-26T14:47Z
+updated: 2026-12-26T16:23Z
 blocked: Waits for the second reading (T1487) and for the joint branch. The publishing part is being built meanwhile.
 parent: T214
 ---
@@ -102,3 +102,4 @@ Lean: 1
 - 2026-12-26T14:38Z Publishing part written and committed locally on base/image-policy, not pushed: 3 commits. Local signing rehearsal passes (unsigned and wrong key refused, signed taken, only the run's own images signed); lint checks and 348 unit tests pass; the new element builds. Not tried: the workflow jobs, the update tests, a signing run on main.
 - 2026-12-26T14:42Z The published TEST/dev updates are now signed and checked, on base/image-policy. Run 51962861104 (with the dev rehearsal and the update tests) started.
 - 2026-12-26T14:47Z The publishing part is read and accepted. A run with the rehearsal and the update tests is under way (51962861104).
+- 2026-12-26T16:23Z Run 51962861104 is still building after 100 minutes: the branch's old base finds its cached elements gone, so the images build them again. Waiting on; nothing has failed.

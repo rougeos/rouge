@@ -5,7 +5,7 @@ status: in-progress
 owner: t803-space
 area: os
 created: 2026-12-23
-updated: 2026-12-26T15:01Z
+updated: 2026-12-26T16:41Z
 parent: T498
 ---
 
@@ -113,3 +113,4 @@ Start with what the current platform can measure. Never expose another accountâ€
 - 2026-12-26T14:23Z The review's points are repaired and joined into the joint branch (8c406f603, f87581045). 221 unit tests pass; one older test of the memory guard failed on the loaded machine and passed alone.
   - For readers of the space file: after a file was written just before a sign-in, sign-out, creation or removal, "shared" and "system" can say "busy" for up to about five seconds.
 - 2026-12-26T15:01Z The joint branch is in its last full run before the merge (51965011710), with every repair of the readings in it.
+- 2026-12-26T16:41Z In the first joint branch. Its full run 51968231346 passed for this piece; the branch lands when the update tests, repeated after a correction of one test, are green (51975267137).

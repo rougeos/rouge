@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-25
-updated: 2026-12-26T15:02Z
+updated: 2026-12-26T16:34Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ Audit and optimize all Apple Silicon hardware/kernel/Mesa layers beneath the com
   - Created signed single-commit branch rouge-apple-7.4-rev5 (21e3071a55) and signed tag rouge-apple-7.4.0-rev5 on rougeos/linux-apple after independent D195/DTS review and os-coordinator pre-push read.
   - Staged local unpushed pin branch mac/kernel-rev5 (7be15d1c9) for os/elements/variants/apple/kernel.bst, waiting for main's T217 kernel build to save.
 - 2026-12-26T15:02Z Pushed mac/kernel-rev5 (bc67acef7, strictly os/elements/variants/apple/kernel.bst -> rouge-apple-7.4.0-rev5) after main's T217 kernel build saved, and dispatched base.yml variant=apple variant-only=true (run 51965105363).
+- 2026-12-26T16:23Z mac/kernel-rev5 (bc67acef7, rouge-apple-7.4.0-rev5) passed variant=apple CI run 51965105363 green (1h20m57s: lint, variant-check, throwaway-key seal, variant kernel cache saved); handed to os-coordinator for merge onto main.
+- 2026-12-26T16:34Z mac/kernel-rev5 (rouge-apple-7.4.0-rev5, M1 laptop GPU DT perf-base-pstate=3 + idle-off-delay-ms=16) merged onto main at a03ecab85 (run 51965105363 green). Cleaned up mac/kernel-rev5 branch and worktree.
