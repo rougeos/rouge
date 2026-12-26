@@ -93,7 +93,10 @@ export function answersServiceAt(path: string): AnswersService {
   };
 }
 
-export const answersService: AnswersService = answersServiceAt("/run/rouge-answers/answers");
+/** Where the service listens. */
+export const ANSWERS_SOCKET = "/run/rouge-answers/answers";
+
+export const answersService: AnswersService = answersServiceAt(ANSWERS_SOCKET);
 
 function asRead(result: ServiceResult<{ apps: readonly AppAnswers[]; revision: number }>): AnswersRead {
   switch (result.kind) {
