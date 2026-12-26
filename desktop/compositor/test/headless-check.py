@@ -4796,7 +4796,7 @@ def windows_come_back(renderer, target, work):
         r = answer(call()), 0.7 < time.monotonic() - t < 1.5, [e[0] for e in on_disk()].count("Term"), marks()
         os.rmdir(record + ".new")
         end()
-        says(r == (DONE, True, 1, (True, False)) and marks() == (False, False), f"nor is it said to be written if it is not: {r}, {marks()}")
+        says(r == (DONE, True, 1, (False, False)) and marks() == (False, False), f"nor is it said to be written if it is not; with the last one whole, and nothing in it that is not to come back, the guard has an end like any other: {r}, {marks()}")
 
         # The setting goes off after a write that failed.
         fills()
@@ -5178,12 +5178,65 @@ def windows_come_back(renderer, target, work):
         bus.stops(True)
         r = bool(wait_for(ends, 2))
         bus.goes()
-        r = r, bool(wait_for(lambda: not ends(), 2))
+        time.sleep(0.5)
+        r = r, ends(), bool(wait_for(lambda: not ends(), 6))
         film("s close f1")
         settled()
         r = r, [e[:2] for e in on_disk()]
         end()
-        says(r == ((True, True), [("Film", "two"), ("Many", "two"), ("Many", "one")]), f"nor does it wait for a bus that went: {r}")
+        says(r == ((True, True, True), [("Film", "two"), ("Many", "two"), ("Many", "one")]), f"a bus that goes takes no end back, since it may go with the machine; it is over by itself like any other: {r}")
+
+        # The end is told a second time, with a window that went since the first and one that came.
+        fills()
+        begin(speed=15)
+        many, term, film = fill()
+        t = time.monotonic()
+        r = answer(call())
+        film.close()
+        wait_for(lambda: at("f1") is None and at("f2") is None, 3)
+        last = app(LAST)
+        last("s get last - 1")
+        last("s open l 200 100 aa5533 in=last server name=main")
+        time.sleep(max(0, t + 2 - time.monotonic()))
+        r = r, answer(call())
+        s = on_disk(), [k["name"] for k in json.load(open(record))["places"] if k["app"] == LAST]
+        time.sleep(max(0, t + 3.8 - time.monotonic()))
+        r = r, ends(), bool(wait_for(lambda: not ends(), 6))
+        end()
+        says(r == ((DONE, DONE), True, True) and sorted(e[:2] for e in s[0] if e[1]) == [("Film", "one"), ("Film", "two"), ("Last", "main"), ("Many", "one"), ("Many", "two")] and len(s[0]) == 6 and sum(e[2] for e in s[0]) == 1 and s[1] == ["main"],
+             f"a second word of an end adds what opened since the first, takes nothing away, and has its own 45 s: {r}, {s}")
+
+        # An app that calls its window by another name again and again.
+        fills()
+        begin(speed=60, write=30, every=500)
+        last = app(LAST)
+        last("s get last - 1")
+        last("s open l 200 100 aa5533 in=last server name=w0")
+        for want in ([FILM], [TERM, MANY]):
+            for id in comes((want, []))[0]:
+                say("failed", id=id)
+        comes(([], []))
+        before, is_over = marks(), threading.Event()
+
+        def renames():
+            for k in itertools.count(1):
+                if is_over.is_set():
+                    return
+                last(f"s rename l w{k}")
+        its = threading.Thread(target=renames)
+        its.start()
+        r = bool(wait_for(lambda: not marks()[0], 5))
+        written, until = set(), time.monotonic() + 2
+        while time.monotonic() < until:
+            s = os.stat(record)
+            written.add((s.st_ino, s.st_mtime_ns))
+            time.sleep(0.003)
+        is_over.set()
+        its.join()
+        settled()
+        r = before, r, len(written) <= 7, len(on_disk()), marks()
+        end()
+        says(r == ((True, True), True, True, 1, (False, True)), f"the guard's mark goes a minute after the restore whatever an app calls its window by then, and that is written no more often than anything else: {r}, {len(written)} writes in 2 s")
 
         # What comes, and is closed by the person, while an end is told that is then taken back.
         fills()
@@ -5284,6 +5337,9 @@ def windows_come_back(renderer, target, work):
         begin()
         many, term, film = fill()
         film("s unname f1")
+        settled()
+        r = [e[:2] for e in on_disk()].count(("Film", "one"))
+        says(r == 1, f"a window whose app has let go of its name is written by it still: {on_disk()}")
         film("s open f3 " + OPEN + "one")
         film("s unname f2")
         film("s remove one two")
@@ -5311,7 +5367,35 @@ def windows_come_back(renderer, target, work):
         say("failed", id=FILM)
         wait_for(lambda: coming(FILM) == [], 3)
         end()
-        says([e[:2] for e in on_disk()] == [("Term", None), ("Many", "two")], f"nor one that was forgotten since, nor any of an app that failed as it came back: {on_disk()}")
+        says([e[:2] for e in on_disk()] == [("Film", "two"), ("Film", "one"), ("Term", None), ("Many", "two")], f"nor one that was forgotten since; an app that ended just before as it came back went with the end like any other, with what of its was still to come: {on_disk()}")
+
+        # It hides its window before it goes; and one goes, is shown again, and is then closed by the person.
+        fills()
+        begin()
+        many, term, film = fill()
+        film("s hide f1")
+        film.close()
+        many("s close m1")
+        many("s open m1 " + OPEN + "one")
+        x, y, w, _ = at("m1")
+        ask(now["ctl"], {"cmd": "test_click", "x": x + 15, "y": y - 14})
+        many("s close m1")
+        many.close()
+        wait_for(lambda: shown()[0] == ["t1"], 3)
+        end()
+        says(sorted((e[0], e[1] or "") for e in on_disk()) == [("Film", "one"), ("Film", "two"), ("Many", "two"), ("Term", "")], f"a window that its app hid as it ended counts too, and one that was shown again goes by its last end: {on_disk()}")
+
+        # Its place had to go for another's while it waited.
+        with open(record, "w") as f:
+            its = json.loads(whole)
+            json.dump({**its, "places": [k for k in its["places"] if (k["app"], k["name"]) != (FILM, "one")]}, f)
+        os.remove(guard)
+        begin()
+        film = starts(FILM)
+        film(f"s get one {ids[FILM]} 3")
+        r = film("s open f1 " + OPEN + "one"), at("f1")
+        says("window-restored" not in r[0] and r[1] == was["f1"], f"a window whose place had to go for another's is where it was, at the size that its app gives it: {r}, was {was['f1']}")
+        end()
 
         # Three faults in a row, long after they were back.
         fills()

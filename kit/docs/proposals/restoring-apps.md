@@ -74,7 +74,8 @@ the last pictures, writes, and answers, all within 1 s.
 | --- | --- |
 | A restart or a shutdown, whoever asks: the menu, `systemctl reboot`, an update | the login service. The compositor holds a line of its own there ("delay"), and nothing is stopped until it lets go, for 5 s at most |
 | A sign-out, from the menu or by `rouge-accounts signout` | the account service, before its first signal: `com.rougeos.Session.Ending()` on `$XDG_RUNTIME_DIR/rouge-compositor/session`. It waits 1 s |
-| `loginctl terminate-session`, `rouge-session stop` | the order to stop that the compositor gets itself, while the apps still run |
+| `loginctl terminate-session` | the order to stop that the compositor gets itself, while the apps still run |
+| `rouge-session stop` | the same order. The units of the session's target are ended first, so some of the apps may have gone by then |
 | A forced restart, or the user manager stopped by hand | nobody. Everything stops side by side |
 | A crash, a power cut | nobody |
 
@@ -83,13 +84,16 @@ These come from the base system's coordinator, by reading, and go into the image
 - **What closes during an end changes neither entries nor places.** Nor is an app's `onClose` called by it: an app
   that is ended gets `onClosing("ended")` **(R)**. So its database keeps its windows.
 - **When nobody told it,** an app that went in the 5 s before the compositor was itself asked to stop counts as
-  open, unless the compositor saw the person close it. One that the person quit in those 5 s comes back once.
+  open, however it ended, with those of its windows that were still to come. A window that the compositor saw the
+  person close does not. One that the person quit in those 5 s, or that ended by a fault of its own, comes back once.
 - **Taken back:** the login service says so before anything was stopped, and the record goes on. After a sign-out's
   word there is no way back. If the compositor is still there 45 s later, it goes on recording, and sets aside the
   windows that went. (All of a person's programs together have 30 s to end, by spec 34, and the login service waits
-  for 5 s before.)
+  for 5 s before.) A bus that goes takes nothing back, since it may be ending too.
+- **Told a second time,** by the same service or the other: what opened since the first word is added. Nothing that
+  was written goes, and the 45 s begin anew.
 - **The word must come from the login service itself:** the compositor compares the sender. The socket is the
-  person's alone; a program of theirs that calls it stops the recording for those 45 s, and no more.
+  person's alone; a program of theirs that calls it stops the recording for 45 s after its last call, and no more.
 - **The box's answer** ("Open these apps again") comes from the desktop's program as the person confirms. Without
   the tick, the end leaves places and no entries.
 
@@ -375,8 +379,21 @@ numbers are proposed.
 - **They hold for what is unpacked.** The picture's size stands at the head of the file and is checked first; the
   unpacking stops at that size.
 - **An app that fills its share loses its own oldest.** When all together are full, the app that was used longest ago
-  loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way.
+  loses all its places. So an app cannot see from its own that others have opened windows. Entries never go this way:
+  a window that waits while its place goes is where it was, at the size that its app gives it.
 - **Past 200 MB of pictures,** the app with the most loses its oldest. No app is told whether it has a picture.
+
+What the rules do not cover, known and left so:
+
+- **The order after an end that nobody told** is that in which the windows went, the last one in front. As they lay
+  is known only of those that were open still.
+- **An app on two connections of which one names its windows.** A window of the other is left out while one with a name
+  is open or waits, and else it is the app's one window. If the app goes just before an end that nobody told and
+  another connection of its is still there, it counts as an app that runs, and what went is not missed.
+- **A window that its app calls by another name between its question and its answer** ("What step 4 finds") is waited
+  for until it shows, or for its 60 s, whatever the answer was.
+- **A clock that is far behind as the session starts.** What is offered then counts as of that day, and is old at the
+  next start with the right one. A clock that is set during a session changes nothing.
 
 ## When it goes wrong
 
@@ -395,10 +412,11 @@ itself.
 - **"Open the apps you had" sets the first mark too.**
 - **An end on purpose takes both out,** as it is told, right after the record. So a person who restarts half a minute
   after signing in finds the apps back. What an earlier failure set aside stays aside, since that is in the record.
-  If that end does not come, the marks are put back. An end that nobody told has 1 s for both files: a disk that
-  takes longer makes a fault of it.
+  If that end does not come, the marks are put back before anything else is written. An end that nobody told has 1 s
+  for both files: a disk that takes longer makes a fault of it.
 - **An end that nobody told, in the middle of a restore,** takes the second mark out alone: it may have been stopped
-  for what came back. All of it is offered at the next start. A sign-out, a restart and a shutdown are always told.
+  for what came back. All of it is offered at the next start. If the first mark was not on the disk by then, nothing
+  had started, and none is set. A sign-out, a restart and a shutdown are always told.
 
 | What | What happens |
 | --- | --- |
@@ -413,7 +431,7 @@ itself.
 | The record is not understood, or is of a newer version after going back to an older system | nothing comes back. The file is put aside, and the log says so |
 | The record is read late | it is as good for 5 s, while no window is open and nothing was pressed. After that everything is set aside |
 | The record cannot be read at all | nothing comes back. It is left as it is and not written over that time: the disk may answer the next. While that lasts, each start is like the first of a new person: no app opens, nothing is offered, and windows are placed as new. If a restore had gone wrong before, the apps are offered, and not opened, once it can be read |
-| The disk is full | the last record that was written stays. The next change tries again |
+| The disk is full | the last record that was written stays, and counts for what it says. The next change tries again |
 
 ## Other makers' apps
 
