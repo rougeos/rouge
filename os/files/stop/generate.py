@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Write words.h for cannot-start.c from words.en and address.
+"""Write words.h for cannot-start.c from words.en and address, and chars.txt:
+the characters the letters are rasterised for (glyphs.c), body and heading.
 
-    generate.py WORDS ADDRESS_FILE OUT
+    generate.py WORDS ADDRESS_FILE OUT_DIR
 
 Refuses what the program cannot show: a line that is not ASCII or too long for
 the firmware's text screen, an unknown choice, an address too long for the QR
 code.
 """
+import os
 import re
 import sys
 
@@ -78,10 +80,17 @@ def quoted(s):
 
 
 def main():
-    words, addr, target = sys.argv[1:]
+    words, addr, out = sys.argv[1:]
     addr = address(addr)
     found = screens(words)
-    with open(target, "w", encoding="ascii") as f:
+    # The words and the address, and whatever a code can hold.
+    body = set(addr + "".join(t for rows in found.values() for t, _ in rows[1:]))
+    body |= set(" .-0123456789ABCDEabcdefghijklmnopqrstuvwxyz")
+    body -= set("{}")
+    heading = set("".join(rows[0][0] for rows in found.values()))
+    with open(os.path.join(out, "chars.txt"), "w", encoding="ascii") as f:
+        f.write("".join(sorted(body)) + "\n" + "".join(sorted(heading)) + "\n")
+    with open(os.path.join(out, "words.h"), "w", encoding="ascii") as f:
         f.write("/* Written by generate.py. */\n#define ADDRESS %s\n" % quoted(addr))
         for name, rows in found.items():
             c = name.replace("-", "_")

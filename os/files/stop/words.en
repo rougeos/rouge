@@ -1,6 +1,7 @@
 # The words of the screen a computer shows when it cannot start
 # (os/docs/cannot-start.md). The first screen's words are the owner's (D425):
 # do not change them without the owner.
+# A screen's first line is its heading.
 #
 # [name] starts a screen. "= choice Words" is one line of the menu. {code} and
 # {address} are filled in. At most 72 characters a line, ASCII only: the
@@ -19,8 +20,6 @@ Nothing has been deleted.
 Choose with the arrow keys, then press Enter.
 This computer turns itself off in 5 minutes.
 
-Code {code}
-
 Need help? Scan this with your phone, or go to
 {address}
 and give the code {code}
@@ -28,16 +27,14 @@ and give the code {code}
 [installation]
 The installation did not finish.
 
-Start this computer from the USB stick again to install Rouge.
-Nothing on the stick is lost.
+This computer has no system on it yet.
+Put the USB stick in and restart to install again.
 
 = restart Restart
 = turn-off Turn off
 
 Choose with the arrow keys, then press Enter.
 This computer turns itself off in 5 minutes.
-
-Code {code}
 
 Need help? Scan this with your phone, or go to
 {address}

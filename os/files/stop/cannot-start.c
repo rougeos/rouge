@@ -16,6 +16,10 @@
  * it the letter is A (every version is out of tries), or E on the screen of an
  * installation, and the version is the newest entry's.
  *
+ * With the firmware's graphics the screen is drawn here, with letters of the
+ * desktop's font rasterised at build time; without them it is the firmware's
+ * plain text, which is also what a serial console shows.
+ *
  * Writes RougeStartScreen: the screen, the code and what was chosen. A choice
  * of a version is the loader's one-shot variable, so nothing on a disk is
  * written.
@@ -56,7 +60,8 @@ struct input {
 struct boot_services {
     struct header hdr;
     void *raise_tpl, *restore_tpl, *allocate_pages, *free_pages, *get_memory_map;
-    void *allocate_pool, *free_pool;
+    status (*allocate_pool)(int, uintn, void **);
+    void *free_pool;
     status (*create_event)(u32, uintn, void *, void *, event *);
     status (*set_timer)(event, int, u64);
     status (*wait_for_event)(uintn, event *, uintn *);
@@ -361,44 +366,94 @@ static int qr_make(const char *text)
     return 1;
 }
 
-/*
- * Draws the code right of the text. The firmware does not say how large its
- * characters are; a text screen of `columns` columns of any size is no wider
- * than the display and is centred or starts at the left. So the first `used`
- * columns end at or left of used / columns of the width, or of its middle,
- * whichever is further right. What is right of that is free.
- */
-static void qr_draw(const char *text, int used)
+/* ---- Drawing -------------------------------------------------------------- */
+
+struct glyph { u32 offset; u16 advance; short left, top; u16 width, height; u8 code; };
+struct face { int ascent, line, count; const struct glyph *glyphs; };
+#include "fonts.h"
+
+static const struct pixel BLACK = { 0, 0, 0, 0 }, WHITE = { 255, 255, 255, 0 };
+static const struct pixel TEXT = { 236, 234, 234, 0 }, BAR = { 236, 234, 234, 0 };
+static const struct pixel ON_BAR = { 16, 14, 14, 0 };
+
+static struct graphics *screen;     /* 0: the firmware's text */
+static struct pixel *canvas;        /* one line is composed here */
+static const struct face *body, *heading;
+
+static const struct glyph *glyph_of(const struct face *f, char c)
 {
-    struct graphics *g = 0;
-    if (ERROR(st->bs->locate_protocol(&graphics_protocol, 0, (void **)&g)) || !g
-        || !g->mode || !g->mode->info || !qr_make(text))
-        return;
-    uintn columns = 80, rows = 25;
-    if (ERROR(st->out->query_mode(st->out, (uintn)st->out->mode->mode, &columns, &rows)))
-        columns = 80;
-    uintn width = g->mode->info->width, height = g->mode->info->height;
-    uintn left = width * (uintn)(used + 1) / columns;
-    if (left < width / 2)
-        left = width / 2;
-    if (left >= width)
-        return;
-    uintn room = width - left, side = QR + 8;   /* 4 light modules around */
-    uintn module = room / side;
-    /* About 30 % of the height: large enough for a phone, not the screen. */
-    if (module > height / 150)
-        module = height / 150;
-    if (module < 2)
-        return;
-    uintn x0 = left + (room - side * module) / 2;
-    uintn y0 = (height - side * module) / 2;
-    struct pixel white = { 255, 255, 255, 0 }, black = { 0, 0, 0, 0 };
-    g->blt(g, &white, 0, 0, 0, x0, y0, side * module, side * module, 0);
-    for (int y = 0; y < QR; y++)
-        for (int x = 0; x < QR; x++)
-            if (qr_dark[y][x])
-                g->blt(g, &black, 0, 0, 0, x0 + (uintn)(x + 4) * module,
-                       y0 + (uintn)(y + 4) * module, module, module, 0);
+    for (int i = 0; i < f->count; i++)
+        if (f->glyphs[i].code == (u8)c)
+            return &f->glyphs[i];
+    return &f->glyphs[0];               /* a space */
+}
+
+static int text_width(const struct face *f, const char *s)
+{
+    int w = 0;
+    while (*s)
+        w += glyph_of(f, *s++)->advance;
+    return (w + 63) / 64;
+}
+
+static void fill_rect(struct pixel colour, int x, int y, int w, int h)
+{
+    screen->blt(screen, &colour, 0, 0, 0, (uintn)x, (uintn)y, (uintn)w, (uintn)h, 0);
+}
+
+static u8 mix(u8 under, u8 over, int step)
+{
+    return (u8)(under + (over - under) * step / 15);
+}
+
+/*
+ * One line of text in a box of `width` pixels at (x, y), `inset` from its
+ * left. A bar has rounded corners, of radius `round`, on black.
+ */
+static void draw_line(const struct face *f, const char *s, int x, int y, int width,
+                      int inset, struct pixel ink, struct pixel back, int round)
+{
+    int height = f->line;
+    for (int j = 0; j < height; j++)
+        for (int i = 0; i < width; i++) {
+            int dx = i < round ? round - i : i >= width - round ? i - (width - 1 - round) : 0;
+            int dy = j < round ? round - j : j >= height - round ? j - (height - 1 - round) : 0;
+            canvas[j * width + i] = dx * dx + dy * dy > round * round ? BLACK : back;
+        }
+    int at = inset * 64;
+    for (; *s; s++) {
+        const struct glyph *g = glyph_of(f, *s);
+        const u8 *data = glyph_data + g->offset;
+        int left = (at + 32) / 64 + g->left, top = f->ascent - g->top;
+        int step = 0, run = 0;
+        for (int j = 0; j < g->height; j++)
+            for (int i = 0; i < g->width; i++) {
+                if (!run) {
+                    step = *data >> 4;
+                    run = (*data++ & 15) + 1;
+                }
+                run--;
+                int cx = left + i, cy = top + j;
+                if (!step || cx < 0 || cx >= width || cy < 0 || cy >= height)
+                    continue;
+                struct pixel *p = &canvas[cy * width + cx];
+                p->blue = mix(p->blue, ink.blue, step);
+                p->green = mix(p->green, ink.green, step);
+                p->red = mix(p->red, ink.red, step);
+            }
+        at += g->advance;
+    }
+    screen->blt(screen, canvas, 2, 0, 0, (uintn)x, (uintn)y, (uintn)width, (uintn)height, 0);
+}
+
+/* The code on a white panel, `module` pixels a module. */
+static void qr_draw(int x, int y, int module)
+{
+    fill_rect(WHITE, x, y, (QR + 8) * module, (QR + 8) * module);
+    for (int j = 0; j < QR; j++)
+        for (int i = 0; i < QR; i++)
+            if (qr_dark[j][i])
+                fill_rect(BLACK, x + (i + 4) * module, y + (j + 4) * module, module, module);
 }
 
 /* ---- What is on the disk -------------------------------------------------- */
@@ -602,17 +657,166 @@ static void one_shot(const char *id)
                          (uintn)(n + 1) * 2, wide);
 }
 
-/* The screen's menu: its choices and the text row of each. */
+/* The screen's menu: its choices, and where each is: a text row, or pixels. */
 static int choices[4], choice_rows[4], choice_count;
 static const char *labels[4];
+static int menu_x, menu_width, menu_inset;
 
 static void draw_choice(int i, int selected)
 {
+    if (screen) {
+        draw_line(body, labels[i], menu_x, choice_rows[i], menu_width, menu_inset,
+                  selected ? ON_BAR : TEXT, selected ? BAR : BLACK,
+                  selected ? body->line / 4 : 0);
+        return;
+    }
     char line[80] = "";
     append(line, sizeof(line), selected ? "  > " : "    ");
     append(line, sizeof(line), labels[i]);
     st->out->set_position(st->out, 0, (uintn)choice_rows[i]);
     print(line);
+}
+
+/* The firmware's plain text. Returns the row after the last. */
+static int show_text(const struct row *words, const char *code)
+{
+    st->out->set_attribute(st->out, 0x0f);
+    st->out->clear(st->out);
+    st->out->enable_cursor(st->out, 0);
+    int row = 1;
+    print("\r\n");
+    for (const struct row *w = words; w->text; w++) {
+        char line[80];
+        if (w->choice == TRY_EARLIER && entry_count < 2)
+            continue;
+        fill(line, sizeof(line), w->text, code);
+        if (w->choice && choice_count < 4) {
+            choices[choice_count] = w->choice;
+            choice_rows[choice_count] = row;
+            labels[choice_count] = w->text;
+            draw_choice(choice_count, choice_count == 0);
+            choice_count++;
+        } else {
+            print(line);
+        }
+        print("\r\n");
+        row++;
+    }
+    return row;
+}
+
+/* The height of the text block, and its width in *width. */
+static int measure(const struct row *words, const char *code, int *width)
+{
+    int height = 0, pad = body->line / 2;
+    *width = 0;
+    for (const struct row *w = words; w->text; w++) {
+        char line[96];
+        if (w->choice == TRY_EARLIER && entry_count < 2)
+            continue;
+        const struct face *f = w == words ? heading : body;
+        fill(line, sizeof(line), w->text, code);
+        int n = text_width(f, line) + 2 * pad;
+        if (n > *width)
+            *width = n;
+        height += *line ? f->line : f->line * 6 / 10;
+    }
+    return height;
+}
+
+/*
+ * One block in the middle of the screen: the words, and the code to their
+ * right, or under them on a narrow screen. The sizes follow the screen's
+ * height. Returns 0, having drawn nothing, where that cannot be done.
+ */
+static int show_graphics(const struct row *words, const char *code, const char *url)
+{
+    struct graphics *g = 0;
+    if (ERROR(st->bs->locate_protocol(&graphics_protocol, 0, (void **)&g)) || !g
+        || !g->mode || !g->mode->info)
+        return 0;
+    int width = (int)g->mode->info->width, height = (int)g->mode->info->height;
+    int size = height < 900 ? 0 : height < 1300 ? 1 : height < 1900 ? 2 : 3;
+    int has_code = qr_make(url);
+    int tw, th, module, side, stacked;
+
+    /* The size for this height, or a smaller one where the words do not fit. */
+    for (;; size--) {
+        if (size < 0)
+            return 0;
+        body = &faces[size][0];
+        heading = &faces[size][1];
+        th = measure(words, code, &tw);
+        int room = body->line;
+        if (tw + 2 * room > width || th + 2 * room > height)
+            continue;
+        module = height / 150 > 2 ? height / 150 : 2;
+        side = has_code ? (QR + 8) * module : 0;
+        stacked = has_code && tw + 3 * body->line + side + 2 * room > width;
+        if (stacked) {
+            int free = height - th - 3 * body->line;
+            if (module > free / (QR + 8))
+                module = free / (QR + 8);
+            if (module > (width - 2 * room) / (QR + 8))
+                module = (width - 2 * room) / (QR + 8);
+            if (module < 3) {
+                if (size)
+                    continue;
+                has_code = 0;
+                stacked = 0;
+            }
+            side = has_code ? (QR + 8) * module : 0;
+        }
+        break;
+    }
+    void *memory = 0;
+    if (ERROR(st->bs->allocate_pool(2, (uintn)tw * (uintn)heading->line * 4, &memory)))
+        return 0;
+    canvas = memory;
+    screen = g;
+
+    int gutter = has_code && !stacked ? 3 * body->line : 0;
+    int x, y, qr_x, qr_y;
+    if (stacked) {
+        int all = th + body->line + side;
+        x = (width - tw) / 2;
+        y = (height - all) / 2;
+        qr_x = (width - side) / 2;
+        qr_y = y + th + body->line;
+    } else {
+        int tall = th > side ? th : side;
+        x = (width - tw - gutter - side) / 2;
+        y = (height - tall) / 2 + (tall - th) / 2;
+        qr_x = x + tw + gutter;
+        qr_y = (height - tall) / 2 + (tall - side) / 2;
+    }
+
+    st->out->clear(st->out);
+    st->out->enable_cursor(st->out, 0);
+    fill_rect(BLACK, 0, 0, width, height);
+    menu_x = x;
+    menu_width = tw;
+    menu_inset = body->line / 2;
+    for (const struct row *w = words; w->text; w++) {
+        char line[96];
+        if (w->choice == TRY_EARLIER && entry_count < 2)
+            continue;
+        const struct face *f = w == words ? heading : body;
+        fill(line, sizeof(line), w->text, code);
+        if (w->choice && choice_count < 4) {
+            choices[choice_count] = w->choice;
+            choice_rows[choice_count] = y;
+            labels[choice_count] = w->text;
+            draw_choice(choice_count, choice_count == 0);
+            choice_count++;
+        } else if (*line) {
+            draw_line(f, line, x, y, tw, menu_inset, w == words ? WHITE : TEXT, BLACK, 0);
+        }
+        y += *line ? f->line : f->line * 6 / 10;
+    }
+    if (has_code)
+        qr_draw(qr_x, qr_y, module);
+    return 1;
 }
 
 status efi_main(handle image, struct system_table *system)
@@ -641,31 +845,9 @@ status efi_main(handle image, struct system_table *system)
      * counts. */
     st->in->reset(st->in, 0);
     const struct row *words = installation ? words_installation : words_cannot_start;
-    st->out->set_attribute(st->out, 0x0f);
-    st->out->clear(st->out);
-    st->out->enable_cursor(st->out, 0);
-    int row = 1, used = 0;
-    print("\r\n");
-    for (const struct row *w = words; w->text; w++) {
-        char line[80];
-        if (w->choice == TRY_EARLIER && entry_count < 2)
-            continue;
-        fill(line, sizeof(line), w->text, code);
-        if (w->choice && choice_count < 4) {
-            choices[choice_count] = w->choice;
-            choice_rows[choice_count] = row;
-            labels[choice_count] = w->text;
-            draw_choice(choice_count, choice_count == 0);
-            choice_count++;
-        } else {
-            print(line);
-        }
-        print("\r\n");
-        if (length(line) > used)
-            used = length(line);
-        row++;
-    }
-    qr_draw(url, used);
+    int row = 0;
+    if (!show_graphics(words, code, url))
+        row = show_text(words, code);
     record(installation, code, 0);
 
     event events[2];
@@ -702,8 +884,10 @@ status efi_main(handle image, struct system_table *system)
     }
 
     record(installation, code, said);
-    st->out->set_position(st->out, 0, (uintn)row);
-    print("\r\n");
+    if (!screen) {
+        st->out->set_position(st->out, 0, (uintn)row);
+        print("\r\n");
+    }
     if (chosen == TURN_OFF)
         st->rt->reset_system(2, 0, 0, 0);
     if (chosen == TRY_AGAIN && entry_count)

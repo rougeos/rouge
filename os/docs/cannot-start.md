@@ -6,12 +6,20 @@ What the screen says and why is decided in D425 (task T1540). This is the progra
 
 ## What it is
 
-A UEFI application of ours in one C file, built with clang and lld-link from freedesktop-sdk. No EFI library, no prebuilt piece. About 10 KB on each architecture.
+A UEFI application of ours in one C file, built with clang and lld-link from freedesktop-sdk. No EFI library, no font engine, no prebuilt piece. About 60 KB on each architecture, most of it letters.
 
 - `/usr/lib/rouge/stop/cannot-start.efi`, and `.efi.signed` beside it after `os/tools/seal-image`, which signs it with the key of the boot loader.
-- It needs the firmware's text screen and keys. It reads the boot entries on the partition it was started from, to say which version failed and to offer the earlier one.
+- It needs the firmware's keys, and its graphics or its text screen. It reads the boot entries on the partition it was started from, to say which version failed and to offer the earlier one.
 - A choice of a version is the loader's one-shot variable (`LoaderEntryOneShot`): nothing on a disk is written.
 - It switches off the firmware's 5-minute watchdog, and turns the computer off after 5 minutes without a key.
+
+## How it looks
+
+With the firmware's graphics the program draws the screen itself. One block in the middle: the words on the left, the QR code on the right, under the words where the screen is too narrow. The first line of a screen is its heading; a bar marks the chosen line.
+
+The letters are Inter's, the desktop's font (SIL Open Font License 1.1, its text installed in `/usr/share/licenses/rouge-cannot-start/`). `glyphs.c` rasterises them at build time with FreeType: only the characters the two screens use, smooth edges in 16 steps, run-length packed, at a body and a heading size for screens about 768, 1080, 1600 and 2160 pixels high. The height picks the pair.
+
+Without graphics, or where not even the smallest letters fit, the screen is the firmware's plain text, without the QR code. With graphics nothing is written to a serial console.
 
 ## What a caller tells it
 
@@ -31,7 +39,7 @@ The code is the letter and the version's number. `A`: nothing was written down, 
 
 **The address is not known yet** (`example.invalid`). `os/tools/seal-image` refuses to sign it with any key that is not a throwaway test key.
 
-The QR code is made when the screen is shown, since the code differs: about 150 lines in the program. Preparing it for each version at build time would need a QR library among the sealing tools and a way to add the pictures to the program before it is signed. It is drawn right of the text, through the firmware's graphics; without them the text stands alone.
+The QR code is made when the screen is shown, since the code differs: about 150 lines in the program. Preparing it for each version at build time would need a QR library among the sealing tools and a way to add the pictures to the program before it is signed.
 
 ## Tests
 
@@ -39,15 +47,14 @@ The QR code is made when the screen is shown, since the code differs: about 150 
 
 | Test | What |
 | --- | --- |
-| C1 | No version has a try left: the loader takes the screen; its words, code and record |
-| C2 | A decoder reads the QR code from pictures at 1024x768 and 3840x2160 |
+| C1 | No version has a try left: the loader takes the screen; its words, code and record, as plain text (no graphics) |
+| C2 | Drawn, at five sizes (one of them upright): the block in the middle, the bar moves, a decoder reads the QR code |
 | C3 | "Try the earlier version" starts it |
 | C4 | "Try again" starts the newest |
 | C5 | One version: no earlier one offered; turns off unless a key is pressed |
-| C6 | The installation's words; "Turn off" |
+| C6 | The installation's words, as text and drawn; "Turn off" |
 
 ## Limits
 
-- Latin letters in ASCII only: the firmware's text does little else.
-- The text is as large as the firmware makes it: small on a screen of 3840x2160 that the firmware does not scale.
+- ASCII only: the letters rasterised are those the words use. Other languages need their words and letters added.
 - Seen in QEMU only, never on a real computer.

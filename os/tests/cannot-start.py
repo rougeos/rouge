@@ -3,8 +3,10 @@
 
 Boots systemd-boot and the screen's program in QEMU, from a small disk made
 here whose boot entries stand in for installed versions. No system is needed:
-the program runs before one. Reads the text on the serial console, the picture
-through QEMU, sends keys through QMP and reads the firmware's variables.
+the program runs before one. A machine without graphics shows the firmware's
+plain text, read on the serial console; one with graphics is read from its
+picture through QEMU. Keys go through QMP, and the firmware's variables are
+read afterwards.
 
     cannot-start.py --arch x86_64|aarch64 --program cannot-start.efi \\
         --loader systemd-boot.efi --code CODE.fd --vars VARS.fd --out DIR [C1 ...]
@@ -62,7 +64,7 @@ def check(what, ok):
 
 
 class Machine:
-    def __init__(self, args, name, entries, variables=None, size=(1024, 768)):
+    def __init__(self, args, name, entries, variables=None, size=(1024, 768), graphics=True):
         self.args, self.dir = args, os.path.join(args.out, name)
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(self.dir)
@@ -78,7 +80,7 @@ class Machine:
         # from the device.
         entries.append(("PlatformConfig", OVMF, struct.pack("<II", *size)))
         self.set_variables(entries)
-        self.start(size)
+        self.start(size if graphics else None)
 
     def mtools(self, *command):
         subprocess.run([command[0], "-i", self.disk] + list(command[1:]), check=True)
@@ -143,13 +145,14 @@ class Machine:
             secure = []
         self.process = subprocess.Popen(
             ["qemu-system-" + self.args.arch, "-machine", machine,
-             "-accel", "kvm" if kvm else "tcg", "-cpu", "host" if kvm else "max", "-m", "512",
+             "-accel", "kvm" if kvm else "tcg", "-cpu", "host" if kvm else "max", "-m", "256",
              *secure,
              "-drive", "if=pflash,format=raw,readonly=on,file=" + self.args.code,
              "-drive", "if=pflash,format=raw,file=" + self.vars,
              "-drive", "if=none,id=esp,format=raw,file=" + self.disk,
              "-device", "virtio-blk-pci,drive=esp,bootindex=0",
-             "-vga", "none", "-device", "%s,xres=%d,yres=%d" % ((video,) + size),
+             "-vga", "none",
+             *(["-device", "%s,xres=%d,yres=%d" % ((video,) + size)] if size else []),
              "-device", "qemu-xhci", "-device", "usb-kbd",
              "-display", "none", "-nic", "none", "-serial", "file:" + self.serial,
              "-qmp", "unix:%s,server=on,wait=off" % os.path.relpath(sock)],
@@ -206,15 +209,29 @@ class Machine:
             check("shows %r, in order" % line, at >= 0)
             at += len(line)
 
-    def picture(self, name):
-        ppm = os.path.join(self.dir, name + ".ppm")
-        time.sleep(2)
+    def dump(self):
+        """The screen now: width, height, its RGB bytes."""
+        ppm = os.path.join(self.dir, "screen.ppm")
         self.qmp("screendump", filename=os.path.abspath(ppm))
         with open(ppm, "rb") as f:
             data = f.read()
+        os.unlink(ppm)
         head = re.match(rb"P6\n(\d+) (\d+)\n255\n", data)
-        width, height = int(head.group(1)), int(head.group(2))
-        pixels = data[head.end():]
+        return int(head.group(1)), int(head.group(2)), data[head.end():]
+
+    def drawn(self, limit=180):
+        """Waits until our screen is drawn and stays the same."""
+        end, before = time.time() + limit, None
+        while time.time() < end:
+            time.sleep(1.5)
+            now = self.dump()
+            if now == before and bar(now):
+                return now
+            before = now
+        check("the screen is drawn", False)
+
+    def picture(self, name):
+        width, height, pixels = self.drawn()
         rows = b"".join(b"\0" + pixels[y * width * 3:(y + 1) * width * 3] for y in range(height))
 
         def chunk(kind, body):
@@ -224,7 +241,6 @@ class Machine:
         with open(png, "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
                     + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
-        os.unlink(ppm)
         return png, (width, height)
 
     def off(self, limit):
@@ -238,6 +254,32 @@ class Machine:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
+
+
+BAR = bytes((234, 234, 236))
+
+
+def bar(screen):
+    """The first row of the bar behind the chosen line, or None: a row with a
+    long unbroken run of its colour, which no letter has."""
+    width, height, pixels = screen
+    run = BAR * (width // 10)
+    for y in range(height):
+        if run in pixels[y * width * 3:(y + 1) * width * 3]:
+            return y
+
+
+def margins(screen):
+    """What is left black around everything drawn: left, right, top, bottom."""
+    width, height, pixels = screen
+    black = bytes(width * 3)
+    rows = [y for y in range(height) if pixels[y * width * 3:(y + 1) * width * 3] != black]
+    left, right = width, 0
+    for y in rows:
+        line = pixels[y * width * 3:(y + 1) * width * 3]
+        left = min(left, (len(line) - len(line.lstrip(b"\0"))) // 3)
+        right = max(right, (len(line.rstrip(b"\0")) + 2) // 3)
+    return left, width - right, rows[0], height - rows[-1] - 1
 
 
 def screen_entry(*options):
@@ -273,7 +315,7 @@ def c1(args):
     with a failure written down, the letter and version of that."""
     for name, variables, code in (("C1", None, "A-" + NEWEST),
                                   ("C1-failed", {"RougeStartFailed": "B " + EARLIER}, "B-" + EARLIER)):
-        m = Machine(args, name, two_versions(), variables)
+        m = Machine(args, name, two_versions(), variables, graphics=False)
         try:
             m.shows("cannot-start", code)
             check("the first choice is marked", "  > Try again" in m.text())
@@ -284,15 +326,23 @@ def c1(args):
 
 
 def c2(args):
-    """The QR code, read from a picture of the screen, at two sizes."""
-    for size in ((1024, 768), (3840, 2160)):
+    """With graphics, at five sizes: the block is in the middle, a bar marks
+    the chosen line and moves, and a decoder reads the QR code."""
+    for size in ((1024, 768), (1920, 1080), (2560, 1600), (3840, 2160), (768, 1024)):
         m = Machine(args, "C2-%dx%d" % size, two_versions(), size=size)
         try:
-            m.wait_for(LAST)
             png, got = m.picture("cannot-start-%dx%d" % size)
+            first = m.drawn()
+            m.key("down")
+            moved = bar(m.drawn())
         finally:
             m.stop()
         check("the picture is %dx%d" % size, got == size)
+        left, right, top, bottom = margins(first)
+        check("in the middle: %d left, %d right, %d above, %d below" % (left, right, top, bottom),
+              min(left, right, top, bottom) > size[1] // 50
+              and abs(left - right) < size[0] // 10 and abs(top - bottom) < size[1] // 10)
+        check("the bar moves down", moved > bar(first))
         read = subprocess.run(["zbarimg", "-q", "--raw", png], capture_output=True, text=True).stdout
         want = "https://%s?code=A-%s\n" % (address(), NEWEST)
         check("a decoder reads exactly %r, got %r" % (want, read), read == want)
@@ -301,7 +351,7 @@ def c2(args):
 def refused(args):
     """Under Secure Boot the program without its signature is not run."""
     m = Machine(argparse.Namespace(**{**vars(args), "program": args.unsigned}),
-                "refused", screen_entry())
+                "refused", screen_entry(), graphics=False)
     try:
         time.sleep(30)
         check("the unsigned program shows nothing", "could not start" not in m.text())
@@ -311,7 +361,7 @@ def refused(args):
 
 def choose(args, name, keys, marked):
     entries = two_versions(**{marked: ("installation",)})
-    m = Machine(args, name, entries)
+    m = Machine(args, name, entries, graphics=False)
     try:
         m.wait_for(LAST)
         for k in keys:
@@ -336,7 +386,7 @@ def c5(args):
     """One version: no earlier one is offered. Nothing pressed: it turns off,
     and a key starts the wait again."""
     entries = {**screen_entry("wait=20"), **version_entry(0, NEWEST)}
-    m = Machine(args, "C5", entries)
+    m = Machine(args, "C5", entries, graphics=False)
     try:
         m.shows("cannot-start", "A-" + NEWEST, earlier=False)
         check("no earlier version is offered", "Try the earlier version" not in m.text())
@@ -354,19 +404,23 @@ def c5(args):
 
 
 def c6(args):
-    """An installation that did not finish: its words, no version, Turn off."""
-    m = Machine(args, "C6", screen_entry("installation"))
-    try:
-        m.shows("installation", "E")
-        png, _ = m.picture("installation-1024x768")
-        m.key("down")
-        m.key("ret")
-        t0 = time.time()
-        check("it turns off", m.off(60))
-        print("  off after %.0f s" % (time.time() - t0))
-    finally:
-        m.stop()
-    check("written down", m.variable("RougeStartScreen") == "installation E chose turn-off")
+    """An installation that did not finish: its words, no version, Turn off,
+    as plain text and drawn."""
+    for name, graphics in (("C6", False), ("C6-drawn", True)):
+        m = Machine(args, name, screen_entry("installation"), size=(1920, 1080), graphics=graphics)
+        try:
+            if graphics:
+                m.picture("installation-1920x1080")
+            else:
+                m.shows("installation", "E")
+            m.key("down")
+            m.key("ret")
+            t0 = time.time()
+            check("it turns off", m.off(60))
+            print("  off after %.0f s" % (time.time() - t0))
+        finally:
+            m.stop()
+        check("written down", m.variable("RougeStartScreen") == "installation E chose turn-off")
 
 
 def main():
