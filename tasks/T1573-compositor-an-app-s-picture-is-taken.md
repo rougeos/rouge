@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T04:39Z
 parent: T1566
 ---
 
@@ -23,7 +23,7 @@ It comes before an app's own picture is shown directly by default (T1567).
 
 - [x] It is shown on a hosted runner what happens today to the pointer and to another app's animation while one app's picture is not finished: measured, not only read in the code
 - [x] A window's new picture is taken into a frame only once it is finished; until then its last one stays, and nothing else on the screen is late
-- [ ] What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
+- [x] What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
 - [x] A picture that is finished when it comes costs no frame more than today, read by turns over ten rounds
 - [x] Checks, each seen red with its fault, and the whole desktop run green
 
@@ -57,3 +57,16 @@ It comes before an app's own picture is shown directly by default (T1567).
 - 2026-12-26T04:14Z On main in 9b60180aa: an app's picture is taken into a frame once it is finished; kit run 51890867453 and desktop run 51890870472, read job by job.
   - The workflow's step that opens the kernel's test fences lost a race in its first real run: udev set the device's own rights after ours. The step waits for udev now, and fails by itself when the device is not open to the check.
   - Left: the pictures of a drag and of the pointer are held the same way and have no check of their own (item 3).
+- 2026-12-26T04:15Z The check that is missing (a drag's picture and the pointer's, item 3) goes to a new agent, t1573-last-checks, together with T1578's kernel that refuses.
+- 2026-12-26T04:15Z assigned: t1573-last-checks
+- 2026-12-26T04:15Z Item 3's missing check (the drag's picture and the pointer's): branch kit/t1573-last-checks from origin/main a80fe274f; reading the code.
+- 2026-12-26T04:19Z Item 3's checks written (ceb46fe6f on kit/t1573-last-checks); hosted trial gh-51895823450 builds, runs the step three times and puts two faults back.
+- 2026-12-26T04:38Z Item 3's checks are seen red with their faults, branch kit/t1573-last-checks (not landed). The code was right: no change to it.
+  - gh-51895823450: clippy clean, three clean runs (PASS: 0 failed, 173 PASS lines); pointer picture not held: 9 failed on pixman, 7 on OpenGL ES; drag icon not held: 11 and 9.
+  - gh-51896867087: four clean runs; gone client not let go: 4 failed each; drag's end keeping the picture: 2 failed each.
+  - The step takes about 10 s on each painter (6 s on main, same job).
+- 2026-12-26T04:39Z checked: What belongs together stays together: a window and its synchronized parts, a size given and the picture that answers it, a popup, a drag's picture, the pointer's
+- 2026-12-26T04:39Z Item 3's check is read and accepted (kit/t1573-last-checks 2ea1929e6): the pointer's picture and a drag's icon wait for the card like a window's, and come with the hot spot or the offset of their commit.
+  - Clean four times on both painters, 173 checks each (gh-51895823450, gh-51896867087); five faults red on the lines named for them.
+  - The code was right: nothing in it changed. The check goes into the build after the twenty-third.
+- 2026-12-26T04:39Z assigned: kit-coordinator

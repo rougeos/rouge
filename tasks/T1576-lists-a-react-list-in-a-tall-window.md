@@ -1,11 +1,11 @@
 ---
 id: T1576
 title: Lists: a React list in a tall window keeps rows ready where it scrolls to
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T05:26Z
 parent: T1566
 ---
 
@@ -58,3 +58,10 @@ The apps we ship use the template list, which does not have this: the core build
   - The whole kit run is the joint tree's.
 - 2026-12-26T03:54Z assigned: kit-coordinator
 - 2026-12-26T04:14Z On the planted faults, counted again in the last job (gh-51891886696): seven, and each is red in the unit tests. Two of them are red in the running list as well: rows rendered again without need, and the cap of 200 rows.
+- 2026-12-26T05:26Z done
+
+## Result
+
+On main in 5159c8465: a React list keeps every row in view inside its band, at any height and in both directions, and renders only the rows that come in; kit run 51897486052 and desktop run 51899452460, read job by job.
+- With 60, 80 and 100 rows in view a hard flick waits for no row. Before, a list with 80 rows in view asked for the same rows again and again and never came to rest.
+- What an app's author must know is in changes.md. None of the apps we ship uses this list.

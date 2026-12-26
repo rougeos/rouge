@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T05:26Z
 ---
 
 ## Goal
@@ -59,3 +59,8 @@ The number for the room is the coordinator's proposal: under half of a refresh, 
 - 2026-12-26T02:18Z On main in ec73c9fc4: the compositor without a screen of its own can draw on a card, so an app's window there is drawn as in a session; kit run 51878237684 and desktop run 51878240395, read job by job.
   - The PC's readings were taken again with its cooling right, and they count. A fault they led to in our own list is filed as T1576.
 - 2026-12-26T04:14Z Three more cuts are on main with the twenty-second build: a slow app no longer holds up a frame (T1573), the threads that draw run at once on a busy computer (T1577, T1578), and a blur asks a third less of the driver (T1563).
+- 2026-12-26T05:16Z The first of the two real machines was read again, with the blur's savings and the shorter "what changed" in it. In one sentence: the blur's own drawing is no longer what makes a picture late.
+  - What is left over the target on the largest screen is mostly not drawing: the computer slows itself down between two pictures. How much of that may be asked for is with the owner (T1186).
+  - Two scenes still tell the desktop too much: a video in a window tells the whole window, and a sliding sidebar about half. They are the next cuts on the app's side (T1568's page).
+  - The bench's resize scene counts more than 100 %: the window grows while the bench divides by its first size. To be repaired with the next change of the bench.
+- 2026-12-26T05:26Z Two more cuts are on main with the twenty-third build: a window tells the desktop only what changed (T1568), and the blur stops one step earlier on the way up (T1563). A React list in a tall window no longer waits for its rows (T1576).

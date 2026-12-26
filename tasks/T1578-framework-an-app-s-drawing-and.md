@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T04:39Z
 parent: T1566
 ---
 
@@ -25,7 +25,7 @@ Not in this task: the request for a fast core, which the desktop makes as well. 
 
 - [x] On Linux an app's drawing thread and its JavaScript thread each ask once, at their start, for a time slice of 0.5 ms, through one function in `kit-core`; an app written in Rust gets it for its drawing thread too
 - [x] A check reads the slices of a running app from the kernel: the two threads have it, no other thread of the app and no program it starts does, and the nice value is as it was; red with each fault
-- [ ] A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
+- [x] A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
 - [x] It is on main, and the OS coordinator has the commit
 
 ## Log
@@ -47,3 +47,8 @@ Not in this task: the request for a fast core, which the desktop makes as well. 
   - Read on both types: the two threads have it, and the app's other threads and a program it starts do not.
   - A kernel that refuses the call is known from the code alone: its answer is not used and nothing is written. No check shows it yet.
 - 2026-12-26T04:14Z checked: It is on main, and the OS coordinator has the commit
+- 2026-12-26T04:15Z Item 3's missing check (a kernel that refuses short turns): branch kit/t1573-last-checks from origin/main a80fe274f; reading the code.
+- 2026-12-26T04:19Z The refusing-kernel check written (e89be1a20 on kit/t1573-last-checks); hosted trial gh-51895828594 runs the part three times and puts two faults back.
+- 2026-12-26T04:38Z Item 3's check is seen red with its faults, branch kit/t1573-last-checks (not landed). The code was right. gh-51895828594: three clean runs 12 of 12; a line on refusal and a panic each turn turns-refused red (11 PASS, 1 FAIL).
+- 2026-12-26T04:39Z checked: A kernel that refuses the call, or has no slice to set, changes nothing for the app: no line on its output and no error
+- 2026-12-26T04:39Z Item 3's check is read and accepted (the same branch): with the call refused, once as not permitted and once as unknown, an app starts, draws, answers a press and prints what it prints without the refusal (gh-51895828594). A line on its output and a panic are each red. The code was right.

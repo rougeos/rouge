@@ -2,10 +2,10 @@
 id: T1568
 title: Framework: what an app's own frame costs, from React to the picture, up to a 5K window
 status: in-progress
-owner: t1568-app-frame
+owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T03:49Z
+updated: 2026-12-26T05:26Z
 parent: T1566
 ---
 
@@ -68,3 +68,12 @@ First the reading and the list, no change to the framework.
   - No check covers a replaced picture's own condition: with the condition taken out, the picture was still right.
   - Next: the comparison of pictures becomes a part of the behaviour suite, and the pin moves in the build after the twenty-second.
 - 2026-12-26T03:49Z Started the second piece (kit-coordinator's): the told check as a behaviour part, on branch kit/t1568-check with the renderer at pin q (96f84c1e0). Hosted job gh-51892659003: the part, pin p, and the faults.
+- 2026-12-26T04:25Z T1568 check: kit/t1568-check 5f387684a (pin q in Cargo.toml and .lock only; the `told` part, shard 5; app-frame-cost.md says what is so). Job gh-51893779790 passed: the part as behaviour.sh runs it 30 PASS, twice more by itself 30/0 each; runs of 33 to 36 s, side by side in two compositors (one after the other would pass 60 s); Cargo.lock unchanged, typecheck and shards.py check pass. Told: typing 0.1 to 0.8 % of the window, wheel 5 to 7 %, control 93 % on all six (the floor is 90, not 100: the compositor counts its title bar in the window). Red: lost frame 1 FAIL, color forgotten 6, carried 7, moved node 7, the same with and without the policy of a card with its own memory. Pin p: red on the 4 typing lines (93 %), NOT on the wheel (26 and 19 %): the card here already tells a scroll in part at p. NOT in the shipped part: the lost frame. It needs a trial hook in the renderer to lose one, so the job added that step to a copy; on main nothing guards that line. The suite has a card (lavapipe). Not run: the kit workflow itself.
+- 2026-12-26T04:27Z The check is read and accepted at 5f387684a (kit/t1568-check): 29 steps in two compositors side by side, each screen the same to the byte as the one that is told all of it (gh-51893779790).
+  - Typing tells 0.1 to 0.8 % of the window, a wheel's scroll 4 to 7 %, and the control 93 %: the compositor counts a window's title bar, so the control's floor is 90 %.
+  - Three planted faults are red, and the renderer before the change is red on the four typed steps.
+  - Not covered on main: a frame that never reached the desktop. It was shown red in a copy that loses one; the suite cannot.
+  - It is in the next build's tree with the renderer's pin.
+- 2026-12-26T04:27Z assigned: kit-coordinator
+- 2026-12-26T05:26Z On main: the renderer's pin in 48816eb2d, and the check in aac02510e: a window tells the desktop only what differs from its last picture; kit run 51897486052 and desktop run 51899452460, read job by job.
+  - Left here: the readings of the real machines, which decide what is cut next.

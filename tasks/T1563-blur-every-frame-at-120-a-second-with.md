@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-25
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T05:26Z
 parent: T530
 ---
 
@@ -113,3 +113,11 @@ Beside it: T608 has the worst case and the scratch picture's size; T1123 keeps t
 - 2026-12-26T04:08Z The comparison of the new blur with the old takes 54 seconds instead of 212 (79ef9fcb5, gh-51893541684): it waits for the blur that each change makes, and reads only the part of the picture it compares. The same 126 lines, and the three planted faults are as red as before. It goes with the third cut. What is left here is the readings of the real machines.
 - 2026-12-26T04:14Z The second cut is on main in e5daecf6f: each blur makes 165 calls to the driver where it made 243, and draws the very same pixels; kit run 51890867453 and desktop run 51890870472, read job by job.
   - The third cut, one step fewer on the way up, is accepted and in the next build's tree.
+- 2026-12-26T04:53Z The third cut's look check was red once in the desktop workflow, on arm64 only (51897489287): over the finest stripes at scale 1.5 one color value of 1.76 million is 6 of 255 from the approved blur, where 5 was allowed.
+  - The bounds came from jobs whose software painter gives the same picture on both processor types. The workflow has another version of it, coarser on arm64. The approved blur itself is up to 10 from x86_64's there, 4.6 in the middle.
+  - The pictures of both were looked at: the same to sight, the difference is even noise.
+  - The bound for bare stripes is now 6, and 0.7 in the middle (0.85 on small materials). All 178 lines that planted faults had turned red stay red with it. The desktop's checks run again on the changed check.
+- 2026-12-26T05:26Z The third cut is on main in 3ffbb855c, and the shorter check in 477924ced; kit run 51897486052 and desktop run 51899452460, read job by job.
+  - By count a material over a 2560x1600 screen now reads 9.5 million pixels for a blur, where the approved way read 50.5.
+  - The look check's bound for the finest stripes was widened by one step for the workflow's arm64 painter (5b92600d6); the reason stands beside it.
+  - Left here: the readings of the real machines.

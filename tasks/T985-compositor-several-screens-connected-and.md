@@ -2,10 +2,10 @@
 id: T985
 title: Compositor: several screens, connected and taken away while in use
 status: in-progress
-owner: t985-screens
+owner: t985-two-screens
 area: kit
 created: 2026-12-23
-updated: 2026-12-26T04:14Z
+updated: 2026-12-26T05:26Z
 ---
 
 ## Goal
@@ -119,3 +119,18 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-26T04:14Z On main in 612f4087f: more than one screen can be held, each drawn, scaled and paced on its own; kit run 51890867453 and desktop run 51890870472, read job by job.
   - A real session still has one screen. More of them come in our tests only.
   - At work: a screen that goes (part C).
+- 2026-12-26T04:27Z Part C is repaired and accepted at fc1998a8f (kit/t985-step-2-c); its whole desktop run (51895868156) is still going.
+  - The two new lines were red on the old code first (gh-51894463161: the bar was told of one frame in half a second) and green on the repaired one (gh-51895194457).
+  - A menu that fades away on another screen stays now when a screen goes.
+  - It is in the next build's tree, which is compiled first.
+- 2026-12-26T04:38Z Part C: kit-coordinator's three points are in, their checks seen red first. Whole desktop run: two arm64 jobs red on a race in the vgem step (not part C's code); re-running them.
+- 2026-12-26T04:39Z Parts B and C accepted and in the next build's tree. Part D is not started: proposed to kit-coordinator that a new agent takes it, with a page of notes.
+- 2026-12-26T04:40Z assigned: t985-two-screens
+- 2026-12-26T04:40Z Part D (the pace of two screens, and what the second one costs) goes to a new agent, t985-two-screens. Part C's whole run had two jobs red at a step that is not its own: the workflow's race that main has repaired since. The whole runs of the next build's tree hold part C now.
+- 2026-12-26T04:43Z Part D (t985-two-screens): read; plan sent to the coordinator. Branch kit/t985-step-2-d from db7bb42aa.
+- 2026-12-26T04:43Z Part D (t985-two-screens): read; plan sent to the coordinator. Branch kit/t985-step-2-d from db7bb42aa.
+- 2026-12-26T05:17Z Part D, on the try branch: built, 370 unit tests and clippy pass. A first run hung the compositor: the cursor's screen was asked while the library held the pointer; repaired.
+  - The pass's time on the first screen still grows with windows on the other (pixman, hosted arm64: 95 us alone, 357 us with 60 more; before the change 92 and 417). Looking at it step by step before going on.
+- 2026-12-26T05:26Z Part C is on main in f3a28fc9e: a screen that goes hands its windows and its bar to the next one; kit run 51897486052 and desktop run 51899452460, read job by job.
+  - A real session still has one screen. More of them come and go in our tests only.
+  - At work: the pace of two screens and what the second one costs (part D).
