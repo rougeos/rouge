@@ -1,8 +1,8 @@
 // The desk of the title-bar entry (T828): on a wallpaper, one of our own windows and a window of an
 // app that draws no header, under the desktop's title bar, one over the other. Both are the
 // library's WindowFrame, so that there is one window and not two: its edge, corners, shadow,
-// controls and bar. The other app's has the bar with its title alone, and the app's content under
-// it from edge to edge; ours has a toolbar and its content on the card.
+// controls and bar. The other app's content is under its bar from edge to edge; ours has its content
+// on the card. The other app's bar is one of the standard's two (`isBarAsOurs`).
 import type { FC } from "react";
 import { Toolbar, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
@@ -28,6 +28,9 @@ interface BarSceneProps {
   readonly isDark: boolean;
   /** Our own window is the one in front, with focus. */
   readonly isOursInFront: boolean;
+  /** The other app's bar is as our own windows' with a toolbar: 44 high, the title beside the
+   *  controls. Else as our windows' with a title alone: 38 high, the title centered. */
+  readonly isBarAsOurs: boolean;
   readonly testID: string;
 }
 
@@ -66,7 +69,7 @@ const Place = tiwi.view`
 //
 
 export const BarScene: FC<BarSceneProps> = props => {
-  const { isDark, isOursInFront, testID } = props;
+  const { isDark, isOursInFront, isBarAsOurs, testID } = props;
   const [oursSize, otherSize] = isOursInFront ? [FRONT, BACK] : [BACK, FRONT];
   const ours = (
     <Place key="ours" $at={isOursInFront ? "front" : "back"}>
@@ -80,7 +83,8 @@ export const BarScene: FC<BarSceneProps> = props => {
   );
   const other = (
     <Place key="other" $at={isOursInFront ? "back" : "front"}>
-      <WindowFrame title={t`Another maker's app`} layout="unified" isActive={!isOursInFront} width={otherSize.width} height={otherSize.height}>
+      <WindowFrame title={t`Another maker's app`} layout="unified" isActive={!isOursInFront} width={otherSize.width} height={otherSize.height}
+        toolbar={isBarAsOurs ? <Toolbar label={t`Another maker's app`}><ToolbarTitle title={t`Another maker's app`} /></Toolbar> : undefined}>
         <PlainPage heading={t`Notes for Sunday`} body={t`The train leaves at nine. Bring the small tent, the blue rope and something warm for the evening; the hut has blankets but no stove.`} />
       </WindowFrame>
     </Place>

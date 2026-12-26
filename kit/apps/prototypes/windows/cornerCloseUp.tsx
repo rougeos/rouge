@@ -12,8 +12,11 @@ import { tiwi } from "@rouge-kit/style";
 
 interface CornerCloseUpProps {
   readonly isDark: boolean;
-  /** One of our own windows, with its toolbar; else one under the desktop's title bar. */
+  /** One of our own windows; else one under the desktop's title bar. */
   readonly isOurs: boolean;
+  /** The other app's bar is as our own windows' with a toolbar: 44 high, the title beside the
+   *  controls. Else as our windows' with a title alone: 38 high, the title centered. */
+  readonly isBarAsOurs: boolean;
   readonly testID: string;
 }
 
@@ -45,14 +48,14 @@ const Enlarged = tiwi.view`
 //
 
 export const CornerCloseUp: FC<CornerCloseUpProps> = props => {
-  const { isDark, isOurs, testID } = props;
+  const { isDark, isOurs, isBarAsOurs, testID } = props;
   const title = isOurs ? t`Our own window` : t`Another maker's app`;
 
   return (
     <Glass appearance={isDark ? "dark" : "light"} testID={testID}>
       <Enlarged>
         <WindowFrame title={title} layout="unified" width={300} height={200}
-          toolbar={isOurs ? <Toolbar label={title}><ToolbarTitle title={title} /></Toolbar> : undefined} />
+          toolbar={isOurs || isBarAsOurs ? <Toolbar label={title}><ToolbarTitle title={title} /></Toolbar> : undefined} />
       </Enlarged>
     </Glass>
   );
