@@ -5,7 +5,7 @@ status: in-progress
 owner: t1482-agent
 area: os
 created: 2026-12-25
-updated: 2026-12-26T20:19Z
+updated: 2026-12-26T20:35Z
 parent: T1117
 ---
 
@@ -36,3 +36,4 @@ It touches files that the joint branch changes, so it starts after that has land
   - Two outside readers have it now. Asked for one more step in the test: the first sign-in of an account that was made small on a nearly full disk.
 - 2026-12-26T20:19Z Both outside readings are in, and it does not merge as it is: one repair round, in a simpler form.
   - A sign-in takes its first room from the reserve and hardly ever has to shrink another person's folder; the background pass fills the reserve up again seconds later.
+- 2026-12-26T20:35Z Working in the review points.

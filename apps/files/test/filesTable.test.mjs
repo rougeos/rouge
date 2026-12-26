@@ -120,6 +120,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
   // Keep the browser, Table's row template and Kit's event dispatch together.
   const ops = [];
   const replies = [];
+  const actions = [];
   const frames = [], answers = new Map(), raised = [];
   const folderIdentity = Buffer.of(1), itemIdentity = Buffer.of(2);
   let request, emit, allow = true, stopped = false;
@@ -149,6 +150,7 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     request(json) {
       const message = JSON.parse(json);
       if (message.op === "launched") replies.push(message);
+      if (message.op === "closeWindow" || message.op === "quit") actions.push(message);
       return "null";
     },
     dropBytes() {},
@@ -331,9 +333,31 @@ test("a reopened browser answers Open, opens an unselected folder and restores s
     await answer(14, "shown");
     assert.equal(windows.keys().length, others.length + 1);
     assert.ok(!windows.keys().includes(key));
-    send({ t: "closing", reason: "quit" });
-    assert.ok(stopped);
   });
+
+  await t.test("Mod+W closes only the focused browser and Files answers another Open", async () => {
+    const root = ops.findLast(op => op[0] === "c" && op[2] === "window")[1];
+    send({ t: "windowfocus", root, on: true, ms: 3 });
+    const focused = active();
+    assert.ok(focused);
+    const kept = windows.keys().filter(id => id !== focused);
+    const mod = { t: "key", root, cmd: true, ctrl: process.platform !== "darwin" };
+    send({ ...mod, key: "w", root: browser[1] }); // The retired surface.
+    send({ ...mod, key: "q" });
+    send({ t: "key", root, key: "w" });
+    assert.deepEqual(actions, []);
+    send({ ...mod, key: "w" });
+    assert.deepEqual(actions, [{ op: "closeWindow", root }]);
+    assert.ok(windows.keys().includes(focused));
+    send({ t: "windowclosed", root });
+    assert.deepEqual(windows.keys(), kept);
+    assert.equal(stopped, false);
+    send({ t: "launch", kind: "open", paths: [home], ask: 3 });
+    await until(() => replies.length === 3);
+    assert.ok(replies[2].root && replies[2].root !== root);
+  });
+  send({ t: "closing", reason: "quit" });
+  assert.ok(stopped);
 });
 
 test("Open refuses a displayed directory while its parent listing is stale or replaced", async t => {
@@ -368,6 +392,9 @@ test("Open refuses a displayed directory while its parent listing is stale or re
   const table = () => tree.root.findByType(Table).props;
   const toolbar = () => tree.root.findByType(FilesToolbar).props;
   const { registry } = tree.root.findByType(CommandWindow).props;
+  // Files is embedded here. It must not ask the host window to close.
+  const mod = key => registry.key({ key, cmd: true, ctrl: process.platform !== "darwin", alt: false, shift: false });
+  assert.equal(mod("w"), false);
   const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
   const focus = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
   await act(() => focus.props.onFocusWithin(true));
@@ -395,6 +422,10 @@ test("Open refuses a displayed directory while its parent listing is stale or re
   assert.equal(browser.get().path, "Project/Pictures");
   assert.equal(toolbar().canGoBack, true);
   await act(() => toolbar().onStep(-1));
+  assert.deepEqual(browser.get().selected, ["Pictures"]);
+  await act(() => { assert.equal(mod("]"), true); });
+  assert.equal(browser.get().path, "Project/Pictures");
+  await act(() => { assert.equal(mod("["), true); });
   assert.deepEqual(browser.get().selected, ["Pictures"]);
 
   // A file replacing the selected directory loses the highlight. Changing

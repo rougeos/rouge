@@ -5,7 +5,7 @@ status: in-progress
 owner: t1186-power-modes
 area: os
 created: 2026-12-26
-updated: 2026-12-26T19:21Z
+updated: 2026-12-26T20:38Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T1186
 ---
@@ -22,11 +22,11 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 
 ## Done when
 
-- [ ] The menu and any other program that asks the old interface get the same answers as before, tried with the tests of today
-- [ ] A computer with two modes offers two, and one with none has no such name on the bus
+- [x] The menu and any other program that asks the old interface get the same answers as before, tried with the tests of today
+- [x] A computer with two modes offers two, and one with none has no such name on the bus
 - [ ] While plugged in and balanced, an Intel processor leans to speed by the value measured in T1575, and nothing changes on battery
-- [ ] No GPL source is in the repository or was read by the author, and the old program is out of the image
-- [ ] Read by both outside harnesses before it lands (it runs as root), and green in a full run
+- [x] No GPL source is in the repository or was read by the author, and the old program is out of the image
+- [x] Read by both outside harnesses before it lands (it runs as root), and green in a full run
 
 ## Log
 
@@ -72,3 +72,8 @@ Clean room: whoever writes it reads the kernel's public documentation, the publi
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 - 2026-12-26T18:27Z The service listens for a sleep on a connection of its own; in the joint branch, whose full run began again at 18:21Z.
 - 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: The menu and any other program that asks the old interface get the same answers as before, tried with the tests of today
+- 2026-12-26T20:38Z checked: A computer with two modes offers two, and one with none has no such name on the bus
+- 2026-12-26T20:38Z checked: No GPL source is in the repository or was read by the author, and the old program is out of the image
+- 2026-12-26T20:38Z checked: Read by both outside harnesses before it lands (it runs as root), and green in a full run
+- 2026-12-26T20:38Z On main; the older program is out of the image. Left: one look on the test PC over a sleep, and the lean to speed there.

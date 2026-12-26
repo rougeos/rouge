@@ -232,7 +232,7 @@ def with_services():
         between = [w for w in widths if SCREEN_WIDTH - WIDTH < w < SCREEN_WIDTH]
         check("column.the-edge-moves-while-motion-is-not-reduced", c.is_in() and len(between) > 2, {"widths": widths[:40]})
 
-        # By a press: no key opens a menu out of a shell surface yet (kit/docs/shell-surfaces.md).
+        # By a press, which chooses no item.
         time.sleep(0.3)
         c.press("control-center-accessibility-detail")
         opened = wait_for(lambda: find_words(c.d.tree(), "Reduce Motion"), 3, 0.05)
@@ -259,6 +259,28 @@ def with_services():
         here = c.area_widths(c.press_clock)
         check("column.the-compositor-is-told-that-motion-is-reduced",
               back and c.is_in() and set(away + here) <= {SCREEN_WIDTH - WIDTH, SCREEN_WIDTH}, {"away": away[:40], "in": here[:40]})
+
+        # By the keyboard alone: Space on the tile's arrow opens its menu with the first item chosen.
+        is_open = lambda: bool(find_words(c.d.tree(), "Reduce Motion"))
+        arrow = "control-center-accessibility-detail"
+        wait_for(c.focused_in_column, 3, 0.05)
+        c.d.key(RIGHT)
+        was = wait_for(lambda: c.focused_in_column() == arrow, 3, 0.05)
+        c.d.key(SPACE)
+        opened = wait_for(is_open, 3, 0.05)
+        time.sleep(0.2)
+        c.d.key(ENTER)
+        written = wait_for(lambda: c.appearance().get("contrast") == "high", 5)
+        check("column.space-opens-the-menu-on-its-first-item", bool(was and opened and written) and not is_open(),
+              {"on_the_arrow": bool(was), "opened": bool(opened), "file": c.appearance(), "menu": is_open()})
+        time.sleep(0.2)
+        c.d.key(SPACE)
+        opened = wait_for(is_open, 3, 0.05)
+        c.d.key(ESC)
+        gone = wait_for(lambda: not is_open(), 3, 0.05)
+        time.sleep(0.5)
+        check("column.escape-closes-a-menu-opened-by-space-alone", bool(opened and gone) and c.is_in() and c.focused_in_column() == arrow,
+              {"opened": bool(opened), "gone": bool(gone), "column": c.d.node("control-center") is not None, "focused": c.focused_in_column()})
     finally:
         if failures:
             print(c.d.text()[-3000:], flush=True)

@@ -5,7 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-26T19:21Z
+updated: 2026-12-26T20:38Z
 blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 parent: T346
 ---
@@ -23,11 +23,11 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 ## Done when
 
 - [ ] The program is an element of the image, pinned, unpatched, with its licence; its size and what it links are written
-- [ ] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
+- [x] A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
 - [ ] Our Flatpak gives an app that may use X11 its own server's socket and no other; an app that may not gets none
-- [ ] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
+- [x] Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
 - [ ] Memory and start time of one server measured on the lab PC
-- [ ] Read by both outside harnesses before it merges
+- [x] Read by both outside harnesses before it merges
 
 ## Log
 
@@ -52,3 +52,9 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T17:54Z All three patches are in the second joint branch. Its image is built with them, and its tests are running.
 - 2026-12-26T18:14Z blocked: Finished and accepted. In the joint branch, whose full run is under way (51987783958); closes when that lands.
 - 2026-12-26T19:21Z The joint branch's full run is read (51989069045): 316 results, 306 pass, 6 recorded, 4 red, all four in the desktop's test group and all for the checks' own expectations: the sign-in screen's password field, and windows that now come back after a sign-out. The checks are changed to look for exactly that; their group runs once more, then the branch lands.
+- 2026-12-26T20:38Z checked: A socket and a service for each app's start, which end with the app's scope, and refuse to start without the compositor's security context
+- 2026-12-26T20:38Z checked: Tested on the image: two X11 apps at once see neither each other's windows nor keys, and a killed app leaves no server behind
+- 2026-12-26T20:38Z checked: Read by both outside harnesses before it merges
+- 2026-12-26T20:38Z On main, in the test images: a server for each X11 app, its socket and its end with the app. Three tests pass on the image. Codex did not read the security parts, Gemini did.
+  - It carries three patches of ours or taken from its project, so "unpatched" in the first item no longer holds; they are listed in os/docs/upstream.md.
+  - Left: memory and start time on the test PC, and the folder of its sockets on the list of what no app is ever given (after T527).

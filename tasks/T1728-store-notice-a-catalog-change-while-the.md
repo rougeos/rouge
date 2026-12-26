@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T19:36Z
-blocked: Waiting with T1727 for the catalog fields in OS T1707. Verify the combined change on Linux and the installed service.
+updated: 2026-12-26T20:59Z
+blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
 parent: T1727
 ---
 
@@ -36,3 +36,10 @@ Use the existing Store subscription to update local inventory even with no app s
 - 2026-12-26T18:30Z T1652 landed in 4995895dc with both Linux suites green. The combined catalog reader still needs OS T1707 on main. Check the public reader and both Store changes together at that point.
 - 2026-12-26T18:30Z blocked: Waiting with T1727 for the catalog fields in OS T1707. Verify the combined change on Linux and the installed service.
 - 2026-12-26T19:36Z T1760 handles loss of a previously known aggregate mark with one local List. The delayed first answer no longer starts an offer lookup. Both reader combinations passed the 162 Store tests locally.
+- 2026-12-26T20:40Z unblocked: T1707 is on main in 0fac40097. T1760 now checks both Store changes together.
+- 2026-12-26T20:40Z blocked: Waiting for the combined branch in T1760 and the two Linux checks. Keep new catalog imports separate until T1765 and T1766.
+- 2026-12-26T20:45Z At df5f52d67 a first Watch with an unknown mark could leave old listings selectable. At 762f11d3a it prevents the press immediately, requests a single local check and keeps the independent source available afterward. Sent both commits to Kit.
+- 2026-12-26T20:48Z Kit accepted the correction as 97a052ea8 for build 32. The branch for the two processor checks has the same Store tree. Installed verification remains separate.
+- 2026-12-26T20:59Z I checked both Linux summaries for 1e7f1ae9c, arm64 52006506299 and x86_64 52006511815. On each, all 164 Store and 58 live query tests passed. Of 141 system tests, 140 passed and one needed a user service manager. No failures.
+  - The Store and lock file match 762f11d3a. The full tree matches the Kit 32 candidate 97a052ea8.
+- 2026-12-26T20:59Z blocked: Waiting for Kit to land build 32. New catalog imports are separate in T1765 and T1766.
