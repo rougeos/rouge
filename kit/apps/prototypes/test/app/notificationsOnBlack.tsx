@@ -7,16 +7,20 @@
 // the column and reaches nothing under it, that the column is the bar's black in both appearances,
 // that the edge eases into rest, and that what the column holds and its notices come and go on the
 // standard motion. The Control Center (T203, stage two): a tile toggles in one press; a chevron
-// opens its setting's menu and Escape returns to it; the bars move with the arrows.
+// opens its setting's menu and Escape returns to it; the bars move with the arrows. A banner,
+// posted by the check, comes and goes in its place.
 import { useEffect, useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
+import { Pressable } from "@rouge-kit/components";
 import { Desktop } from "../../desktop/desktop.tsx";
+import { NotificationBanner } from "../../desktop/notificationBanner.tsx";
+import { NotificationBanners } from "../../desktop/notificationBanners.tsx";
 import { NotificationCenter } from "../../desktop/notificationCenter.tsx";
 import { QuickControls } from "../../desktop/quickControls.tsx";
-import { IN_CENTER, type Notice, type NoticeSource } from "../../desktop/notifications.ts";
+import { IN_CENTER, NOTICES, type Notice, type NoticeSource } from "../../desktop/notifications.ts";
 import { barFrame, type BarMetrics } from "../../desktop/screen-corners.ts";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
@@ -37,8 +41,17 @@ const noop = () => undefined;
 //
 
 const Screen = tiwi.view`
+  relative
   w-full
   h-full
+`;
+
+// Stands in for an app that sends a notice: pressed by the check, never by the pointer.
+const Post = tiwi(Pressable)`
+  absolute
+  bottom-0
+  start-0
+  size-1
 `;
 
 //
@@ -49,7 +62,9 @@ const App: FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDoNotDisturb, setIsDoNotDisturb] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([...IN_CENTER]);
+  const [hasBanner, setHasBanner] = useState(false);
   const [openSources, setOpenSources] = useState<NoticeSource[]>([]);
+  const bannerRef = useRef<HostNode | null>(null);
   const clockRef = useRef<HostNode | null>(null);
   const panelRef = useRef<HostNode | null>(null);
   const tilesRef = useRef<HostNode | null>(null);
@@ -95,6 +110,12 @@ const App: FC = () => {
         crop={{ width: PANEL, isOpen, screenWidth: W, screenHeight: H, panel, onReveal: () => setRevealed(n => n + 1), onDesktopPress: () => setIsOpen(false) }}
         testID="ob"
       />
+      <NotificationBanners>
+        {hasBanner ? (
+          <NotificationBanner bannerKey="ob" notice={NOTICES.message} controls="hover" motion="both" time={60000} focusRef={bannerRef} onExpire={noop} onOpen={() => setHasBanner(false)} onClose={() => setHasBanner(false)} onAction={noop} />
+        ) : undefined}
+      </NotificationBanners>
+      <Post label="Post a notice" testID="ob-post" onPress={() => setHasBanner(true)} />
     </Screen>
   );
 };

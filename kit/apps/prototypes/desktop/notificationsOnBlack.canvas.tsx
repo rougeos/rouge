@@ -12,13 +12,13 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row } from "@rouge-kit/components";
 import { Desktop } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
+import { NotificationBanners } from "./notificationBanners.tsx";
 import type { NotificationCardControls } from "./notificationCard.tsx";
 import { NotificationCenter } from "./notificationCenter.tsx";
 import { QuickControls } from "./quickControls.tsx";
 import { IN_CENTER, MANY, NOTICES, SOURCES, type Notice, type NoticeKind, type NoticeSource } from "./notifications.ts";
 import { barFrame, type BarMetrics, type CornerChoice } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
-import { strings } from "./strings.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -166,20 +166,6 @@ const ScreenContent = tiwi.view`
   relative
 `;
 
-// The banners, in the area at its top end.
-// They come and go on the standard's Appear (the cards), and what one pushes follows on its Resize
-// (the owner, 2026-12-23: "The notifcation entrance on desktop is not the standard entrance/exit
-// animation."). As wide as a banner even when it holds none: a width that grew from nothing would
-// carry the first banner in from the screen's edge.
-const AreaBanners = tiwi(Column)`
-  absolute
-  top-[36px]
-  end-2
-  gap-2
-  w-[360px]
-  motion-resize
-`;
-
 const CaseBox = tiwi(Column)`
   gap-2
 `;
@@ -203,7 +189,6 @@ const Scene: FC<SceneProps> = props => {
   // The bar's first and last ink 16 pt from the screen's ends, as the menu bar settled it (T430),
   // not moved in to clear the screen's corner as the black bar of T133 does.
   const frame = { ...barFrame(CORNER, "black", bar(screenW))!, ps: 16, pe: 16 };
-  const hasBanners = !isOpen && !!banners;
   const panel = (
     <NotificationCenter
       design="column"
@@ -244,8 +229,7 @@ const Scene: FC<SceneProps> = props => {
         }}
         testID={testID}
       />
-      {/* Always there, so that the last banner has something to leave from. */}
-      <AreaBanners role={hasBanners ? "group" : "none"} aria-label={hasBanners ? strings.notifications.banners : undefined}>{hasBanners ? banners : null}</AreaBanners>
+      <NotificationBanners>{isOpen ? undefined : banners}</NotificationBanners>
     </ScreenContent>
   );
 
