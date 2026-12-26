@@ -5,7 +5,8 @@ status: in-progress
 owner: t274-smooth
 area: os
 created: 2026-12-21
-updated: 2026-12-26T04:27Z
+updated: 2026-12-26T06:07Z
+blocked: Waits for main's next image on the test PC, which has both halves; the coordinator takes the readings. No agent is on it.
 ---
 
 ## Goal
@@ -77,3 +78,6 @@ Today the image only weights the session's own services ten to one over apps for
 - 2026-12-26T03:00Z In base/next-1226's full run (51883545018, green on every job: 261 checks pass, 6 only record, none fails). It lands on main now.
 - 2026-12-26T04:27Z The kernel's half is on the test PC since 1.20261226.5413 (`preempt=full`). The desktop's half is in its twenty-second build, in its full run (T1579).
   - Cleaning up, the coordinator deleted the raw files of three late readings (full preemption alone, with a lower priority for the load, with two loads) without keeping a copy. Their outcome is in D419. The same readings are taken again with the built image, so nothing is lost for good.
+- 2026-12-26T06:07Z The readings before the desktop's half are taken, on the test PC with the kernel's half alone (1.20261226.5413): at rest, with every processor busy, with many short programs, and with large writes beside them. No frame was missed in any; the drawing thread's wait is within the target at rest and over it under each load.
+  - The desktop's half is on main (T1579). The same readings are taken again once its image is on the test PC.
+- 2026-12-26T06:07Z blocked: Waits for main's next image on the test PC, which has both halves; the coordinator takes the readings. No agent is on it.

@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-26T04:38Z
+updated: 2026-12-26T06:30Z
 parent: T1513
 ---
 
@@ -33,6 +33,7 @@ Newer PC processors have slow and fast cores too.
 - 2026-12-26T04:38Z reworded item 2 of 'Done when'; it was: It comes with the kernel's next version, not as a build of its own
 - 2026-12-26T04:38Z checked: It lands on main alone, so that no other change builds the kernel a second time; there is no newer version to wait for
 - 2026-12-26T04:38Z done
+- 2026-12-26T06:30Z main's own run 51897836288 with this change is read: 260 pass, 6 recorded, one red, a rare crash of Files as its desktop is killed (T1583), which is not of this change. The branch is deleted with its cache entries.
 
 ## Result
 
