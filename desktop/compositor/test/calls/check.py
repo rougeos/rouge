@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""T1582, on a hosted runner with the software painter: that the measuring build's timing is
+right. Pictures are the same to the byte as without it, a blur's calls are counted right, and a
+planted slow call is named with its interval.
+
+    python3 -I test/calls/check.py --plain DIR --probed DIR
+"""
+import argparse
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("calls_run", os.path.join(HERE, "run.py"))
+run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(run)
+hc, trial = run.hc, run.trial
+
+FAILED = []
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
+    if not ok:
+        FAILED.append(what)
+
+
+def picture(target, env):
+    """A still scene's picture, after more than 100 passes of moving ones; and the probe's file."""
+    hc.SIZE = (800, 600)
+    with tempfile.TemporaryDirectory(prefix="rouge-calls-") as rt:
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": "120",
+               "ROUGE_PROBE_OUT": "", **env}
+        if not env["ROUGE_PROBE_OUT"]:
+            del env["ROUGE_PROBE_OUT"]
+        comp, ctl, cenv, log = hc.start("gles", target, rt, "pictures", env, ("--no-shell-folders", "--scale", "2"))
+        try:
+            t = trial.Trial(ctl, cenv, target, True)
+            t.ask(cmd="set_material", on=True, reblur=True)
+            behind, probe = t.open_windows()
+            time.sleep(4.0)
+            t.close(behind, probe)
+            probes = []
+            for lines in (("toplevel 120 90 ffd04020",),
+                          ("toplevel 340 220 80ffffff", "material win rects 0 0 340 220 0", "material win commit")):
+                before = set(t.windows())
+                p = hc.Probe(target, cenv)
+                for line in lines:
+                    said = p(line)
+                    if said.startswith("(") or said.startswith("dead"):
+                        sys.exit(f"the still scene: {said}")
+                t.opened(before)
+                probes.append(p)
+            time.sleep(2.0)
+            first = t.ask(cmd="picture")["png"]
+            time.sleep(0.5)
+            again = t.ask(cmd="picture")["png"]
+            for p in probes:
+                p.close()
+        finally:
+            hc.stop(comp, log)
+    return first, again
+
+
+def totals(path):
+    """A blur's cost in calls: the calls a pass between the first totals and the last."""
+    seen = []
+    with open(path) as f:
+        for line in f:
+            if line.startswith("TOTAL "):
+                w = dict(x.split("=", 1) for x in line.split("|")[0].split()[1:])
+                seen.append((int(w["passes"]), int(w["calls"]), int(w["skipped"])))
+    if len(seen) < 2:
+        sys.exit(f"{path}: fewer than 200 passes")
+    return (seen[-1][1] - seen[0][1]) / (seen[-1][0] - seen[0][0]), seen[-1][2]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--plain", required=True)
+    ap.add_argument("--probed", required=True)
+    a = ap.parse_args()
+    a.plain, a.probed = os.path.abspath(a.plain), os.path.abspath(a.probed)
+    os.makedirs(run.OUT, exist_ok=True)
+
+    plain, again = picture(a.plain, {})
+    check(plain == again, "the still scene's picture is the same twice")
+    for tag, env in (("off", {}), ("on", {"ROUGE_PROBE_OUT": "p.probe"}),
+                     ("uniforms and framebuffers kept", {"ROUGE_PROBE_OUT": "h.probe", "ROUGE_PROBE_HALVE": "uniforms,fbo"})):
+        if "ROUGE_PROBE_OUT" in env:
+            env["ROUGE_PROBE_OUT"] = os.path.abspath(os.path.join(run.OUT, env["ROUGE_PROBE_OUT"]))
+        first, _ = picture(a.probed, env)
+        check(first == plain, f"the picture, timing {tag}, is the unpatched build's to the byte ({len(first)} bytes)")
+    with open(os.path.join(run.OUT, "p.probe")) as f:
+        check(any(line.startswith("TOTAL ") for line in f), "the timing ran while the pictures were made")
+    check(totals(os.path.join(run.OUT, "h.probe"))[1] > 0, "something was kept in the run that keeps")
+
+    m = argparse.Namespace(target=a.probed, seconds=15.0)
+    for tag, calls in (("none", False), ("calls", True)):
+        run.measure(m, tag, "800x600", {}, drawn=False, calls=calls)
+    blur = totals(os.path.join(run.OUT, "calls.probe"))[0] - totals(os.path.join(run.OUT, "none.probe"))[0]
+    check(abs(blur - 165) <= 2, f"a blur's calls, counted: {blur:.1f} (165 are known)")
+
+    r = run.measure(m, "plant", "800x600", {"ROUGE_PROBE_PLANT": "glUniform2f:50", "ROUGE_PROBE_US": "1800"}, drawn=False, calls=True)
+    named = [s for s in r["slow"] if s["call"] == "glUniform2f"]
+    others = [(s["call"], s["ms"]) for s in r["slow"] if s["call"] != "glUniform2f"]
+    print(f"planted: {len(named)} named, gaps {sorted({s['gap'] for s in named})}; others over 1.8 ms: {others[:12]}")
+    check(len(named) >= 3, "the planted call is named")
+    check(all(int(s["gap"]) == 50 for s in named), "with the interval 50")
+    check(not others, "and nothing else is")
+
+    # What the timing costs a pass, on this painter: the processor's time, probed with it on and off.
+    for tag, target, env in (("unpatched", a.plain, None), ("probed", a.probed, {})):
+        costs = []
+        for k in range(3):
+            costs.append(cpu_a_pass(target, env, f"cost-{tag}-{k}"))
+        print(f"processor a pass, median, {tag}: " + ", ".join(f"{c:.3f}" for c in costs) + " ms")
+    print(f"{'PASS' if not FAILED else 'FAIL'}: {len(FAILED)} failed")
+    return 1 if FAILED else 0
+
+
+def cpu_a_pass(target, env, tag):
+    hc.SIZE = (800, 600)
+    with tempfile.TemporaryDirectory(prefix="rouge-calls-") as rt:
+        full = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_FLIPS": "1", "ROUGE_COMPOSITOR_TEST_REFRESH": "120"}
+        if env is not None:
+            full["ROUGE_PROBE_OUT"] = os.path.abspath(os.path.join(run.OUT, tag + ".probe"))
+        comp, ctl, cenv, log = hc.start("gles", target, rt, "cost", full, ("--no-shell-folders", "--scale", "2"))
+        try:
+            t = trial.Trial(ctl, cenv, target, True)
+            behind, probe = t.open_windows()
+            try:
+                t.ask(cmd="set_material", on=False)
+                time.sleep(1.0)
+                t.ask(cmd="card_times", mode="off", slow=True, calls=True)
+                time.sleep(6.0)
+                cpu = t.ask(cmd="card_times")["times"]["traces"]["cpu"]["median"]
+            finally:
+                t.close(behind, probe)
+        finally:
+            hc.stop(comp, log)
+    return cpu
+
+
+if __name__ == "__main__":
+    sys.exit(main())
