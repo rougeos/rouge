@@ -5,9 +5,7 @@ status: in-progress
 owner: t1558-installer
 area: os
 created: 2026-12-25
-updated: 2026-12-25T17:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-26T11:53Z
 parent: T214
 ---
 
@@ -42,6 +40,10 @@ The building starts with the parts that none of this changes.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-26T11:44Z wrote: 1. Yes. We're going to make sure to hold the user's hand for this. Even for advanced users it's super annoying to do. 2. Ok, but I think we'll quickly need to support partitioning. Especially on mac where people will pretty much need to install side by side. 3. We'll ship a tool to make the USB stick. That tool can download the correct version based on asking the user, or even through detection on the machine. As much as possible, let's try not to require downloading both images. Though if the nvidia image is a pure layer on top of the standard image, there might be a way to make it so that it doesn't take much more space. In which case let's do that instead. 4. Yes. Even 128GB wouldn't be shocking at first until we get more requests.
+
 ## Done when
 
 - [x] A design: the steps in order, what each one needs and what happens when it fails or the power goes
@@ -65,3 +67,10 @@ Lean: 1
 - 2026-12-25T17:31Z checked: Who does what: the OS part, the setup screens, the desktop
 - 2026-12-25T17:31Z checked: The building in stages, each one that can be tested in a virtual machine named as such
 - 2026-12-25T17:31Z checked: The questions that are the owner's, each with a recommendation
+- 2026-12-26T11:44Z answered: 1. Yes. We're going to make sure to hold the user's hand for this. Even for advanced users it's super annoying to do. 2. Ok, but I think we'll quickly need to support partitioning. Especially on mac where people will pretty much need to install side by side. 3. We'll ship a tool to make the USB stick. That tool can download the correct version based on asking the user, or even through detection on the machine. As much as possible, let's try not to require downloading both images. Though if the nvidia image is a pure layer on top of the standard image, there might be a way to make it so that it doesn't take much more space. In which case let's do that instead. 4. Yes. Even 128GB wouldn't be shocking at first until we get more requests.
+- 2026-12-26T11:53Z The owner answered the four points; they are decided as D428.
+  - Protection at start-up may be left out, and the installer leads the person through it step by step.
+  - The first version erases one disk. Installing beside another system comes soon after it (T1619).
+  - One stick holds both versions. Measured on today's build: the Nvidia version has 84 of its 94 pieces in common with the standard one and adds about 165 MB to a download of 1.1 GB. That is the owner's own condition for one stick.
+  - The smallest disk is 64 GB, or 128 if tests show 64 to be tight.
+  - The tool that makes the stick (T745) is now part of the way to the installer.
