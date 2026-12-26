@@ -8,7 +8,8 @@
 // - `told.STEP`: the screen changed and is the one told whole; a typed step told at most TYPING of the
 //   window, a step scrolled by the wheel at most FLICK.
 // - `told.control`: the run told whole tells the whole window on those same steps, so that the share
-//   is shown to measure something.
+//   is shown to measure something. A share is of the window as the compositor has it, its title bar
+//   included, which the app's surface does not cover: the whole surface reads a little under 100 %.
 //
 // The compositor's binary: KIT_COMPOSITOR, or target/compositor/rouge-compositor (without one, as
 // painter.py says). The times printed are not judged.
@@ -24,7 +25,7 @@ const KIT = resolve(HERE, "../../..");
 const COMPOSITOR = process.env.KIT_COMPOSITOR || join(KIT, "target/compositor/rouge-compositor");
 const RESULTS = join(KIT, "tests/results/told");
 const SCALE = 2;
-const TYPING = 5, FLICK = 40; // Percent of the window, a frame.
+const TYPING = 5, FLICK = 40, WHOLE = 90; // Percent of the window, a frame.
 // How long nothing is drawn before a step counts as done: longer than the scroll bar's hold after the
 // wheel (550 ms, design/theme.css), the longest silence with something still to come.
 const QUIET_MS = 900;
@@ -213,7 +214,7 @@ part.seen.forEach((step, i) => {
   }
 });
 const bounded = whole.seen.filter(step => step.bound);
-check("told.control", bounded.length === 6 && bounded.every(step => step.drawn > 0 && step.told >= 99),
-  `told whole, the typed and scrolled steps tell ${bounded.map(step => percent(step.told)).join(", ")} of the window (at least 99 %)`);
+check("told.control", bounded.length === 6 && bounded.every(step => step.drawn > 0 && step.told >= WHOLE),
+  `told whole, the typed and scrolled steps tell ${bounded.map(step => percent(step.told)).join(", ")} of the window (at least ${WHOLE} %)`);
 console.log(`told: ${part.seen.length} of ${part.all} steps; the run told in part took ${part.seconds.toFixed(0)} s, the one told whole ${whole.seconds.toFixed(0)} s`);
 process.exitCode = failed;
