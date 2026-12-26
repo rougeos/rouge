@@ -28,6 +28,7 @@
     "@rouge-kit/shell-feed": "*",
     "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
+    "@rouge-kit/shell-notices": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"
   },

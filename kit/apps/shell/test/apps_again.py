@@ -18,8 +18,8 @@ session opens the apps and is signed out of; the next one, on the same record, i
 - with the setting off, nobody is started.
 
 The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
-on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system, cargo's
-release folder) and the test app (packages/components/test/app/shell.tsx) are built before. Linux:
+on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system; from
+target/addon or cargo's release folder) and the test app (packages/components/test/app/shell.tsx) are built before. Linux:
 
     python3 apps/shell/test/apps_again.py
 
@@ -36,7 +36,8 @@ from shell import BUNDLE as TEST_APP  # noqa: E402
 from launcher import BAR, BUNDLE, HELPER, Desktop, ask_ok  # noqa: E402
 from kitapp import CLI, NODE  # noqa: E402
 
-FAKE_UNITS = os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")
+FAKE_UNITS = next((path for path in (os.path.join(KIT, folder, "kit-system-fake-units") for folder in (os.path.join("target", "addon"), os.path.join("system", "target", "release")))
+                   if os.access(path, os.X_OK)), None)
 A, B, C, D = (f"org.example.{n}" for n in ("Anna", "Ben", "Cleo", "Dora"))
 GONE, QUITS = "org.example.Gone", "org.example.Quits"
 BACKGROUND = "/user.slice/user-1000.slice/user@1000.service/background.slice"
@@ -395,6 +396,9 @@ def main():
         is_required = os.environ.get("GITHUB_ACTIONS") and os.uname().machine == "aarch64"
         print(f"{'FAIL' if is_required else 'UNJUDGED'} again: no compositor at {COMPOSITOR}", flush=True)
         return 1 if is_required else 0
+    if FAKE_UNITS is None:
+        check("again.stand-in", False, "no kit-system-fake-units in target/addon or system/target/release (the build job or behaviour.sh makes it)")
+        return 1
     for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off)):
         person = Person()
         try:

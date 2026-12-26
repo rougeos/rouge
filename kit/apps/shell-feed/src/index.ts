@@ -34,7 +34,8 @@
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
 //   `"why"` says what gave the edge back. The program says `{"area":"in","end":392}`,
 //   `{"area":"back"}` and, for all that the compositor moves, `{"motion":"reduced"}` or `"full"`. A
-//   compositor that says no `area` cannot do any of it, and is told nothing.
+//   compositor that says no `area` cannot do any of it, and is told nothing. Its state line also
+//   says `"locked"`: whether the screen is locked (T1781).
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -107,6 +108,8 @@ const areaListeners = new Set<(area: DesktopArea | undefined) => void>();
 const restoreListeners = new Set<(start: readonly string[]) => void>();
 let appsToStart: readonly string[] = [];
 let area: DesktopArea | undefined;
+const lockedListeners = new Set<(isLocked: boolean) => void>();
+let locked: boolean | undefined;
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
@@ -143,6 +146,14 @@ function publishAppsToStart(start: readonly string[]): void {
   }
   appsToStart = start;
   restoreListeners.forEach((listener) => listener(start));
+}
+
+function publishLocked(isLocked: boolean): void {
+  if (isLocked === locked) {
+    return;
+  }
+  locked = isLocked;
+  lockedListeners.forEach((listener) => listener(isLocked));
 }
 
 function publishArea(next: DesktopArea | undefined): void {
@@ -216,7 +227,11 @@ function openFeed(): void {
     if (version !== FEED_VERSION) {
       return;
     }
+    // A state line, which every one of them names the focus: a compositor that says no `locked` in
+    // it has nothing of the column's to keep behind a lock. Before the area: what the lock closes is
+    // not seen.
     if ("focus" in message) {
+      publishLocked(message.locked === true);
       publishFocus(focusOf(message.focus));
     }
     if (typeof message.capsLock === "boolean") {
@@ -342,6 +357,14 @@ export function watchDesktopArea(listener: (area: DesktopArea | undefined) => vo
   openFeed();
   areaListeners.add(listener);
   return { now: area, stop: () => areaListeners.delete(listener) };
+}
+
+/** Whether the screen is locked (undefined: not said yet), and each change of it; returns the way
+ *  to stop. Without a feed there is no lock. */
+export function watchLocked(listener: (isLocked: boolean) => void): { readonly now: boolean | undefined; readonly stop: () => void } {
+  openFeed();
+  lockedListeners.add(listener);
+  return { now: shellFeed() === undefined ? false : locked, stop: () => lockedListeners.delete(listener) };
 }
 
 /** Says a line to a compositor that has said `area`; to any other, nothing: a line it does not know

@@ -10,6 +10,7 @@ import { Part, render } from "@rouge-kit/react";
 import { ControlCenter } from "@rouge-kit/shell-controls";
 import { Launcher } from "@rouge-kit/shell-launcher";
 import { MenuBar } from "@rouge-kit/shell-menubar";
+import { NoticeBanners } from "@rouge-kit/shell-notices";
 import { onLauncherWanted } from "./onLauncherWanted.ts";
 import { startAppsAgain } from "./startAppsAgain.ts";
 
@@ -18,6 +19,7 @@ render(
     <Part name="menu-bar"><MenuBar /></Part>
     <Part name="launcher" comesBackOn={onLauncherWanted}><Launcher /></Part>
     <Part name="control-center"><ControlCenter /></Part>
+    <Part name="notices"><NoticeBanners /></Part>
   </>,
 );
 // The apps of the last session, which the compositor says to start (T426). It draws nothing.

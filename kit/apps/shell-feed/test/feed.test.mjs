@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 
 if (process.argv[2] === "area") {
   globalThis.__kitShellFeed = 3;
-  const { askForDesktopEdge, sayMotion, watchDesktopArea } = await import("../src/index.ts");
+  const { askForDesktopEdge, sayMotion, watchDesktopArea, watchLocked } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   let isAsked = false;
+  say("locked at first", watchLocked((isLocked) => say("locked", isLocked)).now ?? null);
   watchDesktopArea((area) => {
     say("area", area ?? null);
     if (area !== undefined && !isAsked) {
@@ -112,17 +113,21 @@ if (process.argv[2] === "area") {
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {
     const without = await seen(['{"feed":1}\n{"focus":null,"capsLock":false}\n'], "area");
-    assert.deepEqual(without, { saw: [], back: "" });
+    assert.deepEqual(without, { saw: [["locked at first", null], ["locked", false]], back: "" });
     const lines = [
       { feed: 1 },
-      { area: { end: 0, backs: 0 } },
+      { focus: null, area: { end: 0, backs: 0 }, locked: true },
       // The same again, for something else that changed: said once.
       { capsLock: true, area: { end: 0, backs: 0 } },
-      { area: { end: 392, backs: 0 } },
+      { focus: null, area: { end: 392, backs: 0 }, locked: false },
       { area: { end: 0, backs: 1, why: "press" } },
     ].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "area");
-    assert.deepEqual(saw.map(([, area]) => area && [area.end, area.backs, area.why ?? null]), [[0, 0, null], [392, 0, null], [0, 1, "press"], null]);
+    const areas = saw.filter(([what]) => what === "area");
+    assert.deepEqual(areas.map(([, area]) => area && [area.end, area.backs, area.why ?? null]), [[0, 0, null], [392, 0, null], [0, 1, "press"], null]);
+    // The lock is told before the edge of the same line.
+    assert.deepEqual(saw.slice(0, 5).map(([what, value]) => what === "area" ? [what] : [what, value]),
+      [["locked at first", null], ["locked", true], ["area"], ["locked", false], ["area"]]);
     assert.equal(back, '{"motion":"reduced"}\n{"area":"in","end":392}\n{"area":"back"}\n{"motion":"full"}\n');
   });
 }

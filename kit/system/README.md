@@ -80,6 +80,18 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+### `notices`
+
+One source, `notices.session`: what the account service says to the session at its start, from
+`/run/rouge/notices/<uid>.json` (T1621; the uid is the helper's own). It is read once: the service
+writes it before the session starts, so there is nothing to watch, and who has read it stops watching,
+which ends the helper.
+
+The value: `lastChangesLost` (true where the file says `last_changes_lost: true`: the computer stopped
+without shutting down, and the last changes may be missing) and `stamp`, the file's time of last
+change, another at the next sign-in. `noService` with no file, or one that is a link, not a regular
+file, not root's, over 4 KiB or not a JSON object. A field not known is passed over.
+
 ### `storage`
 
 One source, `storage.report`: where the disk's space is, from the file the account service writes
@@ -119,7 +131,8 @@ The value: `isPresent` (false on a machine with no battery: the service runs, an
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
 `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
-against its design, 0 to 100) and `chargeCycles`. Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
+`critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`

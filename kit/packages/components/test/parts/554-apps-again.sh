@@ -3,8 +3,17 @@
 # already, with the program killed between, and with the setting off. UNJUDGED without the compositor's binary, which every shard
 # fetches.
 part apps-again 1
+# The stand-in for the person's service manager is the one the build job put beside the native module
+# (target/addon), or a checkout's own build (system/target/release); with neither, it is built here
+# where cargo is, and apps_again.py says in one FAIL line when there is none.
 build() {
-  (cd "$kit/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-units) &&
-    (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
+  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
+  if [ -x "$kit/target/addon/kit-system-fake-units" ] || [ -x "$kit/system/target/release/kit-system-fake-units" ]; then
+    :
+  elif command -v cargo >/dev/null; then
+    (cd "$kit/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-units)
+  else
+    echo "apps-again: no stand-in of the service manager and no cargo to build it"
+  fi
 }
 run() { timeout 400 python3 apps/shell/test/apps_again.py; }
