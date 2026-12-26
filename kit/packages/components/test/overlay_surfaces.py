@@ -41,8 +41,8 @@ What it reports, for each path:
   trigger, which moved;
 - `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
   made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
-- `os.surface.sandboxed`: in an app that came through a sandbox, which our compositor offers no exit,
-  a menu goes at once, and the next one opens and picks;
+- `os.surface.sandboxed`: in an app that came through a sandbox a menu is shown leaving too (D244),
+  and the next one opens and picks;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
   in the window's points, where the pointer finds it;
@@ -811,8 +811,8 @@ def run(work, surfaces, offsets):
 
 
 def sandboxed(work):
-    """A menu in a popup, in an app that our compositor offers no exit for one: it goes at once, and
-    the app goes on."""
+    """A menu in a popup, in an app that came through a sandbox: our compositor shows it leaving as
+    any other's, once, and the app goes on."""
     source = os.path.join(KIT, "..", "desktop", "compositor", "test", "headless-check.py")
     spec = importlib.util.spec_from_file_location("headless_check", source)
     helpers = importlib.util.module_from_spec(spec)
@@ -823,8 +823,8 @@ def sandboxed(work):
         ms, _ = open_menu(a, ctl, w)
         key(ctl, ESC)
         closed = bool(wait_for(lambda: not is_open(a), 3))
-        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         settle(a)
+        told = ask(ctl, {"cmd": "leaving"}).get("leaving")
         open_menu(a, ctl, w)
         key(ctl, DOWN)
         settle(a)
@@ -833,7 +833,7 @@ def sandboxed(work):
         if not told:
             print("UNJUDGED os.surface.sandboxed: the compositor has no exit for a popup", flush=True)
             return
-        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["leaving"] == [] and told["stats"]["made"] == 0,
+        check("os.surface.sandboxed", bool(w.get("sandbox")) and ms is not None and closed and picked and told["stats"]["made"] == 1,
               {"sandbox": w.get("sandbox"), "opened": ms is not None, "closed": closed, "then picked": picked, "compositor": told, "log": lines(a, "kit:")[-3:]})
     finally:
         end(comp, log, log_path, a, "sandboxed")

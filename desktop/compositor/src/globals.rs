@@ -58,9 +58,8 @@ const TABLE: &[(&str, Rule)] = &[
     // nothing to put above another app's window.
     ("zxdg_exporter_v2", All),
     ("zxdg_importer_v2", NotApps),
-    // How its own popup leaves the screen (T769; leaving.rs). An app in a
-    // sandbox is not offered it until the owner says so: its popups go at once.
-    ("rouge_popup_exit_manager_v1", NotApps),
+    // How its own popup leaves the screen (leaving.rs). The owner, T769, D244.
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // The owner, T764, D241: while the app is seen, with its name in the menu
